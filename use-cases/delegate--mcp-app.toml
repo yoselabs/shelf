@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "delegate"
+software = "mcp-app"
+why = "delegate shows live session progress as an MCP app panel in Claude Desktop; the measured host limits (no panel-to-server channel, 16000-token context cap, loopback CSP) must not be rediscovered per consumer."
+needs = "Resource(uri, name, html) for the ui:// panel registration and read, tool_result(text, html) for first paint from _meta, panel_runtime() for the panel JS, guard_context for ui/update-model-context, and supports(surface, capability) from the compatibility ledger."
+sponsor = "yoselabs"
+requester = "delegate"
+status = "active"          # active | retired
