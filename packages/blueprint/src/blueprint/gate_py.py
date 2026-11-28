@@ -78,6 +78,12 @@ def release_gate(repo: Path) -> bool:
     return isinstance(gate, dict) and gate.get("release-gate") is True
 
 
+def adr_index(repo: Path) -> bool:
+    """Only an explicit boolean opts a repo into the generated `docs/adr/INDEX.md` (`blueprint.adr_index`)."""
+    gate = settings(repo).get("gate", {})
+    return isinstance(gate, dict) and gate.get("adr-index") is True
+
+
 def norm(path: str) -> str:
     """A `lint-paths` entry as a repo-relative POSIX path: `./src`, `src/` and `src//` are `src`; the root (`.`, `./`, empty) is `""`."""
     clean = posixpath.normpath(path.strip() or ".")

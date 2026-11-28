@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Opt-in ADR index (shelf-dx58).** `adr-index = true` under `[tool.blueprint.gate]` makes `blueprint gate render` write `docs/adr/INDEX.md` from the ADR frontmatter (the shelf's `any_knowledge` generator, absorbed as `blueprint.adr_index`); `render --check`, so the gate's `blueprint` step, fails on a missing or stale index. The one command, in the header and in docs: `uv run blueprint gate render`. Frontmatter `superseded_by` and `amends` are parsed: the index shows `(amends NNNN)`, and a dangling reference or a superseded ADR with no `superseded_by` is drift. Off by default: no audit row, no step, no file. Not done: the audit row for prose restating a superseded decision.
+
 ## 0.20.0
 
 - **Node stacks accept pnpm only (shelf-l73f).** The node stack renders only from a `pnpm-lock.yaml`; the install is `pnpm install --frozen-lockfile` and every `ui-*` step runs `pnpm exec`. A folder with `package-lock.json` or `yarn.lock` renders no `node.just` and no `ui-*` steps (the new row below fails it). `profiles/node.toml`: the toolchain role needs `pnpm-lock.yaml` (the npm and yarn alternatives are gone), the tests role no longer counts `npm test` / `yarn test`.
