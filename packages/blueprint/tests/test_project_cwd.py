@@ -1,4 +1,4 @@
-"""ADR 0035: run from a project folder, `blueprint check` judges only that project; from the repo root, every project."""
+"""ADR 0036: run from a project folder, `blueprint check` judges only that project; from the repo root, every project."""
 
 from __future__ import annotations
 

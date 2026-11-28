@@ -30,7 +30,7 @@ class Waiver:
     until: date | None
     problem: str | None = None
     since: date | None = None
-    # ADR 0035: the project (folder) this waiver is for; empty means every row of the checkpoint.
+    # ADR 0036: the project (folder) this waiver is for; empty means every row of the checkpoint.
     project: str = ""
 
     def days_left(self, today: date) -> int:

@@ -37,7 +37,7 @@ class Row:
     blueprint_gap: bool = False
     layer: str = "generic"
     version: int = 1
-    # ADR 0035: the project (folder) the row judges: a stack row's toolchain folder; empty for a repo-wide row. Not part of `key`.
+    # ADR 0036: the project (folder) the row judges: a stack row's toolchain folder; empty for a repo-wide row. Not part of `key`.
     project: str = ""
 
     @property

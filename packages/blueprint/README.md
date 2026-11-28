@@ -134,7 +134,7 @@ scope = "tools/legacy_tests"   # a path glob, "path:line", or "service:<compose 
 reason = "vendored suite, run by its owner"
 expires = 2027-04-01
 
-[[override]]              # `project = "<folder>"` (also on a waiver) limits an entry to the rows of one project folder (ADR 0035)
+[[override]]              # `project = "<folder>"` (also on a waiver) limits an entry to the rows of one project folder (ADR 0036)
 id = "stack.node.tests"
 project = "frontend"
 reason = "the suite is being ported"

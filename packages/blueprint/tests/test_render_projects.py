@@ -1,4 +1,4 @@
-"""ADR 0035: a repo with several project folders renders its gate steps tagged `project:step`; a one-project repo renders as before."""
+"""ADR 0036: a repo with several project folders renders its gate steps tagged `project:step`; a one-project repo renders as before."""
 
 from __future__ import annotations
 

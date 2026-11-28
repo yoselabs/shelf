@@ -66,7 +66,7 @@ class Override:
     adr: str = ""
     # Set at load when the justification itself is wrong (no reason, no expiry or ADR, a missing ADR).
     unjustified: str | None = None
-    # ADR 0035: the project (folder) this override is for; empty means the whole repo.
+    # ADR 0036: the project (folder) this override is for; empty means the whole repo.
     project: str = ""
 
     def problem(self, today: date) -> str | None:

@@ -1,4 +1,4 @@
-"""Projects (ADR 0035): a folder with its own manifest, found by the manifest and never by a blueprint file.
+"""Projects (ADR 0036): a folder with its own manifest, found by the manifest and never by a blueprint file.
 
 A project is a single project, a workspace member, `backend/` or `frontend/`: the unit a waiver, an override or an edge is scoped to
 (`project = "<folder>"`), and the unit the gate tags its output with. A stack names a language toolchain; a uv or pnpm workspace has

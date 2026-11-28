@@ -92,7 +92,7 @@ def _project_name(folder: str) -> str:
 
 
 def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> str:
-    """The `--label STEP=PROJECT:STEP` flags and `--invoked-from` (ADR 0035) of the `steps` recipes: empty for one project folder.
+    """The `--label STEP=PROJECT:STEP` flags and `--invoked-from` (ADR 0036) of the `steps` recipes: empty for one project folder.
 
     `owners` maps a step to the project folder it judges; every other step is the repo's (`repo:blueprint`). Whole forms of a step
     (`test-all`) share its project.

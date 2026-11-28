@@ -1,5 +1,5 @@
 ---
-id: 0035
+id: 0036
 title: The project (a folder with its own manifest) is the unit config and gate logs are scoped by
 statement: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`, a run from a project folder judges only it.
 concerns: [gate, packaging]
@@ -9,7 +9,7 @@ updated: 2026-11-28
 distilled_into: blueprint projects.py, runner.py (Row.project, project_problems), any-gate --label / --invoked-from, render.py _label_flags
 ---
 
-# 0035 — The project is the scope unit
+# 0036 — The project is the scope unit
 
 Owner decision 2026-11-28 (bead shelf-mcnp): "stack" is the wrong word for a scope key, since a uv or pnpm workspace has many packages in one language stack. The unit is a **project**; the owner did not object to the name.
 
