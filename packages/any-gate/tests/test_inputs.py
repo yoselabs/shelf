@@ -299,3 +299,23 @@ def test_all_says_every_step_runs_because_of_it(clone: Path, tmp_path: Path) -> 
         check=False,
     )
     assert "| --all" in done.stderr
+
+
+def _plan(clone: Path, tmp_path: Path, *names: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    fake, runs = tmp_path / "plan-just", tmp_path / "plan-runs"
+    fake.write_text(FAKE)
+    fake.chmod(0o755)
+    cmd = [sys.executable, "-m", "any_gate", "steps", "--plan", "--runner", str(fake), "--repo", str(clone), *names]
+    done = subprocess.run(cmd, cwd=clone, env={**os.environ, "RUNS": str(runs)}, capture_output=True, text=True, check=False)
+    return done, (runs.read_text().split() if runs.is_file() else [])
+
+
+def test_plan_says_what_would_run_for_the_diff_and_runs_nothing(clone: Path, tmp_path: Path) -> None:
+    (clone / "a.py").write_text("changed\n")  # the fixture diff: typecheck reads it, scripts does not
+    done, ran = _plan(clone, tmp_path, "typecheck", "scripts")
+    assert done.returncode == 0
+    lines = done.stdout.splitlines()
+    assert any(line.startswith("run typecheck: no receipt for ") for line in lines)
+    assert any(line.startswith("skipped scripts: receipt ") for line in lines)
+    assert ran == []  # not one step started
+    assert "gate: run" not in done.stderr  # no run folder, no queue: a plan is a question

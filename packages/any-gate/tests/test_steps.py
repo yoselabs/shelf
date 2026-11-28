@@ -69,7 +69,7 @@ def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
 def test_a_failing_step_fails_the_gate_and_prints_its_log_and_marks_it(fake: str) -> None:
     done = _steps(fake, "ok", "fail")
     assert done.returncode == 1
-    assert re.search(r"--- fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/fail\.log", done.stderr)
+    assert re.search(r"--- fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/[\w-]+/fail\.log", done.stderr)
     assert re.search(r"^FAIL fail \d+s", done.stderr, re.MULTILINE)
     assert "gate FAIL fail |" in done.stderr
     assert "ok output" not in done.stderr  # a passing step's output stays in its log
@@ -246,7 +246,7 @@ def test_a_label_tags_every_line_that_names_a_step_and_changes_no_log_file(fake:
     assert re.search(r"^gate base=\S+ files=\S+: backend:ok frontend:fail backend:skip$", done.stderr, re.MULTILINE)
     assert re.search(r"^ok   backend:ok \d+s", done.stderr, re.MULTILINE)
     assert re.search(r"^FAIL frontend:fail \d+s", done.stderr, re.MULTILINE)
-    assert re.search(r"--- frontend:fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/fail\.log", done.stderr)
+    assert re.search(r"--- frontend:fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/[\w-]+/fail\.log", done.stderr)
     assert "skipped backend:skip: skipped lint: no file changed" not in done.stderr
     assert "skipped backend:skip: lint: no file changed" in done.stderr
     assert "gate FAIL frontend:fail |" in done.stderr

@@ -64,3 +64,4 @@ def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     for name in [name for name in os.environ if name.startswith(_OUTER)]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "gate-leases"))
+    monkeypatch.setenv("GATE_LOG_ROOT", str(tmp_path / "gate-logs"))  # a test's step logs never land beside a real run's

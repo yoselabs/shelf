@@ -195,7 +195,7 @@ _ALLOWED = {
         ("packages/stream-proc/src/stream_proc/proctable.py:group_alive", 1),
         ("packages/stream-proc/src/stream_proc/tree.py:_Sent.call", 1),
     ),
-    # --- outcome-absent: 21 rows, 22 hits ---
+    # --- outcome-absent: 20 rows, 21 hits ---
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
@@ -204,7 +204,6 @@ _ALLOWED = {
         ("packages/any-gate-python/src/any_gate_python/graph.py:lock_touched", 1),
         ("packages/any-gate-python/src/any_gate_python/graph.py:touched_between", 1),
         ("packages/any-gate/src/any_gate/state.py:_git", 1),
-        ("packages/any-gate/src/any_gate/steps.py:_keep", 1),
         ("packages/blueprint/src/blueprint/concerns/gate/gate_audit_leftovers.py:clean.report", 1),
         ("packages/blueprint/src/blueprint/waivers.py:stray", 1),
         ("packages/any-lease/src/any_lease/leases.py:_read_limit", 1),

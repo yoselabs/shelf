@@ -43,6 +43,16 @@ def common_dir(repo: Path, env: Mapping[str, str]) -> Path | None:
     return Path(found) if found else None
 
 
+def worktree_path(repo: Path, env: Mapping[str, str], name: str) -> Path | None:
+    """`name` inside the git directory of THIS worktree (not the shared one); None outside a repo."""
+    return _own_path(repo, env, name)
+
+
+def branch(repo: Path, env: Mapping[str, str]) -> str:
+    """The checked-out branch; "" when detached or outside a repo."""
+    return _git(repo, env, "branch", "--show-current") or ""
+
+
 def _own_path(repo: Path, env: Mapping[str, str], name: str) -> Path | None:
     found = _git(repo, env, "rev-parse", "--path-format=absolute", "--git-path", name)
     return Path(found) if found else None

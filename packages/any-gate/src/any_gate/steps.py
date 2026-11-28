@@ -4,9 +4,12 @@ A step is a recipe the runner (`just`) is asked to run by name; each name is a r
 in a session of its own (`stream_proc.run`), so a step that hangs past `step_limit` has its whole process tree stopped, and a Ctrl-C stops
 every tree instead of orphaning it. A step's output goes to its log. A notice it must show now (a test slot's "waiting") goes to the
 terminal through the descriptor named in `GATE_NOTICE_FD`, which the runner passes on. A step that fails prints the head and the tail of
-its log at once (10 + 10 lines, each cut at 200 characters) and the path of the copy kept in `<git-dir>/gate-logs/<step>.log`, while the
+its log at once (10 + 10 lines, each cut at 200 characters) and the path of its log in the run's folder (`any_gate.runlog`), while the
 others keep running (the default: a fix-one-rerun-find-the-next loop costs more than the seconds saved); with a `halt` event
 (`--fail-fast`) the first failure stops the others' trees, and those steps are reported "not judged", never as passed.
+
+While the steps run, one line each as it starts, is skipped, passes or fails, and a heartbeat line for a step silent for `heartbeat`
+seconds (`gate NAME: running | skipped (why) | pass Ns | FAIL (exit N) Ns | still running Ns, last output Ns ago | log PATH`).
 
 Log-driven output, terse: a header `gate base=<ref> files=N: <steps>`, then after the steps one line per step, `ok|WARN|FAIL|stop NAME Ns |
 <why it ran> | <the step's own note>`, a skipped step as `skipped NAME: <why>` (the prefix other tools scan for), and a footer
@@ -21,7 +24,7 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,7 +33,6 @@ import stream_proc
 from any_gate import changed
 from any_gate import opens as step_opens
 from any_gate.notice import announce
-from any_gate.state import common_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -44,6 +46,7 @@ SHOWN_HEAD = 10
 SHOWN_TAIL = 10
 LINE_CAP = 200
 TIMED_OUT = 124  # a step stopped at its limit
+INFRASTRUCTURE = 70  # the exit code of a gate whose own machinery failed, not a check (BSD EX_SOFTWARE)
 INTERNAL = 70  # the gate itself failed while running a step (an unreadable log, a callback that raised): never a pass
 
 
@@ -90,21 +93,17 @@ def _note_of(step: Step) -> str:
     return found[-1] if found else ""
 
 
-def _keep(name: str, text: str, cwd: Path | None, env: Mapping[str, str]) -> str:
-    """Write a failed step's log where it survives the run; the path, or "" when nothing could be written."""
-    shared = common_dir(cwd or Path.cwd(), env)
-    folder = (shared / "gate-logs") if shared else Path(tempfile.gettempdir()) / "any-gate-logs"
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{name}.log"
-        path.write_text(text, encoding="utf-8")
-    except OSError:
-        return ""
-    return str(path)
-
-
 def _run_step(
-    name: str, log: Path, *, runner: str, cwd: Path | None, env: Mapping[str, str], tty: int, limit: float, stop: threading.Event
+    name: str,
+    log: Path,
+    *,
+    runner: str,
+    cwd: Path | None,
+    env: Mapping[str, str],
+    tty: int,
+    limit: float,
+    stop: threading.Event,
+    heard: Callable[[], None],
 ) -> tuple[int, bool]:
     """Run `runner name` in a session of its own into `log`; its exit code (see `_code`) and whether the gate stopped it."""
     writing = threading.Lock()  # stdout and stderr arrive from two reader threads
@@ -113,6 +112,8 @@ def _run_step(
         def write(line: str) -> None:
             with writing:
                 sink.write(line)
+                sink.flush()  # a reader of the log (tail -f, an agent) sees the step's output while it runs
+            heard()
 
         try:
             done = stream_proc.run(
@@ -128,6 +129,82 @@ def _run_step(
         return _code(done), done.timed_out in ("stopped", "idle")
 
 
+HEARTBEAT = 30.0  # seconds a running step may be silent before the gate says it is still running
+
+
+class _Beat:
+    """Says, per running step, that it is still running: after `every` seconds without output, then every `every` seconds."""
+
+    def __init__(self, every: float, say: Callable[[str], None]) -> None:
+        self.every, self.say = every, say
+        self.lock = threading.Lock()
+        self.live: dict[str, list[float]] = {}  # name -> [started, last output, last heartbeat]
+        self.logs: dict[str, str] = {}
+
+    def start(self, name: str, log: str) -> None:
+        now = time.monotonic()
+        with self.lock:
+            self.live[name] = [now, now, now]
+            self.logs[name] = log
+
+    def heard(self, name: str) -> None:
+        with self.lock:
+            if name in self.live:
+                self.live[name][1] = time.monotonic()
+
+    def stop(self, name: str) -> None:
+        with self.lock:
+            self.live.pop(name, None)
+
+    def due(self) -> list[str]:
+        now, lines = time.monotonic(), list[str]()
+        with self.lock:
+            for name, (started, last, beat) in self.live.items():
+                if now - max(last, beat) >= self.every:
+                    self.live[name][2] = now
+                    lines.append(
+                        f"gate {name}: still running {now - started:.0f}s, last output {now - last:.0f}s ago | log {self.logs[name]}"
+                    )
+        return lines
+
+    def loop(self, done: threading.Event) -> None:
+        while not done.wait(max(0.05, min(1.0, self.every / 4))):
+            for line in self.due():
+                self.say(_cut(line))
+
+
+@dataclass
+class _Hooks:
+    """What the gate hears and says while its steps run; each part optional."""
+
+    progress: Callable[[str], None] | None = None
+    started: Callable[[str], None] | None = None
+    ended: Callable[[Step], None] | None = None
+    on_done: Callable[[Step], None] | None = None
+    labels: Mapping[str, str] | None = None
+    saying: threading.Lock = field(default_factory=threading.Lock)
+    heard: threading.Lock = field(default_factory=threading.Lock)
+
+    def say(self, line: str) -> None:
+        if self.progress is not None:
+            with self.saying:
+                self.progress(_cut(line))
+
+    def finish(self, step: Step, shown: str, halt: threading.Event | None) -> None:
+        """A step ended (any way): say so, tell `ended`, and for a failure stop the others (fail-fast) and tell `on_done`."""
+        verdict = "stop" if step.stopped else ("pass" if step.returncode == 0 else f"FAIL (exit {step.returncode})")
+        self.say(f"gate {shown}: {verdict} {step.seconds}s")
+        if self.ended is not None:
+            self.ended(step)
+        if step.returncode == 0 or step.stopped:
+            return
+        if halt is not None:
+            halt.set()
+        if self.on_done is not None:
+            with self.heard:
+                self.on_done(step)
+
+
 def run_steps(
     names: Sequence[str],
     *,
@@ -140,6 +217,12 @@ def run_steps(
     halt: threading.Event | None = None,
     on_done: Callable[[Step], None] | None = None,
     opens: Path | None = None,
+    logs: Path | None = None,
+    progress: Callable[[str], None] | None = None,
+    heartbeat: float = HEARTBEAT,
+    started: Callable[[str], None] | None = None,
+    ended: Callable[[Step], None] | None = None,
+    labels: Mapping[str, str] | None = None,
 ) -> Report:
     """Run `runner NAME` for every name at once in `env`; `terminal` is the descriptor notices go to (default: a copy of stderr).
 
@@ -147,6 +230,10 @@ def run_steps(
     that failed, the moment it ends (under a lock: one call at a time). A step over `step_limit` seconds has its tree stopped (exit 124).
     With `opens` (a folder) every step runs with the open counter of `any_gate.opens` and writes its counts there.
     With a `halt` event the first failure sets it and every running step's tree is stopped (fail-fast); without one the others finish.
+
+    Each step's log is `<logs>/<name>.log`, written as the step runs and kept (default: a scratch folder, gone after the run).
+    `progress` hears one line per step as it starts, is skipped, passes or fails, and, every `heartbeat` seconds (0: never), one for
+    a step that has been silent that long. `started` and `ended` hear each step (a skipped one too) as it begins and ends.
     """
     own = terminal is None
     tty = os.dup(2) if own else terminal
@@ -155,33 +242,56 @@ def run_steps(
     skipped = dict(skip or {})
     began = time.monotonic()
     stopper = halt if halt is not None else threading.Event()  # a Ctrl-C sets it too, so every gate stops its trees
-    heard = threading.Lock()
+    hooks = _Hooks(progress, started, ended, on_done, labels)
+    beat = _Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
+
     with tempfile.TemporaryDirectory() as scratch:
+        folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
+            shown = _label(labels, name)
+            if hooks.started is not None:
+                hooks.started(name)
             if name in skipped:
                 results[name] = Step(name, 0, 0, skipped[name] + "\n")
+                hooks.say(f"gate {shown}: skipped ({skipped[name].removeprefix(SKIPPED).removeprefix(f'{name}: ')})")
+                if hooks.ended is not None:
+                    hooks.ended(results[name])
                 return
-            started = time.monotonic()
+            began_step = time.monotonic()
+            log = folder / f"{name}.log"
+            hooks.say(f"gate {shown}: running")
+            if beat is not None:
+                beat.start(shown, str(log))
             try:
-                log = Path(scratch) / f"{name}.log"
                 step_env = child_env if opens is None else step_opens.env_for(name, opens, child_env)
-                code, stopped = _run_step(name, log, runner=runner, cwd=cwd, env=step_env, tty=tty, limit=step_limit, stop=stopper)
+                code, stopped = _run_step(
+                    name,
+                    log,
+                    runner=runner,
+                    cwd=cwd,
+                    env=step_env,
+                    tty=tty,
+                    limit=step_limit,
+                    stop=stopper,
+                    heard=(lambda: beat.heard(shown)) if beat is not None else (lambda: None),
+                )
                 text = log.read_text(errors="replace")  # lossy-ok: display
-                kept = _keep(name, text, cwd, env) if code != 0 and not stopped else ""
-                step = Step(name, code, int(time.monotonic() - started), text, stopped, kept)
+                step = Step(name, code, int(time.monotonic() - began_step), text, stopped, str(log) if logs is not None else "")
             except Exception as err:  # noqa: BLE001 -- the gate's own failure becomes a failed step: a lost step must never read as a pass
-                step = Step(name, INTERNAL, int(time.monotonic() - started), f"gate: internal error running {name}: {err!r}\n")
+                step = Step(name, INTERNAL, int(time.monotonic() - began_step), f"gate: internal error running {name}: {err!r}\n")
+            if beat is not None:
+                beat.stop(shown)
             results[name] = step
-            if step.returncode == 0 or step.stopped:
-                return
-            if halt is not None:
-                halt.set()
-            if on_done is not None:
-                with heard:
-                    on_done(step)
+            hooks.finish(step, shown, halt)
 
-        _run_threads(names, one, stopper)
+        done = threading.Event()
+        if beat is not None:
+            threading.Thread(target=beat.loop, args=(done,), daemon=True).start()
+        try:
+            _run_threads(names, one, stopper)
+        finally:
+            done.set()
     if own:
         os.close(tty)
     return Report(tuple(results[name] for name in names), int(time.monotonic() - began))
@@ -359,8 +469,13 @@ def run_and_report(
     finished: Callable[[Report], None] | None = None,
     labels: Mapping[str, str] | None = None,
     hook: Path | None = None,
+    logs: Path | None = None,
+    heartbeat: float = HEARTBEAT,
+    started: Callable[[str], None] | None = None,
+    ended: Callable[[Step], None] | None = None,
 ) -> int:
-    """Run the steps, say each failure as it lands and the rest after; 0 when every step passed, else 1.
+    """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
+    0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
 
     `why` maps a step to the one line saying why it runs (`run test: no receipt for 1a2b3c4d`), shown on the step's line. `finished` hears
     the report once every step ended (never after a Ctrl-C or a signal): the gate leaves its receipts there.
@@ -378,7 +493,21 @@ def run_and_report(
             say(line)
 
     report = run_steps(
-        names, env=env, runner=runner, cwd=cwd, skip=skip, step_limit=step_limit, halt=halt, on_done=land, opens=opens or hook
+        names,
+        env=env,
+        runner=runner,
+        cwd=cwd,
+        skip=skip,
+        step_limit=step_limit,
+        halt=halt,
+        on_done=land,
+        opens=opens or hook,
+        logs=logs,
+        progress=say,
+        heartbeat=heartbeat,
+        started=started,
+        ended=ended,
+        labels=labels,
     )
     if finished is not None:
         finished(report)
@@ -387,4 +516,6 @@ def run_and_report(
     if opens is not None:
         for line in step_opens.lines(step_opens.collect(opens, names)):
             say(line)
+    if report.failed and all(step.returncode == INTERNAL for step in report.failed):
+        return INFRASTRUCTURE
     return 1 if report.failed or report.not_judged else 0
