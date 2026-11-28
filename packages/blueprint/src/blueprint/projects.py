@@ -8,13 +8,15 @@ many projects in one stack, so a stack cannot be the scope. Stdlib only, as the 
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
-from blueprint.model import walk
+from blueprint.model import walk, without_git_location
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -115,3 +117,31 @@ def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
         for folder, langs in sorted(languages.items())
         if "packages" not in folder.split("/")[:1] or folder in members
     )
+
+
+def locate(path: Path) -> tuple[Path, str]:
+    """`(repo root, project folder)` for a folder inside a repo: the git top level, and the deepest project folder holding `path`.
+
+    The folder is "." at the root, for a path no project holds, and in a repo with a single project: only a repo with several
+    projects judges less than the whole of it when run from inside one. Outside a git repo the path itself is the root.
+    """
+    here = path.resolve()
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=here,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+            env=without_git_location(os.environ),
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return here, "."
+    root = type(here)(top).resolve()
+    if root == here:
+        return root, "."
+    found = discover(root)
+    inside = here.relative_to(root).as_posix()
+    holding = [p.folder for p in found if p.folder != "." and (inside == p.folder or inside.startswith(f"{p.folder}/"))]
+    return (root, max(holding, key=len)) if holding and len(found) > 1 else (root, ".")

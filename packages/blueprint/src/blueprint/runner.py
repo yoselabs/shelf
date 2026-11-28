@@ -13,6 +13,7 @@ from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
 from blueprint.profile import DETECTION, Override, State, detect, load_state
+from blueprint.projects import discover
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,6 +37,8 @@ class Row:
     blueprint_gap: bool = False
     layer: str = "generic"
     version: int = 1
+    # ADR 0035: the project (folder) the row judges: a stack row's toolchain folder; empty for a repo-wide row. Not part of `key`.
+    project: str = ""
 
     @property
     def key(self) -> str:
@@ -136,6 +139,39 @@ def orphan_override_notices(overrides: tuple[Override, ...], row_ids: set[str], 
     )
 
 
+def _entries(state: State) -> list[tuple[str, str, str]]:
+    """`(kind, id, project)` of every waiver and override that names a project."""
+    return [("waiver", w.id, w.project) for w in state.waivers if w.project] + [
+        ("override", o.id, o.project) for o in state.overrides if o.project
+    ]
+
+
+def project_problems(state: State, rows: tuple[Row, ...], folders: tuple[str, ...]) -> tuple[str, ...]:
+    """A `project` that is no project of the repo (valid folders listed), or one on a repo-wide row (no project owns it)."""
+    out = []
+    for kind, eid, project in _entries(state):
+        if project not in folders:
+            out.append(
+                f"{kind} {eid!r} names project {project!r}, which is not a project of this repo (projects: {', '.join(folders) or 'none'})"
+            )
+        elif (own := [r for r in rows if r.id == eid]) and not any(r.project for r in own):
+            out.append(f"{kind} {eid!r} names project {project!r}, but checkpoint {eid} is repo-wide: drop `project`")
+    return tuple(out)
+
+
+def project_notices(state: State, rows: tuple[Row, ...], folders: tuple[str, ...]) -> tuple[str, ...]:
+    """A `project` entry whose checkpoint is judged for other projects only: it excuses nothing."""
+    out = []
+    for kind, eid, project in _entries(state):
+        own = [r for r in rows if r.id == eid and r.project]
+        if project in folders and own and not any(r.project == project for r in own):
+            where = ", ".join(sorted({r.project for r in own}))
+            out.append(
+                f"{kind} {eid!r} project {project!r} excuses nothing: that checkpoint is judged for {where}; name it, or drop `project`"
+            )
+    return tuple(out)
+
+
 def active(profile: Profile, concern: str | None = None, not_asked: dict[str, str] | None = None) -> list[Check]:
     """The registered checks that apply to `profile`, in registry order, minus those of a plugin the repo does not ask."""
     return [
@@ -164,11 +200,22 @@ def _judge(chk: Check, ctx: Context) -> list[Sub]:
     return [Sub(s.concern, s.id, s.statement, _refused(s.finding)) for s in result]
 
 
-def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str]) -> Row:
+def _project_of(sub: Sub, roots: dict[str, str]) -> str:
+    """The project a row judges: `stack/<name>` rows belong to that stack's folder; every other row is repo-wide (\"\")."""
+    return roots.get(sub.concern.removeprefix("stack/"), "") if sub.concern.startswith("stack/") else ""
+
+
+def _for(entry_project: str, row_project: str) -> bool:
+    """Whether a waiver or override with `project` (empty: repo-wide) applies to a row of `row_project`."""
+    return not entry_project or entry_project == row_project
+
+
+def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, roots: dict[str, str]) -> Row:
     finding = sub.finding
+    project = _project_of(sub, roots)
     verdict, evidence = finding.verdict, finding.evidence
     # A scoped override acts inside its check (Context.excused); only an unscoped one overrides the whole row.
-    override = next((o for o in state.overrides if o.id == sub.id and not o.scope), None)
+    override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
     if override is not None and verdict in {Verdict.PASSING, Verdict.NOT_APPLICABLE} and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from docs/blueprint/blueprint.toml")
     if override is not None and verdict is not Verdict.PASSING:
@@ -179,7 +226,9 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str]) -> Ro
             evidence = f"override{kind} {override.lasts}, decided by {override.decided_by}: {override.reason} (saw: {evidence})"
         else:
             evidence = f"{evidence}; {problem}"
-    waiver = next((w for w in state.waivers if w.id == sub.id and w.problem is None and w.until is not None), None)
+    waiver = next(
+        (w for w in state.waivers if w.id == sub.id and w.problem is None and w.until is not None and _for(w.project, project)), None
+    )
     if waiver is not None and verdict in {Verdict.PASSING, Verdict.NOT_APPLICABLE}:
         dead.append(f"waiver `{waiver.id}` is unused: its checkpoint passes without it; delete it")
     elif waiver is not None and verdict is Verdict.NOT_CHECKED:
@@ -202,6 +251,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str]) -> Ro
         finding.blueprint_gap,
         chk.layer,
         chk.version,
+        project,
     )
 
 
@@ -211,6 +261,13 @@ def _branch_aware(row: Row, branches: dict[str, list[str]]) -> Row:
         return row
     evidence, remediation = gate_git.branch_note(row.evidence, row.remediation, branches)
     return replace(row, evidence=evidence, remediation=remediation, fixed_by=FixedBy.OWNER)
+
+
+def scoped(result: Run, project: str) -> Run:
+    """`result` for one project: only its rows (the repo-wide ones belong to the repo, not to a project). "." is the whole repo."""
+    if project in {"", "."}:
+        return result
+    return replace(result, rows=tuple(r for r in result.rows if r.project == project))
 
 
 def run(repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None) -> Run:
@@ -231,12 +288,14 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
     ctx = Context(repo=repo, profile=profile, settings=state.settings, overrides=state.overrides, today=today)
     if env is not None:
         ctx.env = env
+    roots = dict(profile.stack_roots)
+    folders = tuple(dict.fromkeys((*(p.folder for p in discover(repo, state.skip)), *roots.values())))
     not_asked = resolve(state.plugins)
     checks = active(profile, concern, not_asked)
     dead: list[str] = []
     # A check such as stack.roles reports rows of other plugins (stack.<name>.<role>): drop the ones of a plugin not asked.
     rows = tuple(
-        _row(c, sub, state, today, dead)
+        _row(c, sub, state, today, dead, roots=roots)
         for c in checks
         if audit or not c.audit_only
         for sub in _judge(c, ctx)
@@ -255,7 +314,7 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
         profile=profile,
         set_hash=set_hash(active(profile, None, not_asked)),
         rows=rows,
-        problems=(*state.problems, *waivers.unknown(state.waivers, known_ids())),
+        problems=(*state.problems, *waivers.unknown(state.waivers, known_ids()), *project_problems(state, rows, folders)),
         skipped_audit=skipped,
         overrides=state.overrides,
         notices=(
@@ -267,6 +326,7 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
             *waiver_notices(state.waivers, today),
             *(waivers.stray(repo) if concern is None else ()),
             *scoped_dead_notices(ctx, {r.id for r in rows}),
+            *project_notices(state, rows, folders),
             *orphans,
         ),
     )
