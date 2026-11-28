@@ -63,6 +63,7 @@ def _green(clone: Path, *names: str) -> None:
         check=True,
         capture_output=True,
         cwd=clone,
+        env={name: value for name, value in os.environ.items() if name != "GATE_FAIL_FAST"},  # --all and --fail-fast do not mix
     )
 
 

@@ -40,7 +40,7 @@ FILE = "gate-inputs.toml"
 DEFAULTS = ".blueprint/step-inputs.toml"
 # The gate's own definition: a change to it can change what any step does, so every step runs.
 SHORT = 8  # hex digits of a receipt key shown in a skip line
-_DEFINITION = (FILE, DEFAULTS, "justfile", "Justfile", ".blueprint/*")
+DEFINITION = (FILE, DEFAULTS, "justfile", "Justfile", ".blueprint/*")
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -82,7 +82,7 @@ def step_keys(repo: Path, names: Sequence[str], files: Mapping[str, str]) -> dic
 
     The key says exactly which content the step judges, so a receipt under it proves a pass on that content."""
     wanted = declared(repo)
-    definition = _matching(files, _DEFINITION)
+    definition = _matching(files, DEFINITION)
     return {name: key(step=name, inputs=_matching(files, wanted[name]), definition=definition) for name in names if name in wanted}
 
 

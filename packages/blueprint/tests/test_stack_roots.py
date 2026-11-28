@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from datetime import date
@@ -174,15 +175,23 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     python_steps = {"typecheck", "deps", "test"}
     node_steps = {"ui-lint", "ui-test"}
     names = sorted(python_steps | node_steps)
+    store = pytest.importorskip("any_gate").Receipts(tmp_path / "receipts.json")
+
+    def passed() -> None:  # every step passes on the tree as it is now, as a finished gate leaves it
+        for step, found in inputs.step_keys(repo.root, names, inputs.files_of(repo.root, os.environ) or {}).items():
+            store.record(inputs.receipt_name(step), found)
+
+    def explain() -> tuple[dict[str, str], dict[str, str]]:
+        return inputs.explain(repo.root, names, store, inputs.files_of(repo.root, os.environ))
+
+    passed()
     repo.write("frontend/app.js", "export const x = 1\n")
-    skips, runs = inputs.explain(repo.root, names, recorded=lambda: True)
+    skips, runs = explain()
     assert python_steps <= set(skips), (skips, runs)
     assert node_steps <= set(runs)
-    repo.git("add", "-A")
-    repo.git("commit", "-qm", "frontend")
-    repo.git("push", "-q")
+    passed()
     repo.write("backend/src/app/x.py", "x = 1\n")
-    skips, runs = inputs.explain(repo.root, names, recorded=lambda: True)
+    skips, runs = explain()
     assert node_steps <= set(skips), (skips, runs)
     assert python_steps <= set(runs)
 
