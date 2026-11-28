@@ -1,7 +1,7 @@
 ---
 id: 0035
 title: The project (a folder with its own manifest) is the unit config and gate logs are scoped by
-statement: A project is a folder with a manifest (single project, workspace member, backend/, frontend/); waivers and overrides take an optional `project = "<folder>"`, the gate tags every line `project:step`, and a run from a project folder judges that project only.
+statement: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`, a run from a project folder judges only it.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
