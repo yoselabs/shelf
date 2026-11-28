@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 - **Text to speech, added beside transcription; no existing port, signature or stored byte changes.** `Synthesizer` (`synthesize(text, ref, *, seed) -> Clip`), `Reference(audio, transcript)` and `Clip(samples, sample_rate, peak_memory_gb)` in `any_speech` (numpy only under `TYPE_CHECKING`; the core import needs none).
 - `adapters.FishDrama3` (mlx-audio, `mlx-community/fish-audio-drama-3-3bit`, speaker tag added to the reference transcript, `mx.random.seed`, MLX cache cap; with `HF_HUB_OFFLINE` set it loads from the Hugging Face cache only) and `adapters.WhisperMlx` (a `Transcriber`, `mlx-community/whisper-large-v3-turbo`, Russian by default; word times are even splits of each segment, enough for the heard check, not for alignment; needs ffmpeg on PATH).

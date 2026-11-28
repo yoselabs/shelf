@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0
+
+- No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-speech 0.10.0 (text to speech); consumers pin one tag for every shelf source.
+
 ## 0.21.0
 
 - **Opt-in ADR index (shelf-dx58).** `adr-index = true` under `[tool.blueprint.gate]` makes `blueprint gate render` write `docs/adr/INDEX.md` from the ADR frontmatter (the shelf's `any_knowledge` generator, absorbed as `blueprint.adr_index`); `render --check`, so the gate's `blueprint` step, fails on a missing or stale index. The one command, in the header and in docs: `uv run blueprint gate render`. Frontmatter `superseded_by` and `amends` are parsed: the index shows `(amends NNNN)`, and a dangling reference or a superseded ADR with no `superseded_by` is drift. Off by default: no audit row, no step, no file. Corpus diff against 0.20.0 (42 repos): unchanged, 42 of 42. Not done: the audit row for prose restating a superseded decision.
