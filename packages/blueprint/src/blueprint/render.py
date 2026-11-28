@@ -86,6 +86,27 @@ def _in_python_folder(rendered: dict[str, str], folder: str) -> dict[str, str]:
     return out
 
 
+def _project_name(folder: str) -> str:
+    """How the gate names a project folder in its output: the folder, or `root` for the repo root."""
+    return "root" if folder == "." else folder
+
+
+def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> str:
+    """The `--label STEP=PROJECT:STEP` flags and `--invoked-from` (ADR 0036) of the `steps` recipes: empty for one project folder.
+
+    `owners` maps a step to the project folder it judges; every other step is the repo's (`repo:blueprint`). Whole forms of a step
+    (`test-all`) share its project.
+    """
+    if len(set(owners.values())) < 2:
+        return ""
+    whole_of = {w: s for s, w in zip(steps, whole, strict=False)}
+    out = []
+    for name in dict.fromkeys([*steps, *whole]):
+        folder = owners.get(whole_of.get(name, name))
+        out.append(f"--label {name}={_project_name(folder) if folder else 'repo'}:{name} ")
+    return "--invoked-from {{ invocation_directory() }} " + "".join(out)
+
+
 def parts(repo: Path) -> dict[str, str]:
     """`{path relative to the repo: text}` of every part this repo's stacks call for."""
     stack_parts = _stack_parts(repo)
@@ -104,7 +125,10 @@ def parts(repo: Path) -> dict[str, str]:
     steps = list(dict.fromkeys(steps))
     whole: list[str] = [_WHOLE.get(s, s) for s in steps] if gate_py.release_gate(repo) else []
     base = (_TEMPLATES / "base.just").read_text()
+    py_steps = [step for name, group in stack_parts if name == "python" for step in (*group, *(("arch",) if contracts else ()))]
+    owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
+    base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
     installs = []
     for stack, folder in sorted(detected_stack_roots(repo)):
         if stack not in {"node", "node-tooling"}:

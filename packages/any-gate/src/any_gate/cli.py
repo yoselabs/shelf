@@ -52,6 +52,7 @@ from any_gate.gate_lease import REPEAT_WAIT_NOTICE, WAIT_LIMIT, default_root, ho
 from any_gate.notice import descriptor, scrub
 from any_gate.receipts import Receipts
 from any_gate.runner import RunResult, run_runner
+from any_gate.scope import scope_steps
 from any_gate.state import GateState, common_dir
 from any_gate.steps import GATE_BUDGET, STEP_BUDGET, STEP_LIMIT, Report, recordable, run_and_report
 
@@ -238,6 +239,14 @@ def _recorder(repo: Path, receipts: Receipts | None, before: dict[str, str] | No
     return record
 
 
+def _label_pair(text: str) -> tuple[str, str]:
+    step, sep, label = text.partition("=")
+    if not sep or not step or not label:
+        message = f"want STEP=LABEL, got {text!r}"
+        raise argparse.ArgumentTypeError(message)
+    return step, label
+
+
 def _steps(args: argparse.Namespace) -> int:
     fail_fast = args.fail_fast or os.environ.get("GATE_FAIL_FAST", "").lower() not in ("", "0", "false", "no")
     if len(set(args.names)) != len(args.names):
@@ -252,6 +261,12 @@ def _steps(args: argparse.Namespace) -> int:
         except ValueError:  # not the main thread: the caller owns signals
             break
     repo = Path(args.repo).resolve()
+    labels = dict(args.label)
+    names, project = scope_steps(args.names, labels, repo, Path(args.invoked_from)) if args.invoked_from else (list(args.names), None)
+    if project is not None:
+        args.names = names
+        _say(f"gate: run from {project}/: only the {project} project's steps; no pass is recorded for the whole tree")
+        GateState(repo, _receipts(None, repo) or Receipts(Path(os.devnull)), os.environ).unjudged(f"only the {project} project was judged")
     with (
         hold(
             _lease_root(args.lease_root),
@@ -278,6 +293,7 @@ def _steps(args: argparse.Namespace) -> int:
             say=_say,
             skip=skip,
             why=why,
+            labels=labels,
             step_limit=args.step_limit,
             halt=threading.Event() if fail_fast else None,
             opens=counted,
@@ -329,6 +345,57 @@ def _state(args: argparse.Namespace) -> int:
     return 0
 
 
+def _steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `steps` verb's flags."""
+    st = sub.add_parser("steps", help="run the gate's steps (recipes) at once, with one timing line and the log of each failure")
+    st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
+    st.add_argument(
+        "--step-budget", type=float, default=float(os.environ.get("GATE_STEP_BUDGET") or STEP_BUDGET), help="seconds a step may take"
+    )
+    st.add_argument(
+        "--gate-budget", type=float, default=float(os.environ.get("GATE_BUDGET") or GATE_BUDGET), help="seconds the gate may take"
+    )
+    st.add_argument(
+        "--step-limit",
+        type=float,
+        default=float(os.environ.get("GATE_STEP_LIMIT") or STEP_LIMIT),
+        help="seconds before a step's whole process tree is stopped (a hang guard; default 3600)",
+    )
+    st.add_argument("--fail-fast", action="store_true", help="on the first failure stop the other steps (reported as not judged)")
+    st.add_argument(
+        "--opens", action="store_true", help="count each step's file opens and process starts (python only; see any_gate.opens)"
+    )
+    st.add_argument("--reads", action="store_true", help="judge each step's inputs against the files it read (any_gate.reads); 1 on UNDER")
+    st.add_argument(
+        "--gate-slots",
+        type=int,
+        default=int(os.environ.get("GATE_SLOTS") or 1),
+        help="gates allowed at once on this box (default $GATE_SLOTS, else 1; 0: no lease): a second gate waits",
+    )
+    st.add_argument(
+        "--gate-wait",
+        type=float,
+        default=float(os.environ.get("GATE_WAIT") or WAIT_LIMIT),
+        help="seconds between re-judging a live holder; dead or stale ($GATE_STALE_AFTER, 7200s) ones are overridden",
+    )
+    st.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
+    st.add_argument(
+        "--label",
+        action="append",
+        default=[],
+        type=_label_pair,
+        metavar="STEP=LABEL",
+        help="print LABEL (`backend:lint`) wherever the gate names STEP; recipes and log files keep the step's name",
+    )
+    st.add_argument(
+        "--invoked-from",
+        help="the folder the gate was started in (just: `{{ invocation_directory() }}`): inside a project folder, only its steps run",
+    )
+    st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
+    st.add_argument("--repo", default=".", help="the repo whose gate-inputs.toml and changes decide what is skipped")
+    st.add_argument("names", nargs="+", metavar="STEP")
+
+
 def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
     parser = argparse.ArgumentParser(prog="any-gate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -363,41 +430,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     ch.add_argument("--config", action="append", default=[], help="a file (or glob) whose change selects everything")
     ch.add_argument("--not", dest="skip", action="append", default=[], metavar="GLOB", help="never select a path matching this")
     ch.add_argument("patterns", nargs="+", metavar="GLOB")
-    st = sub.add_parser("steps", help="run the gate's steps (recipes) at once, with one timing line and the log of each failure")
-    st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
-    st.add_argument(
-        "--step-budget", type=float, default=float(os.environ.get("GATE_STEP_BUDGET") or STEP_BUDGET), help="seconds a step may take"
-    )
-    st.add_argument(
-        "--gate-budget", type=float, default=float(os.environ.get("GATE_BUDGET") or GATE_BUDGET), help="seconds the gate may take"
-    )
-    st.add_argument(
-        "--step-limit",
-        type=float,
-        default=float(os.environ.get("GATE_STEP_LIMIT") or STEP_LIMIT),
-        help="seconds before a step's whole process tree is stopped (a hang guard; default 3600)",
-    )
-    st.add_argument("--fail-fast", action="store_true", help="on the first failure stop the other steps (reported as not judged)")
-    st.add_argument(
-        "--opens", action="store_true", help="count each step's file opens and process starts (python only; see any_gate.opens)"
-    )
-    st.add_argument("--reads", action="store_true", help="judge each step's inputs against the files it read (any_gate.reads); 1 on UNDER")
-    st.add_argument(
-        "--gate-slots",
-        type=int,
-        default=int(os.environ.get("GATE_SLOTS") or 1),
-        help="gates allowed at once on this box (default $GATE_SLOTS, else 1; 0: no lease): a second gate waits",
-    )
-    st.add_argument(
-        "--gate-wait",
-        type=float,
-        default=float(os.environ.get("GATE_WAIT") or WAIT_LIMIT),
-        help="seconds between re-judging a live holder; dead or stale ($GATE_STALE_AFTER, 7200s) ones are overridden",
-    )
-    st.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
-    st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
-    st.add_argument("--repo", default=".", help="the repo whose gate-inputs.toml and changes decide what is skipped")
-    st.add_argument("names", nargs="+", metavar="STEP")
+    _steps_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "steps":
         return _steps(args)

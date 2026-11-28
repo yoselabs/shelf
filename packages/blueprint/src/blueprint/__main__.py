@@ -24,7 +24,8 @@ from pathlib import Path
 
 from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, init, preset, render, report
 from blueprint.concerns.gate import gate_audit_leftovers
-from blueprint.runner import run, run_audit
+from blueprint.projects import locate
+from blueprint.runner import run, run_audit, scoped
 
 _GATE_HELP = """\
 The steps of `just check`. The justfile and the git hooks run them; each one is also a recipe (`just guard`, `just preset`, ...).
@@ -143,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         return _GATE_STEPS[args.step](args)
     if args.list is not None:
         return _list(args)
-    result = (run_audit if args.audit else run)(args.repo, concern=args.concern)
+    root, project = locate(args.repo.expanduser(), os.environ)
+    result = scoped((run_audit if args.audit else run)(root, concern=args.concern), project)
     text = report.as_json(result) if args.json else report.gate(result) if args.brief else report.markdown(result)
     sys.stdout.write(text + "\n")
     if args.write:

@@ -232,10 +232,24 @@ def _cut(line: str) -> str:
     return line if len(line) <= LINE_CAP else line[: LINE_CAP - 1] + "…"
 
 
-def failure_lines(step: Step) -> list[str]:
+def _label(labels: Mapping[str, str] | None, name: str) -> str:
+    """What the gate prints for a step: its label (`backend:lint`) when it has one, else its name. Files and recipes keep the name."""
+    return (labels or {}).get(name, name)
+
+
+def _skipped(line: str, name: str, labels: Mapping[str, str] | None) -> str:
+    """A step's own `skipped ...` line, naming the step by its label: `skipped NAME: why` keeps its why, other text follows the label."""
+    label = _label(labels, name)
+    if label == name:
+        return line
+    rest = line.removeprefix(SKIPPED)
+    return f"{SKIPPED}{label}{rest.removeprefix(name)}" if rest.startswith(f"{name}:") else f"{SKIPPED}{label}: {rest}"
+
+
+def failure_lines(step: Step, labels: Mapping[str, str] | None = None) -> list[str]:
     """What a failed step shows: its name and seconds, the first 10 and last 10 lines of its log, and where the whole log is."""
     log = [_cut(line) for line in step.log.rstrip("\n").splitlines()]
-    lines = [f"--- {step.name} ✗ {step.seconds}s"]
+    lines = [f"--- {_label(labels, step.name)} ✗ {step.seconds}s"]
     if len(log) <= SHOWN_HEAD + SHOWN_TAIL:
         lines += log
     else:
@@ -268,7 +282,13 @@ def recordable(step: Step) -> bool:
 
 
 def render(
-    report: Report, *, step_budget: float, gate_budget: float, shown: Collection[str] = (), why: Mapping[str, str] | None = None
+    report: Report,
+    *,
+    step_budget: float,
+    gate_budget: float,
+    shown: Collection[str] = (),
+    why: Mapping[str, str] | None = None,
+    labels: Mapping[str, str] | None = None,
 ) -> list[str]:
     """The lines the gate prints after its steps: one per step (a skipped one as its `skipped ...` line), the logs of failures not
     already `shown`, the budget warnings and the footer."""
@@ -278,7 +298,7 @@ def render(
     for step in report.steps:
         skip = next((line for line in step.log.splitlines() if line.startswith(SKIPPED)), None)
         if skip is not None and step.returncode == 0:
-            lines.append(_cut(skip))
+            lines.append(_cut(_skipped(skip, step.name, labels)))
             counts["skipped"] += 1
             continue
         status = _status(step, why.get(step.name, ""))
@@ -288,33 +308,38 @@ def render(
         if status == "FAIL":
             parts.append(f"log {step.log_path}" if step.log_path else "")
         detail = " | ".join(p for p in parts if p)
-        lines.append(_cut(f"{status:<4} {step.name} {step.seconds}s{over}" + (f" | {detail}" if detail else "")))
+        lines.append(_cut(f"{status:<4} {_label(labels, step.name)} {step.seconds}s{over}" + (f" | {detail}" if detail else "")))
     for step in report.failed:
         if step.name not in shown:
-            lines += failure_lines(step)
+            lines += failure_lines(step, labels)
     if report.total > gate_budget:
         lines.append(f"gate: ⚠ {report.total}s is over the {gate_budget:g}s gate budget: find the slow step above")
     if report.not_judged:
         lines.append(
-            f"gate: not judged (stopped by --fail-fast, run without it to see them): {' '.join(s.name for s in report.not_judged)}"
+            "gate: not judged (stopped by --fail-fast, run without it to see them): "
+            + " ".join(_label(labels, s.name) for s in report.not_judged)
         )
-    verdict = "FAIL " + " ".join(step.name for step in report.failed) if report.failed else ("STOPPED" if report.not_judged else "ok")
+    verdict = (
+        "FAIL " + " ".join(_label(labels, step.name) for step in report.failed)
+        if report.failed
+        else ("STOPPED" if report.not_judged else "ok")
+    )
     tally = " ".join(f"{n} {k}" for k, n in counts.items() if n)
     lines.append(f"gate {verdict} | {tally} | {report.total}s")
     return lines
 
 
-def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None) -> str:
+def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> str:
     """`gate base=<sha> files=N: a b c`: what the change set was measured against, so a gate that judged nothing shows `base=NONE`.
 
     Asks git again (4 calls): the reasons in `why` were computed by `inputs.explain`, which does not hand its change set on. `--all`
     asks nothing."""
     if why and all(text.endswith("--all") for text in why.values()):
-        return f"gate base=- files=all: {' '.join(names)}"
+        return f"gate base=- files=all: {' '.join(_label(labels, n) for n in names)}"
     start = changed.base(repo)
     moved = changed.changed(repo) if start else None
     where = f"base={start[:7]} files={len(moved)}" if start and moved is not None else "base=NONE files=all"
-    return f"gate {where}: {' '.join(names)}"
+    return f"gate {where}: {' '.join(_label(labels, n) for n in names)}"
 
 
 def run_and_report(
@@ -332,22 +357,24 @@ def run_and_report(
     opens: Path | None = None,
     why: Mapping[str, str] | None = None,
     finished: Callable[[Report], None] | None = None,
+    labels: Mapping[str, str] | None = None,
     hook: Path | None = None,
 ) -> int:
     """Run the steps, say each failure as it lands and the rest after; 0 when every step passed, else 1.
 
     `why` maps a step to the one line saying why it runs (`run test: no receipt for 1a2b3c4d`), shown on the step's line. `finished` hears
     the report once every step ended (never after a Ctrl-C or a signal): the gate leaves its receipts there.
+    `labels` maps a step to the name the gate prints for it (`backend:lint`, the project and the step); recipes and log files keep the name.
 
     With a `hook` folder (made by `opens.prepare`) the hook runs but nothing is printed (`reads` reads it afterwards).
     With an `opens` folder (made by `opens.prepare`) each step's file opens and process starts are counted and printed last.
     """
-    say(header(cwd or Path.cwd(), names, why))
+    say(header(cwd or Path.cwd(), names, why, labels))
     shown: list[str] = []
 
     def land(step: Step) -> None:
         shown.append(step.name)
-        for line in failure_lines(step):
+        for line in failure_lines(step, labels):
             say(line)
 
     report = run_steps(
@@ -355,7 +382,7 @@ def run_and_report(
     )
     if finished is not None:
         finished(report)
-    for line in render(report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why):
+    for line in render(report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels):
         say(line)
     if opens is not None:
         for line in step_opens.lines(step_opens.collect(opens, names)):
