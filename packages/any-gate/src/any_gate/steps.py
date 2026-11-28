@@ -274,6 +274,13 @@ def _status(step: Step, why: str) -> str:
     return "ok"
 
 
+def recordable(step: Step) -> bool:
+    """Whether a step's pass is proof: it ran (not skipped), exited 0, was not stopped, and did not note `0 ...` (it judged something)."""
+    if step.returncode != 0 or step.stopped or any(line.startswith(SKIPPED) for line in step.log.splitlines()):
+        return False
+    return _note_of(step).split(" ", 1)[0] != "0"
+
+
 def render(
     report: Report,
     *,
@@ -349,12 +356,14 @@ def run_and_report(
     halt: threading.Event | None = None,
     opens: Path | None = None,
     why: Mapping[str, str] | None = None,
+    finished: Callable[[Report], None] | None = None,
     labels: Mapping[str, str] | None = None,
     hook: Path | None = None,
 ) -> int:
     """Run the steps, say each failure as it lands and the rest after; 0 when every step passed, else 1.
 
-    `why` maps a step to the one line saying why it runs (`run test: 3 changed (*.py)`), shown on the step's line.
+    `why` maps a step to the one line saying why it runs (`run test: no receipt for 1a2b3c4d`), shown on the step's line. `finished` hears
+    the report once every step ended (never after a Ctrl-C or a signal): the gate leaves its receipts there.
     `labels` maps a step to the name the gate prints for it (`backend:lint`, the project and the step); recipes and log files keep the name.
 
     With a `hook` folder (made by `opens.prepare`) the hook runs but nothing is printed (`reads` reads it afterwards).
@@ -371,6 +380,8 @@ def run_and_report(
     report = run_steps(
         names, env=env, runner=runner, cwd=cwd, skip=skip, step_limit=step_limit, halt=halt, on_done=land, opens=opens or hook
     )
+    if finished is not None:
+        finished(report)
     for line in render(report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels):
         say(line)
     if opens is not None:

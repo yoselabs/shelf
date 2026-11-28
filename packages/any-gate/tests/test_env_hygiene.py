@@ -23,7 +23,7 @@ HOOK = {
 
 
 def test_the_golden_inputs_tests_pass_under_a_pre_push_hooks_environment() -> None:
-    target = f"{HERE / 'test_inputs.py'}::test_a_skipped_step_is_reported_as_a_skipped_line"
+    target = f"{HERE / 'test_inputs.py'}::test_a_skipped_step_names_its_receipt"
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider", "-p", "no:xdist", target],
         env={**os.environ, **HOOK, "ANY_GATE_LEASED": str(os.getpid())},

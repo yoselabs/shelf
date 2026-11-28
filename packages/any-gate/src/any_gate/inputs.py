@@ -11,10 +11,13 @@ repo's `gate-inputs.toml` holds only its exceptions: a list there WIDENS the ste
 nothing about (a repo's own) declares its inputs there. A repo may NARROW a step only with a reason, `[narrow] step = "why"`: then
 its own list replaces the default (the audit fails a `[narrow]` entry with no reason).
 
-A step with no default and no entry always runs (it declared nothing, so it may read anything). Everything runs when the changed
-files cannot be told (no base, git failed), when either file or the gate's own files changed (`justfile`, `.blueprint/*`), or when
-asked for everything (`check-all`). A step skipped here is never started: no process, no file read beyond the two files and git's
-answer.
+A step with no default and no entry always runs (it declared nothing, so it may read anything). A step is skipped only when a
+RECEIPT says it passed on its current inputs: after a step passes, the gate records `(step, blob ids of the files its globs match, blob
+ids of the gate's own files: `justfile`, `.blueprint/*`, both toml files)` in the receipts file of the git directory (`gate-receipts.json`,
+name `step-<step>`). Any change to a step's inputs or to the gate's definition is a different key, so the step runs; so does a step whose
+inputs never passed, even when nothing changed since the base (the base may never have been gated). `--all` (`check-all`) ignores
+receipts. A failed, stopped or interrupted step records nothing, nor one that judged nothing, nor any when a file changed during the run.
+The ids come from git (a temp index, as `any_gate.state` does): no file is read. A step skipped here is never started.
 """
 
 from __future__ import annotations
@@ -24,14 +27,19 @@ import tomllib
 from typing import TYPE_CHECKING
 
 from any_gate import changed
+from any_gate.receipts import key
+from any_gate.state import working_files
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
+
+    from any_gate.receipts import Receipts
 
 FILE = "gate-inputs.toml"
 DEFAULTS = ".blueprint/step-inputs.toml"
 # The gate's own definition: a change to it can change what any step does, so every step runs.
+SHORT = 8  # hex digits of a receipt key shown in a skip line
 DEFINITION = (FILE, DEFAULTS, "justfile", "Justfile", ".blueprint/*")
 
 
@@ -60,44 +68,53 @@ def _globs(globs: Sequence[str]) -> str:
     return " ".join(globs[:3]) + (" …" if len(globs) > 3 else "")
 
 
-def explain(repo: Path, names: Sequence[str], recorded: Callable[[], bool] = lambda: False) -> tuple[dict[str, str], dict[str, str]]:
-    """`(skips, runs)`: the steps among `names` not to start, each with the `skipped ...` line to print, and the others each with a
-    one-line reason they run (`run test: 3 changed (*.py)`).
+def files_of(repo: Path, env: Mapping[str, str]) -> dict[str, str] | None:
+    """Path -> blob id of every file the gate could judge (see `state.working_files`); None when git cannot say."""
+    return working_files(repo, env)
 
-    A step declaring inputs none of which changed is skipped. An empty change set skips them only when `recorded()` says a gate
-    already passed this tree: a clean tree no gate judged (a fresh clone, a merge, a reset) has nothing "changed".
+
+def _matching(files: Mapping[str, str], globs: Sequence[str]) -> list[list[str]]:
+    return [[path, blob] for path, blob in sorted(files.items()) if any(fnmatch.fnmatchcase(path, g) for g in globs)]
+
+
+def step_keys(repo: Path, names: Sequence[str], files: Mapping[str, str]) -> dict[str, str]:
+    """Step -> receipt key for each of `names` that declares inputs: the step, its inputs' blob ids and the gate definition's.
+
+    The key says exactly which content the step judges, so a receipt under it proves a pass on that content."""
+    wanted = declared(repo)
+    definition = _matching(files, DEFINITION)
+    return {name: key(step=name, inputs=_matching(files, wanted[name]), definition=definition) for name in names if name in wanted}
+
+
+def receipt_name(step: str) -> str:
+    return f"step-{step}"
+
+
+def explain(
+    repo: Path, names: Sequence[str], receipts: Receipts | None, files: Mapping[str, str] | None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """`(skips, runs)`: the steps among `names` not to start, each with the `skipped NAME: receipt HASH` line to print, and the others
+    each with a one-line reason they run (`run test: no receipt for 1a2b3c4d`).
+
+    A step is skipped only when a receipt says it passed on its current inputs; a step that never did runs, whatever changed since the
+    base. A step declaring nothing, a tree git cannot read and a missing receipts file all run.
     """
     wanted = declared(repo)
-    blind = {name: f"run {name}: declares no inputs" for name in names if name not in wanted}
-    if len(blind) == len(names):
-        return {}, blind  # nothing declared: ask git nothing
-    moved = changed.changed(repo)
-    everything = (
-        "changed files unknown"
-        if moved is None
-        else "gate definition changed"
-        if any(fnmatch.filter(moved, d) for d in DEFINITION)
-        else "no gate passed this tree"
-        if not moved and not recorded()
-        else None
-    )
+    runs = {name: f"run {name}: declares no inputs" for name in names if name not in wanted}
+    if len(runs) == len(names):
+        return {}, runs  # nothing declared: ask git nothing
+    if files is None or receipts is None:
+        return {}, {name: runs.get(name, f"run {name}: tree unknown") for name in names}
+    keys = step_keys(repo, names, files)
     skips: dict[str, str] = {}
-    runs = dict(blind)
-    for name in names:
-        if name in blind:
-            continue
-        if everything is not None or moved is None:
-            runs[name] = f"run {name}: {everything}"
-            continue
-        hits = [glob for glob in wanted[name] if fnmatch.filter(moved, glob)]
-        if hits:
-            count = len({path for glob in hits for path in fnmatch.filter(moved, glob)})
-            runs[name] = f"run {name}: {count} changed ({_globs(hits)})"
+    for name, found in keys.items():
+        if receipts.has(receipt_name(name), found):
+            skips[name] = f"{changed.SKIPPED_PREFIX}{name}: receipt {found[:SHORT]}"
         else:
-            skips[name] = f"{changed.SKIPPED_PREFIX}{name}: none of {_globs(wanted[name])} changed"
+            runs[name] = f"run {name}: no receipt for {found[:SHORT]}"
     return skips, {name: runs[name] for name in names if name in runs}
 
 
-def unaffected(repo: Path, names: Sequence[str], recorded: Callable[[], bool] = lambda: False) -> dict[str, str]:
-    """The steps among `names` that declare inputs none of which changed, each with the reason to print (`explain`'s skips)."""
-    return explain(repo, names, recorded)[0]
+def unaffected(repo: Path, names: Sequence[str], receipts: Receipts | None, files: Mapping[str, str] | None) -> dict[str, str]:
+    """The steps among `names` with a receipt for their current inputs, each with the reason to print (`explain`'s skips)."""
+    return explain(repo, names, receipts, files)[0]
