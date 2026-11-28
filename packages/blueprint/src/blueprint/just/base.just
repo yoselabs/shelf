@@ -46,12 +46,12 @@ beads-lint:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m any_gate steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m any_gate steps --runner {{ just_executable() }} @LABELS@{{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run python -m any_gate steps --all --runner {{ just_executable() }} {{ names }}
+    uv run python -m any_gate steps --all --runner {{ just_executable() }} @LABELS@{{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.

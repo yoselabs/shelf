@@ -260,6 +260,7 @@ def as_json(run: Run) -> str:
                     "fixed_by": str(r.fixed_by),
                     "blueprint_gap": r.blueprint_gap,
                     "layer": r.layer,
+                    **({"project": r.project} if r.project else {}),
                 }
                 for r in run.rows
             ],
