@@ -19,21 +19,39 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_lease import Leases, LeaseTimeoutError
+from any_lease import Leases, LeaseTimeoutError, Waiting
 from stream_proc import alive
 
+from any_gate.errors import GateError
+from any_gate.state import branch
+
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping
+    from collections.abc import Callable, Generator, Mapping, Sequence
 
-    from any_lease import Waiting
-
-__all__ = ["GATE_LEASE", "LEASED_ENV", "REPEAT_WAIT_NOTICE", "STALE_AFTER", "WAIT_LIMIT", "default_root", "hold", "wait_message"]
+__all__ = [
+    "BUSY",
+    "GATE_LEASE",
+    "LEASED_ENV",
+    "REPEAT_WAIT_NOTICE",
+    "STALE_AFTER",
+    "WAIT_LIMIT",
+    "LeaseBusyError",
+    "default_root",
+    "hold",
+    "lease_label",
+    "wait_message",
+]
 
 GATE_LEASE = "gate"
 LEASED_ENV = "ANY_GATE_LEASED"
+BUSY = 75  # the exit code of a gate that was told not to queue (`--wait`) and found the slot held (EX_TEMPFAIL)
 WAIT_LIMIT = 900.0  # seconds between re-judgements of a live holder (it is waited for, not overrun)
 STALE_AFTER = 7200.0  # a holder older than this is hung (the step limit is 3600): run anyway
 REPEAT_WAIT_NOTICE = 300.0  # seconds between "still waiting" notices: a hung holder shows as a growing age, not as silence
+
+
+class LeaseBusyError(GateError):
+    """The gate slot is held and `--wait` allows no more queuing; the message names the holder."""
 
 
 def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = None) -> str:
@@ -45,6 +63,16 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     held = f", held for {age / 60:.0f} min" if age is not None else ""
     hint = f"; if it hangs (no output, idle CPU): kill {holder.pid}" if age is not None and age > 600 else ""
     return f"waiting for a {what}, held by {holder.label or 'an unnamed run'} (pid {holder.pid}{held}){hint}"
+
+
+def lease_label(repo: Path, names: Sequence[str], bead: str, env: Mapping[str, str]) -> tuple[str, str]:
+    """`(label, same)`: what a waiting gate reads about the holder (`gate in /repo (branch B, bead X): a b c`), and the repo part of it."""
+    same = f"gate in {repo}"
+    found = branch(repo, env)
+    tag = ", ".join(bit for bit in (f"branch {found}" if found else "", f"bead {bead}" if bead else "") if bit)
+    label = f"{same} ({tag})" if tag else same
+    steps = " ".join(names)
+    return (f"{label}: {steps}"[:300] if steps else label), same
 
 
 def default_root(env: Mapping[str, str]) -> Path:
@@ -89,12 +117,16 @@ def hold(
     say: Callable[[str], None],
     poll: float = 0.5,
     stale_after: float | None = None,
+    wait_total: float | None = None,
+    same: str | None = None,
 ) -> Generator[dict[str, str]]:
     """Hold one of `slots` gate slots for the block; yields the environment the gate's steps run in.
 
     No slot is taken when `slots` is 0 or `env` names a live enclosing gate. A live, fresh holder is waited for; every `wait_limit`
     seconds it is judged again, and the block runs without a slot (and says so) only once the holder is dead, unnamed or older than
-    `stale_after`. A lease folder that cannot be used warns and runs.
+    `stale_after`. A lease folder that cannot be used warns and runs. With `wait_total` (seconds; 0: do not queue) a slot still held
+    after that long raises `LeaseBusyError` naming the holder, instead of queuing on. `same` is the start of this repo's labels: a
+    holder whose label is it, or starts with it and a space, is this repo's own gate (default: `label`).
     """
     if slots <= 0 or _enclosing(env):
         yield dict(env)
@@ -104,6 +136,8 @@ def hold(
     say = _visible(say)
     told = -1.0
     latest: list[Waiting] = []
+    mine_label = label if same is None else same
+    queued = time.monotonic()
 
     def waiting(wait: Waiting) -> None:
         nonlocal told
@@ -111,7 +145,7 @@ def hold(
         if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
             told = wait.elapsed
             holder = wait.occupants[0].holder if wait.occupants else None
-            mine = holder is not None and holder.label == label
+            mine = holder is not None and (holder.label == mine_label or (holder.label or "").startswith(f"{mine_label} "))
             lead = "a gate already runs in this repo: " if mine else ""
             held_by = wait_message(wait, what="gate slot")
             say(f"gate: {lead}{held_by}; waited for while alive, overridden when dead or past {stale_after:.0f}s")
@@ -119,9 +153,16 @@ def hold(
     leases = Leases(root)
     while True:
         try:
-            held = leases.acquire(GATE_LEASE, slots, timeout=wait_limit, label=label, on_wait=waiting, poll=poll)
+            left = None if wait_total is None else max(0.0, wait_total - (time.monotonic() - queued))
+            held = leases.acquire(
+                GATE_LEASE, slots, timeout=wait_limit if left is None else min(wait_limit, left), label=label, on_wait=waiting, poll=poll
+            )
             break
         except LeaseTimeoutError as timeout:
+            if wait_total is not None and time.monotonic() - queued >= wait_total:
+                busy = wait_message(Waiting(GATE_LEASE, slots, time.monotonic() - queued, timeout.occupants), what="gate slot")
+                message = f"{busy}; not waiting (--wait {wait_total:g})"
+                raise LeaseBusyError(message) from None
             holder = timeout.occupants[0].holder if timeout.occupants else None
             age = time.time() - holder.created if holder is not None and holder.created else 0.0
             if holder is None or not alive(holder.pid) or age > stale_after:

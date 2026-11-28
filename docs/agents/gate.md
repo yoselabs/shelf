@@ -85,6 +85,15 @@ step's own output goes to its log; it prints one timing line, marks a step over 
 worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
 from the hook directly, with no skip.
 
+## Watching a running gate
+
+`any-gate steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
+
 ## Never bypass
 
 | forbidden | do instead |
