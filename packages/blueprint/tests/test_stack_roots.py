@@ -182,7 +182,8 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
             store.record(inputs.receipt_name(step), found)
 
     def explain() -> tuple[dict[str, str], dict[str, str]]:
-        return inputs.explain(repo.root, names, store, inputs.files_of(repo.root, os.environ))
+        found: tuple[dict[str, str], dict[str, str]] = inputs.explain(repo.root, names, store, inputs.files_of(repo.root, os.environ))
+        return found
 
     passed()
     repo.write("frontend/app.js", "export const x = 1\n")
