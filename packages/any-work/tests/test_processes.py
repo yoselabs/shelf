@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import IO
 
-from any_work import Item, Status, Work
+from any_work import CancelRequested, Item, State, Status, Work
 
 _HERE = Path(__file__).parent
 
@@ -88,4 +88,82 @@ def test_ten_processes_drain_two_hundred_items_none_twice_none_lost(tmp_path: Pa
     assert sorted(ran) == keys  # none lost
     p = work.progress()
     assert (p.done, p.by_status[Status.PENDING]) == (200, 0)
+    work.close()
+
+
+def start_cancel_drainer(db: Path, leases: Path) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        [sys.executable, "-I", str(_HERE / "_proc_cancel.py"), str(db), str(leases)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+
+
+def test_a_cancel_from_another_process_stops_the_handler_and_ends_the_key_cancelled(tmp_path: Path) -> None:
+    db, leases = tmp_path / "w.db", tmp_path / "l"
+    work = Work(db, leases)
+    work.add([Item("k")])
+    child = start_cancel_drainer(db, leases)
+    assert said(child) == "STARTED k"
+    assert work.cancel_key("k") == CancelRequested("k")
+    assert said(child) == "CANCELLED k"
+    work.add([Item("after")])  # the child has one worker: once it starts this, k's row is written
+    assert said(child) == "STARTED after"
+    row = work.state("k")
+    assert row is not None
+    assert (row.state, row.attempts) == (State.CANCELLED, 1)
+    stop(child)
+    work.close()
+
+
+def test_a_live_claim_in_another_process_reads_as_claimed_and_a_cancel_of_it_is_a_request(tmp_path: Path) -> None:
+    db, leases = tmp_path / "w.db", tmp_path / "l"
+    work = Work(db, leases)
+    work.add([Item("k")])
+    child = start_claimer(db, leases)
+    assert said(child) == "CLAIMED k"
+    row = work.state("k")
+    assert row is not None
+    assert row.state is State.CLAIMED
+    assert work.cancel_key("k") == CancelRequested("k")
+    stop(child)
+    work.close()
+
+
+def test_kill_9_of_a_draining_worker_frees_its_key_and_a_pending_request_then_cancels_it(tmp_path: Path) -> None:
+    db, leases = tmp_path / "w.db", tmp_path / "l"
+    work = Work(db, leases)
+    work.add([Item("kept")])
+    child = start_cancel_drainer(db, leases)
+    first = said(child)
+    assert first == "STARTED kept"
+    child.send_signal(signal.SIGKILL)
+    child.wait(timeout=30)
+    _close_pipes(child)
+    again = work.claim()  # the flock died with the process: the key is claimable, no attempt was recorded
+    assert again is not None
+    assert (again.key, again.attempts) == ("kept", 0)
+    again.release()
+    holder = work.claim()
+    assert holder is not None
+    assert holder.key == "kept"
+    holder.release()
+    work.close()
+
+
+def test_a_request_then_kill_9_of_the_owner_ends_the_key_cancelled_at_the_next_claim(tmp_path: Path) -> None:
+    db, leases = tmp_path / "w.db", tmp_path / "l"
+    work = Work(db, leases)
+    work.add([Item("k")])
+    child = start_claimer(db, leases)
+    assert said(child) == "CLAIMED k"
+    assert work.cancel_key("k") == CancelRequested("k")
+    child.send_signal(signal.SIGKILL)
+    child.wait(timeout=30)
+    _close_pipes(child)
+    assert work.claim() is None  # the dead owner's key is not handed out again
+    row = work.state("k")
+    assert row is not None
+    assert row.state is State.CANCELLED
     work.close()
