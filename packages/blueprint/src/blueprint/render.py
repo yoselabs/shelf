@@ -21,7 +21,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from blueprint import gate_py, images_gate, node_gate
+from blueprint import adr_index, gate_py, images_gate, node_gate
 from blueprint.gate_graph import JUSTFILES
 from blueprint.profile import detect_stacks, detected_stack_roots
 
@@ -148,7 +148,10 @@ def parts(repo: Path) -> dict[str, str]:
         )
     if not gate_py.release_gate(repo):
         rendered = _without_release_recipes(repo, rendered, steps)
-    return _in_python_folder(rendered, py_folder)
+    rendered = _in_python_folder(rendered, py_folder)
+    if gate_py.adr_index(repo) and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
+        rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
+    return rendered
 
 
 def _generated_inputs(entry: dict[str, Any]) -> list[str]:
@@ -331,6 +334,8 @@ def drift(repo: Path) -> list[str]:
             found.append(f"  {name}: missing")
         elif path.read_text() != text:
             found.append(f"  {name}: differs from what the blueprint renders (never hand-edit it; put the change in your own justfile)")
+    if gate_py.adr_index(repo):
+        found += [f"  {line}" for line in adr_index.problems(repo)]
     found += [f"  {name}: no stack of this repo renders it" for name in sorted(set(_present(repo)) - set(rendered))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
