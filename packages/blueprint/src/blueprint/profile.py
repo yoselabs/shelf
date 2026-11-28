@@ -66,6 +66,8 @@ class Override:
     adr: str = ""
     # Set at load when the justification itself is wrong (no reason, no expiry or ADR, a missing ADR).
     unjustified: str | None = None
+    # ADR 0036: the project (folder) this override is for; empty means the whole repo.
+    project: str = ""
 
     def problem(self, today: date) -> str | None:
         """Why this override does not count, or None when it does."""
@@ -86,6 +88,8 @@ class Override:
         """Whether a scoped override names this offender: a service, a path (glob or folder), or a path and line."""
         if not self.scope:
             return False
+        if self.project not in {"", "."} and path is not None and not is_skipped(path, (self.project,)):
+            return False
         if self.scope.startswith("service:"):
             return service is not None and self.scope.removeprefix("service:") == service
         if path is None:
@@ -99,6 +103,7 @@ class Override:
         return {
             "id": self.id,
             "scope": self.scope,
+            **({"project": self.project} if self.project else {}),
             "reason": self.reason,
             "decided_by": self.decided_by,
             "expires": self.expires.isoformat() if self.expires is not None else None,
@@ -187,7 +192,8 @@ def _load_override(raw: dict[str, Any], problems: list[str]) -> Override | None:
         unjustified = f"{what} needs a scope: the path glob detection skips"
     if unjustified:
         problems.append(unjustified)
-    return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified)
+    project = str(raw.get("project", "")).strip()
+    return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified, project)
 
 
 def _legacy_ignore(raw: dict[str, Any], today: date, problems: list[str]) -> tuple[Override | None, str]:

@@ -238,6 +238,33 @@ def test_every_step_says_in_one_line_why_it_runs(fake: str) -> None:
     assert "skipped lint: no file changed\n" in done.stderr
 
 
+def test_a_label_tags_every_line_that_names_a_step_and_changes_no_log_file(fake: str) -> None:
+    done = _steps(
+        fake, "ok", "fail", "skip", flags=("--label", "ok=backend:ok", "--label", "fail=frontend:fail", "--label", "skip=backend:skip")
+    )
+    assert done.returncode == 1
+    assert re.search(r"^gate base=\S+ files=\S+: backend:ok frontend:fail backend:skip$", done.stderr, re.MULTILINE)
+    assert re.search(r"^ok   backend:ok \d+s", done.stderr, re.MULTILINE)
+    assert re.search(r"^FAIL frontend:fail \d+s", done.stderr, re.MULTILINE)
+    assert re.search(r"--- frontend:fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/fail\.log", done.stderr)
+    assert "skipped backend:skip: skipped lint: no file changed" not in done.stderr
+    assert "skipped backend:skip: lint: no file changed" in done.stderr
+    assert "gate FAIL frontend:fail |" in done.stderr
+
+
+def test_a_step_with_no_label_keeps_its_name(fake: str) -> None:
+    done = _steps(fake, "ok", "fail", flags=("--label", "fail=frontend:fail"))
+    assert re.search(r"^ok   ok \d+s", done.stderr, re.MULTILINE)
+    assert re.search(r"^FAIL frontend:fail \d+s", done.stderr, re.MULTILINE)
+
+
+def test_a_label_is_one_step_equals_one_label() -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "any_gate", "steps", "--label", "nonsense", "ok"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 2
+
+
 def test_a_step_is_told_its_gates_descriptor_and_its_identity_whatever_the_outer_environment_said(fake: str) -> None:
     done = _steps(fake, "env", GATE_NOTICE_FD="99", GATE_NOTICE_ID="1:2")  # a stale pair from an enclosing gate
     told = re.search(r"fd=(\d+) id=(\d+:\d+)", done.stderr)

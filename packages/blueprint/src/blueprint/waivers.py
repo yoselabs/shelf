@@ -30,6 +30,8 @@ class Waiver:
     until: date | None
     problem: str | None = None
     since: date | None = None
+    # ADR 0036: the project (folder) this waiver is for; empty means every row of the checkpoint.
+    project: str = ""
 
     def days_left(self, today: date) -> int:
         """Days from `today` to `until`; 0 on the last day."""
@@ -43,10 +45,11 @@ def _one(raw: object, today: date) -> Waiver | None:
     reason = str(raw.get("reason", ""))
     until = _as_date(raw.get("until"))
     since = _as_date(raw.get("since"))
+    project = str(raw.get("project", "")).strip()
     what = f"waiver {wid!r}"
     problem = None
     if not wid:
-        return Waiver("", reason, until, "a waiver has no id", since)
+        return Waiver("", reason, until, "a waiver has no id", since, project)
     if not reason.strip():
         problem = f"{what} has no reason"
     elif until is None:
@@ -61,7 +64,7 @@ def _one(raw: object, today: date) -> Waiver | None:
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days after since {since.isoformat()}; fix the checkpoint"
     elif until > today + timedelta(days=MAX_DAYS):
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days out; shorten it"
-    return Waiver(wid, reason, until, problem, since)
+    return Waiver(wid, reason, until, problem, since, project)
 
 
 def _as_date(value: object) -> date | None:
