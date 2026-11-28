@@ -311,40 +311,8 @@ def _state(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="any-gate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="command", required=True)
-    test = sub.add_parser("test", help="run the planned suites that have not passed on this input")
-    test.add_argument(
-        "--receipts", help="the receipts file (JSON; default: gate-receipts.json in the git directory); recorded suites are skipped"
-    )
-    test.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
-    test.add_argument("--slots", type=int, default=1, help="runs allowed at once on this box (default 1)")
-    test.add_argument("--wall", type=float, default=3600.0, help="seconds the runner may take before its tree is stopped")
-    test.add_argument("--idle", type=float, default=600.0, help="seconds the runner may stay silent before its tree is stopped")
-    test.add_argument("--cwd", default=".", help="where the runner runs (default: here)")
-    test.add_argument("runner", nargs=argparse.REMAINDER, metavar="-- RUNNER", help="the command; the units are appended to it")
-    for verb, help_text in (
-        ("start", "note the working tree as a gate begins"),
-        ("passed", "record the noted tree as green for a gate, if it is unchanged"),
-        ("pre-push", "run CMD unless HEAD's tree is recorded green for the gate"),
-        ("unjudged", "note that a step judged nothing: `passed` then records nothing"),
-    ):
-        sp = sub.add_parser(verb, help=help_text)
-        sp.add_argument("--repo", default=".", help="the repo (default: here)")
-        sp.add_argument("--receipts", help="the receipts file (default: gate-receipts.json in the git directory)")
-        if verb in {"passed", "pre-push"}:
-            sp.add_argument("--gate", default="check", help="the gate (default: check)")
-        if verb == "unjudged":
-            sp.add_argument("--reason", required=True, help="why nothing was judged")
-        if verb == "pre-push":
-            sp.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- CMD")
-    ch = sub.add_parser("changed", help="print the files a per-file linter must check, NUL-separated")
-    ch.add_argument("--repo", default=".", help="the repo (default: here)")
-    ch.add_argument("--scope", choices=("changed", "all"), default="changed", help="`all` prints every matching file")
-    ch.add_argument("--config", action="append", default=[], help="a file (or glob) whose change selects everything")
-    ch.add_argument("--not", dest="skip", action="append", default=[], metavar="GLOB", help="never select a path matching this")
-    ch.add_argument("patterns", nargs="+", metavar="GLOB")
+def _steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `steps` verb's flags."""
     st = sub.add_parser("steps", help="run the gate's steps (recipes) at once, with one timing line and the log of each failure")
     st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
     st.add_argument(
@@ -391,6 +359,43 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
     st.add_argument("--repo", default=".", help="the repo whose gate-inputs.toml and changes decide what is skipped")
     st.add_argument("names", nargs="+", metavar="STEP")
+
+
+def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="any-gate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    test = sub.add_parser("test", help="run the planned suites that have not passed on this input")
+    test.add_argument(
+        "--receipts", help="the receipts file (JSON; default: gate-receipts.json in the git directory); recorded suites are skipped"
+    )
+    test.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
+    test.add_argument("--slots", type=int, default=1, help="runs allowed at once on this box (default 1)")
+    test.add_argument("--wall", type=float, default=3600.0, help="seconds the runner may take before its tree is stopped")
+    test.add_argument("--idle", type=float, default=600.0, help="seconds the runner may stay silent before its tree is stopped")
+    test.add_argument("--cwd", default=".", help="where the runner runs (default: here)")
+    test.add_argument("runner", nargs=argparse.REMAINDER, metavar="-- RUNNER", help="the command; the units are appended to it")
+    for verb, help_text in (
+        ("start", "note the working tree as a gate begins"),
+        ("passed", "record the noted tree as green for a gate, if it is unchanged"),
+        ("pre-push", "run CMD unless HEAD's tree is recorded green for the gate"),
+        ("unjudged", "note that a step judged nothing: `passed` then records nothing"),
+    ):
+        sp = sub.add_parser(verb, help=help_text)
+        sp.add_argument("--repo", default=".", help="the repo (default: here)")
+        sp.add_argument("--receipts", help="the receipts file (default: gate-receipts.json in the git directory)")
+        if verb in {"passed", "pre-push"}:
+            sp.add_argument("--gate", default="check", help="the gate (default: check)")
+        if verb == "unjudged":
+            sp.add_argument("--reason", required=True, help="why nothing was judged")
+        if verb == "pre-push":
+            sp.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- CMD")
+    ch = sub.add_parser("changed", help="print the files a per-file linter must check, NUL-separated")
+    ch.add_argument("--repo", default=".", help="the repo (default: here)")
+    ch.add_argument("--scope", choices=("changed", "all"), default="changed", help="`all` prints every matching file")
+    ch.add_argument("--config", action="append", default=[], help="a file (or glob) whose change selects everything")
+    ch.add_argument("--not", dest="skip", action="append", default=[], metavar="GLOB", help="never select a path matching this")
+    ch.add_argument("patterns", nargs="+", metavar="GLOB")
+    _steps_parser(sub)
     args = parser.parse_args(argv)
     if args.command == "steps":
         return _steps(args)

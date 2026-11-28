@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         return _GATE_STEPS[args.step](args)
     if args.list is not None:
         return _list(args)
-    root, project = locate(args.repo.expanduser())
+    root, project = locate(args.repo.expanduser(), os.environ)
     result = scoped((run_audit if args.audit else run)(root, concern=args.concern), project)
     text = report.as_json(result) if args.json else report.gate(result) if args.brief else report.markdown(result)
     sys.stdout.write(text + "\n")

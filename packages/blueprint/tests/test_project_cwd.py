@@ -40,12 +40,12 @@ def test_from_a_project_folder_only_that_project_is_judged(repo: Repo, capsys: p
 
 def test_locate_finds_the_repo_root_and_the_project_folder(repo: Repo) -> None:
     _two_projects(repo)
-    assert locate(repo.root) == (repo.root.resolve(), ".")
-    assert locate(repo.root / "backend") == (repo.root.resolve(), "backend")
+    assert locate(repo.root, repo.env) == (repo.root.resolve(), ".")
+    assert locate(repo.root / "backend", repo.env) == (repo.root.resolve(), "backend")
     repo.write("backend/src/m.py", "x = 1\n")
-    assert locate(repo.root / "backend" / "src") == (repo.root.resolve(), "backend")
+    assert locate(repo.root / "backend" / "src", repo.env) == (repo.root.resolve(), "backend")
 
 
 def test_a_single_project_repo_is_never_scoped(repo: Repo) -> None:
     repo.write("package.json", _TS)
-    assert locate(repo.root) == (repo.root.resolve(), ".")
+    assert locate(repo.root, repo.env) == (repo.root.resolve(), ".")

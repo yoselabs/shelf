@@ -8,7 +8,6 @@ many projects in one stack, so a stack cannot be the scope. Stdlib only, as the 
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import tomllib
@@ -19,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from blueprint.model import walk, without_git_location
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 # The manifest that makes a folder a project, per language.
@@ -62,7 +62,7 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     try:
         package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        package = {}
+        package = {"name": ""}
     declared = package.get("workspaces") if isinstance(package, dict) else None
     if isinstance(declared, dict):
         declared = declared.get("packages")
@@ -121,7 +121,7 @@ def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
     )
 
 
-def locate(path: Path) -> tuple[Path, str]:
+def locate(path: Path, env: Mapping[str, str]) -> tuple[Path, str]:
     """`(repo root, project folder)` for a folder inside a repo: the git top level, and the deepest project folder holding `path`.
 
     The folder is "." at the root, for a path no project holds, and in a repo with a single project: only a repo with several
@@ -136,7 +136,7 @@ def locate(path: Path) -> tuple[Path, str]:
             text=True,
             check=True,
             timeout=30,
-            env=without_git_location(os.environ),
+            env=without_git_location(env),
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return here, "."
