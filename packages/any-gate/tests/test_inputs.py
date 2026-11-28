@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from any_gate import inputs
+from any_gate import Receipts, inputs
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO_INPUTS = ROOT / inputs.FILE
@@ -50,15 +50,25 @@ def fresh(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def clone(fresh: Path) -> Path:
-    """The same clone after a gate passed it: its empty change set means "nothing to judge"."""
+    """The same clone after every declared step passed it: each holds a receipt for its current inputs."""
     _green(fresh)
     return fresh
 
 
-def _green(clone: Path) -> None:
-    """Record HEAD's tree as passed by `check`, the way a finished gate does."""
-    for verb in ("start", "passed"):
-        subprocess.run([sys.executable, "-m", "any_gate", verb, "--repo", str(clone)], check=True, capture_output=True)
+def _green(clone: Path, *names: str) -> None:
+    """Run the declared steps (or `names`) green with a runner that passes, so each leaves a receipt for its inputs."""
+    steps = names or tuple(inputs.declared(clone))
+    subprocess.run(
+        [sys.executable, "-m", "any_gate", "steps", "--all", "--runner", "true", "--repo", str(clone), *steps],
+        check=True,
+        capture_output=True,
+        cwd=clone,
+    )
+
+
+def _store(clone: Path) -> Path:
+    git = ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]
+    return Path(subprocess.run(git, cwd=clone, capture_output=True, text=True, check=True).stdout.strip()) / "gate-receipts.json"
 
 
 def _steps(clone: Path, tmp_path: Path, *names: str, flags: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
@@ -96,12 +106,65 @@ def test_golden_an_unchanged_tree_starts_no_process_for_a_step_and_asks_git_at_m
 ) -> None:
     runs, gits = _steps(clone, tmp_path, step)
     assert runs == []
-    assert len(gits) <= 11  # change set 3, git dir, green record 2, header 4
+    assert len(gits) <= 11  # git dir, the tree's files (index path, add, ls-files), header 4
 
 
-def test_an_empty_change_set_no_gate_passed_runs_every_declared_step(fresh: Path, tmp_path: Path) -> None:
+def test_a_step_whose_inputs_never_passed_runs_though_nothing_changed(fresh: Path, tmp_path: Path) -> None:
     runs, _ = _steps(fresh, tmp_path, "typecheck", "guard")
-    assert sorted(runs) == ["guard", "typecheck"]  # a fresh clone, a merge or a reset: nothing "changed", so nothing was judged
+    assert sorted(runs) == ["guard", "typecheck"]  # a fresh clone, a merge or a reset: the base itself was never gated
+
+
+def test_only_the_step_that_passed_is_skipped(fresh: Path, tmp_path: Path) -> None:
+    _green(fresh, "typecheck")
+    runs, _ = _steps(fresh, tmp_path, "typecheck", "scripts")
+    assert runs == ["scripts"]
+
+
+def test_a_receipt_for_other_inputs_does_not_count(clone: Path, tmp_path: Path) -> None:
+    (clone / "a.py").write_text("changed\n")
+    assert _steps(clone, tmp_path, "typecheck")[0] == ["typecheck"]  # the receipt is for the old content of a.py
+    (clone / "a.py").write_text("changed again\n")
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _steps(clone, again, "typecheck")[0] == ["typecheck"]
+
+
+def test_a_step_that_failed_leaves_no_receipt(fresh: Path, tmp_path: Path) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "any_gate", "steps", "--runner", "false", "--repo", str(fresh), "typecheck"],
+        cwd=fresh,
+        capture_output=True,
+        check=False,
+    )
+    assert _steps(fresh, tmp_path, "typecheck")[0] == ["typecheck"]
+
+
+def test_a_file_edited_during_the_run_leaves_no_receipt(fresh: Path, tmp_path: Path) -> None:
+    editor = tmp_path / "editor"
+    editor.write_text(f'#!/bin/sh\necho edited >> "{fresh / "a.py"}"\n')
+    editor.chmod(0o755)
+    subprocess.run(
+        [sys.executable, "-m", "any_gate", "steps", "--runner", str(editor), "--repo", str(fresh), "typecheck"],
+        cwd=fresh,
+        capture_output=True,
+        check=False,
+    )
+    assert _steps(fresh, tmp_path, "typecheck")[0] == ["typecheck"]  # the run judged a tree that no longer exists
+
+
+def test_a_skipped_step_names_its_receipt(clone: Path, tmp_path: Path) -> None:
+    fake = tmp_path / "fake-just"
+    fake.write_text(FAKE)
+    fake.chmod(0o755)
+    done = subprocess.run(
+        [sys.executable, "-m", "any_gate", "steps", "--runner", str(fake), "--repo", str(clone), "scripts"],
+        cwd=clone,
+        env={**os.environ, "RUNS": str(tmp_path / "r")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert re.search(r"^skipped scripts: receipt [0-9a-f]{8}$", done.stderr, re.MULTILINE)
 
 
 def test_a_step_with_a_matching_changed_file_runs_and_one_without_is_skipped(clone: Path, tmp_path: Path) -> None:
@@ -122,9 +185,8 @@ def test_a_changed_declaration_file_runs_every_step(clone: Path, tmp_path: Path)
 
 
 def test_all_runs_every_step_whatever_changed(clone: Path, tmp_path: Path) -> None:
-    runs, gits = _steps(clone, tmp_path, "guard", "typecheck", flags=("--all",))
-    assert sorted(runs) == ["guard", "typecheck"]
-    assert gits == []
+    runs, _ = _steps(clone, tmp_path, "guard", "typecheck", flags=("--all",))
+    assert sorted(runs) == ["guard", "typecheck"]  # both hold receipts for their current inputs
 
 
 def test_no_base_runs_every_step(tmp_path: Path) -> None:
@@ -136,32 +198,19 @@ def test_no_base_runs_every_step(tmp_path: Path) -> None:
     assert runs == ["guard"]
 
 
-def test_a_skipped_step_is_reported_as_a_skipped_line(clone: Path, tmp_path: Path) -> None:
-    fake = tmp_path / "fake-just"
-    fake.write_text(FAKE)
-    fake.chmod(0o755)
-    done = subprocess.run(
-        [sys.executable, "-m", "any_gate", "steps", "--runner", str(fake), "--repo", str(clone), "scripts"],
-        cwd=clone,
-        env={**os.environ, "RUNS": str(tmp_path / "r")},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0
-    assert re.search(r"skipped scripts: none of .+ changed", done.stderr)
-
-
-def test_moving_a_file_out_of_a_steps_folder_still_starts_that_step(clone: Path) -> None:
+def test_moving_a_file_out_of_a_steps_folder_still_starts_that_step(clone: Path, tmp_path: Path) -> None:
     (clone / inputs.FILE).write_text('ui = ["ui/*"]\n')
     (clone / "ui").mkdir()
     (clone / "ui" / "x.ts").write_text("x\n")
     _git(clone, "add", "-A")
     _git(clone, "commit", "-q", "-m", "ui")
     _git(clone, "push", "-q")
-    assert "ui" in inputs.unaffected(clone, ["ui"], lambda: True)  # pushed: nothing changed since the base, the step is skipped
+    _green(clone, "ui")
+    assert _steps(clone, tmp_path, "ui")[0] == []  # passed on exactly these files: skipped
     _git(clone, "mv", "ui/x.ts", "docs_x.ts")
-    assert inputs.unaffected(clone, ["ui"]) == {}  # the old path is a changed input of `ui`
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _steps(clone, again, "ui")[0] == ["ui"]  # the old path left the step's inputs
 
 
 def _repo_with(tmp_path: Path, defaults: str | None, repo_file: str | None) -> Path:
@@ -220,26 +269,24 @@ def test_a_changed_defaults_file_runs_every_step(tmp_path: Path) -> None:
     assert sorted(_steps(work, tmp_path, "typecheck", "scripts")[0]) == ["scripts", "typecheck"]
 
 
-def test_a_step_says_in_one_line_why_it_runs_and_a_skipped_one_why_not(clone: Path) -> None:
+def test_a_step_says_in_one_line_why_it_runs(clone: Path) -> None:
     (clone / "b.py").write_text("y\n")
-    (clone / "c.py").write_text("z\n")
-    skips, runs = inputs.explain(clone, ["typecheck", "scripts"])
-    assert re.fullmatch(r"run typecheck: 2 changed \(.*\.py.*\)", runs["typecheck"])
-    assert skips["scripts"].startswith("skipped scripts: none of ")
+    skips, runs = inputs.explain(clone, ["typecheck", "scripts"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))
+    assert re.fullmatch(r"run typecheck: no receipt for [0-9a-f]{8}", runs["typecheck"])
+    assert re.fullmatch(r"skipped scripts: receipt [0-9a-f]{8}", skips["scripts"])
     assert "scripts" not in runs
 
 
 def test_a_step_with_no_declaration_says_so(clone: Path) -> None:
-    assert inputs.explain(clone, ["unlisted"])[1] == {"unlisted": "run unlisted: declares no inputs"}
+    assert inputs.explain(clone, ["unlisted"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))[1] == {
+        "unlisted": "run unlisted: declares no inputs"
+    }
 
 
-def test_a_fresh_tree_says_no_gate_passed_it(fresh: Path) -> None:
-    assert inputs.explain(fresh, ["typecheck"])[1] == {"typecheck": "run typecheck: no gate passed this tree"}
-
-
-def test_a_changed_gate_definition_says_so(clone: Path) -> None:
+def test_a_changed_gate_definition_runs_the_step(clone: Path) -> None:
     (clone / inputs.FILE).write_text((clone / inputs.FILE).read_text() + "\n# edited\n")
-    assert inputs.explain(clone, ["typecheck"])[1] == {"typecheck": "run typecheck: gate definition changed"}
+    _, runs = inputs.explain(clone, ["typecheck"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))
+    assert "typecheck" in runs
 
 
 def test_all_says_every_step_runs_because_of_it(clone: Path, tmp_path: Path) -> None:

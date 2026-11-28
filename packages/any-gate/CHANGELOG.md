@@ -2,6 +2,11 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Per-step green receipts (shelf-pv71): a step is skipped only when a receipt says it passed on its CURRENT inputs, never merely because nothing changed since the upstream merge-base. After a step passes, `steps` records `step-<name>` = `key(step, blob ids of the files its globs match, blob ids of the gate definition: justfile, .blueprint/*, gate-inputs.toml)` in `gate-receipts.json`; blob ids come from `state.working_files(repo, env)` (temp index, `ls-files -s`: no file opened). A step whose inputs never passed (fresh clone, ungated base) runs. Skip line is `skipped NAME: receipt <8 hex>`; run reason `run NAME: no receipt for <8 hex>` (the `N changed (GLOBS)`, `no gate passed this tree`, `gate definition changed`, `changed files unknown` reasons are gone). `--all` ignores receipts but records its passes. Nothing recorded for a failed/stopped/skipped step, one that noted `0 ...`, any step when `gate-unjudged` is set, or a step whose inputs changed during the run. `inputs.explain/unaffected(repo, names, receipts, files)` (new args, `recorded` removed); new `inputs.files_of`, `step_keys`, `receipt_name`, `steps.recordable`, `run_and_report(finished=)`.
+- `Receipts.record` takes an exclusive `flock` on `<file>.lock` around read-modify-write: gates recording at once lose no record (was: "may lose one").
+
 ## 0.8.0
 
 - `any_gate test` strips `GATE_NOTICE_FD` from its runner's environment (`run_runner(..., env=)`): the number is a descriptor of the gate's own process, and in the runner's tree it named an xdist worker's pipe to its controller; a notice written there stalled the run until the idle limit (600 s).
