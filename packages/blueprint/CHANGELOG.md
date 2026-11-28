@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
 - **Node stacks accept pnpm only (shelf-l73f).** The node stack renders only from a `pnpm-lock.yaml`; the install is `pnpm install --frozen-lockfile` and every `ui-*` step runs `pnpm exec`. A folder with `package-lock.json` or `yarn.lock` renders no `node.just` and no `ui-*` steps (the new row below fails it). `profiles/node.toml`: the toolchain role needs `pnpm-lock.yaml` (the npm and yarn alternatives are gone), the tests role no longer counts `npm test` / `yarn test`.
 - **`ui-install` no longer hangs (shelf-txwh).** The rendered recipe (a2kay: 43 minutes, 2026-11-28) took `frontend/.node-install.lock`, then `cd frontend && npm ci` left the shell in `frontend/`, so the EXIT trap `rmdir frontend/.node-install.lock` hit a path that did not exist and the lock was never released; `A || cd f && B` also ran the install at the repo root. Now: absolute lock path in the trap (`rm -rf`, also after a failed install), the install in a `( cd <folder> && ... )` subshell, the holder's pid in `<lock>/pid`, a lock whose pid is dead is reclaimed, and a wait longer than `BLUEPRINT_INSTALL_WAIT` seconds (default 600) fails naming the lock and its holder pid. Tested by running the rendered recipe with two concurrent callers, a stale lock, a live holder and a failing install. Known gap: two waiters reclaiming the same dead lock at the same instant can delete each other's fresh lock; the second install then fails loudly or runs twice, never hangs.
