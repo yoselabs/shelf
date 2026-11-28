@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Text to speech, added beside transcription; no existing port, signature or stored byte changes.** `Synthesizer` (`synthesize(text, ref, *, seed) -> Clip`), `Reference(audio, transcript)` and `Clip(samples, sample_rate, peak_memory_gb)` in `any_speech` (numpy only under `TYPE_CHECKING`; the core import needs none).
+- `adapters.FishDrama3` (mlx-audio, `mlx-community/fish-audio-drama-3-3bit`, speaker tag added to the reference transcript, `mx.random.seed`, MLX cache cap; with `HF_HUB_OFFLINE` set it loads from the Hugging Face cache only) and `adapters.WhisperMlx` (a `Transcriber`, `mlx-community/whisper-large-v3-turbo`, Russian by default; word times are even splits of each segment, enough for the heard check, not for alignment; needs ffmpeg on PATH).
+- `any_speech.take`: `take` (onset-cut retry, keeps the softest start), `said_right` (transcribes a take that is slow for its text, retries with a moved seed, keeps the closest), `seed_of`, `onset_level`, `cut_onset`, `PaceBook` (per-voice pace history, an object, not a global) and the `on_event(kind, **fields)` callback (`EVENTS`). `any_speech.heard`: `problem`, `words`, `spoken`.
+- `Slots` gains a trailing `synthesize: int = 1` (positional construction and `Slots.auto()` unchanged) and `Slots.auto_synthesize()`; `Speech.synthesis_slot()` holds one machine-wide synthesis slot (plus one `total`) from the same any-lease pools.
+- `testing.FakeSynthesizer`; extra `any-speech[tts]` (mlx-audio, mlx-whisper, huggingface-hub, numpy).
+
 ## 0.9.0
 
 - The audio-hash memo key comes from `any_file.path_key` (same text); requires `any-file>=0.3,<1`
