@@ -41,7 +41,7 @@ def test_a_single_python_stack_at_the_root_is_rooted_at_the_repo(repo: Repo) -> 
 def test_backend_and_frontend_are_two_stacks_each_with_its_folder(repo: Repo) -> None:
     _python(repo, "backend/")
     repo.write("frontend/package.json", _TS_PACKAGE)
-    repo.write("frontend/package-lock.json", "{}")
+    repo.write("frontend/pnpm-lock.yaml", "{}")
     profile = _profile(repo)
     assert set(profile.stacks) == {"python-uv", "node"}
     assert dict(profile.stack_roots) == {"python-uv": "backend", "node": "frontend"}
@@ -51,7 +51,7 @@ def test_backend_and_frontend_are_two_stacks_each_with_its_folder(repo: Repo) ->
 def test_root_python_with_a_node_folder_keeps_python_at_the_root(repo: Repo) -> None:
     _python(repo)
     repo.write("ui/package.json", _TS_PACKAGE)
-    repo.write("ui/package-lock.json", "{}")
+    repo.write("ui/pnpm-lock.yaml", "{}")
     assert dict(_profile(repo).stack_roots) == {"python-uv": ".", "node": "ui"}
 
 
@@ -116,7 +116,7 @@ def test_a_python_stack_in_backend_is_judged_as_it_is_at_the_root(repo: Repo, tm
 def _both(repo: Repo) -> None:
     _python(repo, "backend/")
     repo.write("frontend/package.json", json.dumps({"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1"}}))
-    repo.write("frontend/package-lock.json", "{}")
+    repo.write("frontend/pnpm-lock.yaml", "{}")
     repo.write("frontend/biome.json", "{}")
 
 

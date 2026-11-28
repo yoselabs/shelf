@@ -41,11 +41,6 @@ _STACKS = {
     "python": ("python", ("lint-changed", "typecheck", "deps", "test")),
     "shell": ("shell", ("scripts",)),
 }
-_STACK_INSTALLS = {
-    "package-lock.json": "npm ci --no-audit --no-fund",
-    "pnpm-lock.yaml": "pnpm install --frozen-lockfile",
-    "yarn.lock": "yarn install --immutable",
-}
 # What the release gate runs instead of a step: the whole-history and whole-suite form.
 _WHOLE = {"secrets": "secrets-all", "test": "test-all", "scripts": "scripts-all", "lint-changed": "lint", "deps": "deps-all"}
 _COMMON_STEPS = ("blueprint", "secrets")
@@ -109,9 +104,8 @@ def parts(repo: Path) -> dict[str, str]:
     for stack, folder in sorted(detected_stack_roots(repo)):
         if stack not in {"node", "node-tooling"}:
             continue
-        command = next((cmd for lock, cmd in _STACK_INSTALLS.items() if (repo / folder / lock).is_file()), "")
-        if command:
-            installs.append(f"cd {shlex.quote(folder)} && {command}" if folder != "." else command)
+        if (repo / folder / node_gate.LOCKFILE).is_file():
+            installs.append(f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL)
     base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
     rendered = {f"{FOLDER}/base.just": base}
     if node:

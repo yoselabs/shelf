@@ -73,9 +73,9 @@ def test_rendering_is_deterministic(repo: Repo) -> None:
 @pytest.mark.parametrize(
     ("lock", "command"),
     [
-        ("package-lock.json", "npm ci --no-audit --no-fund"),
+        ("package-lock.json", ""),
         ("pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
-        ("yarn.lock", "yarn install --immutable"),
+        ("yarn.lock", ""),
         ("", ""),
     ],
 )
@@ -94,8 +94,8 @@ def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folde
     ("manifests", "install_lines"),
     [
         (("pyproject.toml",), ()),
-        (("package.json", "package-lock.json"), ("npm ci --no-audit --no-fund",)),
-        (("package.json", "package-lock.json", "pyproject.toml"), ("npm ci --no-audit --no-fund",)),
+        (("package.json", "pnpm-lock.yaml"), ("pnpm install --frozen-lockfile",)),
+        (("package.json", "pnpm-lock.yaml", "pyproject.toml"), ("pnpm install --frozen-lockfile",)),
     ],
     ids=["python-only", "node-tooling", "python-and-node-tooling"],
 )
@@ -114,10 +114,10 @@ def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifest
 @pytest.mark.parametrize("stacks", [("node",), ("node", "node-tooling"), ("node-tooling", "node")])
 def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeypatch: pytest.MonkeyPatch, stacks: tuple[str, ...]) -> None:
     repo.write("package.json", "{}")
-    repo.write("package-lock.json", "{}")
+    repo.write("pnpm-lock.yaml", "")
     monkeypatch.setattr(render, "detect_stacks", lambda _repo: stacks)
     base = render.parts(repo.root)[".blueprint/base.just"]
-    assert base.count("    npm ci --no-audit --no-fund\n") == 1
+    assert base.count("    pnpm install --frozen-lockfile\n") == 1
 
 
 def test_write_creates_the_parts_and_a_justfile_importing_them(repo: Repo) -> None:

@@ -10,21 +10,13 @@ source = "node-go-rust-layering.md (2026-11-20, web research only, nothing run);
 [[role]]
 role = "toolchain"
 tool = "a declared Node range (`engines.node`) and package manager (`packageManager`), one lockfile committed, installed with the lockfile frozen"
-install = "set \"engines\": {\"node\": \">=<x>\"} and \"packageManager\": \"pnpm@<x.y.z>\" in package.json; commit the lockfile; the gate installs with `pnpm install --frozen-lockfile` (npm: `npm ci`)"
+install = "set \"engines\": {\"node\": \">=<x>\"} and \"packageManager\": \"pnpm@<x.y.z>\" in package.json; commit the lockfile; the gate installs with `pnpm install --frozen-lockfile`. pnpm only: npm and yarn lockfiles fail `tools.pnpm-only`"
 config = [
     { path = "{root}/package.json", contains = '"engines"' },
     { path = "{root}/package.json", contains = '"packageManager"' },
-    { any = [{ path = "{root}/pnpm-lock.yaml" }, { path = "{root}/package-lock.json" }, { path = "{root}/yarn.lock" }] },
+    { path = "{root}/pnpm-lock.yaml" },
 ]
 gate = "--frozen-lockfile"
-
-[[role.alternative]]
-label = "`npm ci`"
-gate = '\bnpm ci\b'
-
-[[role.alternative]]
-label = "yarn `--immutable`"
-gate = "--immutable"
 
 [[role]]
 role = "formatter"
@@ -60,7 +52,7 @@ tool = "vitest, headless, run once (not in watch mode)"
 install = "pnpm add -D vitest; package.json script `test`: `vitest run`; the gate runs it"
 config = [{ path = "{root}/package.json", contains = "vitest" }]
 outcome = "runs"
-runs = ['\bvitest\b', '\bjest\b', '\bnode --test\b', '\b(?:pnpm|npm|yarn)(?: run)? test\b']
+runs = ['\bvitest\b', '\bjest\b', '\bnode --test\b', '\bpnpm(?: run)? test\b']
 
 [[role]]
 role = "coverage"
@@ -97,7 +89,7 @@ gate = '\bblueprint gate (?:lint|spell)\b'
 [[role]]
 role = "architecture"
 tool = "dependency-cruiser: forbidden-edge rules between folders and workspace packages, no circular dependencies, one .dependency-cruiser.cjs"
-install = """pnpm add -D dependency-cruiser; `npx depcruise --init`; in .dependency-cruiser.cjs keep `no-circular` and `no-orphans` at error severity and add one `forbidden` rule per layer edge \
+install = """pnpm add -D dependency-cruiser; `pnpm exec depcruise --init`; in .dependency-cruiser.cjs keep `no-circular` and `no-orphans` at error severity and add one `forbidden` rule per layer edge \
 (from { path: \"^src/domain\" } to { path: \"^src/(infra|ui)\" }); the gate runs `depcruise src --config .dependency-cruiser.cjs`; \
 plant a forbidden import and see it fail. eslint-plugin-boundaries is an editor-feedback extra, not the gate"""
 config = [{ any = [{ path = "{root}/.dependency-cruiser.cjs" }, { path = "{root}/.dependency-cruiser.js" }, { path = "{root}/.dependency-cruiser.mjs" }] }]

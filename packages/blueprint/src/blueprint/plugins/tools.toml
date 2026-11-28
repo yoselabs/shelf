@@ -1,0 +1,6 @@
+id = "tools"
+title = "Banned tools: npm/yarn, pip/poetry/pipenv, mypy/ty, each with what replaces it"
+default = "on"
+requires = ["stacks"]
+rows = ["tools.*"]
+modules = ["tools.banned"]

@@ -17,12 +17,11 @@ from blueprint.profile import detected_stack_roots
 if TYPE_CHECKING:
     from pathlib import Path
 
-# lockfile -> (install command, how a package's binary is run without installing it)
-_MANAGERS = {
-    "package-lock.json": ("npm ci --no-audit --no-fund", "npx --no-install"),
-    "pnpm-lock.yaml": ("pnpm install --frozen-lockfile", "pnpm exec"),
-    "yarn.lock": ("yarn install --immutable", "yarn exec"),
-}
+# The one package manager of a node stack (owner decision 2026-11-28, shelf-l73f): pnpm. npm and yarn lockfiles render nothing;
+# the `tools.pnpm-only` row fails them with the fix.
+LOCKFILE = "pnpm-lock.yaml"
+INSTALL = "pnpm install --frozen-lockfile"
+RUN = "pnpm exec"
 _HEADER = (
     "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
     "# only through a declared override (gate.recipe-shadowing).\n"
@@ -46,12 +45,11 @@ def plan(repo: Path) -> NodePlan | None:
     for stack, folder in sorted(detected_stack_roots(repo)):
         if stack not in {"node", "node-tooling"}:
             continue
-        found = next((lock for lock in _MANAGERS if (repo / folder / lock).is_file()), "")
-        if not found:
+        if not (repo / folder / LOCKFILE).is_file():
             continue
-        chosen = _recipes(repo / folder, folder, *_MANAGERS[found])
+        chosen = _recipes(repo / folder, folder)
         if chosen:
-            install = _install(folder, _MANAGERS[found][0])
+            install = _install(folder)
             text = _HEADER + "\n" + "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
             return NodePlan(folder, tuple(step for step, _ in chosen), text)
     return None
@@ -75,25 +73,45 @@ def _package_mentions(root: Path, word: str) -> bool:
     return package.is_file() and word in package.read_text()
 
 
-def _install(folder: str, command: str) -> str:
+def _install(folder: str) -> str:
     lock = f"{folder}/.node-install.lock" if folder != "." else ".node-install.lock"
     modules = f"{folder}/node_modules" if folder != "." else "node_modules"
+    run = INSTALL if folder == "." else f"( cd {shlex.quote(folder)} && {INSTALL} )"
     return f"""# The node packages, installed once from the frozen lockfile. The gate starts every step at once and each needs them, so a
-# fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) and the rest
-# wait for it, then find the packages there. A killed run leaves the lock folder behind: delete {lock}.
+# fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) holding its
+# pid, the rest wait for it, then find the packages there. The lock is an absolute path, released on any exit; one whose owner is dead
+# is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder.
 [private]
 ui-install:
     #!/usr/bin/env bash
     set -euo pipefail
-    [ -d {modules} ] && exit 0
-    until mkdir {lock} 2>/dev/null; do sleep 1; done
-    trap 'rmdir {lock}' EXIT
-    [ -d {modules} ] || {_in(folder, command)}"""
+    root="$PWD"
+    lock="$root/{lock}"
+    [ -d "$root/{modules}" ] && exit 0
+    limit="${{BLUEPRINT_INSTALL_WAIT:-600}}"
+    waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        holder="$(cat "$lock/pid" 2>/dev/null || true)"
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+            echo "ui-install: reclaiming $lock, its holder pid $holder is dead" >&2
+            rm -rf "$lock"
+            continue
+        fi
+        if [ "$waited" -ge "$limit" ]; then
+            echo "ui-install: waited ${{limit}}s for $lock, held by pid ${{holder:-unknown}}; delete it if no install runs" >&2
+            exit 1
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    trap 'rm -rf "$lock"' EXIT
+    echo "$$" > "$lock/pid"
+    [ -d "$root/{modules}" ] || {run}"""
 
 
-def _recipes(root: Path, folder: str, _install_command: str, run: str) -> list[tuple[str, str]]:
+def _recipes(root: Path, folder: str) -> list[tuple[str, str]]:
     def recipe(name: str, doc: str, command: str) -> tuple[str, str]:
-        return name, f"# {doc}\n[group('gate')]\n{name}: ui-install\n    {_in(folder, f'{run} {command}')}"
+        return name, f"# {doc}\n[group('gate')]\n{name}: ui-install\n    {_in(folder, f'{RUN} {command}')}"
 
     out: list[tuple[str, str]] = []
     if _has(root, "biome.json", "biome.jsonc"):

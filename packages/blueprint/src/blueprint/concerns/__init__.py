@@ -18,6 +18,7 @@ MODULES = (
     "stacks.cli_parse",
     "shell.shell",
     "uv.uv_tool",
+    "tools.banned",
     "mise.tool_pins",
     "stacks.owners",
     "stacks.shelf_sources",
