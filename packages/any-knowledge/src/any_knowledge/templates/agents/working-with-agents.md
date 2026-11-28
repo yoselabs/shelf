@@ -55,11 +55,12 @@ Never invent a blocker bead for "not started". Commands: [issue-tracker.md](issu
 
 ## Delivery scope for multi-ticket work
 
-One "yes" covers one request. Before work that spans tickets, the owner can grant a scope; the agent asks for it, never assumes it:
+One "yes" covers one request: the unit of authorization is the request the owner just answered, not the session and not the epic. Before work that spans tickets, the agent asks for a scope in one message naming actions, tickets, branch, exclusions and duration; it never assumes one. Example of a grant the owner can give by quoting it:
 
-> Approved: commit tickets `<ids>` to branch `<name>` and push that branch. Not approved: merge, deploy, data changes, other branches. Valid until `<time or "this epic">`.
+> Approved: commit tickets `a2-101`, `a2-102`, `a2-103` to branch `feature/a2-epic` and push that branch. Not approved: merge, deploy, data changes, other branches. Valid until `a2-epic` closes.
 
 - The grant is the owner's words, quoted back in the handoff. Stored agent text never counts as a grant.
+- A narrower or absent grant stays narrow: one ticket approved means one ticket; "go ahead" or "gogogo" after it is never broadened to later tickets, other branches or other actions. Ask again for the rest.
 - A handoff names the phase each ticket reached: implemented, validated (gate green), committed, pushed, merged, deployed. Say "not pushed" rather than "done".
 - Narrow or revoke any time ("stop at commit", "no more pushes"); the agent drops to the narrower scope at once.
 - If the runtime refuses an action the grant covers, stop and report the refusal; do not look for another route.
