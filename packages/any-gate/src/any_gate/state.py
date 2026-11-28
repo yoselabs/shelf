@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from stream_proc import capture
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
 
     from any_gate.receipts import Receipts
 
@@ -51,11 +52,13 @@ def _base(repo: Path, env: Mapping[str, str]) -> str:
     return _git(repo, env, "merge-base", "HEAD", "@{upstream}") or "none"
 
 
-def working_tree(repo: Path, env: Mapping[str, str]) -> str | None:
-    """The tree id of the working tree as `git add -A` would commit it (a temp index, the real one untouched); None when git cannot say."""
+@contextmanager
+def _added_index(repo: Path, env: Mapping[str, str]) -> Generator[dict[str, str] | None]:
+    """The environment of a temp index holding `git add -A` of the working tree (the real index untouched); None when git cannot say."""
     index = _own_path(repo, env, "index")
     if index is None:
-        return None
+        yield None
+        return
     with tempfile.TemporaryDirectory() as scratch:
         temp_index = Path(scratch) / "index"
         if index.is_file():
@@ -63,9 +66,32 @@ def working_tree(repo: Path, env: Mapping[str, str]) -> str | None:
             # unless the entry is not older than the index file (racily clean); a copy stamped now would hide a same-tick edit.
             shutil.copy2(index, temp_index)
         scratch_env = {**env, "GIT_INDEX_FILE": str(temp_index)}
-        if _git(repo, scratch_env, "add", "-A") is None:
+        yield scratch_env if _git(repo, scratch_env, "add", "-A") is not None else None
+
+
+def working_tree(repo: Path, env: Mapping[str, str]) -> str | None:
+    """The tree id of the working tree as `git add -A` would commit it (a temp index, the real one untouched); None when git cannot say."""
+    with _added_index(repo, env) as scratch_env:
+        return _git(repo, scratch_env, "write-tree") if scratch_env is not None else None
+
+
+def working_files(repo: Path, env: Mapping[str, str]) -> dict[str, str] | None:
+    """Path -> `<mode> <blob id>` of every file `git add -A` would commit; ids come from git. None when git cannot say."""
+    with _added_index(repo, env) as scratch_env:
+        if scratch_env is None:
             return None
-        return _git(repo, scratch_env, "write-tree")
+        done = capture(
+            ["git", "ls-files", "-s", "-z"], cwd=repo, env=scratch_env, timeout=GIT_TIMEOUT
+        )  # no git at all: `add -A` failed first
+    if done.exit != 0:
+        return None
+    files: dict[str, str] = {}
+    for entry in done.text.split("\0"):
+        meta, _, path = entry.partition("\t")
+        if path:
+            mode, blob, _stage = meta.split(" ")
+            files[path] = f"{mode} {blob}"
+    return files
 
 
 def working_key(repo: Path, env: Mapping[str, str]) -> str | None:

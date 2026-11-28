@@ -54,7 +54,7 @@ from any_gate.receipts import Receipts
 from any_gate.runner import RunResult, run_runner
 from any_gate.scope import scope_steps
 from any_gate.state import GateState, common_dir
-from any_gate.steps import GATE_BUDGET, STEP_BUDGET, STEP_LIMIT, run_and_report
+from any_gate.steps import GATE_BUDGET, STEP_BUDGET, STEP_LIMIT, Report, recordable, run_and_report
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -208,16 +208,35 @@ def _stop_on_signal(_number: int, _frame: object) -> None:
     raise KeyboardInterrupt
 
 
-def _decide(args: argparse.Namespace, repo: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """`(skips, runs)` for the steps: those not to start (see `inputs.explain`) and why each other one runs; all run under --all."""
+def _decide(
+    args: argparse.Namespace, repo: Path, receipts: Receipts | None, files: dict[str, str] | None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """`(skips, runs)` for the steps: those a receipt covers (see `inputs.explain`) and why each other one runs; all run under --all."""
     if args.all:
         return {}, {name: f"run {name}: --all" for name in args.names}
+    return inputs.explain(repo, args.names, receipts, files)
 
-    def recorded() -> bool:
-        receipts = _receipts(None, repo)
-        return receipts is not None and GateState(repo, receipts, os.environ).green("check")
 
-    return inputs.explain(repo, args.names, recorded)
+def _recorder(repo: Path, receipts: Receipts | None, before: dict[str, str] | None) -> Callable[[Report], None]:
+    """Leave a receipt for each finished step that passed, judged something, and saw its inputs stay put."""
+
+    def record(report: Report) -> None:
+        if receipts is None or before is None or GateState(repo, receipts, os.environ).unjudged_reason() is not None:
+            return
+        passed = [step.name for step in report.steps if recordable(step)]
+        after = inputs.files_of(repo, os.environ) if passed else None  # nothing ran: no second look at the tree
+        if after is None:
+            return
+        stable = inputs.step_keys(repo, passed, before)
+        now = inputs.step_keys(repo, passed, after)
+        for name, found in stable.items():
+            if now.get(name) == found:  # a file edited during the run: the step judged a tree that no longer exists
+                try:
+                    receipts.record(inputs.receipt_name(name), found)
+                except OSError as err:  # a store that cannot be written only costs a rerun
+                    notice(f"no receipt left for {name}: {err}")
+
+    return record
 
 
 def _label_pair(text: str) -> tuple[str, str]:
@@ -259,7 +278,9 @@ def _steps(args: argparse.Namespace) -> int:
         ) as env,
         tempfile.TemporaryDirectory() as folder,
     ):
-        skip, why = _decide(args, repo)  # after the wait: what changed while queued is judged too
+        receipts = _receipts(None, repo)
+        files = inputs.files_of(repo, os.environ) if receipts is not None else None
+        skip, why = _decide(args, repo, receipts, files)  # after the wait: what changed while queued is judged too
         hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
         counted = hooked if args.opens else None
         step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
@@ -277,6 +298,7 @@ def _steps(args: argparse.Namespace) -> int:
             halt=threading.Event() if fail_fast else None,
             opens=counted,
             hook=hooked,
+            finished=_recorder(repo, receipts, files),
         )
         if args.reads and hooked is not None:
             report, under = reads.audit(repo, [n for n in args.names if n not in skip], hooked, args.runner)
