@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from any_work import Claimed, Failure, Item, Kind, Status, Work
+from any_work import Claimed, Exponential, Failure, Item, Kind, Status, Work
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -158,7 +158,7 @@ def test_a_failed_item_waits_its_backoff_by_the_injected_clock(work: Work, clock
 
 
 def test_the_backoff_cap_bounds_the_wait(tmp_path: Path, clock: ManualClock) -> None:
-    table = Work(tmp_path / "w.db", tmp_path / "l", clock=clock, rand=lambda: 0.5, max_attempts=10, backoff_base=10.0, backoff_cap=100.0)
+    table = Work(tmp_path / "w.db", tmp_path / "l", clock=clock, rand=lambda: 0.5, retry=Exponential(max_attempts=10, base=10.0, cap=100.0))
     table.add([Item("k")])
     waits = []
     for _ in range(6):
@@ -191,7 +191,7 @@ def test_progress_counts_per_status_and_per_kind_and_retry_view_lists_the_waitin
         assert c is not None
         c.finish(plan[c.key])
     p = work.progress()
-    assert p.by_status == {Status.PENDING: 2, Status.DONE: 1, Status.PERMANENT: 1, Status.QUARANTINED: 0}
+    assert p.by_status == {Status.PENDING: 2, Status.DONE: 1, Status.PERMANENT: 1, Status.QUARANTINED: 0, Status.CANCELLED: 0}
     assert p.by_kind["video"][Status.DONE] == 1
     assert p.by_kind["video"][Status.PERMANENT] == 1
     assert p.by_kind["video"][Status.PENDING] == 1

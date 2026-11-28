@@ -23,6 +23,26 @@ class Status(StrEnum):
     DONE = "done"
     PERMANENT = "permanent"
     QUARANTINED = "quarantined"
+    CANCELLED = "cancelled"
+
+
+class State(StrEnum):
+    """What a key is right now: a stored status, except ``CLAIMED``, which is derived from the key's flock and never stored."""
+
+    PENDING = "pending"
+    CLAIMED = "claimed"
+    DONE = "done"
+    PERMANENT = "permanent"
+    QUARANTINED = "quarantined"
+    CANCELLED = "cancelled"
+
+
+class AnyWorkError(Exception):
+    """Root of the failures this package raises itself."""
+
+
+class UnknownPolicyError(AnyWorkError):
+    """An item named a retry policy the table was not built with."""
 
 
 @dataclass(frozen=True)
@@ -35,7 +55,7 @@ class Failure:
         return fingerprint(self.error)
 
 
-class ClassifiedError(Exception):
+class ClassifiedError(AnyWorkError):
     """Raised by a handler to end its item with a classified failure."""
 
     def __init__(self, failure: Failure) -> None:
@@ -51,6 +71,7 @@ class Item:
     kind: str = "default"
     payload: object = None
     priority: int = 0
+    retry: str | None = None  # the name of a policy the table was built with; None = the kind's policy, else the default
 
 
 @dataclass(frozen=True)
@@ -90,3 +111,47 @@ class RetryRow:
     attempts: int
     last_error: str | None
     next_try_at: float
+
+
+@dataclass(frozen=True)
+class Row:
+    """One key as a status page shows it. ``state`` is ``CLAIMED`` while some process holds the key's flock."""
+
+    key: str
+    kind: str
+    state: State
+    attempts: int
+    last_error: str | None
+    priority: int
+    next_try_at: float
+    cancel_requested: bool
+
+
+@dataclass(frozen=True)
+class Cancelled:
+    """A pending key that nobody was working is now terminally ``cancelled``."""
+
+    key: str
+
+
+@dataclass(frozen=True)
+class CancelRequested:
+    """The key is being worked: the request is recorded in the table and its owner will stop the handler.
+
+    The key ends ``cancelled`` unless the handler completes ok first (then ``done``: its result is committed).
+    """
+
+    key: str
+
+
+@dataclass(frozen=True)
+class UnknownKey:
+    key: str
+
+
+@dataclass(frozen=True)
+class AlreadyFinal:
+    """The key ended before the request: ``status`` is what it ended as (``cancelled`` included)."""
+
+    key: str
+    status: Status

@@ -112,7 +112,6 @@ _ALLOWED = {
         ("any-shell-policy", 2),
         ("any-ttl-cache", 2),
         ("any-versioned", 2),
-        ("any-work", 2),
         ("any-yaml", 2),
         ("anyembed", 2),
         ("anyllm", 2),
