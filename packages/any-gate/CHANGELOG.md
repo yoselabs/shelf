@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.10.0
 
 - Lease (shelf-tw89): the override line for a holder past `STALE_AFTER` names it: `its holder (pid N) is stale, M min old`. Waiting notice (pid, age, kill hint), `--wait 0` exit 75 and the override were already in. Not done: a no-CPU stale test (age alone judges).
 - Gate visibility (shelf-uwjl, shelf-vku1, shelf-2ncw, shelf-pks1). `steps` prints on stderr, in this order: line 1 `gate: run <id> logs <folder>`, then per step `gate NAME: running | skipped (why) | pass Ns | FAIL (exit N) Ns`, and `gate NAME: still running Ns, last output Ns ago | log PATH` for a step silent `--heartbeat`/`$GATE_HEARTBEAT` seconds (default 30; 0 off); the old header, per-step lines and footer follow unchanged. The `skipped NAME: why` line scanned by other tools is unchanged (the live skip line is `gate NAME: skipped (why)`). `run_steps(logs=, progress=, heartbeat=, started=, ended=, labels=)`, `run_and_report(logs=, heartbeat=, started=, ended=)`; `steps.HEARTBEAT`, `steps.INFRASTRUCTURE`.
