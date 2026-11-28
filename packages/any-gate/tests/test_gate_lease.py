@@ -54,6 +54,7 @@ def test_a_stale_holder_is_overridden_at_the_limit(tmp_path: Path) -> None:
     with Leases(tmp_path).acquire(GATE_LEASE, 1, label="hung"):
         child, said = _hold(tmp_path, limit=0.2, stale=0.0)
     assert any("running anyway" in line and "min old" in line for line in said)
+    assert any("stale" in line and f"pid {os.getpid()}" in line for line in said)
     assert child[LEASED_ENV] == str(os.getpid())
 
 

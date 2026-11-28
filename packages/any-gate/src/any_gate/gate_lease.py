@@ -166,7 +166,11 @@ def hold(
             holder = timeout.occupants[0].holder if timeout.occupants else None
             age = time.time() - holder.created if holder is not None and holder.created else 0.0
             if holder is None or not alive(holder.pid) or age > stale_after:
-                why = "its holder is gone" if holder is None or not alive(holder.pid) else f"its holder is {age / 60:.0f} min old"
+                why = (
+                    "its holder is gone"
+                    if holder is None or not alive(holder.pid)
+                    else f"its holder (pid {holder.pid}) is stale, {age / 60:.0f} min old"
+                )
                 say(f"gate: no gate slot after {wait_limit:.0f}s and {why}: running anyway, the box is shared")
                 yield child
                 return
