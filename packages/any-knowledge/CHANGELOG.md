@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.3.0
 
 - `agents/working-with-agents.md` template, delivery scope (shelf-9cv0): the example grant names tickets `a2-101..103`, branch `feature/a2-epic`, and excludes merge/deploy/data changes; a narrower grant or a later "go ahead" is never broadened; handoff phases and the no-bypass rule stay. Tested.
 
