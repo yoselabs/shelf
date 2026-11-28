@@ -22,7 +22,7 @@ def _python(repo: Repo, folder: str) -> None:
 
 def _node(repo: Repo, folder: str) -> None:
     repo.write(f"{folder}/package.json", _TS)
-    repo.write(f"{folder}/package-lock.json", "{}")
+    repo.write(f"{folder}/pnpm-lock.yaml", "")
     repo.write(f"{folder}/tsconfig.json", "{}")
 
 
