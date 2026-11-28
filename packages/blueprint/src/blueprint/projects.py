@@ -14,7 +14,7 @@ import subprocess
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from blueprint.model import walk, without_git_location
 
@@ -43,6 +43,7 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     """The member globs and the excluded globs a workspace root at `folder` declares: uv, npm/yarn, pnpm and cargo."""
     include: list[str] = []
     exclude: list[str] = []
+    data: dict[str, Any]  # Any: parsed TOML, read key by key
     try:
         data = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
@@ -50,12 +51,14 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     uv = data.get("tool", {}).get("uv", {}).get("workspace", {})
     include += [str(m) for m in uv.get("members", [])]
     exclude += [str(m) for m in uv.get("exclude", [])]
+    cargo: dict[str, Any]
     try:
         cargo = tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8")).get("workspace", {})
     except (OSError, tomllib.TOMLDecodeError):
         cargo = {}
     include += [str(m) for m in cargo.get("members", [])]
     exclude += [str(m) for m in cargo.get("exclude", [])]
+    package: Any  # parsed JSON
     try:
         package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -70,10 +73,9 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
 
 def _pnpm_packages(path: Path) -> list[str]:
     """The `packages:` list of a pnpm-workspace.yaml, read line by line (no YAML parser in the engine); `!glob` entries are left out."""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    if not path.is_file():
         return []
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse: matched line by line, never stored
     found: list[str] = []
     inside = False
     for line in lines:
