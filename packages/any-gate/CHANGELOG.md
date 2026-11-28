@@ -6,6 +6,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 - `steps --label STEP=LABEL` (repeatable; `run_and_report(..., labels=)`, `render(..., labels=)`, `header(..., labels)`, `failure_lines(step, labels)`) prints LABEL (`backend:lint`) wherever the gate names STEP: header, status line, failure head, `skipped` line (`skipped LABEL: why`), `not judged` and footer; recipes, logs and `gate-logs/<step>.log` keep the step's name. `steps --invoked-from DIR` with labels `project:step`: from inside a project folder only that project's steps run (`any_gate.scope.scope_steps`), the gate says so and notes `GateState.unjudged` so no pass is recorded; from the root, an unmatched folder or without labels nothing changes.
 
+- `any_gate.notice` (`announce`, `descriptor`, `scrub`): `steps` announces `GATE_NOTICE_FD` (still a bare number, shell recipes write to it) with `GATE_NOTICE_ID` = `dev:ino`; the receiver (`cli.notice`) writes only while `fstat` of the number matches, else stderr; `test` strips both from its runner's tree. Spawn sites that inherit the pair: step children (intended), anything below them (harmless: a reused or closed number fails the check).
+
 ## 0.8.0
 
 - `any_gate test` strips `GATE_NOTICE_FD` from its runner's environment (`run_runner(..., env=)`): the number is a descriptor of the gate's own process, and in the runner's tree it named an xdist worker's pipe to its controller; a notice written there stalled the run until the idle limit (600 s).
