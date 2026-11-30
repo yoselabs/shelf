@@ -177,3 +177,33 @@ def test_the_next_start_clears_an_earlier_unjudged_note(state: GateState) -> Non
     state.start()
     assert state.unjudged_reason() is None
     assert state.passed("check") is True
+
+
+def _push_with_runner(repo: Git, receipts: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    cmd = [sys.executable, "-m", "any_gate", "pre-push", "--repo", str(repo.root), "--receipts", str(receipts), "--gate", "check"]
+    runner = receipts.parent / "step.sh"
+    runner.write_text('#!/bin/sh\necho "step $1 ran"\nexit 7\n')
+    runner.chmod(0o755)
+    cmd += ["--runner", str(runner), "--", "sh", "-c", "echo gate ran; exit 9"]
+    return subprocess.run(cmd, cwd=repo.root, env={**repo.env, **env}, capture_output=True, text=True, check=False)
+
+
+def test_the_push_hook_still_runs_a_step_that_reads_the_commits_when_the_tree_is_green(repo: Git, tmp_path: Path) -> None:
+    """shelf-duib: commit a secret, commit its removal: the tree is green again, the commits are not, so `secrets` runs on the push."""
+    wide = '[wide]\nsecrets = "change-set: scans the commits since the base"\nspell = "reads-everything: x"\n'
+    repo.write(".config/gate-inputs.toml", wide)
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "inputs")
+    receipts = tmp_path / "r.json"
+    _record(repo, receipts)
+    pushed = _push_with_runner(repo, receipts, PRE_COMMIT_TO_REF=repo.git("rev-parse", "HEAD"))
+    out = pushed.stdout + pushed.stderr
+    # the runner fails the step, so the step ran; the gate command and the other wide step did not
+    assert (pushed.returncode, "gate FAIL secrets" in out, "gate ran" in out, "spell" in out) == (1, True, False, False)
+
+
+def test_the_push_hook_with_no_commit_reading_step_skips_as_before(repo: Git, tmp_path: Path) -> None:
+    receipts = tmp_path / "r.json"
+    _record(repo, receipts)
+    pushed = _push_with_runner(repo, receipts, PRE_COMMIT_TO_REF=repo.git("rev-parse", "HEAD"))
+    assert (pushed.returncode, pushed.stdout) == (0, "")
