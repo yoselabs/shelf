@@ -185,7 +185,10 @@ def _push_with_runner(repo: Git, receipts: Path, **env: str) -> subprocess.Compl
     runner.write_text('#!/bin/sh\necho "step $1 ran"\nexit 7\n')
     runner.chmod(0o755)
     cmd += ["--runner", str(runner), "--", "sh", "-c", "echo gate ran; exit 9"]
-    return subprocess.run(cmd, cwd=repo.root, env={**repo.env, **env}, capture_output=True, text=True, check=False)
+    leases = {
+        "GATE_LEASE_ROOT": str(receipts.parent / "leases")
+    }  # never the real lease: the outer gate holds it, the run would wait for it
+    return subprocess.run(cmd, cwd=repo.root, env={**repo.env, **leases, **env}, capture_output=True, text=True, check=False)
 
 
 def test_the_push_hook_still_runs_a_step_that_reads_the_commits_when_the_tree_is_green(repo: Git, tmp_path: Path) -> None:
