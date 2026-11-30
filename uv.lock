@@ -498,7 +498,7 @@ dev = [
 
 [[package]]
 name = "any-gate"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "packages/any-gate" }
 dependencies = [
     { name = "any-lease" },
@@ -1515,7 +1515,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.22.0"
+version = "0.24.0"
 source = { editable = "packages/blueprint" }
 
 [package.dev-dependencies]

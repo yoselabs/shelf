@@ -13,7 +13,7 @@ __all__ = ["Resources", "detect", "too_wide", "workers"]
 
 PER_WORKER_TESTS = 150
 RAM_PER_WORKER_GB = 2.0
-DEFAULT_CAP = 4
+DEFAULT_CAP = 8  # 7298 tests: 381 s at 4 workers, 216 s at 8 (shelf-a2kg); the gate lease already holds one test run per box
 WIDE_SHARE = 0.5
 
 
