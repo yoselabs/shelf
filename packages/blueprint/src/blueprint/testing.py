@@ -47,8 +47,9 @@ class Repo:
         (bin_dir.parent / "sysroot").mkdir()
         repo = cls(root, bin_dir)
         repo.git("init", "-q", "-b", "main")
-        repo.git("config", "user.email", "t@example.invalid")
-        repo.git("config", "user.name", "t")
+        # What two `git config` calls write, without two process starts.
+        with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write("[user]\n\temail = t@example.invalid\n\tname = t\n")
         repo.fake_bd({})  # the developer's own `bd` starts a database server (5 s a call): a test is not a backlog
         return repo
 
