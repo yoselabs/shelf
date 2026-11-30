@@ -11,7 +11,7 @@ identifier scan that would have silently narrowed, and the git-sync gap in Phase
 `bd init --skip-hooks`, then set the
 blueprint's strict settings with readback (never trust the success message, see §1.2 below), and the
 session settings (metrics off, `bd prime` at session start). Since 2026-10-11 bd never installs hooks:
-its events, and the `bd dolt push` of §2.2, run from prek's `.pre-commit-config.yaml` (the `hooks`
+its events, and the `bd dolt push` of §2.2, run from prek's `.config/pre-commit-config.yaml` (the `hooks`
 operation), because bd's injection into other managers' hook files made failing checks stop blocking.
 The hook sections below are kept as the history of why. This runbook is now that operation's justification:
 every finding below is *why* the operation asserts what it asserts, kept here rather than folded

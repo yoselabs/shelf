@@ -7,7 +7,7 @@ Four phases, in this order, each printed under its own name:
 2. audit: run every checkpoint, so the plan starts from what the repo already has.
 3. plan: the steps that are missing, and only those.
 4. apply: write them. A file the repo already has is never overwritten: `ruff.toml`, `pyrefly.toml`, a `[tool.ruff]` table, the
-   `.pre-commit-config.yaml`, the justfile's own recipes stay as written.
+   hook config, the justfile's own recipes stay as written.
 
 It ends with `left:`, the checkpoints that still do not pass, each with its remediation: what init could not set up. Exit 0 when none
 is left, 1 when some are, 2 when it could not start. A second run on a finished repo writes nothing.
@@ -23,7 +23,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import facts, preset, render, shelf_sources
+from blueprint import facts, hook_config, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, Verdict
@@ -36,7 +36,6 @@ if TYPE_CHECKING:
     from blueprint.model import Profile
 
 RECIPES = Path(__file__).resolve().parent / "recipes"
-_HOOK_CONFIG = ".pre-commit-config.yaml"
 # What a stack or framework needs beside the justfile: the recipe file, and where the repo keeps its own copy of it. A copy the repo
 # has is never rewritten: "the repo copies it and owns the copy".
 RECIPE_TARGETS = {
@@ -111,18 +110,19 @@ def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
 
 
 def _hook_config_missing(repo: Path) -> bool:
-    return not (repo / _HOOK_CONFIG).is_file()
+    return not (repo / hook_config.MOVED).is_file() and not (repo / hook_config.ROOT).is_file()
 
 
 def _write_hooks(repo: Path, env: Mapping[str, str]) -> list[str]:
     """The hook config when absent, then prek's own install; the latter only when prek is on PATH."""
     changed: list[str] = []
     if _hook_config_missing(repo):
-        (repo / _HOOK_CONFIG).write_text((RECIPES / "pre-commit-config.yaml").read_text(encoding="utf-8"), encoding="utf-8")
-        changed.append(_HOOK_CONFIG)
+        (repo / hook_config.MOVED).parent.mkdir(parents=True, exist_ok=True)
+        (repo / hook_config.MOVED).write_text((RECIPES / "pre-commit-config.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+        changed.append(hook_config.MOVED)
     if shutil.which("prek", path=env.get("PATH")) is not None and changed:
-        failed = _launch(["prek", "install"], repo, env)
-        changed.append("git hooks (prek install)" if failed is None else f"git hooks FAILED: {failed}")
+        failed = _launch(["prek", "install", "-c", hook_config.MOVED], repo, env)  # prek finds no config in `.config/` without it
+        changed.append(f"git hooks ({hook_config.MOVED_INSTALL})" if failed is None else f"git hooks FAILED: {failed}")
     return changed
 
 
@@ -255,8 +255,9 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     has_beads = beads or (repo / ".beads").is_dir()
     # Beads is the owner's choice: until it is made, its rows are a suggestion, not something init failed to set up.
     left = [r for r in audit_run(repo, env=dict(env)).rows if r.verdict in _LEFT and (has_beads or r.concern != "backlog")]
-    prek_missing = hooks and shutil.which("prek", path=env.get("PATH")) is None and (repo / _HOOK_CONFIG).is_file()
-    notes = ["hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `prek install`"] * prek_missing
+    prek_missing = hooks and shutil.which("prek", path=env.get("PATH")) is None and not _hook_config_missing(repo)
+    install = hook_config.install_command(repo)
+    notes = [f"hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `{install}`"] * prek_missing
     notes += [] if hooks else ["hooks: not installed (--no-hooks); run `blueprint init` without --no-hooks to install them"]
     _out("left:" + ("" if left or notes else " nothing"))
     for note in notes:

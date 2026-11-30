@@ -200,8 +200,8 @@ to `pyproject.toml`, and a test unit's `reads` that name files outside the folde
 
 With `--audit`, a gate row that is failing or not set up (`one-command`, `runner`, `hooks-recipe`, `runs-blueprint`, `clean-clone`) also names any remote-tracking branch (`origin/*`, local refs, no fetch) ahead of the default branch that changes a gate file (justfile, Makefile, hook config), and hands the fix to the owner: merge that branch or remediate on main, not a parallel gate. The branch itself is never checked.
 
-Hooks follow one recipe: prek owns them through `.pre-commit-config.yaml` and bd's five events run
-from it (`blueprint init` writes it, and runs `prek install` unless `--no-hooks`); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint init` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
+Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
+from it (`blueprint init` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `--no-hooks`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint init` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
 
 A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
 every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.

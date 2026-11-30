@@ -20,8 +20,7 @@ JUSTFILES = ("justfile", "Justfile", ".justfile")
 MAKEFILE = "Makefile"
 
 # A gate that runs the hook config (`pre-commit run --all-files`, `prek run`): every hook in it is part of the gate.
-HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+run\b")
-HOOK_CONFIG = ".pre-commit-config.yaml"
+HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+(?:(?:-c|--config)[= ]\S+\s+)?run\b")
 # `just container check`, `uv run just check`, `{{just_executable()}} test`: a body that runs another recipe.
 _JUST_CALL = re.compile(r"\bjust\s+(?:--?[\w-]+(?:=\S+)?\s+)*([A-Za-z_][\w-]*)")
 

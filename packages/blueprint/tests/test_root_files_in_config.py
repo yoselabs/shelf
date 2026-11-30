@@ -71,7 +71,7 @@ def test_every_movable_file_is_named_in_one_row(repo: Repo) -> None:
 
 def test_a_tool_that_may_not_move_is_never_listed(repo: Repo) -> None:
     _python(repo)
-    for name in ("justfile", "mise.toml", ".pre-commit-config.yaml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
+    for name in ("justfile", "mise.toml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
         repo.write(name, "")
     row = _row(repo)
     assert row.verdict is Verdict.PASSING, row.remediation

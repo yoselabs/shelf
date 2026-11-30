@@ -34,7 +34,8 @@ The runner is [just](https://just.systems) ([ADR 0023](docs/adr/0023-the-gate-ru
 `rust-just` dev dependency: `uv run just check` works on any clone after `uv sync`. After a fresh clone run, as
 plain commands, `mise trust --yes && mise install --locked` (the exact uv, prek and bd `mise.toml` pins,
 [ADR 0024](docs/adr/0024-mise-pins-every-repo-tool.md); until the trust every mise shim refuses, uv included), then
-`uv sync --locked` and `bd bootstrap`. After a pin bump: `uv run just tools`. Never install those tools another way.
+`uv sync --locked`, `bd bootstrap` and `prek install -c .config/pre-commit-config.yaml` (prek finds no config in
+`.config/` without the flag; a clone made before 2026-11-30 re-runs it once). After a pin bump: `uv run just tools`. Never install those tools another way.
 
 Both run natively on the Mac, one way. In `check` the per-file linters (ruff, codespell, shellcheck) run on the changed files only (`any-gate changed`; a changed linter config selects
 everything). The cross-file checks (types, architecture, dependencies, blueprint) always cover the whole

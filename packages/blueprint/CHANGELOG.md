@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Hook config moves (shelf-ossx, ADR 0035).** `.pre-commit-config.yaml` -> `.config/pre-commit-config.yaml`: every reader takes `.config/` first and the root second, `blueprint init` writes it there and runs `prek install -c .config/pre-commit-config.yaml`, `layout.root-files-in-config` lists the `git mv`, and `gate.hooks-installed` fails a shim that lacks `--config=` and names the reinstall (re-run it in every existing clone).
+
 ## 0.24.0
 
 - No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.

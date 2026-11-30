@@ -98,5 +98,5 @@ gate = "depcruise"
 [[role]]
 role = "hooks"
 tool = "prek runs biome and typos on staged files (pre-commit); just check on pre-push"
-install = "add local hooks `biome check --staged` style entry and typos to .pre-commit-config.yaml after bd's; the gate on pre-push"
+install = "add local hooks `biome check --staged` style entry and typos to .config/pre-commit-config.yaml after bd's; the gate on pre-push"
 config = [{ path = ".pre-commit-config.yaml", contains = "biome" }, { any = [{ path = ".pre-commit-config.yaml", contains = "typos" }, { path = ".pre-commit-config.yaml", contains = "codespell" }, { path = ".pre-commit-config.yaml", contains = "blueprint gate" }] }]

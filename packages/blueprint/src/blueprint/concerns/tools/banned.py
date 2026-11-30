@@ -21,7 +21,19 @@ if TYPE_CHECKING:
     from blueprint.model import Profile
 
 TABLE = Path(__file__).with_name("banned_tools.toml")
-_RECIPE_FILES = ("justfile", "Justfile", "*.just", "Makefile", "*.mk", "*.sh", ".pre-commit-config.yaml", "mise.toml", ".mise.toml")
+# `pre-commit-config.yaml` matches the hook config in `.config/` (ADR 0035), `.pre-commit-config.yaml` the root one.
+_RECIPE_FILES = (
+    "justfile",
+    "Justfile",
+    "*.just",
+    "Makefile",
+    "*.mk",
+    "*.sh",
+    ".pre-commit-config.yaml",
+    "pre-commit-config.yaml",
+    "mise.toml",
+    ".mise.toml",
+)
 _MANAGER = re.compile(r'"packageManager"\s*:\s*"([^"]+)"')
 _SHOWN = 6
 # A comment, or a line that only prints a hint (`echo "pip install x"`), runs no tool.

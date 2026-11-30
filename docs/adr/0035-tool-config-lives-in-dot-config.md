@@ -5,7 +5,7 @@ statement: Tool config leaves the repo root for .config/, caches for .cache/, de
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-11-28
+updated: 2026-11-30
 distilled_into: N/A — self-enforcing via the blueprint audit row layout.root-files-in-config and the flags the rendered recipes pass
 ---
 
@@ -44,7 +44,7 @@ Where it goes:
 | `.yamlfmt.yaml` | yamlfmt 0.21.0 | no (indent 4 ignored) | `-conf` (indent 4 applied) | YAML editor extensions: none read it | moves to `.config/yamlfmt.yaml` |
 | `.dclintrc` | dclint 3.1.0 | yes for `.config/dclintrc.json` (cosmiconfig search found it) | `-c/--config` (rule off as configured; a missing file is an error, not a silent pass) | none | moves to `.config/dclintrc.json` (pass `-c` anyway) |
 | `typos.toml` | typos | no (a misspelling still flagged with `.config/typos.toml` present) | `-c/--config` (clean) | typos VS Code extension has its own config setting | moves to `.config/typos.toml` |
-| `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | **may move; engine not yet** (10 readers: bead) |
+| `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | moves to `.config/pre-commit-config.yaml` (done 2026-11-30: engine reads `.config/` first, the root second; hooks installed with `prek install -c .config/pre-commit-config.yaml`) |
 | `mise.toml` | mise 2026.10 | yes (`.config/mise.toml` is in mise's search path) | none needed | none | **may move; engine not yet** (tool pins, render, tests read `mise.toml`) |
 | `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | **may move; engine not yet** (any-gate reads the root) |
 | `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **may move; engine not yet** (render, guard, drift read `.blueprint/`) |
@@ -93,8 +93,9 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`, and `deploy/` for Dockerfile and compose.
+Engine support, then add each to the row: ~~the hook config (`prek -c`)~~ (done 2026-11-30), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`, and `deploy/` for Dockerfile and compose.
 
 ## History
 
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
+- 2026-11-30: the hook config moved (bead shelf-ossx): readers, `blueprint init`, the `MOVABLE` row and `gate.hooks-installed` (a shim without `--config=` fails; the remedy is `prek install -c .config/pre-commit-config.yaml` in every existing clone) follow it.

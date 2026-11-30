@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from blueprint import hook_config
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ MOVABLE: dict[str, str] = {
     "typos.toml": ".config/typos.toml",
     "_typos.toml": ".config/typos.toml",
     ".typos.toml": ".config/typos.toml",
+    ".pre-commit-config.yaml": ".config/pre-commit-config.yaml",
 }
 
 # (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)
@@ -77,6 +79,11 @@ def judge(ctx: Context) -> Finding:
         return passing("tool config is in .config/ and caches are in .cache/ (nothing at the root could move)")
     evidence = [f"{name} at the root" for name, _ in at_root] + [e for e, _ in caches]
     remedy = "; ".join(f"git mv {name} {target}" for name, target in at_root)
+    if any(name == ".pre-commit-config.yaml" for name, _ in at_root):
+        remedy += (
+            f". The hooks must be installed with the config's path: run `{hook_config.MOVED_INSTALL}` in every existing clone and worktree "
+            "after the move (a shim installed before it still looks for the root file, and every commit then fails)"
+        )
     if at_root:
         remedy += (
             ". Then `uv run blueprint gate render`: the rendered recipes pass the new path to each tool; "

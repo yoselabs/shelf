@@ -1,6 +1,7 @@
 """Hook anti-patterns (mission blueprint-multi-stack-contracts, design D6): what a hook config does that costs a commit or hides a failure.
 
-`.pre-commit-config.yaml` is read as text, a block per `- id:` (blueprint has no YAML dependency). Every finding names the hook and the
+The hook config (`.config/pre-commit-config.yaml`; the root `.pre-commit-config.yaml` while a repo has not moved, ADR 0035) is read as text,
+a block per `- id:` (blueprint has no YAML dependency). Every finding names the hook and the
 line to change or delete. The pre-push gate itself, bd's events and the installed files are `gate.hooks-recipe` and `gate.hooks-installed`.
 
 Deviation from D6's "the gate also called by another hook": a post-merge gate is allowed. `any-gate` skips a tree that already
@@ -15,13 +16,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import hook_config
 from blueprint.model import check, failing, not_applicable, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
-_CONFIG = ".pre-commit-config.yaml"
-_NONE = f"no {_CONFIG}: nothing to judge (gate.hooks-recipe asks for one)"
+_NONE = "no hook config: nothing to judge (gate.hooks-recipe asks for one)"
 _ID = re.compile(r"^\s*-\s*id:\s*['\"]?([\w./-]+)", re.MULTILINE)
 _STAGES = re.compile(r"^\s*stages:\s*\[(.*?)\]", re.MULTILINE)
 _ENTRY = re.compile(r"^\s*entry:\s*(.+?)\s*$", re.MULTILINE)
@@ -89,7 +90,7 @@ def _named(hooks: list[Hook]) -> str:
 @check("hooks.no-tests-at-commit", "no hook that runs at commit time runs the test suite or the gate: tests belong to the pre-push gate")
 def no_tests_at_commit(ctx: Context) -> Finding:
     """A commit is the fastest loop a person has; a suite in it is skipped with --no-verify, and then nothing guards the push."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     slow = [h for h in hooks_in(config) if h.at_commit and _TESTS.search(h.entry)]
@@ -104,7 +105,7 @@ def no_tests_at_commit(ctx: Context) -> Finding:
 @check("hooks.pre-push-is-the-gate", "pre-push hooks are only the gate, bd's own and git lfs push: no second, partial gate")
 def pre_push_is_the_gate(ctx: Context) -> Finding:
     """A pre-push lint or test beside the gate disagrees with it, and one of the two is what people trust."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     extra = [
@@ -123,7 +124,7 @@ def pre_push_is_the_gate(ctx: Context) -> Finding:
 @check("hooks.fail-closed", "no hook swallows its own failure (`|| true`, a trailing `exit 0`)")
 def fail_closed(ctx: Context) -> Finding:
     """A hook that cannot fail says nothing: a2kay's push `Passed` while the Dolt push failed."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     soft = [h for h in hooks_in(config) if _ALWAYS_OK.search(h.entry)]
@@ -141,7 +142,7 @@ def fail_closed(ctx: Context) -> Finding:
 )
 def no_clone_path(ctx: Context) -> Finding:
     """A path into a clone is another machine's layout: the hook breaks (or silently skips) on a fresh checkout and in a worktree."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     bad = [h for h in hooks_in(config) if any(_CLONE.search(ln) for ln in h.text.splitlines() if not ln.lstrip().startswith("#"))]
@@ -159,7 +160,7 @@ def no_clone_path(ctx: Context) -> Finding:
 )
 def gate_always_runs(ctx: Context) -> Finding:
     """prek skips a hook whose `files` match nothing, so a gate with a filter is skipped by a push that touches other files."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     gates = [h for h in hooks_in(config) if _is_gate(h)]
@@ -186,7 +187,7 @@ _PLAIN_BAD = re.compile(r": |\s#")
 @check("hooks.parses", "no hook `entry:` is an unquoted YAML value that YAML cannot read (a `: ` or ` #` inside it)")
 def parses(ctx: Context) -> Finding:
     """prek refuses a file with such a line, and then no hook runs at all; the gate had passed it (2026-11-21)."""
-    config = ctx.read(_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     bad = []

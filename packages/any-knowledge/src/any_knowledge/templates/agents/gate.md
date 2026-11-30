@@ -105,7 +105,7 @@ from the hook directly, with no skip.
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks
 
-prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (`bd init --skip-hooks`;
+prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035; prek finds no config there by itself, so the hooks are installed with `prek install -c .config/pre-commit-config.yaml`, which bakes `--config=` into every shim). A repo that has not moved keeps `.pre-commit-config.yaml` and a plain `prek install`. bd never installs its own (`bd init --skip-hooks`;
 `bd hooks install` is never run): bd's hooks injected beside another manager's silently stop blocking commits.
 
 | stage | runs | why here |
@@ -117,7 +117,7 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
 `mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), the stack's sync
 (python: `uv sync --locked`), `bd bootstrap` in a beads repo (its database comes from refs/dolt/data, not from git),
-then `prek install`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
+then `prek install -c .config/pre-commit-config.yaml`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## Tool versions
 
