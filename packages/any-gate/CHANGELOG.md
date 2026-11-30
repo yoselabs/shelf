@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Heavy steps (shelf-l2dg): the `[heavy]` table of `gate-inputs.toml` / `.blueprint/step-inputs.toml` (`step = "why"`; `inputs.heavy`) names steps that wait for one of `--heavy-slots` (`$GATE_HEAVY_SLOTS`, default 2, 0: off) units of the `heavy` lease before they start, across gates; light steps run free. `gate_lease.heavy_slot`, `HEAVY_LEASE`, `HEAVY_ENV` (a gate started by a heavy step takes no second slot); `run_steps(heavy=, slot=)`; a stop while queued reports the step "not judged" (`errors.Cancelled`).
+
 ## 0.10.0
 
 - Lease (shelf-tw89): the override line for a holder past `STALE_AFTER` names it: `its holder (pid N) is stale, M min old`. Waiting notice (pid, age, kill hint), `--wait 0` exit 75 and the override were already in. Not done: a no-CPU stale test (age alone judges).

@@ -19,24 +19,29 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_lease import Leases, LeaseTimeoutError, Waiting
+from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, Waiting
 from stream_proc import alive
 
-from any_gate.errors import GateError
+from any_gate.errors import GateError, StoppedError
 from any_gate.state import branch
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable, Generator, Mapping, Sequence
+    from contextlib import AbstractContextManager
 
 __all__ = [
     "BUSY",
     "GATE_LEASE",
+    "HEAVY_ENV",
+    "HEAVY_LEASE",
     "LEASED_ENV",
     "REPEAT_WAIT_NOTICE",
     "STALE_AFTER",
     "WAIT_LIMIT",
     "LeaseBusyError",
     "default_root",
+    "heavy_slot",
     "hold",
     "lease_label",
     "wait_message",
@@ -44,6 +49,9 @@ __all__ = [
 
 GATE_LEASE = "gate"
 LEASED_ENV = "ANY_GATE_LEASED"
+HEAVY_LEASE = "heavy"
+HEAVY_ENV = "ANY_GATE_HEAVY"  # the pid of the gate whose heavy step is running: a gate that step starts takes no second heavy slot
+DEFAULT_HEAVY_SLOTS = 2
 BUSY = 75  # the exit code of a gate that was told not to queue (`--wait`) and found the slot held (EX_TEMPFAIL)
 WAIT_LIMIT = 900.0  # seconds between re-judgements of a live holder (it is waited for, not overrun)
 STALE_AFTER = 7200.0  # a holder older than this is hung (the step limit is 3600): run anyway
@@ -183,3 +191,46 @@ def hold(
         if held.waited > 0:  # it queued, so a waiting line was said: say the wait is over
             say(f"gate: got the gate slot after {held.waited:.1f}s")
         yield child
+
+
+def heavy_slot(
+    root: Path, *, slots: int, label: str, env: Mapping[str, str], say: Callable[[str], None], poll: float = 0.5
+) -> Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]]:
+    """A `slot(step, stop)` context manager for a heavy step: one of `slots` units of the `heavy` lease, queued for with a named wait.
+
+    The gate lease bounds whole gates; with several allowed at once (or none: `slots` 0 there) their heavy steps (a type checker, tsc,
+    vitest, docker) would still all start together. A heavy step waits here instead; light steps never ask. Yields the environment the
+    step adds (`ANY_GATE_HEAVY`); no slot, and `{}`, when `slots` is 0, an enclosing heavy step is alive, or the lease folder is unusable.
+    `stop` set while queuing raises `StoppedError`.
+    """
+
+    @contextmanager
+    def slot(step: str, stop: threading.Event) -> Generator[dict[str, str]]:
+        enclosing = env.get(HEAVY_ENV, "")
+        if slots <= 0 or (enclosing.isdigit() and int(enclosing) > 1 and alive(int(enclosing))):
+            yield {}
+            return
+        told = -1.0
+
+        def waiting(wait: Waiting) -> None:
+            nonlocal told
+            if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
+                told = wait.elapsed
+                say(f"gate {step}: {wait_message(wait, what='heavy slot')}")
+
+        try:
+            held = Leases(root).acquire(HEAVY_LEASE, slots, label=f"{label}: {step}", cancel=stop, on_wait=waiting, poll=poll)
+        except LeaseCancelledError:
+            raise StoppedError(step) from None
+        except OSError as error:
+            say(f"gate {step}: the lease folder {root} is unusable ({error}): running without a heavy slot")
+            yield {}
+            return
+        except ValueError:  # the box declared another limit first: that one stands
+            held = Leases(root).acquire(HEAVY_LEASE, None, label=f"{label}: {step}", cancel=stop, on_wait=waiting, poll=poll)
+        with held:
+            if held.waited > 0:
+                say(f"gate {step}: got a heavy slot after {held.waited:.1f}s")
+            yield {HEAVY_ENV: str(os.getpid())}
+
+    return slot

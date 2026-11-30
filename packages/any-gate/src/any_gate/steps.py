@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -32,10 +33,12 @@ import stream_proc
 
 from any_gate import changed
 from any_gate import opens as step_opens
+from any_gate.errors import StoppedError
 from any_gate.notice import announce
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
+    from contextlib import AbstractContextManager
 
 STEP_BUDGET = 60.0
 GATE_BUDGET = 180.0
@@ -190,6 +193,14 @@ class _Hooks:
             with self.saying:
                 self.progress(_cut(line))
 
+    def skipped(self, name: str, shown: str, line: str) -> Step:
+        """A step that is never started: a pass whose log is the reason; says so and tells `ended`."""
+        step = Step(name, 0, 0, line + "\n")
+        self.say(f"gate {shown}: skipped ({line.removeprefix(SKIPPED).removeprefix(f'{name}: ')})")
+        if self.ended is not None:
+            self.ended(step)
+        return step
+
     def finish(self, step: Step, shown: str, halt: threading.Event | None) -> None:
         """A step ended (any way): say so, tell `ended`, and for a failure stop the others (fail-fast) and tell `on_done`."""
         verdict = "stop" if step.stopped else ("pass" if step.returncode == 0 else f"FAIL (exit {step.returncode})")
@@ -223,6 +234,8 @@ def run_steps(
     started: Callable[[str], None] | None = None,
     ended: Callable[[Step], None] | None = None,
     labels: Mapping[str, str] | None = None,
+    heavy: Collection[str] = (),
+    slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
 ) -> Report:
     """Run `runner NAME` for every name at once in `env`; `terminal` is the descriptor notices go to (default: a copy of stderr).
 
@@ -234,6 +247,8 @@ def run_steps(
     Each step's log is `<logs>/<name>.log`, written as the step runs and kept (default: a scratch folder, gone after the run).
     `progress` hears one line per step as it starts, is skipped, passes or fails, and, every `heartbeat` seconds (0: never), one for
     a step that has been silent that long. `started` and `ended` hear each step (a skipped one too) as it begins and ends.
+    A step named in `heavy` runs inside `slot(name, stop)` (a context manager yielding extra environment; see `gate_lease.heavy_slot`):
+    it waits there for a free slot, and a gate stopped meanwhile ends it as "not judged" without starting it.
     """
     own = terminal is None
     tty = os.dup(2) if own else terminal
@@ -253,31 +268,30 @@ def run_steps(
             if hooks.started is not None:
                 hooks.started(name)
             if name in skipped:
-                results[name] = Step(name, 0, 0, skipped[name] + "\n")
-                hooks.say(f"gate {shown}: skipped ({skipped[name].removeprefix(SKIPPED).removeprefix(f'{name}: ')})")
-                if hooks.ended is not None:
-                    hooks.ended(results[name])
+                results[name] = hooks.skipped(name, shown, skipped[name])
                 return
             began_step = time.monotonic()
             log = folder / f"{name}.log"
-            hooks.say(f"gate {shown}: running")
-            if beat is not None:
-                beat.start(shown, str(log))
             try:
-                step_env = child_env if opens is None else step_opens.env_for(name, opens, child_env)
-                code, stopped = _run_step(
-                    name,
-                    log,
-                    runner=runner,
-                    cwd=cwd,
-                    env=step_env,
-                    tty=tty,
-                    limit=step_limit,
-                    stop=stopper,
-                    heard=(lambda: beat.heard(shown)) if beat is not None else (lambda: None),
-                )
+                with slot(name, stopper) if slot is not None and name in heavy else nullcontext(dict[str, str]()) as extra:
+                    hooks.say(f"gate {shown}: running")
+                    if beat is not None:
+                        beat.start(shown, str(log))
+                    code, stopped = _run_step(
+                        name,
+                        log,
+                        runner=runner,
+                        cwd=cwd,
+                        env=step_opens.env_for(name, opens, {**child_env, **extra}) if opens is not None else {**child_env, **extra},
+                        tty=tty,
+                        limit=step_limit,
+                        stop=stopper,
+                        heard=(lambda: beat.heard(shown)) if beat is not None else (lambda: None),
+                    )
                 text = log.read_text(errors="replace")  # lossy-ok: display
                 step = Step(name, code, int(time.monotonic() - began_step), text, stopped, str(log) if logs is not None else "")
+            except StoppedError:  # stopped while queued for a heavy slot: it never ran, so it judged nothing
+                step = Step(name, 143, int(time.monotonic() - began_step), "gate: stopped while waiting for a heavy slot\n", stopped=True)
             except Exception as err:  # noqa: BLE001 -- the gate's own failure becomes a failed step: a lost step must never read as a pass
                 step = Step(name, INTERNAL, int(time.monotonic() - began_step), f"gate: internal error running {name}: {err!r}\n")
             if beat is not None:
@@ -473,6 +487,8 @@ def run_and_report(
     heartbeat: float = HEARTBEAT,
     started: Callable[[str], None] | None = None,
     ended: Callable[[Step], None] | None = None,
+    heavy: Collection[str] = (),
+    slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
 ) -> int:
     """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
     0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
@@ -508,6 +524,8 @@ def run_and_report(
         started=started,
         ended=ended,
         labels=labels,
+        heavy=heavy,
+        slot=slot,
     )
     if finished is not None:
         finished(report)
