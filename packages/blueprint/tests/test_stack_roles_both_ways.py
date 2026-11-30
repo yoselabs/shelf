@@ -196,4 +196,5 @@ def test_the_image_stacks_hook_role_passes_with_its_hook_and_not_without(repo: R
         repo.write(rel, text)
     repo.write(".pre-commit-config.yaml", f"{hook}\n")
     _passes(repo, stack, ("hooks",))
-    _stops_passing(repo, stack, "hooks", lambda r: r.write(".pre-commit-config.yaml", "other\n"))
+    repo.write(".pre-commit-config.yaml", "other\n")
+    assert _rows(repo, stack)[f"stack.{stack}.hooks"] in _NOT_PASSING
