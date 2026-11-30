@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 # Never walked: tool caches, environments and build output hold no repo decisions, and a
 # virtualenv alone can be gigabytes.
+# Files that moved to `.config/` (ADR 0035): read there first, at the root second, while repos on older pins move.
+CONFIG_HOMED = frozenset({"mise.toml", "mise.lock"})
 SKIP_DIRS = frozenset(
     {
         ".git",
@@ -302,8 +304,13 @@ class Context:
         folder = self.py_folder()
         return name if folder == "." else f"{folder}/{name}"
 
+    def located(self, rel: str) -> str:
+        """`rel`, or `.config/<rel>` when `rel` moves there (`mise.toml`, `mise.lock`) and is there: the new place wins."""
+        return f".config/{rel}" if rel in CONFIG_HOMED and (self.repo / ".config" / rel).is_file() else rel
+
     def read(self, rel: str) -> str | None:
-        """The text of `rel`, or None when it is not a file. Read once per run: the repo does not change while a run reads it."""
+        """The text of `rel` (`located`), or None when it is not a file. Read once per run: the repo does not change mid-run."""
+        rel = self.located(rel)
         key = f"read:{rel}"
         if key not in self.memo:
             p = self.repo / rel

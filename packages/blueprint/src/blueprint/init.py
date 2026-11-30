@@ -171,11 +171,12 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
     ]
     if not lines:
         return []
-    (repo / "mise.toml").write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    changed = ["mise.toml"]
+    (repo / ".config").mkdir(exist_ok=True)
+    (repo / ".config" / "mise.toml").write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    changed = [".config/mise.toml"]
     if shutil.which("mise", path=env.get("PATH")) is not None:
         failed = _launch(["mise", "lock"], repo, env)
-        changed.append("mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
+        changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
     return changed
 
 
@@ -207,7 +208,7 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
         steps.append("the hook config, then the git hooks")
     if beads and not (repo / ".beads").is_dir():
         steps.append("beads (bd init --skip-hooks)")
-    if not (repo / "mise.toml").is_file() and _mise_needed(repo, profile, env):
+    if not any((repo / p).is_file() for p in (".config/mise.toml", "mise.toml")) and _mise_needed(repo, profile, env):
         steps.append("mise.toml pins, from the versions of the tools on PATH")
     return steps
 

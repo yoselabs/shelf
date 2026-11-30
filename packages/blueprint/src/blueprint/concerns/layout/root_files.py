@@ -1,7 +1,7 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, mise.toml, the hook config, gate-inputs.toml, `.blueprint/`
+new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.blueprint/`
 and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of two or more projects (it spans them):
 the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project repo, never fails.
 """
@@ -31,6 +31,9 @@ MOVABLE: dict[str, str] = {
     "typos.toml": ".config/typos.toml",
     "_typos.toml": ".config/typos.toml",
     ".typos.toml": ".config/typos.toml",
+    "mise.toml": ".config/mise.toml",
+    "mise.lock": ".config/mise.lock",
+    "gate-inputs.toml": ".config/gate-inputs.toml",
 }
 
 # Root image files that span projects (ADR 0035): the Dockerfile and compose names `deploy/` takes.

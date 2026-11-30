@@ -1,4 +1,4 @@
-"""Gate step inputs: every step `check` runs has the files it reads, from the blueprint's defaults plus `gate-inputs.toml` (ADR 0031)."""
+"""Gate step inputs: every step `check` runs has the files it reads: the blueprint's defaults plus `.config/gate-inputs.toml` (ADR 0031)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,14 @@ from blueprint import gate_graph
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, passing
 
-FILE = "gate-inputs.toml"
+FILE = ".config/gate-inputs.toml"
+ROOT_FILE = "gate-inputs.toml"  # read second, only while repos on older pins move to FILE (ADR 0035)
 DEFAULTS = ".blueprint/step-inputs.toml"
+
+
+def own_file(ctx: Context) -> str:
+    """The declaration file read: `.config/` first, the root one second; `FILE` when neither exists."""
+    return ROOT_FILE if ctx.read(FILE) is None and ctx.read(ROOT_FILE) is not None else FILE
 
 
 def _lists(text: str | None) -> dict[str, list[object]]:
@@ -27,10 +33,12 @@ def step_inputs(ctx: Context) -> Finding:
     gate = gate_graph.load(ctx)
     if gate is None or not gate.stepped:
         return not_applicable("the gate runs no `steps`")
-    known = set(_lists(ctx.read(DEFAULTS))) | set(_lists(ctx.read(FILE)))
+    known = set(_lists(ctx.read(DEFAULTS))) | set(_lists(ctx.read(own_file(ctx))))
     missing = [s for s in gate.stepped if s not in known]
     if missing:
-        return failing(f"{', '.join(missing)}: no default inputs from the blueprint and none in {FILE}, so every commit runs them", _REMEDY)
+        return failing(
+            f"{', '.join(missing)}: no default inputs from the blueprint and none in {own_file(ctx)}, so every commit runs them", _REMEDY
+        )
     return passing(f"{len(gate.stepped)} steps have inputs (the blueprint's defaults plus this repo's exceptions)")
 
 
@@ -46,14 +54,14 @@ def narrowed_inputs(ctx: Context) -> Finding:
 
     Narrowing risks a skipped step that a change breaks, so it needs a reason, a list to replace the default with, and a default to narrow.
     """
-    text = ctx.read(FILE)
+    text = ctx.read(own_file(ctx))
     narrow = tomllib.loads(text).get("narrow") if text else None
     if not isinstance(narrow, dict) or not narrow:
         return not_applicable("no step narrows its default inputs")
     lists, defaults = _lists(text), _lists(ctx.read(DEFAULTS))
     bad = [f"{step}: {why}" for step, reason in narrow.items() if (why := _narrow_fault(step, reason, lists, defaults))]
     if bad:
-        return failing(f"[narrow] in {FILE} is wrong: {'; '.join(bad)}", _NARROW_REMEDY)
+        return failing(f"[narrow] in {own_file(ctx)} is wrong: {'; '.join(bad)}", _NARROW_REMEDY)
     return passing(f"{len(narrow)} steps narrow their default inputs, each with its reason")
 
 
@@ -105,7 +113,8 @@ def wide_inputs(ctx: Context) -> Finding:
     if (blind := gate_unreadable.unreadable(ctx, "which steps run on any change")) is not None:
         return blind
     gate = gate_graph.load(ctx)
-    text = ctx.read(FILE)
+    file = own_file(ctx)
+    text = ctx.read(file)
     if gate is None or not gate.stepped or text is None:
         return not_applicable("no declared step inputs to judge")
     table = tomllib.loads(text)
@@ -115,10 +124,10 @@ def wide_inputs(ctx: Context) -> Finding:
     unreasoned = [step for step in wide if not _has_kind(reasons.get(step))]
     stale = [step for step in reasons if step not in wide]
     if unreasoned:
-        return failing(f"{', '.join(unreasoned)} run on any change and say no reason in [wide] ({FILE})", _WIDE_REMEDY)
+        return failing(f"{', '.join(unreasoned)} run on any change and say no reason in [wide] ({file})", _WIDE_REMEDY)
     if stale:
         return failing(
-            f"[wide] in {FILE} names {', '.join(stale)}, which no longer declares `*`",
+            f"[wide] in {file} names {', '.join(stale)}, which no longer declares `*`",
             f"delete the stale [wide] entries ({', '.join(stale)})",
         )
     return passing(f"{len(wide)} steps run on any change, each with its reason" if wide else "no step runs on any change")
