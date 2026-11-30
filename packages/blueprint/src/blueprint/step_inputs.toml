@@ -1,5 +1,5 @@
 # The files each gate step reads, by step name: the blueprint's DEFAULT, rendered into a repo's `.blueprint/step-inputs.toml` for the
-# steps that repo's gate runs (any-gate reads it with the repo's own `gate-inputs.toml`, which holds only exceptions).
+# steps that repo's gate runs (any-gate reads it with the repo's own `.config/gate-inputs.toml`, which holds only exceptions).
 # fnmatch on the whole path, `*` crosses `/`. A tool's config file is an input too: an under-declared step skips a change that breaks it.
 # Same names across stacks where the slot is the same (`arch`: import-linter for python, dependency-cruiser for node).
 blueprint = ["*"]

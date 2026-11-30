@@ -46,7 +46,7 @@ Where it goes:
 | `typos.toml` | typos | no (a misspelling still flagged with `.config/typos.toml` present) | `-c/--config` (clean) | typos VS Code extension has its own config setting | moves to `.config/typos.toml` |
 | `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | **may move; engine not yet** (10 readers: bead) |
 | `mise.toml` | mise 2026.10 | yes (`.config/mise.toml` is in mise's search path) | none needed | none | **may move; engine not yet** (tool pins, render, tests read `mise.toml`) |
-| `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | **may move; engine not yet** (any-gate reads the root) |
+| `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | moves to `.config/gate-inputs.toml` (**done 2026-11-30**: any-gate and the blueprint read `.config/` first, the root second while repos on older pins move) |
 | `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **may move; engine not yet** (render, guard, drift read `.blueprint/`) |
 | `.ruff_cache` | ruff 0.17.2 | n/a | `[tool.ruff] cache-dir`, `RUFF_CACHE_DIR` (cache under `.cache/ruff`, none at root) | none | moves (row judges `cache-dir`) |
 | `.pytest_cache` | pytest | n/a | `[tool.pytest.ini_options] cache_dir` works, but with `-p no:cacheprovider` (the gate's own runs) the option is unknown: `PytestConfigWarning`, an error under `filterwarnings = ["error"]` (measured in the shelf gate) | none | **stays** (exception b); the row does not judge it |
@@ -93,7 +93,7 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`, and `deploy/` for Dockerfile and compose.
+Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `.blueprint/`, and `deploy/` for Dockerfile and compose. Done 2026-11-30: `gate-inputs.toml`.
 
 ## History
 

@@ -167,7 +167,7 @@ directly runnable script: a `*.py` other than `__main__.py` with a `__main__` gu
 counts. `__main__.py` does not: `python -m <pkg>` leads with the working directory. A script in a sub-package does not count for its parent
 folder. Exceptions go in
 `.config/stdlib-shadow/allow.toml`, one reason per path; an entry without a reason, or for a path that no longer shadows, fails. The step is `stdlib-shadow`; its
-inputs are the Python files and the allowlist (`gate-inputs.toml`) ([ADR 0031](adr/0031-gate-steps-declare-their-inputs.md)).
+inputs are the Python files and the allowlist (`.config/gate-inputs.toml`) ([ADR 0031](adr/0031-gate-steps-declare-their-inputs.md)).
 
 ## Architectural fitness rules (native, not OPA — ADR 0005)
 

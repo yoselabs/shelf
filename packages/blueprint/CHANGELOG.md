@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `layout.root-files-in-config` fails a root `gate-inputs.toml` with `git mv gate-inputs.toml .config/gate-inputs.toml`; the gate-inputs rows read `.config/` first, the root second, and name the file read.
+
 ## 0.24.0
 
 - No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.
