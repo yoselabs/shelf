@@ -116,7 +116,7 @@ _IMPORT = re.compile(r"^import\??\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 
 
 def _with_imports(ctx: Context, text: str) -> str:
-    """The justfile's text followed by the text of each file it imports (just flattens them: `.blueprint/*.just`, ADR 0029)."""
+    """The justfile's text followed by the text of each file it imports (just flattens them: `.config/blueprint/*.just`, ADR 0029)."""
     return "\n".join([text, *(part for path in _IMPORT.findall(text) if (part := ctx.read(path)) is not None)])
 
 

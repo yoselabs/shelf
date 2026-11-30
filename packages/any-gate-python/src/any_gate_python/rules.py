@@ -17,7 +17,7 @@ inputs = ["tools/onboard/", "justfile"]
 
 [tool.any-gate.python.reads]           # a root file -> the packages whose tests read it (fnmatch, `*` crosses `/`)
 ".pre-commit-config.yaml" = ["blueprint"]
-".blueprint/*" = ["blueprint", "any-gate"]
+".config/blueprint/*" = ["blueprint", "any-gate"]
 ```
 
 A path entry is a file (`justfile`) or, with a trailing `/`, a directory prefix.

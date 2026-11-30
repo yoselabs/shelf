@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **BREAKING: `.blueprint/` -> `.config/blueprint/` (ADR 0035, shelf-ossx).** Render writes only the new folder and moves the `import '.blueprint/...'` lines; guard, drift and audit read the new folder first, the old second; new row `layout.blueprint-parts-in-config` (waivable) fails a repo still on `.blueprint/`. Consumer step at the bump: `uv run blueprint gate render` (or `git mv .blueprint .config/blueprint` plus the justfile import edit), commit.
+
 ## 0.24.0
 
 - No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.

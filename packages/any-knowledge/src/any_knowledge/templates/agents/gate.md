@@ -52,7 +52,7 @@ Makefile fails `gate.runner`. Three rules keep the file readable by blueprint, w
 
 ## Steps declare their inputs
 
-Each step `check` hands to `steps` has the files it reads: blueprint's defaults per stack (rendered to `.blueprint/step-inputs.toml`) plus
+Each step `check` hands to `steps` has the files it reads: blueprint's defaults per stack (rendered to `.config/blueprint/step-inputs.toml`) plus
 the repo's exceptions in `gate-inputs.toml` (`lint = ["*.cfg"]` widens a default; a step of the repo's own declares its globs; `["*"]` for
 the whole repo, with a `[wide]` reason). Narrowing a default needs `[narrow] <step> = "<why>"`. A step none of whose inputs changed since
 the upstream merge-base is not started: no process, no file read. `check-all` runs every step (`steps-all`). A step with no default and no

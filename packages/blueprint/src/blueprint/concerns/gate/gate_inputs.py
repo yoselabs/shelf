@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import tomllib
 
-from blueprint import gate_graph
+from blueprint import gate_graph, parts_folder
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, passing
 
 FILE = "gate-inputs.toml"
-DEFAULTS = ".blueprint/step-inputs.toml"
+DEFAULTS = f"{parts_folder.FOLDER}/{parts_folder.STEP_INPUTS}"
+_LEGACY_DEFAULTS = f"{parts_folder.LEGACY}/{parts_folder.STEP_INPUTS}"
+
+
+def _defaults(ctx: Context) -> str | None:
+    """The rendered defaults: the new place first, the old one while a repo on an older pin moves (`layout.blueprint-parts-in-config`)."""
+    text = ctx.read(DEFAULTS)
+    return text if text is not None else ctx.read(_LEGACY_DEFAULTS)
 
 
 def _lists(text: str | None) -> dict[str, list[object]]:
@@ -17,7 +24,7 @@ def _lists(text: str | None) -> dict[str, list[object]]:
 
 
 def step_inputs(ctx: Context) -> Finding:
-    """Each name `check` hands to `steps` has inputs: the blueprint's default (`.blueprint/step-inputs.toml`) or the repo's own list.
+    """Each name `check` hands to `steps` has inputs: the blueprint's default (`.config/blueprint/step-inputs.toml`) or the repo's own list.
 
     The repo file holds only its exceptions: a repo's own step (no default) declares its globs there; a known step needs nothing.
     No network. New checkpoints warn first (ADR 0018).
@@ -27,7 +34,7 @@ def step_inputs(ctx: Context) -> Finding:
     gate = gate_graph.load(ctx)
     if gate is None or not gate.stepped:
         return not_applicable("the gate runs no `steps`")
-    known = set(_lists(ctx.read(DEFAULTS))) | set(_lists(ctx.read(FILE)))
+    known = set(_lists(_defaults(ctx))) | set(_lists(ctx.read(FILE)))
     missing = [s for s in gate.stepped if s not in known]
     if missing:
         return failing(f"{', '.join(missing)}: no default inputs from the blueprint and none in {FILE}, so every commit runs them", _REMEDY)
@@ -50,7 +57,7 @@ def narrowed_inputs(ctx: Context) -> Finding:
     narrow = tomllib.loads(text).get("narrow") if text else None
     if not isinstance(narrow, dict) or not narrow:
         return not_applicable("no step narrows its default inputs")
-    lists, defaults = _lists(text), _lists(ctx.read(DEFAULTS))
+    lists, defaults = _lists(text), _lists(_defaults(ctx))
     bad = [f"{step}: {why}" for step, reason in narrow.items() if (why := _narrow_fault(step, reason, lists, defaults))]
     if bad:
         return failing(f"[narrow] in {FILE} is wrong: {'; '.join(bad)}", _NARROW_REMEDY)

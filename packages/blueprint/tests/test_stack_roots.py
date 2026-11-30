@@ -126,12 +126,12 @@ def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
 
     _both(repo)
     parts = render.parts(repo.root)
-    python = parts[".blueprint/python.just"]
+    python = parts[".config/blueprint/python.just"]
     assert "[working-directory('backend')]" in python
     assert "@PY@" not in python
     assert python.count("[working-directory('backend')]") == 10  # every recipe but `deps-all` (no body) and `test-all` (release gate)
-    assert "cd frontend &&" in parts[".blueprint/node.just"]
-    base = parts[".blueprint/base.just"]
+    assert "cd frontend &&" in parts[".config/blueprint/node.just"]
+    base = parts[".config/blueprint/base.just"]
     assert "uv run --project backend python -m any_gate steps" in base
     assert "uv run --project backend blueprint gate blueprint --repo ." in base
     assert "uv run python" not in base
@@ -152,8 +152,8 @@ def test_just_resolves_a_working_directory_from_the_root_justfile_through_an_imp
     if not just.is_file():
         pytest.skip("rust-just is not installed beside this interpreter")
     repo.write("backend/marker.txt", "x")
-    repo.write(".blueprint/part.just", "[working-directory('backend')]\nwhere:\n    @pwd\n")
-    repo.write("justfile", "import '.blueprint/part.just'\n")
+    repo.write(".config/blueprint/part.just", "[working-directory('backend')]\nwhere:\n    @pwd\n")
+    repo.write("justfile", "import '.config/blueprint/part.just'\n")
     done = subprocess.run([str(just), "where"], cwd=repo.root, capture_output=True, text=True, check=False, timeout=60)
     assert done.stdout.strip().endswith("/backend"), done.stderr
 

@@ -1,8 +1,9 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, mise.toml, the hook config, gate-inputs.toml, `.blueprint/`,
-package.json and the Dockerfile and compose files are not listed here.
+new place too: a file the repo cannot move never fails the row. The justfile, mise.toml, the hook config, gate-inputs.toml,
+`.config/blueprint/`
+(row `layout.blueprint-parts-in-config`), package.json and the Dockerfile and compose files are not listed here.
 """
 
 from __future__ import annotations

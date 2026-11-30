@@ -99,7 +99,7 @@ def judge(ctx: Context) -> Finding:
     return failing(
         f"{len(bases)} code bases ({', '.join(s for s, _ in bases)}) and " + "; ".join(notes),
         "; ".join(moves) + ". Then `uv run blueprint gate render` and fix each path the move breaks; the root keeps the justfile, "
-        "AGENTS.md, mise.toml, .blueprint, docs and deploy files",
+        "AGENTS.md, mise.toml, .config/blueprint, docs and deploy files",
         FixedBy.OWNER,
     )
 

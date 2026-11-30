@@ -26,7 +26,7 @@ def _recipe(repo: Repo, folder: str = "ui") -> Path:
     repo.write(f"{prefix}package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write(f"{prefix}pnpm-lock.yaml", "")
     repo.write(f"{prefix}biome.json", "{}")
-    node = render.parts(repo.root)[".blueprint/node.just"]
+    node = render.parts(repo.root)[".config/blueprint/node.just"]
     body = node.split("\nui-install:\n", 1)[1].split("\n\n", 1)[0]
     lines = [line.removeprefix("    ") for line in body.splitlines()]
     return repo.write_executable("ui-install.sh", "\n".join(lines) + "\n")

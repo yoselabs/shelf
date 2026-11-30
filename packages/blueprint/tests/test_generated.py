@@ -134,10 +134,10 @@ def _declare(repo: Repo, reads: str = "") -> None:
 def test_each_entry_renders_a_step_that_runs_the_package_entry_point(repo: Repo) -> None:
     _declare(repo)
     parts = render.parts(repo.root)
-    generated = parts[".blueprint/generated.just"]
+    generated = parts[".config/blueprint/generated.just"]
     assert "\ngenerated-css:\n    uv run python -I -m blueprint.generated css" in generated
     assert "\ngenerated-contract:\n" in generated
-    steps = re.findall(r'"([\w-]+)"', parts[".blueprint/base.just"].split("(steps ", 1)[1].split(")", 1)[0])
+    steps = re.findall(r'"([\w-]+)"', parts[".config/blueprint/base.just"].split("(steps ", 1)[1].split(")", 1)[0])
     assert {"generated-css", "generated-contract"} <= set(steps)
 
 
@@ -147,14 +147,14 @@ def test_needs_renders_as_recipe_dependencies_and_drops_names_that_are_not_recip
         '[project]\nname = "x"\n[[tool.blueprint.gate.generated]]\nname = "css"\ncommand = "c {out}"\n'
         'outputs = ["a.css"]\nneeds = ["ui-install", "x; rm -rf /"]\n',
     )
-    generated = render.parts(repo.root)[".blueprint/generated.just"]
+    generated = render.parts(repo.root)[".config/blueprint/generated.just"]
     assert "\ngenerated-css: ui-install\n    uv run python -I -m blueprint.generated css" in generated
     assert "rm" not in generated.split("generated-css:")[1].splitlines()[0]
 
 
 def test_a_repo_with_no_entries_renders_no_generated_part(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
-    assert ".blueprint/generated.just" not in render.parts(repo.root)
+    assert ".config/blueprint/generated.just" not in render.parts(repo.root)
 
 
 def test_the_default_inputs_are_the_outputs_and_the_declared_reads(repo: Repo) -> None:
