@@ -41,8 +41,8 @@ def _repo(repo: Repo) -> None:
 def test_the_repos_extra_steps_join_check_and_their_whole_form_joins_check_all(repo: Repo) -> None:
     _repo(repo)
     base = render.parts(repo.root)[".config/blueprint/base.just"]
-    assert '"test" "arch" "tag-check")' in base
-    assert '"test-all" "arch" "tag-check")' in base
+    assert '"test" "stdlib-shadow" "dep-audit" "arch" "tag-check")' in base
+    assert '"test-all" "stdlib-shadow" "dep-audit" "arch" "tag-check")' in base
     assert '"lint-changed"' in base
     assert '"lint" "typecheck" "deps-all"' in base  # the release gate runs the whole form of the changed-only steps
 

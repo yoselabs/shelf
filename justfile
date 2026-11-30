@@ -44,22 +44,9 @@ scripts scope="changed":
 [group('gate')]
 scripts-all: (scripts "all")
 
-# No locked dependency has a known vulnerability, except those .config/dep-audit/exceptions.toml allows until a date. `check` runs it when uv.lock or
-# a pyproject.toml changed (.config/gate-inputs.toml); `check-all` always. Needs the network: offline it says so and passes.
-[group('gate')]
-dep-audit:
-    python3 -I tools/dep_audit/dep_audit.py
-
 [group('gate')]
 tag-check:
     python3 -I tools/tag_check/tag_check.py
-
-# No tracked `*.py` file or package folder is named like a standard library module where a script run puts it first on sys.path (a consumer's
-# `queue.py` in scripts/ broke 729 jobs, 2026-11: `module 'queue' has no attribute 'SimpleQueue'`). Reasoned exceptions: .config/stdlib-shadow/allow.toml.
-# Its inputs: the Python files (a step of the repo's own, so .config/gate-inputs.toml declares it).
-[group('gate')]
-stdlib-shadow:
-    python3 -I tools/stdlib_shadow/stdlib_shadow.py
 
 # The real-launch browser gate (any-browser), deselected from the default `test`.
 # Launches each real engine against a local JS page and asserts a render. Run

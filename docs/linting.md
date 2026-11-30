@@ -158,7 +158,7 @@ is not this one's. A check that fails on every consumer forever teaches everyone
 
 Python puts the running script's folder ahead of the standard library on `sys.path`, so a tracked `queue.py` in `scripts/` replaces
 `queue` for every script run from there (a consumer repo: 729 jobs failed with `module 'queue' has no attribute 'SimpleQueue'`; a
-`profile.py` shadows what `cProfile` imports). `tools/stdlib_shadow/stdlib_shadow.py` fails on any `*.py` file or package folder whose name is in
+`profile.py` shadows what `cProfile` imports). `blueprint.stdlib_shadow` (a rendered blueprint step, every Python repo gets it) fails on any `*.py` file or package folder whose name is in
 `sys.stdlib_module_names`, in a folder that can be first on the path: the repo root, `scripts/`, `tools/`, `bin/`, `src/`, `tests/`, `test/`,
 or any folder holding a script (a `__main__` guard or a PEP 723 `# /// script` header). Inside a package (the folder or one above it has
 `__init__.py`, e.g. `src/<pkg>/queue.py`) a name is imported through its package, so it is checked only when its own folder also holds a
@@ -167,7 +167,7 @@ directly runnable script: a `*.py` other than `__main__.py` with a `__main__` gu
 counts. `__main__.py` does not: `python -m <pkg>` leads with the working directory. A script in a sub-package does not count for its parent
 folder. Exceptions go in
 `.config/stdlib-shadow/allow.toml`, one reason per path; an entry without a reason, or for a path that no longer shadows, fails. The step is `stdlib-shadow`; its
-inputs are the Python files and the allowlist (`.config/gate-inputs.toml`) ([ADR 0031](adr/0031-gate-steps-declare-their-inputs.md)).
+inputs are the Python files and the allowlist (blueprint's default step inputs) ([ADR 0031](adr/0031-gate-steps-declare-their-inputs.md)).
 
 ## Architectural fitness rules (native, not OPA — ADR 0005)
 

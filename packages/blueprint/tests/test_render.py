@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tomllib
 from typing import TYPE_CHECKING
 
@@ -244,7 +245,16 @@ def test_a_whole_recipe_referenced_by_the_repo_stays_without_release_gate(repo: 
 def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None:
     _python(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
-    assert {k for k, v in table.items() if isinstance(v, list)} == {"blueprint", "secrets", "lint-changed", "typecheck", "deps", "test"}
+    assert {k for k, v in table.items() if isinstance(v, list)} == {
+        "blueprint",
+        "secrets",
+        "lint-changed",
+        "typecheck",
+        "deps",
+        "test",
+        "stdlib-shadow",
+        "dep-audit",
+    }
     assert "*.py" in table["typecheck"]
 
 
@@ -300,3 +310,59 @@ def test_a_step_named_twice_is_run_once(repo: Repo) -> None:
     repo.write("pyproject.toml", _IMPORTLINTER + '[tool.blueprint.gate]\nsteps = ["arch"]\n')
     repo.write("uv.lock", "")
     assert render.parts(repo.root)[".config/blueprint/base.just"].count('"arch"') == 1
+
+
+def _base_steps(repo: Repo) -> str:
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    return next(line for line in base.splitlines() if line.startswith("check:")).split("(steps ", 1)[1].split(")", 1)[0]
+
+
+def test_a_python_uv_repo_renders_the_stdlib_shadow_and_dep_audit_steps_after_the_tests(repo: Repo) -> None:
+    _python(repo)
+    parts = render.parts(repo.root)
+    assert '"test" "stdlib-shadow" "dep-audit"' in _base_steps(repo)
+    python = parts[".config/blueprint/python.just"]
+    assert "\nstdlib-shadow:\n    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}\n" in python
+    assert "\ndep-audit:\n    uv run python -I -m blueprint.dep_audit\n" in python
+    inputs = tomllib.loads(parts[".config/blueprint/step-inputs.toml"])
+    assert inputs["dep-audit"] == ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
+    assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
+
+
+def test_a_python_folder_below_the_root_scopes_dep_audit_to_it_and_leaves_stdlib_shadow_the_whole_repo(repo: Repo) -> None:
+    repo.write("backend/pyproject.toml", '[project]\nname = "x"\n')
+    repo.write("backend/uv.lock", "")
+    repo.commit()
+    parts = render.parts(repo.root)
+    inputs = tomllib.loads(parts[".config/blueprint/step-inputs.toml"])
+    assert inputs["dep-audit"] == ["backend/*uv.lock", "backend/*pyproject.toml", "backend/*.config/dep-audit/*"]
+    assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]  # a scripts/ folder at the root is scanned too
+    python = parts[".config/blueprint/python.just"]
+    assert "stdlib-shadow:\n    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}" in python
+    assert "[working-directory('backend')]\n[group('gate')]\ndep-audit:" in python
+
+
+def _fake_uv(repo: Repo) -> None:
+    """`uv run python ARGS` runs this interpreter on ARGS: the rendered recipe, with no environment to build."""
+    uv = repo.bin_dir / "uv"
+    uv.write_text(f'#!/bin/sh\nshift 2\nexec {sys.executable} "$@"\n', encoding="utf-8")
+    uv.chmod(0o755)
+
+
+@needs_just
+def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_passes_without_it(repo: Repo) -> None:
+    _python(repo)
+    _fake_uv(repo)
+    render.write(repo.root)
+    repo.write("scripts/queue.py", "x = 1\n")
+    failed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
+    assert failed.returncode == 1
+    assert "scripts/queue.py" in failed.stderr
+    (repo.root / "scripts/queue.py").unlink()
+    repo.write("scripts/jobs_queue.py", "x = 1\n")
+    passed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
+    assert passed.returncode == 0, passed.stderr
+    repo.write("scripts/queue.py", "x = 1\n")
+    repo.write(".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')  # the consumer's own list
+    allowed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
+    assert allowed.returncode == 0, allowed.stderr

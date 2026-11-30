@@ -10,9 +10,15 @@ typecheck = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.shellcheckrc"]
+# stdlib-shadow reads every Python file (and the package folders their `__init__.py` make) and the repo's allowlist; dep-audit reads the
+# lock, the manifests that decide what it holds, and the repo's dated exceptions (it asks the advisory service, so it also runs on `check-all`).
+stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
+dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 # The node steps: the node folder (`@NODE@/*`, rendered) and the pinned node and tools (mise.toml, mise.lock).
 # The image tools read the Dockerfiles, the compose files, their configs and the pinned tools (mise.toml, mise.lock).
 images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*", "*config/mise.*"]
+# The workflows step reads the workflows and the pinned actionlint.
+workflows = [".github/workflows/*", "mise.*", "*config/mise.*"]
 ui-lint = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-types = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
