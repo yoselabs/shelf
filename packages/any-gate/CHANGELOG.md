@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- A red gate's closing lines (after `gate FAIL ...`): per failed step `NAME log: PATH` (this run's log) and its pytest `FAILED ...` short-summary lines (first `steps.FAILED_IDS`, 20); `render` output only, green unchanged (shelf-8kfl).
 - `pre-push` on a green tree still runs the steps whose `[wide]` reason starts `change-set` or `outside-files` (`inputs.always_steps`, `--runner` default `just`): commit a secret, then its removal, and the push is no longer waved through (shelf-duib).
 - Declaration file moved (ADR 0035): `inputs.FILE` is `.config/gate-inputs.toml`; `inputs.ROOT_FILE` (`gate-inputs.toml`) is read only when it is absent; `inputs.own_file(repo)` names the one read; both count as gate definition.
 - Pool record (shelf-r3xj): `plan.limiter(tests, resources)` returns the line a run prints for its pool: size, each term (cpus, ram, tests, cap), free RAM, the term that set the size; any-gate-python stages print it when it sizes the pool itself.
