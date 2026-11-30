@@ -9,7 +9,6 @@ the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project 
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
@@ -95,20 +94,12 @@ def _spanning_root_images(ctx: Context) -> list[tuple[str, str]]:
 
 def _move(ctx: Context, name: str, target: str) -> str:
     """The move for one file. A `.dclintrc` that is YAML must not be renamed to `.json`: the rendered recipe reads that name as JSON."""
-    if name == ".dclintrc" and (text := (ctx.read(name) or "").strip()) and not _is_json(text):
+    if name == ".dclintrc" and (text := (ctx.read(name) or "").strip()) and not text.startswith(("{", "[")):
         return (
             f"convert .dclintrc (YAML) to JSON, dropping its comments (JSON has none), save it as {target} and `git rm .dclintrc` "
             f"(a plain rename leaves YAML in a .json file and dclint fails with `Unexpected token`)"
         )
     return f"git mv {name} {target}"
-
-
-def _is_json(text: str) -> bool:
-    try:
-        json.loads(text)
-    except ValueError:
-        return False
-    return True
 
 
 def judge(ctx: Context) -> Finding:
