@@ -7,6 +7,8 @@ lint-changed = ["*"]
 typecheck = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 test = ["*"]
+stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
+dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.shellcheckrc"]
 

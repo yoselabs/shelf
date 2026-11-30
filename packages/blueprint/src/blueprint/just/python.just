@@ -62,6 +62,22 @@ deps scope="changed":
 [group('gate')]
 deps-all: (deps "all")
 
+# No tracked `*.py` file or package folder is named like a standard library module where a script run puts it first on sys.path (a
+# `queue.py` in scripts/ broke 729 jobs: `module 'queue' has no attribute 'SimpleQueue'`). The repo's reasoned exceptions, each with its
+# reason and optionally an `until` date: .config/stdlib-shadow/allow.toml. It scans the whole repo, the Python folder or not.
+[working-directory('@PY@')]
+[group('gate')]
+stdlib-shadow:
+    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}
+
+# No locked dependency has a known vulnerability, except those .config/dep-audit/exceptions.toml allows until a date (each with a reason
+# and an `until`; one no longer reported fails too). `check` runs it when uv.lock or a pyproject.toml changed; `check-all` always. Needs
+# the network: offline it says so and passes without recording the tree. pip-audit is a dev dependency (`uv add --dev pip-audit`).
+[working-directory('@PY@')]
+[group('gate')]
+dep-audit:
+    uv run python -I -m blueprint.dep_audit
+
 # The tests the change reaches, through any-gate (`blueprint gate test`): suites that already passed on this input are skipped, the rest
 # queue for one test slot. Declared test units combine cached coverage before enforcing their whole-repo floor. With
 # `[tool.blueprint.test] marks = "not slow"` a suite's `slow` tests run in a second pass, only when that suite's key changed since they last

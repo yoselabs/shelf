@@ -93,8 +93,18 @@ def _required() -> frozenset[str]:
     return frozenset(ids)
 
 
-def _record(directory: str, subs: Iterable[Sub]) -> None:
-    lines = [json.dumps([sub.id, str(sub.finding.verdict)]) for sub in subs]
+def observations(check_id: str, subs: Iterable[Sub]) -> list[tuple[str, str]]:
+    """What one evaluation shows: each row's own verdict, and for a check that emits rows under other ids, its id too.
+
+    A family such as `stack.python-pin` has no row of its own id (its rows are `stack.python-uv.python-pin`, ...), so each
+    row's verdict also counts for the family: it is fit once any of its rows was seen on each side.
+    """
+    seen = [(sub.id, str(sub.finding.verdict)) for sub in subs]
+    return seen + [(check_id, verdict) for sub_id, verdict in seen if sub_id != check_id]
+
+
+def _record(directory: str, seen: Iterable[tuple[str, str]]) -> None:
+    lines = [json.dumps(list(pair)) for pair in seen]
     with Path(directory, f"{os.getpid()}.jsonl").open("a", encoding="utf-8") as out:
         out.write("".join(f"{line}\n" for line in lines))
 
@@ -113,7 +123,7 @@ def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
 
     def observed(chk: Check, ctx: Context) -> list[Sub]:
         subs = original(chk, ctx)
-        _record(directory, subs)
+        _record(directory, observations(chk.id, subs))
         return subs
 
     runner._judge = observed  # noqa: SLF001

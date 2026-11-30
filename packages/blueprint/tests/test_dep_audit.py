@@ -1,10 +1,13 @@
 """The dependency audit: a known vulnerability fails unless an exception allows it until a date; the list never outlives the need."""
 
+import json
 import subprocess
 import sys
 from datetime import date
+from pathlib import Path
 
-from tools.dep_audit import dep_audit
+import pytest
+from blueprint import dep_audit
 
 TODAY = date(2026, 11, 26)
 
@@ -59,7 +62,7 @@ def test_an_exception_without_a_reason_fails():
 
 def test_help_exits_zero_and_prints_usage():
     done = subprocess.run(
-        [sys.executable, "-I", "tools/dep_audit/dep_audit.py", "--help"], capture_output=True, text=True, check=False, timeout=60
+        [sys.executable, "-I", "-m", "blueprint.dep_audit", "--help"], capture_output=True, text=True, check=False, timeout=60
     )
     assert done.returncode == 0
     assert "usage" in done.stdout
@@ -67,9 +70,51 @@ def test_help_exits_zero_and_prints_usage():
 
 def test_an_audit_that_could_not_ask_passes_but_marks_the_gate_unjudged(tmp_path, monkeypatch):
     """Offline passes the step, but the tree must not be recorded green: the verdict depends on the network, not the tree."""
-    from any_gate.state import UNJUDGED  # noqa: PLC0415
-
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    monkeypatch.setattr(dep_audit, "audit", lambda _repo: None)
+    monkeypatch.setattr(dep_audit, "audit", lambda _repo: dep_audit.Offline("no network"))
     assert dep_audit.main(["--repo", str(tmp_path), "--exceptions", str(tmp_path / "none.toml")]) == 0
-    assert (tmp_path / ".git" / UNJUDGED).is_file()
+    assert (tmp_path / ".git" / "gate-unjudged").is_file()  # any_gate.state.UNJUDGED
+
+
+def test_an_exception_without_an_until_date_fails():
+    bare = {k: v for k, v in entry().items() if k != "until"}
+    out = dep_audit.problems({("p", "1.0"): {"A-1"}}, [bare], TODAY)
+    assert "p 1.0: an exception needs an until date" in out
+    assert any("none allowed: A-1" in line for line in out)  # undated, it covers nothing
+
+
+# The audit through main(): `uv` is a fake on PATH, so no network and no real lock are read.
+REPORT = {"dependencies": [{"name": "p", "version": "1.0", "vulns": [{"id": "A-1"}]}]}
+
+
+def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
+    uv.write_text(f'#!/bin/sh\nif [ "$1" = export ]; then echo "p==1.0"; exit 0; fi\n{run}\n', encoding="utf-8")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+
+
+def test_a_repo_with_an_unallowed_advisory_fails_and_the_same_with_an_exception_passes(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / "repo"
+    (repo / ".config/dep-audit").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    fake_uv(tmp_path, monkeypatch, run=f"echo '{json.dumps(REPORT)}'")
+    today = ["--today", "2026-11-26"]
+    assert dep_audit.main(["--repo", str(repo), *today]) == 1
+    assert "p 1.0: 1 known vulnerabilities, none allowed: A-1" in capsys.readouterr().err
+    exceptions = repo / ".config/dep-audit/exceptions.toml"
+    exceptions.write_text(
+        '[[exception]]\npackage = "p"\nversion = "1.0"\nids = ["A-1"]\nreason = "triage"\nuntil = 2026-12-26\n', encoding="utf-8"
+    )
+    assert dep_audit.main(["--repo", str(repo), *today]) == 0
+    assert dep_audit.main(["--repo", str(repo), "--today", "2026-12-27"]) == 1  # the same list, a day past its date
+
+
+def test_a_pip_audit_that_is_not_installed_is_exit_two_not_the_offline_pass(tmp_path, monkeypatch, capsys):
+    subprocess.run(["git", "init", "-q", str(tmp_path / "r")], check=True)
+    fake_uv(tmp_path, monkeypatch, run='echo "error: Failed to spawn: `pip-audit`" >&2; exit 2')
+    assert dep_audit.main(["--repo", str(tmp_path / "r")]) == 2
+    assert "pip-audit is not installed" in capsys.readouterr().err
+    assert not (tmp_path / "r" / ".git" / "gate-unjudged").exists()

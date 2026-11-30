@@ -76,3 +76,13 @@ def test_a_zero_note_on_a_step_nobody_told_to_run_is_not_a_warning() -> None:
 def test_note_writes_one_prefixed_line(capsys: pytest.CaptureFixture[str]) -> None:
     note("2/41 suites")
     assert capsys.readouterr().out == "gate-note: 2/41 suites\n"
+
+
+def test_the_last_lines_of_a_red_gate_name_this_runs_log_and_the_failing_test_ids() -> None:
+    log = "FAILED tests/test_a.py::test_one - assert 1 == 2\nFAILED tests/test_b.py::test_two\n1 failed\n"
+    out = _render((Step("test", 1, 5, log, log_path="/git/gate-logs/20261201-1/test.log"),)).splitlines()
+    tail = out[-4:]
+    assert "log: /git/gate-logs/20261201-1/test.log" in tail[0] + "\n".join(tail)
+    assert "FAILED tests/test_a.py::test_one - assert 1 == 2" in tail
+    assert "FAILED tests/test_b.py::test_two" in tail
+    assert out[-4].startswith("gate FAIL")

@@ -8,6 +8,7 @@ from blueprint.model import (
     FixedBy,
     failing,
     not_applicable,
+    not_checked,
     not_set_up,
     passing,
 )
@@ -27,10 +28,15 @@ def uses_lfs(ctx: Context) -> bool:
     return _LFS_ATTR in (ctx.read(".gitattributes") or "")
 
 
-def _lfs_paths(ctx: Context, paths: list[str]) -> set[str]:
-    """The paths an LFS pattern covers."""
-    attrs = ctx.run("git", "check-attr", "filter", "--", *paths) if paths else None
-    return {line.split(": ")[0] for line in (attrs.stdout if attrs else "").splitlines() if line.endswith(": filter: lfs")}
+def _lfs_paths(ctx: Context, paths: list[str]) -> set[str] | Finding:
+    """The paths an LFS pattern covers; a `Finding` (not checked) when `git check-attr` itself failed: no answer is not "none"."""
+    if not paths:
+        return set()
+    attrs = ctx.run("git", "check-attr", "filter", "--", *paths)
+    if attrs is None or attrs.returncode != 0:
+        why = attrs.stderr.strip() if attrs is not None else "git did not run (missing or timed out)"
+        return not_checked(f"`git check-attr filter` failed, so which files LFS covers is unknown: {why or 'exit non-zero, no message'}")
+    return {line.split(": ")[0] for line in attrs.stdout.splitlines() if line.endswith(": filter: lfs")}
 
 
 def _raw(ctx: Context, staged: dict[str, str], under: set[str]) -> list[str]:
@@ -56,6 +62,8 @@ def lfs_binaries(ctx: Context) -> Finding:
     staged = {e.split("\t", 1)[1]: e.split()[1] for e in staged_out.split("\0") if "\t" in e}
     binary = [e.split("\t", 1)[1] for e in listed.split("\0") if e.startswith("i/-text") and "\t" in e]
     under = _lfs_paths(ctx, sorted(staged))
+    if isinstance(under, Finding):
+        return under
     unlisted = [p for p in binary if p not in under]
     raw = _raw(ctx, staged, under)
     if not unlisted and not raw:

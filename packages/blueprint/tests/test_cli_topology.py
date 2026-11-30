@@ -1,4 +1,4 @@
-"""The CLI's three verbs: init, check, and the gate steps (docs/missions/blueprint-cli/verb-review.md)."""
+"""The CLI verbs: init, check, plan, relay, template and the gate steps (verb-review.md; plan, relay, template: shelf-fkx.9, shelf-ycd)."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
     return capsys.readouterr().out
 
 
-def test_the_top_level_help_names_three_verbs_and_calls_gate_the_steps_of_just_check(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_check(capsys: pytest.CaptureFixture[str]) -> None:
     out = _help(capsys)
-    for word in ("init", "check", "gate", "steps of `just check`"):
+    for word in ("init", "check", "plan", "relay", "template", "gate", "steps of `just check`"):
         assert word in out
-    for gone in ("survey", "template", "recipe", "checkpoints"):
+    for gone in ("survey", "recipe", "checkpoints"):
         assert gone not in out
 
 
@@ -28,7 +28,7 @@ def test_the_gate_help_says_what_each_step_does_and_that_the_justfile_runs_them(
         assert step in out
 
 
-@pytest.mark.parametrize("old", ["guard", "preset", "render", "test", "adr-index", "checkpoints", "survey", "template", "recipe"])
+@pytest.mark.parametrize("old", ["guard", "preset", "render", "test", "adr-index", "checkpoints", "survey", "recipe"])
 def test_the_old_top_level_verbs_are_gone(old: str) -> None:
     with pytest.raises(SystemExit) as stop:
         main([old])

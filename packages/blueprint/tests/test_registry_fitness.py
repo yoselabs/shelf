@@ -55,3 +55,20 @@ def test_a_gap_needs_a_bead_a_direction_and_no_twin(tmp_path: Path) -> None:
 def test_the_shipped_gaps_file_is_well_formed() -> None:
     _gaps, problems = fit.load_gaps()
     assert problems == []
+
+
+def test_a_family_whose_rows_carry_other_ids_is_seen_under_its_own_id_too() -> None:
+    from blueprint.model import Sub, failing, passing  # noqa: PLC0415
+
+    subs = [Sub("stack/x", "stack.x.a", "s", passing("ok")), Sub("stack/x", "stack.x.b", "s", failing("no", "fix"))]
+    seen = fit.observations("stack.fam", subs)
+    assert ("stack.x.a", "passing") in seen
+    assert ("stack.fam", "passing") in seen
+    assert ("stack.fam", "failing") in seen
+    assert fit.judge(seen, ["stack.fam"], set()) == []
+
+
+def test_a_single_row_check_is_recorded_once() -> None:
+    from blueprint.model import Sub, passing  # noqa: PLC0415
+
+    assert fit.observations("a.b", [Sub("a", "a.b", "s", passing("ok"))]) == [("a.b", "passing")]

@@ -35,6 +35,7 @@ from any_gate import changed
 from any_gate import opens as step_opens
 from any_gate.errors import StoppedError
 from any_gate.notice import announce
+from any_gate.recap import recap
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -449,8 +450,7 @@ def render(
         else ("STOPPED" if report.not_judged else "ok")
     )
     tally = " ".join(f"{n} {k}" for k, n in counts.items() if n)
-    lines.append(f"gate {verdict} | {tally} | {report.total}s")
-    return lines
+    return [*lines, f"gate {verdict} | {tally} | {report.total}s", *recap(report.failed, labels)]
 
 
 def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> str:

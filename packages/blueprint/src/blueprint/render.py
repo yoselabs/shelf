@@ -22,7 +22,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder
+from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
 from blueprint.profile import detect_stacks, detected_stack_roots
 
@@ -38,8 +38,8 @@ _HEADER = (
 
 # stack -> (part name, the gate steps it adds to `check`, in order). A stack with no row has no recipes to render.
 _STACKS = {
-    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test")),
-    "python": ("python", ("lint-changed", "typecheck", "deps", "test")),
+    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
+    "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
 }
 # What the release gate runs instead of a step: the whole-history and whole-suite form.
@@ -109,12 +109,14 @@ def parts(repo: Path) -> dict[str, str]:
     node = node_gate.plan(repo)
     contracts = _import_contracts(repo)
     images = images_gate.render(repo)
+    workflows = workflows_gate.render(repo)
     generated = gate_py.generated(repo)
     steps = [
         *_COMMON_STEPS,
         *(step for name, group in stack_parts for step in (*group, *(("arch",) if name == "python" and contracts else ()))),
         *(node.steps if node else ()),
         *((images_gate.STEP,) if images else ()),
+        *((workflows_gate.STEP,) if workflows else ()),
         *(f"generated-{g['name']}" for g in generated),
         *gate_py.extra_steps(repo),
     ]
@@ -137,6 +139,8 @@ def parts(repo: Path) -> dict[str, str]:
         rendered[f"{FOLDER}/node.just"] = node.text
     if images:
         rendered[f"{FOLDER}/images.just"] = images
+    if workflows:
+        rendered[f"{FOLDER}/workflows.just"] = workflows
     if generated:
         rendered[f"{FOLDER}/generated.just"] = _generated_part(generated)
     py_folder = _python_folder(repo)
@@ -203,7 +207,7 @@ def _import_contracts(repo: Path) -> bool:
 # The steps that read only the Python stack's own folder: with the stack in `backend/` their globs are scoped to it, so an edit in the
 # frontend starts none of them. `lint-changed` and `test` are `*` by default and scope to the folder too: a repo whose Python steps read
 # files outside it (a unit that reads `frontend/*`, a root document to spell-check) widens them in the repo's `.config/gate-inputs.toml`.
-_PYTHON_STEPS = frozenset({"lint-changed", "typecheck", "deps", "arch", "test"})
+_PYTHON_STEPS = frozenset({"lint-changed", "typecheck", "deps", "arch", "test", "dep-audit"})
 
 
 def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:

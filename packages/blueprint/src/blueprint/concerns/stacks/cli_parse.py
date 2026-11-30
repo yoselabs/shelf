@@ -7,6 +7,7 @@ and ruff or the help test already catch a command that runs on `--help`.
 from __future__ import annotations
 
 import ast
+import fnmatch
 import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -77,6 +78,31 @@ def _direct_scripts(ctx: Context, files: list[str]) -> list[str]:
     return found
 
 
+_QUOTED_GLOB = re.compile(r"""["']([^"'\s]*\*[^"'\s]*)["']""")
+
+
+def _dotted(rel: str) -> str:
+    """`src/a2kay/__main__.py` -> `a2kay`; `tools/a.py` -> `tools.a`: the module name `python -m` takes."""
+    name = rel.removesuffix(".py").removeprefix("src/").replace("/", ".")
+    return name.removesuffix(".__main__").removesuffix(".__init__")
+
+
+def _credits(rel: str, text: str, tested_modules: set[str]) -> bool:
+    """Whether a --help test text runs the direct script `rel`: its path, its name as a quoted argv word or file name, or a glob over it.
+
+    The bare stem anywhere in the text is not enough: a short stem (`a`) is in every test.
+    """
+    stem, dotted = PurePosixPath(rel).stem, _dotted(rel)
+    if rel in text:
+        return True
+    names = "|".join(re.escape(n) for n in {stem, dotted})
+    if re.search(rf"[\"']({names})(\.py)?[\"']|(?<![\w.-])({names})\.py(?![\w])|-m\s+({names})(?![\w.])", text):
+        return True
+    if any(fnmatch.fnmatch(rel, g) for g in _QUOTED_GLOB.findall(text)):
+        return True
+    return any(dotted == m or m.startswith(f"{dotted}.") or dotted.startswith(f"{m}.") for m in tested_modules)
+
+
 def _help_tested(ctx: Context) -> Finding:
     scripts = _scripts(ctx)
     listed = ctx.git("ls-files", "-z", "*.py")
@@ -87,19 +113,23 @@ def _help_tested(ctx: Context) -> Finding:
     if not scripts and not direct:
         return not_applicable("no [project.scripts] in pyproject.toml and no directly run script that parses arguments")
     tests = [t for rel in files if _TESTS.search(rel) and "--help" in (t := ctx.read(rel) or "")]
-    untested = [
-        name
+    tested = {
+        name: module
         for name, module in scripts.items()
-        if not any(re.search(rf"[\"'\s/]{re.escape(name)}[\"'\s]", t) or module in t for t in tests)
-    ]
-    untested += [rel for rel in direct if not any(rel in t or PurePosixPath(rel).stem in t for t in tests)]
+        if any(re.search(rf"[\"'\s/]{re.escape(name)}[\"'\s]", t) or module in t for t in tests)
+    }
+    untested = [name for name in scripts if name not in tested]
+    open_ = [rel for rel in direct if not any(_credits(rel, t, set(tested.values())) for t in tests)]
+    excused = [rel for rel in open_ if ctx.excused(_HELP_ID, rel) is not None]
+    untested += [rel for rel in open_ if rel not in excused]
     if untested:
         return failing(
             f"no test runs {', '.join(untested)} with --help (only tracked test files are read: `git add` a new one)",
             "add a scenario per console script and per directly run script: `<script> --help` exits 0, prints its usage "
             "and changes nothing (no server started, no file written); an unknown flag exits 2 (ADR 0025)",
         )
-    return passing(f"{len(scripts)} console script(s) and {len(direct)} directly run script(s), each run with --help by a test")
+    note = f"; {len(excused)} excused by override: {', '.join(excused)}" if excused else ""
+    return passing(f"{len(scripts)} console script(s) and {len(direct)} directly run script(s), each run with --help by a test{note}")
 
 
 @check_each(_HELP_ID, _HELP_STATEMENT, applies=_uses_python_uv, layer="stack")
