@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tools import tag_check
+from tools.tag_check import tag_check
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
 
@@ -31,10 +31,10 @@ def repo(tmp_path: Path) -> Path:
     return work
 
 
-def check(repo: Path, allow: str = "") -> int:
+def check(repo: Path, allow: str = "", today: str = "2026-12-01") -> int:
     allow_file = repo / "allow.toml"
     allow_file.write_text(allow, encoding="utf-8")
-    return tag_check.main(["--repo", str(repo), "--allow", str(allow_file)])
+    return tag_check.main(["--repo", str(repo), "--allow", str(allow_file), "--today", today])
 
 
 def tag(repo: Path, name: str) -> None:
@@ -97,3 +97,60 @@ def test_no_released_branch_checks_nothing(tmp_path):
     empty = tmp_path / "empty"
     subprocess.run(["git", "init", "-q", "-b", "main", str(empty)], check=True)
     assert tag_check.main(["--repo", str(empty)]) == 0
+
+
+def test_a_tag_cut_on_a_commit_with_another_version_blocks(repo, capsys):
+    tag(repo, "a-v0.1.0")
+    tag(repo, "b-v0.2.0")
+    (repo / "packages" / "a" / "pyproject.toml").write_text('[project]\nname = "a"\nversion = "0.2.0"\n', encoding="utf-8")
+    run(repo, "commit", "-aqm", "bump")
+    tag(repo, "a-v0.3.0")  # the bump says 0.2.0, the tag says 0.3.0
+    run(repo, "push", "-q", "origin", "main")
+    assert check(repo) == 1
+    assert "tag a-v0.3.0 points at a commit that declares 0.2.0" in capsys.readouterr().err
+
+
+def test_a_mismatched_tag_can_be_allowed_with_a_reason_and_a_stale_entry_fails(repo, capsys):
+    tag(repo, "a-v0.1.0")
+    tag(repo, "b-v0.2.0")
+    run(repo, "tag", "b-v0.9.0")
+    run(repo, "push", "-q", "origin", "b-v0.9.0")
+    assert check(repo) == 1
+    assert check(repo, '[mismatched-tag]\n"b-v0.9.0" = "cut early"\n') == 0
+    capsys.readouterr()
+    assert check(repo, '[mismatched-tag]\n"b-v0.9.0" = "cut early"\n"a-v0.1.0" = "fine"\n') == 1
+    assert "a-v0.1.0 is not mismatched" in capsys.readouterr().err
+
+
+_DATED = '[allow]\nb = { reason = "candidate, never released", until = 2026-12-01 }\n'
+
+
+def test_a_dated_allowance_holds_through_its_last_day(repo):
+    tag(repo, "a-v0.1.0")
+    assert check(repo, _DATED, today="2026-12-01") == 0
+
+
+def test_a_dated_allowance_past_its_day_fails_and_names_the_package(repo, capsys):
+    tag(repo, "a-v0.1.0")
+    assert check(repo, _DATED, today="2026-12-02") == 1
+    assert "b 0.2.0 ran out on 2026-12-01" in capsys.readouterr().err
+
+
+def test_a_dated_mismatched_tag_past_its_day_fails(repo, capsys):
+    tag(repo, "a-v0.1.0")
+    tag(repo, "b-v0.2.0")
+    tag(repo, "b-v0.9.0")
+    entry = '[mismatched-tag]\n"b-v0.9.0" = { reason = "cut early", until = 2026-12-01 }\n'
+    assert check(repo, entry, today="2026-12-01") == 0
+    assert check(repo, entry, today="2026-12-02") == 1
+    assert "[mismatched-tag] b-v0.9.0 ran out on 2026-12-01" in capsys.readouterr().err
+
+
+def test_a_check_that_read_only_local_tags_passes_but_marks_the_gate_unjudged(repo):
+    from any_gate.state import UNJUDGED  # noqa: PLC0415
+
+    run(repo, "remote", "set-url", "origin", str(repo / "nowhere.git"))
+    run(repo, "tag", "a-v0.1.0")
+    run(repo, "tag", "b-v0.2.0")
+    assert check(repo) == 0
+    assert (repo / ".git" / UNJUDGED).is_file()

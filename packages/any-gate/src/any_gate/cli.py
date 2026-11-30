@@ -1,10 +1,22 @@
 """`python -m any_gate`: `test`, `changed`, `steps`, and the gate's state verbs `start`, `passed` and `pre-push`.
 
-`steps [--runner just] STEP...` runs the gate's steps at once, each into its own log, then prints one timing line and the log of every step
-that failed (see `any_gate.steps`); exit 1 when one failed. `$GATE_STEP_BUDGET` (default 60) and `$GATE_BUDGET` (default 180) are seconds.
+`steps [--runner just] [--fail-fast] [--step-limit S] STEP...` runs the gate's steps at once, each into its own log, shows a failed
+step's log the moment it ends, then prints one timing line (see `any_gate.steps`); exit 1 when one failed.
+Exit codes of `steps`: 0 every step passed; 1 a check failed (or was not judged); 2 usage; 70 the gate itself failed (an internal
+error in a step's run, not a check); 75 another gate holds the slot and `--wait` allowed no queuing.
+The gate says what it does while it does it, on stderr: line 1 `gate: run <id> logs <folder>`, then per step `gate NAME: running`,
+`skipped (why)`, `pass Ns` or `FAIL (exit N) Ns`, and `gate NAME: still running Ns, last output Ns ago` for a step silent `--heartbeat`
+seconds (default 30). Step logs are written as the step runs in that folder; `summary.json` there (and in its parent, the worktree's latest)
+says per step why it ran or was skipped, its state while the run goes, the load average and the rerun command (see `any_gate.runlog`).
+`--plan` prints what would run for the current changes and why, and runs nothing.
+`--opens` prints, after the timing line, the file opens and process starts each step's Python processes made (`any_gate.opens`).
+`--reads` judges each step's declared inputs against the files its Python processes read, and says what it cannot see (`any_gate.reads`);
+exit 1 when a step reads a file its inputs omit. Use it with `--all`, so no step is skipped unjudged.
+`$GATE_STEP_BUDGET` (default 60) and `$GATE_BUDGET` (default 180) are seconds.
 
-A step that declares its input files in `gate-inputs.toml` and whose inputs did not change is not started (`any_gate.inputs`);
-`--all` runs every step.
+A step that declares its input files in `.config/gate-inputs.toml` and whose inputs did not change is not started (`any_gate.inputs`);
+`--all` runs every step. So does a clean tree no gate has passed (a fresh clone, a merge, a reset: nothing "changed", so nothing was
+judged). `$GATE_FAIL_FAST` set is `--fail-fast`. SIGTERM and SIGHUP stop every step's tree, as Ctrl-C does.
 
 `changed [--scope all] [--config FILE]... [--not GLOB]... GLOB...` prints the files a per-file linter must check, NUL-separated
 (`xargs -0`): those changed against the upstream merge-base matching a glob, or every matching file when `--scope all`, a `--config` file
@@ -21,27 +33,48 @@ The plan arrives on stdin, one unit per line: `unit<TAB>key`. The unit is what t
 depends on (empty: never skip it). A unit whose key is in the receipts file already passed on exactly that input and is skipped. The rest
 are passed to `RUNNER` (any command taking the units as its last arguments and exiting 0 when they are green) under a lease, so gates
 started at once queue instead of thrashing the box; when it exits 0, each is recorded. Exit 0: green or nothing to run; 1: the runner
-failed or was stopped by the wall or idle limit; 2: usage. Notices go to the descriptor in `$GATE_NOTICE_FD` when open (the gate's
-parallel runner points it at its terminal), else to stderr. The core knows no language: the plan, the receipts and the runner contract
-are all it uses.
+failed or was stopped by the wall or idle limit; 2: usage. Notices go to the descriptor in `$GATE_NOTICE_FD`
+while it is still the one the gate announced (`any_gate.notice`), else to stderr.
+The core knows no language: the plan, the receipts and the runner contract are all it uses.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 from any_lease import Leases
 
 from any_gate import changed as changed_files
-from any_gate import inputs
+from any_gate import inputs, reads
+from any_gate import opens as step_opens
+from any_gate.cli_steps import steps_parser
+from any_gate.errors import GateError
+from any_gate.gate_lease import (
+    BUSY,
+    REPEAT_WAIT_NOTICE,
+    LeaseBusyError,
+    default_root,
+    heavy_slot,
+    hold,
+    lease_label,
+    wait_message,
+)
+from any_gate.notice import descriptor, scrub
 from any_gate.receipts import Receipts
+from any_gate.recorder import recorder
+from any_gate.runlog import RunLog, open_run
 from any_gate.runner import RunResult, run_runner
+from any_gate.scope import scope_steps
 from any_gate.state import GateState, common_dir
-from any_gate.steps import GATE_BUDGET, STEP_BUDGET, run_and_report
+from any_gate.steps import Step, run_and_report
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -51,17 +84,17 @@ if TYPE_CHECKING:
 LEASE_NAME = "tests"
 
 
-class PlanError(ValueError):
+class PlanError(GateError, ValueError):
     """A plan line that is not `path` or `path<TAB>key`."""
 
 
 def notice(text: str) -> None:
     """One line to `$GATE_NOTICE_FD` when that descriptor is open, else to stderr."""
     line = f"any-gate: {text}\n".encode()
-    fd = os.environ.get("GATE_NOTICE_FD", "")
-    if fd.isdigit():
+    fd = descriptor(os.environ)  # a number that is no longer the gate's own descriptor is never written to
+    if fd is not None:
         try:
-            os.write(int(fd), line)
+            os.write(fd, line)
         except OSError:
             pass
         else:
@@ -100,8 +133,7 @@ def _show(line: str) -> None:
 def _lease_root(given: str | None) -> Path:
     if given:
         return Path(given)
-    cache = os.environ.get("XDG_CACHE_HOME", "") or str(Path.home() / ".cache")
-    return Path(os.environ.get("GATE_LEASE_ROOT") or Path(cache) / "gate-leases")
+    return default_root(os.environ)
 
 
 def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]]) -> tuple[list[tuple[str, str]], RunResult | None]:
@@ -109,14 +141,13 @@ def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str
 
     Returns the units run and the runner's result; no result when nothing was left once the slot came."""
     cwd = Path(args.cwd).resolve()
-    said = False
+    told = -1.0
 
     def waiting(wait: Waiting) -> None:
-        nonlocal said
-        if not said:
-            said = True
-            holder = wait.occupants[0].holder if wait.occupants else None
-            notice(f"waiting for a test slot, held by {(holder.label if holder else None) or 'an unnamed run'}")
+        nonlocal told
+        if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
+            told = wait.elapsed
+            notice(wait_message(wait))
 
     with Leases(_lease_root(args.lease_root)).acquire(LEASE_NAME, args.slots, label=f"gate in {cwd}", on_wait=waiting) as held:
         if held.waited >= 1:
@@ -124,7 +155,10 @@ def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str
         todo = left()
         if not todo:
             return todo, None
-        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show)
+        # `$GATE_NOTICE_FD` names a descriptor of this process only: in the runner's tree that number is some other pipe (an xdist worker's
+        # link to its controller), and a notice written to it corrupts that link and hangs the run.
+        env = scrub(os.environ)
+        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show, env=env)
 
 
 def _test(args: argparse.Namespace, stdin: TextIO) -> int:
@@ -140,6 +174,9 @@ def _test(args: argparse.Namespace, stdin: TextIO) -> int:
     if receipts is None:
         notice("not in a git repository: give --receipts")
         return 2
+    if not plan:  # the gate said run, and nothing was planned: nothing is judged, so no green record
+        notice("test: the plan holds 0 suites: nothing judged, so this run records no pass")
+        GateState(Path(args.cwd).resolve(), receipts, os.environ).unjudged("test planned 0 suites")
     return _run_planned(args, plan, receipts)
 
 
@@ -158,10 +195,13 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
     if not left():  # nothing to run: no reason to queue
         notice("nothing to run")
         return 0
+    began = time.monotonic()
     todo, outcome = _run_under_lease(args, left)
     if outcome is None:
         notice("nothing to run")
         return 0
+    skipped, secs = len(plan) - len(todo), time.monotonic() - began
+    notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
         notice(f"the runner was stopped by the {outcome.stopped} limit")
     if not outcome.ok:
@@ -183,11 +223,141 @@ def _say(line: str) -> None:
     sys.stderr.flush()
 
 
+def _stop_on_signal(_number: int, _frame: object) -> None:
+    """SIGTERM and SIGHUP end the gate the way Ctrl-C does: every step's tree is stopped, none orphaned."""
+    raise KeyboardInterrupt
+
+
+def _decide(
+    args: argparse.Namespace, repo: Path, receipts: Receipts | None, files: dict[str, str] | None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """`(skips, runs)` for the steps: those a receipt covers (see `inputs.explain`) and why each other one runs; all run under --all."""
+    if args.all:
+        return {}, {name: f"run {name}: --all" for name in args.names}
+    return inputs.explain(repo, args.names, receipts, files)
+
+
+def _plan(args: argparse.Namespace, repo: Path) -> int:
+    """What `steps` would do for the current changes, one line per step; nothing is run, queued for or recorded."""
+    receipts = _receipts(None, repo)
+    skip, why = _decide(args, repo, receipts, inputs.files_of(repo, os.environ) if receipts is not None else None)
+    for name in args.names:
+        _show((skip[name] if name in skip else why.get(name, f"run {name}")) + "\n")
+    return 0
+
+
 def _steps(args: argparse.Namespace) -> int:
-    skip = {} if args.all else inputs.unaffected(Path(args.repo).resolve(), args.names)
-    return run_and_report(
-        args.names, env=os.environ, runner=args.runner, step_budget=args.step_budget, gate_budget=args.gate_budget, say=_say, skip=skip
-    )
+    fail_fast = args.fail_fast or os.environ.get("GATE_FAIL_FAST", "").lower() not in ("", "0", "false", "no")
+    if len(set(args.names)) != len(args.names):
+        notice("steps: a step is named twice")
+        return 2
+    if fail_fast and args.all:
+        notice("steps: --fail-fast and --all do not mix: the release gate shows every failure")
+        return 2
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        try:
+            signal.signal(number, _stop_on_signal)
+        except ValueError:  # not the main thread: the caller owns signals
+            break
+    repo = Path(args.repo).resolve()
+    labels = dict(args.label)
+    names, project = scope_steps(args.names, labels, repo, Path(args.invoked_from)) if args.invoked_from else (list(args.names), None)
+    if project is not None:
+        args.names = names
+        if args.plan:
+            _say(f"gate: run from {project}/: only the {project} project's steps")
+        else:
+            _say(f"gate: run from {project}/: only the {project} project's steps; no pass is recorded for the whole tree")
+            GateState(repo, _receipts(None, repo) or Receipts(Path(os.devnull)), os.environ).unjudged(
+                f"only the {project} project was judged"
+            )
+    if args.plan:
+        return _plan(args, repo)
+    run = open_run(repo, os.environ, argv=["python", "-m", "any_gate", *args.argv], runner=args.runner)
+    if run is None:
+        _say("gate: logs are not kept: no folder could be written (a failed step's log is still printed)")
+    else:
+        _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
+    label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
+    try:
+        with (
+            hold(
+                _lease_root(args.lease_root),
+                slots=args.gate_slots,
+                wait_limit=args.gate_wait,
+                label=label,
+                same=same,
+                wait_total=args.wait,
+                env=os.environ,
+                say=_say,
+            ) as env,
+            tempfile.TemporaryDirectory() as folder,
+        ):
+            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast)
+    except LeaseBusyError as busy:
+        _say(f"gate: busy: {busy}")
+        if run is not None:
+            run.finish("busy")
+        return BUSY
+
+
+def _gate_held(
+    args: argparse.Namespace, repo: Path, *, labels: dict[str, str], run: RunLog | None, env: dict[str, str], folder: str, fail_fast: bool
+) -> int:
+    """The gate with the slot held: decide what to skip, run the steps, record what passed."""
+    receipts = _receipts(None, repo)
+    files = inputs.files_of(repo, os.environ) if receipts is not None else None
+    skip, why = _decide(args, repo, receipts, files)  # after the wait: what changed while queued is judged too
+    hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
+    counted = hooked if args.opens else None
+    step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
+    if run is not None:
+        run.plan(args.names, skip, why)
+
+    def began(name: str) -> None:
+        if run is not None and name not in skip:
+            run.mark(name, "running")
+
+    def ended(step: Step) -> None:
+        if run is not None and step.name not in skip:
+            run.mark(step.name, "stop" if step.stopped else ("pass" if step.returncode == 0 else "FAIL"), step.seconds)
+
+    code = 1
+    try:
+        code = run_and_report(
+            args.names,
+            env=step_env,
+            runner=args.runner,
+            step_budget=args.step_budget,
+            gate_budget=args.gate_budget,
+            say=_say,
+            skip=skip,
+            why=why,
+            labels=labels,
+            step_limit=args.step_limit,
+            halt=threading.Event() if fail_fast else None,
+            opens=counted,
+            hook=hooked,
+            finished=recorder(repo, receipts, files, os.environ, notice),
+            logs=run.folder if run is not None else None,
+            heartbeat=args.heartbeat,
+            started=began,
+            ended=ended,
+            heavy=inputs.heavy(repo),
+            slot=heavy_slot(_lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say),
+        )
+        if args.reads and hooked is not None:
+            report, under = reads.audit(repo, [n for n in args.names if n not in skip], hooked, args.runner)
+            for line in report:
+                _say(line)
+            code = 1 if under else code
+    except BaseException:
+        if run is not None:
+            run.finish("interrupted")
+        raise
+    if run is not None:
+        run.finish("ok" if code == 0 else f"FAIL (exit {code})")
+    return code
 
 
 def _exec(cmd: Sequence[str]) -> int:
@@ -217,6 +387,11 @@ def _state(args: argparse.Namespace) -> int:
     gate = GateState(repo, receipts, os.environ)
     if args.command == "start":
         gate.start()
+    elif args.command == "unjudged":
+        gate.unjudged(args.reason)
+    elif (reason := gate.unjudged_reason()) is not None:
+        gate.passed(args.gate)
+        notice(f"judged nothing ({reason}): nothing recorded for `{args.gate}`")
     elif not gate.passed(args.gate):
         notice(f"the tree did not stay as `start` noted it, or no start was noted: nothing recorded for `{args.gate}`")
     return 0
@@ -239,12 +414,15 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         ("start", "note the working tree as a gate begins"),
         ("passed", "record the noted tree as green for a gate, if it is unchanged"),
         ("pre-push", "run CMD unless HEAD's tree is recorded green for the gate"),
+        ("unjudged", "note that a step judged nothing: `passed` then records nothing"),
     ):
         sp = sub.add_parser(verb, help=help_text)
         sp.add_argument("--repo", default=".", help="the repo (default: here)")
         sp.add_argument("--receipts", help="the receipts file (default: gate-receipts.json in the git directory)")
-        if verb != "start":
+        if verb in {"passed", "pre-push"}:
             sp.add_argument("--gate", default="check", help="the gate (default: check)")
+        if verb == "unjudged":
+            sp.add_argument("--reason", required=True, help="why nothing was judged")
         if verb == "pre-push":
             sp.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- CMD")
     ch = sub.add_parser("changed", help="print the files a per-file linter must check, NUL-separated")
@@ -253,18 +431,9 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     ch.add_argument("--config", action="append", default=[], help="a file (or glob) whose change selects everything")
     ch.add_argument("--not", dest="skip", action="append", default=[], metavar="GLOB", help="never select a path matching this")
     ch.add_argument("patterns", nargs="+", metavar="GLOB")
-    st = sub.add_parser("steps", help="run the gate's steps (recipes) at once, with one timing line and the log of each failure")
-    st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
-    st.add_argument(
-        "--step-budget", type=float, default=float(os.environ.get("GATE_STEP_BUDGET") or STEP_BUDGET), help="seconds a step may take"
-    )
-    st.add_argument(
-        "--gate-budget", type=float, default=float(os.environ.get("GATE_BUDGET") or GATE_BUDGET), help="seconds the gate may take"
-    )
-    st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
-    st.add_argument("--repo", default=".", help="the repo whose gate-inputs.toml and changes decide what is skipped")
-    st.add_argument("names", nargs="+", metavar="STEP")
+    steps_parser(sub)
     args = parser.parse_args(argv)
+    args.argv = list(sys.argv[1:] if argv is None else argv)
     if args.command == "steps":
         return _steps(args)
     if args.command == "changed":

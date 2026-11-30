@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from pathlib import Path
 
-from blueprint.concerns.git_hooks.gate_hooks import HOOK_CONFIG
+from blueprint import hook_config
+from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
 from blueprint.model import Context, Finding, FixedBy, Profile, check, failing, not_checked, not_set_up, passing, uses_beads
 
 # Effective values bd must report (`bd config show --json`), owner rounds 5-8.
@@ -24,7 +24,6 @@ STRICT = {
 }
 _METRICS_ENV = "BD_DISABLE_METRICS"
 # `bd lint` prints a bead line (`<id> [<type>]: <title>`), then one `Missing: ## <section>` line per gap.
-_LINT_BEAD = re.compile(r"^(\S+) \[[^\]]+\]:", re.MULTILINE)
 _LINT_MISSING = re.compile(r"Missing: ## (.+?)\s*$", re.MULTILINE)
 _LINT_BLOCK = re.compile(r"^(\S+) \[[^\]]+\]:.*(?:\n(?!\S+ \[).*)*", re.MULTILINE)
 _LINT_NAMED = 5
@@ -207,10 +206,11 @@ _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
 )
 def hooks_recipe(ctx: Context) -> Finding:
     """The beads half of the hooks recipe, split out of gate.hooks-recipe so git-hooks knows nothing of beads."""
-    config = ctx.read(HOOK_CONFIG)
+    where = hook_config.locate(ctx.repo)
+    config = hook_config.read(ctx)
     if config is None:
         return not_set_up(
-            f"no {HOOK_CONFIG}", "`uv run blueprint init` writes the recipe (gate.hooks-recipe asks for it too)", FixedBy.AUTO
+            f"no hook config ({where})", "`uv run blueprint init` writes the recipe (gate.hooks-recipe asks for it too)", FixedBy.AUTO
         )
     problems: list[str] = []
     tracked = (ctx.git("ls-files", ".beads/hooks", ".beads-hooks") or "").split()
@@ -218,16 +218,16 @@ def hooks_recipe(ctx: Context) -> Finding:
         problems.append(f"bd's own hook files are tracked ({len(tracked)}): git rm -r --cached .beads/hooks")
     missing = [e for e in _BD_EVENTS if f"bd hooks run {e}" not in config]
     if missing:
-        problems.append(f"bd events not run from {HOOK_CONFIG}: {', '.join(missing)}")
+        problems.append(f"bd events not run from {where}: {', '.join(missing)}")
     if "default_install_hook_types" not in config:
         problems.append("no default_install_hook_types, so `prek install` installs pre-commit only")
     if problems:
         return failing(
             "; ".join(problems),
-            f"merge the recipe's bd `repo: local` block first under `repos:` in {HOOK_CONFIG} and `default_install_hook_types` at the top, "
-            "keeping the hooks the repo already has (`blueprint init` writes the recipe); then `prek install`",
+            f"merge the recipe's bd `repo: local` block first under `repos:` in {where} and `default_install_hook_types` at the top, "
+            f"keeping the hooks the repo already has (`blueprint init` writes the recipe); then `{hook_config.install_command(ctx.repo)}`",
         )
-    return passing(f"{HOOK_CONFIG} runs bd's five events")
+    return passing(f"{where} runs bd's five events")
 
 
 @check(
@@ -241,15 +241,15 @@ def hooks_installed(ctx: Context) -> Finding:
     """The beads half of gate.hooks-installed: bd's own block in a hook file means a failing check no longer blocks."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
-    hooks_dir = Path((ctx.git("rev-parse", "--git-path", "hooks") or ".git/hooks").strip())
-    hooks_dir = hooks_dir if hooks_dir.is_absolute() else ctx.repo / hooks_dir
+    hooks_dir = installed_hooks_dir(ctx)
     if not hooks_dir.is_dir():
         return passing("no hooks directory, so nothing injected")
     injected = sorted(
         p.name for p in hooks_dir.iterdir() if p.is_file() and _BEADS_MARKER in p.read_text(encoding="utf-8", errors="replace")
     )  # lossy-ok: parse: the text is matched for a yes/no, never stored or hashed
     if injected:
-        return failing(f"bd injected its block into {', '.join(injected)}", "bd hooks uninstall; prek install", FixedBy.AUTO)
+        fix = f"bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
+        return failing(f"bd injected its block into {', '.join(injected)}", fix, FixedBy.AUTO)
     return passing("no bd block in the installed hooks")
 
 
@@ -375,7 +375,7 @@ def _spares_beads(block: str) -> bool:
 @check("backlog.hooks-spare-beads", "an end-of-file-fixer hook excludes .beads/, which bd writes", applies=uses_beads)
 def hooks_spare_beads(ctx: Context) -> Finding:
     """end-of-file-fixer carries `exclude: ^\\.beads/`, or the config's top-level exclude does."""
-    text = ctx.read(".pre-commit-config.yaml") or ""
+    text = hook_config.read(ctx) or ""
     top = "\n".join(line for line in text.splitlines() if line.startswith("exclude:"))
     starts = list(_HOOK_ID.finditer(text))
     ends: list[int] = [found.start() for found in starts[1:]] + [len(text)] if starts else []
@@ -387,6 +387,6 @@ def hooks_spare_beads(ctx: Context) -> Finding:
     if bare and not _spares_beads(top):
         return failing(
             f"{', '.join(bare)} run over .beads/, which bd rewrites (a fresh clone's `bd bootstrap` fails them)",
-            "add `exclude: ^\\.beads/` to each of those hooks in .pre-commit-config.yaml",
+            "add `exclude: ^\\.beads/` to each of those hooks in the hook config",
         )
     return passing("no end-of-file-fixer reaches .beads/")

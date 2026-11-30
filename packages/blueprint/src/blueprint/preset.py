@@ -25,7 +25,7 @@ file's `[lint]` is compared), and a shadowed block fails unless `ruff-config-sha
 Deliberately NOT compared: `per-file-ignores` keys and `sub-config` matches. Those are paths, and a consumer's tree is not the shelf's.
 
 The reference is `preset.toml` beside this file: a snapshot of the shelf's own config, so a consumer needs no shelf clone. The shelf
-regenerates it with `tools/preset_refresh.py` (not shipped) and a test fails when it is stale.
+regenerates it with `tools/preset_refresh/preset_refresh.py` (not shipped) and a test fails when it is stale.
 
 Exit codes: 0 no undeclared drift · 1 drift · 2 could not check (unreadable reference or config). A check that cannot run is never a pass.
 """
@@ -36,6 +36,8 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any
+
+from blueprint.model import python_folder
 
 REFERENCE = Path(__file__).resolve().parent / "preset.toml"
 
@@ -162,6 +164,7 @@ def _shadow(consumer: dict[str, Any], ruff_file: str | None, declared: dict[str,
 
 def check(repo: Path, reference_file: Path | None = None) -> int:
     """Compare `repo` with the preset; the exit code of `blueprint gate preset`."""
+    repo = repo / (python_folder(repo) or ".")  # the Python stack's folder (ADR 0034): its pyproject.toml, ruff config and uv.lock
     consumer_toml = repo / "pyproject.toml"
     if not consumer_toml.is_file():
         sys.stderr.write(f"preset-drift: no pyproject.toml at {repo} -- CANNOT VERIFY, not a pass\n")

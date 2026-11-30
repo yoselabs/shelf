@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -11,10 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json
-from blueprint.model import SKIP_DIRS, Context, Profile, dockerfiles, is_skipped, override_toml, walk
+from blueprint.model import SKIP_DIRS, Context, Profile, dockerfiles, is_skipped, override_toml, python_folder, walk
+from blueprint.names import canonical_name
+from blueprint.waivers import Waiver
+from blueprint.waivers import load as load_waivers
 
 STATE_DIR = "docs/blueprint"
 STATE_FILE = f"{STATE_DIR}/blueprint.toml"
+# A multi-stack repo keeps its repo-level config here, beside the justfile; each stack's `[tool.*]` stays in its manifest (ADR 0034).
+ROOT_STATE_FILE = "blueprint.toml"
 OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", "not-detected")
 
 
@@ -60,6 +66,8 @@ class Override:
     adr: str = ""
     # Set at load when the justification itself is wrong (no reason, no expiry or ADR, a missing ADR).
     unjustified: str | None = None
+    # ADR 0036: the project (folder) this override is for; empty means the whole repo.
+    project: str = ""
 
     def problem(self, today: date) -> str | None:
         """Why this override does not count, or None when it does."""
@@ -80,6 +88,8 @@ class Override:
         """Whether a scoped override names this offender: a service, a path (glob or folder), or a path and line."""
         if not self.scope:
             return False
+        if self.project not in {"", "."} and path is not None and not is_skipped(path, (self.project,)):
+            return False
         if self.scope.startswith("service:"):
             return service is not None and self.scope.removeprefix("service:") == service
         if path is None:
@@ -93,6 +103,7 @@ class Override:
         return {
             "id": self.id,
             "scope": self.scope,
+            **({"project": self.project} if self.project else {}),
             "reason": self.reason,
             "decided_by": self.decided_by,
             "expires": self.expires.isoformat() if self.expires is not None else None,
@@ -120,6 +131,8 @@ class State:
     edges: tuple[tuple[str, str, str], ...] = ()
     # `[plugins]`: one switch per plugin, `beads = false` (mission blueprint-plugins). Absent means the plugin's default.
     plugins: tuple[tuple[str, bool], ...] = ()
+    # `[[tool.blueprint.waivers]]` (ADR 0018): the dated waits; a waiver that does not count carries its `problem`.
+    waivers: tuple[Waiver, ...] = ()
 
 
 def _load_plugin_switches(data: dict[str, Any], problems: list[str]) -> tuple[tuple[str, bool], ...]:
@@ -179,7 +192,8 @@ def _load_override(raw: dict[str, Any], problems: list[str]) -> Override | None:
         unjustified = f"{what} needs a scope: the path glob detection skips"
     if unjustified:
         problems.append(unjustified)
-    return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified)
+    project = str(raw.get("project", "")).strip()
+    return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified, project)
 
 
 def _legacy_ignore(raw: dict[str, Any], today: date, problems: list[str]) -> tuple[Override | None, str]:
@@ -206,16 +220,21 @@ def _legacy_ignore(raw: dict[str, Any], today: date, problems: list[str]) -> tup
 
 
 def load_state(repo: Path, today: date | None = None) -> State:
-    """Read `docs/blueprint/blueprint.toml`; an absent file is an empty state."""
-    path = repo / STATE_FILE
+    """Read the repo's `blueprint.toml` (the root one, else `docs/blueprint/blueprint.toml`); an absent file is an empty state."""
+    path = repo / (ROOT_STATE_FILE if (repo / ROOT_STATE_FILE).is_file() else STATE_FILE)
+    today = today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
+    if (repo / ROOT_STATE_FILE).is_file() and (repo / STATE_FILE).is_file():
+        return State({}, (), {}, (f"{ROOT_STATE_FILE} and {STATE_FILE} both exist: keep one (git mv {STATE_FILE} {ROOT_STATE_FILE})",))
     if not path.is_file():
-        return State({}, (), {}, ())
+        waivers = load_waivers(repo, {}, today)
+        return State({}, (), {}, tuple(w.problem for w in waivers if w.problem), waivers=waivers)
     try:
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
-        return State({}, (), {}, (f"{STATE_FILE} is not valid TOML: {exc}",))
-    today = today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
-    problems: list[str] = []
+        return State({}, (), {}, (f"{path.relative_to(repo).as_posix()} is not valid TOML: {exc}",))
+    waivers = load_waivers(repo, data, today)
+    problems_w = [w.problem for w in waivers if w.problem]
+    problems: list[str] = list(problems_w)
     overrides = [o for raw in data.get("override", []) if (o := _load_override(raw, problems)) is not None]
     declared = data.get("profile", {})
     notices: list[str] = []
@@ -234,7 +253,17 @@ def load_state(repo: Path, today: date | None = None) -> State:
     edges = _load_edges(data, problems)
     switches = _load_plugin_switches(data, problems)
     return State(
-        declared, tuple(overrides), data.get("settings", {}), tuple(problems), skip, tuple(notices), classified, rejected, edges, switches
+        declared,
+        tuple(overrides),
+        data.get("settings", {}),
+        tuple(problems),
+        skip,
+        tuple(notices),
+        classified,
+        rejected,
+        edges,
+        switches,
+        waivers,
     )
 
 
@@ -256,12 +285,34 @@ def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
     return [p.relative_to(repo).as_posix() for p in found]
 
 
+_NODE_CODE_TOOLS = frozenset({"typescript", "vitest", "jest", "mocha", "ava", "tap", "@playwright/test"})
+_NODE_TEST_SCRIPT = re.compile(r"\b(?:test|vitest|jest|mocha|tsc)\b")
+
+
+def _builds_tooling_only(manifest: Path) -> bool:
+    """A package.json that only runs build tools: it has scripts, none tests or type-checks, no TypeScript or test runner is a dependency,
+    and no tsconfig.json sits beside it. The code it serves is plain JS, tested by another stack's runner; the `node` profile (TypeScript,
+    vitest) does not fit it. A manifest with no scripts is read as `node`, as before."""
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict) or (manifest.parent / "tsconfig.json").is_file():
+        return False
+    scripts = data.get("scripts")
+    if not isinstance(scripts, dict) or not scripts:
+        return False
+    deps = {k for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for k in data[table]}
+    return not _NODE_CODE_TOOLS & deps and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
+
+
 def _stack_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     """Each stack present with the files that set it, from their manifests."""
     found: dict[str, list[str]] = {}
-    if (repo / "pyproject.toml").is_file():
-        locked = (repo / "uv.lock").is_file()
-        found["python-uv" if locked else "python"] = ["pyproject.toml", *(["uv.lock"] if locked else [])]
+    if (folder := python_folder(repo, skip)) is not None:
+        prefix = "" if folder == "." else f"{folder}/"
+        locked = (repo / prefix / "uv.lock").is_file()
+        found["python-uv" if locked else "python"] = [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
     dotnet = [*walk(repo, "*.sln", 2, skip), *walk(repo, "*.slnx", 2, skip), *walk(repo, "*.csproj", 3, skip)]
     if dotnet:
         found["dotnet"] = [p.relative_to(repo).as_posix() for p in dotnet]
@@ -271,23 +322,35 @@ def _stack_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
         found["compose"] = sorted(p.relative_to(repo).as_posix() for p in composes)
     if images := dockerfiles(repo, skip):
         found["dockerfile"] = [p.relative_to(repo).as_posix() for p in images]
+    # go and rust are detected without a profile (0.18 dropped the profiles): the repo's code there is reported unjudged, never silent.
     for stack, manifest in (("node", "package.json"), ("go", "go.mod"), ("rust", "Cargo.toml")):
-        # One folder per unit: a manifest at the root, else the ones one level down (web/package.json); never inside a dependency folder.
-        if manifests := walk(repo, manifest, 2, skip):
-            found[stack] = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
+        # Node manifests may sit two folders down (apps/web/package.json); never descend into dependency folders.
+        if manifests := walk(repo, manifest, 3 if stack == "node" else 2, skip):
+            files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
+            found["node-tooling" if stack == "node" and _builds_tooling_only(repo / files[0]) else stack] = files
     if scripts := _shell_scripts(repo, skip):
         found["shell"] = scripts
     return found
 
 
 def _stack_roots(found: dict[str, list[str]]) -> tuple[tuple[str, str], ...]:
-    """The folder each stack's first manifest sits in; a stack that is not a single manifest (dotnet, nix, ...) is rooted at the repo."""
-    return tuple((s, str(Path(files[0]).parent)) for s, files in found.items() if s in {"node", "go", "rust"})
+    """The folder each code stack's first manifest sits in; a stack with no single manifest (dotnet, nix, ...) is rooted at the repo."""
+    return tuple((s, str(Path(files[0]).parent)) for s, files in found.items() if s in {"node", "node-tooling", "python", "python-uv"})
 
 
 def detect_stacks(repo: Path, skip: tuple[str, ...] = ()) -> tuple[str, ...]:
     """The stacks present, from their manifests."""
     return tuple(_stack_files(repo, skip))
+
+
+def stack_file_list(repo: Path, stack: str, skip: tuple[str, ...] = ()) -> list[str]:
+    """Every manifest file of `stack` (repo-relative), where `Profile.stack_files` only shows the first few."""
+    return _stack_files(repo, skip).get(stack, [])
+
+
+def detected_stack_roots(repo: Path) -> tuple[tuple[str, str], ...]:
+    """The same manifest folders used by profile detection, for commands run in those stacks."""
+    return _stack_roots(_stack_files(repo, ()))
 
 
 def _evidence_files(files: list[str]) -> str:
@@ -337,7 +400,7 @@ def _runtime_dependencies(pyproject: Path) -> set[str]:
     for extra in project.get("optional-dependencies", {}).values():
         specs += extra
     names = (re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(spec).strip()) for spec in specs)
-    return {re.sub(r"[-_.]+", "-", m.group().lower()) for m in names if m}
+    return {canonical_name(m.group()) for m in names if m}
 
 
 def _source_uses(folder: Path, needles: tuple[str, ...]) -> bool:
@@ -365,7 +428,7 @@ def detect_frameworks(repo: Path, skip: tuple[str, ...] = ()) -> tuple[tuple[str
 
 
 def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
-    pyproject = repo / "pyproject.toml"
+    pyproject = repo / (python_folder(repo, skip) or ".") / "pyproject.toml"
     if pyproject.is_file():
         data = tomllib.loads(pyproject.read_text())
         if "workspace" in data.get("tool", {}).get("uv", {}) and not data.get("project", {}).get("scripts"):

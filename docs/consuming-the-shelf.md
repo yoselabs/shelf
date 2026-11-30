@@ -9,7 +9,7 @@ exists.
 **To onboard a project, run `uv run blueprint init`** in its root (a dev dependency pinned by git tag; no shelf clone). It detects the
 stack, audits, then writes only what is missing: the justfile parts, the linter preset tables, the
 stack's recipe files, and the hook config with `prek install` (`--no-hooks` skips both). It never overwrites a file you have, and ends with
-the rows it could not set up. It also writes `mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `init` suggests it, and
+the rows it could not set up. It also writes `.config/mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `init` suggests it, and
 `blueprint init --beads` runs `bd init --skip-hooks` (see `runbooks/adopt-beads.md`). Not done by `init`: the shelf git+tag dependencies of §1 (it points at
 the catalog) and the resolver block of §3; `blueprint check` lists what is still missing. This file stays the reference
 for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers the broader adoption sweep.
@@ -41,16 +41,15 @@ Note what the gate does *not* read: your working tree. An **uncommitted** local 
 supported co-development workflow (§1) and stays legitimate.
 
 **The hooks are prek's** (blueprint's hook recipe, `research/hooks-and-beads.md` in the blueprint
-change). `blueprint init` writes `.pre-commit-config.yaml` and runs `prek install`:
+change). `blueprint init` writes `.config/pre-commit-config.yaml` and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
 
 | entry | stage | what it does |
 |---|---|---|
 | bd's five events (`bd hooks run <event>`) | each git event | beads' own hook work; bd never installs hooks itself (`bd init --skip-hooks`) |
-| `shelf-guard` | pre-commit | refuses a committed local shelf source |
-| `ruff check`, `ruff format --check` | pre-commit | lint and format on the staged Python files |
+| `blueprint-hook` (`uv run --frozen blueprint gate hook`) | pre-commit | one process over the staged files: secret scan, the local-shelf-source guard, preset drift (when `pyproject.toml` is staged), `ruff check` and `ruff format --check` |
 | `just check` | pre-push | the whole gate before code leaves the machine |
 
-Print the recipe with `PYTHONPATH=<shelf>/packages/blueprint/src python3 -m blueprint recipe hooks`.
+Print the recipe with `uv run blueprint recipe hooks`. A consumer recipe runs the pinned engine (`uv run blueprint ...`), never a shelf clone: `gate.recipe-calls` (ADR 0033).
 Both are the same trade the guard makes: the hook is fast feedback, `just check` is the enforcement.
 
 Idempotent. It asks git where hooks live (`git rev-parse --git-path hooks`, which honors
@@ -73,8 +72,7 @@ silently dead, and nothing in your repo will tell you; only re-running checks.
 `.beads/hooks`, which `bd init` commits), the hooks are **tracked files that travel with a clone** —
 the "hooks are per-clone and cannot be committed" premise above has that exception.
 
-**Using the pre-commit framework instead?** the onboarding writes `.pre-commit-config.yaml` for you (prek). The guard entry is `uv run blueprint gate guard` and the preset
-check is `uv run blueprint gate preset --repo .`, both from the `blueprint` dev dependency the onboarding adds, pinned by git tag. The shelf ships no hook repository.
+**Using the pre-commit framework instead?** the onboarding writes `.config/pre-commit-config.yaml` for you (prek). The commit entry is `uv run blueprint gate hook` (guard, preset drift, secret scan, ruff, one process), from the `blueprint` dev dependency the onboarding adds, pinned by git tag. The shelf ships no hook repository.
 
 ## 3. The resolver block, in the project's `AGENTS.md`
 
@@ -125,8 +123,8 @@ copy list: **[linting.md](linting.md)**. `just check` green (whole-repo, no carv
 
 ## 5. Pin the tools (mise)
 
-Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in a committed `mise.toml`
-and locked with per-platform checksums in `mise.lock` ([ADR 0024](adr/0024-mise-pins-every-repo-tool.md)). The preset's
+Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in a committed `.config/mise.toml`
+and locked with per-platform checksums in `.config/mise.lock` ([ADR 0024](adr/0024-mise-pins-every-repo-tool.md)). The preset's
 `tools` recipe installs them with `mise install --locked`, leaving the user's own mise config out. After a fresh
 clone run `mise trust --yes && mise install --locked` as plain commands (until the trust every mise shim refuses, uv
 included), then the stack's sync and `bd bootstrap`; after a pin bump, `just tools`. `gate.clean-clone` runs the same steps. blueprint's `stack.tool-pins` checks the pins on every commit and

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 _GB_PER_CALL = 12  # one model call per 12 GB of memory leaves room for the apps the machine also runs
 _MAX_TOTAL = 4
+_GB_PER_SYNTH = 24  # a text-to-speech model of the Fish Drama 3 class holds about 20 GB resident
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,8 +31,10 @@ class Slots:
     transcribe: int
     diarize: int
     total: int
-    """The shared bottleneck: every model call, of either kind, also takes one of these. Set it below
+    """The shared bottleneck: every model call, of any kind, also takes one of these. Set it below
     transcribe + diarize when the machine cannot carry all of them at once."""
+    synthesize: int = 1
+    """Text-to-speech calls at once. A speech model is far larger than a transcriber (Fish Drama 3 is about 20 GB)."""
 
     @classmethod
     def auto(cls, *, ram_bytes: int | None = None) -> Slots:
@@ -39,6 +42,16 @@ class Slots:
         ram = ram_bytes if ram_bytes is not None else os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
         total = min(_MAX_TOTAL, max(1, ram // (_GB_PER_CALL * 2**30)))
         return cls(transcribe=total, diarize=max(1, total // 2), total=total)
+
+    @staticmethod
+    def auto_synthesize(*, ram_bytes: int | None = None) -> int:
+        """Text-to-speech calls this machine can hold at once: one per 24 GB of memory, at least 1, at most 4.
+
+        `auto()` leaves `synthesize` at 1 (a speech model is far larger than a transcriber); a caller that wants more
+        sets it: `replace(Slots.auto(), synthesize=Slots.auto_synthesize())`.
+        """
+        ram = ram_bytes if ram_bytes is not None else os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        return min(_MAX_TOTAL, max(1, ram // (_GB_PER_SYNTH * 2**30)))
 
 
 def default_out(audio: Path) -> Path:
@@ -93,12 +106,21 @@ class Speech:
 
     def _pools(self) -> dict[str, int]:
         s = self.slots
-        return {"any-speech-transcribe": s.transcribe, "any-speech-diarize": s.diarize, "any-speech-total": s.total}
+        return {
+            "any-speech-transcribe": s.transcribe,
+            "any-speech-diarize": s.diarize,
+            "any-speech-synthesize": s.synthesize,
+            "any-speech-total": s.total,
+        }
 
     def _slot(self, kind: str) -> AbstractContextManager[object]:
         pools = self._pools()
         wants = {f"any-speech-{kind}": pools[f"any-speech-{kind}"], "any-speech-total": pools["any-speech-total"]}
         return self._leases.acquire_all(wants, label=f"any-speech {kind}")
+
+    def synthesis_slot(self) -> AbstractContextManager[object]:
+        """Hold one text-to-speech slot (and one `total`) for a `with` block: the same machine-wide lease as a transcription."""
+        return self._slot("synthesize")
 
     async def run(self, audio: Path) -> Transcript:
         """The transcript of `audio` as a value, nothing stored."""

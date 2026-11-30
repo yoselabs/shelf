@@ -140,6 +140,14 @@ At a **seam** (substrate that looks like shelf material) there are **four direct
 one evolving piece beats two similar ones, when it stays coherent), **promote** (nothing covers it →
 capitalize), **keep local** (yours is too niche for the shelf; never generic substrate, Article III). Aggressive promote + conservative adopt is self-correcting.
 
+**Evolve before you write (owner ruling, 2026-11-28).** When a piece covers part of what you need, the default is to
+grow that piece, not to write the rest beside it and not to wait for a second consumer. A new need is a reason to make
+the shelf package better: absorb the use case, widen the contract, break the old shape if the new one is right
+(Article III: breaking is free). Writing a local copy of what a shelf package nearly does is the failure; "the package
+does not support my case yet" is the reason to change the package. Order of preference: **evolve** the nearest piece,
+**adopt** one that fits, **promote** a new one, **keep local** only domain logic. The same agent that finds the gap closes
+it in the shelf (its own PR) before the consumer ships, so the consumer is born on the improved piece.
+
 ### VIII. Decay and reconciliation are mandatory.
 Every piece carries a TTL; unreused past it → deprecate → retire. And a recurring **reconciliation** pass
 adjudicates the aggressively-promoted catalog *with hindsight* — **merge** overlaps, **split** a

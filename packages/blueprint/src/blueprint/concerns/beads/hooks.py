@@ -8,14 +8,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from blueprint.concerns.git_hooks.gate_hooks import HOOK_CONFIG
+from blueprint import hook_config
 from blueprint.concerns.git_hooks.hooks import hooks_in
 from blueprint.model import check, failing, not_applicable, passing, uses_beads
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
-_NONE = f"no {HOOK_CONFIG}: nothing to judge (gate.hooks-recipe asks for one)"
+_NONE = "no hook config: nothing to judge (gate.hooks-recipe asks for one)"
 _SYNC = re.compile(r"\bbd\s+sync\b")
 _SYNC_FIX = (
     "add the recipe's `bd-sync-push` (pre-push) and `bd-sync-pull` (post-merge, post-checkout) hooks: `bd sync` pulls, checks conflicts, "
@@ -30,7 +30,7 @@ _SYNC_FIX = (
 )
 def beads_sync(ctx: Context) -> Finding:
     """Bead data travels on refs/dolt/data, which git never moves; without these hooks a clone drifts and a push can race silently."""
-    config = ctx.read(HOOK_CONFIG)
+    config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
     synced = {stage for h in hooks_in(config) if _SYNC.search(h.entry) for stage in h.stages}

@@ -16,6 +16,8 @@ members = ["packages/*"]
 # The dev group references convert-md's [documents] and anyllm's SDK extras (so
 # their engine/provider tests resolve); resolve both from the workspace, not PyPI.
 [tool.uv.sources]
+asgi-token-gate = { workspace = true }
+any-local-service = { workspace = true }
 convert-md = { workspace = true }
 # Named here only because the dev group installs `async-scope[asgi]` to exercise
 # the real-socket lane; the package itself depends on no sibling.
@@ -46,6 +48,8 @@ any-arch = { workspace = true }
 any-lease = { workspace = true }
 # any-work composes any-lease, any-failure-fp and sqlite-store.
 any-work = { workspace = true }
+# any-supervise composes atomic-io, child-env, process-lock and stream-proc.
+any-supervise = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
 content-digest = { workspace = true }
@@ -98,9 +102,13 @@ dev = [
     "any-frontmatter[merge]",  # with_frontmatter's comment-keeping merge (yaml-merge) — an extra so a consumer that pins yaml-merge itself is not handed a second source for it
     "sse-starlette>=2,<4",  # NOT an async-scope dependency — the library whose unreset module-global the asgi lane exists to defend against, installed so that defence is actually exercised rather than suppressed away
     "pytest-xdist>=3.6,<4",
+    "pytest-timeout>=2.3,<3",  # a hung test fails the run instead of hanging the gate (no repository has CI to kill it)
     "prek>=0.5,<1",
     "import-linter>=2.15,<3",
     "rust-just>=1.58,<2",  # the gate runner (ADR 0023): `uv run just check`
+    "vulture>=2.14,<3",        # dead private code (tests/test_arch_no_dead_private_code.py)
+    "pytest-randomly>=3.15,<5",
+    "pip-audit>=2.7,<3",         # known vulnerabilities in the lock (tools/dep_audit/dep_audit.py)
 ]
 
 # ── The reference linter preset ───────────────────────────────────────────────
@@ -111,9 +119,12 @@ dev = [
 # ruff upgrade that adds a rule. Every family below earns its place; every ignore
 # below states why. Keep it legible — this file teaches the convention.
 [tool.ruff]
+cache-dir = ".cache/ruff"
 target-version = "py311"
 line-length = 140
 output-format = "concise"
+# Eval fixtures are inputs the evals judge, deliberately not clean code: no linter reads them (gate.lint-paths-cover-python honours this).
+extend-exclude = ["evals/*/*/fixture"]
 
 [tool.ruff.format]
 # ruff 0.17 formats the python fenced in markdown. The READMEs' snippets are hand-aligned prose
@@ -216,6 +227,8 @@ builtins-allowed-modules = ["types"]
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
+# Boot failures are retained, published as readiness refusals and delivered to the injected failure handler.
+"packages/any-local-service/src/any_local_service/health.py" = ["BLE001"]
 # The isolated gate must exec-replace itself to retain the durably registered PID.
 # Its validated private payload is explicit caller argv, never shell text (shelf-4426).
 # S606 flags the required exec primitive itself; keep it enabled everywhere else.
@@ -232,7 +245,11 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 # and a module docstring is enough (no per-function D).
 "tools/**" = ["T201"]
 # the pytest plugin the root conftest loads as `tools.blueprint_fitness` (implicit namespace package, like the tests).
-"tools/blueprint_fitness.py" = ["INP001"]
+"tools/blueprint_fitness/blueprint_fitness.py" = ["INP001"]
+# the per-test time budget plugin, loaded the same way as `tools.test_budget`.
+"tools/test_budget/test_budget.py" = ["INP001"]
+# the exemption helper the stdlib-only tools put on their own path (they run as `python3 -I`).
+"tools/exemption/exemption.py" = ["INP001"]
 # package benches (convert-md's engine-comparison harnesses, D4): throwaway CLI
 # probe scripts + fixture generators, not shipped library code — same shape as
 # tools/**, plus INP001 (deliberately not a package), PLC0415 (isolated engines
@@ -262,6 +279,13 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "packages/any-work/src/any_work/work.py" = ["S311"]
 
 [tool.pytest.ini_options]
+timeout = 900
+# A leaked process, file or stream fails the test that leaked it. Two known ignores, each for a third party's own warning.
+filterwarnings = [
+    "error",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",  # pymupdf's swig; an error here segfaults the run
+]
 # testpaths lists the shelf's own fitness tests + every package's tests.
 # HAND-MAINTAINED, and therefore guarded: `tests/test_gate_covers_every_package.py`
 # asserts this list is exactly the set of `packages/*/tests` on disk. It went
@@ -281,6 +305,7 @@ testpaths = [
     "packages/anyllm/tests",
     "packages/app-dirs/tests",
     "packages/asgi-token-gate/tests",
+    "packages/any-local-service/tests",
     "packages/async-scope/tests",
     "packages/bdd-tags/tests",
     "packages/beads-client/tests",
@@ -327,6 +352,7 @@ testpaths = [
     "packages/any-path-glob/tests",
     "packages/any-failure-fp/tests",
     "packages/any-work/tests",
+    "packages/any-supervise/tests",
     "packages/any-shell-policy/tests",
     "packages/any-net/tests",
     "packages/any-clock/tests",
@@ -365,7 +391,7 @@ testpaths = [
 # ordinary gate launches a real engine (that needs a Chromium binary). The
 # `just test-browser` lane re-includes it via `-m browser`, and CI runs that
 # lane with SHELF_REQUIRE_BROWSER=1 where a non-launching engine is a hard fail.
-addopts = '-ra --strict-markers -m "not browser and not engines"'
+addopts = '-ra --strict-markers -p no:randomly -m "not browser and not engines"'
 markers = [
     "engines: runs a real speech engine (any-speech: FluidAudio, parakeet-mlx) on a real clip named by ANY_SPEECH_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
     "contract: a scenario of a package's contract suite that runs the same steps against the real implementation and its in-memory fake (git-porcelain's RealRepo and FakeRepo), so the fake cannot drift. Runs in the default gate and in `just check`; `-m contract` runs just this lane.",
@@ -384,6 +410,7 @@ asyncio_mode = "auto"
 # `just arch` runs it; a violation prints the importing line.
 [tool.importlinter]
 root_packages = [
+    "any_local_service",
     "a2effect",
     "any_agent",
     "any_browser",
@@ -442,6 +469,7 @@ root_packages = [
     "any_path_glob",
     "any_failure_fp",
     "any_work",
+    "any_supervise",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -484,6 +512,7 @@ include_external_packages = true
 name = "no shelf package imports a consumer app"
 type = "forbidden"
 source_modules = [
+    "any_local_service",
     "a2effect",
     "any_agent",
     "any_browser",
@@ -542,6 +571,7 @@ source_modules = [
     "any_path_glob",
     "any_failure_fp",
     "any_work",
+    "any_supervise",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -586,6 +616,7 @@ allow_indirect_imports = true
 name = "shelf packages are independent except declared edges"
 type = "independence"
 modules = [
+    "any_local_service",
     "a2effect",
     "any_agent",
     "any_browser",
@@ -644,6 +675,7 @@ modules = [
     "any_path_glob",
     "any_failure_fp",
     "any_work",
+    "any_supervise",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -678,6 +710,10 @@ modules = [
     "yaml_merge",
 ]
 ignore_imports = [
+    "any_local_service.access -> asgi_token_gate",
+    "any_local_service.health -> async_scope",
+    "any_local_service.serve -> async_scope.asgi",
+    "any_local_service.endpoint -> atomic_io",
     "any_frontmatter.document -> yaml_merge",
     "any_frontmatter.document -> atomic_io",
     "any_frontmatter.version -> content_digest",
@@ -717,9 +753,15 @@ ignore_imports = [
     "beads_client.client -> child_env",
     "convert_md.dispatch -> child_env",
     "any_work.model -> any_failure_fp.fingerprint",
-    "any_work.work -> any_failure_fp.backoff",
+    "any_work.retry -> any_failure_fp.backoff",
     "any_work.work -> any_lease",
+    "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
+    "any_supervise.fleet -> child_env",
+    "any_supervise.fleet -> process_lock",
+    "any_supervise.fleet -> stream_proc",
+    "any_supervise.fleet -> stream_proc.capture",
+    "any_supervise.store -> atomic_io",
     "any_yaml -> yaml_merge",
     "any_yaml.write -> yaml_merge",
     "any_yaml.write -> atomic_io",
@@ -763,17 +805,22 @@ ignore_imports = [
     "any_agent.harnesses.codex -> stream_proc",
     "any_agent.harnesses.opencode -> stream_proc",
     "any_proc.run -> stream_proc",
+    "any_proc.testing -> stream_proc",
     "git_porcelain.real -> stream_proc",
     "git_porcelain.real -> child_env",
     "git_porcelain.porcelain -> child_env",
     "git_porcelain.lfs -> child_env",
     "any_gate.cli -> any_lease",
+    "any_gate.gate_lease -> any_lease",
+    "any_gate.gate_lease -> stream_proc",
     "any_gate.receipts -> atomic_io",
     "any_gate.receipts -> content_digest",
     "any_gate.runner -> stream_proc",
+    "any_gate.steps -> stream_proc",
     "any_gate_python.stages -> stream_proc",
     "any_gate.changed -> stream_proc.capture",
     "any_gate.plan -> stream_proc.capture",
+    "any_gate.reads -> stream_proc.capture",
     "any_gate.state -> stream_proc.capture",
     "any_gate_python.graph -> stream_proc.capture",
     "any_gate_python.select -> stream_proc.capture",
@@ -781,6 +828,8 @@ ignore_imports = [
     "any_gate_python.graph -> content_digest",
     "any_gate_python.stages -> any_gate.plan",
     "any_gate_python.select -> any_gate.plan",
+    "any_gate_python.select -> any_gate.changed",
+    "any_gate_python.select -> any_gate.state",
     "jsonl_log._rewrite -> atomic_io",
     "jsonl_log -> process_lock",
     "sqlite_store.* -> sqlite_sidecar",
@@ -808,7 +857,7 @@ project-includes = ["packages", "tools"]
 # (an excluded path Claude Code adds) it matched no file and passed (homelab, 2026-10-11).
 use-ignore-files = false
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools", "packages/git-porcelain/tests"]
+search-path = ["tools/exemption", "packages/git-porcelain/tests"]
 preset = "strict"
 
 # convert-md's bench probe runners for marker/unstructured/docling/pandoc (D4):
@@ -948,6 +997,7 @@ check-filenames = ""
 
 # ── coverage — measured on every `just test`; floor enforced (no silent rot) ───
 [tool.coverage.run]
+data_file = ".cache/coverage"
 branch = true
 source = ["packages", "tools"]
 omit = ["*/tests/*"]
@@ -963,6 +1013,18 @@ exclude_lines = [
 ]
 
 # Shared SLOC caps, copied to consumers with the linter preset.
+# The shelf's gate differs from the rendered python steps in data only (blueprint gate_py, ADR 0033).
+[tool.blueprint.gate]
+release-gate = true
+lint-paths = ["packages", "tests", "tools", "conftest.py"]
+spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
+steps = ["scripts", "stdlib-shadow", "tag-check", "dep-audit"]
+
+[tool.blueprint.test]
+floor = 65
+# `just check-all` runs the suite in random order (pytest-randomly, seed printed): an order dependency fails the release run, not a task's gate.
+randomize = true
+
 [tool.shelf-size]
 code-file = 400
 function = 80
@@ -1088,3 +1150,89 @@ no-effect = [
     "AGENTS.md",
 ]
 repo-tests = "tests"
+
+# A root file -> the packages whose tests read it (fnmatch on the whole path, `*` crosses `/`). A change to one selects those packages and their
+# dependents instead of every package; a root file named nowhere here (and not in `no-effect`) still selects every package.
+# Evidence per entry (2026-11-27, grep over `packages/*/tests`, tests/, the root conftest and the plugins it loads) is in the commit that added it;
+# `tests/test_root_reads_are_mapped.py` (any_gate_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
+# Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), CONTEXT.md, .codex/, .task-loop.json.
+[tool.any-gate.python.reads]
+"justfile" = ["blueprint", "any-gate", "any-gate-python"]
+".config/blueprint/*" = ["blueprint", "any-gate"]
+"gate-inputs.toml" = ["blueprint", "any-gate"]
+".pre-commit-config.yaml" = ["blueprint"]
+".python-version" = ["blueprint"]
+".config/*" = ["blueprint", "any-gate"]
+
+# What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
+# `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
+# names runs on every change. Granularity is the folder a test names (`tools/*`), tighter only for `packages/` (src, tests, bench, pyproject).
+# Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. `tests/test_root_reads_are_mapped.py`
+# (any_gate_python.reads_audit.audit_repo_tests) fails when a test is not keyed or names a top-level path no pattern of its key covers.
+[tool.any-gate.python.repo-reads]
+"*" = [
+    "conftest.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "tests/__init__.py",
+    "tests/arch_*",
+    "tests/tool_path.py",
+    "tools/blueprint_fitness/*",
+    "tools/test_budget/*",
+]
+"test_adr_distillation.py" = ["docs/*"]
+"test_api_surface.py" = ["README.md", "packages/*/README.md", "packages/*/src/*", "tools/*"]
+"test_arch_atomic_writes.py" = ["packages/*/src/*"]
+"test_arch_bool_modes.py" = ["packages/*/src/*"]
+"test_arch_bounded_retry.py" = ["packages/*/src/*"]
+"test_arch_cancellation_not_lost.py" = ["packages/*/src/*"]
+"test_arch_check_then_act.py" = ["packages/*/src/*"]
+"test_arch_cli_surfaces.py" = ["packages/*/src/*", "tools/*"]
+# It prunes docs, catalog and ledger (`_PRUNE`): named, never read, hence the `!`.
+"test_arch_dead_public_api.py" = ["README.md", "justfile", "pyproject.toml", "packages/*", "tests/*", "tools/*", "skills/*", "use-cases/*", "evals/*", "!docs/*", "!catalog/*", "!ledger/*"]
+"test_arch_duplicate_names.py" = ["packages/*/src/*"]
+"test_arch_environment.py" = ["packages/*/src/*"]
+"test_arch_error_erasure.py" = ["packages/*/src/*"]
+"test_arch_exe_env.py" = ["packages/*/src/*"]
+"test_arch_hashing.py" = ["packages/*/src/*"]
+"test_arch_http_clients.py" = ["packages/*/src/*", "packages/*/tests/*"]
+"test_arch_module_level_state.py" = ["packages/*/src/*"]
+"test_arch_no_dead_private_code.py" = ["packages/*/src/*", "tools/*"]
+"test_arch_no_sleep_in_tests.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
+"test_arch_outcome_unions_consumed.py" = ["packages/*/src/*"]
+"test_arch_output_shape_flags.py" = ["packages/*/src/*"]
+"test_arch_package_exception_base.py" = ["packages/*/src/*"]
+"test_arch_platform_sites.py" = ["packages/*/src/*"]
+"test_arch_plugin_imports.py" = ["packages/*/src/*"]
+"test_arch_process_spawn.py" = ["packages/*/src/*", "tools/*"]
+"test_arch_public_any.py" = ["packages/*/pyproject.toml", "packages/*/src/*"]
+"test_arch_readme_names_its_value.py" = ["README.md", "packages/*/README.md", "packages/*/src/*"]
+"test_arch_rules.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
+"test_arch_sqlite_access.py" = ["packages/*/src/*", "packages/*/tests/*", "skills/*", "tests/*", "tools/*"]
+"test_arch_swallowed_exceptions.py" = ["packages/*/src/*"]
+"test_arch_test_module_names.py" = ["packages/*/src/*", "packages/*/tests/*"]
+"test_arch_text_hygiene.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
+"test_arch_threads.py" = ["packages/*/src/*", "tools/*"]
+"test_arch_time_json.py" = ["packages/*/src/*", "tools/*"]
+"test_arch_ttl_cache.py" = ["packages/*/src/*"]
+"test_blueprint_skill.py" = ["skills/*"]
+"test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
+"test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
+"test_consumer_smoke.py" = ["tools/*"]
+"test_corpus_diff.py" = ["tools/*"]
+"test_dep_audit.py" = ["packages/*/src/*", "tools/*"]
+"test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
+"test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
+"test_hermetic_git_env.py" = ["conftest.py"]
+"test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
+"test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
+"test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
+"test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
+"test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
+"test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
+"test_stdlib_shadow.py" = ["tools/*"]
+"test_tag_check.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
+"test_test_budget.py" = ["tools/*"]
+"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
+"test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]

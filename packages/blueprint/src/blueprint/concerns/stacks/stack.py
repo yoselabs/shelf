@@ -8,13 +8,14 @@ shelf, then the role rows can judge it.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from blueprint import gate_graph
+from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
 from blueprint.model import (
     Finding,
@@ -77,20 +78,41 @@ _RESEARCH = (
 
 
 def gate_text(ctx: Context) -> str:
-    """Everything `just check` reaches (a Makefile's `check`, for one not yet migrated), the hook config it runs, lefthook's."""
+    """Everything `just check` reaches, the hook config it runs, lefthook's."""
     gate = gate_graph.load(ctx)
     parts = [gate.gate_recipes() if gate else ""]
-    # Hooks the gate runs (`make lint` -> `pre-commit run --all-files`) are the gate's checks too (homelab, shelf-0kz).
+    # Hooks the gate runs (`just lint` -> `pre-commit run --all-files`) are the gate's checks too (homelab, shelf-0kz).
     if gate_graph.HOOK_RUN.search(parts[0]):
-        parts.append(ctx.read(gate_graph.HOOK_CONFIG) or "")
+        parts.append(hook_config.read(ctx) or "")
     parts += [ctx.read(f) or "" for f in ("lefthook.yml", "lefthook.yaml")]
-    return "\n".join(parts)
+    return gate_graph.executable("\n".join(parts))
+
+
+def _resolve(ctx: Context, path: str, root: str) -> str:
+    """A profile path with its placeholders filled: `{root}` is the stack's folder, `{py}` the Python stack's folder with its slash."""
+    folder = ctx.py_folder()
+    return path.replace("{root}", root).replace("{py}", "" if folder == "." else f"{folder}/").removeprefix("./")
+
+
+def _computed_config(ctx: Context, spec: dict[str, Any], root: str) -> bool | None:
+    """A config entry judged by code, not by a file's text; None when `spec` is a plain path entry."""
+    if spec.get("test-coverage"):
+        return bool(gate_units.read_config(ctx.path(ctx.py_folder())).coverage)
+    if "ruff-selects" in spec:
+        return ruff_rules.selects(ctx, str(spec["ruff-selects"]))
+    if "codespell-covers" in spec:
+        return _codespell_covers(ctx, str(spec["codespell-covers"]), root)
+    return None
 
 
 def _config_holds(ctx: Context, spec: dict[str, Any], root: str = ".") -> bool:
     if "any" in spec:
         return any(_config_holds(ctx, alt, root) for alt in spec["any"])
-    path = spec["path"].replace("{root}", root).removeprefix("./")
+    if (computed := _computed_config(ctx, spec, root)) is not None:
+        return computed
+    path = _resolve(ctx, spec["path"], root)
+    if path == hook_config.ROOT:  # the hook config is read in .config/ first, at the root second (ADR 0035)
+        path = hook_config.locate(ctx.repo)
     if any(ch in path for ch in "*?["):
         hits = (p.relative_to(ctx.repo) for p in sorted(ctx.repo.glob(path)))
         return any(_config_holds(ctx, {**spec, "path": str(rel)}) for rel in hits if not is_skipped(rel.as_posix(), ctx.profile.ignore))
@@ -100,18 +122,47 @@ def _config_holds(ctx: Context, spec: dict[str, Any], root: str = ".") -> bool:
     return spec.get("contains", "") in text
 
 
+def _codespell_covers(ctx: Context, stack: str, root: str) -> bool:
+    """The Python stack's own codespell config, when its `spell-paths` reach every file of `stack` (ADR 0034: the config sits in backend/).
+
+    The paths are relative to the Python folder, where the rendered recipe runs codespell. No spell-paths means codespell's default:
+    the folder it runs in, which reaches nothing outside the Python stack.
+    """
+    folder = ctx.py_folder()
+    if folder == "." or "[tool.codespell]" not in (ctx.read(ctx.py("pyproject.toml")) or ""):
+        return False  # at the root the plain pyproject.toml alternative already judges it
+    reached = [gate_py.norm(posixpath.join(folder, p)) for p in gate_py.spell_paths(ctx.repo)]
+    files = profile.stack_file_list(ctx.repo, stack, ctx.profile.ignore)
+    if not files and root != ".":
+        files = [root]
+    return bool(files) and bool(reached) and all(gate_py.under(f, reached) for f in files)
+
+
 def _offenders(ctx: Context, spec: dict[str, Any], root: str = ".") -> list[str]:
     """For a `lacks` entry: each file `path` matches that holds the forbidden text (an unpinned `:latest` image)."""
-    path = spec["path"].replace("{root}", root).removeprefix("./")
+    path = _resolve(ctx, spec["path"], root)
     hits = sorted(ctx.repo.glob(path)) if any(ch in path for ch in "*?[") else [ctx.path(path)]
     rels = [h.relative_to(ctx.repo).as_posix() for h in hits if h.is_file()]
     return [r for r in rels if not is_skipped(r, ctx.profile.ignore) and spec["lacks"] in (ctx.read(r) or "")]
 
 
+_DOCKER_BUILD = re.compile(r"\bdocker(?:\s+buildx)?\s+build\b")
+
+
+def builds(gate: str, rel: str) -> bool:
+    """Whether some command in `gate` is a `docker build` (or `docker buildx build`) that names the Dockerfile `rel`.
+
+    `docker build --check` counts: BuildKit parses and lints the file (a syntax or rule error fails), though it runs no layer, so a
+    failing `RUN` is found only by a full build. A path in a comment, an `echo` or another command counts for nothing.
+    """
+    logical = gate.replace("\\\n", " ")
+    return any(_DOCKER_BUILD.search(line) and re.search(rf"(?<![\w./-]){re.escape(rel)}(?![\w./-])", line) for line in logical.splitlines())
+
+
 def _unbuilt(ctx: Context) -> list[str]:
-    """The Dockerfiles the gate does not name."""
+    """The Dockerfiles no `docker build` in the gate names."""
     gate = gate_text(ctx)
-    return [r for r in _dockerfile_rels(ctx) if r not in gate]
+    return [r for r in _dockerfile_rels(ctx) if not builds(gate, r)]
 
 
 def _dockerfile_rels(ctx: Context) -> list[str]:
@@ -139,16 +190,23 @@ def _purpose(ctx: Context, requires: str) -> tuple[bool, str]:
     return is_deployed(ctx.profile), "classified trait" if is_deployed(ctx.profile) else ""
 
 
-def _describe(spec: dict[str, Any]) -> str:
+def _describe(spec: dict[str, Any], ctx: Context | None = None) -> str:
     if "any" in spec:
-        return " or ".join(_describe(alt) for alt in spec["any"])
-    return str(spec["path"]) + (f" with {spec['contains']!r}" if "contains" in spec else "")
+        return " or ".join(_describe(alt, ctx) for alt in spec["any"])
+    if "ruff-selects" in spec:
+        return f'a ruff lint config that selects "{spec["ruff-selects"]}" or "ALL" and does not ignore it'
+    if "codespell-covers" in spec:
+        return f"the Python folder's [tool.codespell] with spell-paths reaching the {spec['codespell-covers']} files"
+    path = str(spec["path"]) if ctx is None else str(spec["path"]).replace("{py}", "" if ctx.py_folder() == "." else f"{ctx.py_folder()}/")
+    if path == hook_config.ROOT:
+        path = hook_config.locate(ctx.repo) if ctx is not None else hook_config.MOVED
+    return path + (f" with {spec['contains']!r}" if "contains" in spec else "")
 
 
-def _alternative_runs(ctx: Context, alt: dict[str, Any], gate_text: str) -> bool:
+def _alternative_runs(ctx: Context, alt: dict[str, Any], gate_text: str, root: str) -> bool:
     if not re.search(alt["gate"], gate_text):
         return False
-    return "path" not in alt or _config_holds(ctx, alt)
+    return "path" not in alt or _config_holds(ctx, alt, root)
 
 
 @dataclass(frozen=True)
@@ -167,24 +225,28 @@ def judge_role(ctx: Context, stack: str, profile: StackProfile | None, role: str
         return _Judged(stack, "untested", f"no standard yet: {spec.untested if spec else 'the profile does not cover this role'}")
     if spec.na:
         return _Judged(stack, "na", spec.na)
+    about = ""
     if spec.requires:
         applies, about = _purpose(ctx, spec.requires)
         if not applies:
             return _Judged(stack, "na", f"not applicable here: it applies to {purpose_fact(spec.requires)}, and none is found")
-        judged = _judge_set_up(ctx, stack, spec, role, gate_text, root=root)
-        return replace(judged, evidence=f"{judged.evidence} [{spec.requires}: {about}]")
-    return _judge_set_up(ctx, stack, spec, role, gate_text, root=root)
+    judged = _judge_set_up(ctx, stack, spec, role, gate_text, root=root)
+    if spec.requires:
+        judged = replace(judged, evidence=f"{judged.evidence} [{spec.requires}: {about}]")
+    if spec.optional and judged.verdict == "not-set-up":
+        return _Judged(stack, "na", f"optional, not used here: {spec.tool}")
+    return judged
 
 
 def _judge_set_up(ctx: Context, stack: str, spec: Role, role: str, gate_text: str, *, root: str) -> _Judged:
     plain = [c for c in spec.config if not {"lacks", "built"} & c.keys()]
-    missing = [_describe(c).replace("{root}", root) for c in plain if not _config_holds(ctx, c, root)]
+    missing = [_describe(c, ctx).replace("{root}", root) for c in plain if not _config_holds(ctx, c, root)]
     missing += [f"nothing builds {r}" for c in spec.config if "built" in c for r in _unbuilt(ctx)]
     forbidden = [f"{hit} has {c['lacks']!r}" for c in spec.config if "lacks" in c for hit in _offenders(ctx, c, root)]
     if missing or forbidden:
         why = "; ".join([*([f"missing {'; '.join(missing)}"] if missing else []), *forbidden])
         return _Judged(stack, "not-set-up", f"{spec.tool} not set up ({why})", spec.install)
-    judged = _gate_verdict(ctx, stack, spec, gate_text)
+    judged = _gate_verdict(ctx, stack, spec, gate_text, root)
     if judged.verdict == "pass" and spec.installs and stack == "dotnet" and role == "toolchain":
         return _sdk_installs(ctx, stack, spec, judged)
     return judged
@@ -265,13 +327,13 @@ def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Jud
     )
 
 
-def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str) -> _Judged:
+def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: str) -> _Judged:
     """Pass when the gate runs the role's command, or one of its alternatives; else failing."""
     if spec.outcome:
-        return _outcome_verdict(ctx, stack, spec, gate_text)
+        return _outcome_verdict(ctx, stack, spec, gate_text, root)
     if not spec.gate or re.search(re.escape(spec.gate), gate_text):
         return _Judged(stack, "pass", spec.tool + (f", run by the gate (`{spec.gate}`)" if spec.gate else ""))
-    via = next((a for a in spec.alternatives if _alternative_runs(ctx, a, gate_text)), None)
+    via = next((a for a in spec.alternatives if _alternative_runs(ctx, a, gate_text, root)), None)
     if via is not None:
         return _Judged(stack, "pass", f"{via['label']}, run by the gate")
     others = "".join(f", or {a['label']}" for a in spec.alternatives)
@@ -291,21 +353,22 @@ def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str) -> _Judg
     )
 
 
-OUTCOMES = ("runs", "floor")
+def _floor_holds(ctx: Context, floor: dict[str, Any], gate_text: str, root: str) -> bool:
+    if floor.get("units"):
+        config = gate_units.load(ctx.path(ctx.py_folder()))
+        if gate_test.is_workspace(ctx.path(ctx.py_folder())) or config is None or not config.coverage or config.floor is None:
+            return False
+    return bool(re.search(floor["gate"], gate_text)) and ("path" not in floor or _config_holds(ctx, floor, root))
 
 
-def _floor_holds(ctx: Context, floor: dict[str, Any], gate_text: str) -> bool:
-    return bool(re.search(floor["gate"], gate_text)) and ("path" not in floor or _config_holds(ctx, floor))
-
-
-def _outcome_verdict(ctx: Context, stack: str, spec: Role, gate_text: str) -> _Judged:
+def _outcome_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: str) -> _Judged:
     """Judge a role by its outcome: a test runner is reached, or a floor is enforced, by any tool the profile accepts."""
     if spec.outcome == "runs":
         if any(re.search(pattern, gate_text) for pattern in spec.runs):
             return _Judged(stack, "pass", f"{spec.tool}; the gate reaches a test runner")
         problem, fix = f"the gate reaches no test runner (accepted: {', '.join(spec.runs)})", "run the tests from `just check`"
     else:
-        if via := next((f for f in spec.floors if _floor_holds(ctx, f, gate_text)), None):
+        if via := next((f for f in spec.floors if _floor_holds(ctx, f, gate_text, root)), None):
             return _Judged(stack, "pass", f"{via['label']}, run by the gate")
         accepted = " or ".join(f["label"] for f in spec.floors)
         problem, fix = f"the gate enforces no floor (accepted: {accepted})", f"enforce a floor from `just check`: {accepted}"
@@ -363,12 +426,12 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     return Sub(f"stack/{stack}", f"stack.{stack}.profile", statement, passing(f"{prof.status} profile: {tools}{note}{seen}"))
 
 
-@check_each("stack.roles", "each stack's tool for each role, from its profile, is set up and run by `just check`", layer="stack", version=3)
+@check_each("stack.roles", "each stack's tool for each role, from its profile, is set up and run by `just check`", layer="stack", version=5)
 def roles(ctx: Context) -> list[Sub]:
     """Per detected stack: one profile row, then one row per role."""
     if not ctx.profile.stacks:
         finding = not_checked(
-            "no stack detected: no manifest the engine knows (pyproject.toml, *.csproj, go.mod, Cargo.toml, package.json)",
+            "no stack detected: no manifest the engine knows (pyproject.toml, *.csproj, package.json)",
             "add the stack's detection to blueprint/profile.py in the shelf",
             blueprint_gap=True,
         )

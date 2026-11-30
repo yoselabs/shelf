@@ -7,6 +7,8 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 
 ## Run it
 
+Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
+
 `blueprint init` sets a repo up; `blueprint check` judges it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). From any repo, with a shelf clone beside it — no install:
 
 ```bash
@@ -18,7 +20,7 @@ PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint check --repo .
 | `--brief` | one line per checkpoint that is not passing; what `just blueprint` prints |
 | `--list [PREFIX]` | list the checkpoints instead (id, statement, the fact that turns each on), with `--json` as JSON |
 | `--json` | the run as JSON, for agents and evals |
-| `--write` | `docs/blueprint/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern |
+| `--write` | `.config/blueprint/reports/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern: a git-ignored folder; the audit writes nothing tracked (ADR 0018) |
 | `--audit` | also the audit-only checkpoints: slow ones (a fresh clone running `just check`) and ones that read this machine's bd database, which a bare clone does not have |
 | `--concern X` | one concern only |
 
@@ -32,6 +34,61 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 `not set up` · `failing` · `passing` · `not applicable` · `not checked`, from two answers per
 checkpoint: *set up?* and *working?* A check that crashes, or passes with no evidence, is
 `not checked`.
+
+## Test units: a repo that is not a uv workspace (`pyproject.toml`)
+
+A workspace is planned per `packages/*`. Any other repo declares units, so `just test` reruns only what a change reaches:
+
+```toml
+[tool.blueprint.test]
+coverage = "coverage"      # or "pytest-cov"; absent: no coverage, no floor
+floor = 90                 # whole-repo percent, over every unit's data (cached ones too)
+pytest-args = ["-n", "auto", "--dist", "loadgroup", "-q"]
+marks = "not slow"         # pytest's -m expression
+env = { COVERAGE_CORE = "sysmon" }
+
+[tool.blueprint.test.units.ui]
+paths = ["tests/ui"]
+reads = ["src/app/ui/*.js"]   # files tests read that no import names (JS run under node, fixtures)
+
+[tool.blueprint.test.units.root]
+rest = true                   # every test file and folder under the test roots that no other unit claims
+```
+
+`marks = "not slow"` keeps `slow` tests out of the per-commit pass, not out of `check`: a second pass runs `-m slow` for each suite whose key has no slow-green
+receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner keeps no coverage data for it), so editing a slow test, or code it
+reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
+`check-all`. `test-all` runs every mark and skips the pass.
+
+A unit's `paths` may hold globs (`tests/test_*.py`): each is replaced by its sorted matches when the settings are read, so a globbed unit has the key of
+the hand-listed one, and a glob that matches nothing is a problem. A unit with `rest = true` owns the test files and folders under the test roots
+(`testpaths`, `tests`) that no other unit names, so a new test file joins it without editing the table; it is no unit when nothing is left, and only
+one may be `rest`.
+
+`pytest-args` and `marks` apply to every pytest run, before the CLI's `--pytest-args`.
+`env` adds string values to the test processes' inherited environment; the coverage runner's
+`COVERAGE_FILE` takes precedence. Invalid types for these keys are ignored. Changing any of
+the three settings changes every unit's key. `gate test-all` honors them too, except `marks` (every mark runs).
+
+The key of a unit hashes its files, every first-party module they import (found by reading the imports), the `conftest.py` above them, the `reads` files,
+`uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
+Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).
+
+`blueprint gate test-all` is `gate test` over every suite and mark with receipts ignored: one runner, one plan shape, one queue for the
+test slot, so `check` and `check-all` run the same steps and `check` only filters by what changed. A floor applies only when the repo
+declares one (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`; none declared, none judged). With `coverage`
+set the units' data is combined as in `test`; without it pytest-cov measures across the stages and one `coverage report` judges the
+floor. A repo whose `pytest-args` hold `-p no:cov` and no `coverage` mode gets a notice that the floor was not judged. Pytest arguments
+(`just test-all -m slow`) make it an override: no receipts, no floor.
+
+`fail_under` in `[tool.coverage.report]` is the whole repo's floor: with units, each unit runs under `--cov-fail-under=0` and the
+combined data is judged once. A package that tests run against its installed wheel measures 0% unless `[tool.coverage.run]`
+sets `source_pkgs = ["<package>"]` and `[tool.coverage.paths]` maps the installed path back to `src/`.
+
+## Run the pinned engine
+
+A recipe calls `uv run blueprint ...` (blueprint is a dev dependency, pinned by the lock), never `PYTHONPATH=<shelf clone>` or `--reference <shelf file>`: a clone
+moves with whatever any session has checked out there. `gate.recipe-calls` fails a recipe that does, and one that passes a flag blueprint does not have.
 
 ## State: `docs/blueprint/blueprint.toml`
 
@@ -77,6 +134,12 @@ scope = "tools/legacy_tests"   # a path glob, "path:line", or "service:<compose 
 reason = "vendored suite, run by its owner"
 expires = 2027-04-01
 
+[[override]]              # `project = "<folder>"` (also on a waiver) limits an entry to the rows of one project folder (ADR 0036)
+id = "stack.node.tests"
+project = "frontend"
+reason = "the suite is being ported"
+expires = 2027-04-01
+
 [[override]]              # a throwaway or vendored path: stack detection and role globs skip it
 id = "detection"
 scope = "prototype"
@@ -100,11 +163,36 @@ Every report starts, after its header, with the list of all overrides (id, scope
 A written report's header names the shelf commit and package version that produced it, the checkpoint-set hash,
 and the scope: concerns checked, concerns not run, and whether the audit-only checkpoints ran.
 
+## Repo layout and stack roots (ADR 0034)
+
+One code base (node only as a tool) stays at the repo root. Two code bases (own dependencies, tests, build) each live in `backend/` and
+`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, docs, deploy files). A workspace appears
+when a stack gets its second package, never for one; `packages/` holds libraries, never an app; the contract between stacks is a
+committed file (an `[[edge]]`).
+
+The engine finds each stack's root, from its manifest at the repo root or one folder down (never `packages/*`, `tests`, `fixtures`,
+`examples`, dependency folders, or a second folder with its own `pyproject.toml`: two Python folders are two projects, not a backend):
+
+- A stack is judged with its own profile; the python-uv profile's file paths use `{py}` for the Python stack's folder, so a stack in `backend/`
+  gets the same rows with the same verdicts as one at the root.
+- `blueprint gate render` writes each Python recipe with `[working-directory('backend')]`, and the repo-level recipes (`check`, `steps`,
+  `blueprint`, `secrets`, `guard`, `preset`, `render`) as `uv run --project backend ...` from the root, so the root justfile stays the one
+  entry. The node recipes already run in their folder (`cd frontend && ...`). A stack at the root renders what it always did, byte for byte.
+- `step-inputs.toml` scopes the Python steps (`lint-changed`, `typecheck`, `deps`, `arch`, `test`) to `backend/`, so a frontend edit starts
+  none of them. A step that reads outside its folder (a test unit that reads `frontend/*`, a root document to spell-check) is widened in
+  the repo's own `.config/gate-inputs.toml`.
+- The commit guard, preset-drift, the commit hook, `gate lint`/`spell` (their changed-file selection asks git from the top level), the
+  clean-clone `uv sync` and the `generated` steps read and run in the Python folder.
+
+Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `docs/blueprint/blueprint.toml`), `blueprint init`'s writes
+to `pyproject.toml`, and a test unit's `reads` that name files outside the folder.
+
 ## Concerns in v0.1
 
 | layer | concern | checkpoints |
 |---|---|---|
-| generic | gate | `one-command` · `runner` (a Makefile-only gate fails: the runner is just, ADR 0023; the graph is read from `just --dump --dump-format json`, a Makefile still being judged) · `runs-blueprint` · `no-ci` (no repository has GitHub Actions configuration, ADR 0027) · `hooks-recipe` · `hooks-installed` (audit only) · `guards-have-red-tests` (follows `just check` into pre-commit hooks) · `checkers-wired` · `lfs-binaries` (a repo with LFS patterns: every binary blob is a pointer, read from the blob since `--eol` cannot judge a `-text` file) · `lfs-installed` (audit only: git-lfs and its filter in this clone) · `default-branch` (audit only) · `git-remote` (audit only) · `clean-clone` (audit only) |
+| generic | gate | `one-command` · `runner` (a Makefile-only gate fails: the runner is just, ADR 0023; the graph is read from `just --dump --dump-format json`; a Makefile is not read) · `runs-blueprint` · `no-ci` (no repository has GitHub Actions configuration, ADR 0027) · `hooks-recipe` · `hooks-installed` (audit only) · `guards-have-red-tests` (follows `just check` into pre-commit hooks) · `checkers-wired` · `lfs-binaries` (a repo with LFS patterns: every binary blob is a pointer, read from the blob since `--eol` cannot judge a `-text` file) · `lfs-installed` (audit only: git-lfs and its filter in this clone) · `default-branch` (audit only) · `git-remote` (audit only) · `clean-clone` (audit only) |
+| stack | layout | `stacks-in-own-folders` (ADR 0034): with two code bases (language stacks; a node folder that only runs build tools is a tool) each lives in `backend/` or `frontend/`, never one at the root; the evidence names the stacks, the remedy names the `git mv`; waivable (ADR 0018) |
 | generic | backlog | `tracker` · `strict-config` (audit only) · `no-tracked-export` · `no-local-override` · `lint` (audit only) · `no-tracker-file` |
 | stack | stack/`<stack>` | `profile`, then one row per role: `toolchain` · `formatter` · `linter` · `types` · `dependencies` · `tests` · `coverage` · `spelling` · `architecture`, judged from `profiles/<stack>.toml` (python-uv evidenced, dotnet provisional; the toolchain row also checks every dotnet install against global.json); `python-uv.uv-tool` (audit only): an application's installed uv tool matches uv.lock; `tool-pins`: every tool the repo runs (uv, just, prek, bd, git-lfs, godot) is pinned exactly in mise.toml, locked in mise.lock and installed by a `mise install --locked` recipe, with no second pin beside .python-version, global.json or rust-just (ADR 0024); `agent-cli-pins`: mise.toml pins no self-updating agent CLI (codex, claude code, opencode, gemini; the list is `tools.toml`), and a machine-owned tool such as git takes a floor (`>=`) instead of a pin; `tools-installed` (audit only): each pinned tool on PATH is its pinned version |
 | framework | framework/`<name>` | `profile`, then one row per role its profile names (godot, unity, mcp, provisional: framework-version · project-hygiene · binary-assets · build · tests · surface-integrity · architecture · hooks; `embedded-script-lint` projects no row); paths may use `{root}` (the project folder) and globs |
@@ -112,8 +200,8 @@ and the scope: concerns checked, concerns not run, and whether the audit-only ch
 
 With `--audit`, a gate row that is failing or not set up (`one-command`, `runner`, `hooks-recipe`, `runs-blueprint`, `clean-clone`) also names any remote-tracking branch (`origin/*`, local refs, no fetch) ahead of the default branch that changes a gate file (justfile, Makefile, hook config), and hands the fix to the owner: merge that branch or remediate on main, not a parallel gate. The branch itself is never checked.
 
-Hooks follow one recipe: prek owns them through `.pre-commit-config.yaml` and bd's five events run
-from it (`blueprint init` writes it, and runs `prek install` unless `--no-hooks`); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint init` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
+Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
+from it (`blueprint init` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `--no-hooks`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint init` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
 
 A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
 every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.

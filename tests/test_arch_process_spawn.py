@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 import pytest
 from any_arch import Rule, check, plant, rows
 
+from tests.arch_keys import DEBT_UNTIL
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -33,6 +35,11 @@ _SCOPE = ("packages/*/src/**/*.py", "tools/**/*.py")
 
 # to be emptied by the consumer wave: files that kill, signal-0 probe or session-spawn themselves today
 _KILL_ALLOWED = {
+    **rows(
+        "debt: the child leads a group of its own and a watcher SIGKILLs the group by pgid after the owner is SIGKILLed; "
+        "stream_proc.run owns the pipes and wants callbacks, it hands back no raw Popen for a test to hold",
+        "packages/any-proc/src/any_proc/testing.py",
+    ),
     **rows("debt: session spawn only: wait4 alone gives ru_maxrss", "packages/any-speech/src/any_speech/adapters/_child.py"),
     **rows(
         "debt: SIGKILL of a worker group by pgid, no Popen in hand (stop_tree needs one)",
@@ -43,14 +50,15 @@ _KILL_ALLOWED = {
 # to be emptied by the consumer wave: files outside the spawners that run a subprocess with no timeout=
 _UNBOUNDED_ALLOWED = {
     **rows(
+        "kept: Popen runs up to four audits at once, each read through communicate(timeout=RUN_TIMEOUT) and killed on expiry; "
+        "Popen itself has no timeout argument",
+        "tools/corpus_diff/corpus_diff.py",
+    ),
+    **rows(
         "kept: the run wrapper waits on an arbitrary user command, a deadline would kill it",
         "packages/any-lease/src/any_lease/__main__.py",
     ),
     **rows("kept: runs the repo's whole test suite, which has no fixed duration", "packages/blueprint/src/blueprint/gate_test.py"),
-    **rows(
-        "kept: recipes may run long (budgets only warn), get pass_fds; stream-proc.run lacks both",
-        "packages/any-gate/src/any_gate/steps.py",
-    ),
 }
 
 
@@ -99,6 +107,7 @@ KILLS = Rule(
     _kills,
     _KILL_ALLOWED,
     scope=_SCOPE,
+    debt_until=DEBT_UNTIL,
 )
 UNBOUNDED = Rule(
     "unbounded-subprocess",
@@ -106,6 +115,7 @@ UNBOUNDED = Rule(
     _unbounded,
     _UNBOUNDED_ALLOWED,
     scope=_SCOPE,
+    debt_until=DEBT_UNTIL,
 )
 
 

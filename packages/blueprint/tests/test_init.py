@@ -37,8 +37,8 @@ def test_detect_names_the_stacks_and_the_files_it_read_before_anything_is_writte
 def test_it_writes_what_is_missing_and_a_second_run_writes_nothing(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _python_repo(repo)
     _init(repo, capsys)
-    assert (repo.root / ".blueprint/base.just").is_file()
-    assert "import '.blueprint/base.just'" in (repo.root / "justfile").read_text()
+    assert (repo.root / ".config/blueprint/base.just").is_file()
+    assert "import '.config/blueprint/base.just'" in (repo.root / "justfile").read_text()
     before = {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file() and ".git/" not in p.as_posix()}
     _, out = _init(repo, capsys)
     assert "apply: nothing to write" in out
@@ -89,6 +89,7 @@ def test_no_hooks_installs_no_hook_and_writes_no_hook_config(repo: Repo, capsys:
     repo.fake_tool(repo.bin_dir / "prek", "ran")
     (repo.bin_dir / "prek").write_text(f'#!/bin/sh\necho "$@" >> "{repo.bin_dir}/prek.calls"\n')
     _, out = _init(repo, capsys, hooks=False)
+    assert not (repo.root / ".config/pre-commit-config.yaml").exists()
     assert not (repo.root / ".pre-commit-config.yaml").exists()
     assert not (repo.bin_dir / "prek.calls").exists()
     assert "hooks" in out.split("left:")[1]
@@ -99,8 +100,9 @@ def test_hooks_write_the_config_and_run_prek_install(repo: Repo, capsys: pytest.
     repo.fake_tool(repo.bin_dir / "prek", "ran")
     (repo.bin_dir / "prek").write_text(f'#!/bin/sh\necho "$@" >> "{repo.bin_dir}/prek.calls"\n')
     _init(repo, capsys, hooks=True)
-    assert "gate" in (repo.root / ".pre-commit-config.yaml").read_text()
-    assert (repo.bin_dir / "prek.calls").read_text().startswith("install")
+    assert "gate" in (repo.root / ".config/pre-commit-config.yaml").read_text()
+    assert not (repo.root / ".pre-commit-config.yaml").exists()
+    assert "install -c .config/pre-commit-config.yaml" in (repo.bin_dir / "prek.calls").read_text().splitlines()
 
 
 def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -108,6 +110,15 @@ def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixtu
     repo.write(".pre-commit-config.yaml", "repos: []\n")
     _init(repo, capsys, hooks=True)
     assert (repo.root / ".pre-commit-config.yaml").read_text() == "repos: []\n"
+    assert not (repo.root / ".config/pre-commit-config.yaml").exists()
+
+
+def test_an_existing_hook_config_in_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _python_repo(repo)
+    repo.write(".config/pre-commit-config.yaml", "repos: []\n")
+    _init(repo, capsys, hooks=True)
+    assert (repo.root / ".config/pre-commit-config.yaml").read_text() == "repos: []\n"
+    assert not (repo.root / ".pre-commit-config.yaml").exists()
 
 
 def test_the_output_ends_with_the_rows_it_could_not_set_up(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -189,9 +200,18 @@ def test_mise_toml_is_written_from_the_versions_of_the_tools_on_path(repo: Repo,
     _fake(repo, "uv", "uv 0.13.0 (abc 2026-01-01)")
     _fake(repo, "mise", "2026.1.1")
     _init(repo, capsys)
-    data = tomllib.loads((repo.root / "mise.toml").read_text())
+    data = tomllib.loads((repo.root / ".config" / "mise.toml").read_text())
     assert data["tools"]["uv"] == "0.13.0"
     assert (repo.bin_dir / "mise.calls").read_text().splitlines()[-1] == "lock"
+
+
+def test_an_existing_mise_toml_in_dot_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _python_repo(repo)
+    repo.write(".config/mise.toml", '[tools]\nuv = "0.9.0"\n')
+    _fake(repo, "uv", "uv 0.13.0 (abc)")
+    _init(repo, capsys)
+    assert (repo.root / ".config" / "mise.toml").read_text() == '[tools]\nuv = "0.9.0"\n'
+    assert not (repo.root / "mise.toml").exists()
 
 
 def test_an_existing_mise_toml_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -207,5 +227,20 @@ def test_a_tool_whose_version_cannot_be_read_stays_a_left_row(repo: Repo, capsys
     (repo.bin_dir / "git").symlink_to(shutil.which("git") or "git")
     repo.env["PATH"] = str(repo.bin_dir)
     _, out = _init(repo, capsys)
-    assert not (repo.root / "mise.toml").exists()
+    assert not (repo.root / ".config" / "mise.toml").exists()
     assert "stack.tool-pins" in out.split("left:")[1]
+
+
+def test_init_writes_no_compose_policy_for_a_repo_that_is_not_deployed(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    # shelf-rabg: nothing runs policy/compose.rego in a repo that deploys nothing, and its rows are not applicable there.
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
+    _init(repo, capsys)
+    assert not (repo.root / "policy/compose.rego").exists()
+
+
+def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    # The deployed repo's architecture and tests rows read policy/*.rego, so it is the one repo init still writes it for.
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
+    repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
+    _init(repo, capsys)
+    assert (repo.root / "policy/compose.rego").is_file()

@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
+from blueprint import gate_graph, hook_config
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 
@@ -45,7 +45,10 @@ _INSTALL = 'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/
 
 
 def _rust_just(ctx: Context) -> bool:
-    """Whether just comes from uv: `rust-just` in a dependency group of the root pyproject."""
+    """Whether just comes from uv: `rust-just` in a dependency group of the ROOT pyproject (`uv run just` runs at the root, ADR 0023).
+
+    A repo whose Python stack lives in `backend/` has no root project to run it from: its `just` is pinned in mise.toml (ADR 0034).
+    """
     groups = toml_table(ctx.toml("pyproject.toml"), "dependency-groups")
     return any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
 
@@ -57,8 +60,8 @@ def needed(ctx: Context) -> dict[str, str]:
     for stack in ctx.profile.stacks:
         if profile := profiles.get(stack):
             needed.update(profile.pins)
-    if ctx.read(".pre-commit-config.yaml") is not None:
-        needed["prek"] = ".pre-commit-config.yaml"
+    if hook_config.read(ctx) is not None:
+        needed["prek"] = hook_config.locate(ctx.repo)
     if uses_beads(ctx.profile):
         needed["bd"] = ".beads/"
     if ctx.read("justfile") is not None and not _rust_just(ctx):
@@ -127,7 +130,7 @@ def _cross_file(ctx: Context, pins: dict[str, tuple[str, str]]) -> list[str]:
     problems: list[str] = []
     if "just" in pins and _rust_just(ctx):
         problems.append("just is pinned twice: in mise.toml and as the rust-just dev dependency; keep one")
-    floor = _FLOOR.search(str(toml_table(ctx.toml("pyproject.toml"), "tool", "uv").get("required-version", "")))
+    floor = _FLOOR.search(str(toml_table(ctx.toml(ctx.py("pyproject.toml")), "tool", "uv").get("required-version", "")))
     if "uv" in pins and floor and _numbers(pins["uv"][1]) < _numbers(floor.group(1)):
         problems.append(f"uv {pins['uv'][1]} is below [tool.uv] required-version {floor.group()}")
     sdk = _godot_sdk(ctx)
@@ -156,7 +159,7 @@ def tool_pins(ctx: Context) -> Finding:
     if ctx.read(_MISE) is None:
         return not_set_up(
             f"no mise.toml; the repo runs {wanted}",
-            f"write mise.toml with an exact version per tool ([tools] {_example(wanted_tools)}), "
+            f"write .config/mise.toml with an exact version per tool ([tools] {_example(wanted_tools)}), "
             f"run `mise lock`, commit both, and add {_INSTALL} (ADR 0024)",
         )
     pins = _pins(ctx)

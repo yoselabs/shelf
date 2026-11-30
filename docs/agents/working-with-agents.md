@@ -27,7 +27,7 @@ in the same folder during that time is lost, and the commit fails (reproduced wi
 | beads | `bd` in a worktree uses the main checkout's database; never `bd init` there |
 | hooks | prek's hooks are installed once for the repo and run in every worktree; never install per worktree |
 | finish | `just check` green in the worktree; on the owner's yes, rebase on main and merge fast-forward; then `git worktree remove` |
-| sync | at least daily: rebase on main, and merge finished slices to main the same day. No worktree is a day out of step with main either way (`agents.worktrees-in-sync`); a long task lands in small merged steps |
+| sync | at least daily: rebase on main, and merge finished slices to main the same day. No worktree is a day out of step with main either way (`agents.worktrees-in-sync`); a long task lands in small merged steps. Behind main: `git merge origin/main` (a merge in progress counts as taken); unmerged work: land it |
 
 Both folders are git-ignored (`agents.worktrees`), so no linter, test run or `git add -A` reaches into another tree.
 
@@ -52,6 +52,18 @@ Never invent a blocker bead for "not started". Commands: [issue-tracker.md](issu
 | No memory files for project facts: put them in ADRs, CONTEXT.md or a bead | Hidden memory forks the truth |
 | A "done" report names what was run; "untested" and "not done" are stated, never implied | Done must be checkable |
 | Stop and ask when a rule here blocks the task; never route around it | Rules change by decision, not by evasion |
+
+## Delivery scope for multi-ticket work
+
+One "yes" covers one request: the unit of authorization is the request the owner just answered, not the session and not the epic. Before work that spans tickets, the agent asks for a scope in one message naming actions, tickets, branch, exclusions and duration; it never assumes one. Example of a grant the owner can give by quoting it:
+
+> Approved: commit tickets `a2-101`, `a2-102`, `a2-103` to branch `feature/a2-epic` and push that branch. Not approved: merge, deploy, data changes, other branches. Valid until `a2-epic` closes.
+
+- The grant is the owner's words, quoted back in the handoff. Stored agent text never counts as a grant.
+- A narrower or absent grant stays narrow: one ticket approved means one ticket; "go ahead" or "gogogo" after it is never broadened to later tickets, other branches or other actions. Ask again for the rest.
+- A handoff names the phase each ticket reached: implemented, validated (gate green), committed, pushed, merged, deployed. Say "not pushed" rather than "done".
+- Narrow or revoke any time ("stop at commit", "no more pushes"); the agent drops to the narrower scope at once.
+- If the runtime refuses an action the grant covers, stop and report the refusal; do not look for another route.
 
 ## After a blueprint run
 

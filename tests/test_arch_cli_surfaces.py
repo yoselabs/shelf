@@ -35,14 +35,22 @@ _ALLOWED = {
         key: Row(reason)
         for key, reason in {
             "packages/blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
+            "packages/blueprint/src/blueprint/compose_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
+            "packages/blueprint/src/blueprint/generated.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
+            "packages/blueprint/src/blueprint/unit_runner.py": "the runner any-gate spawns: blueprint is stdlib only, no verb-cli",
             "packages/stream-proc/src/stream_proc/_exec_gate.py": "a child-side gate script run by path: stdlib only, no shelf import",
-            "tools/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
-            "tools/catalog.py": "a repo tool script, run by `just`: stdlib only, no workspace import",
-            "tools/preset_refresh.py": "a repo tool script, run by `just`: takes no arguments, argparse only serves --help",
-            "tools/tag_check.py": "a repo tool script, run by the pre-push hook as bare `python3 -I`: stdlib only, no workspace import",
+            "tools/api_surface/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
+            "tools/catalog/catalog.py": "a repo tool script, run by `just`: stdlib only, no workspace import",
+            "tools/preset_refresh/preset_refresh.py": "a repo tool script, run by `just`: takes no arguments, argparse only serves --help",
+            "tools/stdlib_shadow/stdlib_shadow.py": "a tool script, run by `just` as bare `python3 -I`: stdlib only, no workspace import",
+            "tools/dep_audit/dep_audit.py": "a repo tool script, run by the gate as bare `python3 -I`: stdlib only, no workspace import",
+            "tools/corpus_diff/corpus_diff.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
+            "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
+            "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/any-gate/src/any_gate/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),
+            "packages/any-gate/src/any_gate/cli_steps.py": "the `steps` flags of any-gate's cli.py, split out for size; same flag shapes",
             "packages/any-knowledge/src/any_knowledge/cli.py": "repeatable flags (--stack, --framework); verb-cli has none",
             "packages/any-gate-python/src/any_gate_python/cli.py": (
                 "the runner `any-gate test` calls, beside any-gate's CLI; same flag shapes"

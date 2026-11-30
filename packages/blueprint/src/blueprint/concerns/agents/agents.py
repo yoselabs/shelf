@@ -131,31 +131,98 @@ def _oldest(ctx: Context, span: str) -> int | None:
     return min(stamps) if stamps else None
 
 
+def _current_branch(ctx: Context) -> str | None:
+    """The branch of the worktree this run is in, when it is a linked worktree (not the main checkout); None otherwise."""
+    git_dir = (ctx.git("rev-parse", "--path-format=absolute", "--git-dir") or "").strip()
+    common = (ctx.git("rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip()
+    if not git_dir or git_dir == common:
+        return None
+    branch = (ctx.git("rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+    return branch if branch and branch != "HEAD" else None
+
+
+def _merge_base_ref(ctx: Context) -> str:
+    """What worktrees merge into: `origin/main` when it exists (a clone's local `main` goes stale beside worktrees), else `main`."""
+    return "origin/main" if ctx.git("rev-parse", "--verify", "-q", "refs/remotes/origin/main") else "main"
+
+
+def _aged(ctx: Context, branches: list[str], span: str, what: str) -> list[str]:
+    """Each branch whose oldest commit in `span` (`{b}` is the branch, `{base}` main) is past the limit, as a line saying how long."""
+    limit = time.time() - float(str(ctx.settings.get("worktree-sync-hours", _SYNC_HOURS))) * 3600
+    base = _merge_base_ref(ctx)
+    lines = []
+    for branch in branches:
+        oldest = _oldest(ctx, span.format(b=branch, base=base))
+        if oldest is not None and oldest < limit:
+            lines.append(f"{branch}: {what} {_ago(oldest)}")
+    return lines
+
+
+def _unmerged(ctx: Context, branches: list[str]) -> list[str]:
+    return _aged(ctx, branches, "{base}..{b}", "work unmerged since")
+
+
+def _behind(ctx: Context, branches: list[str]) -> list[str]:
+    return _aged(ctx, branches, "{b}..{base}", "behind main since")
+
+
+def _merging_main(ctx: Context) -> bool:
+    """Whether this worktree is in the middle of a merge (MERGE_HEAD exists): it is taking main's commits right now."""
+    return bool((ctx.git("rev-parse", "-q", "--verify", "MERGE_HEAD") or "").strip())
+
+
+def _stale(ctx: Context, branches: list[str]) -> list[str]:
+    """Each branch with work unmerged, or main commits missing, past the limit, as a line saying how long."""
+    return [*_unmerged(ctx, branches), *_behind(ctx, branches)]
+
+
 @check(
     "agents.worktrees-in-sync",
-    "every agent worktree merges into main and takes main's changes within a day",
-    audit_only=True,
+    "the worktree this agent works in merges into main and takes main's changes within a day",
+    version=3,
     layer="agent",
 )
 def worktrees_in_sync(ctx: Context) -> Finding:
-    """Audit-only: reads this clone's worktrees. Fails on unmerged work, or missing main commits, older than a day.
+    """The run is inside a linked worktree: its own branch is within a day of main, both ways.
 
-    Why: worktrees that drift for days turn every merge into conflict resolution and let agents build
-    on a main that no longer exists (owner, 2026-10-11).
+    Why: a worktree that drifts for days turns its merge into conflict resolution and lets the agent build on a main that no
+    longer exists (owner, 2026-10-11). Only this worktree: the agent cannot act on another session's (a2kay, 2026-11-21).
     """
-    branches = _branches(ctx)
+    branch = _current_branch(ctx)
+    if branch is None:
+        return not_applicable("this is not a linked worktree (other sessions' worktrees: agents.other-worktrees, in the audit)")
+    # While prek runs the pre-push hooks the work is being pushed: that is the step that lands it, so its age is not held against it.
+    pushing = "PRE_COMMIT_TO_REF" in ctx.env
+    # A merge of main in progress is the fix for being behind: the missing commits are arriving, so they are not held against it.
+    merging = _merging_main(ctx)
+    unmerged = [] if pushing else [f"{line} -> land it into main" for line in _unmerged(ctx, [branch])]
+    behind = [] if merging else [f"{line} -> merge main: `git merge {_merge_base_ref(ctx)}`" for line in _behind(ctx, [branch])]
+    if stale := [*unmerged, *behind]:
+        return failing(
+            "; ".join(stale),
+            "land this worktree's work into main, or take main's changes into it (merge main), in this session",
+            FixedBy.AGENT,
+        )
+    note = ", merging main now" if merging else ""
+    return passing(f"{branch} is within {_SYNC_HOURS}h of main both ways{note}")
+
+
+@check(
+    "agents.other-worktrees",
+    "every other session's worktree merges into main and takes main's changes within a day",
+    audit_only=True,
+    layer="agent",
+)
+def other_worktrees(ctx: Context) -> Finding:
+    """Audit-only: this clone's linked worktrees but this run's own. Fails on unmerged work or missing main commits older than a day.
+
+    The list is the owner's to act on: an agent cannot, and must not reach into a session that is not its own.
+    """
+    own = _current_branch(ctx)
+    branches = [b for b in _branches(ctx) if b != own]
     if not branches:
-        return not_applicable("no linked worktrees")
-    limit = time.time() - float(str(ctx.settings.get("worktree-sync-hours", _SYNC_HOURS))) * 3600
-    stale: list[str] = []
-    for branch in branches:
-        unmerged = _oldest(ctx, f"main..{branch}")
-        missing = _oldest(ctx, f"{branch}..main")
-        if unmerged is not None and unmerged < limit:
-            stale.append(f"{branch}: work unmerged since {_ago(unmerged)}")
-        if missing is not None and missing < limit:
-            stale.append(f"{branch}: behind main since {_ago(missing)}")
-    if stale:
+        return not_applicable("no other linked worktrees")
+    if stale := _stale(ctx, branches):
         # Another session works in each of these worktrees: whoever audits must not reach into them
         # (live run #7: the audit told an agent to rebase another session's worktree).
         return failing(
@@ -164,7 +231,7 @@ def worktrees_in_sync(ctx: Context) -> Finding:
             "main's changes, and remove worktrees whose work is done",
             FixedBy.OWNER,
         )
-    return passing(f"{len(branches)} worktrees, each within {_SYNC_HOURS}h of main both ways")
+    return passing(f"{len(branches)} other worktrees, each within {_SYNC_HOURS}h of main both ways")
 
 
 def _ago(stamp: int) -> str:

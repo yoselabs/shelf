@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING
 import pytest
 from any_arch import Row, Rule, check, plant, rows
 
+from tests.arch_keys import DEBT_UNTIL
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -254,6 +256,16 @@ def _rows(reason: str, *paths: tuple[str, int]) -> dict[str, Row]:
 
 
 _ALLOWED = {
+    **_rows(
+        "outcome: the children this process spawned detached and has not yet reaped: the process table is per process by nature, and a "
+        "dropped Popen leaves a zombie and a ResourceWarning; reaped on the next spawn",
+        ("stream-proc/src/stream_proc/detach.py", 1),
+    ),
+    **_rows(
+        "outcome: the test children this process started and their watchers, not yet stopped: the process's own children are per "
+        "process by nature, and the atexit finalizer must find them when no fixture finalizer ran",
+        ("any-proc/src/any_proc/testing.py", 3),
+    ),
     # --- debt: global state still owed a conversion to an injected collaborator ---
     **_rows(
         "debt: a lazy builtins cache rebound by `global` and an extension dict, both reset by `reset_for_testing`; an injected "
@@ -323,6 +335,7 @@ MODULE_LEVEL_STATE = Rule(
     _global_state,
     _ALLOWED,
     ("outcome", "debt"),
+    debt_until=DEBT_UNTIL,
 )
 
 

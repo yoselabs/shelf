@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -80,3 +82,16 @@ def test_a_key_is_long_enough_that_two_inputs_never_share_one() -> None:
 def test_a_key_refuses_what_json_cannot_say() -> None:
     with pytest.raises(TypeError):
         key(when=dt.datetime.now(tz=dt.UTC))
+
+
+def test_gates_recording_at_once_lose_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "receipts.json"
+    code = (
+        "import sys; from pathlib import Path; from any_gate import Receipts; "
+        "Receipts(Path(sys.argv[1]), keep=500).record('step', sys.argv[2])"
+    )
+    procs = [subprocess.Popen([sys.executable, "-c", code, str(path), f"k{n}"]) for n in range(24)]
+    assert [p.wait() for p in procs] == [0] * 24
+    kept = Receipts(path, keep=500)
+    assert all(kept.has("step", f"k{n}") for n in range(24))
+    assert json.loads(path.read_text())["version"] == 1

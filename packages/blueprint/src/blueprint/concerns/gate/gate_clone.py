@@ -20,6 +20,7 @@ from blueprint.model import (
     not_checked,
     not_set_up,
     passing,
+    python_folder,
 )
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
 
 # The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause.
-_RUNNER_LINE = re.compile(r"^(?:g?make(\[\d+\])?: |error: Recipe `)")
+_RUNNER_LINE = re.compile(r"^error: [Rr]ecipe `")
 
 
 def _cause(done: subprocess.CompletedProcess[str]) -> str:
@@ -39,11 +40,34 @@ def _cause(done: subprocess.CompletedProcess[str]) -> str:
     return "no output"
 
 
-def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context, word: str = "just") -> Finding:
+_FAILED_STEPS = re.compile(r"^gate: failed: (.+)$", re.MULTILINE)
+LOG_LINES = 20  # lines of a failing step's log the row shows
+
+
+def failed_steps(done: subprocess.CompletedProcess[str]) -> tuple[list[str], str]:
+    """The steps the gate said failed (`gate: failed: lint test`) and the first lines of each one's log (`--- lint` blocks), as text."""
+    text = f"{done.stdout}\n{done.stderr}"
+    named = _FAILED_STEPS.findall(text)
+    names = named[-1].split() if named else []
+    logs = []
+    for name in names:
+        block = re.search(rf"^--- {re.escape(name)}\n(.*?)(?=^--- |^gate: |\Z)", text, re.MULTILINE | re.DOTALL)
+        lines = [line for line in (block.group(1) if block else "").splitlines() if line.strip()]
+        logs.append(f"--- {name}\n" + "\n".join(lines[:LOG_LINES]) if lines else f"--- {name}\n(no log)")
+    return names, "\n".join(logs)
+
+
+def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context) -> Finding:
     if done is None:
-        return failing(f"`{word} check` in a fresh clone did not finish within an hour", "find the step that hangs")
+        return failing("`just check` in a fresh clone did not finish within an hour", "find the step that hangs")
     if done.returncode != 0:
-        return failing(f"`{word} check` fails in a fresh clone ({took}s): {_cause(done)}", "make the gate pass from a clean checkout")
+        names, logs = failed_steps(done)
+        step = f"step {', '.join(names)} " if names else ""
+        shown = f"\n{logs}" if logs else ""
+        return failing(
+            f"`just check` {step}fails in a fresh clone ({took}s): {_cause(done)}{shown}",
+            "make the gate pass from a clean checkout (a clone of a worktree also needs MISE_TRUSTED_CONFIG_PATHS set for bd's mise shim)",
+        )
     if not isinstance(budget, int):
         return not_set_up(
             f"fresh-clone gate passed in {took}s; no budget recorded",
@@ -105,13 +129,15 @@ def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
     """Run each step the clone's files call for; the first that fails is the finding."""
     env = {**ctx.env, "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"), "BD_DISABLE_METRICS": "1"}
     for marker, argv in _FRESH_CLONE_STEPS:
-        if not (clone / marker).is_file():
+        # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
+        folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
+        if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
-        done = ctx.run(*argv, cwd=clone, timeout=600, env=env)
+        done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
         if argv[0] == "bd" and done is not None and done.returncode != 0:
             # The committed sync.remote may name the transport this machine lacks (https on an SSH-only box, ssh in CI).
             for rewrite in _OTHER_TRANSPORT:
-                done = ctx.run(*argv, cwd=clone, timeout=600, env={**env, **rewrite})
+                done = ctx.run(*argv, cwd=folder, timeout=600, env={**env, **rewrite})
                 if done is not None and done.returncode == 0:
                     break
         if done is None or done.returncode != 0:
@@ -121,21 +147,20 @@ def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
 
 
 def clean_clone(ctx: Context) -> Finding:
-    """Clone HEAD into a temp dir and run `just check` (a Makefile repo: `make check`) there, timed.
+    """Clone HEAD into a temp dir and run `just check` there, timed.
 
     When HEAD fails and the working tree holds uncommitted changes, the same run on a snapshot of the working tree tells
     "commit to verify" (mid-remediation, a2kay: shelf-83g) from a real failure; the row passes only on HEAD.
     """
     if ctx.git("rev-parse", "HEAD") is None:
         return not_checked("no commit to clone")
-    word = "make" if gate_graph.has_makefile_only(ctx) else "just"
     budget = ctx.settings.get("clean-clone-seconds")
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
         clone = ctx.run("git", "clone", "--quiet", str(ctx.repo), tmp, timeout=300, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})
         if clone is None or clone.returncode != 0:
             return not_checked("could not clone the repository")
-        judged = (_pull_lfs(ctx, Path(tmp)) if uses_lfs(ctx) else None) or _gate_in(ctx, Path(tmp), word, budget)
+        judged = (_pull_lfs(ctx, Path(tmp)) if uses_lfs(ctx) else None) or _gate_in(ctx, Path(tmp), budget)
     uncommitted = [
         line[3:] for line in (ctx.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all") or "").splitlines()
     ]
@@ -144,7 +169,7 @@ def clean_clone(ctx: Context) -> Finding:
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
         if not _snapshot(ctx, Path(tmp)):
             return judged
-        if _gate_in(ctx, Path(tmp), word, budget).verdict is Verdict.FAILING:
+        if _gate_in(ctx, Path(tmp), budget).verdict is Verdict.FAILING:
             return judged
     named = ", ".join(uncommitted[:5]) + (f" and {len(uncommitted) - 5} more" if len(uncommitted) > 5 else "")
     return not_checked(
@@ -168,13 +193,13 @@ def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:
     return None
 
 
-def _gate_in(ctx: Context, folder: Path, word: str, budget: object) -> Finding:
+def _gate_in(ctx: Context, folder: Path, budget: object) -> Finding:
     """The after-clone steps, then the gate, in `folder`, timed against the recorded budget."""
     start = time.monotonic()
     if (failed := _fresh_clone_steps(ctx, folder)) is not None:
         return failed
-    done = ctx.run(gate_graph.just_command(ctx) if word == "just" else word, "check", cwd=folder, timeout=3600)
-    return _judge_clone(done, round(time.monotonic() - start), budget, ctx, word)
+    done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600)
+    return _judge_clone(done, round(time.monotonic() - start), budget, ctx)
 
 
 def _snapshot(ctx: Context, folder: Path) -> bool:

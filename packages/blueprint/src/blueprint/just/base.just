@@ -1,6 +1,7 @@
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
-# The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: a recipe defined there replaces the
-# one of the same name here (`set allow-duplicate-recipes`), and `check-extra` is the extension point for one more step.
+# The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
+# for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
+# through a declared override (gate.recipe-shadowing).
 #
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
@@ -10,9 +11,9 @@
 check: gate-start beads-lint (steps @STEPS@) check-extra
     uv run python -m any_gate passed --gate check
 
-# The release gate, rare (before a tag): every step over everything (all files, all history, every test, the coverage floor).
+# Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all @STEPS_ALL@)
+check-all: beads-lint (steps-all @STEPS_ALL@) check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -45,19 +46,20 @@ beads-lint:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m any_gate steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m any_gate steps --runner {{ just_executable() }} @LABELS@{{ names }}
 
-# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `gate-inputs.toml` says its inputs did not change).
+# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run python -m any_gate steps --all --runner {{ just_executable() }} {{ names }}
+    uv run python -m any_gate steps --all --runner {{ just_executable() }} @LABELS@{{ names }}
 
-# The blueprint's per-commit checkpoints: one line per one that is not passing.
+# The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
+# checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
 [group('gate')]
 blueprint:
-    uv run blueprint check --repo . --brief
+    uv run blueprint gate blueprint --repo .
 
-# Secrets in the code this branch changed: gitleaks (pinned in mise.toml) over the commits since the upstream merge-base plus the staged,
+# Secrets in the code this branch changed: gitleaks (pinned in .config/mise.toml) over the commits since the upstream merge-base plus the staged,
 # unstaged and untracked work. The commit hook scans only the index and a hook can be skipped; this is the enforcement.
 [group('gate')]
 secrets:
@@ -84,7 +86,8 @@ preset:
 render:
     uv run blueprint gate render --repo . --check
 
-# The pinned tools (mise.toml, locked by mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
+# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
+@TOOLS@

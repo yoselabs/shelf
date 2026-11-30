@@ -40,11 +40,8 @@ class Adr:
 
 
 def files(repo: Path) -> list[Path]:
-    """The ADR files in the repo's folder, by name; the index and a README are not ADRs."""
-    folder = repo / FOLDER
-    if not folder.is_dir():
-        return []
-    return sorted(p for p in folder.glob("*.md") if p.name not in {INDEX, "README.md"})
+    """The ADR files in the repo's folder, by name: the numbered ones, so the index and a README are not ADRs."""
+    return sorted((repo / FOLDER).glob("[0-9]*.md"))
 
 
 def parse(path: Path) -> Adr | None:

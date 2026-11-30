@@ -13,7 +13,7 @@ __all__ = ["Resources", "detect", "too_wide", "workers"]
 
 PER_WORKER_TESTS = 150
 RAM_PER_WORKER_GB = 2.0
-DEFAULT_CAP = 4
+DEFAULT_CAP = 8  # 7298 tests: 381 s at 4 workers, 216 s at 8 (shelf-a2kg); the gate lease already holds one test run per box
 WIDE_SHARE = 0.5
 
 
@@ -55,6 +55,27 @@ def workers(
     """
     wanted = math.ceil(tests / per_worker_tests)
     return max(1, min(resources.cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
+
+
+def limiter(
+    tests: int,
+    resources: Resources,
+    *,
+    cap: int = DEFAULT_CAP,
+    per_worker_tests: int = PER_WORKER_TESTS,
+    ram_per_worker_gb: float = RAM_PER_WORKER_GB,
+) -> str:
+    """The line a run records about its pool: the size, each term, and the term that set the size (shelf-r3xj)."""
+    terms = {
+        "cpus": resources.cpus,
+        "ram": int(resources.ram_gb // ram_per_worker_gb),
+        "tests": math.ceil(tests / per_worker_tests),
+        "cap": cap,
+    }
+    size = workers(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
+    held = next((name for name, value in terms.items() if max(1, value) == size), "floor")
+    shown = ", ".join(f"{name} {value}" for name, value in terms.items())
+    return f"pool: {size} workers for {tests} tests ({shown}; free RAM {resources.ram_gb:.1f} GB; limited by {held})"
 
 
 def too_wide(selected: int, total: int, *, share: float = WIDE_SHARE) -> bool:

@@ -50,6 +50,22 @@ Makefile fails `gate.runner`. Three rules keep the file readable by blueprint, w
 - Loops and multi-line shell go in a shebang recipe (`#!/usr/bin/env bash`, then `set -euo pipefail`); just has no loops.
 - A dependency, or a recipe argument that names a recipe (`check: (steps "lint")`), is an edge in the graph.
 
+## Generated files are current
+
+A file a generator writes (a stylesheet, a schema, samples) is committed, so a change to its inputs must come with its regeneration. Declare
+each generator in `pyproject.toml`; blueprint renders one `generated-<name>` step per entry, which runs the command into a temp folder and
+compares:
+
+```toml
+[[tool.blueprint.gate.generated]]
+name = "contract"
+command = "uv run python scripts/contract.py --out {out}"   # {out}: a folder to write the outputs into, at their repo paths
+outputs = ["contract"]                                      # files or folders
+reads = ["src/*", "scripts/*"]                              # optional, fnmatch: what it reads; absent: the step runs on any change
+```
+
+A file that differs, is missing, or is left over (in an output folder, not generated) fails and names the fix: the same command with `{out}` as `.`.
+
 ## One box, many gates
 
 Several agents share one machine, and each test run takes every core: on 2026-10-20 four gates at once on a 6-CPU box
@@ -69,6 +85,15 @@ step's own output goes to its log; it prints one timing line, marks a step over 
 worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
 from the hook directly, with no skip.
 
+## Watching a running gate
+
+`any-gate steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
+
 ## Never bypass
 
 | forbidden | do instead |
@@ -81,7 +106,7 @@ from the hook directly, with no skip.
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks
 
-prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (`bd init --skip-hooks`;
+prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035; prek finds no config there by itself, so the hooks are installed with `prek install -c .config/pre-commit-config.yaml`, which bakes `--config=` into every shim). A repo that has not moved keeps `.pre-commit-config.yaml` and a plain `prek install`. bd never installs its own (`bd init --skip-hooks`;
 `bd hooks install` is never run): bd's hooks injected beside another manager's silently stop blocking commits.
 
 | stage | runs | why here |
@@ -91,14 +116,14 @@ prek owns the hooks, from `.pre-commit-config.yaml`. bd never installs its own (
 | pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, its exit code explained; `BD_DOLT_PUSH_OPTIONAL=1` to push offline; bare `bd dolt push` only as a fallback), then `just check` unless HEAD's tree already passed it | Heavy checks once per push, and not twice per tree |
 
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
-`mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), the stack's sync
+`mise trust --yes && mise install --locked` (the exact tools .config/mise.toml pins, from .config/mise.lock; ADR 0024), the stack's sync
 (python: `uv sync --locked`), `bd bootstrap` in a beads repo (its database comes from refs/dolt/data, not from git),
-then `prek install`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
+then `prek install -c .config/pre-commit-config.yaml`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## Tool versions
 
-Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in `mise.toml` and locked in
-`mise.lock`; agent CLIs (codex, claude code, opencode, gemini) are never pinned (they update themselves per machine), and
+Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in `.config/mise.toml` and locked in
+`.config/mise.lock`; agent CLIs (codex, claude code, opencode, gemini) are never pinned (they update themselves per machine), and
 a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; never install one with brew, apt or a curl script for this repo. A bump is a commit: edit the version, run
 `mise lock`, commit both. `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not pin them again.
 

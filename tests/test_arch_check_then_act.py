@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 import pytest
 from any_arch import Rule, check, plant, rows
 
-from tests.arch_keys import qualnames
+from tests.arch_keys import DEBT_UNTIL, qualnames
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -156,7 +156,6 @@ _ALLOWED = {
     **rows(
         "outcome: read, compare, write the same bytes: the check only skips a redundant idempotent write, and the file has one writer",
         ("packages/blueprint/src/blueprint/render.py:write", 1),
-        ("packages/blueprint/src/blueprint/report.py:_write", 1),
     ),
 }
 
@@ -167,6 +166,7 @@ TOCTOU = Rule(
     _raced,
     _ALLOWED,
     ("debt", "outcome"),
+    debt_until=DEBT_UNTIL,
 )
 
 

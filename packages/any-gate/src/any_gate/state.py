@@ -12,17 +12,19 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from stream_proc import capture
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
 
     from any_gate.receipts import Receipts
 
 START = "gate-green.start"
+UNJUDGED = "gate-unjudged"  # a step that judged nothing writes why here; `passed` records nothing while it stands
 GIT_TIMEOUT = 600.0  # seconds one git call may take: `add -A` on a large tree is the slow one
 
 
@@ -41,6 +43,16 @@ def common_dir(repo: Path, env: Mapping[str, str]) -> Path | None:
     return Path(found) if found else None
 
 
+def worktree_path(repo: Path, env: Mapping[str, str], name: str) -> Path | None:
+    """`name` inside the git directory of THIS worktree (not the shared one); None outside a repo."""
+    return _own_path(repo, env, name)
+
+
+def branch(repo: Path, env: Mapping[str, str]) -> str:
+    """The checked-out branch; "" when detached or outside a repo."""
+    return _git(repo, env, "branch", "--show-current") or ""
+
+
 def _own_path(repo: Path, env: Mapping[str, str], name: str) -> Path | None:
     found = _git(repo, env, "rev-parse", "--path-format=absolute", "--git-path", name)
     return Path(found) if found else None
@@ -50,11 +62,13 @@ def _base(repo: Path, env: Mapping[str, str]) -> str:
     return _git(repo, env, "merge-base", "HEAD", "@{upstream}") or "none"
 
 
-def working_key(repo: Path, env: Mapping[str, str]) -> str | None:
-    """`<tree> <base>` for the working tree as `git add -A` would commit it; None when git cannot say."""
+@contextmanager
+def _added_index(repo: Path, env: Mapping[str, str]) -> Generator[dict[str, str] | None]:
+    """The environment of a temp index holding `git add -A` of the working tree (the real index untouched); None when git cannot say."""
     index = _own_path(repo, env, "index")
     if index is None:
-        return None
+        yield None
+        return
     with tempfile.TemporaryDirectory() as scratch:
         temp_index = Path(scratch) / "index"
         if index.is_file():
@@ -62,9 +76,37 @@ def working_key(repo: Path, env: Mapping[str, str]) -> str | None:
             # unless the entry is not older than the index file (racily clean); a copy stamped now would hide a same-tick edit.
             shutil.copy2(index, temp_index)
         scratch_env = {**env, "GIT_INDEX_FILE": str(temp_index)}
-        if _git(repo, scratch_env, "add", "-A") is None:
+        yield scratch_env if _git(repo, scratch_env, "add", "-A") is not None else None
+
+
+def working_tree(repo: Path, env: Mapping[str, str]) -> str | None:
+    """The tree id of the working tree as `git add -A` would commit it (a temp index, the real one untouched); None when git cannot say."""
+    with _added_index(repo, env) as scratch_env:
+        return _git(repo, scratch_env, "write-tree") if scratch_env is not None else None
+
+
+def working_files(repo: Path, env: Mapping[str, str]) -> dict[str, str] | None:
+    """Path -> `<mode> <blob id>` of every file `git add -A` would commit; ids come from git. None when git cannot say."""
+    with _added_index(repo, env) as scratch_env:
+        if scratch_env is None:
             return None
-        tree = _git(repo, scratch_env, "write-tree")
+        done = capture(
+            ["git", "ls-files", "-s", "-z"], cwd=repo, env=scratch_env, timeout=GIT_TIMEOUT
+        )  # no git at all: `add -A` failed first
+    if done.exit != 0:
+        return None
+    files: dict[str, str] = {}
+    for entry in done.text.split("\0"):
+        meta, _, path = entry.partition("\t")
+        if path:
+            mode, blob, _stage = meta.split(" ")
+            files[path] = f"{mode} {blob}"
+    return files
+
+
+def working_key(repo: Path, env: Mapping[str, str]) -> str | None:
+    """`<tree> <base>` for the working tree as `git add -A` would commit it; None when git cannot say."""
+    tree = working_tree(repo, env)
     return f"{tree} {_base(repo, env)}" if tree else None
 
 
@@ -86,6 +128,9 @@ class GateState:
 
     def start(self) -> None:
         """Note the working tree's key as the gate begins; a repo git cannot read notes nothing."""
+        marker = _own_path(self._repo, self._env, UNJUDGED)
+        if marker is not None:
+            marker.unlink(missing_ok=True)
         path, key = _own_path(self._repo, self._env, START), working_key(self._repo, self._env)
         if path is None or key is None:
             return
@@ -94,9 +139,30 @@ class GateState:
         except OSError:
             path.unlink(missing_ok=True)
 
+    def unjudged(self, reason: str) -> None:
+        """Note that a step of this gate judged nothing (0 suites planned, a check that could not ask): the run records no pass."""
+        marker = _own_path(self._repo, self._env, UNJUDGED)
+        if marker is None:
+            return
+        try:
+            marker.write_text(reason + "\n")
+        except OSError:  # cannot note it: take the safe side and drop the start note, so `passed` records nothing
+            start = _own_path(self._repo, self._env, START)
+            if start is not None:
+                start.unlink(missing_ok=True)
+
+    def unjudged_reason(self) -> str | None:
+        """Why this gate's run judged nothing, or None."""
+        marker = _own_path(self._repo, self._env, UNJUDGED)
+        return marker.read_text().strip() if marker is not None and marker.is_file() else None
+
     def passed(self, gate: str) -> bool:
-        """Record the working tree as green for `gate` when it is the tree `start` noted. Never raises; True when recorded."""
+        """Record the working tree as green for `gate` when it is the tree `start` noted and no step judged nothing. Never raises."""
         begun = _own_path(self._repo, self._env, START)
+        if self.unjudged_reason() is not None:
+            if begun is not None:
+                begun.unlink(missing_ok=True)
+            return False
         if begun is None or not begun.is_file():
             return False
         noted = begun.read_text().strip()

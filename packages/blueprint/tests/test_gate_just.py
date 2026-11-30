@@ -1,13 +1,16 @@
 """The gate read from a justfile (ADR 0023): the graph comes from `just --dump --dump-format json`.
 
-The Makefile cases in test_gate.py stay: a repo not yet migrated is still judged, and fails `gate.runner`.
+A Makefile is never read as a gate; a repo with one and no justfile fails `gate.runner`.
 """
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING
 
-from blueprint.model import Verdict
+import pytest
+from blueprint import gate_graph
+from blueprint.model import Context, Profile, Verdict
 from blueprint.runner import run, run_audit
 
 if TYPE_CHECKING:
@@ -24,6 +27,28 @@ def test_one_command_passes_when_just_dry_run_resolves(repo: Repo) -> None:
     verdict, evidence = _row(repo, "gate.one-command")
     assert verdict is Verdict.PASSING
     assert "just --dry-run check" in evidence
+
+
+def test_gate_graph_needs_no_release_recipe(repo: Repo) -> None:
+    repo.write("justfile", "check: test\ntest:\n    uv run blueprint gate test\nunused:\n    uv run blueprint gate test-all\n")
+    gate = gate_graph.load(Context(repo.root, Profile("library", (), (), (), None), env=repo.env))
+    assert gate is not None
+    assert not gate.has_recipe("check-all")
+    assert "blueprint gate test" in gate.gate_recipes()
+    assert "test-all" not in gate.gate_recipes()
+
+
+def test_the_justfile_is_dumped_once_per_run_however_many_checks_ask(repo: Repo) -> None:
+    repo.write("justfile", "check:\n    true\n")
+    counter = repo.bin_dir / "dumps"
+    real = shutil.which("just", path=repo.env["PATH"])
+    assert real is not None
+    (repo.bin_dir / "just").write_text(f'#!/bin/sh\necho x >> "{counter}"\nexec "{real}" "$@"\n')
+    (repo.bin_dir / "just").chmod(0o755)
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env)
+    first, second = gate_graph.load(ctx), gate_graph.load(ctx)
+    assert first is second
+    assert counter.read_text().count("x") == 1
 
 
 def test_one_command_fails_when_check_names_a_missing_recipe(repo: Repo) -> None:
@@ -44,6 +69,19 @@ def test_the_dry_run_executes_nothing(repo: Repo) -> None:
     assert not (repo.root / "ran.txt").exists()
 
 
+@pytest.mark.parametrize("value", ["-p no:cov --maxfail=1", "--maxfail=1"])
+def test_recipe_calls_preserves_quoted_flag_values(repo: Repo, value: str) -> None:
+    repo.write("justfile", f'check:\n    uv run blueprint gate test --pytest-args "{value}"\n')
+    assert _row(repo, "gate.recipe-calls", audit=False)[0] is Verdict.PASSING
+
+
+def test_recipe_calls_checks_continued_lines(repo: Repo) -> None:
+    repo.write("justfile", "check:\n    uv run blueprint gate test \\\n        --bogus\n")
+    verdict, evidence = _row(repo, "gate.recipe-calls", audit=False)
+    assert verdict is Verdict.FAILING
+    assert "--bogus" in evidence
+
+
 def test_a_justfile_passes_the_runner_row(repo: Repo) -> None:
     repo.write("justfile", "check:\n    true\n")
     assert _row(repo, "gate.runner")[0] is Verdict.PASSING
@@ -59,9 +97,10 @@ def test_a_makefile_only_repo_fails_the_runner_row_and_the_remediation_names_the
     assert "ADR 0023" in rows["gate.runner"].remediation
 
 
-def test_a_makefile_only_repo_is_still_judged_by_the_other_rows(repo: Repo) -> None:
+def test_a_makefile_is_not_read_as_a_gate(repo: Repo) -> None:
+    # shelf-rofp: ADR 0023 and 0028, no backward compatibility; the runner row says why.
     repo.write("Makefile", "check: lint\nlint:\n\ttrue\n")
-    assert _row(repo, "gate.one-command")[0] is Verdict.PASSING
+    assert _row(repo, "gate.one-command")[0] is Verdict.NOT_SET_UP
 
 
 def test_the_runner_row_does_not_apply_without_any_gate(repo: Repo) -> None:
@@ -191,7 +230,10 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
         ("gate.one-command", 1, False),
         ("gate.runner", 1, False),
         ("gate.no-ci", 1, False),
+        ("gate.no-audit-leftovers", 1, False),
         ("gate.step-inputs", 1, False),
+        ("gate.narrowed-inputs-have-a-reason", 1, False),
+        ("gate.wide-inputs-have-a-reason", 1, False),
         ("gate.hooks-recipe", 4, False),
         ("gate.hooks-installed", 3, True),
         ("gate.runs-blueprint", 2, False),
@@ -204,6 +246,9 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
         ("gate.lfs-binaries", 1, False),
         ("gate.git-config-clean", 1, True),
         ("gate.lfs-installed", 1, True),
+        ("gate.recipe-calls", 1, False),
+        ("gate.recipe-shadowing", 1, False),
+        ("gate.lint-paths-cover-python", 1, False),
     )
     audited = run_audit(repo.root, concern="gate", env=repo.env)
     gated = run(repo.root, concern="gate", env=repo.env)
@@ -230,8 +275,7 @@ def test_step_inputs_names_the_step_that_declares_nothing(repo: Repo) -> None:
     repo.write("gate-inputs.toml", 'lint = ["*.py"]\n')
     verdict, evidence = _row(repo, "gate.step-inputs")
     assert verdict is Verdict.FAILING
-    assert "test" in evidence
-    assert "lint" not in evidence.split("for")[1]
+    assert evidence.startswith("test:")
 
 
 def test_step_inputs_passes_when_every_step_declares(repo: Repo) -> None:
@@ -243,3 +287,136 @@ def test_step_inputs_passes_when_every_step_declares(repo: Repo) -> None:
 def test_step_inputs_is_not_applicable_when_the_gate_runs_no_steps(repo: Repo) -> None:
     repo.write("justfile", "check: lint\nlint:\n    true\n")
     assert _row(repo, "gate.step-inputs")[0] is Verdict.NOT_APPLICABLE
+
+
+def test_a_step_run_on_any_change_without_a_reason_fails_and_is_named(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n')
+    verdict, evidence = _row(repo, "gate.wide-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "test" in evidence
+    assert "lint" not in evidence
+
+
+def test_a_wide_step_passes_with_a_reason_of_a_known_kind(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n[wide]\ntest = "self-keyed: units hash what each reaches"\n')
+    assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("reason", ["because", "self-keyed:", "reads everything: yes", ""])
+def test_a_wide_reason_must_start_with_a_known_kind_and_say_something(repo: Repo, reason: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", f'lint = ["*.py"]\ntest = ["*"]\n[wide]\ntest = "{reason}"\n')
+    assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.FAILING
+
+
+def test_a_wide_entry_for_a_step_that_is_no_longer_wide_is_stale(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*.py"]\n[wide]\ntest = "self-keyed: units"\n')
+    verdict, evidence = _row(repo, "gate.wide-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "test" in evidence
+
+
+def test_the_wide_row_is_not_applicable_with_no_declarations(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.NOT_APPLICABLE
+
+
+_DEFAULTS = 'lint = ["*.py"]\ntest = ["*"]\n[wide]\ntest = "self-keyed: units"\n'
+_MINE = 'check: (steps "lint" "test" "mine")\nsteps +names:\n    true\nlint:\n    true\ntest:\n    true\nmine:\n    true\n'
+
+
+def test_a_repo_with_no_declaration_file_passes_on_the_rendered_defaults(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
+
+
+def test_a_step_with_no_default_and_no_declaration_fails_and_is_named(repo: Repo) -> None:
+    repo.write("justfile", _MINE)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    verdict, evidence = _row(repo, "gate.step-inputs")
+    assert verdict is Verdict.FAILING
+    assert evidence.startswith("mine:")
+
+
+def test_the_defaults_wide_steps_need_no_reason_from_the_repo(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.NOT_APPLICABLE
+
+
+def test_a_widening_list_needs_no_reason(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write("gate-inputs.toml", 'lint = ["*.cfg"]\n')
+    assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.NOT_APPLICABLE
+    assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
+
+
+def test_narrowing_with_a_reason_passes(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write("gate-inputs.toml", 'lint = ["src/*.py"]\n[narrow]\nlint = "only src is linted; scripts are shellchecked elsewhere"\n')
+    assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("reason", ["", "because", "   "])
+def test_narrowing_without_a_reason_fails(repo: Repo, reason: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write("gate-inputs.toml", f'lint = ["src/*.py"]\n[narrow]\nlint = "{reason}"\n')
+    verdict, evidence = _row(repo, "gate.narrowed-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "lint" in evidence
+
+
+def test_a_narrow_entry_with_no_list_or_no_default_fails(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write("gate-inputs.toml", 'mine = ["*.x"]\n[narrow]\nlint = "a long enough reason here"\nmine = "a long enough reason here"\n')
+    verdict, evidence = _row(repo, "gate.narrowed-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "no `lint = [...]` list" in evidence
+    assert "no default to narrow" in evidence
+
+
+@pytest.mark.parametrize("why", ["todo", "TBD", "n/a", "xxxx", "...", "same as above", "none", "todo todo todo"])
+def test_a_wide_reason_that_is_a_placeholder_fails(repo: Repo, why: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", f'lint = ["*.py"]\ntest = ["*"]\n[wide]\ntest = "self-keyed: {why}"\n')
+    assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.FAILING
+
+
+@pytest.mark.parametrize("why", ["todo todo todo", "xxxxxxxxxxxxxxxx", "to be decided later", "not applicable", "............"])
+def test_a_narrow_reason_that_is_a_placeholder_fails(repo: Repo, why: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write("gate-inputs.toml", f'lint = ["src/*.py"]\n[narrow]\nlint = "{why}"\n')
+    assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.FAILING
+
+
+def test_step_inputs_reads_the_declaration_file_in_dot_config(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n')
+    assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
+
+
+def test_dot_config_wins_and_the_message_names_the_file_read(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n')
+    repo.write(".config/gate-inputs.toml", 'lint = ["*.py"]\n')
+    verdict, evidence = _row(repo, "gate.step-inputs")
+    assert verdict is Verdict.FAILING
+    assert ".config/gate-inputs.toml" in evidence
+
+
+def test_a_stale_wide_entry_names_the_file_read(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*.py"]\n[wide]\ntest = "self-keyed: units"\n')
+    verdict, evidence = _row(repo, "gate.wide-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "in gate-inputs.toml" in evidence
+    assert ".config/" not in evidence

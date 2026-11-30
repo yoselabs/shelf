@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import pytest
 from any_arch import Rule, check, plant, rows
 
-from tests.arch_keys import qualnames
+from tests.arch_keys import DEBT_UNTIL, qualnames
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -195,16 +195,24 @@ _ALLOWED = {
         ("packages/stream-proc/src/stream_proc/proctable.py:group_alive", 1),
         ("packages/stream-proc/src/stream_proc/tree.py:_Sent.call", 1),
     ),
-    # --- outcome-absent: 14 rows, 15 hits ---
+    # --- outcome-absent: 20 rows, 21 hits ---
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
+        ("packages/any-gate/src/any_gate/notice.py:descriptor", 1),
+        ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.effort_levels", 1),
         ("packages/any-gate-python/src/any_gate_python/graph.py:lock_touched", 1),
         ("packages/any-gate-python/src/any_gate_python/graph.py:touched_between", 1),
         ("packages/any-gate/src/any_gate/state.py:_git", 1),
+        ("packages/blueprint/src/blueprint/concerns/gate/gate_audit_leftovers.py:clean.report", 1),
+        ("packages/blueprint/src/blueprint/waivers.py:stray", 1),
         ("packages/any-lease/src/any_lease/leases.py:_read_limit", 1),
         ("packages/any-proc/src/any_proc/cpus.py:cgroup_quota", 2),
         ("packages/any-proc/src/any_proc/run.py:read_args", 1),
+        ("packages/blueprint/src/blueprint/gate_py.py:settings", 1),
+        ("packages/blueprint/src/blueprint/gate_units.py:_project_part", 1),
+        ("packages/blueprint/src/blueprint/profile.py:_builds_tooling_only", 1),
+        ("packages/blueprint/src/blueprint/waivers.py:_is_iso", 1),
         ("packages/git-porcelain/src/git_porcelain/porcelain.py:_head_from_files", 1),
         ("packages/git-porcelain/src/git_porcelain/porcelain.py:git_dir", 1),
         ("packages/git-porcelain/src/git_porcelain/real_cache.py:rev_files", 1),
@@ -222,6 +230,7 @@ ERASURE = Rule(
     _erased,
     _ALLOWED,
     ("debt", "outcome"),
+    debt_until=DEBT_UNTIL,
 )
 
 

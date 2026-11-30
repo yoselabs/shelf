@@ -34,7 +34,7 @@ role = "binary-assets"
 tool = """Git LFS for every binary blob, proven by a deterministic check, not by a pattern list: `git ls-files --eol` marks a blob git sees as binary `i/-text`, and each such path must carry `filter: lfs` (`git check-attr filter`). \
 .gitattributes patterns (png, jpg, webp, wav, ogg, mp3, glb, ttf, otf, exr, hdr, blend, fbx, bin, ...) are the setup; the check is what catches an extension nobody listed. export_presets.cfg committed, credentials only in .godot/export_credentials.cfg. \
 Upload under prek is proven: a local pre-push hook `git lfs push --all "$PRE_COMMIT_REMOTE_NAME"` sent all 19 LFS objects to a bare file:// remote and a fresh clone checked out real content (git-lfs 3.7.1, prek, macOS; bead shelf-d89 comment, 2026-10-11)"""
-install = """.gitattributes: `*.png filter=lfs diff=lfs merge=lfs -text` for each binary extension in the repo; `git lfs install --skip-repo` (prek owns the hooks); .pre-commit-config.yaml local hook id git-lfs-push (entry sh -c 'git lfs push --all "$PRE_COMMIT_REMOTE_NAME"', always_run, pass_filenames false, stages [pre-push]); CI checkout with `lfs: true`. \
+install = """.gitattributes: `*.png filter=lfs diff=lfs merge=lfs -text` for each binary extension in the repo; `git lfs install --skip-repo` (prek owns the hooks); .config/pre-commit-config.yaml local hook id git-lfs-push (entry sh -c 'git lfs push --all "$PRE_COMMIT_REMOTE_NAME"', always_run, pass_filenames false, stages [pre-push]); CI checkout with `lfs: true`. \
 justfile recipe `lfs-check` (shebang recipe, no backticks in the file): `bad=$(git ls-files --eol | grep '^i/-text' | cut -f2 | git check-attr --stdin filter | grep -v 'filter: lfs'); test -z "$bad" || { echo "binary outside LFS:" >&2; echo "$bad" >&2; exit 1; }` (the pipe filters on git's own text/binary verdict; LFS pointer files are text in the index, so a correctly tracked asset never appears). \
 Seen red on lifesim (read-only git): design/research/character-pipeline-spike/sliders-live.mp4 is a binary blob with `filter: unspecified` (mp4 was in no pattern); every other binary there is LFS"""
 config = [
@@ -54,8 +54,8 @@ install = """Godot binary on the agent's machine, the .NET build of the version 
 `! grep -q 'ERROR:' import.log` (import exits 0 even on broken scene references), then `"{{godot}}" --headless --path {root} --build-solutions --quit` \
 (exit 1 on a C# compile error), then `git diff --exit-code && test -z "$(git status --porcelain)"`; no backticks in the justfile (`just --dry-run` runs them); add godot-build to the `check` dependencies"""
 config = [
-    { any = [{ path = "justfile", contains = "--build-solutions" }, { path = "Makefile", contains = "--build-solutions" }] },
-    { any = [{ path = "justfile", contains = "ERROR:" }, { path = "Makefile", contains = "ERROR:" }] },
+    { any = [{ path = "justfile", contains = "--build-solutions" }] },
+    { any = [{ path = "justfile", contains = "ERROR:" }] },
 ]
 gate = "--build-solutions"
 
@@ -71,7 +71,7 @@ GdUnit4Net, tested: its VSTest adapter makes `dotnet test --solution` refuse the
 config = [
     { path = "Directory.Packages.props", contains = "Chickensoft.GoDotTest" },
     { path = "{root}/viewtests/TestEntry.cs", contains = "ShouldRunTests" },
-    { any = [{ path = "justfile", contains = "--run-tests" }, { path = "Makefile", contains = "--run-tests" }] },
+    { any = [{ path = "justfile", contains = "--run-tests" }] },
 ]
 gate = "--run-tests"
 
@@ -83,7 +83,7 @@ Known gap: the script cannot see a wrong resource type or an unknown node class;
 install = """`blueprint init` writes tools/check_godot.py; justfile: `godot-surface:` `python3 -I tools/check_godot.py {root} {root}/Game.Godot.csproj`, in `check` (needs no Godot binary, so it also runs where the editor is absent). Run with `python3 -I` so a stray module in the folder cannot shadow the stdlib"""
 config = [
     { path = "tools/check_godot.py" },
-    { any = [{ path = "justfile", contains = "check_godot" }, { path = "Makefile", contains = "check_godot" }] },
+    { any = [{ path = "justfile", contains = "check_godot" }] },
 ]
 gate = "check_godot"
 
@@ -110,6 +110,6 @@ gate = "dotnet build"
 [[role]]
 role = "hooks"
 tool = "prek local hook godot-uid: every staged .cs/.gd in the Godot folder has a sibling .uid"
-install = """.pre-commit-config.yaml local hook: id: godot-uid / entry: sh -c 'rc=0; for f in "$@"; do [ -f "$f.uid" ] || { echo "missing $f.uid: open the project in the Godot editor and commit it" >&2; rc=1; }; done; exit $rc' -- \
+install = """.config/pre-commit-config.yaml local hook: id: godot-uid / entry: sh -c 'rc=0; for f in "$@"; do [ -f "$f.uid" ] || { echo "missing $f.uid: open the project in the Godot editor and commit it" >&2; rc=1; }; done; exit $rc' -- \
 / language: system / files: ^{root}/.*\\.(cs|gd)$ (escape the dots; {root} as the folder path)"""
 config = [{ path = ".pre-commit-config.yaml", contains = "godot-uid" }]

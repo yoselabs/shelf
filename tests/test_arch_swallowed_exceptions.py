@@ -87,6 +87,7 @@ _ALLOWED = {
         ("any-gate/src/any_gate/cli.py", 1),
         ("any-proc/src/any_proc/cpus.py", 2),
         ("any-proc/src/any_proc/run.py", 2),
+        ("any-proc/src/any_proc/testing.py", 1),
         ("git-porcelain/src/git_porcelain/real_observe.py", 1),
         ("jsonl-log/src/jsonl_log/_retention.py", 1),
         ("jsonl-log/src/jsonl_log/_rewrite.py", 1),
@@ -99,6 +100,8 @@ _ALLOWED = {
         "answer is unchanged and the reader of the by-product already gets None for it (an exported transcript file, "
         "a derived probe-cache row that the next call re-probes for, a second scroll snapshot beside the first paint)",
         ("any-agent/src/any_agent/harnesses/opencode.py", 1),
+        ("any-gate/src/any_gate/gate_lease.py", 1),
+        ("any-gate/src/any_gate/runlog.py", 3),
         ("any-net/src/any_net/probe.py", 1),
     ),
     **_rows(
@@ -116,6 +119,8 @@ _ALLOWED = {
         ("any-speech/src/any_speech/defaults.py", 1),
         ("anyllm/src/anyllm/select.py", 1),
         ("blueprint/src/blueprint/concerns/stacks/cli_parse.py", 1),
+        ("blueprint/src/blueprint/ruff_rules.py", 2),
+        ("blueprint/src/blueprint/waivers.py", 1),
         ("convert-md/src/convert_md/dispatch.py", 1),
         ("launchd-agent/src/launchd_agent/__init__.py", 1),
     ),

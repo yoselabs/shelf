@@ -308,3 +308,47 @@ def test_a_classified_deployed_claim_makes_the_compose_policy_needed(repo: Repo)
     rows = _rows(repo)
     for row in _COMPOSE_ROWS:
         assert rows[row][0] is Verdict.NOT_SET_UP
+
+
+def test_a_path_in_an_echo_or_a_comment_is_not_a_build(repo: Repo) -> None:
+    repo.write("images/worker/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("justfile", "check: img\nimg:\n    # images/worker/Dockerfile\n    echo images/worker/Dockerfile\n")
+    verdict, evidence = _rows(repo)["stack.dockerfile.tests"]
+    assert verdict is Verdict.NOT_SET_UP
+    assert "nothing builds images/worker/Dockerfile" in evidence
+
+
+def test_docker_build_check_counts_as_building_and_the_row_says_so(repo: Repo) -> None:
+    repo.write("images/worker/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("justfile", "check: img\nimg:\n    docker build --check -f images/worker/Dockerfile images/worker\n")
+    assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.PASSING
+
+
+def test_a_build_continued_over_lines_and_a_buildx_build_count(repo: Repo) -> None:
+    repo.write("a/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("b/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("justfile", "check: img\nimg:\n    docker build -q \\\n      -f a/Dockerfile .\n    docker buildx build -f b/Dockerfile b\n")
+    assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.PASSING
+
+
+def test_the_compose_spelling_row_accepts_codespell(repo: Repo) -> None:
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
+    repo.write(".codespellrc", "[codespell]\nskip = x\n")
+    repo.write("justfile", "check: spell\nspell:\n    codespell compose.yml\n")
+    assert _rows(repo)["stack.compose.spelling"][0] is Verdict.PASSING
+
+
+def test_the_compose_spelling_row_still_accepts_typos(repo: Repo) -> None:
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
+    repo.write("typos.toml", "[default]\n")
+    repo.write("justfile", "check: spell\nspell:\n    typos\n")
+    assert _rows(repo)["stack.compose.spelling"][0] is Verdict.PASSING
+
+
+def test_the_compose_spelling_row_accepts_blueprints_lint_changed_and_still_fails_with_no_check(repo: Repo) -> None:
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
+    repo.write(".codespellrc", "[codespell]\nskip = x\n")
+    repo.write("justfile", "check: lint-changed\nlint-changed:\n    uv run blueprint gate lint --changed\n")
+    assert _rows(repo)["stack.compose.spelling"][0] is Verdict.PASSING
+    repo.write("justfile", "check: lint-changed\nlint-changed:\n    ruff check .\n")
+    assert _rows(repo)["stack.compose.spelling"][0] is not Verdict.PASSING

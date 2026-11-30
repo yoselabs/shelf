@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 # Never walked: tool caches, environments and build output hold no repo decisions, and a
 # virtualenv alone can be gigabytes.
+# Files that moved to `.config/` (ADR 0035): read there first, at the root second, while repos on older pins move.
+CONFIG_HOMED = frozenset({"mise.toml", "mise.lock"})
 SKIP_DIRS = frozenset(
     {
         ".git",
@@ -206,6 +208,24 @@ class Profile:
     rejected: tuple[Judgement, ...] = ()
 
 
+# Folders one level down that never hold the repo's own code base: fixtures and samples, workspace members, docs.
+_NOT_STACK_FOLDERS = frozenset(
+    {"packages", "tests", "test", "fixtures", "examples", "example", "docs", "vendor", "third_party", "testdata"}
+)
+
+
+def python_folder(repo: Path, skip: tuple[str, ...] = ()) -> str | None:
+    """The folder holding the Python code base's `pyproject.toml`: "." at the root, else the one folder below it that does (ADR 0034).
+
+    A root manifest wins. Below the root a folder counts only when it is the only one with a manifest (two Python folders are two
+    projects, not a backend) and is no workspace member (`packages/*`), fixture, example or dependency folder.
+    """
+    if (repo / "pyproject.toml").is_file():
+        return "."
+    below = sorted({p.parent.name for p in walk(repo, "pyproject.toml", 2, skip) if p.parent != repo} - _NOT_STACK_FOLDERS)
+    return below[0] if len(below) == 1 else None
+
+
 def uses_beads(profile: Profile) -> bool:
     """Whether the repo tracks its work in beads (an `applies` predicate)."""
     return profile.tracker == "beads"
@@ -240,6 +260,9 @@ class Context:
     timeouts: list[tuple[tuple[str, ...], float]] = field(default_factory=list, compare=False, repr=False)
     # `(id, scope)` of every scoped override that excused an offender this run: one never in here excused nothing.
     used_overrides: set[tuple[str, str]] = field(default_factory=set, compare=False, repr=False)
+    # Answers computed once per run (the gate graph: one `just --dump` instead of one per checkpoint that asks). The repo does not
+    # change while a run reads it, so a key is never invalidated.
+    memo: dict[str, object] = field(default_factory=dict, compare=False, repr=False)
 
     def excused(self, checkpoint_id: str, path: str | None = None, line: int | None = None, service: str | None = None) -> Override | None:
         """The justified, unexpired, scoped override that excuses this offender of `checkpoint_id`, or None.
@@ -271,12 +294,31 @@ class Context:
         """`rel` inside the repo."""
         return self.repo / rel
 
+    def py_folder(self) -> str:
+        """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034)."""
+        roots = dict(self.profile.stack_roots)
+        return roots.get("python-uv") or roots.get("python") or "."
+
+    def py(self, name: str) -> str:
+        """`name` inside the Python stack's folder, repo-relative: `pyproject.toml`, or `backend/pyproject.toml` in `backend/`."""
+        folder = self.py_folder()
+        return name if folder == "." else f"{folder}/{name}"
+
+    def located(self, rel: str) -> str:
+        """`rel`, or `.config/<rel>` when `rel` moves there (`mise.toml`, `mise.lock`) and is there: the new place wins."""
+        return f".config/{rel}" if rel in CONFIG_HOMED and (self.repo / ".config" / rel).is_file() else rel
+
     def read(self, rel: str) -> str | None:
-        """The text of `rel`, or None when it is not a file."""
-        p = self.repo / rel
-        return (
-            p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
-        )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+        """The text of `rel` (`located`), or None when it is not a file. Read once per run: the repo does not change mid-run."""
+        rel = self.located(rel)
+        key = f"read:{rel}"
+        if key not in self.memo:
+            p = self.repo / rel
+            self.memo[key] = (
+                p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
+            )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+        found = self.memo[key]
+        return found if isinstance(found, str) else None
 
     def toml(self, rel: str) -> dict[str, object]:
         """The parsed TOML file `rel`; empty when it is absent or not valid TOML (the checks that need it report that themselves)."""
@@ -321,15 +363,13 @@ class Context:
         return not_checked("not a git repository")
 
     def git(self, *args: str) -> str | None:
-        """stdout of a git command, or None when it failed."""
-        done = self.run("git", *args)
-        return done.stdout if done is not None and done.returncode == 0 else None
-
-
-# What part of the setup a concern judges: generic (any repo), stack (one language's tools),
-# framework (an engine or framework on top of a stack), or agent (the agent harness: instructions,
-# session settings, session hooks). Reports group by it.
-LAYERS = ("generic", "stack", "framework", "agent")
+        """stdout of a read-only git command, or None when it failed. Asked once per run: the repo does not change while a run reads it."""
+        key = f"git:{args}"
+        if key not in self.memo:
+            done = self.run("git", *args)
+            self.memo[key] = done.stdout if done is not None and done.returncode == 0 else None
+        found = self.memo[key]
+        return found if isinstance(found, str) else None
 
 
 @dataclass(frozen=True)

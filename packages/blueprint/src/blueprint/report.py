@@ -13,10 +13,9 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import facts
+from blueprint import facts, parts_folder
 from blueprint.model import FixedBy, Verdict, without_git_location
-from blueprint.profile import STATE_DIR
-from blueprint.runner import ACCEPTED, active
+from blueprint.runner import active
 
 if TYPE_CHECKING:
     from blueprint.runner import Row, Run
@@ -78,7 +77,7 @@ class Batch:
 
 def converge_batch(rows: list[Row] | tuple[Row, ...]) -> Batch:
     """All the run's remediation as ONE batch in a stable order (concern, id), never one batch per checkpoint."""
-    bad = sorted((r for r in rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP} and not r.new), key=lambda r: (r.concern, r.id))
+    bad = sorted((r for r in rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP}), key=lambda r: (r.concern, r.id))
     agent = tuple(r for r in bad if r.fixed_by is not FixedBy.OWNER)
     owner = tuple(r for r in bad if r.fixed_by is FixedBy.OWNER)
     return Batch(agent, owner, f"blueprint converge: {', '.join(r.id for r in agent)}" if agent else "blueprint converge: nothing to fix")
@@ -216,20 +215,24 @@ def markdown(run: Run) -> str:
     return "\n".join(out)
 
 
+_BRIEF_EVIDENCE = 200  # the one-line form is read every day: the long standard text lives in the full report
+_BRIEF_FIX = 240
+_QUIET = {Verdict.PASSING, Verdict.NOT_APPLICABLE}
+
+
 def gate(run: Run) -> str:
     """The `just blueprint` form: one line per checkpoint that is not passing."""
     lines = [f"blueprint: {p}" for p in run.problems]
     lines += [f"blueprint: warning: {n}" for n in run.notices]
     lines += [
-        f"blueprint: {'🆕' if r.new else mark(r)} {r.id} -- {r.verdict}"
-        + (" (new since the last audit: warns until /blueprint runs)" if r.new else "")
-        + f": {r.evidence}"
-        + (f" -> {r.remediation}" if r.remediation else "")
+        f"blueprint: {mark(r)} {r.id} -- {r.verdict}"
+        f": {clip(r.evidence, _BRIEF_EVIDENCE)}" + (f" -> {clip(r.remediation, _BRIEF_FIX)}" if r.remediation else "")
         for r in run.rows
-        if r.verdict not in {Verdict.PASSING, Verdict.NOT_APPLICABLE}
+        if r.verdict not in _QUIET
     ]
     passed = sum(r.verdict is Verdict.PASSING for r in run.rows)
-    lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})")
+    cut = any(len(r.evidence) > _BRIEF_EVIDENCE or len(r.remediation) > _BRIEF_FIX for r in run.rows if r.verdict not in _QUIET)
+    lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})" + (" · cut text: `blueprint check`" if cut else ""))
     return "\n".join(lines)
 
 
@@ -257,6 +260,7 @@ def as_json(run: Run) -> str:
                     "fixed_by": str(r.fixed_by),
                     "blueprint_gap": r.blueprint_gap,
                     "layer": r.layer,
+                    **({"project": r.project} if r.project else {}),
                 }
                 for r in run.rows
             ],
@@ -266,11 +270,14 @@ def as_json(run: Run) -> str:
     )
 
 
+# Where `check --write` puts the narrative reports: ignored by git (its own `.gitignore`), so they never show in a diff or go stale in a
+# commit. Nothing the audit writes is tracked (ADR 0018).
+REPORTS_DIR = parts_folder.REPORTS
 _STAMP_OPENING = "Written by `blueprint check --write` on "
 
 
 def write(run: Run, repo: Path, today: date) -> list[Path]:
-    """Write `docs/blueprint/README.md` (the summary) and `<concern>.md` per concern; return the paths.
+    """Write `.config/blueprint/reports/README.md` (the summary) and `<concern>.md` per concern; return the paths.
 
     It removes the reports this command wrote for a concern the run no longer has (a stack that became
     another, a report left by a stack name that no longer exists).
@@ -284,8 +291,11 @@ def write_concern(run: Run, repo: Path, today: date) -> list[Path]:
 
 
 def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
-    out_dir = repo / STATE_DIR
+    out_dir = repo / REPORTS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / ".gitignore").write_text(
+        "*\n", encoding="utf-8"
+    )  # the folder ignores itself, this file included: no edit of the repo's .gitignore
     # Not "Generated ...; do not edit": a repo's own generated-file guard fails a tracked file that claims a generator it does
     # not know (homelab's tools/generate.py did).
     stamp = f"{_STAMP_OPENING}{today.isoformat()}; rewritten only when a checkpoint verdict changes."
@@ -300,12 +310,6 @@ def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
 
     head = f"{_header(run)}\n\n{overrides_section(run, today)}"
     emit(out_dir / "README.md", run.rows, f"# Blueprint\n\n{{stamp}}\n\n{head}\n\n{summary(run)}\n")
-    # The audit record: what the gate enforces until the next audit (runner.ACCEPTED).
-    accepted = repo / ACCEPTED
-    record = "".join(f"{r.key}\n" for r in sorted(run.rows, key=lambda r: r.key))
-    if not accepted.is_file() or accepted.read_text() != record:
-        accepted.write_text(record)
-    written.append(accepted)
     for layer, concern in _concerns(run):
         rows = [r for r in run.rows if r.concern == concern]
         path = out_dir / f"{concern.replace('/', '-')}.md"

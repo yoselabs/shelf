@@ -6,8 +6,9 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
-from blueprint.concerns.git_hooks.gate_hooks import HOOK_CONFIG
+from blueprint import gate_graph, hook_config
+from blueprint.concerns.gate import gate_unreadable
+from blueprint.concerns.git_hooks.hooks import hooks_in
 from blueprint.model import (
     Context,
     Finding,
@@ -31,7 +32,6 @@ _SCRIPT = re.compile(rf"(?:{_INTERPRETER}(?:\s+-[\w-]+(?:=\S+)?)*\s+|\b[A-Za-z_]
 _TEST_GLOBS = ("test_*.py", "*.test.*", "*.spec.*", "*_test.go")
 
 
-_HOOK_ENTRY = re.compile(r"^\s*(?:-\s*)?entry:\s*(.+?)\s*$", re.MULTILINE)
 # Any `.py` path in a hook's entry (`uv run tools/x.py`, `python x.py`, a bare path); a glob such as `test_*.py` has no match.
 _HOOK_SCRIPT = re.compile(rf"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.{_EXT})\b")
 
@@ -41,13 +41,13 @@ def _is_test_name(name: str) -> bool:
 
 
 def _hook_entries(ctx: Context, recipes: str) -> list[str]:
-    """The `entry:` lines of .pre-commit-config.yaml when the gate runs the hooks (`pre-commit run`, `prek run`).
+    """The `entry:` lines of the hook config when the gate runs the hooks (`pre-commit run`, `prek run`).
 
     Why: a gate that runs pre-commit runs every hook's command, and the repo's own guards are usually among them.
     """
     if not gate_graph.HOOK_RUN.search(recipes):
         return []
-    return _HOOK_ENTRY.findall(ctx.read(HOOK_CONFIG) or "")
+    return [h.entry for h in hooks_in(hook_config.read(ctx) or "") if h.entry]
 
 
 def _gate_commands(ctx: Context, gate: Gate) -> str:
@@ -65,16 +65,19 @@ def _gate_scripts(ctx: Context, gate: Gate) -> list[str]:
 
 def runs_blueprint(ctx: Context) -> Finding:
     """Gaps come back between audits unless the repo's own gate re-checks them on every commit."""
+    if (blind := gate_unreadable.unreadable(ctx, "whether the gate runs blueprint")) is not None:
+        return blind
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no justfile: gate.one-command reports the missing gate")
-    if "blueprint check" not in gate.gate_recipes():
+    recipes = gate.gate_recipes()
+    if "blueprint check" not in recipes and "blueprint gate blueprint" not in recipes:  # the second runs the checkpoints in one process
         return not_set_up(
             "`just check` never runs blueprint",
             "copy the shelf's `blueprint` recipe into the justfile and add it to `check` (`blueprint init` does both)",
             FixedBy.AUTO,
         )
-    return passing("`just check` reaches `blueprint check --brief`")
+    return passing("`just check` reaches the blueprint checkpoints (`blueprint check --brief`, or `blueprint gate blueprint`)")
 
 
 def guards_have_red_tests(ctx: Context) -> Finding:
@@ -82,6 +85,8 @@ def guards_have_red_tests(ctx: Context) -> Finding:
 
     A guard never seen red is a hypothesis.
     """
+    if (blind := gate_unreadable.unreadable(ctx, "its guard scripts")) is not None:
+        return blind
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no justfile, so no guard scripts")
@@ -132,6 +137,8 @@ def _checker_scripts(ctx: Context) -> list[str]:
 
 def checkers_wired(ctx: Context) -> Finding:
     """A checker nothing runs guards nothing: its name says check, and the repo's own docs may say run it before a commit."""
+    if (blind := gate_unreadable.unreadable(ctx, "whether its checkers are wired")) is not None:
+        return blind
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no justfile: gate.one-command reports the missing gate")

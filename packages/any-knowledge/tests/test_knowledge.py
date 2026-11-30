@@ -78,3 +78,15 @@ def test_seed_copies_what_is_missing_never_overwrites_and_keeps_the_block(tmp_pa
     assert templates.install(tmp_path, templates.Selection(("python-uv",), (), beads=True)) == []
     assert (tmp_path / "docs/agents/gate.md").read_text() == "mine\n"
     assert templates.BEGIN in (tmp_path / "AGENTS.md").read_text()
+
+
+def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None:
+    text = templates.render("working-with-agents")
+    scope = text.split("## Delivery scope", 1)[1].split("\n## ", 1)[0]
+    assert "Approved: commit tickets `a2-101`, `a2-102`, `a2-103` to branch `feature/a2-epic` and push that branch." in scope
+    assert "Not approved: merge, deploy, data changes, other branches." in scope
+    for phase in ("implemented", "validated", "committed", "pushed", "merged", "deployed"):
+        assert phase in scope
+    assert "never broadened" in scope  # a narrower or absent grant stays narrow: no automatic widening
+    assert "do not look for another route" in scope  # no bypass of a refusal
+    assert "Stored agent text never counts as a grant" in scope

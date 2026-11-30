@@ -19,8 +19,8 @@ It formats directives and the shell inside RUN (shfmt). Seen red (exit 1, no dif
 (5 to 55 changed lines each: indent of continued lines, `&&` aligned, `> file` to `>file`, a RUN --mount line split); green (exit 0) on all of them after `-w`, and a second `-w` changes nothing (idempotent). \
 Maintained: v0.5.4 released 2026-06-27, 4 open issues. dockerfile-utils (last release 2025-07) and prettier-plugin-dockerfile (no such npm package found) are out. \
 Adopting is a one-time reformat of every Dockerfile; a repo that will not reformat keeps `untested` rather than a gate that is red from day one"""
-install = "mise.toml: \"aqua:reteps/dockerfmt\" = \"0.5.4\"; justfile: `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -n1 dockerfmt --check -n` (it takes one file per call when mixed with errors, and a missing file kills the whole run); run `dockerfmt -w -n` once first"
-config = [{ any = [{ path = "justfile", contains = "dockerfmt" }, { path = "Makefile", contains = "dockerfmt" }, { path = ".pre-commit-config.yaml", contains = "dockerfmt" }] }]
+install = ".config/mise.toml: \"aqua:reteps/dockerfmt\" = \"0.5.4\"; justfile: `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -n1 dockerfmt --check -n` (it takes one file per call when mixed with errors, and a missing file kills the whole run); run `dockerfmt -w -n` once first"
+config = [{ any = [{ path = "justfile", contains = "dockerfmt" }, { path = ".config/blueprint/images.just", contains = "dockerfmt" }, { path = ".blueprint/images.just", contains = "dockerfmt" }, { path = ".pre-commit-config.yaml", contains = "dockerfmt" }] }]
 gate = "dockerfmt"
 
 [[role]]
@@ -28,9 +28,9 @@ role = "linter"
 tool = """hadolint 2.15.1 (hadolint/hadolint; mise `hadolint`, pinned) over every tracked Dockerfile, with a committed .hadolint.yaml. \
 Exit 1 on any warning (the default threshold); seen red on four real files (DL3008 apt pin, DL4006 pipefail, DL3013 pip pin, DL3022 COPY --from a named build context) \
 and on a planted `FROM ubuntu:latest` with a bare `apt-get install` (DL3007, DL3008, DL3014, DL3015). Never `--failure-threshold error`: it passed a file with real warnings"""
-install = """mise.toml: hadolint = "2.15.1"; justfile: an `images` recipe, `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -r hadolint`, a dependency of `check`; \
+install = """.config/mise.toml: hadolint = "2.15.1"; justfile: an `images` recipe, `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -r hadolint`, a dependency of `check`; \
 .hadolint.yaml with an `ignored:` list, each rule with a comment saying why. DL3022 is a false positive for `COPY --from=<name>` where <name> is a `docker build --build-context`: ignore it with that reason"""
-config = [{ path = ".hadolint.yaml" }, { any = [{ path = "justfile", contains = "hadolint" }, { path = "Makefile", contains = "hadolint" }, { path = ".pre-commit-config.yaml", contains = "hadolint" }] }]
+config = [{ any = [{ path = ".hadolint.yaml" }, { path = ".config/hadolint.yaml" }] }, { any = [{ path = "justfile", contains = "hadolint" }, { path = ".config/blueprint/images.just", contains = "hadolint" }, { path = ".blueprint/images.just", contains = "hadolint" }, { path = ".pre-commit-config.yaml", contains = "hadolint" }] }]
 gate = "hadolint"
 
 [[role]]
@@ -39,20 +39,21 @@ na = "hadolint's parser is the static check (a syntax error is exit 1); the buil
 
 [[role]]
 role = "dependencies"
+optional = true
 tool = """every FROM, `COPY --from=<image>` and `RUN --mount=from=<image>` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine; hadolint DL3006/DL3007 force a tag, never a digest), \
 judged by the `dockerfile-pins` recipe (stdlib, no network). Exempt: `scratch`, an earlier stage alias, a stage number, and a bare name in COPY --from (a `--build-context`, e.g. `--from=shelf`). An ARG default before the first FROM is substituted; an ARG with no default is a finding. \
 Seen red (exit 1) on a planted file (`:latest`, a bare `nginx`, an ARG-built `python:${PY}-slim`, a `COPY --from=uv:0.13.0`) and on 9 real unpinned references in 4 Dockerfiles; green (exit 0) on homelab's images/devbox (digest-pinned) and on a planted file of pinned forms. \
 The digest to write comes from `crane digest <image:tag>` (network; seen: exit 0, one sha256 line). Keeping a pin from freezing a shipped image is the ship-updater row's"""
-install = "`blueprint init` writes tools/check_dockerfile_pins.py; justfile: `python3 -I tools/check_dockerfile_pins.py --context <name>...` (a dependency of `check`); pin with `crane digest`"
-config = [{ any = [{ path = "justfile", contains = "check_dockerfile_pins" }, { path = "Makefile", contains = "check_dockerfile_pins" }] }]
+install = "optional: `[tool.blueprint.gate] image-pins = true` (and `image-pin-contexts = [\"<name>\"]`) makes the rendered `images` step run `python -m blueprint.recipes.check_dockerfile_pins`, so a repo copies no script; pin with `crane digest`"
+config = [{ any = [{ path = "justfile", contains = "check_dockerfile_pins" }, { path = ".config/blueprint/images.just", contains = "check_dockerfile_pins" }, { path = ".blueprint/images.just", contains = "check_dockerfile_pins" }] }]
 gate = "check_dockerfile_pins"
 
 [[role]]
 role = "tests"
 tool = """every image is built by the gate (a Dockerfile nothing builds is untested, and a build that breaks is found at the deploy). \
 A test image the gate builds (a2kay's scripts/prune/test.Dockerfile, the shelf's tools/gate/gate.Dockerfile) is exercised by that gate: a recipe `just check` reaches names its path (`docker build -f <path>`). \
-Each Dockerfile is judged on its own: the gate names its path (`docker build -f <path>`)."""
-install = """an image nothing builds is first a question: if nothing deploys it, delete it. Otherwise a recipe `just check` reaches builds it with `docker build -f <path>`."""
+Each Dockerfile is judged on its own: a `docker build` line in the gate names its path (`docker build -f <path>`). `docker build --check -f <path>` counts: BuildKit parses and lints the file in about a second and runs no layer, so a failing `RUN` is found only by a full build; a path in a comment or an `echo` counts for nothing."""
+install = """an image nothing builds is first a question: if nothing deploys it, delete it. Otherwise a recipe `just check` reaches builds it with `docker build -f <path>`, or the cheap proof `docker build --check -f <path> <context>` (syntax and lint, no layers)."""
 config = [{ built = "dockerfiles" }]
 
 [[role]]

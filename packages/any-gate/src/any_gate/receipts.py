@@ -2,18 +2,22 @@
 
 The file is `{"version": 1, "receipts": {name: [key, ...]}}`, newest key first, at most `keep` per name. It is plain JSON so a reader in
 any language can use it. A missing, unreadable or malformed file remembers nothing (a rerun, never a false pass); the next `record`
-writes a clean one. The file is replaced whole and atomically, so a reader never sees half of it; two writers at once may lose one record.
+writes a clean one. The file is replaced whole and atomically, so a reader never sees half of it; writers take an exclusive lock on a
+sidecar `<file>.lock` around read-modify-write, so gates recording at once lose no record.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from atomic_io import atomic_write_json
 from content_digest import digest
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 VERSION = 1
@@ -41,10 +45,17 @@ class Receipts:
 
     def record(self, name: str, key: str) -> None:
         """Remember that `name` passed under `key`; the oldest keys of `name` beyond `keep` are forgotten."""
-        receipts = self._read()
-        receipts[name] = [key, *(k for k in receipts.get(name, []) if k != key)][: self._keep]
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(self._path, {"version": VERSION, "receipts": receipts}, indent=1, sort_keys=True)
+        with self._locked():
+            receipts = self._read()
+            receipts[name] = [key, *(k for k in receipts.get(name, []) if k != key)][: self._keep]
+            atomic_write_json(self._path, {"version": VERSION, "receipts": receipts}, indent=1, sort_keys=True)
+
+    @contextmanager
+    def _locked(self) -> Generator[None]:
+        with self._path.with_name(self._path.name + ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
     def _read(self) -> dict[str, list[str]]:
         try:

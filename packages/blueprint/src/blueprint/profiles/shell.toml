@@ -10,20 +10,20 @@ source = "shell-and-secrets.md (2026-10-11): shellcheck and shfmt seen red on pl
 
 [[role]]
 role = "toolchain"
-na = "a script has no language version; the interpreter is its shebang's (bash 3.2 on macOS, 5.x on Linux). The two tools below are pinned in mise.toml (ADR 0024); a script that needs bash 4+ says so in its header"
+na = "a script has no language version; the interpreter is its shebang's (bash 3.2 on macOS, 5.x on Linux). The two tools below are pinned in .config/mise.toml (ADR 0024); a script that needs bash 4+ says so in its header"
 
 [[role]]
 role = "formatter"
 tool = "shfmt 3.14.1 (mvdan/sh; mise `shfmt`) with `-d`, its style in a committed .editorconfig ([*.sh] indent_style, indent_size, switch_case_indent)"
-install = "mise.toml: shfmt = \"3.14.1\"; .editorconfig [*.sh]; justfile: `shfmt -d $(git ls-files '*.sh')` (exit 1 and a diff when unformatted); a first adoption runs `shfmt -w` once. Scripts that are deploy inputs (baked into an image, mounted by a stack) redeploy when reformatted: reformat them with a planned deploy, or scope shfmt away from them with the reason"
+install = ".config/mise.toml: shfmt = \"3.14.1\"; .editorconfig [*.sh]; justfile: `shfmt -d $(git ls-files '*.sh')` (exit 1 and a diff when unformatted); a first adoption runs `shfmt -w` once. Scripts that are deploy inputs (baked into an image, mounted by a stack) redeploy when reformatted: reformat them with a planned deploy, or scope shfmt away from them with the reason"
 config = [{ path = ".editorconfig", contains = "[*.sh" }, { path = "mise.toml", contains = "shfmt" }]
 gate = "shfmt"
 
 [[role]]
 role = "linter"
 tool = "shellcheck 0.11.0 (koalaman/shellcheck; mise `shellcheck`) at its default severity (style and up) on every tracked script; each disable is an inline `# shellcheck disable=SCnnnn` with a reason"
-install = "mise.toml: shellcheck = \"0.11.0\"; justfile: a `scripts` recipe, `git ls-files -z '*.sh' | xargs -0 -r shellcheck`, a dependency of `check`. A red repo starts at `-S warning` and tightens; never `-S error`: on a planted script it missed SC2086 (unquoted expansion) and SC2115 (`rm -rf $DIR/*`)"
-config = [{ any = [{ path = "justfile", contains = "shellcheck" }, { path = "Makefile", contains = "shellcheck" }, { path = ".pre-commit-config.yaml", contains = "shellcheck" }] }]
+install = ".config/mise.toml: shellcheck = \"0.11.0\"; justfile: a `scripts` recipe, `git ls-files -z '*.sh' | xargs -0 -r shellcheck`, a dependency of `check`. A red repo starts at `-S warning` and tightens; never `-S error`: on a planted script it missed SC2086 (unquoted expansion) and SC2115 (`rm -rf $DIR/*`)"
+config = [{ any = [{ path = "justfile", contains = "shellcheck" }, { path = ".pre-commit-config.yaml", contains = "shellcheck" }] }]
 gate = "shellcheck"
 [[role.alternative]]
 label = "the shellcheck-precommit hook, run by the gate's `prek run`"
@@ -35,12 +35,12 @@ na = "a shell has no types; its strictness is strict mode, judged in its own row
 
 [[role]]
 role = "dependencies"
-na = "a script's dependencies are the binaries it calls; the ones the repo installs are pinned in mise.toml (stack.tool-pins)"
+na = "a script's dependencies are the binaries it calls; the ones the repo installs are pinned in .config/mise.toml (stack.tool-pins)"
 
 [[role]]
 role = "tests"
 tool = "bats-core 1.14.0 (mise `bats`, aqua:bats-core/bats-core) on tests/shell/*.bats: one file per script with logic, every external binary (ssh, python3, curl) a stub on PATH from tests/shell/stubs/, plain `[ ]` / `[[ ]]` assertions (no bats-support or bats-assert: nothing to pin or vendor); a sourced helper is sourced in a child `bash -c` so its `exit` fails the case, not the run"
-install = "mise.toml: bats = \"1.14.0\"; tests/shell/<script>.bats + tests/shell/stubs/<binary> (chmod +x); justfile: a `shell-test` recipe, `bats tests/shell`, a dependency of `check` (exit 1 on any failed case, 1 also when the directory is missing). Scripts that only wrap a command have no logic to test: no file. A deploy-path property (exec bit surviving a bundle) is not a bats test"
+install = ".config/mise.toml: bats = \"1.14.0\"; tests/shell/<script>.bats + tests/shell/stubs/<binary> (chmod +x); justfile: a `shell-test` recipe, `bats tests/shell`, a dependency of `check` (exit 1 on any failed case, 1 also when the directory is missing). Scripts that only wrap a command have no logic to test: no file. A deploy-path property (exec bit surviving a bundle) is not a bats test"
 config = [{ path = "tests/shell/*.bats" }, { path = "mise.toml", contains = "bats" }]
 gate = "bats"
 
@@ -59,5 +59,5 @@ na = "scripts are leaf entry points; one that outgrows a screen of logic moves t
 [[role]]
 role = "hooks"
 tool = "prek per commit on staged *.sh: shellcheck and shfmt -d, the commands the gate runs"
-install = ".pre-commit-config.yaml: the koalaman/shellcheck-precommit hook (pinned by rev, same version as mise.toml) and a local `shfmt` hook (language: system, files: \\.sh$, entry: shfmt -d)"
+install = ".config/pre-commit-config.yaml: the koalaman/shellcheck-precommit hook (pinned by rev, same version as .config/mise.toml) and a local `shfmt` hook (language: system, files: \\.sh$, entry: shfmt -d)"
 config = [{ path = ".pre-commit-config.yaml", contains = "shellcheck" }]

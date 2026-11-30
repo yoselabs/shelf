@@ -19,7 +19,7 @@ evidence, then return to where the run was and show the pending decision again. 
 holds becomes a `blueprint lacks:` bead (§6), not an exception granted in chat.
 
 **Resume rule:** after compaction or a new session, re-invoke the skill, read
-`docs/blueprint/README.md` in the repo, and continue from the first concern that is not all ✅.
+`.config/blueprint/reports/README.md` in the repo (re-run `check --audit --write` if it is missing: the folder is git-ignored), and continue from the first concern that is not all ✅.
 
 **Verdicts** come from the engine, never from your judgment: `not set up` · `failing` ·
 `passing` · `not applicable` · `not checked`. `not checked` is never a pass.
@@ -55,7 +55,7 @@ what passed, a lease queues runs); `check --brief` is the per-commit step. A rep
 
 ## 2. Audit
 
-1. `check --repo . --audit --write` writes `docs/blueprint/README.md` (one row per concern,
+1. `check --repo . --audit --write` writes `.config/blueprint/reports/README.md` (git-ignored; one row per concern,
    grouped by layer) and one table per concern. Read the README and `--audit` only; open a
    concern's file only to remediate it. The JSON (`--json`) is for scripts, not for reading.
 2. A `not checked` row that is not a blueprint gap: find why (a missing tool, no commits).
@@ -69,9 +69,15 @@ what passed, a lease queues runs); `check --brief` is the per-commit step. A rep
    desktop app, library versus application). One numbered question round, grouped, each with your recommended answer.
 4. Show the owner the plan (§4) and stop.
 
-The audit writes `docs/blueprint/checkpoints.txt`, the set it judged. Between audits the repo's gate
-enforces that set; a checkpoint the shelf added later shows as 🆕 and warns without failing, until
-the next audit takes it in. So rerun the audit whenever the shelf moves.
+The layout row `layout.stacks-in-own-folders` (ADR 0034) fails a repo with two code bases where one sits at the root or in a folder not
+named `backend/` or `frontend/`. Its remediation names the `git mv`; the move is the owner's (it touches every path a recipe, hook and
+Dockerfile names), so show the list of broken paths with the plan, run `blueprint gate render` after the move, and never weaken the row.
+One code base at the root, with a node folder that only runs build tools, passes.
+
+The audit writes nothing tracked (ADR 0018). The pinned tag decides which checkpoints judge the repo, so a
+checkpoint the shelf added fails right after a pin bump. A repo that cannot fix one yet waives it in its config:
+`[[tool.blueprint.waivers]]` with `id`, `reason`, `until` (at most 90 days out). An expired, reasonless or
+unknown-id waiver fails. A leftover `docs/blueprint/checkpoints.txt` or tracked report fails `gate.no-audit-leftovers`.
 
 ## 3. Remediate (after the owner's yes)
 
@@ -170,7 +176,7 @@ file's §10 says. Its ❌ rows become beads like any other finding.
 
 - Writing ✅ for a row the engine reported otherwise is the failure this skill exists to prevent.
 - Hooks: never let bd install its own (`bd init --skip-hooks`; `bd hooks install` never). bd's
-  hooks run from `.pre-commit-config.yaml` via prek; bd's own injection makes a failing check stop
+  hooks run from `.config/pre-commit-config.yaml` via prek (`prek install -c .config/pre-commit-config.yaml`); bd's own injection makes a failing check stop
   blocking commits in other managers' hook files.
 - `--audit` adds the audit-only rows: slow ones (a fresh clone running `just check`) and ones
   reading this clone's state (installed hooks, bd's database). The repo's `just blueprint` skips them.

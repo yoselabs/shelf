@@ -1,0 +1,78 @@
+# Banned tools (owner decision 2026-11-28): one family per replacement, one audit row per family (`tools.<family id>`, waivable, ADR 0018).
+# A row is data. Evidence kinds a tool may list:
+#   files       file names found anywhere in the repo (glob); a `requirements*.txt` beside a `uv.lock` is an export, not an install source
+#   tables      `file:dotted.table` in a TOML file (pyproject.toml)
+#   deps        Python dependency names in any pyproject.toml (project, optional-dependencies, dependency-groups)
+#   manager     the name before `@` in a package.json `packageManager`
+#   patterns    regexes over the lines of recipe files (justfile, *.just, Makefile, *.sh, Dockerfile*, .pre-commit-config.yaml, mise.toml);
+#               comment lines are skipped
+# `fix` is what the owner is told to do for that tool; `use` completes "you use <tool>: use <required>".
+
+[[family]]
+id = "pnpm-only"
+statement = "a node stack uses pnpm only: no npm or yarn lockfile, packageManager, or recipe"
+required = "pnpm"
+stacks = ["node", "node-tooling"]
+
+[[family.tool]]
+name = "npm"
+files = ["package-lock.json", "npm-shrinkwrap.json"]
+manager = "npm"
+patterns = ['(?<![\w-])npm (?:ci|install|i|run|exec|test|audit|publish)\b', '(?<![\w-])npx\b']
+fix = "delete package-lock.json, run `pnpm import` (it reads the lockfile) and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\" in package.json; replace `npm ci` with `pnpm install --frozen-lockfile`, `npm run x` with `pnpm run x`, `npx x` with `pnpm exec x` (`pnpm dlx x` for a tool that is not a dependency)"
+
+[[family.tool]]
+name = "yarn"
+files = ["yarn.lock", ".yarnrc.yml"]
+manager = "yarn"
+patterns = ['(?<![\w-])yarn (?:install|add|run|exec|dlx|test|workspace|--immutable)\b']
+fix = "delete yarn.lock, run `pnpm import` and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\"; replace `yarn install --immutable` with `pnpm install --frozen-lockfile`, `yarn x` with `pnpm x`"
+
+[[family]]
+id = "uv-only"
+statement = "a Python stack uses uv only: no pip, poetry or pipenv file, table, or recipe"
+required = "uv"
+stacks = ["python", "python-uv"]
+
+[[family.tool]]
+name = "pip"
+files = ["requirements.txt", "requirements-*.txt", "requirements_*.txt", "requirements/*.txt"]
+patterns = ['(?<![\w-])(?<!uv )pip3? install\b(?! (?:-\S+ )*uv\b)', '-m pip\b', '(?<![\w-])pip-compile\b', '(?<![\w-])pip-sync\b']
+fix = "declare dependencies in pyproject.toml ([project] and [dependency-groups]), run `uv lock` and commit uv.lock; replace `pip install -r requirements.txt` with `uv sync --locked`, `pip install x` with `uv add x`, `python -m pip` with `uv pip` only where a recipe truly needs an ad-hoc install"
+
+[[family.tool]]
+name = "poetry"
+files = ["poetry.lock", "poetry.toml"]
+tables = ["pyproject.toml:tool.poetry"]
+deps = ["poetry", "poetry-core"]
+patterns = ['(?<![\w-])poetry (?:install|run|add|lock|build|shell|publish|export)\b']
+fix = "move [tool.poetry.dependencies] into [project].dependencies and the dev group into [dependency-groups], delete poetry.lock, run `uv lock`, and replace `poetry run x` with `uv run x`, `poetry install` with `uv sync --locked`; the build backend becomes hatchling or uv_build"
+
+[[family.tool]]
+name = "pipenv"
+files = ["Pipfile", "Pipfile.lock"]
+deps = ["pipenv"]
+patterns = ['(?<![\w-])pipenv\b']
+fix = "move the Pipfile packages into pyproject.toml, delete Pipfile and Pipfile.lock, run `uv lock`, and replace `pipenv run x` with `uv run x`"
+
+[[family]]
+id = "pyrefly-only"
+statement = "a Python stack type-checks with pyrefly only: no mypy or ty file, table, dependency, or recipe"
+required = "pyrefly"
+stacks = ["python", "python-uv"]
+
+[[family.tool]]
+name = "mypy"
+files = ["mypy.ini", ".mypy.ini"]
+tables = ["pyproject.toml:tool.mypy"]
+deps = ["mypy"]
+patterns = ['(?<![\w-])mypy\b', '(?<![\w-])dmypy\b']
+fix = "delete the mypy config and dependency, add `pyrefly` as a dev dependency with [tool.pyrefly] in pyproject.toml, and run `uv run pyrefly check` in the gate (ty is not wanted: pyrefly is the choice for now)"
+
+[[family.tool]]
+name = "ty"
+files = ["ty.toml", ".ty.toml"]
+tables = ["pyproject.toml:tool.ty"]
+deps = ["ty"]
+patterns = ['(?<![\w-])(?:uvx? (?:run )?)?ty check\b', '(?<![\w-])uvx ty\b']
+fix = "delete the ty config and dependency, add `pyrefly` as a dev dependency with [tool.pyrefly] in pyproject.toml, and run `uv run pyrefly check` in the gate (ty is not wanted: pyrefly is the choice for now)"

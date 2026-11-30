@@ -1,6 +1,6 @@
 # Health signals
 
-Read before planning. The system is healthy when these trend the right way. A bad trend is a defect in slicing or in the system, never noise; the only accepted excuse is `phase = "early"`, and even then the trend must turn within weeks. The task-loop dashboard and run retro compute them (weekly); an agent never computes them by hand. ``uv.lock`, `mise.lock`, the generated catalog indexes` names this repo's shared hot files; ``packages/*/src` contracts and `catalog/`` its Core folder.
+Read before planning. The system is healthy when these trend the right way. A bad trend is a defect in slicing or in the system, never noise; the only accepted excuse is `phase = "early"`, and even then the trend must turn within weeks. The task-loop dashboard and run retro compute them (weekly); an agent never computes them by hand. ``uv.lock`, `.config/mise.lock`, the generated catalog indexes` names this repo's shared hot files; ``packages/*/src` contracts and `catalog/`` its Core folder.
 
 | signal | healthy trend | a bad trend means | planner action |
 |---|---|---|---|
