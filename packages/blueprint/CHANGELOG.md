@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **BREAKING: `.blueprint/` -> `.config/blueprint/` (ADR 0035, shelf-ossx).** Render writes only the new folder and moves the `import '.blueprint/...'` lines; guard, drift and audit read the new folder first, the old second; new row `layout.blueprint-parts-in-config` (waivable) fails a repo still on `.blueprint/`. Consumer step at the bump: `uv run blueprint gate render` (or `git mv .blueprint .config/blueprint` plus the justfile import edit), commit.
+- Dockerfile and compose spanning projects: root -> `deploy/` (shelf-ossx); `images` builds `deploy/` from the repo root and `layout.root-files-in-config` fails a root one in a multi-project repo (ADR 0035).
+- **`mise.toml` and `mise.lock` move to `.config/` (shelf-ossx, ADR 0035).** `layout.root-files-in-config` lists both with `git mv mise.toml .config/mise.toml` and `git mv mise.lock .config/mise.lock`; the pin rows read `.config/` first, the root second; `blueprint init` writes `.config/mise.toml`; move both together (mise reads a lock only beside its config) -> a repo at the root now fails the row until it moves.
+- `layout.root-files-in-config` fails a root `gate-inputs.toml` with `git mv gate-inputs.toml .config/gate-inputs.toml`; the gate-inputs rows read `.config/` first, the root second, and name the file read.
 - **Hook config moves (shelf-ossx, ADR 0035).** `.pre-commit-config.yaml` -> `.config/pre-commit-config.yaml`: every reader takes `.config/` first and the root second, `blueprint init` writes it there and runs `prek install -c .config/pre-commit-config.yaml`, `layout.root-files-in-config` lists the `git mv`, and `gate.hooks-installed` fails a shim that lacks `--config=` and names the reinstall (re-run it in every existing clone).
 
 ## 0.24.0

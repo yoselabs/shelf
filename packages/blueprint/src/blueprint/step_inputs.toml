@@ -1,5 +1,5 @@
-# The files each gate step reads, by step name: the blueprint's DEFAULT, rendered into a repo's `.blueprint/step-inputs.toml` for the
-# steps that repo's gate runs (any-gate reads it with the repo's own `gate-inputs.toml`, which holds only exceptions).
+# The files each gate step reads, by step name: the blueprint's DEFAULT, rendered into a repo's `.config/blueprint/step-inputs.toml` for the
+# steps that repo's gate runs (any-gate reads it with the repo's own `.config/gate-inputs.toml`, which holds only exceptions).
 # fnmatch on the whole path, `*` crosses `/`. A tool's config file is an input too: an under-declared step skips a change that breaks it.
 # Same names across stacks where the slot is the same (`arch`: import-linter for python, dependency-cruiser for node).
 blueprint = ["*"]
@@ -12,12 +12,12 @@ arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.shellcheckrc"]
 # The node steps: the node folder (`@NODE@/*`, rendered) and the pinned node and tools (mise.toml, mise.lock).
 # The image tools read the Dockerfiles, the compose files, their configs and the pinned tools (mise.toml, mise.lock).
-images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*"]
-ui-lint = ["@NODE@/*", "mise.*"]
-ui-types = ["@NODE@/*", "mise.*"]
-ui-deps = ["@NODE@/*", "mise.*"]
-ui-arch = ["@NODE@/*", "mise.*"]
-ui-test = ["@NODE@/*", "mise.*"]
+images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*", "*config/mise.*"]
+ui-lint = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-types = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
 
 # Why a default step runs on any change (kind: why), the kinds of the audit row gate.wide-inputs-have-a-reason.
 [wide]

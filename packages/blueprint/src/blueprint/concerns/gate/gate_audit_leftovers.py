@@ -27,7 +27,8 @@ def audit_leftovers(ctx: Context) -> Finding:
         return passing(f"{_DIR} holds no tracked baseline or audit report")
     return failing(
         f"tracked audit leftovers (the audit writes nothing tracked any more): {', '.join(stale)}",
-        "run `blueprint gate clean-reports` (git rm of exactly these files); `check --write` reports go to the ignored .blueprint/reports/",
+        "run `blueprint gate clean-reports` (git rm of exactly these files); `check --write` reports go to the ignored "
+        ".config/blueprint/reports/",
         FixedBy.AUTO,
     )
 

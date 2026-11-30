@@ -116,14 +116,14 @@ prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035; prek finds
 | pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, its exit code explained; `BD_DOLT_PUSH_OPTIONAL=1` to push offline; bare `bd dolt push` only as a fallback), then `just check` unless HEAD's tree already passed it | Heavy checks once per push, and not twice per tree |
 
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
-`mise trust --yes && mise install --locked` (the exact tools mise.toml pins, from mise.lock; ADR 0024), the stack's sync
+`mise trust --yes && mise install --locked` (the exact tools .config/mise.toml pins, from .config/mise.lock; ADR 0024), the stack's sync
 (python: `uv sync --locked`), `bd bootstrap` in a beads repo (its database comes from refs/dolt/data, not from git),
 then `prek install -c .config/pre-commit-config.yaml`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
 
 ## Tool versions
 
-Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in `mise.toml` and locked in
-`mise.lock`; agent CLIs (codex, claude code, opencode, gemini) are never pinned (they update themselves per machine), and
+Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in `.config/mise.toml` and locked in
+`.config/mise.lock`; agent CLIs (codex, claude code, opencode, gemini) are never pinned (they update themselves per machine), and
 a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; never install one with brew, apt or a curl script for this repo. A bump is a commit: edit the version, run
 `mise lock`, commit both. `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not pin them again.
 

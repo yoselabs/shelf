@@ -13,10 +13,10 @@ distilled_into: blueprint gate render.py and just/*.just (the parts), `blueprint
 
 ## Decision
 
-- `blueprint gate render` writes `.blueprint/base.just` (the gate: `check`, `guard`, `preset`, `render`, `blueprint`, `steps`, `tools`, ...) and one
-  `.blueprint/<stack>.just` per detected stack that has a part (python, shell). Plain text, deterministic: the same repo gives the same bytes,
+- `blueprint gate render` writes `.config/blueprint/base.just` (the gate: `check`, `guard`, `preset`, `render`, `blueprint`, `steps`, `tools`, ...) and one
+  `.config/blueprint/<stack>.just` per detected stack that has a part (python, shell). Plain text, deterministic: the same repo gives the same bytes,
   so a Rust blueprint can render the same files.
-- The repo's `justfile` keeps `set allow-duplicate-recipes` and one `import '.blueprint/<part>.just'` per part, and owns everything else.
+- The repo's `justfile` keeps `set allow-duplicate-recipes` and one `import '.config/blueprint/<part>.just'` per part, and owns everything else.
   `blueprint gate render` adds missing imports and never rewrites the rest.
 - Extension points: a recipe defined in the repo's justfile replaces the base or stack recipe of the same name; `check-extra` (private,
   empty in the base) runs one more thing in the gate.

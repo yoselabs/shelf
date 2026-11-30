@@ -65,7 +65,7 @@ repos:
   hooks:
   - id: blueprint-hook
     name: staged files (secrets, guard, preset, ruff)
-    # One process, not five `uv run` starts: the secret scan (gitleaks, pinned in mise.toml, over the index), the local-shelf-source
+    # One process, not five `uv run` starts: the secret scan (gitleaks, pinned in .config/mise.toml, over the index), the local-shelf-source
     # guard, preset drift (only when pyproject.toml is staged) and ruff check and format over the staged Python files.
     entry: uv run --frozen blueprint gate hook
     language: system

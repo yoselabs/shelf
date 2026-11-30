@@ -1151,14 +1151,12 @@ repo-tests = "tests"
 # `tests/test_root_reads_are_mapped.py` (any_gate_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
 # Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), CONTEXT.md, .codex/, .task-loop.json.
 [tool.any-gate.python.reads]
-".pre-commit-config.yaml" = ["blueprint"]
 "justfile" = ["blueprint", "any-gate", "any-gate-python"]
-".blueprint/*" = ["blueprint", "any-gate"]
+".config/blueprint/*" = ["blueprint", "any-gate"]
 "gate-inputs.toml" = ["blueprint", "any-gate"]
-"mise.toml" = ["blueprint"]
-"mise.lock" = ["blueprint"]
+".pre-commit-config.yaml" = ["blueprint"]
 ".python-version" = ["blueprint"]
-".config/*" = ["blueprint"]
+".config/*" = ["blueprint", "any-gate"]
 
 # What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
 # `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key

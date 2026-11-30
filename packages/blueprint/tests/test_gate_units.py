@@ -295,15 +295,15 @@ def test_combine_refuses_when_a_unit_has_no_data(repo: Repo, tmp_path: Path) -> 
 
 
 def _gate(repo: Repo, justfile: str) -> tuple[Verdict, str]:
-    repo.write(".blueprint/base.just", "check:\n    true\n\n[private]\ncheck-extra:\n    @:\n")
-    repo.write(".blueprint/python.just", "[group('gate')]\ntest:\n    uv run blueprint gate test\n\nlint:\n    true\n")
+    repo.write(".config/blueprint/base.just", "check:\n    true\n\n[private]\ncheck-extra:\n    @:\n")
+    repo.write(".config/blueprint/python.just", "[group('gate')]\ntest:\n    uv run blueprint gate test\n\nlint:\n    true\n")
     repo.write("justfile", "set allow-duplicate-recipes\n" + justfile.removeprefix("set allow-duplicate-recipes\n"))
     rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
     return rows["gate.recipe-shadowing"].verdict, rows["gate.recipe-shadowing"].evidence
 
 
 def test_a_justfile_that_redefines_a_rendered_recipe_fails_naming_it(repo: Repo) -> None:
-    verdict, evidence = _gate(repo, "import '.blueprint/base.just'\nimport '.blueprint/python.just'\n\ntest:\n    pytest\n")
+    verdict, evidence = _gate(repo, "import '.config/blueprint/base.just'\nimport '.config/blueprint/python.just'\n\ntest:\n    pytest\n")
     assert verdict is Verdict.FAILING
     assert "test" in evidence
 
@@ -315,13 +315,15 @@ def test_defaulted_and_imported_recipe_shadows_are_reported(repo: Repo, header: 
     if location != "justfile":
         repo.write(location, own)
         own = f"import '{location}'\n"
-    verdict, evidence = _gate(repo, "set allow-duplicate-recipes\nimport '.blueprint/base.just'\nimport '.blueprint/python.just'\n" + own)
+    imports = "import '.config/blueprint/base.just'\nimport '.config/blueprint/python.just'\n"
+    verdict, evidence = _gate(repo, "set allow-duplicate-recipes\n" + imports + own)
     assert verdict is Verdict.FAILING
     assert header.split(maxsplit=1)[0] in evidence
 
 
 def test_check_extra_is_the_declared_extension_point_and_is_not_shadowing(repo: Repo) -> None:
-    verdict, _ = _gate(repo, "import '.blueprint/base.just'\nimport '.blueprint/python.just'\n\ncheck-extra:\n    true\n\nown:\n    true\n")
+    imports = "import '.config/blueprint/base.just'\nimport '.config/blueprint/python.just'\n"
+    verdict, _ = _gate(repo, imports + "\ncheck-extra:\n    true\n\nown:\n    true\n")
     assert verdict is Verdict.PASSING
 
 
@@ -330,7 +332,7 @@ def test_a_declared_override_for_the_recipe_passes_and_says_why(repo: Repo) -> N
         "docs/blueprint/blueprint.toml",
         '[[override]]\nid = "gate.recipe-shadowing"\nscope = "test"\nreason = "runs the duckdb-safe coverage form"\nexpires = 2099-01-01\n',
     )
-    verdict, evidence = _gate(repo, "import '.blueprint/base.just'\nimport '.blueprint/python.just'\n\ntest:\n    pytest\n")
+    verdict, evidence = _gate(repo, "import '.config/blueprint/base.just'\nimport '.config/blueprint/python.just'\n\ntest:\n    pytest\n")
     assert verdict is Verdict.PASSING
     assert "test" in evidence
 

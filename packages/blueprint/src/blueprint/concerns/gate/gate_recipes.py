@@ -8,12 +8,11 @@ import shlex
 import tempfile
 from pathlib import Path
 
-from blueprint import gate_graph, render
+from blueprint import gate_graph, parts_folder, render
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, not_checked, passing
 
 ID = "gate.recipe-shadowing"
-FOLDER = ".blueprint"
 # The extension point base.just declares for a repo to define; every other rendered name is blueprint's.
 EXTENSION_POINTS = frozenset({"check-extra"})
 
@@ -42,7 +41,8 @@ def _dump_parts(ctx: Context, parts: list[Path]) -> set[str] | None:
 def shadowing(ctx: Context) -> Finding:
     """The justfile imports blueprint's rendered parts and defines a recipe of the same name."""
     own = next((n for n in gate_graph.JUSTFILES if ctx.path(n).is_file()), None)
-    parts: list[Path] = sorted(ctx.path(FOLDER).glob("*.just")) if ctx.path(FOLDER).is_dir() else []
+    folder = ctx.path(parts_folder.present(ctx.repo))
+    parts: list[Path] = sorted(folder.glob("*.just")) if folder.is_dir() else []
     if own is None or not parts:
         return not_applicable("the gate imports no blueprint-rendered parts")
     definitions = _dump_recipe_names(ctx, own)
@@ -51,7 +51,9 @@ def shadowing(ctx: Context) -> Finding:
     # The parts are dumped together: one may need a recipe another defines (`generated-ui-css: ui-install`), so none parses alone.
     owned = _dump_parts(ctx, parts)
     if owned is None:
-        return not_checked("just could not dump the rendered recipe definitions in .blueprint; fix a part or install the pinned just")
+        return not_checked(
+            f"just could not dump the rendered recipe definitions in {parts_folder.FOLDER}; fix a part or install the pinned just"
+        )
     # The dump flattens imports and loses source locations. Attribute its validated names to consumer declarations; do not interpret
     # parameter/default syntax. Assignments have a separate := token and indented lines belong to recipe bodies.
     consumer: set[str] = set()

@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import facts
+from blueprint import facts, parts_folder
 from blueprint.model import FixedBy, Verdict, without_git_location
 from blueprint.runner import active
 
@@ -272,12 +272,12 @@ def as_json(run: Run) -> str:
 
 # Where `check --write` puts the narrative reports: ignored by git (its own `.gitignore`), so they never show in a diff or go stale in a
 # commit. Nothing the audit writes is tracked (ADR 0018).
-REPORTS_DIR = ".blueprint/reports"
+REPORTS_DIR = parts_folder.REPORTS
 _STAMP_OPENING = "Written by `blueprint check --write` on "
 
 
 def write(run: Run, repo: Path, today: date) -> list[Path]:
-    """Write `.blueprint/reports/README.md` (the summary) and `<concern>.md` per concern; return the paths.
+    """Write `.config/blueprint/reports/README.md` (the summary) and `<concern>.md` per concern; return the paths.
 
     It removes the reports this command wrote for a concern the run no longer has (a stack that became
     another, a report left by a stack name that no longer exists).

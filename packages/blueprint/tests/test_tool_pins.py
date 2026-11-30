@@ -69,6 +69,23 @@ def test_no_mise_toml_is_not_set_up_and_names_the_tools(repo: Repo) -> None:
     assert "prek" in evidence
 
 
+def test_pins_and_lock_in_dot_config_are_read(repo: Repo) -> None:
+    _tools_repo(repo)
+    (repo.root / ".config").mkdir(exist_ok=True)
+    for name in ("mise.toml", "mise.lock"):
+        (repo.root / name).rename(repo.root / ".config" / name)
+    assert _pins(repo)[0] is Verdict.PASSING
+    (repo.root / ".config" / "mise.lock").unlink()
+    assert "no mise.lock" in _pins(repo)[1]
+
+
+def test_the_new_place_wins_over_the_root(repo: Repo) -> None:
+    _tools_repo(repo, '[tools]\nprek = "latest"\n')
+    repo.write(".config/mise.toml", _PINS)
+    repo.write(".config/mise.lock", _LOCK)
+    assert _pins(repo)[0] is Verdict.PASSING
+
+
 def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
     _tools_repo(repo)
     assert _pins(repo)[0] is Verdict.PASSING

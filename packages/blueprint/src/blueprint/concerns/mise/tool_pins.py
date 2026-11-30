@@ -159,7 +159,7 @@ def tool_pins(ctx: Context) -> Finding:
     if ctx.read(_MISE) is None:
         return not_set_up(
             f"no mise.toml; the repo runs {wanted}",
-            f"write mise.toml with an exact version per tool ([tools] {_example(wanted_tools)}), "
+            f"write .config/mise.toml with an exact version per tool ([tools] {_example(wanted_tools)}), "
             f"run `mise lock`, commit both, and add {_INSTALL} (ADR 0024)",
         )
     pins = _pins(ctx)

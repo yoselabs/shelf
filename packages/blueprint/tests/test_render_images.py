@@ -31,19 +31,19 @@ COMPOSE = "services:\n  db:\n    image: postgres:17\n"
 
 
 def _steps(repo: Repo) -> list[str]:
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     line = next(line for line in base.splitlines() if line.startswith("check:"))
     return re.findall(r'"([\w-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
 
 
 def _images(repo: Repo) -> str:
-    return render.parts(repo.root)[".blueprint/images.just"]
+    return render.parts(repo.root)[".config/blueprint/images.just"]
 
 
 def test_a_repo_with_no_image_files_renders_no_images_step(repo: Repo) -> None:
     repo.write("README.md", "x\n")
     repo.commit()
-    assert ".blueprint/images.just" not in render.parts(repo.root)
+    assert ".config/blueprint/images.just" not in render.parts(repo.root)
     assert "images" not in _steps(repo)
 
 
@@ -272,3 +272,45 @@ def test_the_images_inputs_include_the_configs_in_dot_config(repo: Repo) -> None
     assert any(fnmatch.fnmatch(".config/hadolint.yaml", g) for g in globs)
     assert any(fnmatch.fnmatch(".config/yamlfmt.yaml", g) for g in globs)
     assert any(fnmatch.fnmatch(".config/dclintrc.json", g) for g in globs)
+
+
+def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> None:
+    """ADR 0035: `deploy/` is the home of a Dockerfile and compose file spanning projects; the engine reads it as the root."""
+    repo.write("deploy/Dockerfile", PINNED)
+    repo.write("deploy/compose.yml", COMPOSE)
+    repo.commit()
+    images = _images(repo)
+    for tool in ("hadolint", "dclint", "yamlfmt", "docker build --check", "config --no-interpolate"):
+        assert tool in images
+    assert "images" in _steps(repo)
+
+
+def test_the_build_check_of_a_deploy_dockerfile_uses_the_repo_root_as_its_context(repo: Repo) -> None:
+    """A `deploy/Dockerfile` copies from the repo root (compose `build.context: ..`); a project folder's builds from itself."""
+    repo.write("deploy/Dockerfile", PINNED)
+    repo.commit()
+    assert 'case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac' in _images(repo)
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker CLI missing")
+def test_docker_build_check_and_compose_config_pass_on_a_deploy_fixture(tmp_path: Path) -> None:
+    (tmp_path / "deploy").mkdir()
+    (tmp_path / "app.txt").write_text("x\n", encoding="utf-8")
+    (tmp_path / "deploy/Dockerfile").write_text("FROM scratch\nCOPY app.txt /app.txt\n", encoding="utf-8")
+    (tmp_path / "deploy/compose.yml").write_text(
+        "services:\n  app:\n    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", encoding="utf-8"
+    )
+    build = subprocess.run(
+        ["docker", "build", "--check", "-f", "deploy/Dockerfile", "."], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    config = subprocess.run(
+        ["docker", "compose", "-f", "deploy/compose.yml", "config", "--no-interpolate", "-q"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if "Cannot connect" in build.stderr or "daemon" in build.stderr:
+        pytest.skip("docker daemon not running")
+    assert build.returncode == 0, build.stderr
+    assert config.returncode == 0, config.stderr

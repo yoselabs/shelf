@@ -131,7 +131,7 @@ def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
     for marker, argv in _FRESH_CLONE_STEPS:
         # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
         folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
-        if not (folder / marker).is_file():
+        if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
         done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
         if argv[0] == "bd" and done is not None and done.returncode != 0:

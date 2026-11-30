@@ -64,8 +64,8 @@ def test_a_step_that_declares_everything_is_sound_by_construction() -> None:
 
 
 def test_the_gate_definition_files_are_covered_by_the_run_everything_rule() -> None:
-    tracked = TRACKED | {"justfile", ".blueprint/base.just", "gate-inputs.toml"}
-    got = reads.judge("lint", ["src/*"], tracked, _trace({"src/a.py", "justfile", ".blueprint/base.just"}), ())
+    tracked = TRACKED | {"justfile", ".config/blueprint/base.just", "gate-inputs.toml"}
+    got = reads.judge("lint", ["src/*"], tracked, _trace({"src/a.py", "justfile", ".config/blueprint/base.just"}), ())
     assert got.status == "SOUND"
 
 
@@ -130,7 +130,7 @@ def _fixture(root: Path, inputs: str) -> None:
         "tools/lint.py": "from pathlib import Path\nPath('src/a.py').read_text()\nPath('config/rules.toml').read_text()\n",
         "src/a.py": "x = 1\n",
         "config/rules.toml": "a = 1\n",
-        ".blueprint/step-inputs.toml": inputs,
+        ".config/blueprint/step-inputs.toml": inputs,
     }
     for rel, text in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -234,7 +234,7 @@ def _contract_repo(root: Path, inputs: str) -> None:
         ),
         "backend/app.py": "x = 1\n",
         "contract/schema.json": "{}\n",
-        ".blueprint/step-inputs.toml": inputs,
+        ".config/blueprint/step-inputs.toml": inputs,
     }
     for rel, text in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -254,7 +254,7 @@ def test_a_backend_test_step_that_validates_contract_files_but_declares_only_bac
     assert done.returncode == 1, done.stderr
     assert "UNDER test" in done.stderr
     assert "contract/schema.json" in done.stderr
-    (tmp_path / ".blueprint/step-inputs.toml").write_text('test = ["backend/*", "contract/*"]\n')
+    (tmp_path / ".config/blueprint/step-inputs.toml").write_text('test = ["backend/*", "contract/*"]\n')
     fixed = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True, check=False, env=env)
     assert fixed.returncode == 0, fixed.stderr
     assert "SOUND test" in fixed.stderr

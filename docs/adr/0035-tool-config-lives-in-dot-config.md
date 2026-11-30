@@ -45,16 +45,16 @@ Where it goes:
 | `.dclintrc` | dclint 3.1.0 | yes for `.config/dclintrc.json` (cosmiconfig search found it) | `-c/--config` (rule off as configured; a missing file is an error, not a silent pass) | none | moves to `.config/dclintrc.json` (pass `-c` anyway) |
 | `typos.toml` | typos | no (a misspelling still flagged with `.config/typos.toml` present) | `-c/--config` (clean) | typos VS Code extension has its own config setting | moves to `.config/typos.toml` |
 | `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | moves to `.config/pre-commit-config.yaml` (done 2026-11-30: engine reads `.config/` first, the root second; hooks installed with `prek install -c .config/pre-commit-config.yaml`) |
-| `mise.toml` | mise 2026.10 | yes (`.config/mise.toml` is in mise's search path) | none needed | none | **may move; engine not yet** (tool pins, render, tests read `mise.toml`) |
-| `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | **may move; engine not yet** (any-gate reads the root) |
-| `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **may move; engine not yet** (render, guard, drift read `.blueprint/`) |
+| `mise.toml`, `mise.lock` | mise 2026.10.8 | yes (`.config/mise.toml` is in mise's search path). **The lock lands beside it:** `mise lock` wrote `.config/mise.lock`; `mise install --locked` passed with it there, failed (`not in the lockfile`) with no lock, and failed with the lock left at the root: a lock is read only beside its config, so the two move together | none needed | none | moves to `.config/mise.toml` and `.config/mise.lock` (done 2026-11-30; the engine reads `.config/` first, the root second) |
+| `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | moves to `.config/gate-inputs.toml` (**done 2026-11-30**: any-gate and the blueprint read `.config/` first, the root second while repos on older pins move) |
+| `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **moved to `.config/blueprint/` 2026-11-30** (render writes only the new folder; guard, drift and audit read it first and the old one second, while repos on older pins move; row `layout.blueprint-parts-in-config`) |
 | `.ruff_cache` | ruff 0.17.2 | n/a | `[tool.ruff] cache-dir`, `RUFF_CACHE_DIR` (cache under `.cache/ruff`, none at root) | none | moves (row judges `cache-dir`) |
 | `.pytest_cache` | pytest | n/a | `[tool.pytest.ini_options] cache_dir` works, but with `-p no:cacheprovider` (the gate's own runs) the option is unknown: `PytestConfigWarning`, an error under `filterwarnings = ["error"]` (measured in the shelf gate) | none | **stays** (exception b); the row does not judge it |
 | `.coverage` | coverage | n/a | `[tool.coverage.run] data_file`, `COVERAGE_FILE` | none | moves (row judges `data_file`) |
-| `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.blueprint/python.just`) |
+| `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.config/blueprint/python.just`) |
 | `.import_linter_cache` | import-linter | n/a | `lint-imports --cache-dir` (no config key) | none | moves (rendered recipe passes it) |
 | `justfile` | just | **no**: `just a` → "no justfile found"; works only with `--justfile` in every call | `--justfile` | editors and `just` itself discover the root file | **stays** (exception 3 and 2) |
-| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided; **engine not yet**: stack detection, image steps, pin checks read the root) |
+| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided 2026-11-30; **engine follows, done 2026-11-30**: detection, image steps and pin checks find `deploy/` as they find the root) |
 
 dockerfmt and the `images` step's BuildKit `--check` take the file path as an argument, so they follow the folder. dclint, hadolint and yamlfmt take their config by flag, as above. Not measurable here: the VS Code extensions (no editor in the measurement); their risk is stated from the extension settings, marked untested.
 
@@ -85,6 +85,14 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 - **Contradicted:** "do not support it" for those five tools. Each worked with its flag in a real run; the cost is a flag in every recipe and hook that runs the tool, and the audit remedy says so.
 - **Not measured:** editor extensions, and `docker/` discovery beyond `-f`.
 
+## `deploy/` decided, and what the engine does (2026-11-30, bead shelf-ossx)
+
+The owner chose `deploy/` over `docker/`. Every reader finds a Dockerfile or compose file by its tracked path (`git ls-files` globs match any folder, detection walks three levels), so `deploy/Dockerfile` and `deploy/compose.yml` are found as the root ones are, and the root stays read for repos on older pins.
+
+- **Build context:** `deploy/` spans projects, so its Dockerfile builds from the repo root: compose `build.context: ..` with `build.dockerfile: deploy/Dockerfile`, and `docker build -f deploy/Dockerfile .`. The rendered `images` step runs `docker build --check -f deploy/Dockerfile .`; a Dockerfile in a project folder still builds from its own folder. A root `.dockerignore` applies (a `deploy/Dockerfile.dockerignore` takes precedence).
+- **Proof:** `docker build --check -f deploy/Dockerfile .` and `docker compose -f deploy/compose.yml config --no-interpolate -q` ran green on a fixture (test_render_images.py, with a daemon; skipped without docker).
+- **The row** `layout.root-files-in-config` fails a root Dockerfile, Containerfile or compose file only in a repo of two or more projects (the file spans them), with the `git mv` and the compose edits (`build.context`, `build.dockerfile`, `../` on other relative paths). A one-project repo and a project folder's Dockerfile never fail.
+
 ## Rejected
 
 - **Moving `justfile`, `mise.toml`-class pin files to be flag-driven everywhere**: `just` finds no justfile outside the root without `--justfile` on every call (measured); an editor integration file is exception 3.
@@ -93,9 +101,12 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: ~~the hook config (`prek -c`)~~ (done 2026-11-30), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`, and `deploy/` for Dockerfile and compose.
+Engine support, then add each to the row: none left. Done 2026-11-30: the hook config (`prek -c`), `gate-inputs.toml`, `mise.toml` / `mise.lock`, `.blueprint/` and `deploy/` for Dockerfile and compose.
 
 ## History
 
+- 2026-11-30: `mise.toml` and `mise.lock` move to `.config/` (shelf-ossx): pins, render, tests and recipes read the new place first and the root second; `MOVABLE` lists both; the shelf's own files moved.
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
+- 2026-11-30: `deploy/` (not `docker/`) decided by the owner; engine and row follow. Shelf has no Dockerfile or compose file of its own to move.
+- 2026-11-30: `.blueprint/` moved to `.config/blueprint/` (bead shelf-ossx). The row `layout.blueprint-parts-in-config` (waivable) fails a repo still on the old folder and names the `git mv` and the justfile import edit; `blueprint gate render` does both.
 - 2026-11-30: the hook config moved (bead shelf-ossx): readers, `blueprint init`, the `MOVABLE` row and `gate.hooks-installed` (a shim without `--config=` fails; the remedy is `prek install -c .config/pre-commit-config.yaml` in every existing clone) follow it.
