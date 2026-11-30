@@ -9,7 +9,7 @@ exists.
 **To onboard a project, run `uv run blueprint init`** in its root (a dev dependency pinned by git tag; no shelf clone). It detects the
 stack, audits, then writes only what is missing: the justfile parts, the linter preset tables, the
 stack's recipe files, and the hook config with `prek install` (`--no-hooks` skips both). It never overwrites a file you have, and ends with
-the rows it could not set up. It also writes `mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `init` suggests it, and
+the rows it could not set up. It also writes `.config/mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `init` suggests it, and
 `blueprint init --beads` runs `bd init --skip-hooks` (see `runbooks/adopt-beads.md`). Not done by `init`: the shelf git+tag dependencies of §1 (it points at
 the catalog) and the resolver block of §3; `blueprint check` lists what is still missing. This file stays the reference
 for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers the broader adoption sweep.
@@ -123,8 +123,8 @@ copy list: **[linting.md](linting.md)**. `just check` green (whole-repo, no carv
 
 ## 5. Pin the tools (mise)
 
-Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in a committed `mise.toml`
-and locked with per-platform checksums in `mise.lock` ([ADR 0024](adr/0024-mise-pins-every-repo-tool.md)). The preset's
+Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in a committed `.config/mise.toml`
+and locked with per-platform checksums in `.config/mise.lock` ([ADR 0024](adr/0024-mise-pins-every-repo-tool.md)). The preset's
 `tools` recipe installs them with `mise install --locked`, leaving the user's own mise config out. After a fresh
 clone run `mise trust --yes && mise install --locked` as plain commands (until the trust every mise shim refuses, uv
 included), then the stack's sync and `bd bootstrap`; after a pin bump, `just tools`. `gate.clean-clone` runs the same steps. blueprint's `stack.tool-pins` checks the pins on every commit and

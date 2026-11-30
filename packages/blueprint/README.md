@@ -166,7 +166,7 @@ and the scope: concerns checked, concerns not run, and whether the audit-only ch
 ## Repo layout and stack roots (ADR 0034)
 
 One code base (node only as a tool) stays at the repo root. Two code bases (own dependencies, tests, build) each live in `backend/` and
-`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, mise.toml, `.blueprint/`, docs, deploy files). A workspace appears
+`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, `.blueprint/`, docs, deploy files). A workspace appears
 when a stack gets its second package, never for one; `packages/` holds libraries, never an app; the contract between stacks is a
 committed file (an `[[edge]]`).
 

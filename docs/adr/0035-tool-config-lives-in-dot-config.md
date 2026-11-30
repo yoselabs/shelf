@@ -5,7 +5,7 @@ statement: Tool config leaves the repo root for .config/, caches for .cache/, de
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-11-28
+updated: 2026-11-30
 distilled_into: N/A — self-enforcing via the blueprint audit row layout.root-files-in-config and the flags the rendered recipes pass
 ---
 
@@ -45,7 +45,7 @@ Where it goes:
 | `.dclintrc` | dclint 3.1.0 | yes for `.config/dclintrc.json` (cosmiconfig search found it) | `-c/--config` (rule off as configured; a missing file is an error, not a silent pass) | none | moves to `.config/dclintrc.json` (pass `-c` anyway) |
 | `typos.toml` | typos | no (a misspelling still flagged with `.config/typos.toml` present) | `-c/--config` (clean) | typos VS Code extension has its own config setting | moves to `.config/typos.toml` |
 | `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | **may move; engine not yet** (10 readers: bead) |
-| `mise.toml` | mise 2026.10 | yes (`.config/mise.toml` is in mise's search path) | none needed | none | **may move; engine not yet** (tool pins, render, tests read `mise.toml`) |
+| `mise.toml`, `mise.lock` | mise 2026.10.8 | yes (`.config/mise.toml` is in mise's search path). **The lock lands beside it:** `mise lock` wrote `.config/mise.lock`; `mise install --locked` passed with it there, failed (`not in the lockfile`) with no lock, and failed with the lock left at the root: a lock is read only beside its config, so the two move together | none needed | none | moves to `.config/mise.toml` and `.config/mise.lock` (done 2026-11-30; the engine reads `.config/` first, the root second) |
 | `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | moves to `.config/gate-inputs.toml` (**done 2026-11-30**: any-gate and the blueprint read `.config/` first, the root second while repos on older pins move) |
 | `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **may move; engine not yet** (render, guard, drift read `.blueprint/`) |
 | `.ruff_cache` | ruff 0.17.2 | n/a | `[tool.ruff] cache-dir`, `RUFF_CACHE_DIR` (cache under `.cache/ruff`, none at root) | none | moves (row judges `cache-dir`) |
@@ -93,8 +93,9 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `.blueprint/`, and `deploy/` for Dockerfile and compose. Done 2026-11-30: `gate-inputs.toml`.
+Engine support, then add each to the row: the hook config (`prek -c`), `.blueprint/`, and `deploy/` for Dockerfile and compose. Done 2026-11-30: `gate-inputs.toml`, `mise.toml` / `mise.lock` (shelf-ossx).
 
 ## History
 
+- 2026-11-30: `mise.toml` and `mise.lock` move to `.config/` (shelf-ossx): pins, render, tests and recipes read the new place first and the root second; `MOVABLE` lists both; the shelf's own files moved.
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).

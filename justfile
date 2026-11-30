@@ -26,7 +26,7 @@ check-extra: adr-check
 adr-check:
     uv run python -m any_knowledge check
 
-# Every tracked shell script passes shellcheck (pinned in mise.toml), at its default severity. The name is the
+# Every tracked shell script passes shellcheck (pinned in .config/mise.toml), at its default severity. The name is the
 # blueprint's for this step in every repo (stack/shell).
 [group('gate')]
 scripts scope="changed":

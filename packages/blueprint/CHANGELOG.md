@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`mise.toml` and `mise.lock` move to `.config/` (shelf-ossx, ADR 0035).** `layout.root-files-in-config` lists both with `git mv mise.toml .config/mise.toml` and `git mv mise.lock .config/mise.lock`; the pin rows read `.config/` first, the root second; `blueprint init` writes `.config/mise.toml`; move both together (mise reads a lock only beside its config) -> a repo at the root now fails the row until it moves.
 - `layout.root-files-in-config` fails a root `gate-inputs.toml` with `git mv gate-inputs.toml .config/gate-inputs.toml`; the gate-inputs rows read `.config/` first, the root second, and name the file read.
 
 ## 0.24.0
