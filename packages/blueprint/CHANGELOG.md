@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `gate.lfs-binaries` is `not checked` (git's stderr as evidence) when `git check-attr` fails, no longer a pass (shelf-sfy).
+- A folder-scoped `[[override]]` of `stack.python-uv.cli-help-tested` excuses every directly run script under it (shelf-3jh).
+- `stack.python-uv.cli-help-tested` credits a directly run script only by its path, its name as a quoted argv word, `x.py`, `-m <name>`, a glob over it, or its package when a tested console script reaches it; no longer by its stem anywhere in a --help test (shelf-pu4). A repo whose untested script a short stem hid now fails the row.
+- `layout.root-files-in-config`: a YAML `.dclintrc` is converted to JSON (comments dropped) instead of `git mv` to `.config/dclintrc.json` (shelf-kdxx).
 - **BREAKING: `.blueprint/` -> `.config/blueprint/` (ADR 0035, shelf-ossx).** Render writes only the new folder and moves the `import '.blueprint/...'` lines; guard, drift and audit read the new folder first, the old second; new row `layout.blueprint-parts-in-config` (waivable) fails a repo still on `.blueprint/`. Consumer step at the bump: `uv run blueprint gate render` (or `git mv .blueprint .config/blueprint` plus the justfile import edit), commit.
 - Dockerfile and compose spanning projects: root -> `deploy/` (shelf-ossx); `images` builds `deploy/` from the repo root and `layout.root-files-in-config` fails a root one in a multi-project repo (ADR 0035).
 - **`mise.toml` and `mise.lock` move to `.config/` (shelf-ossx, ADR 0035).** `layout.root-files-in-config` lists both with `git mv mise.toml .config/mise.toml` and `git mv mise.lock .config/mise.lock`; the pin rows read `.config/` first, the root second; `blueprint init` writes `.config/mise.toml`; move both together (mise reads a lock only beside its config) -> a repo at the root now fails the row until it moves.

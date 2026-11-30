@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from typing import TYPE_CHECKING
 
 import pytest
@@ -99,3 +100,20 @@ def test_a_missing_git_lfs_is_fixed_through_the_system_package_manager_not_mise(
     )
     assert verdict is Verdict.NOT_SET_UP
     assert "system package manager" in remediation
+
+
+def test_a_failing_check_attr_is_not_checked_with_git_stderr_not_a_pass(repo: Repo) -> None:
+    _lfs_repo(repo)
+    repo.write("art/logo.png", _POINTER)
+    repo.commit()
+    real = shutil.which("git")
+    shim = repo.bin_dir / "git"
+    shim.write_text(
+        f'#!/bin/sh\nif [ "$1" = check-attr ]; then echo "fatal: attr store is broken" >&2; exit 1; fi\nexec {real} "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    repo.env["PATH"] = f"{repo.bin_dir}{os.pathsep}{repo.env['PATH']}"
+    verdict, evidence = _rows(repo)["gate.lfs-binaries"]
+    assert verdict is Verdict.NOT_CHECKED
+    assert "attr store is broken" in evidence

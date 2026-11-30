@@ -92,6 +92,16 @@ def _spanning_root_images(ctx: Context) -> list[tuple[str, str]]:
     return [(name, f"deploy/{name}") for name in _DEPLOY if (ctx.repo / name).is_file()]
 
 
+def _move(ctx: Context, name: str, target: str) -> str:
+    """The move for one file. A `.dclintrc` that is YAML must not be renamed to `.json`: the rendered recipe reads that name as JSON."""
+    if name == ".dclintrc" and (text := (ctx.read(name) or "").strip()) and not text.startswith(("{", "[")):
+        return (
+            f"convert .dclintrc (YAML) to JSON, dropping its comments (JSON has none), save it as {target} and `git rm .dclintrc` "
+            f"(a plain rename leaves YAML in a .json file and dclint fails with `Unexpected token`)"
+        )
+    return f"git mv {name} {target}"
+
+
 def judge(ctx: Context) -> Finding:
     """Pass when no movable file is at the root and every used tool keeps its cache under `.cache/`."""
     at_root = [(name, target) for name, target in MOVABLE.items() if (ctx.repo / name).is_file()]
@@ -101,7 +111,7 @@ def judge(ctx: Context) -> Finding:
     if not at_root and not caches:
         return passing("tool config is in .config/ and caches are in .cache/ (nothing at the root could move)")
     evidence = [f"{name} at the root" for name, _ in at_root] + [e for e, _ in caches]
-    remedy = "; ".join(f"git mv {name} {target}" for name, target in at_root)
+    remedy = "; ".join(_move(ctx, name, target) for name, target in at_root)
     if any(name == ".pre-commit-config.yaml" for name, _ in at_root):
         remedy += (
             f". The hooks must be installed with the config's path: run `{hook_config.MOVED_INSTALL}` in every existing clone and worktree "

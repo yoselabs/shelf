@@ -163,3 +163,19 @@ def test_a_root_gate_inputs_file_fails_with_the_exact_move(repo: Repo) -> None:
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert "git mv gate-inputs.toml .config/gate-inputs.toml" in row.remediation
+
+
+def test_a_yaml_dclintrc_is_converted_to_json_not_renamed_to_a_json_name(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".dclintrc", "# why\nrules:\n  service-keys-order: 0\n")
+    row = _row(repo)
+    assert "git mv .dclintrc .config/dclintrc.json" not in row.remediation
+    assert "YAML" in row.remediation
+    assert ".config/dclintrc.json" in row.remediation
+    assert "comments" in row.remediation
+
+
+def test_a_json_dclintrc_is_still_a_plain_git_mv(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".dclintrc", '{"rules": {}}\n')
+    assert "git mv .dclintrc .config/dclintrc.json" in _row(repo).remediation

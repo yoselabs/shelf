@@ -123,3 +123,42 @@ def test_a_script_with_an_argument_parser_is_a_command_and_needs_the_help_test(r
     repo.commit()
     row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _HELP_ROW)
     assert row.verdict is Verdict.FAILING
+
+
+def _override(repo: Repo, scope: str) -> None:
+    repo.write(
+        "docs/blueprint/blueprint.toml",
+        f'[[override]]\nid = "{_HELP_ROW}"\nscope = "{scope}"\nreason = "archived"\ndecided_by = "owner"\nexpires = 2099-01-01\n',
+    )
+
+
+def test_a_folder_scoped_override_excuses_every_script_under_it(repo: Repo) -> None:
+    repo.write("archive/a/verify/mutate.py", _PARSING_SCRIPT)
+    repo.write("archive/b/run.py", _PARSING_SCRIPT)
+    _override(repo, "archive/")
+    verdict, evidence = _direct_row(repo)
+    assert verdict is Verdict.PASSING, evidence
+
+
+def test_a_folder_override_excuses_no_script_outside_it(repo: Repo) -> None:
+    repo.write("archive/a.py", _PARSING_SCRIPT)
+    repo.write("tools/b.py", _PARSING_SCRIPT)
+    _override(repo, "archive/")
+    verdict, evidence = _direct_row(repo)
+    assert verdict is Verdict.FAILING
+    assert "tools/b.py" in evidence
+    assert "archive/a.py" not in evidence
+
+
+def test_an_unrelated_help_test_does_not_credit_a_short_stem_script(repo: Repo) -> None:
+    repo.write("tools/a.py", _PARSING_SCRIPT)
+    repo.write("tests/test_other.py", 'def test_x(run):\n    assert run("other", "--help").code == 0  # a banana\n')
+    verdict, evidence = _direct_row(repo)
+    assert verdict is Verdict.FAILING
+    assert "tools/a.py" in evidence
+
+
+def test_a_stem_as_a_whole_word_in_an_argv_credits_the_script(repo: Repo) -> None:
+    repo.write("tools/a.py", _PARSING_SCRIPT)
+    repo.write("tests/test_a.py", 'import subprocess\nsubprocess.run(["python", "-m", "a", "--help"], check=True)\n')
+    assert _direct_row(repo)[0] is Verdict.PASSING
