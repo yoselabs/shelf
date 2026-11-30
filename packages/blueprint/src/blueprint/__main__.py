@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     return result.exit_code
 
 
-def _plan(args: argparse.Namespace) -> int:
+def _plan_verb(args: argparse.Namespace) -> int:
     root, project = locate(args.repo.expanduser(), os.environ)
     result = scoped((run_audit if args.audit else run)(root), project)
     sys.stdout.write((plan.as_json(result) if args.json else plan.text(result)) + "\n")
@@ -338,7 +338,7 @@ _GATE_STEPS = {
 
 
 # The verbs with one handler each; `check` and `init` stay in `main`.
-_VERBS = {"template": _template, "plan": _plan, "relay": _relay}
+_VERBS = {"template": _template, "plan": _plan_verb, "relay": _relay}
 
 
 if __name__ == "__main__":
