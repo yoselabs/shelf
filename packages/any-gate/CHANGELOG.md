@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Declaration file moved (ADR 0035): `inputs.FILE` is `.config/gate-inputs.toml`; `inputs.ROOT_FILE` (`gate-inputs.toml`) is read only when it is absent; `inputs.own_file(repo)` names the one read; both count as gate definition.
 - Pool record (shelf-r3xj): `plan.limiter(tests, resources)` returns the line a run prints for its pool: size, each term (cpus, ram, tests, cap), free RAM, the term that set the size; any-gate-python stages print it when it sizes the pool itself.
 - Heavy steps (shelf-l2dg): the `[heavy]` table of `gate-inputs.toml` / `.blueprint/step-inputs.toml` (`step = "why"`; `inputs.heavy`) names steps that wait for one of `--heavy-slots` (`$GATE_HEAVY_SLOTS`, default 2, 0: off) units of the `heavy` lease before they start, across gates; light steps run free. `gate_lease.heavy_slot`, `HEAVY_LEASE`, `HEAVY_ENV` (a gate started by a heavy step takes no second slot); `run_steps(heavy=, slot=)`; a stop while queued reports the step "not judged" (`errors.Cancelled`).
 
