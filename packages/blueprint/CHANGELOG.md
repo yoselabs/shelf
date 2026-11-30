@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Dockerfile and compose spanning projects: root -> `deploy/` (shelf-ossx); `images` builds `deploy/` from the repo root and `layout.root-files-in-config` fails a root one in a multi-project repo (ADR 0035).
+
 ## 0.24.0
 
 - No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.

@@ -54,7 +54,7 @@ Where it goes:
 | `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.blueprint/python.just`) |
 | `.import_linter_cache` | import-linter | n/a | `lint-imports --cache-dir` (no config key) | none | moves (rendered recipe passes it) |
 | `justfile` | just | **no**: `just a` → "no justfile found"; works only with `--justfile` in every call | `--justfile` | editors and `just` itself discover the root file | **stays** (exception 3 and 2) |
-| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided; **engine not yet**: stack detection, image steps, pin checks read the root) |
+| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided 2026-11-30; **engine follows, done 2026-11-30**: detection, image steps and pin checks find `deploy/` as they find the root) |
 
 dockerfmt and the `images` step's BuildKit `--check` take the file path as an argument, so they follow the folder. dclint, hadolint and yamlfmt take their config by flag, as above. Not measurable here: the VS Code extensions (no editor in the measurement); their risk is stated from the extension settings, marked untested.
 
@@ -85,6 +85,14 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 - **Contradicted:** "do not support it" for those five tools. Each worked with its flag in a real run; the cost is a flag in every recipe and hook that runs the tool, and the audit remedy says so.
 - **Not measured:** editor extensions, and `docker/` discovery beyond `-f`.
 
+## `deploy/` decided, and what the engine does (2026-11-30, bead shelf-ossx)
+
+The owner chose `deploy/` over `docker/`. Every reader finds a Dockerfile or compose file by its tracked path (`git ls-files` globs match any folder, detection walks three levels), so `deploy/Dockerfile` and `deploy/compose.yml` are found as the root ones are, and the root stays read for repos on older pins.
+
+- **Build context:** `deploy/` spans projects, so its Dockerfile builds from the repo root: compose `build.context: ..` with `build.dockerfile: deploy/Dockerfile`, and `docker build -f deploy/Dockerfile .`. The rendered `images` step runs `docker build --check -f deploy/Dockerfile .`; a Dockerfile in a project folder still builds from its own folder. A root `.dockerignore` applies (a `deploy/Dockerfile.dockerignore` takes precedence).
+- **Proof:** `docker build --check -f deploy/Dockerfile .` and `docker compose -f deploy/compose.yml config --no-interpolate -q` ran green on a fixture (test_render_images.py, with a daemon; skipped without docker).
+- **The row** `layout.root-files-in-config` fails a root Dockerfile, Containerfile or compose file only in a repo of two or more projects (the file spans them), with the `git mv` and the compose edits (`build.context`, `build.dockerfile`, `../` on other relative paths). A one-project repo and a project folder's Dockerfile never fail.
+
 ## Rejected
 
 - **Moving `justfile`, `mise.toml`-class pin files to be flag-driven everywhere**: `just` finds no justfile outside the root without `--justfile` on every call (measured); an editor integration file is exception 3.
@@ -93,8 +101,9 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`, and `deploy/` for Dockerfile and compose.
+Engine support, then add each to the row: the hook config (`prek -c`), `mise.toml` / `mise.lock`, `gate-inputs.toml`, `.blueprint/`. Done 2026-11-30: `deploy/` for Dockerfile and compose (bead shelf-ossx).
 
 ## History
 
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
+- 2026-11-30: `deploy/` (not `docker/`) decided by the owner; engine and row follow. Shelf has no Dockerfile or compose file of its own to move.

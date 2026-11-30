@@ -69,6 +69,37 @@ def test_every_movable_file_is_named_in_one_row(repo: Repo) -> None:
     assert "git mv .hadolint.yaml .config/hadolint.yaml" in row.remediation
 
 
+def _two_projects(repo: Repo) -> None:
+    _python(repo)
+    repo.write("web/package.json", "{}\n")
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "compose.yml", "compose.yaml", "docker-compose.yml"])
+def test_a_root_image_file_in_a_repo_of_two_projects_fails_with_the_git_mv_and_the_path_edits(repo: Repo, name: str) -> None:
+    _two_projects(repo)
+    repo.write(name, "")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert f"git mv {name} deploy/{name}" in row.remediation
+    assert "build.context" in row.remediation
+    assert "deploy/" in row.evidence or name in row.evidence
+
+
+def test_a_dockerfile_in_a_project_folder_never_fails(repo: Repo) -> None:
+    _two_projects(repo)
+    repo.write("web/Dockerfile", "")
+    repo.write("deploy/Dockerfile", "")
+    repo.write("deploy/compose.yml", "")
+    assert _row(repo).verdict is Verdict.PASSING
+
+
+def test_a_root_dockerfile_of_a_single_project_repo_never_fails(repo: Repo) -> None:
+    _python(repo)
+    repo.write("Dockerfile", "")
+    repo.write("compose.yml", "")
+    assert _row(repo).verdict is Verdict.PASSING
+
+
 def test_a_tool_that_may_not_move_is_never_listed(repo: Repo) -> None:
     _python(repo)
     for name in ("justfile", "mise.toml", ".pre-commit-config.yaml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
