@@ -1,0 +1,26 @@
+{
+  "claude-desktop-code": {
+    "host": "Claude 5.11492.5 (Electron 45.2.1)", "measured": "2026-11-22", "evidence": "delegate bead delegate-vdi; probe rounds 1-5 + matrix",
+    "facts": {
+      "apps": true,
+      "first-paint-meta": true,
+      "tools-call": false,
+      "resources-read": false,
+      "http-loopback": false,
+      "https-declared-domains": true,
+      "open-link-https": true,
+      "open-link-loopback": false,
+      "message": true,
+      "update-model-context": true,
+      "update-model-context-max-tokens": 16000,
+      "storage": true,
+      "remount-restores-state": true,
+      "blob-worker": true,
+      "clipboard-write": false,
+      "window-open": false,
+      "fullscreen": null
+    }
+  },
+  "claude-desktop-chat": {"host": "", "measured": "", "evidence": "not run", "facts": {"apps": null}},
+  "terminal": {"host": "claude code cli", "measured": "2026-11", "evidence": "owner statement", "facts": {"apps": false}}
+}

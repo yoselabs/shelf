@@ -40,6 +40,7 @@ any-yaml = { workspace = true }
 # any-net composes any-versioned too.
 any-speech = { workspace = true }
 any-clock = { workspace = true }
+mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
@@ -355,6 +356,7 @@ testpaths = [
     "packages/any-shell-policy/tests",
     "packages/any-net/tests",
     "packages/any-clock/tests",
+    "packages/mcp-app/tests",
     "packages/any-disk/tests",
     "packages/any-plugin-cache/tests",
     "packages/plugin-surface/tests",
@@ -471,6 +473,7 @@ root_packages = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "mcp_app",
     "any_ttl_cache",
     "any_disk",
     "any_plugin_cache",
@@ -572,6 +575,7 @@ source_modules = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "mcp_app",
     "any_ttl_cache",
     "any_disk",
     "any_plugin_cache",
@@ -675,6 +679,7 @@ modules = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "mcp_app",
     "any_ttl_cache",
     "any_disk",
     "any_plugin_cache",
@@ -1034,6 +1039,7 @@ packages = [
     "any-breaker",
     "any-browser",
     "any-clock",
+    "mcp-app",
     "any-contract",
     "any-disk",
     "any-failure-fp",

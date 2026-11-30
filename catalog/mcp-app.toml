@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "mcp-app"
+kind = "any-lib"
+tier = "T1"
+release = "mcp-app-v0.1.0"
+capability = "Build MCP Apps that work on a measured host: a data ledger of what each surface allows, server helpers, a panel runtime and a host probe."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Extracted from the iorlas-delegate host probes (Claude Desktop Code tab, 2026-11-22). Stdlib only. Chat tab unmeasured. No release tag created by this change."
