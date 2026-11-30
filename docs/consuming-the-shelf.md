@@ -41,7 +41,7 @@ Note what the gate does *not* read: your working tree. An **uncommitted** local 
 supported co-development workflow (§1) and stays legitimate.
 
 **The hooks are prek's** (blueprint's hook recipe, `research/hooks-and-beads.md` in the blueprint
-change). `blueprint init` writes `.pre-commit-config.yaml` and runs `prek install`:
+change). `blueprint init` writes `.config/pre-commit-config.yaml` and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
 
 | entry | stage | what it does |
 |---|---|---|
@@ -72,7 +72,7 @@ silently dead, and nothing in your repo will tell you; only re-running checks.
 `.beads/hooks`, which `bd init` commits), the hooks are **tracked files that travel with a clone** —
 the "hooks are per-clone and cannot be committed" premise above has that exception.
 
-**Using the pre-commit framework instead?** the onboarding writes `.pre-commit-config.yaml` for you (prek). The commit entry is `uv run blueprint gate hook` (guard, preset drift, secret scan, ruff, one process), from the `blueprint` dev dependency the onboarding adds, pinned by git tag. The shelf ships no hook repository.
+**Using the pre-commit framework instead?** the onboarding writes `.config/pre-commit-config.yaml` for you (prek). The commit entry is `uv run blueprint gate hook` (guard, preset drift, secret scan, ruff, one process), from the `blueprint` dev dependency the onboarding adds, pinned by git tag. The shelf ships no hook repository.
 
 ## 3. The resolver block, in the project's `AGENTS.md`
 

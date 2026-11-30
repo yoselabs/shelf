@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
+from blueprint import gate_graph, hook_config
 from blueprint.model import Finding, Sub, check_each, failing, not_applicable, not_checked, passing
 from blueprint.names import canonical_name
 
@@ -36,7 +36,7 @@ def _reinstall_step(ctx: Context) -> str | None:
         for name in _INSTALL_RECIPES:
             if name in gate.recipes and "uv tool install" in gate.recipes[name].body:
                 return f"just {name}"
-    return "the post-merge hook in .pre-commit-config.yaml" if "uv tool install" in (ctx.read(".pre-commit-config.yaml") or "") else None
+    return f"the post-merge hook in {hook_config.locate(ctx.repo)}" if "uv tool install" in (hook_config.read(ctx) or "") else None
 
 
 def _single(finding: Finding) -> list[Sub]:

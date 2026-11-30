@@ -89,6 +89,7 @@ def test_no_hooks_installs_no_hook_and_writes_no_hook_config(repo: Repo, capsys:
     repo.fake_tool(repo.bin_dir / "prek", "ran")
     (repo.bin_dir / "prek").write_text(f'#!/bin/sh\necho "$@" >> "{repo.bin_dir}/prek.calls"\n')
     _, out = _init(repo, capsys, hooks=False)
+    assert not (repo.root / ".config/pre-commit-config.yaml").exists()
     assert not (repo.root / ".pre-commit-config.yaml").exists()
     assert not (repo.bin_dir / "prek.calls").exists()
     assert "hooks" in out.split("left:")[1]
@@ -99,8 +100,9 @@ def test_hooks_write_the_config_and_run_prek_install(repo: Repo, capsys: pytest.
     repo.fake_tool(repo.bin_dir / "prek", "ran")
     (repo.bin_dir / "prek").write_text(f'#!/bin/sh\necho "$@" >> "{repo.bin_dir}/prek.calls"\n')
     _init(repo, capsys, hooks=True)
-    assert "gate" in (repo.root / ".pre-commit-config.yaml").read_text()
-    assert (repo.bin_dir / "prek.calls").read_text().startswith("install")
+    assert "gate" in (repo.root / ".config/pre-commit-config.yaml").read_text()
+    assert not (repo.root / ".pre-commit-config.yaml").exists()
+    assert "install -c .config/pre-commit-config.yaml" in (repo.bin_dir / "prek.calls").read_text().splitlines()
 
 
 def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -108,6 +110,15 @@ def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixtu
     repo.write(".pre-commit-config.yaml", "repos: []\n")
     _init(repo, capsys, hooks=True)
     assert (repo.root / ".pre-commit-config.yaml").read_text() == "repos: []\n"
+    assert not (repo.root / ".config/pre-commit-config.yaml").exists()
+
+
+def test_an_existing_hook_config_in_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _python_repo(repo)
+    repo.write(".config/pre-commit-config.yaml", "repos: []\n")
+    _init(repo, capsys, hooks=True)
+    assert (repo.root / ".config/pre-commit-config.yaml").read_text() == "repos: []\n"
+    assert not (repo.root / ".pre-commit-config.yaml").exists()
 
 
 def test_the_output_ends_with_the_rows_it_could_not_set_up(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:

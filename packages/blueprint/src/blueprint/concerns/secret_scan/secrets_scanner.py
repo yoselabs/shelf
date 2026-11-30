@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from blueprint import hook_config
 from blueprint.model import check, failing, passing
 
 if TYPE_CHECKING:
@@ -29,14 +30,15 @@ def scanner(ctx: Context) -> Finding:
             "no gitleaks pin in mise.toml (ADR 0024: every tool the repo runs is pinned)",
             'add `gitleaks = "<version>"` under [tools] in mise.toml, then `mise lock`',
         )
-    wired = {name: text for name in ("justfile", ".pre-commit-config.yaml") if _SCANNER_RUN.search(text := ctx.read(name) or "")}
+    hooks = hook_config.locate(ctx.repo)
+    wired = {name: text for name in ("justfile", hooks) if _SCANNER_RUN.search(text := ctx.read(name) or "")}
     if not wired:
         return failing(
-            "gitleaks is pinned but neither the justfile nor .pre-commit-config.yaml runs it",
+            f"gitleaks is pinned but neither the justfile nor {hooks} runs it",
             "add the pre-commit hook `uv run blueprint gate hook` (it runs the staged scan), and `... range` to the gate",
         )
     # Only the hook config: a justfile may keep a `full` recipe for the release gate (`check-all`).
-    slow = [name for name, text in wired.items() if name == ".pre-commit-config.yaml" and _FULL_SCAN.search(text)]
+    slow = [name for name, text in wired.items() if name == hooks and _FULL_SCAN.search(text)]
     if slow:
         return failing(
             f"the whole history is scanned on every run ({', '.join(slow)}): the `full` mode is for a release tag",

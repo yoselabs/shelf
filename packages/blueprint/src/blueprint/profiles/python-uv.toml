@@ -195,5 +195,5 @@ gate = "lint-imports"
 [[role]]
 role = "hooks"
 tool = "prek runs `blueprint gate hook` on the staged files: secret scan, guard, preset drift, ruff check and format --check"
-install = "add the blueprint-hook local hook (`uv run blueprint gate hook`) to .pre-commit-config.yaml after bd's entries"
+install = "add the blueprint-hook local hook (`uv run blueprint gate hook`) to .config/pre-commit-config.yaml after bd's entries"
 config = [{ any = [{ path = ".pre-commit-config.yaml", contains = "blueprint gate hook" }, { path = ".pre-commit-config.yaml", contains = "ruff check" }] }, { any = [{ path = ".pre-commit-config.yaml", contains = "blueprint gate hook" }, { path = ".pre-commit-config.yaml", contains = "ruff format" }] }]

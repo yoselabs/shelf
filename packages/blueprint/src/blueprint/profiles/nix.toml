@@ -81,6 +81,6 @@ na = "no import-linter equivalent exists for Nix modules; layering (host over _s
 [[role]]
 role = "hooks"
 tool = "prek per commit on staged .nix files: nixfmt --check, statix check, deadnix --fail; the host evaluation stays in the pre-push gate (tens of seconds)"
-install = """.pre-commit-config.yaml local hooks (language: system, files: \\.nix$): id nixfmt / entry nixfmt --check; id statix / entry statix check (pass_filenames: false: statix takes a path, not a list); id deadnix / entry deadnix --fail; \
+install = """.config/pre-commit-config.yaml local hooks (language: system, files: \\.nix$): id nixfmt / entry nixfmt --check; id statix / entry statix check (pass_filenames: false: statix takes a path, not a list); id deadnix / entry deadnix --fail; \
 the pre-push `just check` hook already runs the evaluation"""
 config = [{ path = ".pre-commit-config.yaml", contains = "nixfmt" }, { path = ".pre-commit-config.yaml", contains = "deadnix" }]

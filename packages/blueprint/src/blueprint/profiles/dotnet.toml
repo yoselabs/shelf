@@ -150,7 +150,7 @@ gate = "dotnet build"
 [[role]]
 role = "hooks"
 tool = "prek runs `dotnet csharpier check` and typos on staged files (pre-commit); just check on pre-push"
-install = """.pre-commit-config.yaml, local hooks after the bd ones: \
+install = """.config/pre-commit-config.yaml, local hooks after the bd ones: \
 - id: csharpier / entry: dotnet csharpier check / language: system / types: [c#]; \
 - id: typos / entry: typos --force-exclude / language: system / pass_filenames: true; \
 - id: gate / entry: just check / language: system / always_run: true / pass_filenames: false / stages: [pre-push]. \

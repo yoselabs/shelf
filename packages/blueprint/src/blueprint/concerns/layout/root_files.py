@@ -1,7 +1,7 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.config/blueprint/`
+new place too: a file the repo cannot move never fails the row. The justfile, `.config/blueprint/`
 (row `layout.blueprint-parts-in-config`) and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of
 two or more projects (it spans them):
 the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project repo, never fails.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from blueprint import hook_config
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 from blueprint.projects import discover
 
@@ -32,6 +33,7 @@ MOVABLE: dict[str, str] = {
     "typos.toml": ".config/typos.toml",
     "_typos.toml": ".config/typos.toml",
     ".typos.toml": ".config/typos.toml",
+    ".pre-commit-config.yaml": ".config/pre-commit-config.yaml",
     "mise.toml": ".config/mise.toml",
     "mise.lock": ".config/mise.lock",
     "gate-inputs.toml": ".config/gate-inputs.toml",
@@ -100,6 +102,11 @@ def judge(ctx: Context) -> Finding:
         return passing("tool config is in .config/ and caches are in .cache/ (nothing at the root could move)")
     evidence = [f"{name} at the root" for name, _ in at_root] + [e for e, _ in caches]
     remedy = "; ".join(f"git mv {name} {target}" for name, target in at_root)
+    if any(name == ".pre-commit-config.yaml" for name, _ in at_root):
+        remedy += (
+            f". The hooks must be installed with the config's path: run `{hook_config.MOVED_INSTALL}` in every existing clone and worktree "
+            "after the move (a shim installed before it still looks for the root file, and every commit then fails)"
+        )
     if at_root:
         remedy += (
             ". Then `uv run blueprint gate render`: the rendered recipes pass the new path to each tool; "

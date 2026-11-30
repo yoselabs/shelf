@@ -176,7 +176,7 @@ file's §10 says. Its ❌ rows become beads like any other finding.
 
 - Writing ✅ for a row the engine reported otherwise is the failure this skill exists to prevent.
 - Hooks: never let bd install its own (`bd init --skip-hooks`; `bd hooks install` never). bd's
-  hooks run from `.pre-commit-config.yaml` via prek; bd's own injection makes a failing check stop
+  hooks run from `.config/pre-commit-config.yaml` via prek (`prek install -c .config/pre-commit-config.yaml`); bd's own injection makes a failing check stop
   blocking commits in other managers' hook files.
 - `--audit` adds the audit-only rows: slow ones (a fresh clone running `just check`) and ones
   reading this clone's state (installed hooks, bd's database). The repo's `just blueprint` skips them.

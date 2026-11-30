@@ -6,9 +6,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
+from blueprint import gate_graph, hook_config
 from blueprint.concerns.gate import gate_unreadable
-from blueprint.concerns.git_hooks.gate_hooks import HOOK_CONFIG
 from blueprint.concerns.git_hooks.hooks import hooks_in
 from blueprint.model import (
     Context,
@@ -42,13 +41,13 @@ def _is_test_name(name: str) -> bool:
 
 
 def _hook_entries(ctx: Context, recipes: str) -> list[str]:
-    """The `entry:` lines of .pre-commit-config.yaml when the gate runs the hooks (`pre-commit run`, `prek run`).
+    """The `entry:` lines of the hook config when the gate runs the hooks (`pre-commit run`, `prek run`).
 
     Why: a gate that runs pre-commit runs every hook's command, and the repo's own guards are usually among them.
     """
     if not gate_graph.HOOK_RUN.search(recipes):
         return []
-    return [h.entry for h in hooks_in(ctx.read(HOOK_CONFIG) or "") if h.entry]
+    return [h.entry for h in hooks_in(hook_config.read(ctx) or "") if h.entry]
 
 
 def _gate_commands(ctx: Context, gate: Gate) -> str:

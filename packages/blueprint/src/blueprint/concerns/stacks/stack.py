@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from blueprint import gate_graph, gate_py, gate_test, gate_units, profile, ruff_rules
+from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
 from blueprint.model import (
     Finding,
@@ -83,7 +83,7 @@ def gate_text(ctx: Context) -> str:
     parts = [gate.gate_recipes() if gate else ""]
     # Hooks the gate runs (`just lint` -> `pre-commit run --all-files`) are the gate's checks too (homelab, shelf-0kz).
     if gate_graph.HOOK_RUN.search(parts[0]):
-        parts.append(ctx.read(gate_graph.HOOK_CONFIG) or "")
+        parts.append(hook_config.read(ctx) or "")
     parts += [ctx.read(f) or "" for f in ("lefthook.yml", "lefthook.yaml")]
     return gate_graph.executable("\n".join(parts))
 
@@ -111,6 +111,8 @@ def _config_holds(ctx: Context, spec: dict[str, Any], root: str = ".") -> bool:
     if (computed := _computed_config(ctx, spec, root)) is not None:
         return computed
     path = _resolve(ctx, spec["path"], root)
+    if path == hook_config.ROOT:  # the hook config is read in .config/ first, at the root second (ADR 0035)
+        path = hook_config.locate(ctx.repo)
     if any(ch in path for ch in "*?["):
         hits = (p.relative_to(ctx.repo) for p in sorted(ctx.repo.glob(path)))
         return any(_config_holds(ctx, {**spec, "path": str(rel)}) for rel in hits if not is_skipped(rel.as_posix(), ctx.profile.ignore))
@@ -196,6 +198,8 @@ def _describe(spec: dict[str, Any], ctx: Context | None = None) -> str:
     if "codespell-covers" in spec:
         return f"the Python folder's [tool.codespell] with spell-paths reaching the {spec['codespell-covers']} files"
     path = str(spec["path"]) if ctx is None else str(spec["path"]).replace("{py}", "" if ctx.py_folder() == "." else f"{ctx.py_folder()}/")
+    if path == hook_config.ROOT:
+        path = hook_config.locate(ctx.repo) if ctx is not None else hook_config.MOVED
     return path + (f" with {spec['contains']!r}" if "contains" in spec else "")
 
 

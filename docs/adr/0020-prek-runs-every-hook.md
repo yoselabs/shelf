@@ -13,7 +13,7 @@ distilled_into: blueprint gate.hooks-recipe, gate.hooks-installed; recipes/pre-c
 
 ## Decision
 
-`bd init --skip-hooks`; bd's five events are the first entries in `.pre-commit-config.yaml`
+`bd init --skip-hooks`; bd's five events are the first entries in the hook config (`.config/pre-commit-config.yaml` since 2026-11-30, ADR 0035; the hooks are then installed with `prek install -c`)
 (`bd hooks run <event>`), `bd dolt push` runs on pre-push, `just check` on pre-push; `prek install`.
 Never `bd hooks install`.
 

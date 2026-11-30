@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
+from blueprint import gate_graph, hook_config
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 
@@ -60,8 +60,8 @@ def needed(ctx: Context) -> dict[str, str]:
     for stack in ctx.profile.stacks:
         if profile := profiles.get(stack):
             needed.update(profile.pins)
-    if ctx.read(".pre-commit-config.yaml") is not None:
-        needed["prek"] = ".pre-commit-config.yaml"
+    if hook_config.read(ctx) is not None:
+        needed["prek"] = hook_config.locate(ctx.repo)
     if uses_beads(ctx.profile):
         needed["bd"] = ".beads/"
     if ctx.read("justfile") is not None and not _rust_just(ctx):

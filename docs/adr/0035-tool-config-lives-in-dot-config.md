@@ -44,7 +44,7 @@ Where it goes:
 | `.yamlfmt.yaml` | yamlfmt 0.21.0 | no (indent 4 ignored) | `-conf` (indent 4 applied) | YAML editor extensions: none read it | moves to `.config/yamlfmt.yaml` |
 | `.dclintrc` | dclint 3.1.0 | yes for `.config/dclintrc.json` (cosmiconfig search found it) | `-c/--config` (rule off as configured; a missing file is an error, not a silent pass) | none | moves to `.config/dclintrc.json` (pass `-c` anyway) |
 | `typos.toml` | typos | no (a misspelling still flagged with `.config/typos.toml` present) | `-c/--config` (clean) | typos VS Code extension has its own config setting | moves to `.config/typos.toml` |
-| `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | **may move; engine not yet** (10 readers: bead) |
+| `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | moves to `.config/pre-commit-config.yaml` (done 2026-11-30: engine reads `.config/` first, the root second; hooks installed with `prek install -c .config/pre-commit-config.yaml`) |
 | `mise.toml`, `mise.lock` | mise 2026.10.8 | yes (`.config/mise.toml` is in mise's search path). **The lock lands beside it:** `mise lock` wrote `.config/mise.lock`; `mise install --locked` passed with it there, failed (`not in the lockfile`) with no lock, and failed with the lock left at the root: a lock is read only beside its config, so the two move together | none needed | none | moves to `.config/mise.toml` and `.config/mise.lock` (done 2026-11-30; the engine reads `.config/` first, the root second) |
 | `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | moves to `.config/gate-inputs.toml` (**done 2026-11-30**: any-gate and the blueprint read `.config/` first, the root second while repos on older pins move) |
 | `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **moved to `.config/blueprint/` 2026-11-30** (render writes only the new folder; guard, drift and audit read it first and the old one second, while repos on older pins move; row `layout.blueprint-parts-in-config`) |
@@ -101,7 +101,7 @@ The owner chose `deploy/` over `docker/`. Every reader finds a Dockerfile or com
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`). Done 2026-11-30: `gate-inputs.toml`, `mise.toml` / `mise.lock`, `.blueprint/` and `deploy/` for Dockerfile and compose.
+Engine support, then add each to the row: none left. Done 2026-11-30: the hook config (`prek -c`), `gate-inputs.toml`, `mise.toml` / `mise.lock`, `.blueprint/` and `deploy/` for Dockerfile and compose.
 
 ## History
 
@@ -109,3 +109,4 @@ Engine support, then add each to the row: the hook config (`prek -c`). Done 2026
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
 - 2026-11-30: `deploy/` (not `docker/`) decided by the owner; engine and row follow. Shelf has no Dockerfile or compose file of its own to move.
 - 2026-11-30: `.blueprint/` moved to `.config/blueprint/` (bead shelf-ossx). The row `layout.blueprint-parts-in-config` (waivable) fails a repo still on the old folder and names the `git mv` and the justfile import edit; `blueprint gate render` does both.
+- 2026-11-30: the hook config moved (bead shelf-ossx): readers, `blueprint init`, the `MOVABLE` row and `gate.hooks-installed` (a shim without `--config=` fails; the remedy is `prek install -c .config/pre-commit-config.yaml` in every existing clone) follow it.
