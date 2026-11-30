@@ -450,9 +450,7 @@ def render(
         else ("STOPPED" if report.not_judged else "ok")
     )
     tally = " ".join(f"{n} {k}" for k, n in counts.items() if n)
-    lines.append(f"gate {verdict} | {tally} | {report.total}s")
-    lines += recap(report.failed, labels)
-    return lines
+    return [*lines, f"gate {verdict} | {tally} | {report.total}s", *recap(report.failed, labels)]
 
 
 def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> str:
