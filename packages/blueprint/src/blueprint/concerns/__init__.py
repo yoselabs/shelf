@@ -27,6 +27,7 @@ MODULES = (
     "stacks.shelf_sources",
     "frameworks.framework",
     "agents.agents",
+    "agents.templates",
 )
 
 
