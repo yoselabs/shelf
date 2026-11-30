@@ -57,6 +57,27 @@ def workers(
     return max(1, min(resources.cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
 
 
+def limiter(
+    tests: int,
+    resources: Resources,
+    *,
+    cap: int = DEFAULT_CAP,
+    per_worker_tests: int = PER_WORKER_TESTS,
+    ram_per_worker_gb: float = RAM_PER_WORKER_GB,
+) -> str:
+    """The line a run records about its pool: the size, each term, and the term that set the size (shelf-r3xj)."""
+    terms = {
+        "cpus": resources.cpus,
+        "ram": int(resources.ram_gb // ram_per_worker_gb),
+        "tests": math.ceil(tests / per_worker_tests),
+        "cap": cap,
+    }
+    size = workers(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
+    held = next((name for name, value in terms.items() if max(1, value) == size), "floor")
+    shown = ", ".join(f"{name} {value}" for name, value in terms.items())
+    return f"pool: {size} workers for {tests} tests ({shown}; free RAM {resources.ram_gb:.1f} GB; limited by {held})"
+
+
 def too_wide(selected: int, total: int, *, share: float = WIDE_SHARE) -> bool:
     """Whether a selection is over `share` of everything: a sign the selector is reaching further than the change."""
     return total > 0 and selected / total > share

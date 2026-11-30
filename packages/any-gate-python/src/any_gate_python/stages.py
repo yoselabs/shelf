@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from any_gate.plan import detect
+from any_gate.plan import limiter as pool_line
 from any_gate.plan import workers as plan_workers
 from child_env import NotFound, find
 from stream_proc import run as run_process
@@ -118,7 +119,13 @@ def run_tests(
     Output lines (newline kept) go to `on_output`.
     """
     count, lanes = _collect(paths, cwd=cwd, python=python, wall=wall, idle=idle, env=env, nice=nice)
-    pool = plan_workers(count, detect()) if workers is None else workers
+    if workers is None:
+        resources = detect()
+        pool = plan_workers(count, resources)
+        if on_output is not None:
+            on_output(pool_line(count, resources) + "\n")
+    else:
+        pool = workers
     stages: list[Stage] = []
     for name, alone in _STAGES:
         if name != "parallel" and name not in lanes:
