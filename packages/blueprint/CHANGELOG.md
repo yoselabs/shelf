@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.
+
 ## 0.22.0
 
 - No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-speech 0.10.0 (text to speech); consumers pin one tag for every shelf source.
