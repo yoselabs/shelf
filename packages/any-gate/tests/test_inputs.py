@@ -21,6 +21,12 @@ FAKE = '#!/bin/sh\necho "$1" >> "$RUNS"\n'
 GIT = '#!/bin/sh\necho "$*" >> "$GITS"\nexec "$REAL_GIT" "$@"\n'
 
 
+def _put(repo: Path, text: str, name: str = inputs.FILE) -> None:
+    """Write the repo's declaration file (by default in its place, `.config/`)."""
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+
+
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
@@ -37,7 +43,7 @@ def fresh(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
-    shutil.copy(REPO_INPUTS, work / inputs.FILE)
+    _put(work, REPO_INPUTS.read_text())
     (work / ".blueprint").mkdir()
     shutil.copy(DEFAULTS, work / inputs.DEFAULTS)
     (work / "a.py").write_text("x\n")
@@ -180,7 +186,7 @@ def test_a_step_with_no_declaration_always_runs(clone: Path, tmp_path: Path) -> 
 
 
 def test_a_changed_declaration_file_runs_every_step(clone: Path, tmp_path: Path) -> None:
-    (clone / inputs.FILE).write_text((clone / inputs.FILE).read_text() + "\n# edited\n")
+    _put(clone, (clone / inputs.FILE).read_text() + "\n# edited\n")
     runs, _ = _steps(clone, tmp_path, "guard", "typecheck")
     assert sorted(runs) == ["guard", "typecheck"]
 
@@ -194,13 +200,13 @@ def test_no_base_runs_every_step(tmp_path: Path) -> None:
     work = tmp_path / "work"
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
-    shutil.copy(REPO_INPUTS, work / inputs.FILE)
+    _put(work, REPO_INPUTS.read_text())
     runs, _ = _steps(work, tmp_path, "guard")
     assert runs == ["guard"]
 
 
 def test_moving_a_file_out_of_a_steps_folder_still_starts_that_step(clone: Path, tmp_path: Path) -> None:
-    (clone / inputs.FILE).write_text('ui = ["ui/*"]\n')
+    _put(clone, 'ui = ["ui/*"]\n')
     (clone / "ui").mkdir()
     (clone / "ui" / "x.ts").write_text("x\n")
     _git(clone, "add", "-A")
@@ -224,7 +230,7 @@ def _repo_with(tmp_path: Path, defaults: str | None, repo_file: str | None) -> P
         (work / ".blueprint").mkdir()
         (work / inputs.DEFAULTS).write_text(defaults)
     if repo_file is not None:
-        (work / inputs.FILE).write_text(repo_file)
+        _put(work, repo_file)
     (work / "a.py").write_text("x\n")
     _git(work, "add", "-A")
     _git(work, "commit", "-q", "-m", "base")
@@ -285,7 +291,7 @@ def test_a_step_with_no_declaration_says_so(clone: Path) -> None:
 
 
 def test_a_changed_gate_definition_runs_the_step(clone: Path) -> None:
-    (clone / inputs.FILE).write_text((clone / inputs.FILE).read_text() + "\n# edited\n")
+    _put(clone, (clone / inputs.FILE).read_text() + "\n# edited\n")
     _, runs = inputs.explain(clone, ["typecheck"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))
     assert "typecheck" in runs
 
@@ -319,3 +325,28 @@ def test_plan_says_what_would_run_for_the_diff_and_runs_nothing(clone: Path, tmp
     assert any(line.startswith("skipped scripts: receipt ") for line in lines)
     assert ran == []  # not one step started
     assert "gate: run" not in done.stderr  # no run folder, no queue: a plan is a question
+
+
+def test_the_declaration_file_lives_in_dot_config_and_the_root_one_is_read_second(tmp_path: Path) -> None:
+    assert inputs.FILE == ".config/gate-inputs.toml"
+    _put(tmp_path, 'mine = ["a/*"]\n', inputs.ROOT_FILE)
+    assert inputs.declared(tmp_path) == {"mine": ["a/*"]}
+    assert inputs.own_file(tmp_path) == "gate-inputs.toml"
+
+
+def test_dot_config_wins_over_the_root_file(tmp_path: Path) -> None:
+    _put(tmp_path, 'mine = ["a/*"]\n', inputs.ROOT_FILE)
+    _put(tmp_path, 'mine = ["b/*"]\n')
+    assert inputs.declared(tmp_path) == {"mine": ["b/*"]}
+    assert inputs.own_file(tmp_path) == ".config/gate-inputs.toml"
+
+
+def test_the_heavy_table_is_read_from_dot_config(tmp_path: Path) -> None:
+    _put(tmp_path, '[heavy]\nvitest = "node"\n')
+    assert inputs.heavy(tmp_path) == {"vitest"}
+
+
+def test_a_changed_file_in_either_place_is_a_changed_gate_definition(clone: Path) -> None:
+    _put(clone, "\n# new\n", inputs.ROOT_FILE)
+    _, runs = inputs.explain(clone, ["typecheck"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))
+    assert "typecheck" in runs

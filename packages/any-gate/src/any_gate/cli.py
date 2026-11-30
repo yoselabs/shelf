@@ -14,7 +14,7 @@ says per step why it ran or was skipped, its state while the run goes, the load 
 exit 1 when a step reads a file its inputs omit. Use it with `--all`, so no step is skipped unjudged.
 `$GATE_STEP_BUDGET` (default 60) and `$GATE_BUDGET` (default 180) are seconds.
 
-A step that declares its input files in `gate-inputs.toml` and whose inputs did not change is not started (`any_gate.inputs`);
+A step that declares its input files in `.config/gate-inputs.toml` and whose inputs did not change is not started (`any_gate.inputs`);
 `--all` runs every step. So does a clean tree no gate has passed (a fresh clone, a merge, a reset: nothing "changed", so nothing was
 judged). `$GATE_FAIL_FAST` set is `--fail-fast`. SIGTERM and SIGHUP stop every step's tree, as Ctrl-C does.
 

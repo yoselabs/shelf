@@ -48,7 +48,7 @@ beads-lint:
 steps +names:
     uv run python -m any_gate steps --runner {{ just_executable() }} {{ names }}
 
-# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `gate-inputs.toml` says its inputs did not change).
+# `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
     uv run python -m any_gate steps --all --runner {{ just_executable() }} {{ names }}

@@ -1,7 +1,7 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, the hook config, gate-inputs.toml, `.blueprint/`,
+new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.blueprint/`,
 package.json and the Dockerfile and compose files are not listed here.
 """
 
@@ -31,6 +31,7 @@ MOVABLE: dict[str, str] = {
     ".typos.toml": ".config/typos.toml",
     "mise.toml": ".config/mise.toml",
     "mise.lock": ".config/mise.lock",
+    "gate-inputs.toml": ".config/gate-inputs.toml",
 }
 
 # (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)

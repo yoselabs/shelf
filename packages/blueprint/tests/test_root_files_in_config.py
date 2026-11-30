@@ -80,7 +80,7 @@ def test_mise_files_at_the_root_are_named_with_the_exact_move(repo: Repo) -> Non
 
 def test_a_tool_that_may_not_move_is_never_listed(repo: Repo) -> None:
     _python(repo)
-    for name in ("justfile", ".pre-commit-config.yaml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
+    for name in ("justfile", ".pre-commit-config.yaml", "package.json", "Dockerfile", "compose.yml"):
         repo.write(name, "")
     row = _row(repo)
     assert row.verdict is Verdict.PASSING, row.remediation
@@ -124,3 +124,11 @@ def test_the_remedy_says_a_flag_is_needed_in_every_recipe(repo: Repo) -> None:
     _python(repo)
     repo.write(".hadolint.yaml", "")
     assert "flag is needed in every recipe" in _row(repo).remediation
+
+
+def test_a_root_gate_inputs_file_fails_with_the_exact_move(repo: Repo) -> None:
+    _python(repo)
+    repo.write("gate-inputs.toml", "")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "git mv gate-inputs.toml .config/gate-inputs.toml" in row.remediation

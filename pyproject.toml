@@ -1156,7 +1156,7 @@ repo-tests = "tests"
 ".blueprint/*" = ["blueprint", "any-gate"]
 "gate-inputs.toml" = ["blueprint", "any-gate"]
 ".python-version" = ["blueprint"]
-".config/*" = ["blueprint"]
+".config/*" = ["blueprint", "any-gate"]
 
 # What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
 # `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
