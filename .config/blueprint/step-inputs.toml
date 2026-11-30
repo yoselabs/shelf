@@ -1,6 +1,6 @@
 # Rendered by `blueprint gate render` -- never edit. The files each gate step reads (any-gate):
 # a step none of whose inputs changed is not started.
-# The repo's gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
+# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
 blueprint = ["*"]
 secrets = ["*"]
 lint-changed = ["*"]

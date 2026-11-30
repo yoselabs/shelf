@@ -12,7 +12,7 @@ Stack: shell (sh and bash scripts). The gate is `just check`; this file is what 
 | tests | none proven yet: bats-core is the candidate | - |
 | hooks | prek: shellcheck and shfmt on staged scripts | [gate.md](gate.md) |
 
-Both tools are pinned in `mise.toml`.
+Both tools are pinned in `.config/mise.toml`.
 
 ## Rules
 

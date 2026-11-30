@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 STEP = "images"
 _DOCKERFILES = "'*Dockerfile' '*Dockerfile.*' '*Containerfile'"
 _COMPOSES = "'*compose*.yml' '*compose*.yaml'"
+_BUILD_CHECK = (
+    'while IFS= read -r -d "" f; do case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac; '
+    'docker build --check -f "$f" "$ctx" || rc=1; done < <({files})'
+)
 _HEADER = (
     "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
     "# only through a declared override (gate.recipe-shadowing).\n"
@@ -82,7 +86,8 @@ def _dockerfile_lines(repo: Path) -> list[str]:
     lines += [
         f"{files} | xargs -0 -r {_flag(repo, 'hadolint', '-c', '.config/hadolint.yaml')} || rc=1",
         f"{files} | xargs -0 -r -n1 dockerfmt --check -n || rc=1",
-        f'while IFS= read -r -d "" f; do docker build --check -f "$f" "$(dirname "$f")" || rc=1; done < <({files})',
+        # The context: a project folder builds from itself; `deploy/` spans projects, so its context is the repo root (ADR 0035).
+        _BUILD_CHECK.format(files=files),
     ]
     return lines
 

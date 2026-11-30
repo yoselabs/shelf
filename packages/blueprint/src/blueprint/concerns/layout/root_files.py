@@ -1,9 +1,10 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, mise.toml, the hook config, gate-inputs.toml,
-`.config/blueprint/`
-(row `layout.blueprint-parts-in-config`), package.json and the Dockerfile and compose files are not listed here.
+new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.config/blueprint/`
+(row `layout.blueprint-parts-in-config`) and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of
+two or more projects (it spans them):
+the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project repo, never fails.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
+from blueprint.projects import discover
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,7 +32,18 @@ MOVABLE: dict[str, str] = {
     "typos.toml": ".config/typos.toml",
     "_typos.toml": ".config/typos.toml",
     ".typos.toml": ".config/typos.toml",
+    "mise.toml": ".config/mise.toml",
+    "mise.lock": ".config/mise.lock",
+    "gate-inputs.toml": ".config/gate-inputs.toml",
 }
+
+# Root image files that span projects (ADR 0035): the Dockerfile and compose names `deploy/` takes.
+_DEPLOY = ("Dockerfile", "Containerfile", "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
+_DEPLOY_EDITS = (
+    "then in the compose file `build.context: .` becomes `..` and `build.dockerfile: Dockerfile` becomes `deploy/Dockerfile` "
+    "(the context stays the repo root, so the Dockerfile's COPY paths do not change), and every other path in it "
+    "(volumes, env_file, secrets) gains `../`; recipes that run docker add `-f deploy/<file>`"
+)
 
 # (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)
 _CACHES: tuple[tuple[tuple[str, ...], str, str, tuple[str, ...]], ...] = (
@@ -70,9 +83,18 @@ def _cache_fixes(ctx: Context) -> list[tuple[str, str]]:
     return found
 
 
+def _spanning_root_images(ctx: Context) -> list[tuple[str, str]]:
+    """Root Dockerfile and compose files of a repo with two or more projects (workspace members are one with their root)."""
+    if sum(1 for p in discover(ctx.repo, ctx.profile.ignore) if not p.workspace) < 2:
+        return []
+    return [(name, f"deploy/{name}") for name in _DEPLOY if (ctx.repo / name).is_file()]
+
+
 def judge(ctx: Context) -> Finding:
     """Pass when no movable file is at the root and every used tool keeps its cache under `.cache/`."""
     at_root = [(name, target) for name, target in MOVABLE.items() if (ctx.repo / name).is_file()]
+    spanning = _spanning_root_images(ctx)
+    at_root += spanning
     caches = _cache_fixes(ctx)
     if not at_root and not caches:
         return passing("tool config is in .config/ and caches are in .cache/ (nothing at the root could move)")
@@ -83,6 +105,9 @@ def judge(ctx: Context) -> Finding:
             ". Then `uv run blueprint gate render`: the rendered recipes pass the new path to each tool; "
             "a flag is needed in every recipe or hook that runs the tool, so a hand-written one must add it"
         )
+    if spanning:
+        names = ", ".join(n for n, _ in spanning)
+        remedy += f"; for {names}: {_DEPLOY_EDITS} (ADR 0035: it spans projects; one project's own Dockerfile stays in its folder)"
     if caches:
         remedy += (
             ("; " if remedy else "")

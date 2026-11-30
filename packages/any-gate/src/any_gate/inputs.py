@@ -8,7 +8,8 @@ Two files, one shape: one key per step (the recipe's name) and a list of globs (
 
 `.config/blueprint/step-inputs.toml` (`.blueprint/` while a repo is on an older pin) is the blueprint's DEFAULT for each step it
 renders (per stack, rendered with the justfile parts). The
-repo's `gate-inputs.toml` holds only its exceptions: a list there WIDENS the step's default (the union); a step the blueprint knows
+repo's `.config/gate-inputs.toml` (ADR 0035; the root `gate-inputs.toml` is read only when that is absent, for repos on older pins)
+holds only its exceptions: a list there WIDENS the step's default (the union); a step the blueprint knows
 nothing about (a repo's own) declares its inputs there. A repo may NARROW a step only with a reason, `[narrow] step = "why"`: then
 its own list replaces the default (the audit fails a `[narrow]` entry with no reason).
 
@@ -38,12 +39,13 @@ if TYPE_CHECKING:
 
     from any_gate.receipts import Receipts
 
-FILE = "gate-inputs.toml"
+FILE = ".config/gate-inputs.toml"
+ROOT_FILE = "gate-inputs.toml"  # read second, only while repos on older pins move to FILE
 DEFAULTS = ".config/blueprint/step-inputs.toml"
-LEGACY_DEFAULTS = ".blueprint/step-inputs.toml"  # read second, only while repos on older pins move
+LEGACY_DEFAULTS = ".blueprint/step-inputs.toml"  # read third, only while repos on older pins move
 # The gate's own definition: a change to it can change what any step does, so every step runs.
 SHORT = 8  # hex digits of a receipt key shown in a skip line
-DEFINITION = (FILE, DEFAULTS, LEGACY_DEFAULTS, "justfile", "Justfile", ".config/blueprint/*", ".blueprint/*")
+DEFINITION = (FILE, ROOT_FILE, DEFAULTS, LEGACY_DEFAULTS, "justfile", "Justfile", ".config/blueprint/*", ".blueprint/*")
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -60,10 +62,15 @@ def _lists(data: dict[str, object]) -> dict[str, list[str]]:
     return {name: [str(g) for g in globs] for name, globs in data.items() if isinstance(globs, list)}
 
 
+def own_file(repo: Path) -> str:
+    """The repo-relative name of the declaration file actually read: `.config/` first, the root one second, `FILE` when neither exists."""
+    return ROOT_FILE if not (repo / FILE).is_file() and (repo / ROOT_FILE).is_file() else FILE
+
+
 def declared(repo: Path) -> dict[str, list[str]]:
     """Step name -> globs: the blueprint's defaults widened by the repo's list; a `[narrow]`ed step takes the repo's list alone."""
     effective = _lists(_load(defaults_path(repo)))
-    own = _load(repo / FILE)
+    own = _load(repo / own_file(repo))
     narrowed = own.get("narrow")
     narrow = set(narrowed) if isinstance(narrowed, dict) else set()
     for name, globs in _lists(own).items():
@@ -76,7 +83,7 @@ def heavy(repo: Path) -> set[str]:
     """The steps that take a slot of the `heavy` lease (see `gate_lease.heavy_slot`): the keys of the `[heavy]` table (`step = "why"`)
     in the blueprint defaults and in the repo's own file, joined. The others run free."""
     names: set[str] = set()
-    for path in (defaults_path(repo), repo / FILE):
+    for path in (defaults_path(repo), repo / own_file(repo)):
         table = _load(path).get("heavy")
         if isinstance(table, dict):
             names.update(table)

@@ -103,7 +103,7 @@ def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
     _node(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     for step in ("ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"):
-        assert table[step] == ["ui/*", "mise.*"]
+        assert table[step] == ["ui/*", "mise.*", "*config/mise.*"]
 
 
 def test_a_node_folder_at_the_repo_root_has_no_cd_and_no_narrow_default(repo: Repo) -> None:

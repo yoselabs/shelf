@@ -396,3 +396,27 @@ def test_a_narrow_reason_that_is_a_placeholder_fails(repo: Repo, why: str) -> No
     repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", f'lint = ["src/*.py"]\n[narrow]\nlint = "{why}"\n')
     assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.FAILING
+
+
+def test_step_inputs_reads_the_declaration_file_in_dot_config(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n')
+    assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
+
+
+def test_dot_config_wins_and_the_message_names_the_file_read(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*"]\n')
+    repo.write(".config/gate-inputs.toml", 'lint = ["*.py"]\n')
+    verdict, evidence = _row(repo, "gate.step-inputs")
+    assert verdict is Verdict.FAILING
+    assert ".config/gate-inputs.toml" in evidence
+
+
+def test_a_stale_wide_entry_names_the_file_read(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write("gate-inputs.toml", 'lint = ["*.py"]\ntest = ["*.py"]\n[wide]\ntest = "self-keyed: units"\n')
+    verdict, evidence = _row(repo, "gate.wide-inputs-have-a-reason")
+    assert verdict is Verdict.FAILING
+    assert "in gate-inputs.toml" in evidence
+    assert ".config/" not in evidence

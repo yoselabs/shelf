@@ -19,7 +19,7 @@ It formats directives and the shell inside RUN (shfmt). Seen red (exit 1, no dif
 (5 to 55 changed lines each: indent of continued lines, `&&` aligned, `> file` to `>file`, a RUN --mount line split); green (exit 0) on all of them after `-w`, and a second `-w` changes nothing (idempotent). \
 Maintained: v0.5.4 released 2026-06-27, 4 open issues. dockerfile-utils (last release 2025-07) and prettier-plugin-dockerfile (no such npm package found) are out. \
 Adopting is a one-time reformat of every Dockerfile; a repo that will not reformat keeps `untested` rather than a gate that is red from day one"""
-install = "mise.toml: \"aqua:reteps/dockerfmt\" = \"0.5.4\"; justfile: `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -n1 dockerfmt --check -n` (it takes one file per call when mixed with errors, and a missing file kills the whole run); run `dockerfmt -w -n` once first"
+install = ".config/mise.toml: \"aqua:reteps/dockerfmt\" = \"0.5.4\"; justfile: `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -n1 dockerfmt --check -n` (it takes one file per call when mixed with errors, and a missing file kills the whole run); run `dockerfmt -w -n` once first"
 config = [{ any = [{ path = "justfile", contains = "dockerfmt" }, { path = ".config/blueprint/images.just", contains = "dockerfmt" }, { path = ".blueprint/images.just", contains = "dockerfmt" }, { path = ".pre-commit-config.yaml", contains = "dockerfmt" }] }]
 gate = "dockerfmt"
 
@@ -28,7 +28,7 @@ role = "linter"
 tool = """hadolint 2.15.1 (hadolint/hadolint; mise `hadolint`, pinned) over every tracked Dockerfile, with a committed .hadolint.yaml. \
 Exit 1 on any warning (the default threshold); seen red on four real files (DL3008 apt pin, DL4006 pipefail, DL3013 pip pin, DL3022 COPY --from a named build context) \
 and on a planted `FROM ubuntu:latest` with a bare `apt-get install` (DL3007, DL3008, DL3014, DL3015). Never `--failure-threshold error`: it passed a file with real warnings"""
-install = """mise.toml: hadolint = "2.15.1"; justfile: an `images` recipe, `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -r hadolint`, a dependency of `check`; \
+install = """.config/mise.toml: hadolint = "2.15.1"; justfile: an `images` recipe, `git ls-files -z '*Dockerfile' '*Dockerfile.*' '*Containerfile' | grep -zv '\\.dockerignore$' | xargs -0 -r hadolint`, a dependency of `check`; \
 .hadolint.yaml with an `ignored:` list, each rule with a comment saying why. DL3022 is a false positive for `COPY --from=<name>` where <name> is a `docker build --build-context`: ignore it with that reason"""
 config = [{ any = [{ path = ".hadolint.yaml" }, { path = ".config/hadolint.yaml" }] }, { any = [{ path = "justfile", contains = "hadolint" }, { path = ".config/blueprint/images.just", contains = "hadolint" }, { path = ".blueprint/images.just", contains = "hadolint" }, { path = ".pre-commit-config.yaml", contains = "hadolint" }] }]
 gate = "hadolint"

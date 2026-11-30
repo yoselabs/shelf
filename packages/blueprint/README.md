@@ -166,7 +166,7 @@ and the scope: concerns checked, concerns not run, and whether the audit-only ch
 ## Repo layout and stack roots (ADR 0034)
 
 One code base (node only as a tool) stays at the repo root. Two code bases (own dependencies, tests, build) each live in `backend/` and
-`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, mise.toml, `.config/blueprint/`, docs, deploy files). A workspace appears
+`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, docs, deploy files). A workspace appears
 when a stack gets its second package, never for one; `packages/` holds libraries, never an app; the contract between stacks is a
 committed file (an `[[edge]]`).
 
@@ -180,7 +180,7 @@ The engine finds each stack's root, from its manifest at the repo root or one fo
   entry. The node recipes already run in their folder (`cd frontend && ...`). A stack at the root renders what it always did, byte for byte.
 - `step-inputs.toml` scopes the Python steps (`lint-changed`, `typecheck`, `deps`, `arch`, `test`) to `backend/`, so a frontend edit starts
   none of them. A step that reads outside its folder (a test unit that reads `frontend/*`, a root document to spell-check) is widened in
-  the repo's own `gate-inputs.toml`.
+  the repo's own `.config/gate-inputs.toml`.
 - The commit guard, preset-drift, the commit hook, `gate lint`/`spell` (their changed-file selection asks git from the top level), the
   clean-clone `uv sync` and the `generated` steps read and run in the Python folder.
 

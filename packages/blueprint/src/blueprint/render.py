@@ -202,7 +202,7 @@ def _import_contracts(repo: Path) -> bool:
 
 # The steps that read only the Python stack's own folder: with the stack in `backend/` their globs are scoped to it, so an edit in the
 # frontend starts none of them. `lint-changed` and `test` are `*` by default and scope to the folder too: a repo whose Python steps read
-# files outside it (a unit that reads `frontend/*`, a root document to spell-check) widens them in its own `gate-inputs.toml`.
+# files outside it (a unit that reads `frontend/*`, a root document to spell-check) widens them in the repo's `.config/gate-inputs.toml`.
 _PYTHON_STEPS = frozenset({"lint-changed", "typecheck", "deps", "arch", "test"})
 
 
@@ -214,7 +214,7 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
 
 
 def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[str, Any]] | None = None, py_folder: str = ".") -> str:
-    """The default input globs of the steps this gate runs that the blueprint knows, in the shape of the repo's `gate-inputs.toml`."""
+    """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
     table = tomllib.loads(_STEP_DEFAULTS.read_text())
     wide = table.pop("wide", {})
     for g in generated or []:
@@ -225,7 +225,7 @@ def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[
     lines = [
         "# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (any-gate):",
         "# a step none of whose inputs changed is not started.",
-        "# The repo's gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
+        "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
     ]
     glob = node_gate.inputs_folder(node_folder)
     scoped = {s: _scoped(s, list(dict.fromkeys(glob if g == "@NODE@/*" else g for g in table[s])), py_folder) for s in known}

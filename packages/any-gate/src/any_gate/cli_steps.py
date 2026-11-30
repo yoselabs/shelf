@@ -54,7 +54,7 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--heavy-slots",
         type=int,
         default=int(os.environ.get("GATE_HEAVY_SLOTS") or DEFAULT_HEAVY_SLOTS),
-        help="heavy steps (the `[heavy]` table of gate-inputs.toml) allowed at once on this box, across gates "
+        help="heavy steps (the `[heavy]` table of .config/gate-inputs.toml) allowed at once on this box, across gates "
         "(default $GATE_HEAVY_SLOTS, else 2; 0: no lease): another waits",
     )
     st.add_argument(
@@ -91,5 +91,5 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     )
     st.add_argument("--plan", action="store_true", help="print what would run for the current changes, and why; run nothing")
     st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
-    st.add_argument("--repo", default=".", help="the repo whose gate-inputs.toml and changes decide what is skipped")
+    st.add_argument("--repo", default=".", help="the repo whose .config/gate-inputs.toml and changes decide what is skipped")
     st.add_argument("names", nargs="+", metavar="STEP")

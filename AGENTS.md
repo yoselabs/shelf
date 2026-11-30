@@ -32,7 +32,7 @@ just check-all  # the same, every test, with the coverage floor: RARE, before a 
 
 The runner is [just](https://just.systems) ([ADR 0023](docs/adr/0023-the-gate-runner-is-just.md)), pinned as the
 `rust-just` dev dependency: `uv run just check` works on any clone after `uv sync`. After a fresh clone run, as
-plain commands, `mise trust --yes && mise install --locked` (the exact uv, prek and bd `mise.toml` pins,
+plain commands, `mise trust --yes && mise install --locked` (the exact uv, prek and bd `.config/mise.toml` pins,
 [ADR 0024](docs/adr/0024-mise-pins-every-repo-tool.md); until the trust every mise shim refuses, uv included), then
 `uv sync --locked` and `bd bootstrap`. After a pin bump: `uv run just tools`. Never install those tools another way.
 
