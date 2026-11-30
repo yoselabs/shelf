@@ -1215,6 +1215,7 @@ repo-tests = "tests"
 "test_blueprint_skill.py" = ["skills/*"]
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
 "test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
+"test_consumer_smoke.py" = ["tools/*"]
 "test_corpus_diff.py" = ["tools/*"]
 "test_dep_audit.py" = ["packages/*/src/*", "tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]

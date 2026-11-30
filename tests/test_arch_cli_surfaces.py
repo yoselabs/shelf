@@ -45,6 +45,7 @@ _ALLOWED = {
             "tools/stdlib_shadow/stdlib_shadow.py": "a tool script, run by `just` as bare `python3 -I`: stdlib only, no workspace import",
             "tools/dep_audit/dep_audit.py": "a repo tool script, run by the gate as bare `python3 -I`: stdlib only, no workspace import",
             "tools/corpus_diff/corpus_diff.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
+            "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/any-gate/src/any_gate/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
