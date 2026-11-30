@@ -63,6 +63,17 @@ def declared(repo: Path) -> dict[str, list[str]]:
     return effective
 
 
+def heavy(repo: Path) -> set[str]:
+    """The steps that take a slot of the `heavy` lease (see `gate_lease.heavy_slot`): the keys of the `[heavy]` table (`step = "why"`)
+    in the blueprint defaults and in the repo's own file, joined. The others run free."""
+    names: set[str] = set()
+    for path in (repo / DEFAULTS, repo / FILE):
+        table = _load(path).get("heavy")
+        if isinstance(table, dict):
+            names.update(table)
+    return names
+
+
 def _globs(globs: Sequence[str]) -> str:
     """The globs a reason names: the first three, then an ellipsis."""
     return " ".join(globs[:3]) + (" …" if len(globs) > 3 else "")
