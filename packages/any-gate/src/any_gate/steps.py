@@ -35,6 +35,7 @@ from any_gate import changed
 from any_gate import opens as step_opens
 from any_gate.errors import StoppedError
 from any_gate.notice import announce
+from any_gate.recap import recap
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -450,6 +451,7 @@ def render(
     )
     tally = " ".join(f"{n} {k}" for k, n in counts.items() if n)
     lines.append(f"gate {verdict} | {tally} | {report.total}s")
+    lines += recap(report.failed, labels)
     return lines
 
 

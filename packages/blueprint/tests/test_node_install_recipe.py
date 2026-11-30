@@ -106,3 +106,16 @@ def test_a_folder_at_the_repo_root_installs_there(repo: Repo, tmp_path: Path) ->
     assert _finish(_start(repo, script, log))[0] == 0
     assert Path(log.read_text().split(" ", 1)[0]).resolve() == repo.root.resolve()
     assert not (repo.root / ".node-install.lock").exists()
+
+
+def test_a_step_waiting_on_a_live_lock_says_it_waits_and_names_the_holder(repo: Repo, tmp_path: Path) -> None:
+    (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
+    (repo.bin_dir / "pnpm").chmod(0o755)
+    script = _recipe(repo)
+    lock = repo.root / "ui" / ".node-install.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(str(os.getpid()))
+    run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="3", BLUEPRINT_INSTALL_NOTICE="1")
+    code, err = _finish(run)
+    assert code != 0
+    assert f"ui-install: waiting for {lock}, held by pid {os.getpid()}" in err

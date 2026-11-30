@@ -80,7 +80,8 @@ def _install(folder: str) -> str:
     return f"""# The node packages, installed once from the frozen lockfile. The gate starts every step at once and each needs them, so a
 # fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) holding its
 # pid, the rest wait for it, then find the packages there. The lock is an absolute path, released on any exit; one whose owner is dead
-# is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder.
+# is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
+# after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]
 ui-install:
     #!/usr/bin/env bash
@@ -100,6 +101,9 @@ ui-install:
         if [ "$waited" -ge "$limit" ]; then
             echo "ui-install: waited ${{limit}}s for $lock, held by pid ${{holder:-unknown}}; delete it if no install runs" >&2
             exit 1
+        fi
+        if [ "$waited" -eq "${{BLUEPRINT_INSTALL_NOTICE:-10}}" ]; then
+            echo "ui-install: waiting for $lock, held by pid ${{holder:-unknown}}; fails after ${{limit}}s" >&2
         fi
         waited=$((waited + 1))
         sleep 1
