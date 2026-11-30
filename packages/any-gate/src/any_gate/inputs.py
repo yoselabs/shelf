@@ -58,6 +58,17 @@ def defaults_path(repo: Path) -> Path:
     return new if new.is_file() or not (repo / LEGACY_DEFAULTS).is_file() else repo / LEGACY_DEFAULTS
 
 
+def always_steps(repo: Path) -> list[str]:
+    """The steps whose reason (`[wide]`, either file) says they read what the tree does not hold: `change-set` (the commits since the base)
+    or `outside-files` (a database, a tool version, a daemon). A green tree record proves nothing about them (shelf-duib)."""
+    names: dict[str, None] = {}
+    for path in (defaults_path(repo), repo / own_file(repo)):
+        wide = _load(path).get("wide")
+        if isinstance(wide, dict):
+            names.update({str(n): None for n, why in wide.items() if str(why).startswith(("change-set", "outside-files"))})
+    return list(names)
+
+
 def _lists(data: dict[str, object]) -> dict[str, list[str]]:
     return {name: [str(g) for g in globs] for name, globs in data.items() if isinstance(globs, list)}
 

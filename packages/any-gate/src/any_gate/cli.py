@@ -25,6 +25,8 @@ changed, or there is no base (see `any_gate.changed`).
 `start`, `passed --gate NAME` and `pre-push --gate NAME -- CMD...` keep a record of the trees a gate passed (see `any_gate.state`), so a
 push does not run the gate again on the exact content that just passed it. `pre-push` skips CMD only when the tree is clean, HEAD is what
 is pushed (`PRE_COMMIT_TO_REF`, when the hook runner gives it) and its key is recorded; anything else runs CMD in place of this process.
+A skip still runs the steps whose `[wide]` reason is `change-set` or `outside-files` (`inputs.always_steps`):
+a green tree says nothing about them.
 Outside a git repo `start` and `passed` do nothing and `pre-push` runs CMD.
 
 `python -m any_gate test [OPTIONS] -- RUNNER...`: run the units a plan lists that have not already passed, one box slot at a time.
@@ -379,6 +381,10 @@ def _state(args: argparse.Namespace) -> int:
             notice("pre-push: give the command after --")
             return 2
         if receipts is not None and GateState(repo, receipts, os.environ).green(args.gate):
+            always = inputs.always_steps(repo)
+            if always:  # the tree is green but these read the commits or things outside it
+                notice(f"tree already passed `{args.gate}`; still running {', '.join(always)} (they read more than the tree)")
+                return _exec([sys.executable, "-m", "any_gate", "steps", "--all", "--repo", str(repo), "--runner", args.runner, *always])
             notice(f"tree already passed `{args.gate}`; not run again")
             return 0
         return _exec(cmd)
@@ -424,6 +430,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         if verb == "unjudged":
             sp.add_argument("--reason", required=True, help="why nothing was judged")
         if verb == "pre-push":
+            sp.add_argument("--runner", default="just", help="runs the steps that read more than the tree (default: just)")
             sp.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- CMD")
     ch = sub.add_parser("changed", help="print the files a per-file linter must check, NUL-separated")
     ch.add_argument("--repo", default=".", help="the repo (default: here)")
