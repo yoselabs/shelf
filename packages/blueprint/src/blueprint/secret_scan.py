@@ -64,7 +64,7 @@ def _exec(argv: Sequence[str], repo: Path, env: Mapping[str, str] | None, timeou
         hung = f"`{argv[0]}` timed out after {timeout}s"
         raise ScanError(hung) from error
     except FileNotFoundError as error:
-        missing = f"{argv[0]} is not installed: run `just tools` (pinned in mise.toml)"
+        missing = f"{argv[0]} is not installed: run `just tools` (pinned in .config/mise.toml)"
         raise ScanError(missing) from error
 
 

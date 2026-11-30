@@ -69,9 +69,18 @@ def test_every_movable_file_is_named_in_one_row(repo: Repo) -> None:
     assert "git mv .hadolint.yaml .config/hadolint.yaml" in row.remediation
 
 
+def test_mise_files_at_the_root_are_named_with_the_exact_move(repo: Repo) -> None:
+    _python(repo)
+    repo.write("mise.toml", "")
+    repo.write("mise.lock", "")
+    row = _row(repo)
+    assert "git mv mise.toml .config/mise.toml" in row.remediation
+    assert "git mv mise.lock .config/mise.lock" in row.remediation
+
+
 def test_a_tool_that_may_not_move_is_never_listed(repo: Repo) -> None:
     _python(repo)
-    for name in ("justfile", "mise.toml", ".pre-commit-config.yaml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
+    for name in ("justfile", ".pre-commit-config.yaml", "gate-inputs.toml", "package.json", "Dockerfile", "compose.yml"):
         repo.write(name, "")
     row = _row(repo)
     assert row.verdict is Verdict.PASSING, row.remediation

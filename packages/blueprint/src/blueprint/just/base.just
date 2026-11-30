@@ -59,7 +59,7 @@ steps-all +names:
 blueprint:
     uv run blueprint gate blueprint --repo .
 
-# Secrets in the code this branch changed: gitleaks (pinned in mise.toml) over the commits since the upstream merge-base plus the staged,
+# Secrets in the code this branch changed: gitleaks (pinned in .config/mise.toml) over the commits since the upstream merge-base plus the staged,
 # unstaged and untracked work. The commit hook scans only the index and a hook can be skipped; this is the enforcement.
 [group('gate')]
 secrets:
@@ -86,7 +86,7 @@ preset:
 render:
     uv run blueprint gate render --repo . --check
 
-# The pinned tools (mise.toml, locked by mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
+# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked

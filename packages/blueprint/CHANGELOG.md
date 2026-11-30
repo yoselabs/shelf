@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`mise.toml` and `mise.lock` move to `.config/` (shelf-ossx, ADR 0035).** `layout.root-files-in-config` lists both with `git mv mise.toml .config/mise.toml` and `git mv mise.lock .config/mise.lock`; the pin rows read `.config/` first, the root second; `blueprint init` writes `.config/mise.toml`; move both together (mise reads a lock only beside its config) -> a repo at the root now fails the row until it moves.
+
 ## 0.24.0
 
 - No engine change. Snapshot carrying any-gate 0.11.0 (test worker cap 4 -> 8), 0.10.0 (live gate output: per-step lines, heartbeat, per-run logs, `--plan`, `--wait 0`) and any-knowledge 0.3.0; consumers pin one tag for every shelf source. 0.23.0 was never tagged.
