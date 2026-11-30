@@ -2,6 +2,9 @@
 
   blueprint init    set a repo up: detect its stack, audit, plan, write only what is missing (no shelf clone needed)
   blueprint check   judge the repo against every checkpoint that applies, and say what to fix
+  blueprint plan    the audit's findings as one plan: what is fixed by the engine, the agent, the owner
+  blueprint relay   the block a run ends with, to paste into a shelf session
+  blueprint template  the docs/agents copies against their shelf template: status, --diff, --update
   blueprint gate    the steps of `just check` (guard, preset, render, test): the justfile and the git hooks
                     call them; you rarely type one
 
@@ -22,7 +25,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, init, preset, render, report
+from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, template
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.projects import locate
 from blueprint.runner import run, run_audit, scoped
@@ -41,9 +44,45 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
 """
 
 
+def _friction(value: str) -> str:
+    kind, sep, _ = value.partition("=")
+    if not sep or kind not in relay.FRICTION_KINDS:
+        message = f"expected KIND=TEXT with KIND one of {', '.join(relay.FRICTION_KINDS)}"
+        raise argparse.ArgumentTypeError(message)
+    return value
+
+
+def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `plan`, `relay` and `template` verbs."""
+    pln = sub.add_parser("plan", help="the findings as one plan, by who fixes them (auto, agent, owner), with the facts to classify")
+    pln.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    pln.add_argument("--audit", action="store_true", help="include the audit-only checkpoints")
+    pln.add_argument("--json", action="store_true", help="print JSON")
+    rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
+    rly.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    rly.add_argument("--bead", action="append", default=[], metavar="ID=TITLE", help="a bead filed in the shelf (repeat)")
+    rly.add_argument(
+        "--friction",
+        action="append",
+        default=[],
+        type=_friction,
+        metavar="KIND=TEXT",
+        help=f"friction no checkpoint covers; KIND is one of {', '.join(relay.FRICTION_KINDS)} (repeat)",
+    )
+    tpl = sub.add_parser(
+        "template", help="docs/agents copies against their shelf template: status; --diff shows the change, --update applies it"
+    )
+    tpl.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    action = tpl.add_mutually_exclusive_group()
+    action.add_argument("--diff", action="store_true", help="show what each copy behind its template would change")
+    action.add_argument(
+        "--update", action="store_true", help="bring each copy up to its template; what is below the additions marker stays"
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="command", required=True, metavar="{init,check,gate}")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="{init,check,plan,relay,template,gate}")
     ini = sub.add_parser("init", help="set the repo up: detect, audit, plan, write only what is missing; ends with what it could not")
     ini.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ini.add_argument("--beads", action="store_true", help="also set up beads (`bd init --skip-hooks`); init only suggests it otherwise")
@@ -71,6 +110,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write the reports to .config/blueprint/reports/ (git-ignored), the audit record to docs/blueprint/",
     )
+    _verb_parsers(sub)
     gate = sub.add_parser(
         "gate",
         help="the steps of `just check` (guard, preset, render, test): for the justfile and hooks",
@@ -146,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         return init.run(args.repo, hooks=not args.no_hooks, beads=args.beads, env=os.environ)
     if args.command == "gate":
         return _GATE_STEPS[args.step](args)
+    if args.command in _VERBS:
+        return _VERBS[args.command](args)
     if args.list is not None:
         return _list(args)
     root, project = locate(args.repo.expanduser(), os.environ)
@@ -157,6 +199,49 @@ def main(argv: list[str] | None = None) -> int:
         for path in write(result, args.repo.resolve(), date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
             sys.stderr.write(f"wrote {path}\n")
     return result.exit_code
+
+
+def _plan(args: argparse.Namespace) -> int:
+    root, project = locate(args.repo.expanduser(), os.environ)
+    result = scoped((run_audit if args.audit else run)(root), project)
+    sys.stdout.write((plan.as_json(result) if args.json else plan.text(result)) + "\n")
+    return 0
+
+
+def _relay(args: argparse.Namespace) -> int:
+    root, project = locate(args.repo.expanduser(), os.environ)
+    text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011 -- the owner's calendar
+    if text is None:
+        sys.stdout.write(f"no {relay.SURVEY}: fill the survey (survey.toml) before the relay\n")
+        return 1
+    sys.stdout.write(text + "\n")
+    return 0
+
+
+def _template(args: argparse.Namespace) -> int:
+    """Exit 0 when every copy is current (or was just updated), 1 when one is not, 2 when the templates are not installed."""
+    repo = args.repo.expanduser().resolve()
+    folder = template.templates_dir()
+    if folder is None:
+        sys.stderr.write("the shelf's agent-doc templates (the any-knowledge package) are not installed here\n")
+        return 2
+    late = 0
+    for name, copy, source in template.copies(repo, folder):
+        text = copy.read_text(encoding="utf-8")
+        label = copy.relative_to(repo).as_posix()
+        kind = template.status(text, source)
+        if args.update and kind != "current":
+            copy.write_text(template.update(text, source, name), encoding="utf-8")
+            kind = template.status(copy.read_text(encoding="utf-8"), source)
+            sys.stdout.write(
+                f"{label}: {'updated' if kind == 'current' else kind + ' (edited above the marker: move edits below it, then update)'}\n"
+            )
+        elif args.diff and kind != "current":
+            sys.stdout.write(template.diff(text, source, label) or f"{label}: {kind}\n")
+        elif not args.diff:
+            sys.stdout.write(f"{label}: {kind}\n")
+        late += kind != "current"
+    return 1 if late else 0
 
 
 def _list(args: argparse.Namespace) -> int:
@@ -250,6 +335,10 @@ _GATE_STEPS = {
     "format": _format,
     "test-all": _test_all,
 }
+
+
+# The verbs with one handler each; `check` and `init` stay in `main`.
+_VERBS = {"template": _template, "plan": _plan, "relay": _relay}
 
 
 if __name__ == "__main__":
