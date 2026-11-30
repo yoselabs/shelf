@@ -48,3 +48,18 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
     monkeypatch.setattr(os, "sysconf", lambda name: 16384)
     monkeypatch.setattr(plan, "capture", lambda *a, **k: Captured(0, vm_stat.encode(), b"", 0.0, False))
     assert detect().ram_gb == pytest.approx(160 * 16384 / 1024**3)
+
+
+@pytest.mark.parametrize(
+    ("tests", "cpus", "ram", "size", "held"),
+    [
+        (5000, 14, 64, 8, "cap"),
+        (5000, 14, 5, 2, "ram"),  # a busy Mac: little free memory sizes the pool, not the cores (shelf-r3xj)
+        (5000, 4, 64, 4, "cpus"),
+        (200, 14, 64, 2, "tests"),
+    ],
+)
+def test_a_run_records_the_term_that_sized_its_pool(tests: int, cpus: int, ram: float, size: int, held: str) -> None:
+    line = plan.limiter(tests, Resources(cpus=cpus, ram_gb=ram))
+    assert line.startswith(f"pool: {size} workers for {tests} tests")
+    assert line.endswith(f"limited by {held})")
