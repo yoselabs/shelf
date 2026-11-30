@@ -4,8 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
-from tools.stdlib_shadow import stdlib_shadow
+from blueprint import stdlib_shadow
 
 
 @pytest.fixture
@@ -149,3 +148,11 @@ def test_a_dated_entry_past_its_day_fails_and_names_the_path(repo, capsys):
     assert check(repo, _DATED, today="2026-12-02") == 1
     err = capsys.readouterr().err
     assert "scripts/queue.py ran out on 2026-12-01" in err
+
+
+def test_the_consumers_own_allowlist_is_read_from_its_config_folder(repo):
+    put(repo, "scripts/queue.py")
+    put(repo, ".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')
+    assert stdlib_shadow.main(["--repo", str(repo), "--today", "2026-12-01"]) == 0
+    (repo / ".config/stdlib-shadow/allow.toml").unlink()
+    assert stdlib_shadow.main(["--repo", str(repo), "--today", "2026-12-01"]) == 1

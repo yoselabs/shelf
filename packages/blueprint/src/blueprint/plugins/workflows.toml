@@ -1,0 +1,6 @@
+id = "workflows"
+title = "GitHub workflows linted (actionlint, pinned in mise) with every uses: pinned to a SHA"
+default = "on"
+requires = ["mise"]
+rows = ["workflows.lint"]
+modules = ["workflows.workflows"]

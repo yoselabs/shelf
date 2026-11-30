@@ -11,6 +11,7 @@ MODULES = (
     "beads.agents",
     "secrets.secrets",
     "secret_scan.secrets_scanner",
+    "workflows.workflows",
     "git_hooks.hooks",
     "stacks.stack",
     "layout.layout",

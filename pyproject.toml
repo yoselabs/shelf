@@ -108,7 +108,7 @@ dev = [
     "rust-just>=1.58,<2",  # the gate runner (ADR 0023): `uv run just check`
     "vulture>=2.14,<3",        # dead private code (tests/test_arch_no_dead_private_code.py)
     "pytest-randomly>=3.15,<5",
-    "pip-audit>=2.7,<3",         # known vulnerabilities in the lock (tools/dep_audit/dep_audit.py)
+    "pip-audit>=2.7,<3",         # known vulnerabilities in the lock (the rendered dep-audit step, blueprint.dep_audit)
 ]
 
 # ── The reference linter preset ───────────────────────────────────────────────
@@ -1018,7 +1018,7 @@ exclude_lines = [
 release-gate = true
 lint-paths = ["packages", "tests", "tools", "conftest.py"]
 spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
-steps = ["scripts", "stdlib-shadow", "tag-check", "dep-audit"]
+steps = ["scripts", "tag-check"]
 
 [tool.blueprint.test]
 floor = 65
@@ -1221,7 +1221,6 @@ repo-tests = "tests"
 "test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
 "test_consumer_smoke.py" = ["tools/*"]
 "test_corpus_diff.py" = ["tools/*"]
-"test_dep_audit.py" = ["packages/*/src/*", "tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
 "test_hermetic_git_env.py" = ["conftest.py"]
@@ -1231,7 +1230,6 @@ repo-tests = "tests"
 "test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
 "test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
-"test_stdlib_shadow.py" = ["tools/*"]
 "test_tag_check.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
 "test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]

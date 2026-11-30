@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """No tracked file or package is named like a standard library module where a script run puts it on sys.path first.
 
 Python puts the running script's folder first on `sys.path`, ahead of the standard library. A `queue.py` beside the scripts then
@@ -17,7 +16,8 @@ checked, being on the path of an editable install. `__main__.py` is never a shad
 standard library, so it is not one.
 
 `.config/stdlib-shadow/allow.toml` lists the paths allowed to stay, each with its one-line reason. An entry with no reason, or for a path
-that no longer shadows, fails too, so the list never outlives the need. Stdlib only, so it runs as bare `python3 -I`.
+that no longer shadows, fails too, so the list never outlives the need. Stdlib only; the rendered `stdlib-shadow` step runs it as
+`python -I -m blueprint.stdlib_shadow --repo <repo root>`; the allowlist belongs to the consumer.
 """
 
 from __future__ import annotations
@@ -34,10 +34,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exemption"))  # `python3 -I` leaves the shared module's folder off the path
-from exemption import lapsed, reason_of
+from blueprint.exemption import lapsed, reason_of
 
-ALLOW_FILE = Path(__file__).resolve().parents[2] / ".config" / "stdlib-shadow" / "allow.toml"
+ALLOW_FILE = ".config/stdlib-shadow/allow.toml"  # the consumer's own allowlist, relative to --repo
 ROOT = PurePosixPath()  # the repo root, spelled as a folder
 GIT_TIMEOUT = 60.0
 SCRIPT_DIRS = frozenset({"scripts", "tools", "bin", "src", "tests", "test"})  # run from, an editable install's path, put first by pytest
@@ -46,19 +45,16 @@ NOT_SHADOWS = frozenset({"__main__"})  # the stdlib set lists it; a `__main__.py
 
 
 def tracked_python(repo: Path) -> list[str]:
-    """Repo-relative `*.py` paths git tracks or would track (new, not ignored); empty when git cannot say."""
-    try:
-        done = subprocess.run(
-            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=GIT_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        return []
-    return sorted({p for p in done.stdout.split("\0") if p and (repo / p).is_file()}) if done.returncode == 0 else []
+    """Repo-relative `*.py` paths git tracks or would track (new, not ignored); a git that fails raises, it is not an empty repo."""
+    done = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=GIT_TIMEOUT,
+    )
+    return sorted({p for p in done.stdout.split("\0") if p and (repo / p).is_file()})
 
 
 def shadows(repo: Path, paths: Sequence[str]) -> dict[str, str]:
@@ -95,28 +91,29 @@ def problems(found: dict[str, str], allow: dict[str, object], today: date) -> li
     """The lines to print: shadows not allowed, entries with no reason, entries that no longer shadow, and entries that ran out."""
     out = [
         f"{path}: shadows the standard library module `{name}` for any script run from its folder "
-        f"(rename it, or allow it in {ALLOW_FILE.name} with a reason)"
+        f"(rename it, or allow it in {ALLOW_FILE} with a reason)"
         for path, name in found.items()
         if path not in allow
     ]
     for path, entry in sorted(allow.items()):
         reason = reason_of(entry)
         if not reason.strip():
-            out.append(f"{ALLOW_FILE.name}: {path} has no reason; every entry needs a one-line reason")
+            out.append(f"{ALLOW_FILE}: {path} has no reason; every entry needs a one-line reason")
         elif path not in found:
-            out.append(f"{ALLOW_FILE.name}: {path} no longer shadows anything; delete its entry ({reason})")
+            out.append(f"{ALLOW_FILE}: {path} no longer shadows anything; delete its entry ({reason})")
         elif (late := lapsed(entry, today)) is not None:
-            out.append(f"{ALLOW_FILE.name}: {path} {late}; rename it, or extend `until` with the reason it still stands")
+            out.append(f"{ALLOW_FILE}: {path} {late}; rename it, or extend `until` with the reason it still stands")
     return out
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--allow", type=Path, default=ALLOW_FILE)
+    parser.add_argument("--allow", type=Path, help=f"the allowlist (default: {ALLOW_FILE} under --repo)")
     parser.add_argument("--today", type=date.fromisoformat, default=date.today(), help="the date the entries are judged on")  # noqa: DTZ011
     args = parser.parse_args(argv)
-    allow = tomllib.loads(args.allow.read_text(encoding="utf-8")).get("allow", {}) if args.allow.is_file() else {}
+    allow_file = args.allow or args.repo / ALLOW_FILE
+    allow = tomllib.loads(allow_file.read_text(encoding="utf-8")).get("allow", {}) if allow_file.is_file() else {}
     bad = problems(shadows(args.repo, tracked_python(args.repo)), allow, args.today)
     for line in bad:
         sys.stderr.write(f"stdlib-shadow: {line}\n")
