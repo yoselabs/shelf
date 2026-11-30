@@ -28,8 +28,8 @@ def _slot(root: Path, *, slots: int = 1, env: dict[str, str] | None = None) -> t
 
 
 def test_heavy_names_come_from_the_heavy_table_of_both_files(tmp_path: Path) -> None:
-    (tmp_path / ".blueprint").mkdir()
-    (tmp_path / ".blueprint/step-inputs.toml").write_text('lint = ["*.py"]\n[heavy]\ntypes = "pyrefly"\n')
+    (tmp_path / ".config/blueprint").mkdir(parents=True)
+    (tmp_path / ".config/blueprint/step-inputs.toml").write_text('lint = ["*.py"]\n[heavy]\ntypes = "pyrefly"\n')
     (tmp_path / "gate-inputs.toml").write_text('web = ["web/*"]\n[heavy]\nvitest = "node"\n')
     assert inputs.heavy(tmp_path) == {"types", "vitest"}
     assert "heavy" not in inputs.declared(tmp_path)  # a table is never read as a glob list
@@ -101,3 +101,17 @@ def test_the_gate_holds_a_slot_only_for_its_heavy_steps(tmp_path: Path) -> None:
     held.release()
     blocked.communicate(timeout=30)
     assert blocked.returncode == 0
+
+
+def test_a_repo_still_on_the_old_folder_keeps_its_defaults(tmp_path: Path) -> None:
+    (tmp_path / ".blueprint").mkdir()
+    (tmp_path / ".blueprint/step-inputs.toml").write_text('lint = ["*.py"]\n')
+    assert inputs.declared(tmp_path) == {"lint": ["*.py"]}
+
+
+def test_the_new_folder_wins_over_the_old_one(tmp_path: Path) -> None:
+    (tmp_path / ".blueprint").mkdir()
+    (tmp_path / ".blueprint/step-inputs.toml").write_text('lint = ["old"]\n')
+    (tmp_path / ".config/blueprint").mkdir(parents=True)
+    (tmp_path / ".config/blueprint/step-inputs.toml").write_text('lint = ["new"]\n')
+    assert inputs.declared(tmp_path) == {"lint": ["new"]}

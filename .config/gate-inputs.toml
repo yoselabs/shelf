@@ -1,7 +1,7 @@
-# This repo's exceptions to the blueprint's default step inputs (.blueprint/step-inputs.toml, rendered; any-gate, ADR 0031).
+# This repo's exceptions to the blueprint's default step inputs (.config/blueprint/step-inputs.toml, rendered; any-gate, ADR 0031).
 # A list here WIDENS a step's default, or declares a step of the repo's own (no default: it runs on any change until it declares).
 # fnmatch on the whole path, `*` crosses `/`. `[narrow] step = "why"` would replace a default with the list; this repo narrows nothing.
-# Change to this file, the justfile or .blueprint/ runs everything; so does `just check-all`.
+# Change to this file, the justfile or .config/blueprint/ runs everything; so does `just check-all`.
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
 tag-check = ["*"]
 dep-audit = ["uv.lock", "*pyproject.toml", "*dep_audit/*", "*.config/dep-audit/*"]

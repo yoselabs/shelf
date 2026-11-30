@@ -136,7 +136,7 @@ def test_write_produces_one_table_per_concern(repo: Repo) -> None:
     paths = report.write(result, repo.root, date(2026, 10, 10))
     concerns = ("gate", "backlog", "secrets", "hooks", "stack", "layout", "agents")
     assert {p.name for p in paths} == {"README.md", *(f"{c}.md" for c in concerns)}
-    text = (repo.root / ".blueprint/reports/gate.md").read_text()
+    text = (repo.root / ".config/blueprint/reports/gate.md").read_text()
     assert "| | checkpoint | set up | working | evidence | remediation | fixed by |" in text
     assert "`gate.one-command`" in text
 
@@ -144,11 +144,11 @@ def test_write_produces_one_table_per_concern(repo: Repo) -> None:
 def test_write_removes_the_report_of_a_concern_that_no_longer_applies(repo: Repo) -> None:
     result = run(repo.root, env=repo.env)
     report.write(result, repo.root, date(2026, 10, 10))
-    stale = repo.root / ".blueprint/reports/stack-shell.md"
+    stale = repo.root / ".config/blueprint/reports/stack-shell.md"
     stale.write_text(
         "# Blueprint: stack/shell (Stack-specific)\n\nWritten by `blueprint check --write` on 2026-10-09; rewritten on every run.\n"
     )
-    own = repo.root / ".blueprint/reports/notes.md"
+    own = repo.root / ".config/blueprint/reports/notes.md"
     own.write_text("# Notes the owner keeps here\n")
     report.write(result, repo.root, date(2026, 10, 10))
     assert not stale.exists()
@@ -158,7 +158,7 @@ def test_write_removes_the_report_of_a_concern_that_no_longer_applies(repo: Repo
 def test_a_run_of_one_concern_keeps_the_other_reports(repo: Repo) -> None:
     report.write(run(repo.root, env=repo.env), repo.root, date(2026, 10, 10))
     report.write_concern(run(repo.root, concern="gate", env=repo.env), repo.root, date(2026, 10, 10))
-    assert (repo.root / ".blueprint/reports/backlog.md").exists()
+    assert (repo.root / ".config/blueprint/reports/backlog.md").exists()
 
 
 def test_the_cli_prints_json_and_exits_with_the_runs_code(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -206,7 +206,7 @@ def test_the_summary_without_audit_says_it_omits_audit_rows_and_matches_the_read
     root = str(repo.root)
     main(["check", "--repo", root, "--concern", "scratch", "--audit", "--write"])
     capsys.readouterr()
-    readme = (repo.root / ".blueprint/reports/README.md").read_text()
+    readme = (repo.root / ".config/blueprint/reports/README.md").read_text()
 
     audited = report.summary(run_audit(repo.root, concern="scratch", env=repo.env))
     assert audited.strip() in readme
@@ -435,7 +435,7 @@ def test_a_written_report_names_the_engine_and_the_scope(repo: Repo) -> None:
     result = run(repo.root, concern="gate", env=repo.env)
     report.write(result, repo.root, date(2026, 10, 11))
     for name in ("README.md", "gate.md"):
-        head = (repo.root / ".blueprint/reports" / name).read_text().split("\n\n")[:6]
+        head = (repo.root / ".config/blueprint/reports" / name).read_text().split("\n\n")[:6]
         text = "\n".join(head)
         assert f"`{result.set_hash}`" in text
         assert re.search(r"engine: (shelf `[0-9a-f]{7,}`|blueprint \d)", text)
@@ -476,5 +476,5 @@ def test_write_leaves_git_status_clean(repo: Repo) -> None:
     repo.write("README.md", "x\n")
     repo.commit()
     report.write(run(repo.root, env=repo.env), repo.root, date(2026, 10, 10))
-    assert (repo.root / ".blueprint/reports/README.md").is_file()
+    assert (repo.root / ".config/blueprint/reports/README.md").is_file()
     assert repo.git("status", "--porcelain", "--untracked-files=all").splitlines() == []

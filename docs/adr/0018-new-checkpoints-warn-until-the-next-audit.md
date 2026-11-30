@@ -28,7 +28,7 @@ distilled_into: N/A — self-enforcing via the blueprint audit's waiver row (she
   A waived checkpoint shows as a waiver (with the days left) and does not fail. A waiver past its `until`, a
   waiver with no reason, and a waiver for a checkpoint the pinned engine does not know all fail the gate.
 - **The audit writes nothing tracked.** `blueprint check` prints its report. `--write` puts the narrative reports in
-  an ignored folder (`.blueprint/reports/`), never under `docs/`. `docs/blueprint/checkpoints.txt` is not read any
+  an ignored folder (`.config/blueprint/reports/`), never under `docs/`. `docs/blueprint/checkpoints.txt` is not read any
   more; a repo deletes it, and the per-section Markdown reports it holds under `docs/blueprint/`.
 
 Why: the shelf moving must not turn every consumer's pre-push red in the middle of unrelated work

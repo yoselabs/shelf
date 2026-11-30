@@ -27,14 +27,14 @@ def _node(repo: Repo, folder: str) -> None:
 
 
 def _labels(repo: Repo, recipe: str = "steps") -> dict[str, str]:
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     line = next(ln for ln in base.splitlines() if "any_gate steps" in ln and (recipe == "steps") == ("--all" not in ln))
     return dict(re.findall(r"--label (\S+)=(\S+)", line))
 
 
 def test_a_one_project_repo_renders_no_label(repo: Repo) -> None:
     _python(repo, "")
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     assert "--label" not in base
     assert "@LABELS@" not in base
     assert "invocation_directory" not in base
@@ -70,5 +70,5 @@ def test_the_release_gate_tags_its_whole_forms_too(repo: Repo) -> None:
 def test_a_multi_project_gate_is_told_where_it_was_started(repo: Repo) -> None:
     _python(repo, "backend")
     _node(repo, "frontend")
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     assert "--invoked-from {{ invocation_directory() }} --label" in base

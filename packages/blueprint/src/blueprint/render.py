@@ -1,7 +1,8 @@
 """`blueprint gate render`: the justfile parts the blueprint owns, written per detected stack, and the drift check on them.
 
-A repo's gate is its own `justfile` importing `.blueprint/base.just` and one `.blueprint/<stack>.just` per stack it has (ADR 0029: `import`,
-not `mod`). The parts are plain text, rendered from the files under `just/` and the stacks detected: the same repo gives the same bytes, so
+A repo's gate is its own `justfile` importing `.config/blueprint/base.just` and one
+`.config/blueprint/<stack>.just` per stack it has (ADR 0029: `import`, not `mod`). The parts are plain text, rendered from the files under
+`just/` and the stacks detected: the same repo gives the same bytes, so
 `blueprint gate render --check` fails on any difference between what is committed and what the blueprint would write now. A consumer stops
 copying recipe text: it re-renders, and the repo's own `justfile` keeps only what is its own.
 
@@ -21,11 +22,11 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from blueprint import adr_index, gate_py, images_gate, node_gate
+from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder
 from blueprint.gate_graph import JUSTFILES
 from blueprint.profile import detect_stacks, detected_stack_roots
 
-FOLDER = ".blueprint"
+FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
 _STEP_DEFAULTS = Path(__file__).resolve().parent / "step_inputs.toml"
 INPUTS_PART = f"{FOLDER}/step-inputs.toml"
@@ -274,7 +275,8 @@ def own_recipe_text(repo: Path) -> str:
     texts: list[str] = []
     while pending:
         path = pending.pop().resolve()
-        if path in seen or not path.is_relative_to(repo.resolve()) or not path.is_file() or path.is_relative_to((repo / FOLDER).resolve()):
+        own_parts = any(path.is_relative_to((repo / f).resolve()) for f in (FOLDER, parts_folder.LEGACY))
+        if path in seen or not path.is_relative_to(repo.resolve()) or not path.is_file() or own_parts:
             continue
         seen.add(path)
         text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
@@ -294,7 +296,7 @@ def _imports(name: str) -> str:
 def write(repo: Path) -> list[str]:
     """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest)."""
     rendered = parts(repo)
-    (repo / FOLDER).mkdir(exist_ok=True)
+    (repo / FOLDER).mkdir(parents=True, exist_ok=True)
     changed: list[str] = []
     for name, text in rendered.items():
         path = repo / name
@@ -306,6 +308,11 @@ def write(repo: Path) -> list[str]:
         changed.append(f"{stale} (removed)")
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
+    moved = _legacy_imports(existing)
+    if moved != existing:  # a repo on the old folder: its import lines follow the parts (`layout.blueprint-parts-in-config`)
+        justfile.write_text(moved)
+        existing = moved
+        changed.append(justfile.name)
     lines = [] if existing else [_HEADER]
     if _SETTING not in existing:
         lines.append(_SETTING)
@@ -317,10 +324,19 @@ def write(repo: Path) -> list[str]:
     return changed
 
 
+def _legacy_imports(text: str) -> str:
+    """`text` with each `import '.blueprint/...'` line pointing at the new folder."""
+    return re.sub(rf"(?m)^(import\??\s+['\"]){re.escape(parts_folder.LEGACY)}/", rf"\g<1>{FOLDER}/", text)
+
+
 def _present(repo: Path) -> list[str]:
-    folder = repo / FOLDER
-    return (
-        sorted(f"{FOLDER}/{p.name}" for pattern in ("*.just", "step-inputs.toml") for p in folder.glob(pattern)) if folder.is_dir() else []
+    """The parts on disk, in the new folder and in the old one (the old ones are stale: `write` removes them, `drift` names them)."""
+    return sorted(
+        f"{folder}/{p.name}"
+        for folder in (FOLDER, parts_folder.LEGACY)
+        if (repo / folder).is_dir()
+        for pattern in ("*.just", parts_folder.STEP_INPUTS)
+        for p in (repo / folder).glob(pattern)
     )
 
 

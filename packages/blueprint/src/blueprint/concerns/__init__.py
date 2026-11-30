@@ -16,6 +16,7 @@ MODULES = (
     "layout.layout",
     "layout.root_files",
     "layout.one_config",
+    "layout.blueprint_parts",
     "python.python_pin",
     "stacks.cli_parse",
     "shell.shell",

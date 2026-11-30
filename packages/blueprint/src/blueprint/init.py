@@ -197,7 +197,7 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
     if render.drift(repo):
-        steps.append("the justfile parts (.blueprint/*.just)")
+        steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     if _shelf_sources_drift(repo):

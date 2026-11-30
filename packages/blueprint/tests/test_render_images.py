@@ -31,19 +31,19 @@ COMPOSE = "services:\n  db:\n    image: postgres:17\n"
 
 
 def _steps(repo: Repo) -> list[str]:
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     line = next(line for line in base.splitlines() if line.startswith("check:"))
     return re.findall(r'"([\w-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
 
 
 def _images(repo: Repo) -> str:
-    return render.parts(repo.root)[".blueprint/images.just"]
+    return render.parts(repo.root)[".config/blueprint/images.just"]
 
 
 def test_a_repo_with_no_image_files_renders_no_images_step(repo: Repo) -> None:
     repo.write("README.md", "x\n")
     repo.commit()
-    assert ".blueprint/images.just" not in render.parts(repo.root)
+    assert ".config/blueprint/images.just" not in render.parts(repo.root)
     assert "images" not in _steps(repo)
 
 

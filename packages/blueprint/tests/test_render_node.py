@@ -38,7 +38,7 @@ def _node(repo: Repo, folder: str = "ui", lock: str = "pnpm-lock.yaml", config: 
 
 
 def _steps(repo: Repo) -> list[str]:
-    base = render.parts(repo.root)[".blueprint/base.just"]
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
     line = next(line for line in base.splitlines() if line.startswith("check:"))
     return re.findall(r'"([\w-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
 
@@ -46,8 +46,8 @@ def _steps(repo: Repo) -> list[str]:
 def test_a_node_folder_with_every_config_renders_the_five_steps_and_the_install(repo: Repo) -> None:
     _node(repo)
     parts = render.parts(repo.root)
-    assert ".blueprint/node.just" in parts
-    node = parts[".blueprint/node.just"]
+    assert ".config/blueprint/node.just" in parts
+    node = parts[".config/blueprint/node.just"]
     for recipe in ("ui-install", "ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"):
         assert f"\n{recipe}:" in node or f"\n{recipe}: " in node
     assert {"ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"} <= set(_steps(repo))
@@ -56,7 +56,7 @@ def test_a_node_folder_with_every_config_renders_the_five_steps_and_the_install(
 
 def test_each_recipe_runs_its_tool_in_the_folder_with_the_pinned_binary(repo: Repo) -> None:
     _node(repo)
-    node = render.parts(repo.root)[".blueprint/node.just"]
+    node = render.parts(repo.root)[".config/blueprint/node.just"]
     assert "cd ui && pnpm exec biome ci --error-on-warnings ." in node
     assert "cd ui && pnpm exec tsc --noEmit" in node
     assert "cd ui && pnpm exec knip" in node
@@ -66,7 +66,7 @@ def test_each_recipe_runs_its_tool_in_the_folder_with_the_pinned_binary(repo: Re
 
 def test_the_install_takes_an_atomic_mkdir_lock_so_parallel_steps_install_once(repo: Repo) -> None:
     _node(repo)
-    node = render.parts(repo.root)[".blueprint/node.just"]
+    node = render.parts(repo.root)[".config/blueprint/node.just"]
     assert 'until mkdir "$lock"' in node
     assert 'lock="$root/ui/.node-install.lock"' in node
     assert "( cd ui && pnpm install --frozen-lockfile )" in node
@@ -78,7 +78,7 @@ def test_a_step_is_rendered_only_for_a_tool_the_folder_configures(repo: Repo, mi
     _node(repo, config={k: v for k, v in ALL_CONFIG.items() if k != missing})
     step = {"biome.json": "ui-lint", "tsconfig.json": "ui-types", "knip.json": "ui-deps", ".dependency-cruiser.cjs": "ui-arch"}[missing]
     assert step not in _steps(repo)
-    assert f"\n{step}:" not in render.parts(repo.root)[".blueprint/node.just"]
+    assert f"\n{step}:" not in render.parts(repo.root)[".config/blueprint/node.just"]
 
 
 def test_knip_in_package_json_counts_as_its_config(repo: Repo) -> None:
@@ -90,13 +90,13 @@ def test_knip_in_package_json_counts_as_its_config(repo: Repo) -> None:
 @pytest.mark.parametrize("lock", ["package-lock.json", "yarn.lock"])
 def test_an_npm_or_yarn_lock_renders_no_node_steps(repo: Repo, lock: str) -> None:
     _node(repo, lock=lock)
-    assert ".blueprint/node.just" not in render.parts(repo.root)
+    assert ".config/blueprint/node.just" not in render.parts(repo.root)
 
 
 def test_a_node_repo_with_no_lockfile_renders_no_node_steps(repo: Repo) -> None:
     repo.write("ui/package.json", PACKAGE)
     repo.write("ui/biome.json", "{}")
-    assert ".blueprint/node.just" not in render.parts(repo.root)
+    assert ".config/blueprint/node.just" not in render.parts(repo.root)
 
 
 def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
@@ -109,15 +109,15 @@ def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
 def test_a_node_folder_at_the_repo_root_has_no_cd_and_no_narrow_default(repo: Repo) -> None:
     _node(repo, folder=".")
     parts = render.parts(repo.root)
-    assert "pnpm exec biome ci --error-on-warnings ." in parts[".blueprint/node.just"]
-    assert "cd ." not in parts[".blueprint/node.just"]
+    assert "pnpm exec biome ci --error-on-warnings ." in parts[".config/blueprint/node.just"]
+    assert "cd ." not in parts[".config/blueprint/node.just"]
     assert tomllib.loads(parts[render.INPUTS_PART])["ui-lint"] == ["*"]
 
 
 def test_a_depcruise_target_is_src_when_the_folder_has_one(repo: Repo) -> None:
     _node(repo)
     repo.write("ui/src/a.ts", "export {}")
-    assert "depcruise src --config" in render.parts(repo.root)[".blueprint/node.just"]
+    assert "depcruise src --config" in render.parts(repo.root)[".config/blueprint/node.just"]
 
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")

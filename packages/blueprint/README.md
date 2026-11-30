@@ -20,7 +20,7 @@ PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint check --repo .
 | `--brief` | one line per checkpoint that is not passing; what `just blueprint` prints |
 | `--list [PREFIX]` | list the checkpoints instead (id, statement, the fact that turns each on), with `--json` as JSON |
 | `--json` | the run as JSON, for agents and evals |
-| `--write` | `.blueprint/reports/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern: a git-ignored folder; the audit writes nothing tracked (ADR 0018) |
+| `--write` | `.config/blueprint/reports/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern: a git-ignored folder; the audit writes nothing tracked (ADR 0018) |
 | `--audit` | also the audit-only checkpoints: slow ones (a fresh clone running `just check`) and ones that read this machine's bd database, which a bare clone does not have |
 | `--concern X` | one concern only |
 
@@ -166,7 +166,7 @@ and the scope: concerns checked, concerns not run, and whether the audit-only ch
 ## Repo layout and stack roots (ADR 0034)
 
 One code base (node only as a tool) stays at the repo root. Two code bases (own dependencies, tests, build) each live in `backend/` and
-`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, `.blueprint/`, docs, deploy files). A workspace appears
+`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, docs, deploy files). A workspace appears
 when a stack gets its second package, never for one; `packages/` holds libraries, never an app; the contract between stacks is a
 committed file (an `[[edge]]`).
 

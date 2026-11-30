@@ -330,13 +330,13 @@ _MINE = 'check: (steps "lint" "test" "mine")\nsteps +names:\n    true\nlint:\n  
 
 def test_a_repo_with_no_declaration_file_passes_on_the_rendered_defaults(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
 
 
 def test_a_step_with_no_default_and_no_declaration_fails_and_is_named(repo: Repo) -> None:
     repo.write("justfile", _MINE)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     verdict, evidence = _row(repo, "gate.step-inputs")
     assert verdict is Verdict.FAILING
     assert evidence.startswith("mine:")
@@ -344,13 +344,13 @@ def test_a_step_with_no_default_and_no_declaration_fails_and_is_named(repo: Repo
 
 def test_the_defaults_wide_steps_need_no_reason_from_the_repo(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     assert _row(repo, "gate.wide-inputs-have-a-reason")[0] is Verdict.NOT_APPLICABLE
 
 
 def test_a_widening_list_needs_no_reason(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", 'lint = ["*.cfg"]\n')
     assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.NOT_APPLICABLE
     assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
@@ -358,7 +358,7 @@ def test_a_widening_list_needs_no_reason(repo: Repo) -> None:
 
 def test_narrowing_with_a_reason_passes(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", 'lint = ["src/*.py"]\n[narrow]\nlint = "only src is linted; scripts are shellchecked elsewhere"\n')
     assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.PASSING
 
@@ -366,7 +366,7 @@ def test_narrowing_with_a_reason_passes(repo: Repo) -> None:
 @pytest.mark.parametrize("reason", ["", "because", "   "])
 def test_narrowing_without_a_reason_fails(repo: Repo, reason: str) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", f'lint = ["src/*.py"]\n[narrow]\nlint = "{reason}"\n')
     verdict, evidence = _row(repo, "gate.narrowed-inputs-have-a-reason")
     assert verdict is Verdict.FAILING
@@ -375,7 +375,7 @@ def test_narrowing_without_a_reason_fails(repo: Repo, reason: str) -> None:
 
 def test_a_narrow_entry_with_no_list_or_no_default_fails(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", 'mine = ["*.x"]\n[narrow]\nlint = "a long enough reason here"\nmine = "a long enough reason here"\n')
     verdict, evidence = _row(repo, "gate.narrowed-inputs-have-a-reason")
     assert verdict is Verdict.FAILING
@@ -393,7 +393,7 @@ def test_a_wide_reason_that_is_a_placeholder_fails(repo: Repo, why: str) -> None
 @pytest.mark.parametrize("why", ["todo todo todo", "xxxxxxxxxxxxxxxx", "to be decided later", "not applicable", "............"])
 def test_a_narrow_reason_that_is_a_placeholder_fails(repo: Repo, why: str) -> None:
     repo.write("justfile", _STEPS)
-    repo.write(".blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", f'lint = ["src/*.py"]\n[narrow]\nlint = "{why}"\n')
     assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.FAILING
 

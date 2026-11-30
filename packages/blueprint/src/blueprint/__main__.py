@@ -34,7 +34,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   hook       the commit hook, one process: secret scan, guard, preset drift, ruff check and format over the staged files
   guard      refuse a local shelf path in [tool.uv.sources] (`just guard`)
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
-  render     write the justfile parts blueprint owns (.blueprint/*.just); with --check, fail on any difference (`just render`)
+  render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
   test       run the tests the change reaches, through any-gate (`just test`)
   lint (ruff and codespell), format, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
                                                        in `[tool.blueprint.gate]`
@@ -67,7 +67,9 @@ def _parser() -> argparse.ArgumentParser:
     form.add_argument("--json", action="store_true", help="print JSON")
     form.add_argument("--brief", action="store_true", help="print only what is not passing, one line each (what `just blueprint` prints)")
     chk.add_argument(
-        "--write", action="store_true", help="write the reports to .blueprint/reports/ (git-ignored), the audit record to docs/blueprint/"
+        "--write",
+        action="store_true",
+        help="write the reports to .config/blueprint/reports/ (git-ignored), the audit record to docs/blueprint/",
     )
     gate = sub.add_parser(
         "gate",
@@ -85,7 +87,9 @@ def _parser() -> argparse.ArgumentParser:
     pre = steps.add_parser("preset", help="compare the repo's linter config with the shelf's preset (`just preset`)")
     pre.add_argument("--repo", default=".", type=Path, help="the repository to check (default: cwd)")
     pre.add_argument("--reference", type=Path, help="compare with this snapshot instead of the packaged one")
-    rnd = steps.add_parser("render", help="write the justfile parts the blueprint owns (.blueprint/*.just), or with --check fail on drift")
+    rnd = steps.add_parser(
+        "render", help="write the justfile parts the blueprint owns (.config/blueprint/*.just), or with --check fail on drift"
+    )
     rnd.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rnd.add_argument("--check", action="store_true", help="change nothing; exit 1 when the committed parts differ from what is rendered")
     bpt = steps.add_parser("blueprint", help="guard, preset, the render check and the checkpoints in one process (`just blueprint`)")

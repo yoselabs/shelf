@@ -6,7 +6,8 @@ Two files, one shape: one key per step (the recipe's name) and a list of globs (
     lint = ["*.py", "pyproject.toml"]
     test = ["*"]
 
-`.blueprint/step-inputs.toml` is the blueprint's DEFAULT for each step it renders (per stack, rendered with the justfile parts). The
+`.config/blueprint/step-inputs.toml` (`.blueprint/` while a repo is on an older pin) is the blueprint's DEFAULT for each step it
+renders (per stack, rendered with the justfile parts). The
 repo's `.config/gate-inputs.toml` (ADR 0035; the root `gate-inputs.toml` is read only when that is absent, for repos on older pins)
 holds only its exceptions: a list there WIDENS the step's default (the union); a step the blueprint knows
 nothing about (a repo's own) declares its inputs there. A repo may NARROW a step only with a reason, `[narrow] step = "why"`: then
@@ -14,7 +15,8 @@ its own list replaces the default (the audit fails a `[narrow]` entry with no re
 
 A step with no default and no entry always runs (it declared nothing, so it may read anything). A step is skipped only when a
 RECEIPT says it passed on its current inputs: after a step passes, the gate records `(step, blob ids of the files its globs match, blob
-ids of the gate's own files: `justfile`, `.blueprint/*`, both toml files)` in the receipts file of the git directory (`gate-receipts.json`,
+ids of the gate's own files: `justfile`, `.config/blueprint/*`, both toml files)` in the receipts file of the git directory
+(`gate-receipts.json`,
 name `step-<step>`). Any change to a step's inputs or to the gate's definition is a different key, so the step runs; so does a step whose
 inputs never passed, even when nothing changed since the base (the base may never have been gated). `--all` (`check-all`) ignores
 receipts. A failed, stopped or interrupted step records nothing, nor one that judged nothing, nor any when a file changed during the run.
@@ -39,14 +41,21 @@ if TYPE_CHECKING:
 
 FILE = ".config/gate-inputs.toml"
 ROOT_FILE = "gate-inputs.toml"  # read second, only while repos on older pins move to FILE
-DEFAULTS = ".blueprint/step-inputs.toml"
+DEFAULTS = ".config/blueprint/step-inputs.toml"
+LEGACY_DEFAULTS = ".blueprint/step-inputs.toml"  # read third, only while repos on older pins move
 # The gate's own definition: a change to it can change what any step does, so every step runs.
 SHORT = 8  # hex digits of a receipt key shown in a skip line
-DEFINITION = (FILE, ROOT_FILE, DEFAULTS, "justfile", "Justfile", ".blueprint/*")
+DEFINITION = (FILE, ROOT_FILE, DEFAULTS, LEGACY_DEFAULTS, "justfile", "Justfile", ".config/blueprint/*", ".blueprint/*")
 
 
 def _load(path: Path) -> dict[str, object]:
     return tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def defaults_path(repo: Path) -> Path:
+    """The blueprint's defaults file: the new place first, the old one when only that exists."""
+    new = repo / DEFAULTS
+    return new if new.is_file() or not (repo / LEGACY_DEFAULTS).is_file() else repo / LEGACY_DEFAULTS
 
 
 def _lists(data: dict[str, object]) -> dict[str, list[str]]:
@@ -60,7 +69,7 @@ def own_file(repo: Path) -> str:
 
 def declared(repo: Path) -> dict[str, list[str]]:
     """Step name -> globs: the blueprint's defaults widened by the repo's list; a `[narrow]`ed step takes the repo's list alone."""
-    effective = _lists(_load(repo / DEFAULTS))
+    effective = _lists(_load(defaults_path(repo)))
     own = _load(repo / own_file(repo))
     narrowed = own.get("narrow")
     narrow = set(narrowed) if isinstance(narrowed, dict) else set()
@@ -74,7 +83,7 @@ def heavy(repo: Path) -> set[str]:
     """The steps that take a slot of the `heavy` lease (see `gate_lease.heavy_slot`): the keys of the `[heavy]` table (`step = "why"`)
     in the blueprint defaults and in the repo's own file, joined. The others run free."""
     names: set[str] = set()
-    for path in (repo / DEFAULTS, repo / own_file(repo)):
+    for path in (defaults_path(repo), repo / own_file(repo)):
         table = _load(path).get("heavy")
         if isinstance(table, dict):
             names.update(table)

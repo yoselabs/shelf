@@ -44,7 +44,7 @@ def fresh(tmp_path: Path) -> Path:
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
     _put(work, REPO_INPUTS.read_text())
-    (work / ".blueprint").mkdir()
+    (work / ".config/blueprint").mkdir(parents=True, exist_ok=True)
     shutil.copy(DEFAULTS, work / inputs.DEFAULTS)
     (work / "a.py").write_text("x\n")
     _git(work, "add", "-A")
@@ -227,7 +227,7 @@ def _repo_with(tmp_path: Path, defaults: str | None, repo_file: str | None) -> P
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
     if defaults is not None:
-        (work / ".blueprint").mkdir()
+        (work / ".config/blueprint").mkdir(parents=True)
         (work / inputs.DEFAULTS).write_text(defaults)
     if repo_file is not None:
         _put(work, repo_file)

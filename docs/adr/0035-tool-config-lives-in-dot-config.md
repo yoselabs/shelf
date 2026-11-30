@@ -47,11 +47,11 @@ Where it goes:
 | `.pre-commit-config.yaml` | prek 0.5.5 | no (error: no config found) | `-c/--config`; `prek install -c` bakes `--config=` into every hook shim | none | **may move; engine not yet** (10 readers: bead) |
 | `mise.toml`, `mise.lock` | mise 2026.10.8 | yes (`.config/mise.toml` is in mise's search path). **The lock lands beside it:** `mise lock` wrote `.config/mise.lock`; `mise install --locked` passed with it there, failed (`not in the lockfile`) with no lock, and failed with the lock left at the root: a lock is read only beside its config, so the two move together | none needed | none | moves to `.config/mise.toml` and `.config/mise.lock` (done 2026-11-30; the engine reads `.config/` first, the root second) |
 | `gate-inputs.toml` | any-gate (ours) | n/a: ours | the reader names the path | none | moves to `.config/gate-inputs.toml` (**done 2026-11-30**: any-gate and the blueprint read `.config/` first, the root second while repos on older pins move) |
-| `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **may move; engine not yet** (render, guard, drift read `.blueprint/`) |
+| `.blueprint/` | ours | n/a: `import '.blueprint/*.just'` is a path in the justfile | the justfile import | none | **moved to `.config/blueprint/` 2026-11-30** (render writes only the new folder; guard, drift and audit read it first and the old one second, while repos on older pins move; row `layout.blueprint-parts-in-config`) |
 | `.ruff_cache` | ruff 0.17.2 | n/a | `[tool.ruff] cache-dir`, `RUFF_CACHE_DIR` (cache under `.cache/ruff`, none at root) | none | moves (row judges `cache-dir`) |
 | `.pytest_cache` | pytest | n/a | `[tool.pytest.ini_options] cache_dir` works, but with `-p no:cacheprovider` (the gate's own runs) the option is unknown: `PytestConfigWarning`, an error under `filterwarnings = ["error"]` (measured in the shelf gate) | none | **stays** (exception b); the row does not judge it |
 | `.coverage` | coverage | n/a | `[tool.coverage.run] data_file`, `COVERAGE_FILE` | none | moves (row judges `data_file`) |
-| `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.blueprint/python.just`) |
+| `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.config/blueprint/python.just`) |
 | `.import_linter_cache` | import-linter | n/a | `lint-imports --cache-dir` (no config key) | none | moves (rendered recipe passes it) |
 | `justfile` | just | **no**: `just a` → "no justfile found"; works only with `--justfile` in every call | `--justfile` | editors and `just` itself discover the root file | **stays** (exception 3 and 2) |
 | `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided 2026-11-30; **engine follows, done 2026-11-30**: detection, image steps and pin checks find `deploy/` as they find the root) |
@@ -101,10 +101,11 @@ The owner chose `deploy/` over `docker/`. Every reader finds a Dockerfile or com
 
 ## Follow-ups (not in this change)
 
-Engine support, then add each to the row: the hook config (`prek -c`) and `.blueprint/`. Done 2026-11-30: `gate-inputs.toml`, `mise.toml` / `mise.lock`, and `deploy/` for Dockerfile and compose (shelf-ossx).
+Engine support, then add each to the row: the hook config (`prek -c`). Done 2026-11-30: `gate-inputs.toml`, `mise.toml` / `mise.lock`, `.blueprint/` and `deploy/` for Dockerfile and compose.
 
 ## History
 
 - 2026-11-30: `mise.toml` and `mise.lock` move to `.config/` (shelf-ossx): pins, render, tests and recipes read the new place first and the root second; `MOVABLE` lists both; the shelf's own files moved.
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
 - 2026-11-30: `deploy/` (not `docker/`) decided by the owner; engine and row follow. Shelf has no Dockerfile or compose file of its own to move.
+- 2026-11-30: `.blueprint/` moved to `.config/blueprint/` (bead shelf-ossx). The row `layout.blueprint-parts-in-config` (waivable) fails a repo still on the old folder and names the `git mv` and the justfile import edit; `blueprint gate render` does both.

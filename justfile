@@ -4,7 +4,7 @@
 # This is the reference toolchain every consumer of the shelf inherits (ADR 0004). The runner is
 # just (ADR 0023): pinned per repo as the `rust-just` dev dependency, run as `uv run just <recipe>`.
 #
-# The gate's common recipes are the blueprint's, rendered into .blueprint/ (ADR 0029): `uv run blueprint gate render` rewrites them and
+# The gate's common recipes are the blueprint's, rendered into .config/blueprint/ (ADR 0029): `uv run blueprint gate render` rewrites them and
 # `just render` fails on any difference. This file keeps only what is the shelf's own, and redefines none of the rendered recipes
 # (gate.recipe-shadowing): paths and extra steps are data in pyproject.toml `[tool.blueprint.gate]`. Consumers keep the same shape.
 #
@@ -15,8 +15,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set allow-duplicate-recipes
 
-import '.blueprint/base.just'
-import '.blueprint/python.just'
+import '.config/blueprint/base.just'
+import '.config/blueprint/python.just'
 
 # The decision records are the shelf's own to keep (any-knowledge); blueprint does not check them. Runs after the steps, before the record.
 [private]

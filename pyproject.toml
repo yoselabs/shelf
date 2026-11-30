@@ -1153,7 +1153,7 @@ repo-tests = "tests"
 [tool.any-gate.python.reads]
 ".pre-commit-config.yaml" = ["blueprint"]
 "justfile" = ["blueprint", "any-gate", "any-gate-python"]
-".blueprint/*" = ["blueprint", "any-gate"]
+".config/blueprint/*" = ["blueprint", "any-gate"]
 "gate-inputs.toml" = ["blueprint", "any-gate"]
 ".python-version" = ["blueprint"]
 ".config/*" = ["blueprint", "any-gate"]

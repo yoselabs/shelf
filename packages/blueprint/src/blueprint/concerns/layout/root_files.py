@@ -1,8 +1,9 @@
 """`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
 
 Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.blueprint/`
-and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of two or more projects (it spans them):
+new place too: a file the repo cannot move never fails the row. The justfile, the hook config, `.config/blueprint/`
+(row `layout.blueprint-parts-in-config`) and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of
+two or more projects (it spans them):
 the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project repo, never fails.
 """
 

@@ -113,7 +113,7 @@ When onboarding a project (`consuming-the-shelf.md`), copy from this repo:
    `[tool.pytest.ini_options]` are generated for the consumer: the strict preset, the same error
    severities and the lighter test bar, without the shelf's own paths.
 2. The justfile is **rendered, not copied** ([ADR 0029](adr/0029-the-justfile-imports-blueprint-rendered-parts.md)): `uv run blueprint gate render`
-   writes `.blueprint/base.just` (`check guard preset render blueprint tools` ...) and one part per stack (python: `lint format typecheck
+   writes `.config/blueprint/base.just` (`check guard preset render blueprint tools` ...) and one part per stack (python: `lint format typecheck
    spell deps test cov sync`; shell: `scripts`), and your `justfile` keeps `set allow-duplicate-recipes` plus an `import` per part and owns
    the rest. A recipe you define replaces the rendered one of the same name; `check-extra` runs one more thing in the gate. `just render`
    (a step of `check`) fails on any difference from what the blueprint renders. `blueprint init` writes the parts and the preset
