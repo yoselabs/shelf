@@ -118,6 +118,7 @@ def run_tests(
     `nice` raises every pytest process's niceness by that much (0 leaves it). `extra` is passed to every stage's pytest.
     Output lines (newline kept) go to `on_output`.
     """
+    env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}  # agent hosts set it; children then recompile every import
     count, lanes = _collect(paths, cwd=cwd, python=python, wall=wall, idle=idle, env=env, nice=nice)
     if workers is None:
         resources = detect()

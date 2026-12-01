@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `run_tests` drops `PYTHONDONTWRITEBYTECODE` from the environment of every pytest process (agent hosts set it; each child Python then recompiled every import on every start, about 2x CPU on a2kay's server-starting tests, a2kay-8dei). Every other variable passes through unchanged.
+
 ## 0.4.1
 
 - Compact test output keeps the red run's full log: it is written beside its name and takes it only when the run failed (a green retry no longer overwrites it), and the held-back note shows the first failure's head, so the gate's kept log carries a real assertion.

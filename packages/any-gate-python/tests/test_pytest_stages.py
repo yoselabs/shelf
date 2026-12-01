@@ -132,3 +132,13 @@ def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]
     root = project(a=f"import os\n\ndef test_a():\n    assert os.nice(0) == {base + 1}\n")
     assert _run(root, nice=1).ok
     assert not _run(root).ok  # without it pytest keeps the caller's priority, so the same assertion fails
+
+
+def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_does(project: Callable[..., Path]) -> None:
+    # Claude Code sets PYTHONDONTWRITEBYTECODE=1: every child Python then recompiles each import on every start (a2kay-8dei).
+    root = project(
+        a="import os, sys\n\ndef test_a():\n    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
+        "    assert not sys.dont_write_bytecode\n    assert os.environ['GATE_PASSTHROUGH'] == 'kept'\n",
+    )
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept"}
+    assert _run(root, env=env).ok
