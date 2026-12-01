@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New row `stack.python-uv.bdd-rows-collected` (audit only, waivable): every scenario and Examples row of a `.feature` file has a collected pytest-bdd test (shelf-wvf6). It lists what the repo's pytest collects (`uv run --frozen python -m pytest --collect-only`, a small plugin reading each item's feature file and scenario name; pytest-bdd 8 and 9) and compares per feature and scenario. Limit, measured 2026-12-01: the a2kay `colour` row that failed after the bump to pytest-bdd 9 was collected and ran, with its own value, under 8.1.0, so this row would not have caught it (the cause lies in step resolution or the assertion); it catches a feature no test module binds or a scenario a module forgot. A collection error is `not checked`.
+
 ## 0.26.0
 
 - New row `layout.no-stale-twin` (waivable): a file left in `.blueprint/` or `.mise/` while the same file exists in `.config/blueprint/` or `.config/mise/`. A half-done move (copy instead of `git mv`) left a2kay carrying both copies of the dclint lock.
