@@ -8,9 +8,6 @@ any-plugin-cache = { reason = "candidate, never released: catalog status candida
 any-shell-policy = { reason = "candidate, never released: catalog status candidate, no tag yet", until = 2026-12-27 }
 task-spec = { reason = "candidate, never released: catalog status candidate, no tag yet", until = 2026-12-27 }
 mcp-app = { reason = "candidate, never released: catalog status candidate, no tag yet", until = 2026-12-27 }
-gate-runner = { reason = "renamed from any-gate on 2026-12-01: its tag is pushed with the 0.28.0 merge, then this line goes", until = 2026-12-08 }
-gate-runner-python = { reason = "renamed from any-gate-python on 2026-12-01: its tag is pushed with the 0.28.0 merge, then this line goes", until = 2026-12-08 }
-coupling-report = { reason = "renamed from any-structure on 2026-12-01: its tag is pushed with the 0.28.0 merge, then this line goes", until = 2026-12-08 }
 
 # Tags cut on a commit that declares another version (tools/tag_check/tag_check.py). Tags are never moved or deleted; each entry names why it stays.
 [mismatched-tag]
