@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The audit reads the repo's `blueprint.toml` from `.config/` first, then `docs/blueprint/`, then the root (shelf-y1cx, ADR 0035). New row `layout.blueprint-toml-in-config` (waivable): a root `blueprint.toml` fails with `git mv blueprint.toml .config/blueprint.toml`. Messages and the compose policy now name `.config/blueprint.toml`.
+
 ## 0.27.0
 
 - New row `stack.python-uv.bdd-rows-collected` (audit only, waivable): every scenario and Examples row of a `.feature` file has a collected pytest-bdd test (shelf-wvf6). It lists what the repo's pytest collects (`uv run --frozen python -m pytest --collect-only`, a small plugin reading each item's feature file and scenario name; pytest-bdd 8 and 9) and compares per feature and scenario. Limit, measured 2026-12-01: the a2kay `colour` row that failed after the bump to pytest-bdd 9 was collected and ran, with its own value, under 8.1.0, so this row would not have caught it (the cause lies in step resolution or the assertion); it catches a feature no test module binds or a scenario a module forgot. A collection error is `not checked`.

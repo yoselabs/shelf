@@ -20,7 +20,7 @@ distilled_into: blueprint facts.py (facts, evidence, closed lists, classificatio
 - **Detection reports facts and evidence; the agent classifies.** A fact means one thing only (a `bin` entry in a package.json). Evidence points without proving (an `mcp` dependency: a server, or a client library), with high
   or low confidence. The agent accepts facts and high-confidence evidence, and judges low-confidence evidence itself
   or asks the owner, as it does for what nothing detects (a game, a desktop app, library versus application).
-- **The classification is recorded** in `docs/blueprint/blueprint.toml` `[profile]`: kind, surfaces and traits, each
+- **The classification is recorded** in `.config/blueprint.toml` `[profile]`: kind, surfaces and traits, each
   with who decided (detected, agent, owner) and a justification the agent writes, or writes up from the owner's
   words. Rejected evidence is recorded with its reason and asked again only when the evidence changes.
 - **Closed lists**: kind = library, application, infrastructure; surface = HTTP server, MCP server, CLI, web UI,
@@ -31,7 +31,7 @@ distilled_into: blueprint facts.py (facts, evidence, closed lists, classificatio
 - **One override format.** Every exception to a blueprint checkpoint is an `[[override]]` in `blueprint.toml`: the
   checkpoint id, an optional scope (a path, a line, a compose service), the reason, who decided, and an expiry or an
   ADR. It replaces `[[profile.ignore]]` and the in-file markers (`# lenient:`, `# strict: no -e`, `x-policy-exempt`); the
-  compose policy reads the same file (`conftest test --combine --policy policy docs/blueprint/blueprint.toml <compose files>`; conftest 0.71.1 loads only `.json`/`.yaml` through `--data`, so the TOML goes in as an input, tried 2026-10-12). A linter's
+  compose policy reads the same file (`conftest test --combine --policy policy .config/blueprint.toml <compose files>`; conftest 0.71.1 loads only `.json`/`.yaml` through `--data`, so the TOML goes in as an input, tried 2026-10-12). A linter's
   own suppression (`# noqa`, hadolint `ignored:`, `# shellcheck disable`) stays where the linter reads it and carries
   a reason. Every report lists every override at the top.
 - **`blueprint check --list`** lists each checkpoint, what it checks and the fact that turns it on, so an agent knows

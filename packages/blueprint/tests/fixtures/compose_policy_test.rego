@@ -2,10 +2,10 @@ package main
 
 import rego.v1
 
-# conftest --combine: every file at once, the compose file beside docs/blueprint/blueprint.toml with its [[override]] tables.
+# conftest --combine: every file at once, the compose file beside .config/blueprint.toml with its [[override]] tables.
 files(compose, overrides) := [
 	{"path": "compose.yml", "contents": compose},
-	{"path": "docs/blueprint/blueprint.toml", "contents": {"override": overrides}},
+	{"path": ".config/blueprint.toml", "contents": {"override": overrides}},
 ]
 
 test_privileged_denied if {
@@ -20,7 +20,7 @@ test_override_needs_a_reason if {
 	count(deny) == 1 with input as files({"services": {"a": {"healthcheck": {"test": ["CMD", "true"]}, "privileged": true, "networks": ["n"]}}, "networks": {"n": {}}}, [{"id": "compose.privileged", "scope": "service:a", "reason": " "}])
 }
 
-# The exemption is an [[override]] table of docs/blueprint/blueprint.toml.
+# The exemption is an [[override]] table of .config/blueprint.toml.
 test_override_excuses_the_named_service if {
 	count(deny) == 0 with input as files({"services": {"a": {"healthcheck": {"test": ["CMD", "true"]}, "privileged": true, "networks": ["n"]}}, "networks": {"n": {}}}, [{"id": "compose.privileged", "scope": "service:a", "reason": "the GPU needs it"}])
 }

@@ -113,7 +113,7 @@ def worktrees(ctx: Context) -> Finding:
 
 
 # A day: past it, a worktree's branch and main have moved apart far enough that merging is a
-# second job. Overridable per repo (`worktree-sync-hours` in docs/blueprint/blueprint.toml settings).
+# second job. Overridable per repo (`worktree-sync-hours` in .config/blueprint.toml settings).
 _SYNC_HOURS = 24
 
 

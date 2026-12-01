@@ -1,4 +1,4 @@
-"""What the repo is: detected from its files, overridden by `docs/blueprint/blueprint.toml`."""
+"""What the repo is: detected from its files, overridden by `.config/blueprint.toml`."""
 
 from __future__ import annotations
 
@@ -17,10 +17,13 @@ from blueprint.names import canonical_name
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
 
-STATE_DIR = "docs/blueprint"
-STATE_FILE = f"{STATE_DIR}/blueprint.toml"
-# A multi-stack repo keeps its repo-level config here, beside the justfile; each stack's `[tool.*]` stays in its manifest (ADR 0034).
+# The repo-level config (waivers, overrides, `[[edge]]`, classification) lives in `.config/` (ADR 0035); each stack's `[tool.*]` stays in
+# its manifest (ADR 0034). The two older places, `docs/blueprint/` and the root, are still read until the repo moves
+# (row `layout.blueprint-toml-in-config`).
+STATE_FILE = ".config/blueprint.toml"
+LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
 ROOT_STATE_FILE = "blueprint.toml"
+STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
 OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", "not-detected")
 
 
@@ -220,11 +223,17 @@ def _legacy_ignore(raw: dict[str, Any], today: date, problems: list[str]) -> tup
 
 
 def load_state(repo: Path, today: date | None = None) -> State:
-    """Read the repo's `blueprint.toml` (the root one, else `docs/blueprint/blueprint.toml`); an absent file is an empty state."""
-    path = repo / (ROOT_STATE_FILE if (repo / ROOT_STATE_FILE).is_file() else STATE_FILE)
+    """Read the repo's `blueprint.toml` (`.config/`, else `docs/blueprint/`, else the root); an absent file is an empty state."""
+    present = [name for name in STATE_FILES if (repo / name).is_file()]
+    path = repo / (present[0] if present else STATE_FILE)
     today = today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
-    if (repo / ROOT_STATE_FILE).is_file() and (repo / STATE_FILE).is_file():
-        return State({}, (), {}, (f"{ROOT_STATE_FILE} and {STATE_FILE} both exist: keep one (git mv {STATE_FILE} {ROOT_STATE_FILE})",))
+    if len(present) > 1:
+        others = [name for name in present if name != STATE_FILE]
+        if STATE_FILE in present:
+            fix = f"merge {' and '.join(others)} into {STATE_FILE}, then `git rm` {'it' if len(others) == 1 else 'them'}"
+        else:
+            fix = f"git mv {others[0]} {STATE_FILE}, merge {others[1]} into it, then `git rm` {others[1]}"
+        return State({}, (), {}, (f"{' and '.join(present)} both exist: keep one, in {STATE_FILE} ({fix})",))
     if not path.is_file():
         waivers = load_waivers(repo, {}, today)
         return State({}, (), {}, tuple(w.problem for w in waivers if w.problem), waivers=waivers)

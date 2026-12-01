@@ -93,7 +93,7 @@ def dockerfiles(root: Path, skip: tuple[str, ...] = ()) -> list[Path]:
 
 
 # What a check tells the owner when it finds an old in-file marker.
-MOVE = "move this to an [[override]] in docs/blueprint/blueprint.toml"
+MOVE = "move this to an [[override]] in .config/blueprint.toml"
 
 
 def override_toml(
@@ -191,7 +191,7 @@ class Profile:
     # Frameworks on top of a stack (a game engine, a web framework), each with the folder it lives in
     # relative to the repo root: (("godot", "src/Game.Godot"),).
     frameworks: tuple[tuple[str, str], ...] = ()
-    # Each detected stack with the files that set it (or "declared in docs/blueprint/blueprint.toml"), so a
+    # Each detected stack with the files that set it (or "declared in .config/blueprint.toml"), so a
     # wrong stack can be traced to the file that caused it.
     stack_files: tuple[tuple[str, str], ...] = ()
     # The folder each detected stack's manifest sits in ("." unless a stack lives in a subfolder: web/package.json -> "web").
@@ -252,7 +252,7 @@ class Context:
     profile: Profile
     env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
     settings: dict[str, object] = field(default_factory=dict)
-    # Every [[override]] of docs/blueprint/blueprint.toml, and the day it is judged on (an expired one excuses nothing).
+    # Every [[override]] of .config/blueprint.toml, and the day it is judged on (an expired one excuses nothing).
     overrides: tuple[Override, ...] = ()
     today: date | None = None
     # Old shapes a check still honoured, each with the text that replaces it: reported, never failing (Run.notices).

@@ -19,6 +19,7 @@ MODULES = (
     "layout.one_config",
     "layout.blueprint_parts",
     "layout.stale_twin",
+    "layout.blueprint_toml",
     "python.python_pin",
     "python.bdd_rows",
     "python.pytest_temp",
