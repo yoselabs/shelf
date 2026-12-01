@@ -101,13 +101,6 @@ reason = "baseline 2026-11-26: found when the audit was added, not yet triaged"
 until = 2026-12-26
 
 [[exception]]
-package = "pytest"
-version = "8.4.2"
-ids = ["PYSEC-2026-1845"]
-reason = "baseline 2026-11-26: found when the audit was added, not yet triaged"
-until = 2026-12-26
-
-[[exception]]
 package = "setuptools"
 version = "81.0.0"
 ids = ["GHSA-xmj3-9gf7-h52w", "PYSEC-2026-3447"]
