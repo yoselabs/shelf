@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import getpass
+
 import pytest
 
 _SLEEPY = """
@@ -37,3 +39,17 @@ def test_the_budget_is_not_charged_to_a_test_that_fails_for_its_own_reason(pytes
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["*its own failure*"])
+
+
+def test_an_over_budget_failure_names_a_bloated_pytest_temp_base(
+    pytester: pytest.Pytester, small_budget: None, tmp_path: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / f"pytest-of-{getpass.getuser()}" / "pytest-1"  # type: ignore[operator]
+    base.mkdir(parents=True)
+    for i in range(30):
+        (base / f"f{i}").write_text("")
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setenv("BLUEPRINT_PYTEST_TEMP_FILES", "10")
+    pytester.makepyfile(_SLEEPY)
+    result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
+    result.stdout.fnmatch_lines(["*pytest-of-*holds over 10 files*rm -rf*"])

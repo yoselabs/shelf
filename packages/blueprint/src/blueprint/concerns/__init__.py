@@ -20,6 +20,7 @@ MODULES = (
     "layout.blueprint_parts",
     "layout.stale_twin",
     "python.python_pin",
+    "python.pytest_temp",
     "stacks.cli_parse",
     "shell.shell",
     "uv.uv_tool",
