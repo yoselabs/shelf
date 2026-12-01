@@ -2,6 +2,7 @@
 
 ## 0.28.0
 
+- Renames: `any-gate` is now `gate-runner` (module `gate_runner`), `any-gate-python` is `gate-runner-python`, `any-structure` is `coupling-report`. Rendered justfile parts call `gate_runner`: a consumer re-renders after bumping to this tag. Old `any-gate-v*` tags stay. Catalog manifests carry `kind = "tool"` (ADR 0008).
 - The audit reads the repo's `blueprint.toml` from `.config/` first, then `docs/blueprint/`, then the root (shelf-y1cx, ADR 0035). New row `layout.blueprint-toml-in-config` (waivable): a root `blueprint.toml` fails with `git mv blueprint.toml .config/blueprint.toml`. Messages and the compose policy now name `.config/blueprint.toml`.
 
 ## 0.27.0
