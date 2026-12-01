@@ -4,7 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-## Unreleased
+## 0.4.0
 
 - `AppError.http_status` `None` unless declared  ⇒  resolved at definition: declared (int 400-599, else `TypeError`) or the kind default 400/401/403/503/500; a subclass keeps its parent's unless its kind moves
 
