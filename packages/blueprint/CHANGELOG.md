@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0
 
 - The audit reads the repo's `blueprint.toml` from `.config/` first, then `docs/blueprint/`, then the root (shelf-y1cx, ADR 0035). New row `layout.blueprint-toml-in-config` (waivable): a root `blueprint.toml` fails with `git mv blueprint.toml .config/blueprint.toml`. Messages and the compose policy now name `.config/blueprint.toml`.
 
