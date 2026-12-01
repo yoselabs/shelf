@@ -14,7 +14,7 @@ def test_subclass_with_core_kind_is_created() -> None:
     assert err.base_kind == "input"
     assert err.retryable is False
     assert err.hint is None
-    assert err.http_status is None
+    assert err.http_status == 400
     assert err.cli_exit_code is None
 
 
@@ -85,7 +85,7 @@ def test_class_level_metadata_defaults() -> None:
 
     assert AuthFailedError.retryable is False
     assert AuthFailedError.hint is None
-    assert AuthFailedError.http_status is None
+    assert AuthFailedError.http_status == 401
     assert AuthFailedError.cli_exit_code is None
 
 

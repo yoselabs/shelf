@@ -34,7 +34,10 @@ back into its class both use it.
 
 Kinds are `input | auth | policy | infra | bug`. Per-class
 `http_status` / `cli_exit_code` ClassVars override the kind defaults
-(400/401/403/503/500 and sysexits.h 2/77/77/75/70).
+(400/401/403/503/500 and sysexits.h 2/77/77/75/70). `http_status` is resolved at
+class definition (every concrete class has one; a value outside 400-599 is a
+`TypeError`), so `version_conflict` is `kind="policy"; http_status = 409` and
+`not_found` is `kind="input"; http_status = 404`, with no adapter table.
 
 ### 2. Annotate the tool's return
 
