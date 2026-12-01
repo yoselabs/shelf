@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2
+
+- Snapshot carries `mcp-http` 0.1.2 (wire-aliased overload params kept; an empty list reply is `[]`).
+
 ## 0.29.1
 
 - Snapshot carries `mcp-http` 0.1.1 (adds the three test helpers; 0.1.0 was never pushed).

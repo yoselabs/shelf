@@ -4,6 +4,11 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.1.2
+
+- Overload narrowing matches a parameter to its schema property by wire name (`type_` is `type`): a wire-aliased param is no longer dropped from an overloaded tool
+- A tool with nothing to return as text answers `[]` when it returns a list (null otherwise), never `{"text": []}`
+
 ## 0.1.1
 
 - Test helpers `testing_query`, `testing_stale304`, `testing_degradation` (per-call degradation, stale-304 after a write, GET query round-trip); the shared assertion lives in `_check.require`

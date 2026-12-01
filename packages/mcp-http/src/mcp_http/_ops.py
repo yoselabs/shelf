@@ -46,7 +46,8 @@ def operations(tools: list[FunctionTool]) -> list[Operation]:
 
 def _narrow(schema: dict[str, Any], overload: Callable[..., Any]) -> dict[str, Any]:
     """The tool's argument schema cut to what one overload takes: its parameters, required when it gives no default."""
-    params = {p.name: p for p in inspect.signature(overload).parameters.values() if p.name != "self"}
+    # The wire name of a parameter drops the trailing underscore a Python keyword forces (`type_` is `type` on the wire).
+    params = {p.name.removesuffix("_"): p for p in inspect.signature(overload).parameters.values() if p.name != "self"}
     narrowed = copy.deepcopy(schema)
     props = {k: v for k, v in narrowed.get("properties", {}).items() if k in params and params[k].annotation not in (None, "None")}
     required = sorted(k for k in props if params[k].default is inspect.Parameter.empty)

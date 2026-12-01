@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import typing
+from collections import abc
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -66,7 +68,7 @@ async def _call(server: FastMCP, op: Operation, arguments: dict[str, Any], error
     payload = result.structured_content
     if payload is None:
         text = [c.text for c in result.content if isinstance(c, TextContent)]
-        payload = _json(text[0]) if len(text) == 1 else {"text": text}
+        payload = _json(text[0]) if len(text) == 1 else _empty(op) if not text else {"text": text}
     if getattr(result, "is_error", False) and isinstance(payload, dict):
         envelope = payload.get("error", payload)
         return from_envelope(envelope if isinstance(envelope, dict) else payload, errors)
@@ -102,6 +104,11 @@ def _etag(revision: str, request: Request) -> str:
     """The revision and the request, arguments in name order: the same query written another way is the same entity."""
     key = request.url.path + "?" + "&".join(f"{k}={v}" for k, v in sorted(request.query_params.multi_items()))
     return f'"{digest_text(f"{revision}|{key}", length=32)}"'
+
+
+def _empty(op: Operation) -> list[Any] | None:  # Any: whatever the tool listed
+    """A tool that said nothing: an empty list when it lists, else null (never `{"text": []}`)."""
+    return [] if typing.get_origin(op.returns) in (list, abc.Sequence) or op.returns is list else None
 
 
 def _json(text: str) -> Any:  # Any: whatever the tool said
