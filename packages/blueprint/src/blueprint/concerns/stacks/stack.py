@@ -157,14 +157,16 @@ def builds(gate: str, rel: str) -> bool:
     failing `RUN` is found only by a full build. A path in a comment, an `echo` or another command counts for nothing.
     """
     logical = gate.replace("\\\n", " ")
-    return any(_DOCKER_BUILD.search(line) and (_names(line, rel) or _loops_over(line, rel)) for line in logical.splitlines())
+    return any(
+        _DOCKER_BUILD.search(line) and (_dockerfile_named(line, rel) or _dockerfile_looped(line, rel)) for line in logical.splitlines()
+    )
 
 
-def _names(line: str, rel: str) -> bool:
+def _dockerfile_named(line: str, rel: str) -> bool:
     return re.search(rf"(?<![\w./-]){re.escape(rel)}(?![\w./-])", line) is not None
 
 
-def _loops_over(line: str, rel: str) -> bool:
+def _dockerfile_looped(line: str, rel: str) -> bool:
     """The rendered `images` loop: `git ls-files '*Dockerfile' ...` feeding `docker build -f "$f"` builds every tracked Dockerfile."""
     listed = " ".join(re.findall(r"git ls-files\b[^|<>)]*", line))
     return '-f "$f"' in line and any(fnmatch.fnmatchcase(posixpath.basename(rel), g) for g in re.findall(r"'([^']*)'", listed))
