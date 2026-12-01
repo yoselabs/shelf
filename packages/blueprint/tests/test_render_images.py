@@ -126,6 +126,17 @@ def test_the_compose_dependencies_row_passes_when_the_rendered_images_recipe_run
     assert rows["stack.compose.dependencies"] is Verdict.PASSING
 
 
+def test_the_compose_dependencies_row_passes_with_the_images_recipe_still_at_the_old_blueprint_folder(repo: Repo) -> None:
+    # corpus diff 0.25.0: a2kay (not yet moved) went passing -> failing when only `.config/blueprint/images.just` was read.
+    repo.write("compose.yml", "services:\n  db:\n    image: postgres:17@sha256:" + "a" * 64 + "\n")
+    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nimage-pins = true\n')
+    repo.write("justfile", "import '.blueprint/images.just'\ncheck:\n\tjust images\n")
+    repo.write(".blueprint/images.just", "images:\n\tuv run python -I -m blueprint.compose_pins\n")
+    repo.commit()
+    rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
+    assert rows["stack.compose.dependencies"] is Verdict.PASSING
+
+
 def test_the_compose_dependencies_row_still_wants_a_pin_check_without_image_pins(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     repo.commit()

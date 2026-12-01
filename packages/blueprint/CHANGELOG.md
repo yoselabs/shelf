@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
+
+- **Breaking: tool config moves to `.config/` (ADR 0035).** `.blueprint/` → `.config/blueprint/`, `gate-inputs.toml`, `pre-commit-config.yaml`, `mise.toml`/`mise.lock`, and Dockerfile/compose to `deploy/`. The engine reads the new place first and the old second; `layout.root-files-in-config` and `layout.blueprint-parts-in-config` (waivable) report a repo that has not moved. Adoption: `blueprint gate render`, `git mv`, `prek install -c .config/pre-commit-config.yaml`.
+- New rows report on every repo (corpus diff 0.24.0 → 0.25.0): `stack.python-uv.dep-audit`, `stack.python-uv.stdlib-shadow`, `workflows.lint` (not set up until the step is rendered), `agents.templates-current` (behind or unmarked agent-doc copies; `blueprint template --update`).
+- `stack.compose.dependencies` also reads the images recipe at the old `.blueprint/` place, so a repo not yet moved keeps passing.
+- New verbs `blueprint plan` and `blueprint relay`; `SKILL.md` holds conduct only.
 
 - `gate.lfs-binaries` is `not checked` (git's stderr as evidence) when `git check-attr` fails, no longer a pass (shelf-sfy).
 - A folder-scoped `[[override]]` of `stack.python-uv.cli-help-tested` excuses every directly run script under it (shelf-3jh).
