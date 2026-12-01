@@ -137,7 +137,7 @@ config = [
 ]
 # Outcome (shelf-jc7r.3): the gate reaches a test runner, whichever one: pytest itself, or the shared runners that run it.
 outcome = "runs"
-runs = ['\bpytest\b', '\bany_gate[ _]test\b', '\bany_gate_python\b', '\bany-gate(?:-python)?\b', '\bblueprint gate test\b']
+runs = ['\bpytest\b', '\bgate_runner[ _]test\b', '\bgate_runner_python\b', '\bgate-runner(?:-python)?\b', '\bblueprint gate test\b']
 
 [[role]]
 role = "coverage"

@@ -512,8 +512,8 @@ def _gate_with_tests(repo: Repo, recipe: str) -> None:
     "recipe",
     [
         "uv run pytest",
-        "uv run python -m any_gate test -- uv run python -m any_gate_python run",
-        "uv run python -m any_gate_python run",
+        "uv run python -m gate_runner test -- uv run python -m gate_runner_python run",
+        "uv run python -m gate_runner_python run",
         "uv run blueprint gate test",
         "uv run python -m blueprint gate test",
     ],

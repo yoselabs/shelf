@@ -239,7 +239,7 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     repo = repo.expanduser().resolve()
     profile = detect(repo, load_state(repo))
     if not profile.stacks:
-        sys.stderr.write(f"init: no stack detected in {repo} (no manifest found); declare one in docs/blueprint/blueprint.toml\n")
+        sys.stderr.write(f"init: no stack detected in {repo} (no manifest found); declare one in .config/blueprint.toml\n")
         return 2
     files = dict(profile.stack_files)
     for stack in profile.stacks:

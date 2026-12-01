@@ -1,0 +1,75 @@
+{
+  "basis": "static",
+  "composition_roots": {
+    "basis": "static",
+    "count": 0,
+    "items": [],
+    "shared_base_layers": []
+  },
+  "contracts": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "folder_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "hubs": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "module_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "note": "Every number here comes from static import statements (lazy and TYPE_CHECKING imports included; importlib, string plugin names and files loaded by path are invisible). Static closure is an upper bound on what runs, never a test-selection key: measure reach by coverage before using any of it to choose tests. Slice names and layers are the folder structure, not a judgement.",
+  "packages": [
+    "tools"
+  ],
+  "prefix_groups": {
+    "basis": "static",
+    "count": 1,
+    "items": [
+      {
+        "candidate_package": "tools.tests.test",
+        "existing_package": false,
+        "modules": [
+          "tools.tests.test_bundle_modes",
+          "tools.tests.test_catalog_emit",
+          "tools.tests.test_check_dockerfile_pins",
+          "tools.tests.test_check_guards",
+          "tools.tests.test_ci_deploy",
+          "tools.tests.test_doctor_recipients",
+          "tools.tests.test_fleet",
+          "tools.tests.test_generate",
+          "tools.tests.test_homelab_backup",
+          "tools.tests.test_homelab_stack",
+          "tools.tests.test_homepage_render",
+          "tools.tests.test_layout",
+          "tools.tests.test_lint_l38",
+          "tools.tests.test_lint_l39",
+          "tools.tests.test_plan",
+          "tools.tests.test_policy_exempt",
+          "tools.tests.test_render_doctor",
+          "tools.tests.test_scripts_answer_help",
+          "tools.tests.test_templates"
+        ],
+        "parent": "tools.tests",
+        "pattern": "flat-prefix-group",
+        "prefix": "test"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "totals": {
+    "basis": "static",
+    "import_statements": 0,
+    "modules": 45,
+    "test_files_scanned": 0,
+    "test_files_unparsed": []
+  }
+}

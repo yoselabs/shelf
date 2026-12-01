@@ -35,7 +35,7 @@ sizes include the definition, decorators and nested definitions; repeated qualif
 names use their maximum size. Data files (YAML, XML, JSON, generated output) are outside.
 
 `tests/test_size_caps.py` enforces Python files in `packages/*/src`, `tools`, root
-`tests` and package tests selected against the upstream merge-base by `any-gate changed`
+`tests` and package tests selected against the upstream merge-base by `gate-runner changed`
 (including staged, unstaged and untracked files). With no base it checks everything.
 Existing oversized files must comply when changed; there is no exceptions list or
 ratchet file. This changed-file scope also applies when the test runs in `check-all`.
@@ -118,7 +118,7 @@ When onboarding a project (`consuming-the-shelf.md`), copy from this repo:
    the rest. A recipe you define replaces the rendered one of the same name; `check-extra` runs one more thing in the gate. `just render`
    (a step of `check`) fails on any difference from what the blueprint renders. `blueprint init` writes the parts and the preset
    tables, so no recipe is copied and no shelf clone is needed. `test` is `uv run blueprint gate test`: the tests the change
-   reaches through `any-gate` and the `any-gate-python` adapter (a repo with no `packages/*` runs its whole suite as one unit), no
+   reaches through `gate-runner` and the `gate-runner-python` adapter (a repo with no `packages/*` runs its whole suite as one unit), no
    coverage floor; `just cov` measures. Pin the runner with `uv add --dev rust-just` and run it as `uv run just check`. `guard` is what
    actually enforces the no-committed-local-shelf-source rule; the pre-commit hook is fast feedback, not enforcement (a hook is
    per-clone and any tool claiming `core.hooksPath` can disable it silently). `blueprint init` re-runs any time, idempotently

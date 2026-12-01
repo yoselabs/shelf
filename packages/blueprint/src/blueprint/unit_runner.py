@@ -1,8 +1,10 @@
-"""The runner `blueprint gate test` hands any-gate when a repo measures coverage: one unit at a time, each unit's data cached under its key.
+"""The runner `blueprint gate test` hands gate-runner when a repo measures coverage: one unit at a time, each unit's data cached
+under its key.
 
     python -m blueprint.unit_runner --repo R --cache C --pytest-args "ARGS" PATH...
 
-`PATH...` are the unit paths any-gate left to run. Each unit runs once, with `COVERAGE_FILE` pointing into the cache, and its data is kept
+`PATH...` are the unit paths gate-runner left to run. Each unit runs once, with `COVERAGE_FILE` pointing into the cache, and its
+data is kept
 as `<unit>-<key>.cov` only when its tests passed without CLI pytest arguments. `combine` joins every unit's current key (run now or
 earlier), so the floor covers the whole repo, including skipped units. Both `coverage run -m pytest` and pytest-cov are supported:
 pytest-cov breaks some C

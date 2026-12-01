@@ -158,9 +158,9 @@ def checkers_wired(ctx: Context) -> Finding:
 
 # Gate scripts the shelf once handed to consumers as copies and now ships as a package: file name -> what replaces it.
 _SUPERSEDED = {
-    "gate_state.py": "`python -m any_gate start|passed|pre-push` (any-gate)",
-    "changed.py": "`python -m any_gate changed` (any-gate)",
-    "affected.py": "`python -m any_gate test` with the any-gate-python adapter",
+    "gate_state.py": "`python -m gate_runner start|passed|pre-push` (gate-runner)",
+    "changed.py": "`python -m gate_runner changed` (gate-runner)",
+    "affected.py": "`python -m gate_runner test` with the gate-runner-python adapter",
     "preset_drift.py": "the `preset` step of `blueprint check` (blueprint)",
 }
 

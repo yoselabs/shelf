@@ -84,7 +84,7 @@ _ALLOWED = {
         "(the next candidate is tried, the slot is empty)",
         ("a2effect/src/a2effect/lint.py", 1),
         ("any-agent/src/any_agent/supervisor.py", 2),
-        ("any-gate/src/any_gate/cli.py", 1),
+        ("gate-runner/src/gate_runner/cli.py", 1),
         ("any-proc/src/any_proc/cpus.py", 2),
         ("any-proc/src/any_proc/run.py", 2),
         ("any-proc/src/any_proc/testing.py", 1),
@@ -100,8 +100,9 @@ _ALLOWED = {
         "answer is unchanged and the reader of the by-product already gets None for it (an exported transcript file, "
         "a derived probe-cache row that the next call re-probes for, a second scroll snapshot beside the first paint)",
         ("any-agent/src/any_agent/harnesses/opencode.py", 1),
-        ("any-gate/src/any_gate/gate_lease.py", 1),
-        ("any-gate/src/any_gate/runlog.py", 3),
+        ("gate-runner/src/gate_runner/gate_lease.py", 1),
+        ("gate-runner/src/gate_runner/history.py", 2),
+        ("gate-runner/src/gate_runner/runlog.py", 4),
         ("any-net/src/any_net/probe.py", 1),
     ),
     **_rows(
@@ -115,7 +116,7 @@ _ALLOWED = {
     ),
     **_rows(
         "outcome: an optional lookup finds nothing, or a candidate fails to build, and the loop moves to the next one",
-        ("any-gate-python/src/any_gate_python/select.py", 1),
+        ("gate-runner-python/src/gate_runner_python/select.py", 1),
         ("any-speech/src/any_speech/defaults.py", 1),
         ("anyllm/src/anyllm/select.py", 1),
         ("blueprint/src/blueprint/concerns/stacks/cli_parse.py", 1),

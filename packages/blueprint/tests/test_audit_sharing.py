@@ -1,6 +1,6 @@
 """One audit run asks the repo each question once: a file is read once, a git query runs once, the plugin manifests parse once.
 
-A file open and a process start cost about 20 ms each under a file scanner (`any-gate steps --opens`), and the audit asked the same
+A file open and a process start cost about 20 ms each under a file scanner (`gate-runner steps --opens`), and the audit asked the same
 question hundreds of times (shelf, 2026-11-27: 182 reads of every plugin manifest, 7 to 39 reads of each pyproject.toml).
 """
 

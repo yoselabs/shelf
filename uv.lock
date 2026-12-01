@@ -23,8 +23,6 @@ members = [
     "any-failure-fp",
     "any-file",
     "any-frontmatter",
-    "any-gate",
-    "any-gate-python",
     "any-json-doc",
     "any-knowledge",
     "any-lease",
@@ -59,12 +57,15 @@ members = [
     "content-digest",
     "content-extract",
     "convert-md",
+    "coupling-report",
     "dir-trust",
     "dom-schema",
     "duckdb-sidecar",
     "due-schedule",
     "event-bus",
     "fts-query",
+    "gate-runner",
+    "gate-runner-python",
     "git-porcelain",
     "html-fragment",
     "http-cache",
@@ -495,83 +496,6 @@ dev = [
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
-]
-
-[[package]]
-name = "any-gate"
-version = "0.11.0"
-source = { editable = "packages/any-gate" }
-dependencies = [
-    { name = "any-lease" },
-    { name = "atomic-io" },
-    { name = "content-digest" },
-    { name = "stream-proc" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hypothesis" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "any-lease", editable = "packages/any-lease" },
-    { name = "atomic-io", editable = "packages/atomic-io" },
-    { name = "content-digest", editable = "packages/content-digest" },
-    { name = "stream-proc", editable = "packages/stream-proc" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6.100,<7" },
-    { name = "pytest", specifier = ">=8,<10" },
-    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
-]
-
-[[package]]
-name = "any-gate-python"
-version = "0.4.1"
-source = { editable = "packages/any-gate-python" }
-dependencies = [
-    { name = "any-gate" },
-    { name = "child-env" },
-    { name = "content-digest" },
-    { name = "stream-proc" },
-]
-
-[package.optional-dependencies]
-pytest = [
-    { name = "pytest" },
-    { name = "pytest-xdist" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hypothesis" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-xdist" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "any-gate", editable = "packages/any-gate" },
-    { name = "child-env", editable = "packages/child-env" },
-    { name = "content-digest", editable = "packages/content-digest" },
-    { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
-    { name = "pytest-xdist", marker = "extra == 'pytest'", specifier = ">=3.6,<4" },
-    { name = "stream-proc", editable = "packages/stream-proc" },
-]
-provides-extras = ["pytest"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6.100,<7" },
-    { name = "pytest", specifier = ">=8,<10" },
-    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
-    { name = "pytest-xdist", specifier = ">=3.6,<4" },
 ]
 
 [[package]]
@@ -2004,6 +1928,35 @@ dev = [
 ]
 
 [[package]]
+name = "coupling-report"
+version = "0.1.0"
+source = { editable = "packages/coupling-report" }
+dependencies = [
+    { name = "grimp" },
+    { name = "verb-cli" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "grimp", specifier = ">=3.17,<4" },
+    { name = "verb-cli", editable = "packages/verb-cli" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
 name = "courlan"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2711,6 +2664,83 @@ dev = [
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "gate-runner"
+version = "0.11.0"
+source = { editable = "packages/gate-runner" }
+dependencies = [
+    { name = "any-lease" },
+    { name = "atomic-io" },
+    { name = "content-digest" },
+    { name = "stream-proc" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "any-lease", editable = "packages/any-lease" },
+    { name = "atomic-io", editable = "packages/atomic-io" },
+    { name = "content-digest", editable = "packages/content-digest" },
+    { name = "stream-proc", editable = "packages/stream-proc" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "gate-runner-python"
+version = "0.4.1"
+source = { editable = "packages/gate-runner-python" }
+dependencies = [
+    { name = "child-env" },
+    { name = "content-digest" },
+    { name = "gate-runner" },
+    { name = "stream-proc" },
+]
+
+[package.optional-dependencies]
+pytest = [
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-xdist" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "child-env", editable = "packages/child-env" },
+    { name = "content-digest", editable = "packages/content-digest" },
+    { name = "gate-runner", editable = "packages/gate-runner" },
+    { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
+    { name = "pytest-xdist", marker = "extra == 'pytest'", specifier = ">=3.6,<4" },
+    { name = "stream-proc", editable = "packages/stream-proc" },
+]
+provides-extras = ["pytest"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+    { name = "pytest-xdist", specifier = ">=3.6,<4" },
 ]
 
 [[package]]

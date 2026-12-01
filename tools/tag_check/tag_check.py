@@ -138,7 +138,8 @@ def mismatched_tags(repo: Path, tags: set[str], found: dict[str, str], allow: di
 
 
 def _mark_unjudged(repo: Path, reason: str) -> None:
-    """Tell the gate this pass depends on the network, not on the tree: `any_gate passed` then records nothing (any_gate.state.UNJUDGED)."""
+    """Tell the gate this pass depends on the network, not on the tree: `gate_runner passed` then records nothing
+    (gate_runner.state.UNJUDGED)."""
     found = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-path", "gate-unjudged"],
         cwd=repo,

@@ -483,14 +483,12 @@ def _edges_row(ctx: Context) -> Sub | None:
     if not edges:
         finding = not_set_up(
             f"{' and '.join(present)} share the repo and no [[edge]] says how they touch",
-            "declare each contact in docs/blueprint/blueprint.toml: [[edge]] from = <stack>, to = <stack>, via = <contract file>, "
+            "declare each contact in .config/blueprint.toml: [[edge]] from = <stack>, to = <stack>, via = <contract file>, "
             "reason = <why>; an undeclared cross-stack path selects every test",
         )
         return Sub("stack", "stack.edges", statement, finding)
     problems = [f"edge {f} -> {t} names {s}, not a stack of this repo" for f, t, _ in edges for s in (f, t) if s not in present]
     problems += [f"edge {f} -> {t}: contract file {via} is missing" for f, t, via in edges if not ctx.path(via).exists()]
     if problems:
-        return Sub(
-            "stack", "stack.edges", statement, failing("; ".join(problems), "fix or delete the [[edge]] in docs/blueprint/blueprint.toml")
-        )
+        return Sub("stack", "stack.edges", statement, failing("; ".join(problems), "fix or delete the [[edge]] in .config/blueprint.toml"))
     return Sub("stack", "stack.edges", statement, passing("; ".join(f"{f} -> {t} via {via}" for f, t, via in edges)))

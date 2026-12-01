@@ -4,7 +4,7 @@ The hook config (`.config/pre-commit-config.yaml`; the root `.pre-commit-config.
 a block per `- id:` (blueprint has no YAML dependency). Every finding names the hook and the
 line to change or delete. The pre-push gate itself, bd's events and the installed files are `gate.hooks-recipe` and `gate.hooks-installed`.
 
-Deviation from D6's "the gate also called by another hook": a post-merge gate is allowed. `any-gate` skips a tree that already
+Deviation from D6's "the gate also called by another hook": a post-merge gate is allowed. `gate-runner` skips a tree that already
 passed, so the
 second call costs nothing, and the shelf runs one there on purpose (a merge made elsewhere lands a tree no local gate saw, 2026-11-19).
 """
@@ -149,7 +149,7 @@ def no_clone_path(ctx: Context) -> Finding:
     if bad:
         return failing(
             f"a hook reaches into a shelf clone: {_named(bad)}",
-            "run it through the pinned dependency instead (`uv run blueprint gate guard`, `uv run python -m any_gate ...`)",
+            "run it through the pinned dependency instead (`uv run blueprint gate guard`, `uv run python -m gate_runner ...`)",
         )
     return passing("no hook path goes through a shelf clone")
 

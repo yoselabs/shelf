@@ -40,7 +40,7 @@ _ALLOWED = {
             "packages/blueprint/src/blueprint/dep_audit.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/workflow_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/generated.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
-            "packages/blueprint/src/blueprint/unit_runner.py": "the runner any-gate spawns: blueprint is stdlib only, no verb-cli",
+            "packages/blueprint/src/blueprint/unit_runner.py": "the runner gate-runner spawns: blueprint is stdlib only, no verb-cli",
             "packages/stream-proc/src/stream_proc/_exec_gate.py": "a child-side gate script run by path: stdlib only, no shelf import",
             "tools/api_surface/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
             "tools/catalog/catalog.py": "a repo tool script, run by `just`: stdlib only, no workspace import",
@@ -49,13 +49,14 @@ _ALLOWED = {
             "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/release_blueprint/release_blueprint.py": "a repo tool script, run by hand at a release: stdlib only, no import",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
-            "packages/any-gate/src/any_gate/cli.py": (
+            "packages/gate-runner/src/gate_runner/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),
-            "packages/any-gate/src/any_gate/cli_steps.py": "the `steps` flags of any-gate's cli.py, split out for size; same flag shapes",
+            "packages/gate-runner/src/gate_runner/cli_history.py": "the `history` verb of gate-runner's cli.py, split out for size",
+            "packages/gate-runner/src/gate_runner/cli_steps.py": "the `steps` flags of gate-runner's cli.py, split out for size",
             "packages/any-knowledge/src/any_knowledge/cli.py": "repeatable flags (--stack, --framework); verb-cli has none",
-            "packages/any-gate-python/src/any_gate_python/cli.py": (
-                "the runner `any-gate test` calls, beside any-gate's CLI; same flag shapes"
+            "packages/gate-runner-python/src/gate_runner_python/cli.py": (
+                "the runner `gate-runner test` calls, beside gate-runner's CLI; same flag shapes"
             ),
         }.items()
     },

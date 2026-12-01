@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "coupling-report"
+kind = "tool"
+tier = "T0"
+release = "coupling-report-v0.1.0"
+capability = "Stop judging a code base's structure by opinion — one grimp import graph gives a versioned JSON report (and Markdown summary) of cycles between modules and folders, fan-in hubs, flat prefix groups of 3+ modules, composition roots with the tests importing them, and the import lines a drafted import-linter independence or layers contract would flag; every number is static (an upper bound, never a test-selection key); an anti-pattern catalog as data."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Extracted from the a2kay slice-map scratch scripts (docs/research/a2kay-slice-map.md). Thresholds are read off that map. Born candidate; not tagged. A blueprint row (no new cycle beyond a recorded baseline) and a skill wait for protection to be earned. Depends on grimp, not on import-linter."

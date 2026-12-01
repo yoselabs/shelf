@@ -1,4 +1,4 @@
-"""`blueprint gate test`: the gate's tests through any-gate, with the repo's adapter runner; one entry point for a `test` recipe."""
+"""`blueprint gate test`: the gate's tests through gate-runner, with the repo's adapter runner; one entry point for a `test` recipe."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ def test_a_workspace_repo_plans_with_the_adapter_and_runs_what_the_plan_names(re
     plan, test = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="")
     assert plan is not None
     assert plan[-3:] == ["plan", "--explain", "--plan"]
-    assert test[1:4] == ["-m", "any_gate", "test"]
-    assert test[test.index("--") + 1 :][1:4] == ["-m", "any_gate_python", "run"]
+    assert test[1:4] == ["-m", "gate_runner", "test"]
+    assert test[test.index("--") + 1 :][1:4] == ["-m", "gate_runner_python", "run"]
 
 
 def test_a_repo_without_packages_runs_its_whole_suite_as_one_unit(repo: Repo) -> None:
@@ -32,7 +32,7 @@ def test_a_repo_without_packages_runs_its_whole_suite_as_one_unit(repo: Repo) ->
     assert test[test.index("--") + 1 :][-1] == "--pytest-args=--cov"
 
 
-def test_receipts_and_lease_root_pass_through_to_any_gate(repo: Repo, tmp_path: Path) -> None:
+def test_receipts_and_lease_root_pass_through_to_gate_runner(repo: Repo, tmp_path: Path) -> None:
     _, test = gate_test.commands(repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", pytest_args="")
     assert test[test.index("--receipts") + 1] == str(tmp_path / "r.json")
     assert test[test.index("--lease-root") + 1] == str(tmp_path / "leases")
@@ -69,7 +69,7 @@ def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
         return 0, "packages/a/tests\tk1\npackages/b/tests\tk2\n" if stdin is None else ""
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m slow", execute=fake, env=repo.env) == 0
-    assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"  # empty keys: any-gate never skips and never records them
+    assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"  # empty keys: gate-runner never skips and never records them
 
 
 def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
@@ -128,8 +128,8 @@ def _whole(repo: Repo, seen: list[tuple[list[str], str | None]], *, plan: str = 
 
 
 def _runner_args(seen: list[tuple[list[str], str | None]]) -> str:
-    """The `--pytest-args` the any-gate runner command got."""
-    cmd = next(c for c, stdin in seen if stdin is not None and "any_gate" in c)
+    """The `--pytest-args` the gate-runner runner command got."""
+    cmd = next(c for c, stdin in seen if stdin is not None and "gate_runner" in c)
     return next(a for a in cmd if a.startswith("--pytest-args="))
 
 
@@ -253,8 +253,8 @@ _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
 
 
 def _tests(seen: list[tuple[list[str], str | None]]) -> list[tuple[list[str], str | None]]:
-    """The calls that ran tests (the `any_gate test` ones), in order."""
-    return [(cmd, stdin) for cmd, stdin in seen if stdin is not None and "any_gate" in cmd and "test" in cmd]
+    """The calls that ran tests (the `gate_runner test` ones), in order."""
+    return [(cmd, stdin) for cmd, stdin in seen if stdin is not None and "gate_runner" in cmd and "test" in cmd]
 
 
 def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo: Repo, tmp_path: Path) -> None:

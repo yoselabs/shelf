@@ -324,6 +324,23 @@ def test_classify_remote_failure_reads_git_stderr() -> None:
     assert git.classify_remote_failure("something else entirely") == "other"
 
 
+def test_classify_remote_failure_ignores_status_digits_inside_urls() -> None:
+    for text in (
+        "fatal: unable to access http://127.0.0.1:59401/remote.git/: Failed to connect",
+        "fatal: unable to access 'http://h:40301/x.git/': Failed to connect to h port 40301",
+        "fatal: unable to access 'https://h/repo-403.git/': Could not resolve host: h",
+        "fatal: unable to access 'https://h/a/401/b.git/': Connection timed out after 4010 ms",
+    ):
+        assert git.classify_remote_failure(text) == "offline", text
+
+
+def test_classify_remote_failure_reads_real_http_statuses() -> None:
+    assert git.classify_remote_failure("fatal: unable to access 'https://h/x.git/': The requested URL returned error: 403") == "auth"
+    assert git.classify_remote_failure("fatal: unable to access 'https://h/x.git/': The requested URL returned error: 401") == "auth"
+    assert git.classify_remote_failure("error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403") == "auth"
+    assert git.classify_remote_failure("fatal: HTTP/1.1 401 Unauthorized") == "auth"
+
+
 def test_upstream_is_none_without_tracking(tmp_path: Path) -> None:
     repo = _init(tmp_path / "repo")
     _seed(repo)

@@ -90,7 +90,9 @@ sets `source_pkgs = ["<package>"]` and `[tool.coverage.paths]` maps the installe
 A recipe calls `uv run blueprint ...` (blueprint is a dev dependency, pinned by the lock), never `PYTHONPATH=<shelf clone>` or `--reference <shelf file>`: a clone
 moves with whatever any session has checked out there. `gate.recipe-calls` fails a recipe that does, and one that passes a flag blueprint does not have.
 
-## State: `docs/blueprint/blueprint.toml`
+## State: `.config/blueprint.toml`
+
+The audit reads `.config/blueprint.toml` first, then `docs/blueprint/blueprint.toml`, then `blueprint.toml` at the root (a repo that has not moved yet still audits). Two of them present is a problem that names the `git mv`; row `layout.blueprint-toml-in-config` fails a root file.
 
 ```toml
 [profile]                 # overrides what detection finds
@@ -152,7 +154,7 @@ Excusing a file or folder from detection (`id = "detection"`) is also how to exc
 Replaced shapes: `[[profile.ignore]]` still works and is reported with the `[[override]]` to write instead;
 `# strict: no -e` (shell strict mode) and the compose policy's `x-policy-exempt` still
 work for now, each reported (a notice, a conftest warning) with the override to paste; they will stop being honoured. The compose policy reads this same file:
-`conftest test --combine --policy policy docs/blueprint/blueprint.toml <compose files>` with ids `compose.<rule>`
+`conftest test --combine --policy policy .config/blueprint.toml <compose files>` with ids `compose.<rule>`
 (`privileged`, `host_network`, `docker_socket`, `unbound_port`, `default_network`, `healthcheck`) and
 `scope = "service:<name>"`. A scoped override is only read by a check that asks for it (`Context.excused`).
 Every report starts, after its header, with the list of all overrides (id, scope, reason, decided by, expiry or ADR).
@@ -184,7 +186,7 @@ The engine finds each stack's root, from its manifest at the repo root or one fo
 - The commit guard, preset-drift, the commit hook, `gate lint`/`spell` (their changed-file selection asks git from the top level), the
   clean-clone `uv sync` and the `generated` steps read and run in the Python folder.
 
-Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `docs/blueprint/blueprint.toml`), `blueprint init`'s writes
+Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `.config/blueprint.toml`), `blueprint init`'s writes
 to `pyproject.toml`, and a test unit's `reads` that name files outside the folder.
 
 ## Concerns in v0.1
@@ -218,4 +220,4 @@ fills it into `docs/blueprint/survey.md` after every run. There is no verb for i
 
 A new checkpoint is one decorated function in the module of the plugin that owns it, `blueprint/concerns/<plugin>/<module>.py`
 (each plugin is a manifest, `blueprint/plugins/<id>.toml`, listing its rows and modules; a repo switches one off in
-`[plugins]` of `docs/blueprint/blueprint.toml`), returning a `Finding`, with a passing test and a planted-violation test (`blueprint.testing.Repo`).
+`[plugins]` of `.config/blueprint.toml`), returning a `Finding`, with a passing test and a planted-violation test (`blueprint.testing.Repo`).

@@ -233,7 +233,8 @@ def upstream(repo: Path, *, ambient: Mapping[str, str]) -> str | None:
 
 _AUTH = re.compile(
     r"authentication failed|permission denied|could not read (username|password)|access denied|"
-    r"invalid username or password|403|401|repository not found",
+    r"invalid username or password|repository not found|"
+    r"returned error: 40[13]\b|\bHTTP(/[\d.]+)?[ :]+40[13]\b",
     re.IGNORECASE,
 )
 _REJECTED = re.compile(r"\[rejected\]|non-fast-forward|fetch first|failed to push some refs", re.IGNORECASE)

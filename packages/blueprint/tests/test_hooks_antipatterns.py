@@ -22,7 +22,7 @@ repos:
     stages: [pre-commit]
   - id: gate
     name: just check
-    entry: uv run python -m any_gate pre-push --gate check -- uv run just check
+    entry: uv run python -m gate_runner pre-push --gate check -- uv run just check
     language: system
     always_run: true
     pass_filenames: false

@@ -1,7 +1,7 @@
 """Test units for a repo that is not a uv workspace: what each unit's tests reach, and the key it passed under.
 
-A workspace is planned by any-gate-python (`packages/*`). A repo with one package and many test folders declares its units in
-`pyproject.toml`; the plan is then `path<TAB>key` per unit path, the same shape, so any-gate skips a unit whose key already passed.
+A workspace is planned by gate-runner-python (`packages/*`). A repo with one package and many test folders declares its units in
+`pyproject.toml`; the plan is then `path<TAB>key` per unit path, the same shape, so gate-runner skips a unit whose key already passed.
 
     [tool.blueprint.test]
     coverage = "coverage"          # or "pytest-cov"; absent: no coverage measured, no floor
@@ -398,7 +398,7 @@ def plan(repo: Path, config: Config, *, cached: set[str] | None = None, unit_key
 
     With `cached` (the `unit:key` names whose coverage data exists) the data is the receipt: a unit with data is left out of the
     plan, and one without is listed with no key (it runs, and its data is then the proof). A receipt there would be one more thing
-    to keep true: any-gate records none for a blank key, so a unit would run twice before it was skipped.
+    to keep true: gate-runner records none for a blank key, so a unit would run twice before it was skipped.
     """
     unit_keys = unit_keys if unit_keys is not None else keys(repo, config)
     lines: list[str] = []

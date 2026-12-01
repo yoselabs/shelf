@@ -1,5 +1,5 @@
 id = "gate"
-title = "The one-command gate (just, any-gate)"
+title = "The one-command gate (just, gate-runner)"
 default = "on"
 requires = ["git-hooks", "stacks"]
 rows = ["gate.checkers-wired", "gate.clean-clone", "gate.default-branch", "gate.git-config-clean", "gate.git-remote", "gate.lint-paths-cover-python", "gate.guards-have-red-tests", "gate.lfs-binaries", "gate.lfs-installed", "gate.narrowed-inputs-have-a-reason", "gate.no-audit-leftovers", "gate.no-ci", "gate.one-command", "gate.recipe-calls", "gate.recipe-shadowing", "gate.runner", "gate.runs-blueprint", "gate.step-inputs", "gate.superseded-scripts", "gate.wide-inputs-have-a-reason"]

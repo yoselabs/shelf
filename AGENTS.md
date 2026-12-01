@@ -37,9 +37,9 @@ plain commands, `mise trust --yes && mise install --locked` (the exact uv, prek 
 `uv sync --locked`, `bd bootstrap` and `prek install -c .config/pre-commit-config.yaml` (prek finds no config in
 `.config/` without the flag; a clone made before 2026-11-30 re-runs it once). After a pin bump: `uv run just tools`. Never install those tools another way.
 
-Both run natively on the Mac, one way. In `check` the per-file linters (ruff, codespell, shellcheck) run on the changed files only (`any-gate changed`; a changed linter config selects
+Both run natively on the Mac, one way. In `check` the per-file linters (ruff, codespell, shellcheck) run on the changed files only (`gate-runner changed`; a changed linter config selects
 everything). The cross-file checks (types, architecture, dependencies, blueprint) always cover the whole
-repo, and the tests are narrowed to the changed packages and every package depending on them (`any-gate-python`).
+repo, and the tests are narrowed to the changed packages and every package depending on them (`gate-runner-python`).
 There is no CI, here or in any repository ([ADR 0027](docs/adr/0027-no-repository-has-ci.md)): the pre-push hook runs the gate, and `just check-all` is run locally before a tag.
 
 **No carve-outs.** "Pre-existing drift", "unrelated file", or "that's a separate change" do **not**

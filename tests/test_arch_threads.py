@@ -34,8 +34,11 @@ _ALLOWED = {
         "packages/stream-proc/src/stream_proc/pump.py": (
             "owner of child pipes: one reader thread per output pipe and a stdin feeder, released by the owner; sync API by design"
         ),
-        "packages/any-gate/src/any_gate/steps.py": (
+        "packages/gate-runner/src/gate_runner/steps.py": (
             "fan-out of blocking `just` recipes with pass_fds, one thread per step joined together; run_steps is sync by design"
+        ),
+        "packages/gate-runner/src/gate_runner/load.py": (
+            "one daemon sampler of the machine's load while a run goes, stopped by an event at the run's end; no step waits on it"
         ),
         "packages/any-supervise/src/any_supervise/fleet.py": (
             "roll fans a blocking stop-start-settle over replicas, at most `parallel` at once, one pool joined; sync by design"

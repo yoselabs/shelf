@@ -26,7 +26,7 @@ the file holds the reasons, the rejected options and the history.
 - [0023](0023-the-gate-runner-is-just.md) **The gate runner is just**: Every repo's gate is a justfile run by a pinned `just` (rust-just at the root pyproject, else mise.toml); blueprint reads the gate graph from `just --dump --dump-format json`. A Makefile is not read.
 - [0027](0027-no-repository-has-ci.md) **No repository has GitHub Actions CI; the local gate is the gate**: No repository holds GitHub Actions configuration. Done is the local `just check` green on the tree pushed and on a merged tree; blueprint's `gate.no-ci` fails a repo with workflows.
 - [0029](0029-the-justfile-imports-blueprint-rendered-parts.md) **A repo's justfile imports blueprint-rendered parts; `import`, not `mod`**: The gate's common recipes are files `blueprint gate render` writes per stack; the repo's justfile imports them (`import`, not `mod`) and owns the rest; `render --check` is the drift check.
-- [0031](0031-gate-steps-declare-their-inputs.md) **Every gate step declares the files it reads; a step whose inputs did not change is not started**: gate-inputs.toml lists each step's input globs; any-gate does not start a step none of whose inputs changed; blueprint checkpoints stay one step reading the whole repo.
+- [0031](0031-gate-steps-declare-their-inputs.md) **Every gate step declares the files it reads; a step whose inputs did not change is not started**: gate-inputs.toml lists each step's input globs; gate-runner does not start a step none of whose inputs changed; blueprint checkpoints stay one step reading the whole repo.
 - [0033](0033-blueprint-owns-the-standard-gate-steps.md) **Blueprint owns the standard gate steps; a repo that differs declares it, and nothing it runs goes unchecked**: Test units, node-tooling, recipe shadowing and calls, docker build --check, and worktree scope: gaps a2kay and homelab found are fixed in blueprint, never by weakening a checkpoint or silent override.
 - [0034](0034-repo-layout.md) **Repo layout: one code base at the root, two in backend/ and frontend/**: One code base stays at the repo root; two live in backend/ and frontend/, the root holding repo-level files only; a workspace needs a second package; the stacks' contract is a committed file.
 - [0035](0035-tool-config-lives-in-dot-config.md) **Tool config lives in .config/, caches in .cache/, deploy files in deploy/**: Tool config leaves the repo root for .config/, caches for .cache/, deploy files for deploy/, unless the tool cannot, moving breaks it, or it is an IDE or ecosystem file.
@@ -39,7 +39,7 @@ the file holds the reasons, the rejected options and the history.
 ## packaging
 
 - [0001](0001-repo-topology.md) **Repo topology, one shared repo, git-tag versions**: One shared repo holds all packages as a uv workspace; versions are namespaced git tags, never deleted; apps stay separate repos and pin by tag.
-- [0008](0008-name-packages-for-the-deliverable.md) **Name packages for the deliverable**: Name a promoted package for what it delivers to a consumer who has never seen the origin app, tested before the first tag while renaming is still free.
+- [0008](0008-name-packages-for-the-deliverable.md) **Name packages for the deliverable**: Name a package for what it delivers, tested before the first tag; a tool package gets a descriptive name with no `any-` or `tool-` prefix and `kind = "tool"` in the catalog.
 
 ## skills
 

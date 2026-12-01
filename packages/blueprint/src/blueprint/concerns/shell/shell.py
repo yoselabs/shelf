@@ -19,7 +19,7 @@ _STACKS = ("shell",)
 _SET = re.compile(r"^\s*set\s+(.+)$", re.MULTILINE)
 _LONG = {"errexit": "e", "nounset": "u", "pipefail": "pipefail"}
 # The old marker of a script meant to collect failures (a probe, a report): still honoured, with a notice. Such a script
-# is excused by an [[override]] id = "stack.shell.strict-mode" scoped to its path, in docs/blueprint/blueprint.toml.
+# is excused by an [[override]] id = "stack.shell.strict-mode" scoped to its path, in .config/blueprint.toml.
 _MARKER = re.compile(r"#\s*strict:\s*no -e\b[\s,:;-]*(.*)")
 _ID = "stack.shell.strict-mode"
 _SHEBANG = re.compile(r"^#!\s*(?:/usr/bin/env\s+)?\S*?(bash|sh|dash)\b")
@@ -86,7 +86,7 @@ def _strict_mode(ctx: Context) -> Finding:
         return failing(
             f"{len(loose)} of {judged} scripts not in strict mode: {shown}",
             "`set -euo pipefail` after the header (a /bin/sh script: `set -eu`); a script that must run on after a failure "
-            f'is excused by an [[override]] id = "{_ID}" with scope = "<script path>" in docs/blueprint/blueprint.toml',
+            f'is excused by an [[override]] id = "{_ID}" with scope = "<script path>" in .config/blueprint.toml',
         )
     note = f", {len(excused)} excused: {'; '.join(excused)}" if excused else ""
     return passing(f"{judged} executable scripts, each in strict mode{note}")

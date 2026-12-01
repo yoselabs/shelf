@@ -69,7 +69,7 @@ def _in_python_folder(rendered: dict[str, str], folder: str) -> dict[str, str]:
     """The parts of a repo whose Python stack lives in `folder` (ADR 0034).
 
     The Python recipes run in the folder (`[working-directory]`: just resolves it from the justfile's folder, imports included). Every
-    other `uv run` stays at the repo root and names the project, so the repo-level steps (`any_gate`, `blueprint gate blueprint`) use
+    other `uv run` stays at the repo root and names the project, so the repo-level steps (`gate_runner`, `blueprint gate blueprint`) use
     the folder's environment: `--project` finds it without changing the directory.
     """
     marker = "[working-directory('@PY@')]\n"
@@ -227,7 +227,7 @@ def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[
     if not known:
         return ""
     lines = [
-        "# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (any-gate):",
+        "# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (gate-runner):",
         "# a step none of whose inputs changed is not started.",
         "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
     ]

@@ -1,4 +1,4 @@
-# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (any-gate):
+# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
 blueprint = ["*"]

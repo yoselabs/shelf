@@ -67,7 +67,7 @@ def test_an_override_passes_until_it_expires(repo: Repo, scratch_concern: None) 
         return failing("red", "nothing")
 
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "scratch.red"\ncode = "not-applicable"\nreason = "no CI by design"\nexpires = 2027-01-01\n',
     )
     before = run(repo.root, concern="scratch", env=repo.env, today=date(2026, 12, 31)).rows[0]
@@ -83,7 +83,7 @@ def test_an_override_with_an_unknown_code_does_not_count(repo: Repo, scratch_con
     def _red(_ctx: object) -> Finding:
         return failing("red", "nothing")
 
-    repo.write("docs/blueprint/blueprint.toml", '[[override]]\nid = "scratch.red"\ncode = "because"\nreason = "x"\nexpires = 2099-01-01\n')
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "scratch.red"\ncode = "because"\nreason = "x"\nexpires = 2099-01-01\n')
     assert run(repo.root, concern="scratch", env=repo.env).rows[0].verdict is Verdict.FAILING
 
 
@@ -124,7 +124,7 @@ def test_the_profile_reads_stacks_and_takes_declared_values(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")
     repo.write("src/App/App.csproj", "<Project/>")
-    repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "application"\nsurfaces = ["cli"]\ntraits = ["stores-data"]\n')
+    repo.write(".config/blueprint.toml", '[profile]\nkind = "application"\nsurfaces = ["cli"]\ntraits = ["stores-data"]\n')
     profile = run(repo.root, env=repo.env).profile
     assert profile.stacks == ("python-uv", "dotnet")
     assert profile.surfaces == ("cli",)
@@ -220,7 +220,7 @@ def test_the_summary_without_audit_says_it_omits_audit_rows_and_matches_the_read
 
 
 def _red_override(repo: Repo, fields: str) -> None:
-    repo.write("docs/blueprint/blueprint.toml", f'[[override]]\nid = "scratch.red"\ncode = "not-applicable"\n{fields}\n')
+    repo.write(".config/blueprint.toml", f'[[override]]\nid = "scratch.red"\ncode = "not-applicable"\n{fields}\n')
 
 
 @pytest.fixture
@@ -259,7 +259,7 @@ def test_an_expiring_override_with_a_reason_stays_as_before(repo: Repo, red_chec
 
 
 def _ignore(repo: Repo, fields: str) -> None:
-    repo.write("docs/blueprint/blueprint.toml", f'[[profile.ignore]]\npath = "prototype"\n{fields}\n')
+    repo.write(".config/blueprint.toml", f'[[profile.ignore]]\npath = "prototype"\n{fields}\n')
     repo.write("prototype/spike/Spike.csproj", "<Project/>")
 
 
@@ -289,7 +289,7 @@ def test_an_unjustified_ignore_is_a_problem_and_ignores_nothing(repo: Repo, fiel
 
 
 def test_an_override_needs_no_code_and_a_missing_decided_by_reads_unknown(repo: Repo, red_check: None) -> None:
-    repo.write("docs/blueprint/blueprint.toml", '[[override]]\nid = "scratch.red"\nreason = "r"\nexpires = 2099-01-01\n')
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "scratch.red"\nreason = "r"\nexpires = 2099-01-01\n')
     result = run(repo.root, concern="scratch", env=repo.env)
     assert result.rows[0].verdict is Verdict.PASSING
     assert result.problems == ()
@@ -297,9 +297,7 @@ def test_an_override_needs_no_code_and_a_missing_decided_by_reads_unknown(repo: 
 
 
 def test_a_scoped_override_leaves_the_row_to_its_check(repo: Repo, red_check: None) -> None:
-    repo.write(
-        "docs/blueprint/blueprint.toml", '[[override]]\nid = "scratch.red"\nscope = "src/x.py"\nreason = "r"\nexpires = 2099-01-01\n'
-    )
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "scratch.red"\nscope = "src/x.py"\nreason = "r"\nexpires = 2099-01-01\n')
     assert run(repo.root, concern="scratch", env=repo.env).rows[0].verdict is Verdict.FAILING
 
 
@@ -307,21 +305,19 @@ def test_a_scoped_override_leaves_the_row_to_its_check(repo: Repo, red_check: No
     ("fields", "named"), [("expires = 2099-01-01", "reason"), ('reason = " "\nexpires = 2099-01-01', "reason"), ('reason = "r"', "expires")]
 )
 def test_a_scoped_override_is_justified_like_any_other(repo: Repo, red_check: None, fields: str, named: str) -> None:
-    repo.write("docs/blueprint/blueprint.toml", f'[[override]]\nid = "scratch.red"\nscope = "src/x.py"\n{fields}\n')
+    repo.write(".config/blueprint.toml", f'[[override]]\nid = "scratch.red"\nscope = "src/x.py"\n{fields}\n')
     result = run(repo.root, concern="scratch", env=repo.env)
     assert any(named in p for p in result.problems), result.problems
     assert result.exit_code == 1
 
 
 def test_an_unknown_decided_by_is_a_problem(repo: Repo, red_check: None) -> None:
-    repo.write(
-        "docs/blueprint/blueprint.toml", '[[override]]\nid = "scratch.red"\nreason = "r"\nexpires = 2099-01-01\ndecided_by = "bot"\n'
-    )
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "scratch.red"\nreason = "r"\nexpires = 2099-01-01\ndecided_by = "bot"\n')
     assert any("decided_by" in p for p in run(repo.root, concern="scratch", env=repo.env).problems)
 
 
 def _detection(repo: Repo, fields: str) -> None:
-    repo.write("docs/blueprint/blueprint.toml", f'[[override]]\nid = "detection"\nscope = "prototype"\n{fields}\n')
+    repo.write(".config/blueprint.toml", f'[[override]]\nid = "detection"\nscope = "prototype"\n{fields}\n')
     repo.write("prototype/spike/Spike.csproj", "<Project/>")
 
 
@@ -345,7 +341,7 @@ def test_a_detection_override_naming_one_file_keeps_that_file_out_of_the_stack(r
     for name in ("tools/a.sh", "scripts/b.sh"):
         repo.write_executable(name, "#!/usr/bin/env bash\nset -euo pipefail\n" + "echo x\n" * 12)
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[profile.ignore]]\npath = "tools/a.sh"\nreason = "r"\nexpires = 2099-01-01\n'
         '[[override]]\nid = "detection"\nscope = "scripts/b.sh"\nreason = "r"\nexpires = 2099-01-01\n',
     )
@@ -357,7 +353,7 @@ def test_a_detection_override_naming_one_file_keeps_that_file_out_of_the_stack(r
 
 
 def test_a_detection_override_needs_a_scope(repo: Repo) -> None:
-    repo.write("docs/blueprint/blueprint.toml", '[[override]]\nid = "detection"\nreason = "r"\nexpires = 2099-01-01\n')
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "detection"\nreason = "r"\nexpires = 2099-01-01\n')
     assert any("scope" in p for p in run(repo.root, env=repo.env).problems)
 
 
@@ -368,7 +364,7 @@ def test_an_old_ignore_still_works_and_is_reported_with_its_replacement(repo: Re
     assert result.problems == ()
     (notice,) = result.notices
     assert "[[profile.ignore]]" in notice
-    assert "move it to an [[override]] in docs/blueprint/blueprint.toml" in notice
+    assert "move it to an [[override]] in .config/blueprint.toml" in notice
     for line in ('id = "detection"', 'scope = "prototype"', 'reason = "throwaway spikes bind nothing"', "expires = 2099-01-01"):
         assert line in notice
     text = report.markdown(result)
@@ -379,7 +375,7 @@ def test_an_old_ignore_still_works_and_is_reported_with_its_replacement(repo: Re
 
 def _two_overrides(repo: Repo) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "scratch.red"\nreason = "no CI by design"\ndecided_by = "owner"\nadr = "0003"\n\n'
         '[[override]]\nid = "stack.shell.strict-mode"\nscope = "tools/probe.sh"\nreason = "a probe"\nexpires = 2099-01-01\n',
     )

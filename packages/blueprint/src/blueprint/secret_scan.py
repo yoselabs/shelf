@@ -1,7 +1,7 @@
 """Scan for committed secrets with gitleaks, over only the code that changed.
 
 Three scans: `staged` (the index, for a pre-commit hook), `range` (every commit since the upstream merge-base, plus the
-uncommitted work: staged, unstaged and untracked; the gate's scan, like `any-gate changed`), `full` (all history, before a tag):
+uncommitted work: staged, unstaged and untracked; the gate's scan, like `gate-runner changed`), `full` (all history, before a tag):
 `scan_staged`, `scan_range`, `scan_full`.
 A range with no upstream starts at the merge-base with the default branch (or, on the default branch itself, covers HEAD's own
 history): never another branch's commits, since a shared git dir holds every sibling worktree's unpushed work. `full` is the only

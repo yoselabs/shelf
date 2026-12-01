@@ -1,14 +1,14 @@
-"""The `reads` map in `[tool.any-gate.python]` (root file -> packages whose tests read it) must hold what the tests say.
+"""The `reads` map in `[tool.gate-runner.python]` (root file -> packages whose tests read it) must hold what the tests say.
 
 A mapped root file selects only its readers; a test naming a mapped file that its package is not mapped for would pass unrun the day the
-file changes. The scan is static (see `any_gate_python.reads_audit` for what it cannot see).
+file changes. The scan is static (see `gate_runner_python.reads_audit` for what it cannot see).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from any_gate_python import reads_audit
+from gate_runner_python import reads_audit
 
 ROOT = Path(__file__).resolve().parents[1]
 
