@@ -62,6 +62,12 @@ path = ".config/blueprint/images.just"
 contains = "blueprint.compose_pins"
 
 [[role.alternative]]
+label = "the same step, rendered at the old `.blueprint/images.just` place (a repo on an older pin, until it moves)"
+gate = 'blueprint\.compose_pins'
+path = ".blueprint/images.just"
+contains = "blueprint.compose_pins"
+
+[[role.alternative]]
 label = "tools/doctor.py refuses an image not pinned by digest (DIGEST_RE)"
 gate = "doctor"
 path = "tools/doctor.py"
