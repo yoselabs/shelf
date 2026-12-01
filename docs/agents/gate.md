@@ -21,7 +21,7 @@ passed on the same input, so a normal change takes seconds to a minute. `check-a
 two minutes or more, and is the release gate: run it before a release tag. Do not run it per task, per
 commit or per PR: it re-proves what `check` already proved.
 
-`python -m any_gate changed` is the selector (`any-gate`, a dev dependency pinned by git tag; `--help` documents it). It prints the
+`python -m gate_runner changed` is the selector (`gate-runner`, a dev dependency pinned by git tag; `--help` documents it). It prints the
 changed files matching its globs, NUL-separated, or everything on `--scope all`, when a `--config` file changed, or with
 no base. A repo adds a `-changed` twin of each per-file recipe and `check` calls the twins:
 
@@ -30,7 +30,7 @@ lint-changed:
     #!/usr/bin/env bash
     set -euo pipefail
     list=$(mktemp); trap 'rm -f "$list"' EXIT
-    uv run python -m any_gate changed --config pyproject.toml --config ruff.toml 'src/*.py' 'tests/*.py' > "$list"
+    uv run python -m gate_runner changed --config pyproject.toml --config ruff.toml 'src/*.py' 'tests/*.py' > "$list"
     [ -s "$list" ] || { echo "skipped lint: no Python file changed"; exit 0; }
     xargs -0 uv run ruff check --force-exclude < "$list"
     xargs -0 uv run ruff format --check --force-exclude < "$list"
@@ -69,17 +69,17 @@ A file that differs, is missing, or is left over (in an output folder, not gener
 ## One box, many gates
 
 Several agents share one machine, and each test run takes every core: on 2026-10-20 four gates at once on a 6-CPU box
-took 11-14 min each instead of 2, and a push was killed. The shelf's `any-gate` package (a dev dependency, pinned by git
-tag; `python -m any_gate --help` documents it) prevents both halves of that:
+took 11-14 min each instead of 2, and a push was killed. The shelf's `gate-runner` package (a dev dependency, pinned by git
+tag; `python -m gate_runner --help` documents it) prevents both halves of that:
 
 | piece | in the justfile | does |
 |---|---|---|
-| the test slot | the test command runs as `python -m any_lease run --root <dir> tests 1 <label> -- <command>`, or through `python -m any_gate test` | one test run per box at a time; a second gate waits and says who holds the slot. |
-| the green record | `check` takes a first dependency running `python -m any_gate start`, and its body runs `python -m any_gate passed --gate check` | records the tree a green `check` saw, if no file changed during the run |
-| the pre-push skip | the hook's entry is `uv run python -m any_gate pre-push --gate check -- uv run just check` | no second run when the working tree is clean and HEAD's tree is recorded; any doubt runs it |
+| the test slot | the test command runs as `python -m any_lease run --root <dir> tests 1 <label> -- <command>`, or through `python -m gate_runner test` | one test run per box at a time; a second gate waits and says who holds the slot. |
+| the green record | `check` takes a first dependency running `python -m gate_runner start`, and its body runs `python -m gate_runner passed --gate check` | records the tree a green `check` saw, if no file changed during the run |
+| the pre-push skip | the hook's entry is `uv run python -m gate_runner pre-push --gate check -- uv run just check` | no second run when the working tree is clean and HEAD's tree is recorded; any doubt runs it |
 
-Only the expensive step takes the slot, so the gate's parallel steps never wait on one another. `any-gate steps` (the `steps` recipe
-runs it: `python -m any_gate steps --runner <just> <step>...`) points `GATE_NOTICE_FD` at its terminal, so the "waiting" line shows while the
+Only the expensive step takes the slot, so the gate's parallel steps never wait on one another. `gate-runner steps` (the `steps` recipe
+runs it: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD` at its terminal, so the "waiting" line shows while the
 step's own output goes to its log; it prints one timing line, marks a step over `GATE_STEP_BUDGET` (default 60 s) and the gate over
 `GATE_BUDGET` (default: measured from the run history, the p90 of the last 20 runs of the same steps plus 25%, silent without 5), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
 worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
@@ -87,7 +87,7 @@ from the hook directly, with no skip.
 
 ## Watching a running gate
 
-`any-gate steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`gate-runner steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
 `pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
 that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
 cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes

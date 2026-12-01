@@ -23,7 +23,7 @@ distilled_into: blueprint gate render.py and just/*.just (the parts), `blueprint
 - `blueprint gate render --check` (the `render` recipe, a step of `check`) fails when a part differs from what would be rendered, is missing,
   belongs to a stack the repo no longer has, or is not imported. The recipe-set axis of `blueprint gate preset` is retired: it compared recipe
   names, which the rendered parts now fix.
-- `blueprint gate test` is the one entry for the stack's tests: the adapter plans, `any-gate test` skips what passed and queues for the slot, the
+- `blueprint gate test` is the one entry for the stack's tests: the adapter plans, `gate-runner test` skips what passed and queues for the slot, the
   adapter's runner runs the rest. The python part's `test` recipe is `uv run blueprint gate test`.
 
 ## Why `import`, not `mod` (spike on just 1.58, 2026-11-20, two stacks)

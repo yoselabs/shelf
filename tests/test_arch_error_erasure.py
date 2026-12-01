@@ -131,8 +131,8 @@ _ALLOWED = {
     **rows(
         _DEBT_LOSSY,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:_when", 1),
-        ("packages/any-gate/src/any_gate/receipts.py:Receipts._read", 1),
-        ("packages/any-gate/src/any_gate/state.py:GateState.passed", 1),
+        ("packages/gate-runner/src/gate_runner/receipts.py:Receipts._read", 1),
+        ("packages/gate-runner/src/gate_runner/state.py:GateState.passed", 1),
         ("packages/any-json-doc/src/any_json_doc/__init__.py:DocSet.keys", 1),
         ("packages/any-lease/src/any_lease/pace.py:_read", 1),
         ("packages/any-speech/src/any_speech/speech.py:Speech._tries_so_far", 1),
@@ -174,7 +174,7 @@ _ALLOWED = {
     # --- outcome-typed: 4 rows, 4 hits ---
     **rows(
         _OUTCOME_TYPED,
-        ("packages/any-gate-python/src/any_gate_python/select.py:_exports", 1),
+        ("packages/gate-runner-python/src/gate_runner_python/select.py:_exports", 1),
         ("packages/any-lease/src/any_lease/leases.py:Leases._take_path", 1),
         ("packages/blueprint/src/blueprint/model.py:Context.run_fresh", 1),
         ("packages/git-porcelain/src/git_porcelain/history.py:show_at", 1),
@@ -199,12 +199,12 @@ _ALLOWED = {
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
-        ("packages/any-gate/src/any_gate/notice.py:descriptor", 1),
-        ("packages/any-gate/src/any_gate/load.py:one_minute", 1),
+        ("packages/gate-runner/src/gate_runner/notice.py:descriptor", 1),
+        ("packages/gate-runner/src/gate_runner/load.py:one_minute", 1),
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.effort_levels", 1),
-        ("packages/any-gate-python/src/any_gate_python/graph.py:lock_touched", 1),
-        ("packages/any-gate-python/src/any_gate_python/graph.py:touched_between", 1),
-        ("packages/any-gate/src/any_gate/state.py:_git", 1),
+        ("packages/gate-runner-python/src/gate_runner_python/graph.py:lock_touched", 1),
+        ("packages/gate-runner-python/src/gate_runner_python/graph.py:touched_between", 1),
+        ("packages/gate-runner/src/gate_runner/state.py:_git", 1),
         ("packages/blueprint/src/blueprint/concerns/gate/gate_audit_leftovers.py:clean.report", 1),
         ("packages/blueprint/src/blueprint/waivers.py:stray", 1),
         ("packages/any-lease/src/any_lease/leases.py:_read_limit", 1),

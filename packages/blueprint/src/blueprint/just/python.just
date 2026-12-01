@@ -10,7 +10,7 @@ export HYPOTHESIS_STORAGE_DIRECTORY := justfile_directory() / ".cache/hypothesis
 lint:
     uv run blueprint gate lint
 
-# `lint` (ruff, then codespell) over the files changed against the base (any-gate changed), for `check`; `lint` itself is the whole repo.
+# `lint` (ruff, then codespell) over the files changed against the base (gate-runner changed), for `check`; `lint` itself is the whole repo.
 [working-directory('@PY@')]
 [group('gate')]
 lint-changed:
@@ -40,7 +40,7 @@ spell-changed:
 
 # Dependency hygiene: the lockfile matches pyproject, then unused, missing and transitive (deptry), once per package in a workspace. A
 # package is checked when the change reaches it: its own files, a package it depends on (a dependency's modules and requirements decide what
-# deptry calls missing or transitive), or the lock read per package (`any_gate_python packages`); where that adapter is absent, every package.
+# deptry calls missing or transitive), or the lock read per package (`gate_runner_python packages`); where that adapter is absent, every package.
 [working-directory('@PY@')]
 [group('gate')]
 deps scope="changed":
@@ -49,7 +49,7 @@ deps scope="changed":
     env -u UV_FROZEN uv lock --check
     if [ -d packages ]; then
         every=$(cd packages && printf '%s\n' */ | tr -d /)
-        if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m any_gate_python packages 2>/dev/null) || pkgs=$every; fi
+        if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
         echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
         printf 'packages/%s/\0' $pkgs | xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c \
@@ -78,7 +78,7 @@ stdlib-shadow:
 dep-audit:
     uv run python -I -m blueprint.dep_audit
 
-# The tests the change reaches, through any-gate (`blueprint gate test`): suites that already passed on this input are skipped, the rest
+# The tests the change reaches, through gate-runner (`blueprint gate test`): suites that already passed on this input are skipped, the rest
 # queue for one test slot. Declared test units combine cached coverage before enforcing their whole-repo floor. With
 # `[tool.blueprint.test] marks = "not slow"` a suite's `slow` tests run in a second pass, only when that suite's key changed since they last
 # passed (a docs-only change runs none). Arguments go to pytest: `just test -m slow`, `just test -k name`.

@@ -6,10 +6,10 @@
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
-# checked (any-gate), so the pre-push hook does not run it again on that tree.
+# checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
 check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "tag-check") check-extra
-    uv run python -m any_gate passed --gate check
+    uv run python -m gate_runner passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
@@ -23,7 +23,7 @@ check-extra:
 # Notes the working tree as the gate starts, for `check` to record when it passes.
 [private]
 gate-start:
-    uv run python -m any_gate start
+    uv run python -m gate_runner start
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
@@ -41,17 +41,17 @@ beads-lint:
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
 
-# Runs the gate's steps at once (`any-gate steps`): each into its own log, then one timing line and the log of every step that
+# Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m any_gate steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --runner {{ just_executable() }} {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run python -m any_gate steps --all --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --all --runner {{ just_executable() }} {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.

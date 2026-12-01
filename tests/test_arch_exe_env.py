@@ -43,8 +43,8 @@ _WHOLE_ENV_ALLOWED = {
     # the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)
     **rows(
         "debt: the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)",
-        "packages/any-gate/src/any_gate/cli.py",
-        "packages/any-gate-python/src/any_gate_python/cli.py",
+        "packages/gate-runner/src/gate_runner/cli.py",
+        "packages/gate-runner-python/src/gate_runner_python/cli.py",
     ),
     **rows(
         "debt: the edge hands `blueprint init` the user's environment: "

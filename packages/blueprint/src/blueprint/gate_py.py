@@ -7,7 +7,7 @@ What a repo may differ in is data, in `pyproject.toml`, never a replacement reci
     spell-paths = ["packages", "docs", "README.md"]               # what codespell reads; default: its own default
     steps = ["arch", "tag-check"]                                  # more steps after the rendered ones (recipes the repo defines)
 
-`--changed` (the per-commit gate) lints only the files changed against the base through `any_gate changed`: a changed config file, or no
+`--changed` (the per-commit gate) lints only the files changed against the base through `gate_runner changed`: a changed config file, or no
 base, selects everything. `test-all` is `blueprint gate test` over every suite (`gate_test`): one runner, one queue for the test slot.
 """
 
@@ -101,7 +101,7 @@ def under(path: str, roots: list[str]) -> bool:
 
 
 def _globs(repo: Path, paths: list[str], suffix: str) -> list[str]:
-    """`any_gate changed` patterns for `paths`: a folder is everything below it (with `suffix`), a file is itself."""
+    """`gate_runner changed` patterns for `paths`: a folder is everything below it (with `suffix`), a file is itself."""
     if not paths:
         return [f"*{suffix}"]
     globs = []
@@ -114,7 +114,7 @@ def _globs(repo: Path, paths: list[str], suffix: str) -> list[str]:
 def _anchor(repo: Path) -> tuple[Path, str]:
     """The git top level `repo` sits in, and `repo`'s folder below it as a prefix (`backend/`; empty at the top).
 
-    `any_gate changed` reports git-root paths for tracked changes and folder-relative ones for untracked files, so a folder below the
+    `gate_runner changed` reports git-root paths for tracked changes and folder-relative ones for untracked files, so a folder below the
     top is asked through the top, never through itself: asked from `backend/` it would find nothing and report "no file changed".
     """
     if (repo / ".git").exists():
@@ -126,9 +126,9 @@ def _anchor(repo: Path) -> tuple[Path, str]:
 
 
 def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: str) -> list[str] | None:
-    """The files to check (paths relative to `repo`), or None when git or any_gate failed (the caller then checks everything)."""
+    """The files to check (paths relative to `repo`), or None when git or gate_runner failed (the caller then checks everything)."""
     top, prefix = _anchor(repo)
-    cmd = [sys.executable, "-m", "any_gate", "changed", "--scope", scope]
+    cmd = [sys.executable, "-m", "gate_runner", "changed", "--scope", scope]
     for config in configs:
         if (repo / config).is_file():
             cmd += ["--config", f"{prefix}{config}"]
@@ -164,7 +164,9 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
                 sys.stdout.write("skipped lint: no Python file changed\n")
                 return 0
             targets = files
-    sys.stdout.write(f"gate-note: {len(targets)} {'files' if only_changed else 'paths'}\n")  # the gate's step line shows it (any_gate.note)
+    sys.stdout.write(
+        f"gate-note: {len(targets)} {'files' if only_changed else 'paths'}\n"
+    )  # the gate's step line shows it (gate_runner.note)
     ruff = [sys.executable, "-m", "ruff"]
     check = [*ruff, "check", *(["--force-exclude"] if only_changed else []), *targets]
     form = [*ruff, "format", "--check", *(["--force-exclude"] if only_changed else []), *targets]

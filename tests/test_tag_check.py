@@ -147,7 +147,7 @@ def test_a_dated_mismatched_tag_past_its_day_fails(repo, capsys):
 
 
 def test_a_check_that_read_only_local_tags_passes_but_marks_the_gate_unjudged(repo):
-    from any_gate.state import UNJUDGED  # noqa: PLC0415
+    from gate_runner.state import UNJUDGED  # noqa: PLC0415
 
     run(repo, "remote", "set-url", "origin", str(repo / "nowhere.git"))
     run(repo, "tag", "a-v0.1.0")

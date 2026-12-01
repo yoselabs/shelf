@@ -742,7 +742,7 @@ def test_a_copied_gate_script_the_shelf_now_ships_as_a_package_is_flagged(repo: 
     verdict, evidence = _verdict(repo, "gate.superseded-scripts")
     assert verdict is Verdict.FAILING
     assert "tools/gate_state.py" in evidence
-    assert "any_gate" in evidence
+    assert "gate_runner" in evidence
     assert "scripts/changed.py" in evidence
     assert "check_images" not in evidence
 

@@ -132,7 +132,7 @@ def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
     assert python.count("[working-directory('backend')]") == 12  # every recipe but `deps-all` (no body) and `test-all` (release gate)
     assert "cd frontend &&" in parts[".config/blueprint/node.just"]
     base = parts[".config/blueprint/base.just"]
-    assert "uv run --project backend python -m any_gate steps" in base
+    assert "uv run --project backend python -m gate_runner steps" in base
     assert "uv run --project backend blueprint gate blueprint --repo ." in base
     assert "uv run python" not in base
 
@@ -161,7 +161,7 @@ def test_just_resolves_a_working_directory_from_the_root_justfile_through_an_imp
 def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
     from blueprint import render  # noqa: PLC0415 -- the engine imports every check
 
-    inputs = pytest.importorskip("any_gate.inputs")
+    inputs = pytest.importorskip("gate_runner.inputs")
     _both(repo)
     repo.write("justfile", "check:\n\t@:\n")
     for name, text in render.parts(repo.root).items():
@@ -175,7 +175,7 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     python_steps = {"typecheck", "deps", "test"}
     node_steps = {"ui-lint", "ui-test"}
     names = sorted(python_steps | node_steps)
-    store = pytest.importorskip("any_gate").Receipts(tmp_path / "receipts.json")
+    store = pytest.importorskip("gate_runner").Receipts(tmp_path / "receipts.json")
 
     def passed() -> None:  # every step passes on the tree as it is now, as a finished gate leaves it
         for step, found in inputs.step_keys(repo.root, names, inputs.files_of(repo.root, os.environ) or {}).items():
@@ -203,7 +203,7 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
 def test_the_lint_selection_asked_from_backend_sees_both_tracked_and_untracked_changes(repo: Repo, tmp_path: Path) -> None:
     from blueprint import gate_py  # noqa: PLC0415 -- the engine imports every check
 
-    pytest.importorskip("any_gate")
+    pytest.importorskip("gate_runner")
     _python(repo, "backend/")
     repo.write("backend/src/app/old.py", "x = 1\n")
     remote = tmp_path / "remote.git"

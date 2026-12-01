@@ -38,7 +38,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   guard      refuse a local shelf path in [tool.uv.sources] (`just guard`)
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
   render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
-  test       run the tests the change reaches, through any-gate (`just test`)
+  test       run the tests the change reaches, through gate-runner (`just test`)
   lint (ruff and codespell), format, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
                                                        in `[tool.blueprint.gate]`
 """
@@ -134,10 +134,10 @@ def _parser() -> argparse.ArgumentParser:
     rnd.add_argument("--check", action="store_true", help="change nothing; exit 1 when the committed parts differ from what is rendered")
     bpt = steps.add_parser("blueprint", help="guard, preset, the render check and the checkpoints in one process (`just blueprint`)")
     bpt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    tst = steps.add_parser("test", help="run the tests the change reaches, through any-gate (`just test`)")
+    tst = steps.add_parser("test", help="run the tests the change reaches, through gate-runner (`just test`)")
     tst.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    tst.add_argument("--receipts", type=Path, help="any-gate's receipts file (default: gate-receipts.json in the git directory)")
-    tst.add_argument("--lease-root", type=Path, help="the test-slot lease folder (default: any-gate's)")
+    tst.add_argument("--receipts", type=Path, help="gate-runner's receipts file (default: gate-receipts.json in the git directory)")
+    tst.add_argument("--lease-root", type=Path, help="the test-slot lease folder (default: gate-runner's)")
     tst.add_argument(
         "--pytest-args",
         default=None,
@@ -152,7 +152,7 @@ def _parser() -> argparse.ArgumentParser:
     ta = steps.add_parser("test-all", help="`test` over every suite and mark, receipts ignored, floor if declared (`just test-all`)")
     ta.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ta.add_argument("--receipts", type=Path, help=argparse.SUPPRESS)
-    ta.add_argument("--lease-root", type=Path, help="the test-slot lease folder (default: any-gate's)")
+    ta.add_argument("--lease-root", type=Path, help="the test-slot lease folder (default: gate-runner's)")
     ta.add_argument("--pytest-args", default=None, help="extra arguments for every pytest stage, as one string")
     for sub_parser in (tst, ta):
         sub_parser.set_defaults(rest=[])

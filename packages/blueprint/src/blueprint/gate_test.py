@@ -1,11 +1,11 @@
-"""`blueprint gate test`: the gate's tests through any-gate, with the repo's adapter runner.
+"""`blueprint gate test`: the gate's tests through gate-runner, with the repo's adapter runner.
 
-One entry point, so a consumer's `test` recipe is one line. The shape is the gate kit's (any-gate's design.md): the adapter *plans*
-(`path<TAB>key` per suite), the core (`any_gate test`) skips suites whose key already passed, queues for the test slot and calls the
+One entry point, so a consumer's `test` recipe is one line. The shape is the gate kit's (gate-runner's design.md): the adapter *plans*
+(`path<TAB>key` per suite), the core (`gate_runner test`) skips suites whose key already passed, queues for the test slot and calls the
 adapter's *runner* with the rest. Both are run as subprocesses of the repo's own python (`sys.executable`), so blueprint depends on neither
 package and a different core or adapter can take their place.
 
-Python is the one adapter so far (`python -m any_gate_python`). It plans over a uv workspace (`packages/*`). A repo that is not one
+Python is the one adapter so far (`python -m gate_runner_python`). It plans over a uv workspace (`packages/*`). A repo that is not one
 declares its test units in `pyproject.toml` (`gate_units`): each unit's key hashes what its tests reach, so a change reruns only the
 units it reaches. With `coverage` set, each unit's data is cached under its key and combined before the floor (`unit_runner`), so the
 floor stays whole-repo while units are skipped. A repo that declares nothing runs its whole suite as one unit (`tests`, no key).
@@ -78,8 +78,8 @@ def commands(
     """
     py = sys.executable
     config = None if is_workspace(repo) else gate_units.load(repo)
-    plan = [py, "-m", "any_gate_python", "plan", "--explain", "--plan", *(["--all"] if whole else [])] if is_workspace(repo) else None
-    test = [py, "-m", "any_gate", "test"]
+    plan = [py, "-m", "gate_runner_python", "plan", "--explain", "--plan", *(["--all"] if whole else [])] if is_workspace(repo) else None
+    test = [py, "-m", "gate_runner", "test"]
     if receipts is not None:
         test += ["--receipts", str(receipts)]
     if lease_root is not None:
@@ -93,7 +93,7 @@ def commands(
         settings = gate_units.read_config(repo)
         base = settings.every_mark() if whole or only else settings.arguments()
         pytest_args = shlex.join([*base, *(["-m", only] if only else []), *shlex.split(pytest_args)])
-        test += ["--", py, "-m", "any_gate_python", "run", f"--pytest-args={pytest_args}"]
+        test += ["--", py, "-m", "gate_runner_python", "run", f"--pytest-args={pytest_args}"]
     return plan, test
 
 
@@ -195,7 +195,7 @@ def run(
 
 
 def _slow_plan(repo: Path, config: gate_units.Config | None, plan: str, unit_keys: dict[str, str] | None) -> str:
-    """The suites whose slow tests the per-commit run left out, each with its key (any-gate skips one whose key is already slow-green).
+    """The suites whose slow tests the per-commit run left out, each with its key (gate-runner skips one whose key is already slow-green).
 
     Empty for a repo whose suites have no key (a bare `tests` folder): nothing says what changed, so only `check-all` runs them.
     """

@@ -42,7 +42,7 @@ class Gate:
     recipes: dict[str, Recipe] = field(default_factory=dict)
     # Why the graph is empty although the file exists: the runner is missing, or it rejected the file.
     unread: str = ""
-    # The names handed to the `steps` recipe by `check`: the gate's steps, the ones any-gate can skip.
+    # The names handed to the `steps` recipe by `check`: the gate's steps, the ones gate-runner can skip.
     stepped: tuple[str, ...] = ()
 
     def has_recipe(self, name: str) -> bool:

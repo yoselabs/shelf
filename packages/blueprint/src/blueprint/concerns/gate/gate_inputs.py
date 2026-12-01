@@ -52,7 +52,7 @@ def step_inputs(ctx: Context) -> Finding:
 _REMEDY = (
     f"run `blueprint gate render` (it writes {DEFAULTS}, the defaults of the steps it knows); for a step of your own add "
     f'`<step> = ["<glob>", ...]` to {FILE}: the files it reads (fnmatch, `*` crosses `/`); `["*"]` when it reads the whole repo. '
-    "A step none of whose inputs changed is not started (any-gate)"
+    "A step none of whose inputs changed is not started (gate-runner)"
 )
 
 

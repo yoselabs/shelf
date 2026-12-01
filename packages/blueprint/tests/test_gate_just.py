@@ -103,7 +103,7 @@ def test_a_makefile_is_not_read_as_a_gate(repo: Repo) -> None:
     assert _row(repo, "gate.one-command")[0] is Verdict.NOT_SET_UP
 
 
-def test_the_runner_row_does_not_apply_without_any_gate(repo: Repo) -> None:
+def test_the_runner_row_does_not_apply_without_gate_runner(repo: Repo) -> None:
     assert _row(repo, "gate.runner")[0] is Verdict.NOT_APPLICABLE
 
 

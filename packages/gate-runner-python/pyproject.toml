@@ -1,0 +1,39 @@
+[project]
+name = "gate-runner-python"
+version = "0.4.1"
+description = "Which package suites a change reaches in a uv workspace, the key each passed under, and the pytest runner (parallel, serial and quarantine lanes) that gate-runner runs them with: the Python adapter of gate-runner."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "gate-runner>=0.1,<1",
+    "child-env>=0.2,<1",
+    "content-digest>=0.2,<1",
+    "stream-proc>=0.13.0,<1",
+]
+
+[project.optional-dependencies]
+# The stages load `gate_runner_python.lanes_plugin` into the pytest of the project under test and pass it `-n` (xdist) for the parallel stage.
+pytest = ["pytest>=8", "pytest-xdist>=3.6,<4"]
+
+[tool.uv.sources]
+gate-runner = { workspace = true }
+child-env = { workspace = true }
+content-digest = { workspace = true }
+stream-proc = { workspace = true }
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7", "pytest-xdist>=3.6,<4"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gate_runner_python"]
+
+[tool.deptry.per_rule_ignores]
+# Never imported: the runner passes `-n` to the pytest of the project under test, which needs the plugin installed.
+DEP002 = ["pytest-xdist"]

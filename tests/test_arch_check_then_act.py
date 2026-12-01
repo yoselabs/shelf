@@ -149,7 +149,7 @@ _ALLOWED = {
         "outcome: the race is closed another way: the act runs under the lock, or the path has one owner for the run "
         "(a vendor install into its own staging name, a record file only this command writes) and the act tolerates absence",
         ("packages/any-mailbox/src/any_mailbox/__init__.py:Mailbox.take", 1),
-        ("packages/any-gate/src/any_gate/state.py:GateState.passed", 1),
+        ("packages/gate-runner/src/gate_runner/state.py:GateState.passed", 1),
         ("packages/launchd-agent/src/launchd_agent/__init__.py:uninstall", 1),
         ("packages/shelf-vendor/src/shelf_vendor/__init__.py:_install", 2),
     ),

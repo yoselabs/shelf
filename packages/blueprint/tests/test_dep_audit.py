@@ -73,7 +73,7 @@ def test_an_audit_that_could_not_ask_passes_but_marks_the_gate_unjudged(tmp_path
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     monkeypatch.setattr(dep_audit, "audit", lambda _repo: dep_audit.Offline("no network"))
     assert dep_audit.main(["--repo", str(tmp_path), "--exceptions", str(tmp_path / "none.toml")]) == 0
-    assert (tmp_path / ".git" / "gate-unjudged").is_file()  # any_gate.state.UNJUDGED
+    assert (tmp_path / ".git" / "gate-unjudged").is_file()  # gate_runner.state.UNJUDGED
 
 
 def test_an_exception_without_an_until_date_fails():
