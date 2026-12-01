@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1
+
+- `stack.dockerfile.tests` counts the rendered `images` loop (`git ls-files '*Dockerfile' ...` feeding `docker build -f "$f"`) as building every Dockerfile it lists. Before, only a literal path (or a glob accident, for a root `Dockerfile`) counted, so `deploy/Dockerfile` read as unbuilt and a2kay's gate failed after the move.
+
 ## 0.25.0
 
 - **Breaking: tool config moves to `.config/` (ADR 0035).** `.blueprint/` → `.config/blueprint/`, `gate-inputs.toml`, `pre-commit-config.yaml`, `mise.toml`/`mise.lock`, and Dockerfile/compose to `deploy/`. The engine reads the new place first and the old second; `layout.root-files-in-config` and `layout.blueprint-parts-in-config` (waivable) report a repo that has not moved. Adoption: `blueprint gate render`, `git mv`, `prek install -c .config/pre-commit-config.yaml`.

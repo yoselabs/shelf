@@ -352,3 +352,23 @@ def test_the_compose_spelling_row_accepts_blueprints_lint_changed_and_still_fail
     assert _rows(repo)["stack.compose.spelling"][0] is Verdict.PASSING
     repo.write("justfile", "check: lint-changed\nlint-changed:\n    ruff check .\n")
     assert _rows(repo)["stack.compose.spelling"][0] is not Verdict.PASSING
+
+
+_IMAGES_LOOP = (
+    "check: img\nimg:\n"
+    '    while IFS= read -r -d "" f; do docker build --check -f "$f" . || rc=1; done'
+    " < <(git ls-files -z '*Dockerfile' '*Dockerfile.*')\n"
+)
+
+
+def test_the_rendered_images_loop_builds_a_dockerfile_wherever_it_sits(repo: Repo) -> None:
+    # blueprint 0.25.0 on a2kay: deploy/Dockerfile read as "nothing builds" because only a glob accident covered a root Dockerfile.
+    repo.write("deploy/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("justfile", _IMAGES_LOOP)
+    assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.PASSING
+
+
+def test_a_loop_over_other_files_does_not_build_a_dockerfile(repo: Repo) -> None:
+    repo.write("deploy/Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("justfile", "check: img\nimg:\n    while read -r f; do docker build -f \"$f\" .; done < <(git ls-files -z '*.cfg')\n")
+    assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.NOT_SET_UP
