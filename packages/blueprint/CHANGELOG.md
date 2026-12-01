@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0
+
+- New row `layout.no-stale-twin` (waivable): a file left in `.blueprint/` or `.mise/` while the same file exists in `.config/blueprint/` or `.config/mise/`. A half-done move (copy instead of `git mv`) left a2kay carrying both copies of the dclint lock.
+
 ## 0.25.2
 
 - Every shelf package now allows pytest 9 (`<9.2` for now: 9.2 deprecates `CallSpec2`, which anyio 4.14 still imports), pytest-asyncio 1.x and pytest-bdd 9. A consumer can require `pytest>=9.0.3`.
