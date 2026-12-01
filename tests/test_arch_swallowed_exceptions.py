@@ -101,6 +101,7 @@ _ALLOWED = {
         "a derived probe-cache row that the next call re-probes for, a second scroll snapshot beside the first paint)",
         ("any-agent/src/any_agent/harnesses/opencode.py", 1),
         ("any-gate/src/any_gate/gate_lease.py", 1),
+        ("any-gate/src/any_gate/history.py", 2),
         ("any-gate/src/any_gate/runlog.py", 3),
         ("any-net/src/any_net/probe.py", 1),
     ),

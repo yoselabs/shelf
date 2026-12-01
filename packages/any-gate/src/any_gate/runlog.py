@@ -2,7 +2,8 @@
 
 `<git-dir of this worktree>/gate-logs/<run id>/<step>.log` (the root is `$GATE_LOG_ROOT` when set): each step's output is written there
 as the step runs, so `tail -f` works. A run id is a timestamp and the gate's pid, so two worktrees, or two runs, never share a path. The
-newest `KEEP_RUNS` folders stay. `summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
+newest `KEEP_RUNS` folders stay; `history.jsonl` beside them keeps a line per step per run for good (`any_gate.history`).
+`summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
 per step: what it did (`pending`, `running`, `pass`, `FAIL`, `stop`, `skipped`), why it ran or was skipped, seconds, its log and the
 command that reruns it; and for the run: its state, the machine's load average (at the start, at the end and the highest sampled)
 and the command that reruns the gate. An agent that cannot hold a long gate in one call polls this file.
@@ -24,13 +25,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from any_gate import history
 from any_gate.load import LoadWatch
-from any_gate.state import worktree_path
+from any_gate.state import head_sha, worktree_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-__all__ = ["KEEP_RUNS", "RunLog", "open_run"]
+__all__ = ["KEEP_RUNS", "RunLog", "open_run", "roots"]
 
 KEEP_RUNS = 10
 SUMMARY = "summary.json"
@@ -40,7 +42,7 @@ def _run_id() -> str:
     return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
 
 
-def _roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
+def roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
     """Where run folders may go, in order of preference."""
     if env.get("GATE_LOG_ROOT"):
         return [Path(env["GATE_LOG_ROOT"])]
@@ -66,6 +68,7 @@ class RunLog:
     began: float = field(default_factory=time.time)  # the wall clock, for the date shown
     clock: float = field(default_factory=time.monotonic)  # the duration is measured on this one
     watch: LoadWatch = field(default_factory=LoadWatch)
+    sha: str = ""
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
@@ -92,6 +95,27 @@ class RunLog:
         self.state = state
         self.watch.stop()
         self.write()
+        self.remember()
+
+    def remember(self) -> None:
+        """Append one line per step that got an outcome to the timing history, which outlives this run's folder."""
+        at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began))
+        rows = [
+            {
+                "run": self.run,
+                "step": name,
+                "status": info["status"],
+                "seconds": info["seconds"],
+                "skip": info["why"] if info["status"] == "skipped" else "",
+                "load_start": self.watch.start,
+                "load_end": self.watch.end,
+                "sha": self.sha,
+                "at": at,
+            }
+            for name, info in self.steps.items()
+            if info["status"] not in ("pending", "running")
+        ]
+        history.append(self.root, rows)
 
     def write(self) -> None:
         try:
@@ -135,14 +159,14 @@ def _prune(root: Path, keep: Path) -> None:
 def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner: str) -> RunLog | None:
     """Make this run's folder under the first usable root; None when none can be made (the gate then keeps its logs in a scratch folder)."""
     run = _run_id()
-    for number, root in enumerate(_roots(repo, env)):
+    for number, root in enumerate(roots(repo, env)):
         folder = root / run
         try:
             folder.mkdir(parents=True, exist_ok=True)
         except OSError:
             continue
         _prune(root, folder)
-        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0)
+        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha=head_sha(repo, env))
         log.watch.begin()
         return log
     return None

@@ -51,6 +51,7 @@ _ALLOWED = {
             "packages/any-gate/src/any_gate/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),
+            "packages/any-gate/src/any_gate/cli_history.py": "the `history` verb of any-gate's cli.py, split out for size",
             "packages/any-gate/src/any_gate/cli_steps.py": "the `steps` flags of any-gate's cli.py, split out for size; same flag shapes",
             "packages/any-knowledge/src/any_knowledge/cli.py": "repeatable flags (--stack, --framework); verb-cli has none",
             "packages/any-gate-python/src/any_gate_python/cli.py": (

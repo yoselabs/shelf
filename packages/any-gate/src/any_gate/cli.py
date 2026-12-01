@@ -57,6 +57,7 @@ from any_lease import Leases
 from any_gate import changed as changed_files
 from any_gate import inputs, reads
 from any_gate import opens as step_opens
+from any_gate.cli_history import history_parser, run_history
 from any_gate.cli_steps import steps_parser
 from any_gate.errors import GateError
 from any_gate.gate_lease import (
@@ -440,12 +441,15 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     ch.add_argument("--not", dest="skip", action="append", default=[], metavar="GLOB", help="never select a path matching this")
     ch.add_argument("patterns", nargs="+", metavar="GLOB")
     steps_parser(sub)
+    history_parser(sub)
     args = parser.parse_args(argv)
     args.argv = list(sys.argv[1:] if argv is None else argv)
     if args.command == "steps":
         return _steps(args)
     if args.command == "changed":
         return _changed(args)
+    if args.command == "history":
+        return run_history(args)
     if args.command != "test":
         return _state(args)
     args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
