@@ -11,6 +11,7 @@ quarantine); exit 0 when none failed (a failing quarantined test is reported, no
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import sys
@@ -18,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from any_gate_python.compact import Compact
+from any_gate_python.durations import summarize
 from any_gate_python.graph import lock_touched, workspace
 from any_gate_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm
 from any_gate_python.stages import run_tests
@@ -48,6 +50,8 @@ def _run(args: argparse.Namespace) -> int:
     )
     if compact:
         compact.finish()
+    if (detail := os.environ.get("GATE_DETAIL_DIR")) and outcome.durations:
+        (Path(detail) / "test.detail.json").write_text(json.dumps(summarize(outcome.durations)), encoding="utf-8")
     for stage in outcome.stages:
         if stage.stopped:
             sys.stderr.write(f"any-gate-python: {stage.name} stage stopped by the {stage.stopped} limit\n")

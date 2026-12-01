@@ -2,10 +2,11 @@
 
 `<git-dir of this worktree>/gate-logs/<run id>/<step>.log` (the root is `$GATE_LOG_ROOT` when set): each step's output is written there
 as the step runs, so `tail -f` works. A run id is a timestamp and the gate's pid, so two worktrees, or two runs, never share a path. The
-newest `KEEP_RUNS` folders stay. `summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
+newest `KEEP_RUNS` folders stay; `history.jsonl` beside them keeps a line per step per run for good (`any_gate.history`).
+`summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
 per step: what it did (`pending`, `running`, `pass`, `FAIL`, `stop`, `skipped`), why it ran or was skipped, seconds, its log and the
-command that reruns it; and for the run: its state, the machine's load average and the command that reruns the gate. An agent that
-cannot hold a long gate in one call polls this file.
+command that reruns it; and for the run: its state, the machine's load average (at the start, at the end and the highest sampled)
+and the command that reruns the gate. An agent that cannot hold a long gate in one call polls this file.
 
 A root that cannot be written (a sandbox, a full disk) falls back to the temp folder, and failing that to no kept logs; the gate
 still runs and says where its logs are. Writing the summary never fails the gate.
@@ -24,12 +25,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_gate.state import worktree_path
+from any_gate import history
+from any_gate.load import LoadWatch
+from any_gate.state import head_sha, worktree_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-__all__ = ["KEEP_RUNS", "RunLog", "open_run"]
+__all__ = ["KEEP_RUNS", "RunLog", "open_run", "roots"]
 
 KEEP_RUNS = 10
 SUMMARY = "summary.json"
@@ -39,7 +42,7 @@ def _run_id() -> str:
     return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
 
 
-def _roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
+def roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
     """Where run folders may go, in order of preference."""
     if env.get("GATE_LOG_ROOT"):
         return [Path(env["GATE_LOG_ROOT"])]
@@ -64,6 +67,8 @@ class RunLog:
     state: str = "running"
     began: float = field(default_factory=time.time)  # the wall clock, for the date shown
     clock: float = field(default_factory=time.monotonic)  # the duration is measured on this one
+    watch: LoadWatch = field(default_factory=LoadWatch)
+    sha: str = ""
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
@@ -84,25 +89,60 @@ class RunLog:
     def mark(self, name: str, status: str, seconds: int = 0) -> None:
         if name in self.steps:
             self.steps[name].update(status=status, seconds=seconds)
+            self._detail(name)
             self.write()
+
+    def _detail(self, name: str) -> None:
+        """Show what a step left in `<run folder>/<name>.detail.json` (the test step's slowest tests); nothing when it left none."""
+        try:
+            self.steps[name]["detail"] = json.loads((self.folder / f"{name}.detail.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return
 
     def finish(self, state: str) -> None:
         self.state = state
+        self.watch.stop()
         self.write()
+        self.remember()
+
+    @property
+    def total(self) -> int:
+        return int(time.monotonic() - self.clock)
+
+    def remember(self) -> None:
+        """Append one line per step that got an outcome, and one for the whole run, to the timing history, which outlives this folder."""
+        at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began))
+
+        def line(step: str, status: object, seconds: object, skip: object = "", **more: object) -> dict[str, object]:
+            base = {"run": self.run, "load_start": self.watch.start, "load_end": self.watch.end, "sha": self.sha, "at": at}
+            return {**base, "step": step, "status": status, "seconds": seconds, "skip": skip, **more}
+
+        done = {name: info for name, info in self.steps.items() if info["status"] not in ("pending", "running")}
+        if not done:  # a gate that never started a step (busy) timed nothing
+            return
+        rows = [
+            line(name, info["status"], info["seconds"], info["why"] if info["status"] == "skipped" else "") for name, info in done.items()
+        ]
+        ran = sorted(name for name, info in done.items() if info["status"] != "skipped")
+        history.append(self.root, [*rows, line(history.RUN, self.state, self.total, ran=ran)])
 
     def write(self) -> None:
         try:
             load = list(os.getloadavg())
         except OSError:
             load = list[float]()
+        self.watch.sample()
         body = {
             "run": self.run,
             "state": self.state,
             "worktree": str(self.repo),
             "logs": str(self.folder),
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
-            "seconds": int(time.monotonic() - self.clock),
+            "seconds": self.total,
             "load_average": load,
+            "load_start": self.watch.start,
+            "load_end": self.watch.end,
+            "load_max": self.watch.top,
             "rerun": shlex.join(self.argv),
             "steps": {name: {"step": name, **info} for name, info in self.steps.items()},
         }
@@ -128,12 +168,14 @@ def _prune(root: Path, keep: Path) -> None:
 def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner: str) -> RunLog | None:
     """Make this run's folder under the first usable root; None when none can be made (the gate then keeps its logs in a scratch folder)."""
     run = _run_id()
-    for number, root in enumerate(_roots(repo, env)):
+    for number, root in enumerate(roots(repo, env)):
         folder = root / run
         try:
             folder.mkdir(parents=True, exist_ok=True)
         except OSError:
             continue
         _prune(root, folder)
-        return RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0)
+        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha=head_sha(repo, env))
+        log.watch.begin()
+        return log
     return None

@@ -6,7 +6,7 @@ import argparse
 import os
 
 from any_gate.gate_lease import DEFAULT_HEAVY_SLOTS, WAIT_LIMIT
-from any_gate.steps import GATE_BUDGET, HEARTBEAT, STEP_BUDGET, STEP_LIMIT
+from any_gate.steps import HEARTBEAT, STEP_BUDGET, STEP_LIMIT
 
 __all__ = ["steps_parser"]
 
@@ -31,7 +31,11 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--step-budget", type=float, default=float(os.environ.get("GATE_STEP_BUDGET") or STEP_BUDGET), help="seconds a step may take"
     )
     st.add_argument(
-        "--gate-budget", type=float, default=float(os.environ.get("GATE_BUDGET") or GATE_BUDGET), help="seconds the gate may take"
+        "--gate-budget",
+        type=float,
+        default=float(os.environ["GATE_BUDGET"]) if os.environ.get("GATE_BUDGET") else None,
+        help="seconds the gate may take (default $GATE_BUDGET, else measured: the p90 of the last 20 runs of the same steps plus 25%%, "
+        "and no warning without 5 such runs)",
     )
     st.add_argument(
         "--step-limit",

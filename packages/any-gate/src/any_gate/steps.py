@@ -34,6 +34,7 @@ import stream_proc
 from any_gate import changed
 from any_gate import opens as step_opens
 from any_gate.errors import StoppedError
+from any_gate.heartbeat import HEARTBEAT, Beat, cut
 from any_gate.notice import announce
 from any_gate.recap import recap
 
@@ -42,13 +43,11 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
 STEP_BUDGET = 60.0
-GATE_BUDGET = 180.0
 STEP_LIMIT = 3600.0  # seconds before a step's tree is stopped: a hang guard (no repository has CI to kill it), not a budget
 SKIPPED = "skipped "
 NOTE = "gate-note: "
 SHOWN_HEAD = 10
 SHOWN_TAIL = 10
-LINE_CAP = 200
 TIMED_OUT = 124  # a step stopped at its limit
 INFRASTRUCTURE = 70  # the exit code of a gate whose own machinery failed, not a check (BSD EX_SOFTWARE)
 INTERNAL = 70  # the gate itself failed while running a step (an unreadable log, a callback that raised): never a pass
@@ -133,50 +132,6 @@ def _run_step(
         return _code(done), done.timed_out in ("stopped", "idle")
 
 
-HEARTBEAT = 30.0  # seconds a running step may be silent before the gate says it is still running
-
-
-class _Beat:
-    """Says, per running step, that it is still running: after `every` seconds without output, then every `every` seconds."""
-
-    def __init__(self, every: float, say: Callable[[str], None]) -> None:
-        self.every, self.say = every, say
-        self.lock = threading.Lock()
-        self.live: dict[str, list[float]] = {}  # name -> [started, last output, last heartbeat]
-        self.logs: dict[str, str] = {}
-
-    def start(self, name: str, log: str) -> None:
-        now = time.monotonic()
-        with self.lock:
-            self.live[name] = [now, now, now]
-            self.logs[name] = log
-
-    def heard(self, name: str) -> None:
-        with self.lock:
-            if name in self.live:
-                self.live[name][1] = time.monotonic()
-
-    def stop(self, name: str) -> None:
-        with self.lock:
-            self.live.pop(name, None)
-
-    def due(self) -> list[str]:
-        now, lines = time.monotonic(), list[str]()
-        with self.lock:
-            for name, (started, last, beat) in self.live.items():
-                if now - max(last, beat) >= self.every:
-                    self.live[name][2] = now
-                    lines.append(
-                        f"gate {name}: still running {now - started:.0f}s, last output {now - last:.0f}s ago | log {self.logs[name]}"
-                    )
-        return lines
-
-    def loop(self, done: threading.Event) -> None:
-        while not done.wait(max(0.05, min(1.0, self.every / 4))):
-            for line in self.due():
-                self.say(_cut(line))
-
-
 @dataclass
 class _Hooks:
     """What the gate hears and says while its steps run; each part optional."""
@@ -192,7 +147,7 @@ class _Hooks:
     def say(self, line: str) -> None:
         if self.progress is not None:
             with self.saying:
-                self.progress(_cut(line))
+                self.progress(cut(line))
 
     def skipped(self, name: str, shown: str, line: str) -> Step:
         """A step that is never started: a pass whose log is the reason; says so and tells `ended`."""
@@ -259,7 +214,7 @@ def run_steps(
     began = time.monotonic()
     stopper = halt if halt is not None else threading.Event()  # a Ctrl-C sets it too, so every gate stops its trees
     hooks = _Hooks(progress, started, ended, on_done, labels)
-    beat = _Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
+    beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
     with tempfile.TemporaryDirectory() as scratch:
         folder = logs if logs is not None else Path(scratch)
@@ -353,10 +308,6 @@ def _code(done: stream_proc.Result) -> int:
 FAILED_LOG_LINES = SHOWN_HEAD + SHOWN_TAIL  # lines of one failed step's log the gate prints: the head and the tail, the rest is in the log
 
 
-def _cut(line: str) -> str:
-    return line if len(line) <= LINE_CAP else line[: LINE_CAP - 1] + "…"
-
-
 def _label(labels: Mapping[str, str] | None, name: str) -> str:
     """What the gate prints for a step: its label (`backend:lint`) when it has one, else its name. Files and recipes keep the name."""
     return (labels or {}).get(name, name)
@@ -373,7 +324,7 @@ def _skipped(line: str, name: str, labels: Mapping[str, str] | None) -> str:
 
 def failure_lines(step: Step, labels: Mapping[str, str] | None = None) -> list[str]:
     """What a failed step shows: its name and seconds, the first 10 and last 10 lines of its log, and where the whole log is."""
-    log = [_cut(line) for line in step.log.rstrip("\n").splitlines()]
+    log = [cut(line) for line in step.log.rstrip("\n").splitlines()]
     lines = [f"--- {_label(labels, step.name)} ✗ {step.seconds}s"]
     if len(log) <= SHOWN_HEAD + SHOWN_TAIL:
         lines += log
@@ -414,6 +365,7 @@ def render(
     shown: Collection[str] = (),
     why: Mapping[str, str] | None = None,
     labels: Mapping[str, str] | None = None,
+    load: str = "",
 ) -> list[str]:
     """The lines the gate prints after its steps: one per step (a skipped one as its `skipped ...` line), the logs of failures not
     already `shown`, the budget warnings and the footer."""
@@ -423,7 +375,7 @@ def render(
     for step in report.steps:
         skip = next((line for line in step.log.splitlines() if line.startswith(SKIPPED)), None)
         if skip is not None and step.returncode == 0:
-            lines.append(_cut(_skipped(skip, step.name, labels)))
+            lines.append(cut(_skipped(skip, step.name, labels)))
             counts["skipped"] += 1
             continue
         status = _status(step, why.get(step.name, ""))
@@ -433,12 +385,14 @@ def render(
         if status == "FAIL":
             parts.append(f"log {step.log_path}" if step.log_path else "")
         detail = " | ".join(p for p in parts if p)
-        lines.append(_cut(f"{status:<4} {_label(labels, step.name)} {step.seconds}s{over}" + (f" | {detail}" if detail else "")))
+        lines.append(cut(f"{status:<4} {_label(labels, step.name)} {step.seconds}s{over}" + (f" | {detail}" if detail else "")))
     for step in report.failed:
         if step.name not in shown:
             lines += failure_lines(step, labels)
     if report.total > gate_budget:
-        lines.append(f"gate: ⚠ {report.total}s is over the {gate_budget:g}s gate budget: find the slow step above")
+        lines.append(
+            f"gate: ⚠ {report.total}s is over the {gate_budget:g}s gate budget: find the slow step above{f' ({load})' if load else ''}"
+        )
     if report.not_judged:
         lines.append(
             "gate: not judged (stopped by --fail-fast, run without it to see them): "
@@ -449,8 +403,11 @@ def render(
         if report.failed
         else ("STOPPED" if report.not_judged else "ok")
     )
-    tally = " ".join(f"{n} {k}" for k, n in counts.items() if n)
-    return [*lines, f"gate {verdict} | {tally} | {report.total}s", *recap(report.failed, labels)]
+    return [
+        *lines,
+        f"gate {verdict} | {' '.join(f'{n} {k}' for k, n in counts.items() if n)} | {report.total}s",
+        *recap(report.failed, labels),
+    ]
 
 
 def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> str:
@@ -489,6 +446,7 @@ def run_and_report(
     ended: Callable[[Step], None] | None = None,
     heavy: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
+    load: Callable[[], str] | None = None,
 ) -> int:
     """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
     0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
@@ -529,7 +487,9 @@ def run_and_report(
     )
     if finished is not None:
         finished(report)
-    for line in render(report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels):
+    for line in render(
+        report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels, load=load() if load else ""
+    ):
         say(line)
     if opens is not None:
         for line in step_opens.lines(step_opens.collect(opens, names)):

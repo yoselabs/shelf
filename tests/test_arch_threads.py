@@ -37,6 +37,9 @@ _ALLOWED = {
         "packages/any-gate/src/any_gate/steps.py": (
             "fan-out of blocking `just` recipes with pass_fds, one thread per step joined together; run_steps is sync by design"
         ),
+        "packages/any-gate/src/any_gate/load.py": (
+            "one daemon sampler of the machine's load while a run goes, stopped by an event at the run's end; no step waits on it"
+        ),
         "packages/any-supervise/src/any_supervise/fleet.py": (
             "roll fans a blocking stop-start-settle over replicas, at most `parallel` at once, one pool joined; sync by design"
         ),

@@ -36,6 +36,7 @@ FAKE = textwrap.dedent(
       ok) echo "ok output" ;;
       fail) echo "boom: the reason"; exit 3 ;;
       slow) sleep 2; echo slow ;;
+      detailed) echo '{"top5": ["3.0s a::b"]}' > "$GATE_DETAIL_DIR/detailed.detail.json" ;;
       live) echo "first line"; touch "$MEET/a"; n=0; while [ ! -e "$MEET/b" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done ;;
     esac
     """
@@ -141,6 +142,27 @@ def test_a_summary_exists_after_a_green_run_and_after_a_red_one(fake: str, tmp_p
     assert latest["run"] in red.stderr.splitlines()[0]
     assert latest["state"] == "FAIL (exit 1)"
     assert {name: s["status"] for name, s in latest["steps"].items()} == {"ok": "pass", "fail": "FAIL"}
+
+
+def test_a_summary_holds_the_load_at_start_at_end_and_the_highest_seen(fake: str, tmp_path: Path) -> None:
+    _run(fake, "ok")
+    body = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())
+    start, end, top = body["load_start"], body["load_end"], body["load_max"]
+    assert all(isinstance(v, float) and v >= 0 for v in (start, end, top))
+    assert top >= max(start, end)
+
+
+def test_a_gate_over_its_budget_prints_the_load_it_ran_under(fake: str) -> None:
+    done = _run(fake, "slow", "--gate-budget", "1")
+    over = next(line for line in done.stderr.splitlines() if "over the 1s gate budget" in line)
+    assert re.search(r"load [\d.]+ -> [\d.]+ \(max [\d.]+\)", over)
+
+
+def test_a_step_may_leave_detail_in_the_run_folder_and_the_summary_shows_it(fake: str, tmp_path: Path) -> None:
+    _run(fake, "ok", "detailed")
+    steps = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())["steps"]
+    assert steps["detailed"]["detail"] == {"top5": ["3.0s a::b"]}
+    assert "detail" not in steps["ok"]
 
 
 def test_a_log_folder_that_cannot_be_written_does_not_fail_the_gate(fake: str, tmp_path: Path) -> None:

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -142,3 +145,33 @@ def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_
     )
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept"}
     assert _run(root, env=env).ok
+
+
+def test_the_outcome_holds_the_seconds_of_every_test(project: Callable[..., Path]) -> None:
+    root = project(a="import time\n\ndef test_slow():\n    time.sleep(0.3)\n\ndef test_fast():\n    pass\n")
+    seconds = _run(root).durations
+    assert set(seconds) == {"test_a.py::test_slow", "test_a.py::test_fast"}
+    assert seconds["test_a.py::test_slow"] >= 0.3
+
+
+def test_the_run_verb_writes_its_slowest_tests_and_seconds_per_package_where_the_gate_asks(
+    project: Callable[..., Path], tmp_path: Path
+) -> None:
+    root = project(a="import time\n\ndef test_slow():\n    time.sleep(0.2)\n\ndef test_fast():\n    pass\n")
+    detail = tmp_path / "detail"
+    detail.mkdir()
+    env = {**os.environ, "GATE_DETAIL_DIR": str(detail)}
+    done = subprocess.run(
+        [sys.executable, "-m", "any_gate_python", "run", "--workers", "1", "."],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    body = json.loads((detail / "test.detail.json").read_text())
+    assert body["slowest"][0]["test"] == "test_a.py::test_slow"
+    assert body["slowest"][0]["seconds"] >= 0.2
+    assert body["top5"][0].endswith("test_a.py::test_slow")
+    assert body["packages"]["."] >= 0.2

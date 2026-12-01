@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Run record (shelf-wofp, shelf-kpwe, shelf-sr4a, shelf-jeu3): `summary.json` gains `load_start`, `load_end`, `load_max` (`load.LoadWatch`) and a step's `detail` (read from `$GATE_DETAIL_DIR/<step>.detail.json`, which the gate sets to the run folder; any-gate-python's test step writes `top5`, `slowest`, `packages`); `<log root>/history.jsonl` keeps a line per step per run plus one `<run>` line (`history.append/read/top_steps/trend`, verb `any-gate history [--top N] [--step S]`); `--gate-budget`/`$GATE_BUDGET` default is gone: unset, the budget is `budget.measured` (p90 of the last 20 green runs of the same steps +25%, none under 5 runs, so silent); the budget warning prints the load.
 - A red gate's closing lines (after `gate FAIL ...`): per failed step `NAME log: PATH` (this run's log) and its pytest `FAILED ...` short-summary lines (first `steps.FAILED_IDS`, 20); `render` output only, green unchanged (shelf-8kfl).
 - `pre-push` on a green tree still runs the steps whose `[wide]` reason starts `change-set` or `outside-files` (`inputs.always_steps`, `--runner` default `just`): commit a secret, then its removal, and the push is no longer waved through (shelf-duib).
 - Declaration file moved (ADR 0035): `inputs.FILE` is `.config/gate-inputs.toml`; `inputs.ROOT_FILE` (`gate-inputs.toml`) is read only when it is absent; `inputs.own_file(repo)` names the one read; both count as gate definition.

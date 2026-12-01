@@ -37,6 +37,11 @@ def _git(repo: Path, env: Mapping[str, str], *args: str) -> str | None:
     return done.text.strip() if done.exit == 0 else None
 
 
+def head_sha(repo: Path, env: Mapping[str, str]) -> str:
+    """HEAD's short sha; empty outside a repo or before a first commit."""
+    return _git(repo, env, "rev-parse", "--short", "HEAD") or ""
+
+
 def common_dir(repo: Path, env: Mapping[str, str]) -> Path | None:
     """The git directory every worktree of this checkout shares; None outside a repo."""
     found = _git(repo, env, "rev-parse", "--path-format=absolute", "--git-common-dir")
