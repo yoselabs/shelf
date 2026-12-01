@@ -143,6 +143,20 @@ def test_a_summary_exists_after_a_green_run_and_after_a_red_one(fake: str, tmp_p
     assert {name: s["status"] for name, s in latest["steps"].items()} == {"ok": "pass", "fail": "FAIL"}
 
 
+def test_a_summary_holds_the_load_at_start_at_end_and_the_highest_seen(fake: str, tmp_path: Path) -> None:
+    _run(fake, "ok")
+    body = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())
+    start, end, top = body["load_start"], body["load_end"], body["load_max"]
+    assert all(isinstance(v, float) and v >= 0 for v in (start, end, top))
+    assert top >= max(start, end)
+
+
+def test_a_gate_over_its_budget_prints_the_load_it_ran_under(fake: str) -> None:
+    done = _run(fake, "slow", "--gate-budget", "1")
+    over = next(line for line in done.stderr.splitlines() if "over the 1s gate budget" in line)
+    assert re.search(r"load [\d.]+ -> [\d.]+ \(max [\d.]+\)", over)
+
+
 def test_a_log_folder_that_cannot_be_written_does_not_fail_the_gate(fake: str, tmp_path: Path) -> None:
     blocked = tmp_path / "file"
     blocked.write_text("not a folder")

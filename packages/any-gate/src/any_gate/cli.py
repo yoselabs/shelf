@@ -345,6 +345,7 @@ def _gate_held(
             heartbeat=args.heartbeat,
             started=began,
             ended=ended,
+            load=run.watch.text if run is not None else None,
             heavy=inputs.heavy(repo),
             slot=heavy_slot(_lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say),
         )

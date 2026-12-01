@@ -4,8 +4,8 @@
 as the step runs, so `tail -f` works. A run id is a timestamp and the gate's pid, so two worktrees, or two runs, never share a path. The
 newest `KEEP_RUNS` folders stay. `summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
 per step: what it did (`pending`, `running`, `pass`, `FAIL`, `stop`, `skipped`), why it ran or was skipped, seconds, its log and the
-command that reruns it; and for the run: its state, the machine's load average and the command that reruns the gate. An agent that
-cannot hold a long gate in one call polls this file.
+command that reruns it; and for the run: its state, the machine's load average (at the start, at the end and the highest sampled)
+and the command that reruns the gate. An agent that cannot hold a long gate in one call polls this file.
 
 A root that cannot be written (a sandbox, a full disk) falls back to the temp folder, and failing that to no kept logs; the gate
 still runs and says where its logs are. Writing the summary never fails the gate.
@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from any_gate.load import LoadWatch
 from any_gate.state import worktree_path
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ class RunLog:
     state: str = "running"
     began: float = field(default_factory=time.time)  # the wall clock, for the date shown
     clock: float = field(default_factory=time.monotonic)  # the duration is measured on this one
+    watch: LoadWatch = field(default_factory=LoadWatch)
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
@@ -88,6 +90,7 @@ class RunLog:
 
     def finish(self, state: str) -> None:
         self.state = state
+        self.watch.stop()
         self.write()
 
     def write(self) -> None:
@@ -95,6 +98,7 @@ class RunLog:
             load = list(os.getloadavg())
         except OSError:
             load = list[float]()
+        self.watch.sample()
         body = {
             "run": self.run,
             "state": self.state,
@@ -103,6 +107,9 @@ class RunLog:
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
             "seconds": int(time.monotonic() - self.clock),
             "load_average": load,
+            "load_start": self.watch.start,
+            "load_end": self.watch.end,
+            "load_max": self.watch.top,
             "rerun": shlex.join(self.argv),
             "steps": {name: {"step": name, **info} for name, info in self.steps.items()},
         }
@@ -135,5 +142,7 @@ def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner:
         except OSError:
             continue
         _prune(root, folder)
-        return RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0)
+        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0)
+        log.watch.begin()
+        return log
     return None
