@@ -178,3 +178,10 @@ def test_a_no_effect_name_in_a_test_that_never_finds_the_repo_root_is_its_own_te
     (tmp_path / "pyproject.toml").write_text('[tool.any-gate.python]\nno-effect = ["docs/"]\n')
     _member(tmp_path, "a", test='(tmp_path / "docs/guide.md").write_text("x")')
     assert reads_audit.audit(tmp_path) == []
+
+
+def test_a_pycache_folder_at_the_repo_root_is_not_a_path_a_test_reads(tmp_path: Path) -> None:
+    # Bytecode on (not an agent host's ban) leaves __pycache__ beside a root conftest; a test pruning it by name is not reading it.
+    repo = _repo_tests(tmp_path, '"test_a.py" = ["docs/*"]\n', **{"test_a.py": 'PRUNE = {"__pycache__"}; ROOT / "docs"'})
+    (repo / "__pycache__").mkdir()
+    assert reads_audit.audit_repo_tests(repo) == []

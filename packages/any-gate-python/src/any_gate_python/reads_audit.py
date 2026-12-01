@@ -158,8 +158,8 @@ def audit(repo: Path, rules: Rules | None = None) -> list[str]:
     return problems
 
 
-_SKIPPED_TOPS = frozenset(
-    {".git", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", ".import_linter_cache", ".coverage", "node_modules"}
+_SKIPPED_TOPS = frozenset(  # __pycache__: a root conftest leaves one once bytecode is written
+    {".git", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", ".import_linter_cache", ".coverage", "node_modules", "__pycache__"}
 )
 _PACKAGE_PARTS = {"tests": "tests", "bench": "bench"}  # a constant under `packages/`: the folder a package keeps beside `src`
 _PACKAGE_FILES = ("README.md", "CHANGELOG.md", "pyproject.toml")
