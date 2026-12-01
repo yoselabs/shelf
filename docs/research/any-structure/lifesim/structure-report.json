@@ -1,0 +1,188 @@
+{
+  "basis": "static",
+  "composition_roots": {
+    "basis": "static",
+    "count": 0,
+    "items": [],
+    "shared_base_layers": []
+  },
+  "contracts": {
+    "basis": "static",
+    "count": 1,
+    "items": [
+      {
+        "blocked_by_flat_prefix_groups": [
+          "tools.unity_*"
+        ],
+        "count": 3,
+        "offenders": [
+          {
+            "imported": "tools.nightly_checks",
+            "importer": "tools.tests.test_explore",
+            "line": 14,
+            "text": "from tools import nightly_checks"
+          },
+          {
+            "imported": "tools.nightly_checks",
+            "importer": "tools.tests.test_nightly_checks",
+            "line": 17,
+            "text": "from tools import nightly_checks"
+          },
+          {
+            "imported": "tools.unity_play",
+            "importer": "tools.tests.test_unity_play",
+            "line": 17,
+            "text": "from tools import unity_play"
+          }
+        ],
+        "parent": "tools",
+        "type": "independence",
+        "units": [
+          "tools.nightly_checks",
+          "tools.tests",
+          "tools.unity_*"
+        ]
+      }
+    ]
+  },
+  "folder_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "hubs": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "module_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "note": "Every number here comes from static import statements (lazy and TYPE_CHECKING imports included; importlib, string plugin names and files loaded by path are invisible). Static closure is an upper bound on what runs, never a test-selection key: measure reach by coverage before using any of it to choose tests. Slice names and layers are the folder structure, not a judgement.",
+  "packages": [
+    "tools"
+  ],
+  "prefix_groups": {
+    "basis": "static",
+    "count": 4,
+    "items": [
+      {
+        "candidate_package": "tools.check",
+        "existing_package": false,
+        "modules": [
+          "tools.check_agent_guides",
+          "tools.check_changed_format",
+          "tools.check_changed_spelling",
+          "tools.check_client_layers",
+          "tools.check_contrast",
+          "tools.check_design",
+          "tools.check_git_config",
+          "tools.check_perf",
+          "tools.check_player_crash",
+          "tools.check_render_pipeline_evidence",
+          "tools.check_text"
+        ],
+        "parent": "tools",
+        "pattern": "flat-prefix-group",
+        "prefix": "check"
+      },
+      {
+        "candidate_package": "tools.gate",
+        "existing_package": false,
+        "modules": [
+          "tools.gate_inputs",
+          "tools.gate_journal",
+          "tools.gate_plan",
+          "tools.gate_shadow"
+        ],
+        "parent": "tools",
+        "pattern": "flat-prefix-group",
+        "prefix": "gate"
+      },
+      {
+        "candidate_package": "tools.tests.test",
+        "existing_package": false,
+        "modules": [
+          "tools.tests.test_affected",
+          "tools.tests.test_allocation_audit",
+          "tools.tests.test_build_shots_check",
+          "tools.tests.test_build_uss",
+          "tools.tests.test_changed",
+          "tools.tests.test_check_agent_guides",
+          "tools.tests.test_check_all_play",
+          "tools.tests.test_check_changed_format",
+          "tools.tests.test_check_client_layers",
+          "tools.tests.test_check_contrast",
+          "tools.tests.test_check_design",
+          "tools.tests.test_check_git_config",
+          "tools.tests.test_check_perf",
+          "tools.tests.test_check_player_crash",
+          "tools.tests.test_check_render_pipeline_evidence",
+          "tools.tests.test_check_text",
+          "tools.tests.test_clean_env",
+          "tools.tests.test_client_setup",
+          "tools.tests.test_client_test_assemblies",
+          "tools.tests.test_explore",
+          "tools.tests.test_gate_hook",
+          "tools.tests.test_gate_inputs",
+          "tools.tests.test_gate_journal",
+          "tools.tests.test_gate_plan",
+          "tools.tests.test_gate_shadow",
+          "tools.tests.test_gate_steps",
+          "tools.tests.test_make_stubble",
+          "tools.tests.test_nightly_checks",
+          "tools.tests.test_normalise_assets",
+          "tools.tests.test_pick_icons",
+          "tools.tests.test_profile_unity_tests",
+          "tools.tests.test_recipes",
+          "tools.tests.test_run_tests_parallel",
+          "tools.tests.test_scenes_stamp",
+          "tools.tests.test_select_tests",
+          "tools.tests.test_shareable_loop",
+          "tools.tests.test_shot_table",
+          "tools.tests.test_sleeper_on_bed_evidence",
+          "tools.tests.test_test_map",
+          "tools.tests.test_test_suites",
+          "tools.tests.test_tools_project",
+          "tools.tests.test_unity_editor_open",
+          "tools.tests.test_unity_errors",
+          "tools.tests.test_unity_integrity",
+          "tools.tests.test_unity_play",
+          "tools.tests.test_unity_project_files",
+          "tools.tests.test_unity_setup_message",
+          "tools.tests.test_unity_slot",
+          "tools.tests.test_unity_unpack"
+        ],
+        "parent": "tools.tests",
+        "pattern": "flat-prefix-group",
+        "prefix": "test"
+      },
+      {
+        "candidate_package": "tools.unity",
+        "existing_package": false,
+        "modules": [
+          "tools.unity_editor_open",
+          "tools.unity_errors",
+          "tools.unity_integrity",
+          "tools.unity_play",
+          "tools.unity_project_files",
+          "tools.unity_slot",
+          "tools.unity_unpack"
+        ],
+        "parent": "tools",
+        "pattern": "flat-prefix-group",
+        "prefix": "unity"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "totals": {
+    "basis": "static",
+    "import_statements": 4,
+    "modules": 96,
+    "test_files_scanned": 1,
+    "test_files_unparsed": []
+  }
+}
