@@ -9,7 +9,7 @@ import warnings
 from typing import TYPE_CHECKING, override
 
 import pytest
-from stream_proc import run
+from stream_proc import run, run_registered
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -77,3 +77,18 @@ def test_a_held_pipe_does_not_keep_the_reader_or_the_pipe(leaks: list[warnings.W
     before = threading.active_count()
     _clean(leaks, lambda: run([PY, "-c", code], drain=0.3))
     assert threading.active_count() <= before
+
+
+def _registered(code: str, **kw: object) -> Callable[[], Result]:
+    def go() -> Result:
+        return run_registered([PY, "-c", code], registered=lambda _i: None, env={}, on_line=lambda _b: None, **kw)  # type: ignore[arg-type]
+
+    return go
+
+
+def test_registered_normal_exit_closes_the_pipes(leaks: list[warnings.WarningMessage]) -> None:
+    _clean(leaks, _registered(LOUD))
+
+
+def test_registered_wall_timeout_closes_the_pipes(leaks: list[warnings.WarningMessage]) -> None:
+    _clean(leaks, _registered(LOUD + "time.sleep(60)", timeout=0.5, grace=1))
