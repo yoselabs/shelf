@@ -1,11 +1,11 @@
 ---
 id: 0008
 title: Name packages for the deliverable
-statement: Name a promoted package for what it delivers to a consumer who has never seen the origin app, tested before the first tag while renaming is still free.
+statement: Name a package for what it delivers, tested before the first tag; a tool package gets a descriptive name with no `any-` or `tool-` prefix and `kind = "tool"` in the catalog.
 concerns: [packaging, workflow]
 status: accepted
 decided_by: owner
-updated: 2026-07-09
+updated: 2026-12-01
 expires: 2027-01-09
 distilled_into: agent-loop.md WORKFLOW: PROMOTE, step 3
 ---
@@ -27,8 +27,18 @@ breaks every consumer's dependency line. The rule forbids keeping the origin nam
 uninspected*, not keeping it; `record_extract` became `record-mine` and `cookie_store` became
 `browser-cookies` because their origin names failed.
 
+## Tools
+
+A **tool** is a meta package for tooling (a gate runner, a report generator), not an importable app
+library. It gets a descriptive name **without the `any-` prefix** (`any-` marks a "stop caring which
+backend" library, T1) and **without a `tool-` prefix**; the catalog manifest says what it is with
+`kind = "tool"`. Applied 2026-12-01: `any-gate` became `gate-runner`, `any-gate-python` became
+`gate-runner-python`, `any-structure` became `coupling-report`.
+
 ## Rejected
 
+- **A `tool-` name prefix** (`tool-gate-runner`): the kind belongs in the catalog manifest, not in the
+  name every import and command line repeats.
 - **Carrying the origin module/folder name forward by default** (`content_extract`, `html_fragment`
   were kept; others renamed): inconsistent, invisible until someone asks "why is this named that?"
   (surfaced 2026-07-09 auditing `convert-md` / `content-extract` / `html-fragment` layering).
@@ -44,3 +54,5 @@ which is why the test runs at `PROMOTE`, before the first tag.
 - 2026-07-09: decided; `agent-loop.md` PROMOTE step 3 gained the naming test as an explicit sub-step.
   Expires 2027-01-09 (re-justify once enough promotions exist to check the rule held). Track:
   governance / the promotion model.
+- 2026-12-01: added the tool-naming rule (descriptive name, no `any-`, no `tool-`, `kind = "tool"`), done while
+  no consumer had adopted blueprint everywhere. Old `any-gate-v*` tags stay.

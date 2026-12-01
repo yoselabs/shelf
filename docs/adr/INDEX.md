@@ -39,7 +39,7 @@ the file holds the reasons, the rejected options and the history.
 ## packaging
 
 - [0001](0001-repo-topology.md) **Repo topology, one shared repo, git-tag versions**: One shared repo holds all packages as a uv workspace; versions are namespaced git tags, never deleted; apps stay separate repos and pin by tag.
-- [0008](0008-name-packages-for-the-deliverable.md) **Name packages for the deliverable**: Name a promoted package for what it delivers to a consumer who has never seen the origin app, tested before the first tag while renaming is still free.
+- [0008](0008-name-packages-for-the-deliverable.md) **Name packages for the deliverable**: Name a package for what it delivers, tested before the first tag; a tool package gets a descriptive name with no `any-` or `tool-` prefix and `kind = "tool"` in the catalog.
 
 ## skills
 
