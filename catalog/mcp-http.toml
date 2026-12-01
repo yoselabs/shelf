@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "mcp-http"
+kind = "package"
+tier = "T2"
+release = "mcp-http-v0.1.0"
+capability = "Stop hand-writing an HTTP layer over your MCP tools — a built FastMCP server in, an OpenAPI 3.1 document and Starlette routes out: a read-only tool with flat scalar parameters is a cacheable GET with ETag and 304, every other operation a JSON POST, one operation per typing overload, errors as problem+json with the status of the error class."
+implementation = "hybrid-adapter"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted now for a2kay (epic shelf-lb7t, design docs/missions/verbs/design.md): FastMCP stays the registry, no verbs core and no capability context. Replaces a2kay's owner_api plumbing and the experiment's tools/openapi adapter. Auth stays the app's token gate in front of the routes. Born candidate; release tag not created by this change."

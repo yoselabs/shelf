@@ -1,0 +1,11 @@
+# mcp-http — changelog
+
+AI-facing only: one line per contract-shape change, arrow notation. No prose, no rationale
+(the ledger carries that). Read this before source/README when reconciling a pin
+(agent-loop.md WORKFLOW: RECEIVE).
+
+## 0.1.0
+
+- new: `await mount(server, *, etag=None, errors=None, title="API", version="0") -> Starlette`; `await document(server, ...) -> bytes`; `MAX_QUERY`; `PROBLEM`; `ElicitationUnavailableError`
+- routes: `GET /openapi.json`; `/v1/<tool>` or `/v1/<tool>_<n>` per overload; flat-scalar read-only tool  ⇒  `GET` (+ `POST` for a big input), else `POST`
+- failure  ⇒  `application/problem+json` of the a2effect envelope, status from the class's `http_status`

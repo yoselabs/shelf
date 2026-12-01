@@ -84,6 +84,7 @@ members = [
     "mcp-call",
     "mcp-clients",
     "mcp-feedback",
+    "mcp-http",
     "mcp-result-wire",
     "mcp-steps",
     "page-tsv",
@@ -4257,6 +4258,49 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "fastmcp-slim", specifier = ">=3.4,<4" },
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "mcp-http"
+version = "0.1.0"
+source = { editable = "packages/mcp-http" }
+dependencies = [
+    { name = "a2effect" },
+    { name = "content-digest" },
+    { name = "fastmcp" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "starlette" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "asgi-token-gate" },
+    { name = "fastmcp-slim" },
+    { name = "httpx" },
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "a2effect", editable = "packages/a2effect" },
+    { name = "content-digest", editable = "packages/content-digest" },
+    { name = "fastmcp", specifier = ">=3.4,<4" },
+    { name = "mcp", specifier = ">=1.28,<2" },
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "starlette", specifier = ">=1.3,<2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "asgi-token-gate", editable = "packages/asgi-token-gate" },
+    { name = "fastmcp-slim", specifier = ">=3.4,<4" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
