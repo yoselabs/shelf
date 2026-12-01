@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.concerns.gate.gate_lfs import _lfs_paths
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
@@ -117,3 +119,24 @@ def test_a_failing_check_attr_is_not_checked_with_git_stderr_not_a_pass(repo: Re
     verdict, evidence = _rows(repo)["gate.lfs-binaries"]
     assert verdict is Verdict.NOT_CHECKED
     assert "attr store is broken" in evidence
+
+
+class _RecordingCtx:
+    """Stands in for Context: records each `git check-attr` argv and answers every path as LFS-covered."""
+
+    def __init__(self) -> None:
+        self.argvs: list[tuple[str, ...]] = []
+
+    def run(self, *argv: str) -> subprocess.CompletedProcess[str]:
+        self.argvs.append(argv)
+        paths = argv[argv.index("--") + 1 :]
+        return subprocess.CompletedProcess(argv, 0, "".join(f"{p}: filter: lfs\n" for p in paths), "")
+
+
+def test_many_long_paths_never_overflow_one_command_line() -> None:
+    paths = [f"assets/{'deep/' * 20}{i:05d}.png" for i in range(5000)]
+    ctx = _RecordingCtx()
+    under = _lfs_paths(ctx, paths)  # type: ignore[arg-type]
+    assert under == set(paths)
+    assert len(ctx.argvs) > 1
+    assert max(sum(len(a) + 1 for a in argv) for argv in ctx.argvs) < 16_000  # Windows caps one command line near 32k

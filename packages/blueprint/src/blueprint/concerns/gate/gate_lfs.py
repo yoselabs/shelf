@@ -21,6 +21,7 @@ LFS_PACKAGE = (
     "install git-lfs with the system package manager (apt-get install git-lfs, brew install git-lfs), "
     "not through mise: its shim breaks `git clone`"
 )
+_ARGV_BUDGET = 8000
 _LFS_INSTALL = "git lfs install --skip-repo (prek owns the hooks); then re-add each raw file: git rm --cached <path> && git add <path>"
 
 
@@ -28,15 +29,31 @@ def uses_lfs(ctx: Context) -> bool:
     return _LFS_ATTR in (ctx.read(".gitattributes") or "")
 
 
+def _batches(paths: list[str]) -> list[list[str]]:
+    """The paths in runs whose joined length stays under `_ARGV_BUDGET`: Windows caps one command line near 32k (WinError 206)."""
+    batches: list[list[str]] = []
+    size = 0
+    for path in paths:
+        if not batches or size + len(path) + 1 > _ARGV_BUDGET:
+            batches.append([])
+            size = 0
+        batches[-1].append(path)
+        size += len(path) + 1
+    return batches
+
+
 def _lfs_paths(ctx: Context, paths: list[str]) -> set[str] | Finding:
     """The paths an LFS pattern covers; a `Finding` (not checked) when `git check-attr` itself failed: no answer is not "none"."""
-    if not paths:
-        return set()
-    attrs = ctx.run("git", "check-attr", "filter", "--", *paths)
-    if attrs is None or attrs.returncode != 0:
-        why = attrs.stderr.strip() if attrs is not None else "git did not run (missing or timed out)"
-        return not_checked(f"`git check-attr filter` failed, so which files LFS covers is unknown: {why or 'exit non-zero, no message'}")
-    return {line.split(": ")[0] for line in attrs.stdout.splitlines() if line.endswith(": filter: lfs")}
+    covered: set[str] = set()
+    for batch in _batches(paths):
+        attrs = ctx.run("git", "check-attr", "filter", "--", *batch)
+        if attrs is None or attrs.returncode != 0:
+            why = attrs.stderr.strip() if attrs is not None else "git did not run (missing or timed out)"
+            return not_checked(
+                f"`git check-attr filter` failed, so which files LFS covers is unknown: {why or 'exit non-zero, no message'}"
+            )
+        covered |= {line.split(": ")[0] for line in attrs.stdout.splitlines() if line.endswith(": filter: lfs")}
+    return covered
 
 
 def _raw(ctx: Context, staged: dict[str, str], under: set[str]) -> list[str]:
