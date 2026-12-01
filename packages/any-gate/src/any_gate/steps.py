@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
 STEP_BUDGET = 60.0
-GATE_BUDGET = 180.0
 STEP_LIMIT = 3600.0  # seconds before a step's tree is stopped: a hang guard (no repository has CI to kill it), not a budget
 SKIPPED = "skipped "
 NOTE = "gate-note: "

@@ -81,7 +81,7 @@ tag; `python -m any_gate --help` documents it) prevents both halves of that:
 Only the expensive step takes the slot, so the gate's parallel steps never wait on one another. `any-gate steps` (the `steps` recipe
 runs it: `python -m any_gate steps --runner <just> <step>...`) points `GATE_NOTICE_FD` at its terminal, so the "waiting" line shows while the
 step's own output goes to its log; it prints one timing line, marks a step over `GATE_STEP_BUDGET` (default 60 s) and the gate over
-`GATE_BUDGET` (default 180 s), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
+`GATE_BUDGET` (default: measured from the run history, the p90 of the last 20 runs of the same steps plus 25%, silent without 5), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
 worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
 from the hook directly, with no skip.
 

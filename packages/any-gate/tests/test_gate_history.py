@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from any_gate import runlog
-from any_gate.history import read, top_steps, trend
+from any_gate.history import RUN, read, top_steps, trend
 from any_gate.runlog import KEEP_RUNS, open_run
 
 if TYPE_CHECKING:
@@ -34,7 +34,9 @@ def test_every_step_of_a_run_leaves_one_line_with_its_facts(tmp_path: Path, monk
     run = _run(tmp_path, root, 1, {"test": 120}, monkeypatch)
     lines = [json.loads(line) for line in (root / "history.jsonl").read_text().splitlines()]
     by_step = {row["step"]: row for row in lines}
-    assert set(by_step) == {"test", "lint"}
+    assert set(by_step) == {"test", "lint", RUN}
+    assert by_step[RUN]["seconds"] >= 0
+    assert by_step[RUN]["ran"] == ["test"]  # the steps that ran, skipped ones left out
     test = by_step["test"]
     assert (test["run"], test["status"], test["seconds"], test["skip"]) == (run, "pass", 120, "")
     assert isinstance(test["load_start"], float)

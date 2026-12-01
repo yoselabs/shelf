@@ -16,9 +16,10 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["HISTORY", "append", "read", "top_steps", "trend"]
+__all__ = ["HISTORY", "RUN", "append", "read", "top_steps", "trend"]
 
 HISTORY = "history.jsonl"
+RUN = "<run>"  # the step name of the line that times the whole run (seconds, state in `status`, the steps that ran in `ran`)
 
 
 def append(root: Path, rows: Sequence[Mapping[str, object]]) -> None:
@@ -60,6 +61,6 @@ def trend(rows: Sequence[Mapping[str, object]], step: str) -> list[int]:
 
 def top_steps(rows: Sequence[Mapping[str, object]], count: int) -> list[tuple[str, float, int]]:
     """`(step, mean seconds, runs)` for the `count` slowest steps by mean."""
-    names = {str(row["step"]) for row in rows if "step" in row}
+    names = {str(row["step"]) for row in rows if "step" in row} - {RUN}
     means = [(name, statistics.fmean(secs), len(secs)) for name in names if (secs := _seconds(rows, name))]
     return sorted(means, key=lambda item: -item[1])[:count]

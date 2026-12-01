@@ -105,25 +105,26 @@ class RunLog:
         self.write()
         self.remember()
 
+    @property
+    def total(self) -> int:
+        return int(time.monotonic() - self.clock)
+
     def remember(self) -> None:
-        """Append one line per step that got an outcome to the timing history, which outlives this run's folder."""
+        """Append one line per step that got an outcome, and one for the whole run, to the timing history, which outlives this folder."""
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began))
+
+        def line(step: str, status: object, seconds: object, skip: object = "", **more: object) -> dict[str, object]:
+            base = {"run": self.run, "load_start": self.watch.start, "load_end": self.watch.end, "sha": self.sha, "at": at}
+            return {**base, "step": step, "status": status, "seconds": seconds, "skip": skip, **more}
+
+        done = {name: info for name, info in self.steps.items() if info["status"] not in ("pending", "running")}
+        if not done:  # a gate that never started a step (busy) timed nothing
+            return
         rows = [
-            {
-                "run": self.run,
-                "step": name,
-                "status": info["status"],
-                "seconds": info["seconds"],
-                "skip": info["why"] if info["status"] == "skipped" else "",
-                "load_start": self.watch.start,
-                "load_end": self.watch.end,
-                "sha": self.sha,
-                "at": at,
-            }
-            for name, info in self.steps.items()
-            if info["status"] not in ("pending", "running")
+            line(name, info["status"], info["seconds"], info["why"] if info["status"] == "skipped" else "") for name, info in done.items()
         ]
-        history.append(self.root, rows)
+        ran = sorted(name for name, info in done.items() if info["status"] != "skipped")
+        history.append(self.root, [*rows, line(history.RUN, self.state, self.total, ran=ran)])
 
     def write(self) -> None:
         try:
@@ -137,7 +138,7 @@ class RunLog:
             "worktree": str(self.repo),
             "logs": str(self.folder),
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
-            "seconds": int(time.monotonic() - self.clock),
+            "seconds": self.total,
             "load_average": load,
             "load_start": self.watch.start,
             "load_end": self.watch.end,

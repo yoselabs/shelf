@@ -12,7 +12,7 @@ says per step why it ran or was skipped, its state while the run goes, the load 
 `--opens` prints, after the timing line, the file opens and process starts each step's Python processes made (`any_gate.opens`).
 `--reads` judges each step's declared inputs against the files its Python processes read, and says what it cannot see (`any_gate.reads`);
 exit 1 when a step reads a file its inputs omit. Use it with `--all`, so no step is skipped unjudged.
-`$GATE_STEP_BUDGET` (default 60) and `$GATE_BUDGET` (default 180) are seconds.
+`$GATE_STEP_BUDGET` (default 60) and `$GATE_BUDGET` are seconds; without `$GATE_BUDGET` the gate budget is measured from the history.
 
 A step that declares its input files in `.config/gate-inputs.toml` and whose inputs did not change is not started (`any_gate.inputs`);
 `--all` runs every step. So does a clean tree no gate has passed (a fresh clone, a merge, a reset: nothing "changed", so nothing was
@@ -54,8 +54,8 @@ from typing import TYPE_CHECKING, TextIO
 
 from any_lease import Leases
 
+from any_gate import budget, history, inputs, reads
 from any_gate import changed as changed_files
-from any_gate import inputs, reads
 from any_gate import opens as step_opens
 from any_gate.cli_history import history_parser, run_history
 from any_gate.cli_steps import steps_parser
@@ -327,6 +327,7 @@ def _gate_held(
         if run is not None and step.name not in skip:
             run.mark(step.name, "stop" if step.stopped else ("pass" if step.returncode == 0 else "FAIL"), step.seconds)
 
+    gate_budget, source = _budget(args, run, [n for n in args.names if n not in skip])
     code = 1
     try:
         code = run_and_report(
@@ -334,7 +335,7 @@ def _gate_held(
             env=step_env,
             runner=args.runner,
             step_budget=args.step_budget,
-            gate_budget=args.gate_budget,
+            gate_budget=gate_budget,
             say=_say,
             skip=skip,
             why=why,
@@ -348,7 +349,7 @@ def _gate_held(
             heartbeat=args.heartbeat,
             started=began,
             ended=ended,
-            load=run.watch.text if run is not None else None,
+            load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
             slot=heavy_slot(_lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say),
         )
@@ -364,6 +365,18 @@ def _gate_held(
     if run is not None:
         run.finish("ok" if code == 0 else f"FAIL (exit {code})")
     return code
+
+
+def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:
+    """The gate's budget in seconds and where it came from: the repo's own, else measured from the history; infinite (silent) with none."""
+    if args.gate_budget is not None:
+        return args.gate_budget, ""
+    rows = history.read(run.root) if run is not None else []
+    limit = budget.measured(rows, ran)
+    if limit is None:
+        return float("inf"), ""
+    runs = min(budget.WINDOW, sum(1 for row in rows if row.get("step") == history.RUN and row.get("ran") == sorted(ran)))
+    return limit, f"measured: p90 of the last {runs} runs of these steps, +25%"
 
 
 def _exec(cmd: Sequence[str]) -> int:
