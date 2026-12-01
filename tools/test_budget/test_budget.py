@@ -9,9 +9,11 @@ it names the new ceiling, so a regression past it fails too. The budget measures
 from __future__ import annotations
 
 import math
+import os
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.concerns.python.pytest_temp import advice
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -46,7 +48,9 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     budget = budget_of(item)
     if report.duration > budget:
         report.outcome = "failed"
+        bloat = advice(os.environ)
+        hint = f" Also: {bloat}: pytest's session-start prune of it is slow." if bloat else ""
         report.longrepr = (
             f"over its time budget: {report.duration:.1f}s of {budget:.0f}s. Make it faster, or mark it "
-            f'`@pytest.mark.slow(budget={math.ceil(report.duration * 2)}, reason="<why it cannot be faster>")`.'
+            f'`@pytest.mark.slow(budget={math.ceil(report.duration * 2)}, reason="<why it cannot be faster>")`.{hint}'
         )

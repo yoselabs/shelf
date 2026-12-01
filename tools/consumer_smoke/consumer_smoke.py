@@ -26,7 +26,10 @@ SHELF = Path(__file__).resolve().parents[2]
 # a2kay is the corpus's anchor (`.config/corpus-diff/corpus.toml` names it; the corpus root is ~/Workspaces).
 DEFAULT_CONSUMER = Path.home() / "Workspaces" / "a2kay"
 PROJECT = "backend"
-TAIL = 25  # lines of a failing command's output to show
+TAIL = 25  # lines of a failing command's output to show when no row line names the failure
+ROWS_SHOWN = 60  # failing rows of one command to show
+# A blueprint row that did not pass: its verdict word (`failing`, `not set up`) anywhere in the line.
+ROW_NOT_PASSING = re.compile(r"\b(?:failing|not set up)\b")
 TIMEOUT = 1800.0  # seconds one command may take: a cold install of the consumer is slow, a hang must not hang the release
 # One shelf source line of the consumer's `[tool.uv.sources]`: `name = { git = ".../shelf", subdirectory = "packages/x", tag = "..." }`.
 SHELF_SOURCE = re.compile(
@@ -84,21 +87,35 @@ def clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_")}
 
 
+def failing_rows(output: str) -> list[str]:
+    """The lines of `output` that report a row `failing` or `not set up`: the audit prints pages of passing tables around them."""
+    return [line.strip() for line in output.splitlines() if ROW_NOT_PASSING.search(line)]
+
+
+def evidence(output: str) -> str:
+    """What a failed command shows: its failing rows, else the tail of its output (a crash has no rows)."""
+    rows = failing_rows(output)
+    if rows:
+        more = f"\n... and {len(rows) - ROWS_SHOWN} more rows" if len(rows) > ROWS_SHOWN else ""
+        return "\n".join(rows[:ROWS_SHOWN]) + more
+    return "\n".join(output.strip().splitlines()[-TAIL:])
+
+
 def run_one(argv: list[str], cwd: Path) -> tuple[int, float, str]:
-    """(exit code, seconds, the last lines of its output): the audit prints pages, only a failure needs to show any."""
+    """(exit code, seconds, its whole output): the audit prints pages, only a failure shows any, through `evidence`."""
     start = time.monotonic()
     try:
         done = subprocess.run(argv, cwd=cwd, env=clean_env(), capture_output=True, text=True, check=False, timeout=TIMEOUT)
         code, out = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         code, out = 124, "timed out"
-    return code, time.monotonic() - start, "\n".join(out.strip().splitlines()[-TAIL:])
+    return code, time.monotonic() - start, out
 
 
 def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str = PROJECT) -> int:
     """0 when every command exits 0, else 1. The throwaway worktree is gone either way."""
     git(consumer, "fetch", "--quiet", "origin", check=False)  # best effort: offline, the last fetched origin/main is judged
-    failed = 0
+    failed: list[tuple[list[str], str]] = []
     with tempfile.TemporaryDirectory(prefix="consumer-smoke-") as tmp:
         tree = Path(tmp) / "tree"
         git(consumer, "worktree", "add", "--detach", str(tree), "origin/main")
@@ -106,15 +123,18 @@ def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str =
             count = repoint(tree / project / "pyproject.toml", shelf)
             sys.stdout.write(f"consumer-smoke: {consumer.name} origin/main, {count} shelf sources -> {shelf}\n")
             for argv in cmds:
-                code, seconds, tail = run_one(argv, tree)
-                failed += code != 0
+                code, seconds, output = run_one(argv, tree)
                 if code:
-                    sys.stdout.write(tail + "\n")
+                    failed.append((argv, evidence(output)))
+                    sys.stdout.write(f"consumer-smoke: FAILED {' '.join(argv)}\n{failed[-1][1]}\n")
                 sys.stdout.write(f"consumer-smoke: exit {code} in {seconds:.0f}s: {' '.join(argv)}\n")
                 sys.stdout.flush()
         finally:
             git(consumer, "worktree", "remove", "--force", str(tree), check=False)
             git(consumer, "worktree", "prune", check=False)
+    if failed:  # the last lines name what failed (its rows are above, before the command's exit line)
+        sys.stdout.write(f"consumer-smoke: {len(failed)} command(s) FAILED:\n")
+        sys.stdout.writelines(f"consumer-smoke:   {' '.join(argv)}\n" for argv, _ in failed)
     return 1 if failed else 0
 
 

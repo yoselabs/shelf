@@ -176,7 +176,7 @@ _ALLOWED = {
         _OUTCOME_TYPED,
         ("packages/any-gate-python/src/any_gate_python/select.py:_exports", 1),
         ("packages/any-lease/src/any_lease/leases.py:Leases._take_path", 1),
-        ("packages/blueprint/src/blueprint/model.py:Context.run", 1),
+        ("packages/blueprint/src/blueprint/model.py:Context.run_fresh", 1),
         ("packages/git-porcelain/src/git_porcelain/history.py:show_at", 1),
     ),
     # --- outcome-probe: 13 rows, 13 hits ---

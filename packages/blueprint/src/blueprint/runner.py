@@ -284,8 +284,9 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
     repo = repo.resolve()
     today = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
     state = load_state(repo, today)
-    profile = detect(repo, state)
-    ctx = Context(repo=repo, profile=profile, settings=state.settings, overrides=state.overrides, today=today)
+    memo: dict[str, object] = {}  # one run asks the repo each question once, profile detection included
+    profile = detect(repo, state, memo)
+    ctx = Context(repo=repo, profile=profile, settings=state.settings, overrides=state.overrides, today=today, memo=memo)
     if env is not None:
         ctx.env = env
     roots = dict(profile.stack_roots)

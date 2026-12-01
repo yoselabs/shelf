@@ -60,6 +60,7 @@ _UNSORTED_OK = {
         "packages/git-porcelain/src/git_porcelain/real_cache.py::heads_files": "an in-process stat signature; another order is a recompute",
         "packages/stream-proc/src/stream_proc/procfs.py::table": "a dict by pid: callers look up, none rely on its order",
         "packages/blueprint/src/blueprint/gate_test.py::is_workspace": "any() over the glob yields a bool: no order reaches output",
+        "packages/blueprint/src/blueprint/concerns/python/pytest_temp.py::count_files": "a file count: no order reaches output",
         "packages/blueprint/src/blueprint/model.py::walk": "os.walk runs unwrapped to prune `dirs`; it returns sorted(found)",
         "packages/blueprint/src/blueprint/profile.py::_source_uses": "returns a bool (any file matches): no order reaches output",
         "tools/blueprint_fitness/blueprint_fitness.py::_whole_suite": "builds a set",
