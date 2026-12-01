@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from fastmcp.tools import FunctionTool
 from starlette.datastructures import QueryParams
 
+from mcp_http._check import require
 from mcp_http._ops import operations
 from mcp_http._routes import MAX_QUERY
 
@@ -46,18 +47,13 @@ async def assert_query_round_trip(
     for op in (o for o in operations(tools) if o.get):
         for args in [*_samples(op.args), *(examples or {}).get(op.id, [])]:
             canonical = encode(args)
-            _require(len(canonical) <= MAX_QUERY, f"{op.id}: {args} is {len(canonical)} characters, over the {MAX_QUERY} a GET takes")
-            _require(_decoded(op.id, canonical, op.args) == args, f"{op.id}: decode of {canonical!r} is not {args}")
+            require(len(canonical) <= MAX_QUERY, f"{op.id}: {args} is {len(canonical)} characters, over the {MAX_QUERY} a GET takes")
+            require(_decoded(op.id, canonical, op.args) == args, f"{op.id}: decode of {canonical!r} is not {args}")
             for order in _orders(list(args)):
                 other = encode({k: args[k] for k in order})
-                _require(other == canonical, f"{op.id}: argument order changed the URL, {canonical!r} became {other!r}")
+                require(other == canonical, f"{op.id}: argument order changed the URL, {canonical!r} became {other!r}")
         checked.append(op.id)
     return checked
-
-
-def _require(ok: bool, message: str) -> None:  # noqa: FBT001 - a one-line guard, not an API
-    if not ok:
-        raise AssertionError(message)
 
 
 def _decoded(op_id: str, query: str, schema: Mapping[str, Any]) -> Args:  # Any: a JSON Schema

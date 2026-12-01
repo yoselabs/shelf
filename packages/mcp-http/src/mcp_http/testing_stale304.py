@@ -17,6 +17,7 @@ import httpx
 from fastmcp.tools import FunctionTool
 
 import mcp_http
+from mcp_http._check import require
 from mcp_http._ops import operations
 
 if TYPE_CHECKING:
@@ -39,13 +40,13 @@ async def assert_writes_invalidate_reads(
     read_only = {t.name for t in tools if t.annotations and t.annotations.readOnlyHint}
     get_reads = {op.id for op in operations(tools) if op.get}
     write_ops = sorted(op.id for op in operations(tools) if op.tool not in read_only)
-    _require(bool(reads), "no reads given: a write has nothing to invalidate")
+    require(bool(reads), "no reads given: a write has nothing to invalidate")
     for name in reads:
-        _require(name in get_reads, f"{name!r} is not a GET read of this server")
+        require(name in get_reads, f"{name!r} is not a GET read of this server")
     for name in sorted(set(writes) - set(write_ops)):
-        _require(False, f"{name!r} is not a write of this server")  # noqa: FBT003
+        require(False, f"{name!r} is not a write of this server")  # noqa: FBT003
     for name in write_ops:
-        _require(name in writes, f"write {name!r} has no sample arguments: give it one, a write is never skipped")
+        require(name in writes, f"write {name!r} has no sample arguments: give it one, a write is never skipped")
 
     app = await mcp_http.mount(server, etag=etag)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app.test") as http:
@@ -59,15 +60,10 @@ async def _check(
 ) -> None:  # Any: JSON
     first = await http.get(f"/v1/{read}", params=dict(query))
     old = first.headers.get("etag")
-    _require(first.status_code == 200 and old is not None, f"read {read!r} answered {first.status_code} with no ETag before the write")
+    require(first.status_code == 200 and old is not None, f"read {read!r} answered {first.status_code} with no ETag before the write")
     done = await http.post(f"/v1/{write}", json=dict(arguments))
-    _require(done.is_success, f"write {write!r} answered {done.status_code}: {done.text}")
+    require(done.is_success, f"write {write!r} answered {done.status_code}: {done.text}")
     again = await http.get(f"/v1/{read}", params=dict(query), headers={"If-None-Match": old or ""})
-    _require(again.status_code != 304, f"stale 304: after write {write!r}, read {read!r} still answered 304 to the old ETag")
-    _require(again.status_code == 200, f"after write {write!r}, read {read!r} answered {again.status_code}, not 200")
-    _require(again.headers.get("etag") != old, f"after write {write!r}, read {read!r} answered 200 with the old ETag")
-
-
-def _require(condition: bool, message: str) -> None:  # noqa: FBT001 - a bare assertion helper
-    if not condition:
-        raise AssertionError(message)
+    require(again.status_code != 304, f"stale 304: after write {write!r}, read {read!r} still answered 304 to the old ETag")
+    require(again.status_code == 200, f"after write {write!r}, read {read!r} answered {again.status_code}, not 200")
+    require(again.headers.get("etag") != old, f"after write {write!r}, read {read!r} answered 200 with the old ETag")

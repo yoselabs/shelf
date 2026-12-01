@@ -2,7 +2,7 @@
 name = "mcp-http"
 kind = "package"
 tier = "T2"
-release = "mcp-http-v0.1.0"
+release = "mcp-http-v0.1.1"
 capability = "Stop hand-writing an HTTP layer over your MCP tools — a built FastMCP server in, an OpenAPI 3.1 document and Starlette routes out: a read-only tool with flat scalar parameters is a cacheable GET with ETag and 304, every other operation a JSON POST, one operation per typing overload, errors as problem+json with the status of the error class."
 implementation = "hybrid-adapter"
 status = "candidate"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+
+- Snapshot carries `mcp-http` 0.1.1 (adds the three test helpers; 0.1.0 was never pushed).
+
 ## 0.29.0
 
 - Snapshot carries the new `mcp-http` package (v0.1.0, candidate: a built FastMCP server to OpenAPI 3.1 and Starlette routes; ADR 0037) and `a2effect` 0.4.0 (`AppError.http_status` resolved per error class). No audit row changes; a consumer that adopts them pins this tag.

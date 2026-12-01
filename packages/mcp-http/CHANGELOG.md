@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.1.1
+
+- Test helpers `testing_query`, `testing_stale304`, `testing_degradation` (per-call degradation, stale-304 after a write, GET query round-trip); the shared assertion lives in `_check.require`
+
 ## 0.1.0
 
 - new: `await mount(server, *, etag=None, errors=None, title="API", version="0") -> Starlette`; `await document(server, ...) -> bytes`; `MAX_QUERY`; `PROBLEM`; `ElicitationUnavailableError`

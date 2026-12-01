@@ -1441,7 +1441,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.29.0"
+version = "0.29.1"
 source = { editable = "packages/blueprint" }
 
 [package.dev-dependencies]
@@ -4265,7 +4265,7 @@ dev = [
 
 [[package]]
 name = "mcp-http"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/mcp-http" }
 dependencies = [
     { name = "a2effect" },
