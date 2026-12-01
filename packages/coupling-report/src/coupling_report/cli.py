@@ -1,4 +1,4 @@
-"""`any-structure report ROOT... [--package A,B] [--tests DIR] [--out DIR]`, `report-json ROOT...` and `catalog`."""
+"""`coupling-report report ROOT... [--package A,B] [--tests DIR] [--out DIR]`, `report-json ROOT...` and `catalog`."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def build_cli() -> VerbCli:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return int(build_cli().parse(argv, prog="any-structure").call())
+    return int(build_cli().parse(argv, prog="coupling-report").call())
 
 
 def run() -> None:

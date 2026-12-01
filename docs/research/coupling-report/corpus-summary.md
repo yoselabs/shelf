@@ -1,6 +1,6 @@
-# any-structure corpus summary (bead shelf-a5nk)
+# coupling-report corpus summary (bead shelf-a5nk)
 
-Date 2026-12-01. Tool: `any-structure` 0.1.0 (grimp). Read-only runs; the other repos were not edited and their tests/gates were not run.
+Date 2026-12-01. Tool: `coupling-report` 0.1.0 (grimp). Read-only runs; the other repos were not edited and their tests/gates were not run.
 
 > **Everything here is static, an upper bound.** Lazy (function-local) and `TYPE_CHECKING` imports count as edges; `importlib`, string plugin names and path-loaded files are invisible. Counts say where to look, not what runs.
 
@@ -53,7 +53,7 @@ Only shelf, a2kay and a2web carry evidence. Three repos is the whole corpus; lif
 
 - **Script folders are invisible.** lifesim and homelab `tools/` are flat directories of scripts that import siblings by bare name (`import gate_plan`, via `sys.path`). grimp accepts only packages as roots (a single-file module raises `NotATopLevelModule`), so `tools.x` is analysed but the sibling imports are not recognised. lifesim shows 4 statements while a grep finds at least 14 sibling imports; homelab shows 0. The zero cycle and hub counts for those two repos mean "not measurable", not "clean". The report does not say so. Proposal for a follow-up bead: detect a root with many modules and no resolved intra-package edges, and print a `not measurable` warning; a real fix needs a bare-name import resolver, which is a bigger bead than this one.
 - No crash on any repo; no code fix was made, so no test was added.
-- The a2web measurement above used grimp directly (exclude TYPE_CHECKING), which any-structure does not expose. A flag `--no-type-checking` would let the report show both numbers; proposed, not built.
+- The a2web measurement above used grimp directly (exclude TYPE_CHECKING), which coupling-report does not expose. A flag `--no-type-checking` would let the report show both numbers; proposed, not built.
 
 ## Proposed thresholds
 

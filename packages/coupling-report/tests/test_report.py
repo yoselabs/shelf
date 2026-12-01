@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from any_structure import SCHEMA_VERSION, build_report, render_markdown
+from coupling_report import SCHEMA_VERSION, build_report, render_markdown
 
 if TYPE_CHECKING:
     from pathlib import Path

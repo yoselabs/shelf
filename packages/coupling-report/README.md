@@ -1,4 +1,6 @@
-# any-structure
+# coupling-report
+
+Python-only import-coupling report. Formerly `any-structure` (renamed 2026-12-01, never tagged under that name).
 
 **Find the structure clots of a Python code base with a measurement, not an opinion.** One grimp import graph in, one versioned
 JSON report out (plus a short Markdown summary): import cycles between modules and between folders, fan-in hubs, flat prefix groups
@@ -6,15 +8,15 @@ that want to be subpackages, composition roots with the test files importing the
 import-linter `independence` or `layers` contract would flag. Read-only: nothing is imported or run.
 
 Default view: the Markdown summary on stdout (static caveat first, then the ten biggest items per section); the full detail is the JSON.
-Opt-ins: `any-structure report-json ...` for the full JSON on stdout, `--out DIR` to write both files, `--package A,B` and `--tests DIR` to pick what is analysed.
+Opt-ins: `coupling-report report-json ...` for the full JSON on stdout, `--out DIR` to write both files, `--package A,B` and `--tests DIR` to pick what is analysed.
 
 ```bash
-any-structure report backend/src --package a2kay --out docs/research/a2kay-structure
-any-structure catalog          # the anti-patterns as data
+coupling-report report backend/src --package a2kay --out docs/research/a2kay-structure
+coupling-report catalog          # the anti-patterns as data
 ```
 
 ```python
-from any_structure import build_report, render_markdown
+from coupling_report import build_report, render_markdown
 
 report = build_report([Path("backend/src")], ["a2kay"])   # tests default to tests/ beside or inside each root
 print(render_markdown(report))
@@ -38,5 +40,5 @@ print(render_markdown(report))
 | `composition_roots` | a module importing many units of one other layer, with the test files that import it | 4 units |
 | `contracts` | per folder: the import lines `independence` flags (every cross-unit import) and a `layers` draft's upward imports | none |
 
-`ANTIPATTERNS` (`any-structure catalog`) holds, per pattern: id, detector, threshold, remedy and `seen_in` evidence from
+`ANTIPATTERNS` (`coupling-report catalog`) holds, per pattern: id, detector, threshold, remedy and `seen_in` evidence from
 `docs/research/a2kay-slice-map.md`. Only patterns seen there are listed; a new one needs its own evidence first.

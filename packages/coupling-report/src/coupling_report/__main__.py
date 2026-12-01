@@ -1,4 +1,4 @@
-"""`python -m any_structure`."""
+"""`python -m coupling_report`."""
 
 from __future__ import annotations
 

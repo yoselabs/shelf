@@ -1,8 +1,8 @@
 seq = 185
 date = "2026-12-01"
 event = "delivery"
-software = "any-structure"
-release = "any-structure-v0.1.0"
+software = "coupling-report"
+release = "coupling-report-v0.1.0"
 actor = "shelf"
 consumer = "shelf"
 verdict = ""

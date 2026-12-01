@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from any_structure import ANTIPATTERNS, THRESHOLDS
+from coupling_report import ANTIPATTERNS, THRESHOLDS
 
 
 def test_every_entry_has_the_five_fields_and_evidence() -> None:

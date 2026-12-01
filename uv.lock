@@ -39,7 +39,6 @@ members = [
     "any-recorded-fixture",
     "any-shell-policy",
     "any-speech",
-    "any-structure",
     "any-supervise",
     "any-ttl-cache",
     "any-versioned",
@@ -60,6 +59,7 @@ members = [
     "content-digest",
     "content-extract",
     "convert-md",
+    "coupling-report",
     "dir-trust",
     "dom-schema",
     "duckdb-sidecar",
@@ -992,35 +992,6 @@ provides-extras = ["parakeet", "embed", "tts"]
 dev = [
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "numpy", specifier = ">=1.24,<3" },
-    { name = "pytest", specifier = ">=8,<10" },
-    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
-]
-
-[[package]]
-name = "any-structure"
-version = "0.1.0"
-source = { editable = "packages/any-structure" }
-dependencies = [
-    { name = "grimp" },
-    { name = "verb-cli" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hypothesis" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "grimp", specifier = ">=3.17,<4" },
-    { name = "verb-cli", editable = "packages/verb-cli" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
@@ -2031,6 +2002,35 @@ dev = [
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
     { name = "python-docx", specifier = ">=1.2,<2" },
+]
+
+[[package]]
+name = "coupling-report"
+version = "0.1.0"
+source = { editable = "packages/coupling-report" }
+dependencies = [
+    { name = "grimp" },
+    { name = "verb-cli" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "grimp", specifier = ">=3.17,<4" },
+    { name = "verb-cli", editable = "packages/verb-cli" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
 
 [[package]]

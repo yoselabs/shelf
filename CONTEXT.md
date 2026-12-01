@@ -21,7 +21,7 @@ One entry per term: a one-line definition, `_Avoid_:` names where a near-synonym
 - **Shelf**: the repo; the corpus of shared software pieces.
 - **MicroSoftware**: one reusable, ownable unit; its directory is its identity.
   _Avoid_: Implementation (a MicroSoftware is a Contract plus whichever Implementation currently wins its tests).
-- **Kind**: what sort of MicroSoftware it is: primitive, any-lib, composite, cli, framework, config-preset or skill.
+- **Kind**: what sort of MicroSoftware it is: primitive, any-lib, composite, cli, framework, config-preset, skill or tool (a meta package for tooling, not an importable app library; named descriptively, ADR 0008).
 - **Tier**: T0 primitive, T1 any-*, T2 composite; T3 Product is out of the shelf (the apps).
 - **Release**: a tag in the repo, namespaced per package (`anyllm-v0.2.0`); the version.
 - **Capability**: the stable "stop-caring" promise a MicroSoftware provides; what an app no longer must care about.
@@ -51,7 +51,7 @@ One entry per term: a one-line definition, `_Avoid_:` names where a near-synonym
 ```
 Shelf ─ the repo; the corpus of shared software pieces               (a2kay analogue: Vault)
   └─ MicroSoftware ─ one reusable, ownable unit                       dir = identity
-       ├─ Kind ─ primitive | any-lib | composite | cli | framework | config-preset | skill
+       ├─ Kind ─ primitive | any-lib | composite | cli | framework | config-preset | skill | tool
        ├─ Tier ─ T0 primitive · T1 any-* · T2 composite               (T3 Product is OUT — the apps)
        ├─ Release ─ a git tag; the version                            "anyllm-v0.2.0"
        └─ provides ▸ Capability ─ the stable "stop-caring" promise    what an app no longer must care about

@@ -514,7 +514,7 @@
           },
           {
             "imported": "verb_cli",
-            "importer": "any_structure.cli",
+            "importer": "coupling_report.cli",
             "line": 10,
             "text": "from verb_cli import POSITIONAL, VerbCli"
           },
@@ -874,7 +874,7 @@
           "any_pipeline",
           "any_proc",
           "any_speech",
-          "any_structure",
+          "coupling_report",
           "any_supervise",
           "any_ttl_cache",
           "any_versioned",
@@ -2529,111 +2529,111 @@
         "count": 15,
         "offenders": [
           {
-            "imported": "any_structure.cli",
-            "importer": "any_structure.__main__",
+            "imported": "coupling_report.cli",
+            "importer": "coupling_report.__main__",
             "line": 7,
             "text": "from .cli import main"
           },
           {
-            "imported": "any_structure.thresholds",
-            "importer": "any_structure.catalog",
+            "imported": "coupling_report.thresholds",
+            "importer": "coupling_report.catalog",
             "line": 11,
             "text": "from .thresholds import THRESHOLDS"
           },
           {
-            "imported": "any_structure.catalog",
-            "importer": "any_structure.cli",
+            "imported": "coupling_report.catalog",
+            "importer": "coupling_report.cli",
             "line": 12,
             "text": "from .catalog import ANTIPATTERNS"
           },
           {
-            "imported": "any_structure.render",
-            "importer": "any_structure.cli",
+            "imported": "coupling_report.render",
+            "importer": "coupling_report.cli",
             "line": 13,
             "text": "from .render import render_markdown"
           },
           {
-            "imported": "any_structure.report",
-            "importer": "any_structure.cli",
+            "imported": "coupling_report.report",
+            "importer": "coupling_report.cli",
             "line": 14,
             "text": "from .report import build_report"
           },
           {
-            "imported": "any_structure.model",
-            "importer": "any_structure.detect",
+            "imported": "coupling_report.model",
+            "importer": "coupling_report.detect",
             "line": 14,
             "text": "from .model import Import, Snapshot"
           },
           {
-            "imported": "any_structure.scc",
-            "importer": "any_structure.detect",
+            "imported": "coupling_report.scc",
+            "importer": "coupling_report.detect",
             "line": 8,
             "text": "from . import scc"
           },
           {
-            "imported": "any_structure.thresholds",
-            "importer": "any_structure.detect",
+            "imported": "coupling_report.thresholds",
+            "importer": "coupling_report.detect",
             "line": 9,
             "text": "from .thresholds import THRESHOLDS"
           },
           {
-            "imported": "any_structure.units",
-            "importer": "any_structure.detect",
+            "imported": "coupling_report.units",
+            "importer": "coupling_report.detect",
             "line": 15,
             "text": "from .units import Layout"
           },
           {
-            "imported": "any_structure.model",
-            "importer": "any_structure.graph",
+            "imported": "coupling_report.model",
+            "importer": "coupling_report.graph",
             "line": 11,
             "text": "from .model import Import, Snapshot"
           },
           {
-            "imported": "any_structure.detect",
-            "importer": "any_structure.report",
+            "imported": "coupling_report.detect",
+            "importer": "coupling_report.report",
             "line": 7,
             "text": "from . import detect, graph, tests_scan"
           },
           {
-            "imported": "any_structure.graph",
-            "importer": "any_structure.report",
+            "imported": "coupling_report.graph",
+            "importer": "coupling_report.report",
             "line": 7,
             "text": "from . import detect, graph, tests_scan"
           },
           {
-            "imported": "any_structure.tests_scan",
-            "importer": "any_structure.report",
+            "imported": "coupling_report.tests_scan",
+            "importer": "coupling_report.report",
             "line": 7,
             "text": "from . import detect, graph, tests_scan"
           },
           {
-            "imported": "any_structure.units",
-            "importer": "any_structure.report",
+            "imported": "coupling_report.units",
+            "importer": "coupling_report.report",
             "line": 8,
             "text": "from .units import Layout"
           },
           {
-            "imported": "any_structure.thresholds",
-            "importer": "any_structure.units",
+            "imported": "coupling_report.thresholds",
+            "importer": "coupling_report.units",
             "line": 7,
             "text": "from .thresholds import THRESHOLDS"
           }
         ],
-        "parent": "any_structure",
+        "parent": "coupling_report",
         "type": "independence",
         "units": [
-          "any_structure.__main__",
-          "any_structure.catalog",
-          "any_structure.cli",
-          "any_structure.detect",
-          "any_structure.graph",
-          "any_structure.model",
-          "any_structure.render",
-          "any_structure.report",
-          "any_structure.scc",
-          "any_structure.tests_scan",
-          "any_structure.thresholds",
-          "any_structure.units"
+          "coupling_report.__main__",
+          "coupling_report.catalog",
+          "coupling_report.cli",
+          "coupling_report.detect",
+          "coupling_report.graph",
+          "coupling_report.model",
+          "coupling_report.render",
+          "coupling_report.report",
+          "coupling_report.scc",
+          "coupling_report.tests_scan",
+          "coupling_report.thresholds",
+          "coupling_report.units"
         ]
       },
       {
@@ -6932,7 +6932,7 @@
     "any_recorded_fixture",
     "any_shell_policy",
     "any_speech",
-    "any_structure",
+    "coupling_report",
     "any_supervise",
     "any_ttl_cache",
     "any_versioned",

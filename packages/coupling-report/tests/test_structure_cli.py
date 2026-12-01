@@ -1,4 +1,4 @@
-"""`any-structure report <package-root> --package NAME` writes the JSON report and the Markdown summary."""
+"""`coupling-report report <package-root> --package NAME` writes the JSON report and the Markdown summary."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from any_structure.cli import build_cli, main
+from coupling_report.cli import build_cli, main
 from verb_cli.testing import assert_help_tree
 
 if TYPE_CHECKING:
@@ -49,8 +49,8 @@ def test_help_answers_and_changes_nothing(argv: list[str], capsys: pytest.Captur
     with pytest.raises(SystemExit) as stop:
         main(argv)
     assert stop.value.code == 0
-    assert "usage: any-structure" in capsys.readouterr().out
+    assert "usage: coupling-report" in capsys.readouterr().out
 
 
 def test_every_verb_documents_its_flags() -> None:
-    assert_help_tree(build_cli().parser(prog="any-structure"))
+    assert_help_tree(build_cli().parser(prog="coupling-report"))
