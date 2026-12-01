@@ -134,8 +134,9 @@ def explain(
     """`(skips, runs)`: the steps among `names` not to start, each with the `skipped NAME: receipt HASH` line to print, and the others
     each with a one-line reason they run (`run test: no receipt for 1a2b3c4d`).
 
-    A step is skipped only when a receipt says it passed on its current inputs; a step that never did runs, whatever changed since the
-    base. A step declaring nothing, a tree git cannot read and a missing receipts file all run.
+    A step is skipped only when a receipt says it passed on its current inputs and it reads only the tree (not `always_steps`);
+    a step that never did runs, whatever changed since the base.
+    A step declaring nothing, a tree git cannot read and a missing receipts file all run.
     """
     wanted = declared(repo)
     runs = {name: f"run {name}: declares no inputs" for name in names if name not in wanted}
@@ -144,9 +145,12 @@ def explain(
     if files is None or receipts is None:
         return {}, {name: runs.get(name, f"run {name}: tree unknown") for name in names}
     keys = step_keys(repo, names, files)
+    always = set(always_steps(repo))  # they read the commits or things outside the tree: a same-tree receipt proves nothing (shelf-6jir)
     skips: dict[str, str] = {}
     for name, found in keys.items():
-        if receipts.has(receipt_name(name), found):
+        if name in always:
+            runs[name] = f"run {name}: reads more than the tree"
+        elif receipts.has(receipt_name(name), found):
             skips[name] = f"{changed.SKIPPED_PREFIX}{name}: receipt {found[:SHORT]}"
         else:
             runs[name] = f"run {name}: no receipt for {found[:SHORT]}"

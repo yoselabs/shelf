@@ -107,7 +107,7 @@ def test_the_gates_own_steps_are_all_declared() -> None:
     assert {"lint-changed", "typecheck", "test", "blueprint"} <= set(STEPS)
 
 
-@pytest.mark.parametrize("step", STEPS)
+@pytest.mark.parametrize("step", [n for n in STEPS if n not in inputs.always_steps(ROOT)])  # those run always (shelf-6jir)
 def test_golden_an_unchanged_tree_starts_no_process_for_a_step_and_asks_git_at_most_three_times(
     step: str, clone: Path, tmp_path: Path
 ) -> None:
@@ -183,6 +183,17 @@ def test_a_step_with_a_matching_changed_file_runs_and_one_without_is_skipped(clo
 def test_a_step_with_no_declaration_always_runs(clone: Path, tmp_path: Path) -> None:
     runs, _ = _steps(clone, tmp_path, "unlisted", "typecheck")
     assert runs == ["unlisted"]
+
+
+def test_a_change_set_step_runs_though_a_same_tree_receipt_exists(clone: Path, tmp_path: Path) -> None:
+    """shelf-6jir: a secret committed then removed leaves the tree as it was, so the receipt matches; secrets reads the commits."""
+    (clone / "leak.txt").write_text("secret\n")
+    _git(clone, "add", "-A")
+    _git(clone, "commit", "-q", "-m", "add secret")
+    _git(clone, "rm", "-q", "leak.txt")
+    _git(clone, "commit", "-q", "-m", "remove secret")
+    runs, _ = _steps(clone, tmp_path, "secrets", "typecheck")
+    assert runs == ["secrets"]  # typecheck still skips by receipt; secrets (`[wide]` change-set) never does
 
 
 def test_a_changed_declaration_file_runs_every_step(clone: Path, tmp_path: Path) -> None:
