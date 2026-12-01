@@ -40,6 +40,7 @@ the file holds the reasons, the rejected options and the history.
 
 - [0001](0001-repo-topology.md) **Repo topology, one shared repo, git-tag versions**: One shared repo holds all packages as a uv workspace; versions are namespaced git tags, never deleted; apps stay separate repos and pin by tag.
 - [0008](0008-name-packages-for-the-deliverable.md) **Name packages for the deliverable**: Name a package for what it delivers, tested before the first tag; a tool package gets a descriptive name with no `any-` or `tool-` prefix and `kind = "tool"` in the catalog.
+- ["0037"](0037-fastmcp-is-the-registry-mcp-http-projects-it.md) **FastMCP is the verb registry; mcp-http projects it to HTTP**: A verb is a FastMCP tool; no neutral verbs core or per-surface bridges. One package, mcp-http, turns a built server into OpenAPI 3.1 and Starlette routes; a2effect carries http_status.
 
 ## skills
 
