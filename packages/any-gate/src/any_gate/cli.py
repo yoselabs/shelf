@@ -315,6 +315,8 @@ def _gate_held(
     counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
     if run is not None:
+        step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}  # where a step may leave `<step>.detail.json` for the summary
+    if run is not None:
         run.plan(args.names, skip, why)
 
     def began(name: str) -> None:

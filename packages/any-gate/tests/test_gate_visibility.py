@@ -36,6 +36,7 @@ FAKE = textwrap.dedent(
       ok) echo "ok output" ;;
       fail) echo "boom: the reason"; exit 3 ;;
       slow) sleep 2; echo slow ;;
+      detailed) echo '{"top5": ["3.0s a::b"]}' > "$GATE_DETAIL_DIR/detailed.detail.json" ;;
       live) echo "first line"; touch "$MEET/a"; n=0; while [ ! -e "$MEET/b" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done ;;
     esac
     """
@@ -155,6 +156,13 @@ def test_a_gate_over_its_budget_prints_the_load_it_ran_under(fake: str) -> None:
     done = _run(fake, "slow", "--gate-budget", "1")
     over = next(line for line in done.stderr.splitlines() if "over the 1s gate budget" in line)
     assert re.search(r"load [\d.]+ -> [\d.]+ \(max [\d.]+\)", over)
+
+
+def test_a_step_may_leave_detail_in_the_run_folder_and_the_summary_shows_it(fake: str, tmp_path: Path) -> None:
+    _run(fake, "ok", "detailed")
+    steps = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())["steps"]
+    assert steps["detailed"]["detail"] == {"top5": ["3.0s a::b"]}
+    assert "detail" not in steps["ok"]
 
 
 def test_a_log_folder_that_cannot_be_written_does_not_fail_the_gate(fake: str, tmp_path: Path) -> None:

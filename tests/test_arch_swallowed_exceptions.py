@@ -102,7 +102,7 @@ _ALLOWED = {
         ("any-agent/src/any_agent/harnesses/opencode.py", 1),
         ("any-gate/src/any_gate/gate_lease.py", 1),
         ("any-gate/src/any_gate/history.py", 2),
-        ("any-gate/src/any_gate/runlog.py", 3),
+        ("any-gate/src/any_gate/runlog.py", 4),
         ("any-net/src/any_net/probe.py", 1),
     ),
     **_rows(

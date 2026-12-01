@@ -7,7 +7,9 @@ last, after `-m` has deselected, so its count and its lanes describe exactly wha
 
 from __future__ import annotations
 
+import json
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,6 +31,7 @@ def lane_of(item: pytest.Item) -> str:
 
 def pytest_addoption(parser: Parser) -> None:
     parser.addoption("--any-gate-lane", choices=("parallel", *LANES), default=None, help="run only this lane's tests")
+    parser.addoption("--any-gate-durations", default=None, metavar="PATH", help="write each test's seconds to this JSON file")
     parser.addoption("--any-gate-report", action="store_true", default=False, help="print the selected count and the lanes in use")
 
 
@@ -45,3 +48,26 @@ def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> N
     if config.getoption("--any-gate-report"):
         seen = [name for name in LANES if any(lane_of(item) == name for item in items)]
         sys.stdout.write(f"{PREFIX} {len(items)} {' '.join(seen)}\n")
+
+
+class Durations:
+    """Adds up each test's setup, call and teardown seconds and writes them where `--any-gate-durations` says.
+
+    Under xdist the controller hears every worker's reports; a worker leaves the file to its controller.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.path = Path(path)
+        self.seconds: dict[str, float] = {}
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        self.seconds[report.nodeid] = self.seconds.get(report.nodeid, 0.0) + report.duration
+
+    def pytest_sessionfinish(self, session: pytest.Session) -> None:
+        if not hasattr(session.config, "workerinput"):
+            self.path.write_text(json.dumps(self.seconds), encoding="utf-8")
+
+
+def pytest_configure(config: Config) -> None:
+    if path := config.getoption("--any-gate-durations"):
+        config.pluginmanager.register(Durations(path), "any-gate-durations")

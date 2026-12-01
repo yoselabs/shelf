@@ -7,8 +7,11 @@ that is not a failure. A repo declares the `serial` and `quarantine` markers its
 
 from __future__ import annotations
 
+import json
 import sys
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from any_gate.plan import detect
@@ -21,7 +24,6 @@ from any_gate_python.lanes_plugin import PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from pathlib import Path
 
 __all__ = ["Outcome", "Stage", "run_tests"]
 
@@ -46,6 +48,7 @@ class Outcome:
 
     stages: tuple[Stage, ...]
     tests: int = 0
+    durations: Mapping[str, float] = field(default_factory=dict)  # test id -> seconds (setup + call + teardown), every stage
 
     @property
     def ok(self) -> bool:
@@ -69,6 +72,14 @@ def _niced(cmd: list[str], nice: int, env: Mapping[str, str]) -> list[str]:
     except NotFound:
         return cmd
     return [str(found.path), "-n", str(nice), *cmd]
+
+
+def _read(path: str) -> dict[str, float]:
+    """The test seconds a stage wrote; none when it was stopped before it could."""
+    try:
+        return {str(k): float(v) for k, v in json.loads(Path(path).read_text(encoding="utf-8")).items()}
+    except FileNotFoundError:
+        return {}
 
 
 def _collect(
@@ -128,6 +139,8 @@ def run_tests(
     else:
         pool = workers
     stages: list[Stage] = []
+    seconds: dict[str, float] = {}
+    scratch = tempfile.TemporaryDirectory()
     for name, alone in _STAGES:
         if name != "parallel" and name not in lanes:
             continue
@@ -141,6 +154,7 @@ def run_tests(
             "-p",
             "any_gate_python.lanes_plugin",
             f"--any-gate-lane={name}",
+            f"--any-gate-durations={scratch.name}/{name}.json",
             *extra,
         ]
         if pool > 1 and not alone:
@@ -149,6 +163,8 @@ def run_tests(
             _niced([*cmd, *paths], nice, env), cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle
         )
         stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
+        seconds.update(_read(f"{scratch.name}/{name}.json"))
         if result.timed_out and name == "parallel":
             break  # a stopped run says nothing about the stages after it
-    return Outcome(tuple(stages), count)
+    scratch.cleanup()
+    return Outcome(tuple(stages), count, seconds)

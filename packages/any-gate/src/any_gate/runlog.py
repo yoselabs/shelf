@@ -89,7 +89,15 @@ class RunLog:
     def mark(self, name: str, status: str, seconds: int = 0) -> None:
         if name in self.steps:
             self.steps[name].update(status=status, seconds=seconds)
+            self._detail(name)
             self.write()
+
+    def _detail(self, name: str) -> None:
+        """Show what a step left in `<run folder>/<name>.detail.json` (the test step's slowest tests); nothing when it left none."""
+        try:
+            self.steps[name]["detail"] = json.loads((self.folder / f"{name}.detail.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return
 
     def finish(self, state: str) -> None:
         self.state = state
