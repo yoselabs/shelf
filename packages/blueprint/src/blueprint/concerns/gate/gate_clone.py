@@ -71,7 +71,7 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
     if not isinstance(budget, int):
         return not_set_up(
             f"fresh-clone gate passed in {took}s; no budget recorded",
-            f"record `clean-clone-seconds = {took * 2}` under [settings] in docs/blueprint/blueprint.toml",
+            f"record `clean-clone-seconds = {took * 2}` under [settings] in .config/blueprint.toml",
             FixedBy.AUTO,
         )
     if took > budget:

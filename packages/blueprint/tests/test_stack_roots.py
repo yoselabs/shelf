@@ -259,7 +259,7 @@ def test_both_blueprint_toml_files_is_a_problem_that_names_the_move(repo: Repo) 
     repo.write("blueprint.toml", "")
     repo.write("docs/blueprint/blueprint.toml", "")
     problems = run(repo.root, concern="stack", env=repo.env).problems
-    assert any("git mv docs/blueprint/blueprint.toml blueprint.toml" in p for p in problems), problems
+    assert any("git mv docs/blueprint/blueprint.toml .config/blueprint.toml, merge blueprint.toml into it" in p for p in problems), problems
 
 
 def test_just_must_be_pinned_in_mise_when_the_python_stack_is_not_at_the_root(repo: Repo) -> None:

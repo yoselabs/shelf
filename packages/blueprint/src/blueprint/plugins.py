@@ -82,9 +82,9 @@ def resolve(switches: tuple[tuple[str, bool], ...], plugins: dict[str, Plugin] |
     reasons: dict[str, str] = {}
     for plugin in plugins.values():
         if chosen.get(plugin.id) is False:
-            reasons[plugin.id] = "switched off in docs/blueprint/blueprint.toml"
+            reasons[plugin.id] = "switched off in .config/blueprint.toml"
         elif plugin.default == "off" and chosen.get(plugin.id) is not True:
-            reasons[plugin.id] = "off by default; switch it on in docs/blueprint/blueprint.toml"
+            reasons[plugin.id] = "off by default; switch it on in .config/blueprint.toml"
     changed = True
     while changed:
         changed = False

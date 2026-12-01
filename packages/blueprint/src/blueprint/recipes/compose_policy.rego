@@ -1,7 +1,7 @@
 # Compose policy (a blueprint recipe: `blueprint init` writes it): architecture (five deny rules) and the healthcheck rule tests read. conftest reads the compose YAML directly,
 # no Docker CLI needed:
-#   conftest test --combine --policy policy docs/blueprint/blueprint.toml $(git ls-files 'compose.y*ml')
-# --combine hands the policy every file at once as input[i] = {path, contents}. docs/blueprint/blueprint.toml is one of
+#   conftest test --combine --policy policy .config/blueprint.toml $(git ls-files 'compose.y*ml')
+# --combine hands the policy every file at once as input[i] = {path, contents}. .config/blueprint.toml is one of
 # them: its [[override]] tables are the exemptions, the same file and format every blueprint exception uses. (conftest
 # 0.71.1 loads only .json and .yaml through --data, so the TOML cannot arrive as data.override; as an input it parses.)
 # A service is excused from one rule by an override with a reason:
@@ -78,21 +78,21 @@ lapsed(o) if {
 
 warn contains msg if {
 	not is_array(input)
-	msg := "conftest ran without --combine, so docs/blueprint/blueprint.toml [[override]] entries are not read; run `conftest test --combine --policy policy docs/blueprint/blueprint.toml <compose files>`"
+	msg := "conftest ran without --combine, so .config/blueprint.toml [[override]] entries are not read; run `conftest test --combine --policy policy .config/blueprint.toml <compose files>`"
 }
 
 deny contains msg if {
 	some [path, name] in services
 	svc(path, name).privileged == true
 	not exempt(name, "privileged")
-	msg := sprintf("%s: service %q: privileged: true gives the container the host; remove it or add an [[override]] id = \"compose.privileged\" scope = \"service:%s\" with a reason to docs/blueprint/blueprint.toml", [path, name, name])
+	msg := sprintf("%s: service %q: privileged: true gives the container the host; remove it or add an [[override]] id = \"compose.privileged\" scope = \"service:%s\" with a reason to .config/blueprint.toml", [path, name, name])
 }
 
 deny contains msg if {
 	some [path, name] in services
 	svc(path, name).network_mode == "host"
 	not exempt(name, "host_network")
-	msg := sprintf("%s: service %q: network_mode: host bypasses the network model; use a declared network or add an [[override]] id = \"compose.host_network\" scope = \"service:%s\" to docs/blueprint/blueprint.toml", [path, name, name])
+	msg := sprintf("%s: service %q: network_mode: host bypasses the network model; use a declared network or add an [[override]] id = \"compose.host_network\" scope = \"service:%s\" to .config/blueprint.toml", [path, name, name])
 }
 
 deny contains msg if {
@@ -101,7 +101,7 @@ deny contains msg if {
 	src := bind_source(v)
 	contains(src, "docker.sock")
 	not exempt(name, "docker_socket")
-	msg := sprintf("%s: service %q: mounts the docker socket (%s), which is root on the host; if intended add an [[override]] id = \"compose.docker_socket\" scope = \"service:%s\" with a reason to docs/blueprint/blueprint.toml", [path, name, src, name])
+	msg := sprintf("%s: service %q: mounts the docker socket (%s), which is root on the host; if intended add an [[override]] id = \"compose.docker_socket\" scope = \"service:%s\" with a reason to .config/blueprint.toml", [path, name, src, name])
 }
 
 bind_source(v) := split(v, ":")[0] if is_string(v)
@@ -117,7 +117,7 @@ deny contains msg if {
 	published(p)
 	not bound(p)
 	not exempt(name, "unbound_port")
-	msg := sprintf("%s: service %q: port %v is published on every interface; bind it (127.0.0.1:... or a host address) or add an [[override]] id = \"compose.unbound_port\" scope = \"service:%s\" to docs/blueprint/blueprint.toml", [path, name, p, name])
+	msg := sprintf("%s: service %q: port %v is published on every interface; bind it (127.0.0.1:... or a host address) or add an [[override]] id = \"compose.unbound_port\" scope = \"service:%s\" to .config/blueprint.toml", [path, name, p, name])
 }
 
 # short form: "[ip:]published:target[/proto]" (an IPv6 literal is bracketed); a bare container port is not published
@@ -148,7 +148,7 @@ deny contains msg if {
 	not svc(path, name).network_mode
 	not svc(path, name).networks
 	not exempt(name, "default_network")
-	msg := sprintf("%s: service %q: no networks: key, so it lands on the project default network; list a declared network or add an [[override]] id = \"compose.default_network\" scope = \"service:%s\" to docs/blueprint/blueprint.toml", [path, name, name])
+	msg := sprintf("%s: service %q: no networks: key, so it lands on the project default network; list a declared network or add an [[override]] id = \"compose.default_network\" scope = \"service:%s\" to .config/blueprint.toml", [path, name, name])
 }
 
 deny contains msg if {
@@ -172,7 +172,7 @@ deny contains msg if {
 	s := svc(path, name)
 	not s.healthcheck
 	not exempt_health(name, s)
-	msg := sprintf("%s: service %q: no healthcheck: the deploy cannot wait for it; add one or an [[override]] id = \"compose.healthcheck\" scope = \"service:%s\" with a reason to docs/blueprint/blueprint.toml", [path, name, name])
+	msg := sprintf("%s: service %q: no healthcheck: the deploy cannot wait for it; add one or an [[override]] id = \"compose.healthcheck\" scope = \"service:%s\" with a reason to .config/blueprint.toml", [path, name, name])
 }
 
 exempt_health(name, _) if exempt(name, "healthcheck")
@@ -194,4 +194,4 @@ warn contains msg if {
 	msg := moved(f.path, name, rule)
 }
 
-moved(path, name, rule) := sprintf("%s: service %q: x-policy-exempt still excuses %s but is the old shape; move it to docs/blueprint/blueprint.toml: [[override]] id = \"compose.%s\" scope = \"service:%s\" reason = \"...\" decided_by = \"owner\" expires = <date> (or adr = \"NNNN\")", [path, name, rule, rule, name])
+moved(path, name, rule) := sprintf("%s: service %q: x-policy-exempt still excuses %s but is the old shape; move it to .config/blueprint.toml: [[override]] id = \"compose.%s\" scope = \"service:%s\" reason = \"...\" decided_by = \"owner\" expires = <date> (or adr = \"NNNN\")", [path, name, rule, rule, name])

@@ -72,7 +72,7 @@ _PROBE = "#!/usr/bin/env bash\nset -uo pipefail\necho probing\n"
 
 def _strict_override(repo: Repo, scope: str, fields: str = "expires = 2099-01-01\n") -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[override]]\nid = "stack.shell.strict-mode"\nscope = "{scope}"\nreason = "reports every failing host"\n{fields}',
     )
 
@@ -109,7 +109,7 @@ def test_a_strict_marker_is_still_honoured_and_notices_the_override_to_write(rep
     repo.write_executable("tools/probe.sh", "#!/usr/bin/env bash\n# strict: no -e, reports every failing host\nset -uo pipefail\n")
     assert _strict(repo)[0] is Verdict.PASSING
     (notice,) = run(repo.root, concern="stack", env=repo.env).notices
-    assert "move this to an [[override]] in docs/blueprint/blueprint.toml" in notice
+    assert "move this to an [[override]] in .config/blueprint.toml" in notice
     assert 'id = "stack.shell.strict-mode"' in notice
     assert 'scope = "tools/probe.sh"' in notice
     assert 'reason = "reports every failing host"' in notice
@@ -199,7 +199,7 @@ def test_bats_tests_run_by_the_gate_pass_the_shell_tests_row(repo: Repo) -> None
 def test_the_compose_policy_in_the_gate_passes_architecture_and_tests(repo: Repo) -> None:
     repo.write("stacks/web/compose.yml", "services: {}\n")
     repo.write("policy/compose.rego", "package main\ndeny contains msg if { false }\n# healthcheck\n")
-    repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
+    repo.write(".config/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
     repo.write("justfile", "check: policy\npolicy:\n    conftest test --policy policy stacks/*/compose.yml\n")
     rows = _rows(repo)
     assert rows["stack.compose.architecture"][0] is Verdict.PASSING
@@ -241,7 +241,7 @@ def test_an_ignored_script_is_not_a_shell_stack(repo: Repo) -> None:
     # a2kay 2026-10-12: two macOS-only, hand-run scripts; an ignore naming a file (not a folder) must hold.
     repo.write_executable("packaging/macos/build_app.sh", _LONG)
     reason = 'reason = "macOS-only tool the owner runs by hand"\nexpires = 2099-01-01\n'
-    repo.write("docs/blueprint/blueprint.toml", f'[[profile.ignore]]\npath = "packaging/macos/build_app.sh"\n{reason}')
+    repo.write(".config/blueprint.toml", f'[[profile.ignore]]\npath = "packaging/macos/build_app.sh"\n{reason}')
     assert "stack.shell.profile" not in _rows(repo)
 
 
@@ -254,7 +254,7 @@ def _images(repo: Repo, *, ships: bool = True) -> None:
     repo.write("images/a/Dockerfile", "FROM python:3.12-slim\n")
     repo.write("justfile", "check: img\nimg:\n    docker build -q -f images/a/Dockerfile .\n")
     if ships:
-        repo.write("docs/blueprint/blueprint.toml", _SHIPS)
+        repo.write(".config/blueprint.toml", _SHIPS)
 
 
 def test_a_shipped_image_needs_an_updater_and_names_the_file(repo: Repo) -> None:
@@ -292,7 +292,7 @@ def test_a_compose_file_nothing_deploys_needs_no_healthcheck_or_architecture_pol
 
 def test_a_declared_deployed_trait_makes_the_compose_policy_needed(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
-    repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
+    repo.write(".config/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
     rows = _rows(repo)
     for row in _COMPOSE_ROWS:
         assert rows[row][0] is Verdict.NOT_SET_UP
@@ -301,7 +301,7 @@ def test_a_declared_deployed_trait_makes_the_compose_policy_needed(repo: Repo) -
 def test_a_classified_deployed_claim_makes_the_compose_policy_needed(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[profile]\nkind = "infrastructure"\n\n[[profile.classified]]\n'
         'claim = "deployed"\ndecided_by = "agent"\nreason = "a host pulls it"\n',
     )

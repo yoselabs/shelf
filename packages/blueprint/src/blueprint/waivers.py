@@ -2,7 +2,7 @@
 
 A waiver is `[[tool.blueprint.waivers]]` with `id`, `reason`, `since` and `until` (at most 90 days after `since`, so a
 renewal cannot run forever: the first `since` stays in git history), read from
-`docs/blueprint/blueprint.toml` and from `pyproject.toml`. This module loads and judges them; the runner applies them.
+`.config/blueprint.toml` (or the two older places) and from `pyproject.toml`. This module loads and judges them; the runner applies them.
 """
 
 from __future__ import annotations
@@ -112,11 +112,11 @@ def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:
     )
 
 
-READ_FILES = ("blueprint.toml", "docs/blueprint/blueprint.toml", "pyproject.toml")
+READ_FILES = (".config/blueprint.toml", "docs/blueprint/blueprint.toml", "blueprint.toml", "pyproject.toml")
 
 
 def stray(repo: Path) -> tuple[str, ...]:
-    """One notice per other TOML file that declares waivers: the audit reads only two files, so they count for nothing."""
+    """One notice per other TOML file that declares waivers: the audit reads only these files, so they count for nothing."""
     try:
         out = subprocess.run(
             ["git", "grep", "--untracked", "-l", "-E", r"^\[\[?tool\.blueprint\.waivers|^waivers *=", "--", "*.toml"],
@@ -129,7 +129,7 @@ def stray(repo: Path) -> tuple[str, ...]:
     except (OSError, subprocess.SubprocessError):
         return ()
     return tuple(
-        f"waivers in {path} are not read: put them in docs/blueprint/blueprint.toml or the root pyproject.toml"
+        f"waivers in {path} are not read: put them in .config/blueprint.toml or the root pyproject.toml"
         for path in sorted(out.split())
         if path not in READ_FILES
     )

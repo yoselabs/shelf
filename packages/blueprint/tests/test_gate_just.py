@@ -160,7 +160,7 @@ def test_a_checker_script_nothing_runs_fails_and_one_the_gate_reaches_passes(rep
 def test_clean_clone_runs_just_check(repo: Repo) -> None:
     repo.write("justfile", "check:\n    test -f committed.txt\n")
     repo.write("committed.txt", "x")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     assert _row(repo, "gate.clean-clone")[0] is Verdict.PASSING
     repo.write("justfile", "check:\n    test -f uncommitted.txt\n")
@@ -190,7 +190,7 @@ def _fix(repo: Repo, check_id: str) -> str:
 
 
 def test_a_repo_with_no_code_that_declares_python_gets_the_onboarding_fix(repo: Repo) -> None:
-    repo.write("docs/blueprint/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
+    repo.write(".config/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
     assert "blueprint init" in _fix(repo, "gate.one-command")
 
 
@@ -198,7 +198,7 @@ def test_a_repo_with_no_stack_is_told_how_to_declare_one(repo: Repo) -> None:
     repo.write("README.md", "# idea\n")
     fix = _fix(repo, "gate.one-command")
     assert "stacks = [" in fix
-    assert "docs/blueprint/blueprint.toml" in fix
+    assert ".config/blueprint.toml" in fix
 
 
 def _runner_fix(repo: Repo) -> str:

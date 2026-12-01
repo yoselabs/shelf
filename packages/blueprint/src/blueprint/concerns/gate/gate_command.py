@@ -28,8 +28,7 @@ def one_command(ctx: Context) -> Finding:
     generic = "add a justfile whose `check` recipe runs every linter and the tests"
     if not ctx.profile.stacks:
         generic += (
-            '; no code yet? declare the stack it will have, `[profile] stacks = ["python-uv"]` in '
-            "docs/blueprint/blueprint.toml, for its own fix"
+            '; no code yet? declare the stack it will have, `[profile] stacks = ["python-uv"]` in .config/blueprint.toml, for its own fix'
         )
     fixer = (onboard, FixedBy.AUTO) if onboard else (generic, FixedBy.AGENT)
     gate = gate_graph.load(ctx)

@@ -13,7 +13,7 @@ distilled_into: blueprint profile.justification_problem; runner problems; templa
 
 ## Decision
 
-- Each `[[override]]` and each `[[profile.ignore]]` entry in `docs/blueprint/blueprint.toml` has a non-empty
+- Each `[[override]]` and each `[[profile.ignore]]` entry in `.config/blueprint.toml` has a non-empty
   `reason` and exactly one kind of life:
   - `expires = <date>`: temporary; it stops counting on that date.
   - `adr = "NNNN"`: durable; it names an accepted ADR in `docs/adr/` that records the decision (lifesim: no CI,

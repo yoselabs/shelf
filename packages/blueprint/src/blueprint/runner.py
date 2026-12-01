@@ -125,7 +125,7 @@ def scoped_dead_notices(ctx: Context, row_ids: set[str]) -> tuple[str, ...]:
             gone = o.id in row_ids and (o.id, o.scope) not in ctx.used_overrides
         if gone:
             out.append(
-                f"override `{o.id}` scope `{o.scope}` excuses nothing: no offender matches it; delete it from docs/blueprint/blueprint.toml"
+                f"override `{o.id}` scope `{o.scope}` excuses nothing: no offender matches it; delete it from .config/blueprint.toml"
             )
     return tuple(out)
 
@@ -217,7 +217,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     # A scoped override acts inside its check (Context.excused); only an unscoped one overrides the whole row.
     override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
     if override is not None and verdict in {Verdict.PASSING, Verdict.NOT_APPLICABLE} and override.problem(today) is None:
-        dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from docs/blueprint/blueprint.toml")
+        dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
     if override is not None and verdict is not Verdict.PASSING:
         problem = override.problem(today)
         if problem is None:
