@@ -1,5 +1,5 @@
 ---
-id: "0037"
+id: 0037
 title: FastMCP is the verb registry; mcp-http projects it to HTTP
 statement: A verb is a FastMCP tool; no neutral verbs core or per-surface bridges. One package, mcp-http, turns a built server into OpenAPI 3.1 and Starlette routes; a2effect carries http_status.
 concerns: [packaging, workflow]
