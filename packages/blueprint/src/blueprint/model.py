@@ -334,7 +334,26 @@ class Context:
     def run(
         self, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str] | None:
-        """Run `argv` in the repo (or `cwd`), with this context's env or `env`; None when the program is missing or times out."""
+        """Run `argv` in the repo (or `cwd`), with this context's env or `env`; None when the program is missing or times out.
+
+        A question about the repo (no `cwd`) is asked once per run, by argv and env, and the answer, a miss included, is kept in
+        `memo`: the audit changes nothing in the repo, so it cannot change under a cached answer. A process start costs ~20 ms
+        under a file scanner. A run in another `cwd` (a clone, a sandbox the audit builds and changes) is never cached; `run_fresh`
+        is the same without the cache.
+        """
+        key = None if cwd is not None else f"run:{argv}:{sorted((env or self.env).items())}"
+        if key is not None and key in self.memo:
+            cached = self.memo[key]
+            return cached if isinstance(cached, subprocess.CompletedProcess) else None
+        done = self.run_fresh(*argv, timeout=timeout, cwd=cwd, env=env)
+        if key is not None:
+            self.memo[key] = done
+        return done
+
+    def run_fresh(
+        self, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str] | None:
+        """`run` without the cache: a command whose answer changes during the run (a clone, a load reading)."""
         timeout = max(timeout, float(self.env.get("BLUEPRINT_TIMEOUT", timeout)))
         env = without_git_location(env or self.env)
         exe = shutil.which(argv[0], path=env.get("PATH"))

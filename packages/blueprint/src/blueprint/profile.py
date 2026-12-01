@@ -442,7 +442,7 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
     return "application"
 
 
-def detect(repo: Path, state: State) -> Profile:
+def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:
     """The profile: what the state declares, else what the files say."""
     declared = state.declared
     skip = state.skip
@@ -465,7 +465,7 @@ def detect(repo: Path, state: State) -> Profile:
         edges=state.edges,
         ignore=skip,
     )
-    facts, evidence = detect_facts(Context(repo, profile))
+    facts, evidence = detect_facts(Context(repo, profile, memo=memo if memo is not None else {}))
     # A declaration only adds: detected facts, classified claims and the simple declared values join; nothing is removed.
     claims = (*(f.claim for f in facts), *(j.claim for j in state.classified))
     return replace(
