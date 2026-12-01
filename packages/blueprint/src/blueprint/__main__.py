@@ -174,6 +174,9 @@ def known_flags(argv: list[str]) -> tuple[str, set[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     """The command line."""
+    for stream in (sys.stdout, sys.stderr):  # Windows redirects to cp1252: the report's glyphs would raise UnicodeEncodeError
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # lossy-ok: display: the report is only shown
     words = sys.argv[1:] if argv is None else argv
     rest: list[str] = []
     if "--" in words:  # everything after `--` is pytest's: `blueprint gate test -- -m slow`
