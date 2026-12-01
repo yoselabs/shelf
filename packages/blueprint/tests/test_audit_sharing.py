@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from blueprint import plugins
+from blueprint import model, plugins
 from blueprint.model import Context, Profile
 from blueprint.runner import run
 
@@ -110,3 +110,51 @@ def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.commit()
     assert run(repo.root, env=repo.env).rows == run(repo.root, env=repo.env).rows
+
+
+def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
+    """Every child process `Context.run` starts, as (argv, cwd)."""
+    started: list[tuple[tuple[str, ...], str]] = []
+    original = model.subprocess.run
+
+    def counting(argv: Any, *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        started.append((tuple(argv), str(kwargs.get("cwd"))))
+        return original(argv, *args, **kwargs)
+
+    monkeypatch.setattr(model.subprocess, "run", counting)
+    return started
+
+
+def test_a_child_process_runs_once_per_run_by_argv_and_cwd(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _ctx(repo)
+    started = _count_children(monkeypatch)
+    first = ctx.run("git", "rev-parse", "--git-dir")
+    assert first is not None
+    assert ctx.run("git", "rev-parse", "--git-dir") is first
+    assert ctx.run("git", "rev-parse", "--git-dir", cwd=repo.root) is not None  # another cwd is another question
+    assert ctx.run("git", "rev-parse", "--git-path", "hooks") is not None
+    assert len(started) == 3
+
+
+def test_a_missing_program_is_remembered_too(repo: Repo) -> None:
+    ctx = _ctx(repo)
+    assert ctx.run("no-such-program-xyz") is None
+    assert ctx.memo  # the miss is an answer
+
+
+def test_a_fresh_run_skips_the_cache(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _ctx(repo)
+    started = _count_children(monkeypatch)
+    ctx.run_fresh("git", "rev-parse", "--git-dir")
+    ctx.run_fresh("git", "rev-parse", "--git-dir")
+    assert len(started) == 2
+
+
+def test_a_whole_run_starts_each_distinct_child_once(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    repo.write("justfile", "check:\n    true\n")
+    repo.commit()
+    started = _count_children(monkeypatch)
+    run(repo.root, env=repo.env)
+    repeated = {call for call in started if started.count(call) > 1}
+    assert not repeated

@@ -90,7 +90,7 @@ _LOAD_AVERAGE = re.compile(r"load averages?:\s*([\d.]+)")
 
 def _load_average(ctx: Context) -> str:
     """This machine's 1-minute load average, or that it could not be read: context for an over-budget gate."""
-    done = ctx.run("uptime", timeout=30)
+    done = ctx.run_fresh("uptime", timeout=30)
     found = _LOAD_AVERAGE.search(done.stdout) if done is not None and done.returncode == 0 else None
     return f"load average {found.group(1)}" if found else "load average unavailable (`uptime` did not answer)"
 
@@ -157,7 +157,7 @@ def clean_clone(ctx: Context) -> Finding:
     budget = ctx.settings.get("clean-clone-seconds")
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
-        clone = ctx.run("git", "clone", "--quiet", str(ctx.repo), tmp, timeout=300, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})
+        clone = ctx.run_fresh("git", "clone", "--quiet", str(ctx.repo), tmp, timeout=300, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})
         if clone is None or clone.returncode != 0:
             return not_checked("could not clone the repository")
         judged = (_pull_lfs(ctx, Path(tmp)) if uses_lfs(ctx) else None) or _gate_in(ctx, Path(tmp), budget)
