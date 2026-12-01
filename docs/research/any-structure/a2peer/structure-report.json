@@ -1,0 +1,46 @@
+{
+  "basis": "static",
+  "composition_roots": {
+    "basis": "static",
+    "count": 0,
+    "items": [],
+    "shared_base_layers": []
+  },
+  "contracts": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "folder_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "hubs": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "module_cycles": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "note": "Every number here comes from static import statements (lazy and TYPE_CHECKING imports included; importlib, string plugin names and files loaded by path are invisible). Static closure is an upper bound on what runs, never a test-selection key: measure reach by coverage before using any of it to choose tests. Slice names and layers are the folder structure, not a judgement.",
+  "packages": [
+    "a2peer"
+  ],
+  "prefix_groups": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "schema_version": 1,
+  "totals": {
+    "basis": "static",
+    "import_statements": 0,
+    "modules": 1,
+    "test_files_scanned": 1,
+    "test_files_unparsed": []
+  }
+}

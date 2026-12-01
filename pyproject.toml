@@ -65,6 +65,7 @@ stream-proc = { workspace = true }
 any-agent = { workspace = true }
 any-mailbox = { workspace = true }
 any-disk = { workspace = true }
+any-structure = { workspace = true }
 any-recorded-fixture = { workspace = true }
 task-spec = { workspace = true }
 # test-reach composes py-symbols.
@@ -358,6 +359,7 @@ testpaths = [
     "packages/any-clock/tests",
     "packages/mcp-app/tests",
     "packages/any-disk/tests",
+    "packages/any-structure/tests",
     "packages/any-plugin-cache/tests",
     "packages/plugin-surface/tests",
     "packages/process-lock/tests",
@@ -477,6 +479,7 @@ root_packages = [
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
+    "any_structure",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -579,6 +582,7 @@ source_modules = [
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
+    "any_structure",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -683,6 +687,7 @@ modules = [
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
+    "any_structure",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -794,6 +799,7 @@ ignore_imports = [
     "fts_query -> sqlite_sidecar",
     "any_pipeline.filestore -> atomic_io",
     "any_speech.cli -> verb_cli",
+    "any_structure.cli -> verb_cli",
     "any_agent.procs -> stream_proc",
     "any_agent.supervisor -> stream_proc",
     "any_agent.harnesses.claude -> child_env",
@@ -1049,6 +1055,7 @@ packages = [
     "mcp-app",
     "any-contract",
     "any-disk",
+    "any-structure",
     "any-failure-fp",
     "any-file",
     "any-frontmatter",

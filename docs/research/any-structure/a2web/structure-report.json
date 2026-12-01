@@ -1,0 +1,4414 @@
+{
+  "basis": "static",
+  "composition_roots": {
+    "basis": "static",
+    "count": 1,
+    "items": [
+      {
+        "also_imports": {
+          "a2web.actions": 2,
+          "a2web.cache": 1,
+          "a2web.content_expectations": 1,
+          "a2web.cookie_jar": 1,
+          "a2web.decision_log": 1,
+          "a2web.domain": 1,
+          "a2web.events": 1,
+          "a2web.fetcher_response": 1,
+          "a2web.hints": 1,
+          "a2web.link_digest": 1,
+          "a2web.listing_oracle": 1,
+          "a2web.llm_resource": 1,
+          "a2web.log": 1,
+          "a2web.models": 1,
+          "a2web.settings": 1,
+          "a2web.state": 1,
+          "a2web.uptake": 1
+        },
+        "layer": "a2web.fetcher",
+        "module": "a2web.fetcher",
+        "pattern": "composition-root",
+        "reaches": {
+          "a2web.packages": 4
+        },
+        "tests": [
+          "tests/architecture/test_menu_assembly_is_pure.py",
+          "tests/capabilities/ask_response/test_declared_entity_wire.py",
+          "tests/capabilities/ask_response/test_fetcher_ask.py",
+          "tests/capabilities/browser_cookies/test_fetcher_with_cookies.py",
+          "tests/capabilities/cache/test_ttl_declaration.py",
+          "tests/capabilities/cascade_decision_log/test_unified_executor.py",
+          "tests/capabilities/extraction/test_extraction_ladder.py",
+          "tests/capabilities/extraction/test_menu_assembly.py",
+          "tests/capabilities/extraction/test_wire_content_md.py",
+          "tests/capabilities/fetch_response/test_never_silent_miss.py",
+          "tests/capabilities/json_extract/test_hepsiburada_listing_escalation.py",
+          "tests/capabilities/json_extract/test_json_response_routing.py",
+          "tests/capabilities/json_extract/test_json_synth_browser_tier.py",
+          "tests/capabilities/json_extract/test_json_synth_integration.py",
+          "tests/capabilities/link_affordances/test_heading_link_kind.py",
+          "tests/capabilities/link_affordances/test_json_ld_listing_index.py",
+          "tests/capabilities/link_affordances/test_rehydration_seam.py",
+          "tests/capabilities/listing_completeness/test_handler_listing_sufficiency.py",
+          "tests/capabilities/listing_completeness/test_listing_completeness_scroll.py",
+          "tests/capabilities/quality_gate/test_gate.py",
+          "tests/capabilities/quality_gate/test_structured_answer_exemption.py",
+          "tests/capabilities/refinement_guidance/test_llm_listing_oracle.py",
+          "tests/capabilities/retrieval_completeness/test_archive_snapshot_age.py",
+          "tests/capabilities/retrieval_completeness/test_complete_small_page_promotion.py",
+          "tests/capabilities/retrieval_completeness/test_empty_promotion.py",
+          "tests/capabilities/retrieval_completeness/test_hint_field_names_match_envelope.py",
+          "tests/capabilities/retrieval_completeness/test_not_found_semantics.py",
+          "tests/capabilities/retrieval_completeness/test_thin_semantics.py",
+          "tests/capabilities/site_handlers/test_reddit_zyte.py",
+          "tests/capabilities/tier_pipeline/test_after_tier_execution.py",
+          "tests/capabilities/tier_pipeline/test_archive_escalation.py",
+          "tests/capabilities/tier_pipeline/test_blank_page_escalation.py",
+          "tests/capabilities/tier_pipeline/test_browser_escalation.py",
+          "tests/capabilities/tier_pipeline/test_correlated_witness.py",
+          "tests/capabilities/tier_pipeline/test_deadline_is_an_unfinished_job.py",
+          "tests/capabilities/tier_pipeline/test_default_vhost_hint.py",
+          "tests/capabilities/tier_pipeline/test_fetch_deadline.py",
+          "tests/capabilities/tier_pipeline/test_fetcher.py",
+          "tests/capabilities/tier_pipeline/test_handler_verdict_precedence.py",
+          "tests/capabilities/tier_pipeline/test_ladder_escalation.py",
+          "tests/capabilities/tier_pipeline/test_link_discovery_composition.py",
+          "tests/capabilities/tier_pipeline/test_next_link_drift_is_dropped.py",
+          "tests/capabilities/tier_pipeline/test_obstacle_render.py",
+          "tests/capabilities/tier_pipeline/test_paid_escalation.py",
+          "tests/capabilities/tier_pipeline/test_post_gate_archive_comprehension.py",
+          "tests/capabilities/tier_pipeline/test_pre_rendered_skip_boundary.py",
+          "tests/capabilities/tier_pipeline/test_systematic_browser_floor.py",
+          "tests/capabilities/tier_pipeline/test_transport_escalation.py",
+          "tests/eval_replay/replay.py"
+        ]
+      }
+    ],
+    "shared_base_layers": []
+  },
+  "contracts": {
+    "basis": "static",
+    "count": 16,
+    "items": [
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 426,
+        "offenders": [
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.browser_backends.camoufox",
+            "line": 21,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web._manifests.browser_backends.patchright",
+            "line": 15,
+            "text": "from a2web.log import get_logger"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.browser_backends.patchright",
+            "line": 16,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web._manifests.browser_backends.patchright",
+            "line": 17,
+            "text": "from a2web.state import _emit_browser_stderr"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.browser_backends.zendriver",
+            "line": 31,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web._manifests.eval_systems",
+            "line": 15,
+            "text": "from ...components import Components"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web._manifests.eval_systems",
+            "line": 16,
+            "text": "from ...packages.llm_extract import Provider"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web._manifests.eval_systems",
+            "line": 17,
+            "text": "from ...state import AppState"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.a2web_detail",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import A2WebDetail, EvalSystem"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.a2web_extract",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import A2WebExtract, EvalSystem"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.webfetch_baseline",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import EvalSystem, WebFetchBaseline"
+          },
+          {
+            "imported": "a2web.events.sinks",
+            "importer": "a2web._manifests.sinks.otel",
+            "line": 9,
+            "text": "from a2web.events.sinks import _TRACER, OtelHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sinks.otel",
+            "line": 10,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.arxiv",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.arxiv",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.arxiv",
+            "importer": "a2web._manifests.sites.arxiv",
+            "line": 9,
+            "text": "from a2web.sites.arxiv import ArxivHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.discourse",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.discourse",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.discourse",
+            "importer": "a2web._manifests.sites.discourse",
+            "line": 9,
+            "text": "from a2web.sites.discourse import DiscourseHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.github",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.github",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.github",
+            "importer": "a2web._manifests.sites.github",
+            "line": 9,
+            "text": "from a2web.sites.github import GitHubHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.habr",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.habr",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.habr",
+            "importer": "a2web._manifests.sites.habr",
+            "line": 9,
+            "text": "from a2web.sites.habr import HabrHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.hn",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.hn",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.hn",
+            "importer": "a2web._manifests.sites.hn",
+            "line": 9,
+            "text": "from a2web.sites.hn import HNHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.reddit",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.reddit",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.reddit",
+            "importer": "a2web._manifests.sites.reddit",
+            "line": 9,
+            "text": "from a2web.sites.reddit import RedditHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.search_captcha",
+            "line": 11,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.search_captcha",
+            "line": 12,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.search_captcha",
+            "importer": "a2web._manifests.sites.search_captcha",
+            "line": 13,
+            "text": "from a2web.sites.search_captcha import SearchCaptchaSite"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.twitter",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.twitter",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.twitter",
+            "importer": "a2web._manifests.sites.twitter",
+            "line": 9,
+            "text": "from a2web.sites.twitter import TwitterHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.v2ex",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.v2ex",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.v2ex",
+            "importer": "a2web._manifests.sites.v2ex",
+            "line": 9,
+            "text": "from a2web.sites.v2ex import V2EXHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.sites.wikipedia",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web._manifests.sites.wikipedia",
+            "line": 8,
+            "text": "from a2web.sites import Site"
+          },
+          {
+            "imported": "a2web.sites.wikipedia",
+            "importer": "a2web._manifests.sites.wikipedia",
+            "line": 9,
+            "text": "from a2web.sites.wikipedia import WikipediaHandler"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.archive",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.archive",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.archive",
+            "importer": "a2web._manifests.tiers.archive",
+            "line": 9,
+            "text": "from a2web.tiers.archive import ArchiveTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.browser",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.browser",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.browser",
+            "importer": "a2web._manifests.tiers.browser",
+            "line": 9,
+            "text": "from a2web.tiers.browser import BrowserTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.browser_robust",
+            "line": 13,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.browser_robust",
+            "line": 14,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.browser",
+            "importer": "a2web._manifests.tiers.browser_robust",
+            "line": 15,
+            "text": "from a2web.tiers.browser import BrowserTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.firecrawl",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.firecrawl",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.firecrawl",
+            "importer": "a2web._manifests.tiers.firecrawl",
+            "line": 9,
+            "text": "from a2web.tiers.firecrawl import FirecrawlTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.jina",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.jina",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.jina",
+            "importer": "a2web._manifests.tiers.jina",
+            "line": 9,
+            "text": "from a2web.tiers.jina import JinaTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.raw",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.raw",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.raw",
+            "importer": "a2web._manifests.tiers.raw",
+            "line": 9,
+            "text": "from a2web.tiers.raw import RawTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.site_handler",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.site_handler",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.site_handler",
+            "importer": "a2web._manifests.tiers.site_handler",
+            "line": 9,
+            "text": "from a2web.tiers.site_handler import SiteHandlerTier"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web._manifests.tiers.zyte",
+            "line": 7,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web._manifests.tiers.zyte",
+            "line": 8,
+            "text": "from a2web.tiers import Tier"
+          },
+          {
+            "imported": "a2web.tiers.zyte",
+            "importer": "a2web._manifests.tiers.zyte",
+            "line": 9,
+            "text": "from a2web.tiers.zyte import ZyteTier"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.actions.empty",
+            "line": 30,
+            "text": "from ..decision_log import Observation, ObservationKind"
+          },
+          {
+            "imported": "a2web.domain",
+            "importer": "a2web.actions.empty",
+            "line": 31,
+            "text": "from ..domain import is_search_shaped"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.actions.empty",
+            "line": 32,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.actions.empty",
+            "line": 33,
+            "text": "from ..packages.block_detector import THIN_FALLTHROUGH"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.actions.playbook",
+            "line": 33,
+            "text": "from ..decision_log import Observation, ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.actions.playbook",
+            "line": 34,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.actions.playbook",
+            "line": 35,
+            "text": "from ..packages.block_detector import THIN_FALLTHROUGH"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.actions.playbook",
+            "line": 184,
+            "text": "from ..sites import match_site"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.actions.terminal",
+            "line": 24,
+            "text": "from ..decision_log import Observation, ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.actions.terminal",
+            "line": 25,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.cli",
+            "line": 54,
+            "text": "from .components import Components, build_components"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.cli",
+            "line": 315,
+            "text": "from .components import build_components"
+          },
+          {
+            "imported": "a2web.server",
+            "importer": "a2web.cli",
+            "line": 253,
+            "text": "from .server import build_mcp_server"
+          },
+          {
+            "imported": "a2web.server",
+            "importer": "a2web.cli",
+            "line": 300,
+            "text": "from .server import build_mcp_server"
+          },
+          {
+            "imported": "a2web.server",
+            "importer": "a2web.cli",
+            "line": 316,
+            "text": "from .server import check_sqlite"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.cli",
+            "line": 55,
+            "text": "from .settings import get_settings"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.components",
+            "line": 36,
+            "text": "from .cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.cookie_jar",
+            "importer": "a2web.components",
+            "line": 37,
+            "text": "from .cookie_jar import CookieJarResource, build_cookie_jar"
+          },
+          {
+            "imported": "a2web.llm_resource",
+            "importer": "a2web.components",
+            "line": 38,
+            "text": "from .llm_resource import LlmExtractorResource"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.components",
+            "line": 39,
+            "text": "from .packages.llm_extract import Provider"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.components",
+            "line": 40,
+            "text": "from .settings import AppSettings, get_settings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.components",
+            "line": 41,
+            "text": "from .state import ("
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.cookie_jar",
+            "line": 40,
+            "text": "from .cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.cookie_jar",
+            "line": 41,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.decision_log",
+            "line": 20,
+            "text": "from .models import Verdict"
+          },
+          {
+            "imported": "a2web.packages.escalation",
+            "importer": "a2web.decision_log",
+            "line": 21,
+            "text": "from .packages.escalation import EscalationSignal"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.domain",
+            "line": 28,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.domain",
+            "line": 79,
+            "text": "from .sites import cache_bypass_hosts"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.events.sinks",
+            "line": 27,
+            "text": "from ..log import IsolatingHandler"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.events.types",
+            "line": 14,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.feedback_transport",
+            "line": 23,
+            "text": "from .log import log_warning"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.feedback_transport",
+            "line": 24,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.fetcher",
+            "line": 31,
+            "text": "from ..actions import ("
+          },
+          {
+            "imported": "a2web.actions.empty",
+            "importer": "a2web.fetcher",
+            "line": 41,
+            "text": "from ..actions.empty import is_complete_small_page, is_confirmed_empty"
+          },
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.fetcher",
+            "line": 42,
+            "text": "from ..actions.terminal import TerminalOutcome, classify_terminal"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.fetcher",
+            "line": 43,
+            "text": "from ..cache import CacheRow, SqliteResource"
+          },
+          {
+            "imported": "a2web.content_expectations",
+            "importer": "a2web.fetcher",
+            "line": 30,
+            "text": "from .. import content_expectations"
+          },
+          {
+            "imported": "a2web.cookie_jar",
+            "importer": "a2web.fetcher",
+            "line": 44,
+            "text": "from ..cookie_jar import Cookie, CookieJarResource"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher",
+            "line": 45,
+            "text": "from ..decision_log import Observation, ObservationKind, resolve_verdict"
+          },
+          {
+            "imported": "a2web.domain",
+            "importer": "a2web.fetcher",
+            "line": 46,
+            "text": "from ..domain import ("
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher",
+            "line": 51,
+            "text": "from ..events import StageEnded, StageStarted, TierEnded, TierStarted"
+          },
+          {
+            "imported": "a2web.events.types",
+            "importer": "a2web.fetcher",
+            "line": 52,
+            "text": "from ..events.types import CookiesAttached, CookiesStale, CorrelatedWitnessRung"
+          },
+          {
+            "imported": "a2web.fetcher_response",
+            "importer": "a2web.fetcher",
+            "line": 53,
+            "text": "from ..fetcher_response import _INCOMPLETE_OBSTACLES, build_response"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher",
+            "line": 54,
+            "text": "from ..hints import ("
+          },
+          {
+            "imported": "a2web.link_digest",
+            "importer": "a2web.fetcher",
+            "line": 67,
+            "text": "from ..link_digest import LinkDigest, build_digest"
+          },
+          {
+            "imported": "a2web.listing_oracle",
+            "importer": "a2web.fetcher",
+            "line": 68,
+            "text": "from ..listing_oracle import listing_has_more, listing_oracle"
+          },
+          {
+            "imported": "a2web.llm_resource",
+            "importer": "a2web.fetcher",
+            "line": 69,
+            "text": "from ..llm_resource import LlmExtractorResource"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher",
+            "line": 70,
+            "text": "from ..log import log_warning"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher",
+            "line": 71,
+            "text": "from ..models import CacheState, Diagnostic, ExtractionMeta, FetchResponse, Heading, Link, NextLink, NextLinkKind, Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.fetcher",
+            "line": 72,
+            "text": "from ..packages.block_detector import LENGTH_FLOOR, THIN_FALLTHROUGH, looks_like_unrendered_spa"
+          },
+          {
+            "imported": "a2web.packages.escalation",
+            "importer": "a2web.fetcher",
+            "line": 73,
+            "text": "from ..packages.escalation import EscalationSignal"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher",
+            "line": 74,
+            "text": "from ..packages.llm_extract import LlmNextLink, OtherPageBoundary, RouterPayload, RoutingOutcome"
+          },
+          {
+            "imported": "a2web.packages.structured_render",
+            "importer": "a2web.fetcher",
+            "line": 75,
+            "text": "from ..packages.structured_render import json_response_fallback, json_to_markdown_rows, listing_rows"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.fetcher",
+            "line": 76,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.fetcher",
+            "line": 77,
+            "text": "from ..sites import rewrite_for"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher",
+            "line": 78,
+            "text": "from ..state import AppState, ResourceUnavailable, unavailable_lazy"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher",
+            "line": 79,
+            "text": "from ..tiers import REGISTRY, TIER_ORDER, Rendered, Tier, TierResult"
+          },
+          {
+            "imported": "a2web.uptake",
+            "importer": "a2web.fetcher",
+            "line": 80,
+            "text": "from ..uptake import note_visit, record_suggestions"
+          },
+          {
+            "imported": "a2web.gated_sections",
+            "importer": "a2web.fetcher.answer.digest",
+            "line": 7,
+            "text": "from ...gated_sections import GatedSection, GatedSectionDigest"
+          },
+          {
+            "imported": "a2web.link_digest",
+            "importer": "a2web.fetcher.answer.digest",
+            "line": 8,
+            "text": "from ...link_digest import LinkDigest, build_digest"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.answer.digest",
+            "line": 9,
+            "text": "from ...log import log_warning"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher.answer.digest",
+            "line": 10,
+            "text": "from ...packages.llm_extract import OtherPageBoundary, RouterPayload"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.answer.links",
+            "line": 11,
+            "text": "from ...models import NextLink, NextLinkKind"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher.answer.links",
+            "line": 12,
+            "text": "from ...packages.llm_extract import LlmNextLink"
+          },
+          {
+            "imported": "a2web.fetcher_response",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 5,
+            "text": "from ...fetcher_response import _INCOMPLETE_OBSTACLES"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 6,
+            "text": "from ...packages.block_detector import looks_like_unrendered_spa"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 7,
+            "text": "from ...settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 8,
+            "text": "from ...state import AppState"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 8,
+            "text": "from ...events import StageEnded, StageStarted"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 9,
+            "text": "from ...hints import ("
+          },
+          {
+            "imported": "a2web.link_digest",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 12,
+            "text": "from ...link_digest import strip_handles"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 7,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 13,
+            "text": "from ...models import Diagnostic, ExtractionMeta, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 14,
+            "text": "from ...state import AppState, ResourceUnavailable"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 21,
+            "text": "from ...events import StageEnded, StageStarted"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 20,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 22,
+            "text": "from ...models import Diagnostic, Heading, Link, Verdict"
+          },
+          {
+            "imported": "a2web.packages.structured_render",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 23,
+            "text": "from ...packages.structured_render import json_response_fallback, json_to_markdown_rows"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 24,
+            "text": "from ...tiers import Rendered"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 7,
+            "text": "from ...decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 8,
+            "text": "from ...models import Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 9,
+            "text": "from ...packages.block_detector import LENGTH_FLOOR, THIN_FALLTHROUGH"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 10,
+            "text": "from ...packages.block_detector import evaluate as _package_evaluate"
+          },
+          {
+            "imported": "a2web.packages.escalation",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 11,
+            "text": "from ...packages.escalation import EscalationSignal"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 12,
+            "text": "from ...settings import AppSettings"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 17,
+            "text": "from ...events import StageEnded, StageStarted"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 16,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 18,
+            "text": "from ...models import DECLARED_FIELDS_CAP, DeclaredEntity, Verdict"
+          },
+          {
+            "imported": "a2web.packages.structured_render",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 19,
+            "text": "from ...packages.structured_render import declared_subject_entity, json_to_markdown_rows, listing_rows"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.fetcher.comprehension.menu",
+            "line": 5,
+            "text": "from ...packages.block_detector import LENGTH_FLOOR"
+          },
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.fetcher.context",
+            "line": 33,
+            "text": "from ..actions.terminal import TerminalOutcome"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.fetcher.context",
+            "line": 34,
+            "text": "from ..cache import CacheRow, SqliteResource"
+          },
+          {
+            "imported": "a2web.cookie_jar",
+            "importer": "a2web.fetcher.context",
+            "line": 35,
+            "text": "from ..cookie_jar import Cookie, CookieJarResource"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.context",
+            "line": 36,
+            "text": "from ..decision_log import Observation, ObservationKind, resolve_verdict"
+          },
+          {
+            "imported": "a2web.gated_sections",
+            "importer": "a2web.fetcher.context",
+            "line": 37,
+            "text": "from ..gated_sections import GatedSection"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.context",
+            "line": 38,
+            "text": "from ..hints import ("
+          },
+          {
+            "imported": "a2web.link_digest",
+            "importer": "a2web.fetcher.context",
+            "line": 41,
+            "text": "from ..link_digest import LinkDigest"
+          },
+          {
+            "imported": "a2web.llm_resource",
+            "importer": "a2web.fetcher.context",
+            "line": 42,
+            "text": "from ..llm_resource import LlmExtractorResource"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.context",
+            "line": 43,
+            "text": "from ..models import CacheState, DeclaredEntity, Diagnostic, ExtractionMeta, Heading, Link, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.packages.escalation",
+            "importer": "a2web.fetcher.context",
+            "line": 44,
+            "text": "from ..packages.escalation import EscalationSignal"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher.context",
+            "line": 45,
+            "text": "from ..packages.llm_extract import RouterPayload, RoutingOutcome"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.context",
+            "line": 46,
+            "text": "from ..state import unavailable_lazy"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.context",
+            "line": 47,
+            "text": "from ..tiers import Rendered"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 18,
+            "text": "from ..decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 19,
+            "text": "from ..events import StageEnded"
+          },
+          {
+            "imported": "a2web.feedback_transport",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 20,
+            "text": "from ..feedback_transport import post_feedback_logs"
+          },
+          {
+            "imported": "a2web.fetcher_response",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 21,
+            "text": "from ..fetcher_response import build_response"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 22,
+            "text": "from ..hints import ("
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 17,
+            "text": "from .. import log as a2web_log"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 25,
+            "text": "from ..log import log_warning"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 26,
+            "text": "from ..models import FetchResponse, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 27,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.uptake",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 28,
+            "text": "from ..uptake import note_visit, record_suggestions"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 8,
+            "text": "from ...events import StageEnded, StageStarted"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 7,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 9,
+            "text": "from ...models import CacheState, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 10,
+            "text": "from ...settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 11,
+            "text": "from ...state import AppState"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.conditional",
+            "line": 20,
+            "text": "from ...decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.conditional",
+            "line": 21,
+            "text": "from ...models import CacheState, Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.conditional",
+            "line": 22,
+            "text": "from ...tiers import TierResult"
+          },
+          {
+            "imported": "a2web.events.types",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 9,
+            "text": "from ...events.types import CookiesAttached, CookiesStale"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 10,
+            "text": "from ...hints import ("
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 8,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 13,
+            "text": "from ...state import AppState, ResourceUnavailable"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 8,
+            "text": "from ....decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 9,
+            "text": "from ....models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 10,
+            "text": "from ....state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 11,
+            "text": "from ....tiers import REGISTRY, Rendered"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 10,
+            "text": "from ....decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.events.types",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 11,
+            "text": "from ....events.types import CorrelatedWitnessRung"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 9,
+            "text": "from .... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 12,
+            "text": "from ....models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 13,
+            "text": "from ....state import AppState, ResourceUnavailable"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 14,
+            "text": "from ....tiers import REGISTRY"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 13,
+            "text": "from ....actions import ("
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 19,
+            "text": "from ....decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 20,
+            "text": "from ....events import StageEnded, StageStarted"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 21,
+            "text": "from ....hints import ("
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 12,
+            "text": "from .... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 25,
+            "text": "from ....models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 26,
+            "text": "from ....state import AppState"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 5,
+            "text": "from ....actions import ("
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 8,
+            "text": "from ....decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 9,
+            "text": "from ....hints import ("
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 12,
+            "text": "from ....models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 13,
+            "text": "from ....state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 14,
+            "text": "from ....tiers import REGISTRY"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 12,
+            "text": "from ....state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.install",
+            "line": 7,
+            "text": "from ...tiers import Rendered"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 23,
+            "text": "from ...decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 24,
+            "text": "from ...models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.packages.proxy_routing",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 25,
+            "text": "from ...packages.proxy_routing import ProxyHandle, ProxyPool"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 26,
+            "text": "from ...tiers import TierResult"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 9,
+            "text": "from ...actions import ("
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 18,
+            "text": "from ...decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 19,
+            "text": "from ...events import TierStarted"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 8,
+            "text": "from ... import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 20,
+            "text": "from ...models import Diagnostic, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 21,
+            "text": "from ...state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 22,
+            "text": "from ...tiers import REGISTRY, TIER_ORDER, Tier, TierResult"
+          },
+          {
+            "imported": "a2web.content_expectations",
+            "importer": "a2web.fetcher.sufficiency.completeness",
+            "line": 9,
+            "text": "from ... import content_expectations"
+          },
+          {
+            "imported": "a2web.listing_oracle",
+            "importer": "a2web.fetcher.sufficiency.completeness",
+            "line": 10,
+            "text": "from ...listing_oracle import listing_has_more, listing_oracle"
+          },
+          {
+            "imported": "a2web.gated_sections",
+            "importer": "a2web.fetcher.sufficiency.gated_sections",
+            "line": 13,
+            "text": "from ...gated_sections import detect_gated_sections"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.fetcher.telemetry",
+            "line": 9,
+            "text": "from ..events import TierEnded, TierStarted"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher.telemetry",
+            "line": 8,
+            "text": "from .. import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.telemetry",
+            "line": 10,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.actions.empty",
+            "importer": "a2web.fetcher.verdict.promotions",
+            "line": 5,
+            "text": "from ...actions.empty import is_complete_small_page, is_confirmed_empty"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.verdict.promotions",
+            "line": 6,
+            "text": "from ...hints import ("
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.verdict.promotions",
+            "line": 10,
+            "text": "from ...models import Verdict"
+          },
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.fetcher.verdict.terminal",
+            "line": 5,
+            "text": "from ...actions.terminal import TerminalOutcome, classify_terminal"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher.verdict.terminal",
+            "line": 6,
+            "text": "from ...hints import ("
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher.verdict.terminal",
+            "line": 11,
+            "text": "from ...models import Verdict"
+          },
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.fetcher_response",
+            "line": 23,
+            "text": "from .actions.terminal import TerminalOutcome"
+          },
+          {
+            "imported": "a2web.content_guidance",
+            "importer": "a2web.fetcher_response",
+            "line": 24,
+            "text": "from .content_guidance import kind_guidance"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher_response",
+            "line": 25,
+            "text": "from .decision_log import resolve_verdict"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.fetcher_response",
+            "line": 70,
+            "text": "from .decision_log import Observation"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher_response",
+            "line": 71,
+            "text": "from .fetcher.context import ContentCandidate, FetchInputs, GateOutcomeProjection"
+          },
+          {
+            "imported": "a2web.gated_sections",
+            "importer": "a2web.fetcher_response",
+            "line": 72,
+            "text": "from .gated_sections import GatedSection"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.fetcher_response",
+            "line": 26,
+            "text": "from .hints import ("
+          },
+          {
+            "imported": "a2web.link_digest",
+            "importer": "a2web.fetcher_response",
+            "line": 43,
+            "text": "from .link_digest import registrable_domain"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.fetcher_response",
+            "line": 44,
+            "text": "from .log import log_warning"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher_response",
+            "line": 45,
+            "text": "from .models import ("
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.fetcher_response",
+            "line": 73,
+            "text": "from .models import DeclaredEntity, Diagnostic, Heading, Link"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher_response",
+            "line": 63,
+            "text": "from .packages.llm_extract import RoutingOutcome"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.fetcher_response",
+            "line": 74,
+            "text": "from .packages.llm_extract import RouterPayload as RouterBoundary"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.link_digest",
+            "line": 30,
+            "text": "from .models import Link"
+          },
+          {
+            "imported": "a2web._manifests.eval_systems",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 31,
+            "text": "from .._manifests.eval_systems import EvalSystemContext"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 32,
+            "text": "from ..components import build_components"
+          },
+          {
+            "imported": "a2web.llm_resource",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 33,
+            "text": "from ..llm_resource import _PROVIDER_ORDER, select_provider"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 34,
+            "text": "from ..log import get_logger"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 35,
+            "text": "from ..packages.llm_extract import Judge, LLMNotAvailable, ModelSpec, Provider"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 36,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_eval.bench_judge",
+            "line": 25,
+            "text": "from ..packages.llm_extract import JudgeParseError, ModelSpec, Provider"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.wobble",
+            "importer": "a2web.llm_eval.bench_judge",
+            "line": 26,
+            "text": "from ..packages.llm_extract.wobble import ("
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.llm_eval.browser_bakeoff",
+            "line": 32,
+            "text": "from a2web.packages.block_detector import LENGTH_FLOOR, BlockVerdict, evaluate"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.llm_eval.browser_bakeoff",
+            "line": 33,
+            "text": "from a2web.settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.llm_eval.browser_bakeoff",
+            "line": 34,
+            "text": "from a2web.state import select_backend"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.llm_eval.extraction",
+            "line": 41,
+            "text": "from ..fetcher import fetch as a2web_fetch"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.llm_eval.extraction",
+            "line": 42,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.llm_eval.extraction_cli",
+            "line": 21,
+            "text": "from ..cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.packages.proxy_routing",
+            "importer": "a2web.llm_eval.extraction_cli",
+            "line": 22,
+            "text": "from ..packages.proxy_routing import ProxyEntryShape, ProxyPool, RouteRuleShape"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.llm_eval.extraction_cli",
+            "line": 23,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.llm_eval.extraction_cli",
+            "line": 24,
+            "text": "from ..state import build_state"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.llm_eval.live_sink",
+            "line": 20,
+            "text": "from ..log import IsolatingHandler"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.llm_eval.runner",
+            "line": 36,
+            "text": "from .. import log as a2web_log"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_eval.runner",
+            "line": 37,
+            "text": "from ..packages.llm_extract import Judge, JudgeParseError, JudgeVerdict"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.llm_eval.systems",
+            "line": 35,
+            "text": "from ..components import Components"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.llm_eval.systems",
+            "line": 206,
+            "text": "from ..fetcher import fetch as a2web_fetch"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.llm_eval.systems",
+            "line": 255,
+            "text": "from ..fetcher import fetch as a2web_fetch"
+          },
+          {
+            "imported": "a2web.fetcher_response",
+            "importer": "a2web.llm_eval.systems",
+            "line": 256,
+            "text": "from ..fetcher_response import build_ask_response"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.llm_eval.systems",
+            "line": 36,
+            "text": "from ..models import AskResponse, FetchResponse"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_eval.systems",
+            "line": 31,
+            "text": "from ..packages.llm_extract import WEBFETCH_DEFAULT_V1, Provider"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.llm_eval.systems",
+            "line": 37,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.llm_resource",
+            "line": 51,
+            "text": "from .cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.llm_resource",
+            "line": 42,
+            "text": "from .log import log_info"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_resource",
+            "line": 52,
+            "text": "from .packages.llm_extract import ExtractionResult, Extractor, LlmNextLink, Provider"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.llm_resource",
+            "line": 347,
+            "text": "from .packages.llm_extract import Extractor, LlmCache, ModelSpec"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.prompts",
+            "importer": "a2web.llm_resource",
+            "line": 348,
+            "text": "from .packages.llm_extract.prompts import EXTRACT_CACHEABLE_V1"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.llm_resource",
+            "line": 43,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.models",
+            "line": 28,
+            "text": "from .hints import ("
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.models",
+            "line": 35,
+            "text": "from .packages.llm_extract import RoutingOutcome"
+          },
+          {
+            "imported": "a2web.wire",
+            "importer": "a2web.models",
+            "line": 36,
+            "text": "from .wire import PruneEmpty, encode_rows"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.request_identity",
+            "line": 124,
+            "text": "from .events import DuplicateRequestIdRefused"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.request_identity",
+            "line": 123,
+            "text": "from . import log as a2web_log"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.routers",
+            "line": 46,
+            "text": "from .components import Components"
+          },
+          {
+            "imported": "a2web.cookie_jar",
+            "importer": "a2web.routers",
+            "line": 37,
+            "text": "from .cookie_jar import CookiesRefreshResult"
+          },
+          {
+            "imported": "a2web.error_wire",
+            "importer": "a2web.routers",
+            "line": 38,
+            "text": "from .error_wire import guard_tool"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.routers",
+            "line": 39,
+            "text": "from .fetcher import fetch as orchestrate"
+          },
+          {
+            "imported": "a2web.fetcher_response",
+            "importer": "a2web.routers",
+            "line": 40,
+            "text": "from .fetcher_response import build_ask_response"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.routers",
+            "line": 41,
+            "text": "from .models import AskResponse, FetchResponse"
+          },
+          {
+            "imported": "a2web._manifests.sinks",
+            "importer": "a2web.server",
+            "line": 42,
+            "text": "from ._manifests.sinks import Sink"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.server",
+            "line": 51,
+            "text": "from .cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.server",
+            "line": 264,
+            "text": "from .cache import cache_dir"
+          },
+          {
+            "imported": "a2web.components",
+            "importer": "a2web.server",
+            "line": 43,
+            "text": "from .components import Components, build_components"
+          },
+          {
+            "imported": "a2web.error_wire",
+            "importer": "a2web.server",
+            "line": 44,
+            "text": "from .error_wire import TypedErrorEnvelopeMiddleware"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.server",
+            "line": 41,
+            "text": "from . import log as a2web_log"
+          },
+          {
+            "imported": "a2web.request_identity",
+            "importer": "a2web.server",
+            "line": 45,
+            "text": "from .request_identity import RequestIdGuardMiddleware"
+          },
+          {
+            "imported": "a2web.routers",
+            "importer": "a2web.server",
+            "line": 46,
+            "text": "from .routers import register_cookies_tools, register_feedback_tools, register_web_tools"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.server",
+            "line": 47,
+            "text": "from .settings import AppSettings, get_settings"
+          },
+          {
+            "imported": "a2web.wire",
+            "importer": "a2web.server",
+            "line": 48,
+            "text": "from .wire import EnvelopeContentMiddleware"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.site_probe",
+            "line": 52,
+            "text": "from .models import Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.site_probe",
+            "line": 53,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.site_probe",
+            "line": 54,
+            "text": "from .sites import _registry as _handler_registry"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.site_probe",
+            "line": 57,
+            "text": "from .sites import Site"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.sites",
+            "line": 80,
+            "text": "from ..log import get_logger"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites",
+            "line": 37,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites",
+            "line": 81,
+            "text": "from ..settings import AppSettings as _AppSettings"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.sites._common",
+            "line": 27,
+            "text": "from ..log import log_warning"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites._common",
+            "line": 28,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.sites._common",
+            "line": 29,
+            "text": "from ..packages.block_detector import BlockVerdict, evaluate"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites._common",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites._common",
+            "line": 43,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.listing_oracle",
+            "importer": "a2web.sites.arxiv",
+            "line": 30,
+            "text": "from ..listing_oracle import listing_oracle"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.arxiv",
+            "line": 31,
+            "text": "from ..models import NEXT_LINKS_CAP, Heading, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.arxiv",
+            "line": 36,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.arxiv",
+            "line": 37,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 38,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 111,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 160,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.discourse",
+            "line": 27,
+            "text": "from ..models import NEXT_LINKS_CAP, Heading, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.discourse",
+            "line": 28,
+            "text": "from ..settings import DEFAULT_DISCOURSE_HOSTS"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.discourse",
+            "line": 33,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.discourse",
+            "line": 34,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.discourse",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.discourse",
+            "line": 64,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.sites.github",
+            "line": 30,
+            "text": "from ..hints import OperatorHint, section_unretrieved_hint"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.github",
+            "line": 31,
+            "text": "from ..models import Heading, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.github",
+            "line": 36,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.github",
+            "line": 37,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 38,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 286,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 421,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 450,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.habr",
+            "line": 28,
+            "text": "from ..models import Heading, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.habr",
+            "line": 33,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.habr",
+            "line": 34,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.habr",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.habr",
+            "line": 84,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.hn",
+            "line": 14,
+            "text": "from ..models import NEXT_LINKS_CAP, Heading, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.hn",
+            "line": 19,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.hn",
+            "line": 20,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hn",
+            "line": 21,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hn",
+            "line": 76,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.sites.hooks",
+            "line": 32,
+            "text": "from ..actions import Action"
+          },
+          {
+            "imported": "a2web.actions.playbook",
+            "importer": "a2web.sites.hooks",
+            "line": 33,
+            "text": "from ..actions.playbook import RuleContext"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.hooks",
+            "line": 34,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hooks",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.sites.reddit",
+            "line": 57,
+            "text": "from ..actions import Action"
+          },
+          {
+            "imported": "a2web.actions",
+            "importer": "a2web.sites.reddit",
+            "line": 186,
+            "text": "from ..actions import RetryViaArchive"
+          },
+          {
+            "imported": "a2web.actions.playbook",
+            "importer": "a2web.sites.reddit",
+            "line": 58,
+            "text": "from ..actions.playbook import RuleContext"
+          },
+          {
+            "imported": "a2web.actions.playbook",
+            "importer": "a2web.sites.reddit",
+            "line": 187,
+            "text": "from ..actions.playbook import ARCHIVE_DISPATCH_CAP"
+          },
+          {
+            "imported": "a2web.content_expectations",
+            "importer": "a2web.sites.reddit",
+            "line": 49,
+            "text": "from .. import content_expectations"
+          },
+          {
+            "imported": "a2web.decision_log",
+            "importer": "a2web.sites.reddit",
+            "line": 188,
+            "text": "from ..decision_log import ObservationKind"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.sites.reddit",
+            "line": 50,
+            "text": "from ..hints import OperatorHint, comments_partial_hint, reddit_deleted_hint, reddit_forbidden_hint, try_user_browser_hint"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.reddit",
+            "line": 51,
+            "text": "from ..models import NEXT_LINKS_CAP, Heading, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.reddit",
+            "line": 59,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.reddit",
+            "line": 60,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 61,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 231,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 823,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 844,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 865,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 912,
+            "text": "from ..tiers import Rendered, TierResult, ZyteTier"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 988,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.search_captcha",
+            "line": 34,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.sites.twitter",
+            "line": 26,
+            "text": "from .. import log as a2web_log"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.twitter",
+            "line": 27,
+            "text": "from ..models import Heading, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.twitter",
+            "line": 32,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.twitter",
+            "line": 33,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 71,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 172,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 199,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.v2ex",
+            "line": 27,
+            "text": "from ..models import Heading, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.v2ex",
+            "line": 32,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.v2ex",
+            "line": 33,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.v2ex",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.v2ex",
+            "line": 70,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.sites.wikipedia",
+            "line": 19,
+            "text": "from ..models import NEXT_LINKS_CAP, Heading, Link, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.sites.wikipedia",
+            "line": 24,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.sites.wikipedia",
+            "line": 25,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 26,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 61,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 107,
+            "text": "from ..tiers import Rendered"
+          },
+          {
+            "imported": "a2web.cache",
+            "importer": "a2web.state",
+            "line": 30,
+            "text": "from .cache import SqliteResource"
+          },
+          {
+            "imported": "a2web.events",
+            "importer": "a2web.state",
+            "line": 93,
+            "text": "from .events import BrowserSubprocessStderr"
+          },
+          {
+            "imported": "a2web.llm_resource",
+            "importer": "a2web.state",
+            "line": 31,
+            "text": "from .llm_resource import _PROVIDER_ORDER, LlmExtractorResource, select_provider"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.state",
+            "line": 92,
+            "text": "from . import log as a2web_log"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.state",
+            "line": 111,
+            "text": "from .log import get_logger"
+          },
+          {
+            "imported": "a2web.packages.llm_extract",
+            "importer": "a2web.state",
+            "line": 32,
+            "text": "from .packages.llm_extract import Provider  # runtime: a2kit introspects factory annotations (Lazy[Provider]) via get_type_hints"
+          },
+          {
+            "imported": "a2web.packages.proxy_routing",
+            "importer": "a2web.state",
+            "line": 33,
+            "text": "from .packages.proxy_routing import ProxyEntryShape, ProxyPool, RouteRuleShape"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.state",
+            "line": 34,
+            "text": "from .settings import AppSettings"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.tiers",
+            "line": 22,
+            "text": "from ..hints import OperatorHint"
+          },
+          {
+            "imported": "a2web.log",
+            "importer": "a2web.tiers",
+            "line": 176,
+            "text": "from ..log import get_logger"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers",
+            "line": 23,
+            "text": "from ..models import Heading, Link, NextLink, Verdict"
+          },
+          {
+            "imported": "a2web.settings",
+            "importer": "a2web.tiers",
+            "line": 177,
+            "text": "from ..settings import AppSettings"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers",
+            "line": 24,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers._paid",
+            "line": 14,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers._paid",
+            "line": 19,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.archive",
+            "line": 25,
+            "text": "from ..models import Heading, Link, Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.archive",
+            "line": 36,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.cookie_jar",
+            "importer": "a2web.tiers.browser",
+            "line": 29,
+            "text": "from ..cookie_jar import Cookie"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.tiers.browser",
+            "line": 123,
+            "text": "from ..fetcher import js_heavy_hosts"
+          },
+          {
+            "imported": "a2web.hints",
+            "importer": "a2web.tiers.browser",
+            "line": 22,
+            "text": "from ..hints import browser_internal_error_hint, browser_unavailable_hint, try_user_browser_hint"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.browser",
+            "line": 23,
+            "text": "from ..models import Heading, Link, Verdict"
+          },
+          {
+            "imported": "a2web.packages.block_detector",
+            "importer": "a2web.tiers.browser",
+            "line": 24,
+            "text": "from ..packages.block_detector import LENGTH_FLOOR"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.browser",
+            "line": 30,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.firecrawl",
+            "line": 23,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.firecrawl",
+            "line": 27,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.jina",
+            "line": 20,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.jina",
+            "line": 23,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.raw",
+            "line": 18,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.raw",
+            "line": 21,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.site_handler",
+            "line": 16,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.tiers.site_handler",
+            "line": 17,
+            "text": "from ..sites import match_fetch_site"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.site_handler",
+            "line": 20,
+            "text": "from ..state import AppState"
+          },
+          {
+            "imported": "a2web.models",
+            "importer": "a2web.tiers.zyte",
+            "line": 36,
+            "text": "from ..models import Verdict"
+          },
+          {
+            "imported": "a2web.state",
+            "importer": "a2web.tiers.zyte",
+            "line": 40,
+            "text": "from ..state import AppState"
+          }
+        ],
+        "parent": "a2web",
+        "type": "independence",
+        "units": [
+          "a2web._manifests",
+          "a2web.actions",
+          "a2web.cache",
+          "a2web.cli",
+          "a2web.components",
+          "a2web.content_expectations",
+          "a2web.content_guidance",
+          "a2web.cookie_jar",
+          "a2web.decision_log",
+          "a2web.domain",
+          "a2web.error_wire",
+          "a2web.events",
+          "a2web.feedback_transport",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.gated_sections",
+          "a2web.hints",
+          "a2web.link_digest",
+          "a2web.listing_oracle",
+          "a2web.llm_eval",
+          "a2web.llm_resource",
+          "a2web.log",
+          "a2web.models",
+          "a2web.packages",
+          "a2web.request_identity",
+          "a2web.routers",
+          "a2web.server",
+          "a2web.settings",
+          "a2web.site_probe",
+          "a2web.sites",
+          "a2web.state",
+          "a2web.tiers",
+          "a2web.uptake",
+          "a2web.wire"
+        ]
+      },
+      {
+        "count": 39,
+        "offenders": [
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.a2web_detail",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import A2WebDetail, EvalSystem"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.a2web_extract",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import A2WebExtract, EvalSystem"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web._manifests.eval_systems.webfetch_baseline",
+            "line": 8,
+            "text": "from a2web.llm_eval.systems import EvalSystem, WebFetchBaseline"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.actions.playbook",
+            "line": 184,
+            "text": "from ..sites import match_site"
+          },
+          {
+            "imported": "a2web.sites",
+            "importer": "a2web.domain",
+            "line": 79,
+            "text": "from .sites import cache_bypass_hosts"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher_response",
+            "line": 71,
+            "text": "from .fetcher.context import ContentCandidate, FetchInputs, GateOutcomeProjection"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites._common",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites._common",
+            "line": 43,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 38,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 111,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.arxiv",
+            "line": 160,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.discourse",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.discourse",
+            "line": 64,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 38,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 286,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 421,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.github",
+            "line": 450,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.habr",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.habr",
+            "line": 84,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hn",
+            "line": 21,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hn",
+            "line": 76,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.hooks",
+            "line": 35,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 61,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 231,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 823,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 844,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 865,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 912,
+            "text": "from ..tiers import Rendered, TierResult, ZyteTier"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.reddit",
+            "line": 988,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 71,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 172,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.twitter",
+            "line": 199,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.v2ex",
+            "line": 34,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.v2ex",
+            "line": 70,
+            "text": "from ..tiers import Rendered, TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 26,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 61,
+            "text": "from ..tiers import TierResult"
+          },
+          {
+            "imported": "a2web.tiers",
+            "importer": "a2web.sites.wikipedia",
+            "line": 107,
+            "text": "from ..tiers import Rendered"
+          },
+          {
+            "imported": "a2web.fetcher",
+            "importer": "a2web.tiers.browser",
+            "line": 123,
+            "text": "from ..fetcher import js_heavy_hosts"
+          }
+        ],
+        "order": [
+          "a2web.site_probe",
+          "a2web.cli",
+          "a2web.server",
+          "a2web.routers",
+          "a2web.request_identity",
+          "a2web.error_wire",
+          "a2web.llm_eval",
+          "a2web._manifests",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.tiers",
+          "a2web.sites",
+          "a2web.actions",
+          "a2web.domain",
+          "a2web.uptake",
+          "a2web.link_digest",
+          "a2web.gated_sections",
+          "a2web.content_guidance",
+          "a2web.feedback_transport",
+          "a2web.listing_oracle",
+          "a2web.content_expectations",
+          "a2web.decision_log",
+          "a2web.components",
+          "a2web.state",
+          "a2web.events",
+          "a2web.models",
+          "a2web.wire",
+          "a2web.hints",
+          "a2web.llm_resource",
+          "a2web.packages",
+          "a2web.log",
+          "a2web.cookie_jar",
+          "a2web.settings",
+          "a2web.cache"
+        ],
+        "order_basis": "heuristic: inside a cycle the least-imported unit is placed on top; the minimal cut is not computed",
+        "parent": "a2web",
+        "type": "layers"
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 2,
+        "offenders": [
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.actions.empty",
+            "line": 34,
+            "text": "from .terminal import has_hard_wall_evidence, has_shell_fingerprint, has_subresource_block_evidence"
+          },
+          {
+            "imported": "a2web.actions.terminal",
+            "importer": "a2web.actions.playbook",
+            "line": 36,
+            "text": "from .terminal import has_hard_wall_evidence, has_shell_fingerprint"
+          }
+        ],
+        "parent": "a2web.actions",
+        "type": "independence",
+        "units": [
+          "a2web.actions.empty",
+          "a2web.actions.playbook",
+          "a2web.actions.terminal"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 52,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.answer.digest",
+            "line": 11,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 9,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.paid",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 10,
+            "text": "from ..retrieval.escalate.paid import paid_budget_available"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.seam",
+            "importer": "a2web.fetcher.answer.obstacle",
+            "line": 11,
+            "text": "from ..retrieval.escalate.seam import Rung, escalate"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.menu",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 18,
+            "text": "from ..comprehension.menu import assemble_menu"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 19,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.sufficiency.completeness",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 20,
+            "text": "from ..sufficiency.completeness import _apply_llm_listing_oracle"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 26,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 27,
+            "text": "from ..retrieval.install import _install_rendered_fields"
+          },
+          {
+            "imported": "a2web.fetcher.sufficiency.completeness",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 28,
+            "text": "from ..sufficiency.completeness import _phase_listing_completeness"
+          },
+          {
+            "imported": "a2web.fetcher.sufficiency.gated_sections",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 29,
+            "text": "from ..sufficiency.gated_sections import _phase_gated_sections"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.comprehension.gate",
+            "line": 13,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.answer.links",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 20,
+            "text": "from ..answer.links import _records_to_next_links"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 22,
+            "text": "from ..context import ContentCandidate, FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.comprehension.menu",
+            "line": 6,
+            "text": "from ..context import ContentCandidate"
+          },
+          {
+            "imported": "a2web.fetcher.answer.prompt_call",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 29,
+            "text": "from .answer.prompt_call import _phase_answer"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.extract",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 30,
+            "text": "from .comprehension.extract import _phase_extract"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 31,
+            "text": "from .context import DeadlineExceeded, FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.cache",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 32,
+            "text": "from .retrieval.cache import _phase_cache_check, _phase_cache_write"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.cookies",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 33,
+            "text": "from .retrieval.cookies import _phase_cookies_staleness"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.loop",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 34,
+            "text": "from .retrieval.escalate.loop import _phase_gate_and_escalate"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.tier_walk",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 35,
+            "text": "from .retrieval.tier_walk import _phase_tier_loop"
+          },
+          {
+            "imported": "a2web.fetcher.verdict.promotions",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 36,
+            "text": "from .verdict.promotions import _has_hint, _phase_complete_small_page_promotion, _phase_empty_promotion"
+          },
+          {
+            "imported": "a2web.fetcher.verdict.terminal",
+            "importer": "a2web.fetcher.pipeline",
+            "line": 37,
+            "text": "from .verdict.terminal import _apply_terminal"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.cache",
+            "line": 12,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.conditional",
+            "line": 23,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.conditional",
+            "line": 24,
+            "text": "from ..telemetry import _host"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 14,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.cookies",
+            "line": 15,
+            "text": "from ..telemetry import _format_age"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 12,
+            "text": "from ...context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 14,
+            "text": "from ...telemetry import _emit_tier_ended, _emit_tier_started, _host"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 15,
+            "text": "from ...context import FetchContext, _within_budget"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 17,
+            "text": "from ...telemetry import _emit_tier_ended, _emit_tier_started, _host"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.gate",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 27,
+            "text": "from ...comprehension.gate import evaluate"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 28,
+            "text": "from ...context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 15,
+            "text": "from ...context import FetchContext, _within_budget"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 17,
+            "text": "from ...telemetry import _emit_tier_ended, _emit_tier_started, _host"
+          },
+          {
+            "imported": "a2web.fetcher.verdict.promotions",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 18,
+            "text": "from ...verdict.promotions import _has_hint"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.gate",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 13,
+            "text": "from ...comprehension.gate import _regate_after_escalation"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.ladder",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 14,
+            "text": "from ...comprehension.ladder import _run_extraction_escalation"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 15,
+            "text": "from ...context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.sufficiency.completeness",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 16,
+            "text": "from ...sufficiency.completeness import _phase_listing_completeness"
+          },
+          {
+            "imported": "a2web.fetcher.sufficiency.gated_sections",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 17,
+            "text": "from ...sufficiency.gated_sections import _phase_gated_sections"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.install",
+            "line": 8,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 27,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.proxy_lease",
+            "line": 28,
+            "text": "from ..telemetry import _host"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 23,
+            "text": "from ..context import FetchContext, _within_budget"
+          },
+          {
+            "imported": "a2web.fetcher.telemetry",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 29,
+            "text": "from ..telemetry import _emit_tier_ended, _host"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.sufficiency.completeness",
+            "line": 11,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.sufficiency.gated_sections",
+            "line": 14,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.verdict.promotions",
+            "line": 11,
+            "text": "from ..context import FetchContext"
+          },
+          {
+            "imported": "a2web.fetcher.context",
+            "importer": "a2web.fetcher.verdict.terminal",
+            "line": 12,
+            "text": "from ..context import FetchContext"
+          }
+        ],
+        "parent": "a2web.fetcher",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.answer",
+          "a2web.fetcher.comprehension",
+          "a2web.fetcher.context",
+          "a2web.fetcher.pipeline",
+          "a2web.fetcher.retrieval",
+          "a2web.fetcher.sufficiency",
+          "a2web.fetcher.telemetry",
+          "a2web.fetcher.verdict"
+        ]
+      },
+      {
+        "count": 2,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 27,
+            "text": "from ..retrieval.install import _install_rendered_fields"
+          },
+          {
+            "imported": "a2web.fetcher.answer.links",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 20,
+            "text": "from ..answer.links import _records_to_next_links"
+          }
+        ],
+        "order": [
+          "a2web.fetcher.pipeline",
+          "a2web.fetcher.answer",
+          "a2web.fetcher.retrieval",
+          "a2web.fetcher.comprehension",
+          "a2web.fetcher.verdict",
+          "a2web.fetcher.telemetry",
+          "a2web.fetcher.sufficiency",
+          "a2web.fetcher.context"
+        ],
+        "order_basis": "heuristic: inside a cycle the least-imported unit is placed on top; the minimal cut is not computed",
+        "parent": "a2web.fetcher",
+        "type": "layers"
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 3,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.answer.digest",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 15,
+            "text": "from ..answer.digest import _build_gate_digest, _build_link_digest, _rehydrate_routing_handles, _resolve_blocked_gate"
+          },
+          {
+            "imported": "a2web.fetcher.answer.links",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 16,
+            "text": "from ..answer.links import _to_llm_next_link, _validate_llm_next_links_against_markdown"
+          },
+          {
+            "imported": "a2web.fetcher.answer.obstacle",
+            "importer": "a2web.fetcher.answer.prompt_call",
+            "line": 17,
+            "text": "from ..answer.obstacle import _phase_listing_render, _phase_obstacle_render"
+          }
+        ],
+        "parent": "a2web.fetcher.answer",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.answer.digest",
+          "a2web.fetcher.answer.links",
+          "a2web.fetcher.answer.obstacle",
+          "a2web.fetcher.answer.prompt_call"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 2,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.comprehension.ladder",
+            "importer": "a2web.fetcher.comprehension.extract",
+            "line": 25,
+            "text": "from ..comprehension.ladder import _run_extraction_escalation"
+          },
+          {
+            "imported": "a2web.fetcher.comprehension.menu",
+            "importer": "a2web.fetcher.comprehension.ladder",
+            "line": 21,
+            "text": "from ..comprehension.menu import _wire_content_md"
+          }
+        ],
+        "parent": "a2web.fetcher.comprehension",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.comprehension.extract",
+          "a2web.fetcher.comprehension.ladder",
+          "a2web.fetcher.comprehension.menu"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 10,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.retrieval.escalate.archive",
+            "line": 13,
+            "text": "from ...retrieval.install import TierInstall, install"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.retrieval.escalate.browser",
+            "line": 16,
+            "text": "from ...retrieval.install import TierInstall, install"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.tier_walk",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 31,
+            "text": "from ...retrieval.tier_walk import _dispatch_action, _planner_caps"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.retrieval.escalate.paid",
+            "line": 16,
+            "text": "from ...retrieval.install import TierInstall, install"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.conditional",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 24,
+            "text": "from ..retrieval.conditional import Conditional, build_validators, resolve_conditional"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.cookies",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 25,
+            "text": "from ..retrieval.cookies import _phase_resolve_cookies"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.archive",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 36,
+            "text": "from .escalate import archive as _archive_mod"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.seam",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 26,
+            "text": "from ..retrieval.escalate.seam import Rung, escalate"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.install",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 27,
+            "text": "from ..retrieval.install import TierInstall, install"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.proxy_lease",
+            "importer": "a2web.fetcher.retrieval.tier_walk",
+            "line": 28,
+            "text": "from ..retrieval.proxy_lease import acquire_lease, report_lease"
+          }
+        ],
+        "parent": "a2web.fetcher.retrieval",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.retrieval.conditional",
+          "a2web.fetcher.retrieval.cookies",
+          "a2web.fetcher.retrieval.escalate",
+          "a2web.fetcher.retrieval.install",
+          "a2web.fetcher.retrieval.proxy_lease",
+          "a2web.fetcher.retrieval.tier_walk"
+        ]
+      },
+      {
+        "count": 1,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.retrieval.tier_walk",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 31,
+            "text": "from ...retrieval.tier_walk import _dispatch_action, _planner_caps"
+          }
+        ],
+        "order": [
+          "a2web.fetcher.retrieval.tier_walk",
+          "a2web.fetcher.retrieval.escalate",
+          "a2web.fetcher.retrieval.proxy_lease",
+          "a2web.fetcher.retrieval.install",
+          "a2web.fetcher.retrieval.cookies",
+          "a2web.fetcher.retrieval.conditional"
+        ],
+        "order_basis": "heuristic: inside a cycle the least-imported unit is placed on top; the minimal cut is not computed",
+        "parent": "a2web.fetcher.retrieval",
+        "type": "layers"
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 5,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.paid",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 29,
+            "text": "from ...retrieval.escalate.paid import paid_budget_available"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.seam",
+            "importer": "a2web.fetcher.retrieval.escalate.loop",
+            "line": 30,
+            "text": "from ...retrieval.escalate.seam import Rung, escalate"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.archive",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 24,
+            "text": "from . import archive as _archive_mod"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.browser",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 25,
+            "text": "from . import browser as _browser_mod"
+          },
+          {
+            "imported": "a2web.fetcher.retrieval.escalate.paid",
+            "importer": "a2web.fetcher.retrieval.escalate.seam",
+            "line": 26,
+            "text": "from . import paid as _paid_mod"
+          }
+        ],
+        "parent": "a2web.fetcher.retrieval.escalate",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.retrieval.escalate.archive",
+          "a2web.fetcher.retrieval.escalate.browser",
+          "a2web.fetcher.retrieval.escalate.loop",
+          "a2web.fetcher.retrieval.escalate.paid",
+          "a2web.fetcher.retrieval.escalate.seam"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 1,
+        "offenders": [
+          {
+            "imported": "a2web.fetcher.verdict.promotions",
+            "importer": "a2web.fetcher.verdict.terminal",
+            "line": 13,
+            "text": "from ..verdict.promotions import _has_browser_hint, _has_hint"
+          }
+        ],
+        "parent": "a2web.fetcher.verdict",
+        "type": "independence",
+        "units": [
+          "a2web.fetcher.verdict.promotions",
+          "a2web.fetcher.verdict.terminal"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 15,
+        "offenders": [
+          {
+            "imported": "a2web.llm_eval.bench_judge",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 37,
+            "text": "from .bench_judge import BenchJudge"
+          },
+          {
+            "imported": "a2web.llm_eval.corpus",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 38,
+            "text": "from .corpus import Corpus, CorpusError, load_corpus"
+          },
+          {
+            "imported": "a2web.llm_eval.live_sink",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 39,
+            "text": "from .live_sink import LiveSink"
+          },
+          {
+            "imported": "a2web.llm_eval.report",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 40,
+            "text": "from .report import stats_dict, write_all"
+          },
+          {
+            "imported": "a2web.llm_eval.runner",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 41,
+            "text": "from .runner import AXIS_COVERAGE_FLOOR, EvalSuite"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web.llm_eval.__main__",
+            "line": 42,
+            "text": "from .systems import EvalSystem"
+          },
+          {
+            "imported": "a2web.llm_eval.extraction",
+            "importer": "a2web.llm_eval.extraction_cli",
+            "line": 25,
+            "text": "from .extraction import ("
+          },
+          {
+            "imported": "a2web.llm_eval.runner",
+            "importer": "a2web.llm_eval.report",
+            "line": 27,
+            "text": "from .runner import ("
+          },
+          {
+            "imported": "a2web.llm_eval.bench_judge",
+            "importer": "a2web.llm_eval.runner",
+            "line": 38,
+            "text": "from .bench_judge import BenchJudge"
+          },
+          {
+            "imported": "a2web.llm_eval.case_contract",
+            "importer": "a2web.llm_eval.runner",
+            "line": 39,
+            "text": "from .case_contract import CONTRACT_KEYS, REPLAY_ONLY_KEYS, check_contract_keys"
+          },
+          {
+            "imported": "a2web.llm_eval.contract",
+            "importer": "a2web.llm_eval.runner",
+            "line": 40,
+            "text": "from .contract import check_envelope_contract"
+          },
+          {
+            "imported": "a2web.llm_eval.corpus",
+            "importer": "a2web.llm_eval.runner",
+            "line": 41,
+            "text": "from .corpus import Corpus, CorpusEntry"
+          },
+          {
+            "imported": "a2web.llm_eval.events",
+            "importer": "a2web.llm_eval.runner",
+            "line": 42,
+            "text": "from .events import CellEnded, CellStarted, FailureReason"
+          },
+          {
+            "imported": "a2web.llm_eval.systems",
+            "importer": "a2web.llm_eval.runner",
+            "line": 43,
+            "text": "from .systems import EvalSystem, SystemResult"
+          },
+          {
+            "imported": "a2web.llm_eval.tokens",
+            "importer": "a2web.llm_eval.systems",
+            "line": 32,
+            "text": "from .tokens import envelope_token_breakdown, estimate_tokens"
+          }
+        ],
+        "parent": "a2web.llm_eval",
+        "type": "independence",
+        "units": [
+          "a2web.llm_eval.__main__",
+          "a2web.llm_eval.bench_judge",
+          "a2web.llm_eval.case_contract",
+          "a2web.llm_eval.contract",
+          "a2web.llm_eval.corpus",
+          "a2web.llm_eval.events",
+          "a2web.llm_eval.extraction",
+          "a2web.llm_eval.extraction_cli",
+          "a2web.llm_eval.live_sink",
+          "a2web.llm_eval.report",
+          "a2web.llm_eval.runner",
+          "a2web.llm_eval.systems",
+          "a2web.llm_eval.tokens"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 1,
+        "offenders": [
+          {
+            "imported": "a2web.packages.escalation",
+            "importer": "a2web.packages.block_detector",
+            "line": 23,
+            "text": "from .escalation import EscalationSignal"
+          }
+        ],
+        "parent": "a2web.packages",
+        "type": "independence",
+        "units": [
+          "a2web.packages.block_detector",
+          "a2web.packages.escalation"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 7,
+        "offenders": [
+          {
+            "imported": "a2web.packages.llm_extract.prompts",
+            "importer": "a2web.packages.llm_extract.extractor",
+            "line": 22,
+            "text": "from .prompts import EXTRACT_ROUTER_V1, WEBFETCH_DEFAULT_V1, PromptTemplate"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.prompts",
+            "importer": "a2web.packages.llm_extract.extractor",
+            "line": 265,
+            "text": "from .prompts import PromptParts"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.router_payload",
+            "importer": "a2web.packages.llm_extract.extractor",
+            "line": 23,
+            "text": "from .router_payload import OtherPageBoundary, RefinementAxisBoundary, RouterPayload"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.wobble",
+            "importer": "a2web.packages.llm_extract.extractor",
+            "line": 24,
+            "text": "from .wobble import ("
+          },
+          {
+            "imported": "a2web.packages.llm_extract.extractor",
+            "importer": "a2web.packages.llm_extract.judge",
+            "line": 21,
+            "text": "from .extractor import ModelSpec"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.prompts",
+            "importer": "a2web.packages.llm_extract.judge",
+            "line": 22,
+            "text": "from .prompts import JUDGE_V1"
+          },
+          {
+            "imported": "a2web.packages.llm_extract.wobble",
+            "importer": "a2web.packages.llm_extract.judge",
+            "line": 23,
+            "text": "from .wobble import ("
+          }
+        ],
+        "parent": "a2web.packages.llm_extract",
+        "type": "independence",
+        "units": [
+          "a2web.packages.llm_extract.extractor",
+          "a2web.packages.llm_extract.judge",
+          "a2web.packages.llm_extract.prompts",
+          "a2web.packages.llm_extract.router_payload",
+          "a2web.packages.llm_extract.wobble"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 21,
+        "offenders": [
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites._reddit_html",
+            "line": 30,
+            "text": "from ._common import report_rot"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.arxiv",
+            "line": 32,
+            "text": "from ._common import empty_result, map_non_ok, report_rot"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.arxiv",
+            "line": 33,
+            "text": "from .hooks import SiteHooks"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.discourse",
+            "line": 29,
+            "text": "from ._common import empty_result, map_non_ok, report_rot, truncation_note"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.discourse",
+            "line": 30,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.github",
+            "line": 32,
+            "text": "from ._common import empty_result, report_rot"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.github",
+            "line": 33,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.habr",
+            "line": 29,
+            "text": "from ._common import UNRETRIEVED_MARKER, empty_result, report_rot, truncation_note"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.habr",
+            "line": 30,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.hn",
+            "line": 15,
+            "text": "from ._common import empty_result, map_non_ok, report_rot, truncation_note"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.hn",
+            "line": 16,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.reddit",
+            "line": 53,
+            "text": "from ._common import challenge_verdict, empty_result, report_rot"
+          },
+          {
+            "imported": "a2web.sites._reddit_html",
+            "importer": "a2web.sites.reddit",
+            "line": 52,
+            "text": "from . import _reddit_html as rh"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.reddit",
+            "line": 54,
+            "text": "from .hooks import SiteHooks"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.search_captcha",
+            "line": 31,
+            "text": "from .hooks import SiteHooks"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.twitter",
+            "line": 28,
+            "text": "from ._common import challenge_verdict, empty_result, report_rot"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.twitter",
+            "line": 29,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.v2ex",
+            "line": 28,
+            "text": "from ._common import UNRETRIEVED_MARKER, empty_result, report_rot, truncation_note"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.v2ex",
+            "line": 29,
+            "text": "from .hooks import SiteHooks, serves_only"
+          },
+          {
+            "imported": "a2web.sites._common",
+            "importer": "a2web.sites.wikipedia",
+            "line": 20,
+            "text": "from ._common import challenge_verdict, empty_result, map_non_ok, report_rot"
+          },
+          {
+            "imported": "a2web.sites.hooks",
+            "importer": "a2web.sites.wikipedia",
+            "line": 21,
+            "text": "from .hooks import SiteHooks, serves_only"
+          }
+        ],
+        "parent": "a2web.sites",
+        "type": "independence",
+        "units": [
+          "a2web.sites._common",
+          "a2web.sites._reddit_html",
+          "a2web.sites.arxiv",
+          "a2web.sites.discourse",
+          "a2web.sites.github",
+          "a2web.sites.habr",
+          "a2web.sites.hn",
+          "a2web.sites.hooks",
+          "a2web.sites.reddit",
+          "a2web.sites.search_captcha",
+          "a2web.sites.twitter",
+          "a2web.sites.v2ex",
+          "a2web.sites.wikipedia"
+        ]
+      },
+      {
+        "blocked_by_flat_prefix_groups": [],
+        "count": 2,
+        "offenders": [
+          {
+            "imported": "a2web.tiers._paid",
+            "importer": "a2web.tiers.firecrawl",
+            "line": 24,
+            "text": "from ._paid import paid_api_breaker, paid_verdict_for_status"
+          },
+          {
+            "imported": "a2web.tiers._paid",
+            "importer": "a2web.tiers.zyte",
+            "line": 37,
+            "text": "from ._paid import paid_api_breaker, paid_verdict_for_status"
+          }
+        ],
+        "parent": "a2web.tiers",
+        "type": "independence",
+        "units": [
+          "a2web.tiers._paid",
+          "a2web.tiers.firecrawl",
+          "a2web.tiers.zyte"
+        ]
+      }
+    ]
+  },
+  "folder_cycles": {
+    "basis": "static",
+    "count": 4,
+    "items": [
+      {
+        "edges": [
+          {
+            "from": "a2web._manifests",
+            "statements": 3,
+            "to": "a2web.llm_eval"
+          },
+          {
+            "from": "a2web.llm_eval",
+            "statements": 1,
+            "to": "a2web._manifests"
+          }
+        ],
+        "kind": "mutual",
+        "parent": "a2web",
+        "pattern": "mutual-pair",
+        "size": 2,
+        "statements": 4,
+        "units": [
+          "a2web._manifests",
+          "a2web.llm_eval"
+        ]
+      },
+      {
+        "edges": [
+          {
+            "from": "a2web.actions",
+            "statements": 1,
+            "to": "a2web.domain"
+          },
+          {
+            "from": "a2web.actions",
+            "statements": 1,
+            "to": "a2web.sites"
+          },
+          {
+            "from": "a2web.domain",
+            "statements": 1,
+            "to": "a2web.sites"
+          },
+          {
+            "from": "a2web.fetcher",
+            "statements": 9,
+            "to": "a2web.actions"
+          },
+          {
+            "from": "a2web.fetcher",
+            "statements": 1,
+            "to": "a2web.domain"
+          },
+          {
+            "from": "a2web.fetcher",
+            "statements": 3,
+            "to": "a2web.fetcher_response"
+          },
+          {
+            "from": "a2web.fetcher",
+            "statements": 1,
+            "to": "a2web.sites"
+          },
+          {
+            "from": "a2web.fetcher",
+            "statements": 10,
+            "to": "a2web.tiers"
+          },
+          {
+            "from": "a2web.fetcher_response",
+            "statements": 1,
+            "to": "a2web.actions"
+          },
+          {
+            "from": "a2web.fetcher_response",
+            "statements": 1,
+            "to": "a2web.fetcher"
+          },
+          {
+            "from": "a2web.sites",
+            "statements": 6,
+            "to": "a2web.actions"
+          },
+          {
+            "from": "a2web.sites",
+            "statements": 32,
+            "to": "a2web.tiers"
+          },
+          {
+            "from": "a2web.tiers",
+            "statements": 1,
+            "to": "a2web.fetcher"
+          },
+          {
+            "from": "a2web.tiers",
+            "statements": 1,
+            "to": "a2web.sites"
+          }
+        ],
+        "kind": "cluster",
+        "parent": "a2web",
+        "pattern": "unit-cycle-cluster",
+        "size": 6,
+        "statements": 69,
+        "units": [
+          "a2web.actions",
+          "a2web.domain",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.sites",
+          "a2web.tiers"
+        ]
+      },
+      {
+        "edges": [
+          {
+            "from": "a2web.fetcher.answer",
+            "statements": 1,
+            "to": "a2web.fetcher.comprehension"
+          },
+          {
+            "from": "a2web.fetcher.answer",
+            "statements": 2,
+            "to": "a2web.fetcher.retrieval"
+          },
+          {
+            "from": "a2web.fetcher.comprehension",
+            "statements": 1,
+            "to": "a2web.fetcher.answer"
+          },
+          {
+            "from": "a2web.fetcher.comprehension",
+            "statements": 1,
+            "to": "a2web.fetcher.retrieval"
+          },
+          {
+            "from": "a2web.fetcher.retrieval",
+            "statements": 3,
+            "to": "a2web.fetcher.comprehension"
+          }
+        ],
+        "kind": "cluster",
+        "parent": "a2web.fetcher",
+        "pattern": "unit-cycle-cluster",
+        "size": 3,
+        "statements": 8,
+        "units": [
+          "a2web.fetcher.answer",
+          "a2web.fetcher.comprehension",
+          "a2web.fetcher.retrieval"
+        ]
+      },
+      {
+        "edges": [
+          {
+            "from": "a2web.fetcher.retrieval.escalate",
+            "statements": 1,
+            "to": "a2web.fetcher.retrieval.tier_walk"
+          },
+          {
+            "from": "a2web.fetcher.retrieval.tier_walk",
+            "statements": 2,
+            "to": "a2web.fetcher.retrieval.escalate"
+          }
+        ],
+        "kind": "mutual",
+        "parent": "a2web.fetcher.retrieval",
+        "pattern": "mutual-pair",
+        "size": 2,
+        "statements": 3,
+        "units": [
+          "a2web.fetcher.retrieval.escalate",
+          "a2web.fetcher.retrieval.tier_walk"
+        ]
+      }
+    ]
+  },
+  "hubs": {
+    "basis": "static",
+    "count": 12,
+    "items": [
+      {
+        "fan_in": 14,
+        "fan_out": 0,
+        "importers": [
+          "a2web._manifests",
+          "a2web.cli",
+          "a2web.components",
+          "a2web.cookie_jar",
+          "a2web.domain",
+          "a2web.feedback_transport",
+          "a2web.fetcher",
+          "a2web.llm_eval",
+          "a2web.llm_resource",
+          "a2web.server",
+          "a2web.site_probe",
+          "a2web.sites",
+          "a2web.state",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.settings"
+      },
+      {
+        "fan_in": 12,
+        "fan_out": 0,
+        "importers": [
+          "a2web._manifests",
+          "a2web.events",
+          "a2web.feedback_transport",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.llm_eval",
+          "a2web.llm_resource",
+          "a2web.request_identity",
+          "a2web.server",
+          "a2web.sites",
+          "a2web.state",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.log"
+      },
+      {
+        "fan_in": 12,
+        "fan_out": 0,
+        "importers": [
+          "a2web._manifests",
+          "a2web.actions",
+          "a2web.components",
+          "a2web.decision_log",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.llm_eval",
+          "a2web.llm_resource",
+          "a2web.models",
+          "a2web.sites",
+          "a2web.state",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.packages"
+      },
+      {
+        "fan_in": 11,
+        "fan_out": 3,
+        "importers": [
+          "a2web.actions",
+          "a2web.decision_log",
+          "a2web.events",
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.link_digest",
+          "a2web.llm_eval",
+          "a2web.routers",
+          "a2web.site_probe",
+          "a2web.sites",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.models"
+      },
+      {
+        "fan_in": 10,
+        "fan_out": 0,
+        "importers": [
+          "a2web.sites._reddit_html",
+          "a2web.sites.arxiv",
+          "a2web.sites.discourse",
+          "a2web.sites.github",
+          "a2web.sites.habr",
+          "a2web.sites.hn",
+          "a2web.sites.reddit",
+          "a2web.sites.twitter",
+          "a2web.sites.v2ex",
+          "a2web.sites.wikipedia"
+        ],
+        "parent": "a2web.sites",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.sites._common"
+      },
+      {
+        "fan_in": 10,
+        "fan_out": 0,
+        "importers": [
+          "a2web.sites.arxiv",
+          "a2web.sites.discourse",
+          "a2web.sites.github",
+          "a2web.sites.habr",
+          "a2web.sites.hn",
+          "a2web.sites.reddit",
+          "a2web.sites.search_captcha",
+          "a2web.sites.twitter",
+          "a2web.sites.v2ex",
+          "a2web.sites.wikipedia"
+        ],
+        "parent": "a2web.sites",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.sites.hooks"
+      },
+      {
+        "fan_in": 7,
+        "fan_out": 0,
+        "importers": [
+          "a2web.components",
+          "a2web.cookie_jar",
+          "a2web.fetcher",
+          "a2web.llm_eval",
+          "a2web.llm_resource",
+          "a2web.server",
+          "a2web.state"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.cache"
+      },
+      {
+        "fan_in": 6,
+        "fan_out": 0,
+        "importers": [
+          "a2web.fetcher.answer",
+          "a2web.fetcher.comprehension",
+          "a2web.fetcher.pipeline",
+          "a2web.fetcher.retrieval",
+          "a2web.fetcher.sufficiency",
+          "a2web.fetcher.verdict"
+        ],
+        "parent": "a2web.fetcher",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.fetcher.context"
+      },
+      {
+        "fan_in": 6,
+        "fan_out": 11,
+        "importers": [
+          "a2web._manifests",
+          "a2web.actions",
+          "a2web.domain",
+          "a2web.fetcher",
+          "a2web.site_probe",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.sites"
+      },
+      {
+        "fan_in": 6,
+        "fan_out": 6,
+        "importers": [
+          "a2web._manifests",
+          "a2web.components",
+          "a2web.fetcher",
+          "a2web.llm_eval",
+          "a2web.sites",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.state"
+      },
+      {
+        "fan_in": 5,
+        "fan_out": 6,
+        "importers": [
+          "a2web._manifests",
+          "a2web.cli",
+          "a2web.llm_eval",
+          "a2web.routers",
+          "a2web.server"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.components"
+      },
+      {
+        "fan_in": 5,
+        "fan_out": 0,
+        "importers": [
+          "a2web.fetcher",
+          "a2web.fetcher_response",
+          "a2web.models",
+          "a2web.sites",
+          "a2web.tiers"
+        ],
+        "parent": "a2web",
+        "pattern": "fan-in-hub",
+        "unit": "a2web.hints"
+      }
+    ]
+  },
+  "module_cycles": {
+    "basis": "static",
+    "count": 1,
+    "items": [
+      {
+        "kind": "cluster",
+        "modules": [
+          "a2web.actions",
+          "a2web.actions.empty",
+          "a2web.actions.playbook",
+          "a2web.domain",
+          "a2web.fetcher",
+          "a2web.fetcher.answer.digest",
+          "a2web.fetcher.answer.obstacle",
+          "a2web.fetcher.answer.prompt_call",
+          "a2web.fetcher.comprehension.extract",
+          "a2web.fetcher.comprehension.gate",
+          "a2web.fetcher.comprehension.ladder",
+          "a2web.fetcher.comprehension.menu",
+          "a2web.fetcher.context",
+          "a2web.fetcher.pipeline",
+          "a2web.fetcher.retrieval.cache",
+          "a2web.fetcher.retrieval.conditional",
+          "a2web.fetcher.retrieval.cookies",
+          "a2web.fetcher.retrieval.escalate.archive",
+          "a2web.fetcher.retrieval.escalate.browser",
+          "a2web.fetcher.retrieval.escalate.loop",
+          "a2web.fetcher.retrieval.escalate.paid",
+          "a2web.fetcher.retrieval.escalate.seam",
+          "a2web.fetcher.retrieval.install",
+          "a2web.fetcher.retrieval.proxy_lease",
+          "a2web.fetcher.retrieval.tier_walk",
+          "a2web.fetcher.sufficiency.completeness",
+          "a2web.fetcher.sufficiency.gated_sections",
+          "a2web.fetcher.verdict.promotions",
+          "a2web.fetcher.verdict.terminal",
+          "a2web.fetcher_response",
+          "a2web.sites",
+          "a2web.sites._common",
+          "a2web.sites._reddit_html",
+          "a2web.sites.arxiv",
+          "a2web.sites.discourse",
+          "a2web.sites.github",
+          "a2web.sites.habr",
+          "a2web.sites.hn",
+          "a2web.sites.hooks",
+          "a2web.sites.reddit",
+          "a2web.sites.twitter",
+          "a2web.sites.v2ex",
+          "a2web.sites.wikipedia",
+          "a2web.tiers",
+          "a2web.tiers.archive",
+          "a2web.tiers.browser",
+          "a2web.tiers.firecrawl",
+          "a2web.tiers.jina",
+          "a2web.tiers.raw",
+          "a2web.tiers.site_handler",
+          "a2web.tiers.zyte"
+        ],
+        "pattern": "unit-cycle-cluster",
+        "size": 51
+      }
+    ]
+  },
+  "note": "Every number here comes from static import statements (lazy and TYPE_CHECKING imports included; importlib, string plugin names and files loaded by path are invisible). Static closure is an upper bound on what runs, never a test-selection key: measure reach by coverage before using any of it to choose tests. Slice names and layers are the folder structure, not a judgement.",
+  "packages": [
+    "a2web"
+  ],
+  "prefix_groups": {
+    "basis": "static",
+    "count": 0,
+    "items": []
+  },
+  "schema_version": 1,
+  "totals": {
+    "basis": "static",
+    "import_statements": 628,
+    "modules": 149,
+    "test_files_scanned": 250,
+    "test_files_unparsed": []
+  }
+}
