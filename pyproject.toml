@@ -79,14 +79,14 @@ anyembed = { workspace = true }
 # back to a global tool. The repo stays hermetic. (Inherited from a2kay.)
 [dependency-groups]
 dev = [
-    "pytest>=8,<9",
-    "pytest-bdd>=8,<9",  # Gherkin: how every shelf package states its tests (scenarios + outlines); property tests stay plain pytest
+    "pytest>=9.0.3,<9.2",  # 9.2 deprecates CallSpec2 and anyio 4.14 still imports it (an error under filterwarnings); lift with anyio and starlette
+    "pytest-bdd>=8,<10",  # Gherkin: how every shelf package states its tests (scenarios + outlines); property tests stay plain pytest
     "pytest-cov>=6,<8",       # coverage measurement + floor
     "ruff>=0.7,<1",           # lint + format
     "pyrefly>=1.3,<2",        # type checking
     "codespell>=2.3,<3",      # typos in code, docstrings, and docs
     "deptry>=0.20,<1",        # dependency hygiene: unused / missing / transitive
-    "pytest-asyncio>=0.24,<1",  # async test support (the first async packages: sqlite-resource, http-*)
+    "pytest-asyncio>=1.3,<2",  # async test support (the first async packages: sqlite-resource, http-*)
     "hypothesis>=6.100,<7",   # property-based testing — invariant-rich packages get a property suite alongside their example tests, never instead of. See docs/runbooks/property-based-testing.md.
     "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
     "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
@@ -402,6 +402,7 @@ markers = [
     "net: binds a real loopback TCP port and serves HTTP over it (async-scope's asgi lane). Names the slice, does NOT carve one out: it runs in the default gate and in `just check`, because the behaviours it covers are invisible without a real socket and a promotion that ships them unverified ships a blind spot to every consumer. `-m net` runs just this lane.",
 ]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 # ── import-linter — the import graph, enforced (ADR 0005) ─────────────────────
 # Two contracts. The root_packages list is every package's import name; a guard test
