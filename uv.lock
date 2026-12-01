@@ -4276,6 +4276,11 @@ dependencies = [
     { name = "starlette" },
 ]
 
+[package.optional-dependencies]
+testing = [
+    { name = "httpx" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "asgi-token-gate" },
@@ -4291,10 +4296,12 @@ requires-dist = [
     { name = "a2effect", editable = "packages/a2effect" },
     { name = "content-digest", editable = "packages/content-digest" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
+    { name = "httpx", marker = "extra == 'testing'", specifier = ">=0.28,<1" },
     { name = "mcp", specifier = ">=1.28,<2" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "starlette", specifier = ">=1.3,<2" },
 ]
+provides-extras = ["testing"]
 
 [package.metadata.requires-dev]
 dev = [
