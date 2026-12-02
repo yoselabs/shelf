@@ -9,7 +9,7 @@ from a2effect import ErrorEnvelope
 from pydantic import TypeAdapter
 
 if TYPE_CHECKING:
-    from mcp_http._ops import Operation
+    from verbs._ops import Operation
 
 REF = "#/components/schemas/{model}"
 

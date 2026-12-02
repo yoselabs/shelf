@@ -9,9 +9,9 @@ from urllib.parse import urlencode
 from fastmcp.tools import FunctionTool
 from starlette.datastructures import QueryParams
 
-from mcp_http._check import require
-from mcp_http._ops import operations
-from mcp_http._routes import MAX_QUERY
+from verbs._check import require
+from verbs._ops import operations
+from verbs._routes import MAX_QUERY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

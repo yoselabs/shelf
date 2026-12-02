@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
-import mcp_http
-from mcp_http._problem import classify
+import verbs
+from verbs._problem import classify
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -37,8 +37,8 @@ class Surface(StrEnum):
         """The surface lists every verb of `server`, the eliciting ones too: nothing is dropped because a feature may be missing."""
         names = {t.name for t in await server.list_tools()}
         if self is Surface.HTTP:
-            await mcp_http.mount(server)  # never refused
-            spec = json.loads(await mcp_http.document(server))
+            await verbs.mount(server)  # never refused
+            spec = json.loads(await verbs.document(server))
             return {op["operationId"] for path in spec["paths"].values() for op in path.values()} == names
         async with self._client(server) as client:
             return {t.name for t in await client.list_tools()} == names

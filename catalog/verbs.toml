@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "verbs"
+kind = "package"
+tier = "T2"
+release = "verbs-v0.1.0"
+capability = "Stop hand-writing the MCP, CLI and API layers of an app: declare each verb once on a FastMCP registry with its four hints explicit, and every app gets the same tool names, hint flags, error shapes, CLI flags and HTTP caching. Slice A is the API half (a built server in, OpenAPI 3.1 and Starlette routes out)."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Born as mcp-http 0.1.2 (git mv, behaviour unchanged); plan docs/missions/verbs/plan.md (owner approved 2026-12-02). Absorbs mcp-http, mcp-arg-errors and mcp-feedback; mcp-http stays tagged. Release tag not created by this change."

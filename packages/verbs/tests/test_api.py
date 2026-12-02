@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload, override
 
 import httpx
-import mcp_http
 import pytest
+import verbs
 from a2effect.errors import PolicyError
 from asgi_token_gate import StaticTokenGate
 from fastmcp import Context, FastMCP
@@ -17,14 +17,16 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp.shared.exceptions import McpError
 from mcp.types import ErrorData
-from mcp_http import MAX_QUERY
 from pydantic import BaseModel
 from starlette.routing import Route
+from verbs import MAX_QUERY
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from a2effect import AppError
+
+CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
 
 class Note(BaseModel):
@@ -55,7 +57,8 @@ def calls() -> Calls:
 @pytest.fixture
 def server(calls: Calls) -> FastMCP:
     app = FastMCP("demo")
-    read_only = {"readOnlyHint": True}
+    read_only = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+    changes = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
     @overload
     def read(*, ref: str) -> Note: ...
@@ -96,7 +99,7 @@ def server(calls: Calls) -> FastMCP:
         return Note(id="a", text="a")
 
     for fn in (read, find, query, write, locked, boom, ask):
-        app.tool(fn, output_schema=None, annotations=read_only if fn in (read, find, query) else None)
+        app.tool(fn, output_schema=None, annotations=read_only if fn in (read, find, query) else changes)
     return app
 
 
@@ -114,7 +117,7 @@ async def _client(app: Any) -> httpx.AsyncClient:  # Any: an ASGI app
 
 @pytest.fixture
 async def app(server: FastMCP) -> Any:  # Any: an ASGI app
-    return await mcp_http.mount(server, etag=lambda: "r1", errors=errors())
+    return await verbs.mount(server, etag=lambda: "r1", errors=errors())
 
 
 @pytest.fixture
@@ -124,21 +127,21 @@ async def http(app: Any) -> AsyncIterator[httpx.AsyncClient]:  # Any: an ASGI ap
 
 
 async def test_the_document_is_the_golden_snapshot(server: FastMCP) -> None:
-    assert await mcp_http.document(server, title="demo", version="1") == GOLDEN.read_bytes()
+    assert await verbs.document(server, title="demo", version="1") == GOLDEN.read_bytes()
 
 
 async def test_the_document_is_the_same_bytes_whatever_order_the_tools_were_added_in(server: FastMCP, calls: Calls) -> None:
-    first = await mcp_http.document(server)
+    first = await verbs.document(server)
     backwards = FastMCP("demo")
     for tool in reversed(await server.list_tools()):
         backwards.add_tool(tool)
-    assert await mcp_http.document(backwards) == first
+    assert await verbs.document(backwards) == first
 
 
 async def test_each_operation_has_the_verb_its_input_allows(server: FastMCP) -> None:
-    paths = json.loads(await mcp_http.document(server))["paths"]
-    verbs = {path: sorted(item) for path, item in paths.items()}
-    assert verbs == {
+    paths = json.loads(await verbs.document(server))["paths"]
+    methods = {path: sorted(item) for path, item in paths.items()}
+    assert methods == {
         "/v1/ask": ["post"],
         "/v1/boom": ["post"],
         "/v1/find": ["get", "post"],  # flat scalars: a GET, and a POST for an input too big for a URL
@@ -151,7 +154,7 @@ async def test_each_operation_has_the_verb_its_input_allows(server: FastMCP) -> 
 
 
 async def test_an_overload_is_an_operation_with_its_own_input_and_reply(server: FastMCP) -> None:
-    spec = json.loads(await mcp_http.document(server))
+    spec = json.loads(await verbs.document(server))
     schemas = spec["components"]["schemas"]
     assert schemas["read_args"]["required"] == ["ref"]
     assert schemas["read_2_args"]["required"] == ["refs"]
@@ -177,7 +180,7 @@ async def test_a_flat_read_is_a_get_with_an_etag_and_a_304(http: httpx.AsyncClie
 
 async def test_the_etag_ignores_argument_order_and_follows_the_revision(server: FastMCP) -> None:
     revision = ["r1"]
-    app = await mcp_http.mount(server, etag=lambda: revision[0])
+    app = await verbs.mount(server, etag=lambda: revision[0])
     async with await _client(app) as http:
         a = (await http.get("/v1/find?text=hi&limit=2")).headers["etag"]
         b = (await http.get("/v1/find?limit=2&text=hi")).headers["etag"]
@@ -239,8 +242,8 @@ async def test_an_mcp_error_from_elicit_is_the_same_unavailable_error() -> None:
     async def ask() -> str:
         raise McpError(ErrorData(code=-32601, message="Elicitation not supported"))
 
-    server.tool(ask, output_schema=None)
-    async with await _client(await mcp_http.mount(server)) as http:
+    server.tool(ask, output_schema=None, annotations=CHANGES)
+    async with await _client(await verbs.mount(server)) as http:
         reply = await http.post("/v1/ask", json={})
     assert (reply.status_code, reply.json()["code"]) == (501, "elicitation_unavailable")
 
@@ -261,9 +264,9 @@ class _Guard(Middleware):
 
 async def test_a_guard_that_returns_the_envelope_is_given_the_status_of_its_code(server: FastMCP) -> None:
     server.add_middleware(_Guard())
-    async with await _client(await mcp_http.mount(server)) as http:
+    async with await _client(await verbs.mount(server)) as http:
         unknown = await http.post("/v1/locked", json={})
-        known = await (await _client(await mcp_http.mount(server, errors=errors()))).post("/v1/locked", json={})
+        known = await (await _client(await verbs.mount(server, errors=errors()))).post("/v1/locked", json={})
     assert (unknown.status_code, known.status_code) == (500, 423)
     assert known.json()["code"] == "locked"
 
@@ -310,12 +313,12 @@ _three.__annotations__["return"] = Other  # a second model named A
 
 async def test_two_tools_that_name_one_schema_differently_are_refused() -> None:
     server = FastMCP("demo")
-    server.tool(_one, output_schema=None)
-    server.tool(_two, output_schema=None)
-    assert b'"A"' in await mcp_http.document(server)  # the same schema twice is one component
-    server.tool(_three, output_schema=None)
+    server.tool(_one, output_schema=None, annotations=CHANGES)
+    server.tool(_two, output_schema=None, annotations=CHANGES)
+    assert b'"A"' in await verbs.document(server)  # the same schema twice is one component
+    server.tool(_three, output_schema=None, annotations=CHANGES)
     with pytest.raises(ValueError, match="two different schemas"):
-        await mcp_http.document(server)
+        await verbs.document(server)
 
 
 async def test_a_tool_without_a_return_annotation_is_refused() -> None:
@@ -324,6 +327,6 @@ async def test_a_tool_without_a_return_annotation_is_refused() -> None:
     def loose():
         return 1
 
-    server.tool(loose)
+    server.tool(loose, annotations=CHANGES)
     with pytest.raises(TypeError, match="return annotation"):
-        await mcp_http.document(server)
+        await verbs.document(server)

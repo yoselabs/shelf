@@ -5,14 +5,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import mcp_http
+import verbs
 
 _CONSUMERS = {"a2kay", "a2web", "a2kit", "a2db", "a2atlassian", "lifesim", "taskloop", "delegate"}
 
 
 def test_imports_no_consumer() -> None:
     offenders: list[str] = []
-    for source in Path(mcp_http.__file__).parent.rglob("*.py"):
+    for source in Path(verbs.__file__).parent.rglob("*.py"):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 offenders.extend(alias.name for alias in node.names if alias.name.split(".")[0] in _CONSUMERS)

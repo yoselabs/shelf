@@ -1,0 +1,99 @@
+"""The CLI tree and the API are views of the one registry: same names, same hints, same refusals."""
+
+from __future__ import annotations
+
+import pytest
+import verbs
+from asgi_token_gate import StaticTokenGate
+from httpx import ASGITransport, AsyncClient
+from mcp.types import ToolAnnotations
+
+
+class Notes:
+    @verbs.read(open_world=False)
+    async def get(self, note_id: str) -> str:
+        """Read a note."""
+        return note_id
+
+    @verbs.write(destructive=True, idempotent=True, open_world=False, surfaces=("mcp", "cli"))
+    async def drop(self, note_id: str) -> str:
+        """Delete a note."""
+        return note_id
+
+    @verbs.write(destructive=False, idempotent=False, open_world=False, surfaces=("cli",), name="add_note")
+    async def add(self, text: str) -> str:
+        """Add a note."""
+        return text
+
+
+def _app() -> verbs.App:
+    app = verbs.App("demo", version="1")
+    app.include(Notes(), group="note")
+    return app
+
+
+async def test_cli_tree_is_group_then_verb_for_the_verbs_on_the_cli_surface() -> None:
+    cli = await _app().cli()
+    call = cli.parse(["note", "get", "--note-id", "7"])
+    assert (call.name, call.kwargs) == ("get", {"note_id": "7"})
+    assert await call.call() == "7"
+    assert cli.parse(["note", "add_note", "--text", "hi"]).name == "add_note"
+
+
+async def test_cli_has_no_verb_that_is_off_the_cli_surface() -> None:
+    app = verbs.App("demo", version="1")
+
+    class Api:
+        @verbs.read(open_world=False, surfaces=("api",))
+        async def only_api(self) -> str:
+            """Only on the API."""
+            return "x"
+
+    app.include(Api())
+    cli = await app.cli()
+    with pytest.raises(SystemExit):
+        cli.parse(["only_api"])
+
+
+async def test_cli_refuses_a_registry_with_an_undeclared_tool() -> None:
+    app = _app()
+
+    @app.registry.tool
+    def raw() -> str:
+        return "x"
+
+    with pytest.raises(verbs.UndeclaredToolError):
+        await app.cli()
+
+
+async def test_cli_help_lists_the_groups() -> None:
+    cli = await _app().cli()
+    assert "note" in cli.parser(prog="demo").format_help()
+
+
+async def test_api_serves_only_the_api_surface_behind_the_auth_wrapper() -> None:
+    app = _app()
+    api = await app.api(auth=lambda inner: StaticTokenGate(inner, "secret", header="X-Token"))
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://t") as client:
+        assert (await client.get("/v1/get", params={"note_id": "1"})).status_code == 401
+        ok = await client.get("/v1/get", params={"note_id": "1"}, headers={"X-Token": "secret"})
+        assert ok.status_code == 200
+        gone = await client.post("/v1/drop", json={"note_id": "1"}, headers={"X-Token": "secret"})
+        assert gone.status_code == 404  # drop is mcp+cli only
+
+
+async def test_api_refuses_a_registry_with_an_undeclared_tool() -> None:
+    app = _app()
+
+    @app.registry.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    def half() -> str:
+        return "x"
+
+    with pytest.raises(verbs.UndeclaredToolError):
+        await app.api(auth=lambda inner: inner)
+
+
+async def test_surfaces_agree_on_names() -> None:
+    app = _app()
+    cli = await app.cli()
+    assert {t.name for t in await app.tools(surface="cli")} == set(cli.names())

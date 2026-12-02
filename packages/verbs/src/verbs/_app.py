@@ -1,0 +1,105 @@
+"""The app: one FastMCP registry, and each surface a view of it."""
+
+from __future__ import annotations
+
+import inspect
+from typing import TYPE_CHECKING, Any
+
+from verbs._declare import TAG, Surface
+from verbs._registry import require_declared
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from a2effect import AppError
+    from fastmcp import FastMCP
+    from fastmcp.tools import Tool
+    from starlette.applications import Starlette
+    from starlette.types import ASGIApp
+
+    from verbs._cli import Cli
+
+STAMP = "__fastmcp__"
+
+
+def _on(tool: Tool, surface: Surface) -> bool:
+    """A tool is on a surface when it carries that tag, or carries no surface tag at all (a raw tool)."""
+    surfaces = {t for t in tool.tags if t.startswith(TAG)}
+    return not surfaces or f"{TAG}{surface}" in surfaces
+
+
+class App:
+    """`registry` is the only list of verbs; `server()`, `tools()` and the other surfaces are read from it each call."""
+
+    def __init__(self, name: str, *, version: str, instructions: str | None = None) -> None:
+        from fastmcp import FastMCP  # noqa: PLC0415 - `import verbs` must not import fastmcp
+
+        self.name = name
+        self.version = version
+        self.instructions = instructions
+        self.registry: FastMCP = FastMCP(name, version=version, instructions=instructions)
+
+    def add(self, verb: Callable[..., Any], *, group: str | None = None) -> None:  # Any: a verb's parameters and result are of any type
+        """Register a function or bound method declared with `verbs.read` or `verbs.write`."""
+        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+
+        if not hasattr(verb, STAMP):
+            msg = f"{getattr(verb, '__qualname__', verb)!r} was not declared: decorate it with verbs.read or verbs.write"
+            raise TypeError(msg)
+        tool = FunctionTool.from_function(verb)
+        if group is not None:
+            tool = tool.model_copy(update={"tags": {*tool.tags, f"group:{group}"}})
+        self.registry.add_tool(tool)
+
+    def include(self, owner: object, *, group: str | None = None) -> None:
+        """Register every declared method of `owner`, bound to it."""
+        for attr in dir(type(owner)):
+            if hasattr(inspect.getattr_static(type(owner), attr), STAMP):
+                self.add(getattr(owner, attr), group=group)
+
+    async def tools(self, *, surface: Surface | None = None) -> list[Tool]:
+        """The registry's tools, checked; those on `surface` when given."""
+        await require_declared(self.registry)
+        every = await self.registry.list_tools()
+        return [t for t in every if surface is None or _on(t, surface)]
+
+    async def server(self) -> FastMCP:
+        """A FastMCP server of the verbs on the MCP surface. Add middleware to it; check it again with `verbs.require_declared` at serve."""
+        from fastmcp import FastMCP  # noqa: PLC0415
+
+        server = FastMCP(self.name, version=self.version, instructions=self.instructions)
+        for tool in await self.tools(surface="mcp"):
+            server.add_tool(tool)
+        await require_declared(server)
+        return server
+
+    async def cli(self) -> Cli:
+        """The argparse tree of the verbs on the CLI surface, checked: `<group> <verb> --flags`."""
+        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+
+        from verbs._cli import Cli  # noqa: PLC0415
+
+        verbs: dict[str, tuple[str | None, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
+        for tool in await self.tools(surface="cli"):
+            if isinstance(tool, FunctionTool):
+                group = next((t.removeprefix("group:") for t in tool.tags if t.startswith("group:")), None)
+                verbs[tool.name] = (group, tool.fn)
+        return Cli(verbs)
+
+    async def api(
+        self,
+        *,
+        auth: Callable[[ASGIApp], ASGIApp],
+        etag: Callable[[], str] | None = None,
+        errors: Mapping[str, type[AppError]] | None = None,
+    ) -> ASGIApp:
+        """The checked HTTP routes of the API-surface verbs, wrapped by `auth` (no default: an ungated API is not offered)."""
+        from fastmcp import FastMCP  # noqa: PLC0415
+
+        from verbs._api import mount  # noqa: PLC0415
+
+        server = FastMCP(self.name, version=self.version, instructions=self.instructions)
+        for tool in await self.tools(surface="api"):
+            server.add_tool(tool)
+        routes: Starlette = await mount(server, etag=etag, errors=errors, title=self.name, version=self.version)
+        return auth(routes)
