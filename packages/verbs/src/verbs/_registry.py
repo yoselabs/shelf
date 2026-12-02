@@ -13,11 +13,19 @@ if TYPE_CHECKING:
 HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
 
-class UndeclaredToolError(Exception):
+class DeclarationError(Exception):
+    """The root of what the app's own declarations get wrong, raised at build time before any request."""
+
+
+class UndeclaredToolError(DeclarationError):
     """A registered tool leaves a hint unset; MCP would default it silently."""
 
 
-class UngroupedToolError(Exception):
+class UnknownSurfaceError(DeclarationError):
+    """A verb names a surface the app has not declared."""
+
+
+class UngroupedToolError(DeclarationError):
     """A flat tool is named like a verb of an existing group: it belongs in that group."""
 
 
@@ -47,3 +55,21 @@ async def require_declared(server: FastMCP) -> None:
     if problems:
         msg = "tools without explicit hints (declare each with verbs.read or verbs.write): " + "; ".join(problems)
         raise UndeclaredToolError(msg)
+
+
+def require_known_surfaces(tools: Sequence[Tool], extra: Sequence[str] = ()) -> None:
+    """Raise `UnknownSurfaceError` for a `surface:` tag that is neither built in nor declared by the app."""
+    from verbs._declare import SURFACES, TAG  # noqa: PLC0415
+
+    known = {*SURFACES, *extra}
+    problems = sorted(
+        {
+            f"{tool.name} ({tag.removeprefix(TAG)!r})"
+            for tool in tools
+            for tag in tool.tags
+            if tag.startswith(TAG) and tag.removeprefix(TAG) not in known
+        }
+    )
+    if problems:
+        msg = f"verbs on a surface the app does not know: {', '.join(problems)}; declare it with App(surfaces=...)"
+        raise UnknownSurfaceError(msg)

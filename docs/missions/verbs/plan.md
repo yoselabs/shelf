@@ -25,7 +25,7 @@ Not measured: a2kay on `origin/main` (a2kay's local checkout is a stale branch; 
 | `argparse-mcp` | 151 | none (only its own catalog entry and ledger) | ❌ ditch | zero consumers; a second way to make an MCP tool, against "one way" |
 | `mcp-result-wire` | 213 | none (only a comment in `mcp-arg-errors`; a2kay wrote its own `LeanReplyMiddleware`; a2web uses `lean-wire` directly) | ❌ ditch | built per-tool registries "not framework metadata"; both apps chose not to adopt it. Failed the "wins" test |
 | `mcp-arg-errors` | 269 | a2kay (`mcp/server.py`) only; a2web hand-rolls the same | ✅ fold into `verbs` | both apps need it; a2web wrote its own copy, so it is the same code |
-| `mcp-feedback` | 243 | a2web only (a2kay has its own feedback verb that stores into the vault) | ✅ fold into `verbs` (v0.2) | a fixed `report_feedback` tool is a verb every app should have identically; a2kay's vault store becomes the transport hook |
+| `mcp-feedback` | 243 | a2web only (a2kay has its own feedback verb that stores into the vault) | ✅ fold into `verbs` (v0.2) | a fixed `report_feedback` tool is a verb every app should have identically; a2kay keeps its own vault-storing feedback verb |
 | `mcp-http` | ~690 (not on main) | a2kay `origin/main` only | ✅ merge into `verbs` (its API half) | never released as its own thing on main; one registry, one package |
 | `verb-cli` | 437 | a2kay; shelf `any-speech`, `coupling-report`, `task-spec`, `test-lineage` (no MCP in those four) | ✅ keep, `verbs` depends on it | merging into `verbs` would force `fastmcp` onto four plain CLIs. Owner leaned merge: refused, with this reason |
 | `asgi-token-gate` | 138 | a2kay, voicebox, shelf `any-local-service`, `mcp-http` | ✅ keep | auth, not verbs; `verbs` takes any ASGI guard |
@@ -165,3 +165,12 @@ What the count does not measure: sameness. The measure is the parity test passin
 - `Cli.run(argv)` parses, calls and prints: the value on stdout as JSON (or the text), a failure on stderr; a typed error exits with its `cli_exit_code` (else 1), anything else is a defect with a trace id and exits 1.
 - `test_parity.py`: one fixture app; the three surfaces list the same tools with equal hints, the CLI flags are the MCP arguments, one refusal has one code on MCP, API and CLI. This is the shelf's own parity test; the a2kay and a2web runs of it come with their adoption PRs.
 - Left for later, not blocking the tag: the group nesting in `verb-cli` (then the argparse exception goes), `mcp-feedback` into `verbs` 0.2.0, the detection fix `shelf-siac.3` (the six waivers stay to 2027-01-15).
+
+## 14. Probe corrections and 0.3.0 (2026-12-02)
+Four probes (a2kay, a2web, API stack, ogy) read the real code; the gap designs are in `gaps.md`, the evidence in `probe-*.md`.
+1. **a2web has no argument-error handling** of its own to delete: its `error_wire.py` covers the error wire only. The "−450 lines" for a2web in section 6 is a guess no probe confirmed; re-measure at its PR.
+2. **a2web needs the a2effect migration first** (its errors are not `AppError`): an app-side prerequisite, filed in its adoption bead, not a `verbs` feature.
+3. **Deletion counts** stay estimates until each adoption PR; the probes found concrete deletable code in all three apps, but `git diff --stat` of a pin swap is net-positive (a2kay: +10), so the count is not a success measure by itself. The measure is a second app writing no bridge code beyond verbs and hooks.
+4. **ogy is a third consumer** (`yoselabs/ogy`), but its design decisions are not inputs (owner, 2026-12-02: vibe-coded; ogy is rewritten to the verbs shape). The generic gaps its probe found (sync verbs, `Reply`, `Only`, variadic positionals, shared flags) are closed in 0.3.0 because a2kay and a2web need them too.
+5. **FastAPI refused** with a spike (empty reply schemas, 422 noise, 405 not problem+json, no overloads/ETag); Starlette stays.
+6. Built: `verbs` 0.3.0 and `verb-cli` 0.5.0 (policy as parameters, open surfaces, API composition, lazy declaration, lenient flags). Not tagged or released until the owner says.

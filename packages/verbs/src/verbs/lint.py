@@ -7,10 +7,13 @@ file under the given directories. A raw registration skips the four hints; the b
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
 _BANNED = {"tool", "add_tool", "from_function"}
+#: A line that registers by hand on purpose says so, and why: `# verbs: raw <reason>`. A marker with no reason does not count.
+_MARK = re.compile(r"#\s*verbs:\s*raw\s+\S")
 
 
 def _hit(node: ast.AST) -> bool:
@@ -22,16 +25,19 @@ def _hit(node: ast.AST) -> bool:
 
 
 def scan(root: Path) -> list[tuple[Path, int]]:
-    """Every (file, line) under `root` that registers a tool by hand."""
+    """Every (file, line) under `root` that registers a tool by hand and does not say why (`# verbs: raw <reason>`)."""
     found: list[tuple[Path, int]] = []
     for path in sorted(root.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        hits: list[int] = []
+        for node in ast.walk(ast.parse(text, filename=str(path))):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                found += [(path, d.lineno) for d in node.decorator_list if _hit(d)]
+                hits += [d.lineno for d in node.decorator_list if _hit(d)]
             elif isinstance(node, ast.Call) and _hit(node):
-                found.append((path, node.lineno))
-    return sorted(set(found))
+                hits.append(node.lineno)
+        found += [(path, n) for n in set(hits) if not _MARK.search(lines[n - 1])]
+    return sorted(found)
 
 
 def main(argv: list[str] | None = None) -> int:

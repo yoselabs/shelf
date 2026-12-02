@@ -2,36 +2,127 @@
 
 from __future__ import annotations
 
+import functools
 import inspect
+import typing
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from a2effect import UnexpectedDefect
 
-from verbs._declare import TAG, Surface
-from verbs._registry import require_declared, require_grouped
+from verbs._declare import GROUP_TAG, INTERNAL_PREFIXES, STAMP, TAG, Declared, Surface, is_read
+from verbs._registry import DeclarationError, require_declared, require_grouped, require_known_surfaces
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from a2effect import AppError
     from fastmcp import FastMCP
+    from fastmcp.server.middleware import Middleware
     from fastmcp.tools import Tool
     from starlette.applications import Starlette
+    from starlette.requests import Request
     from starlette.types import ASGIApp
+    from verb_cli import Lenient
 
-    from verbs._cli import Cli
+    from verbs._cli import Cli, CliHooks
+    from verbs._wire import ErrorWire
 
-STAMP = "__fastmcp__"
+#: The attribute an unbound verb (a class's function with `self` taken off, for its signature only) carries.
+UNBOUND = "__unbound__"
 
 
-def _on(tool: Tool, surface: Surface) -> bool:
+class UnboundVerbError(DeclarationError):
+    """A verb included as a class has no instance to run on: give `Cli` a `CliHooks.call`, or include an instance."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    """A declared verb as the app holds it before any registry exists."""
+
+    fn: Callable[..., Any]  # Any: a verb's parameters and result are of any type
+    group: str | None
+
+    @property
+    def declared(self) -> Declared:
+        return getattr(self.fn, STAMP)  # type: ignore[no-any-return]
+
+    @property
+    def name(self) -> str:
+        return self.declared.name or self.fn.__name__
+
+    @property
+    def tags(self) -> set[str]:
+        return {*self.declared.tags, *([f"{GROUP_TAG}{self.group}"] if self.group is not None else [])}
+
+
+def _on(tool: Any, surface: Surface) -> bool:  # Any: a registry tool or an entry: both have `tags`
     """A tool is on a surface when it carries that tag, or carries no surface tag at all (a raw tool)."""
     surfaces = {t for t in tool.tags if t.startswith(TAG)}
     return not surfaces or f"{TAG}{surface}" in surfaces
 
 
+def _advertised(tool: Tool) -> Tool:
+    """The copy a client sees: the description on one line and none of verbs' own tags (a consumer's tags stay)."""
+    update: dict[str, Any] = {"tags": {t for t in tool.tags if not t.startswith(INTERNAL_PREFIXES)}}
+    if tool.description:
+        update["description"] = " ".join(tool.description.split())
+    return tool.model_copy(update=update)
+
+
+def _unbound(fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: a verb's parameters and result are of any type
+    """A class's verb with `self` taken off: its signature and declaration, and a body that says it has no instance."""
+    sig = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    async def _no_instance(**_: Any) -> Any:  # Any: never returns
+        msg = f"{fn.__qualname__} was included as a class: it has no instance to run on"
+        raise UnboundVerbError(msg)
+
+    setattr(_no_instance, "__signature__", sig.replace(parameters=list(sig.parameters.values())[1:]))  # noqa: B010 - PEP 362's target
+    setattr(_no_instance, UNBOUND, True)
+    return _no_instance
+
+
+def _cli_key(group: str | None, name: str) -> str:
+    """The parser's key of a verb: its name with its group in front, so two groups may each have a `read`."""
+    return name if group is None or name.startswith(f"{group}_") else f"{group}_{name}"
+
+
+def _elicits(fn: Callable[..., Any], context: type) -> bool:  # Any: any tool function
+    """Whether `fn` takes a `Context` (bare, optional or annotated): the one verb that may ask a client something."""
+    try:
+        hints = typing.get_type_hints(fn, include_extras=True)
+    except (NameError, TypeError):
+        return False
+
+    def holds(hint: Any) -> bool:  # Any: a type hint
+        if isinstance(hint, type):
+            return issubclass(hint, context)
+        return any(holds(arg) for arg in typing.get_args(hint))
+
+    return any(holds(h) for h in hints.values())
+
+
+def _tagged(fn: Callable[..., Any], surface: str) -> Callable[..., Any]:  # Any: any tool function
+    """`fn` that runs as `surface`, so `verbs.surface()` answers inside the verb."""
+    from verbs._invoke import invoke  # noqa: PLC0415
+    from verbs._surface import in_surface  # noqa: PLC0415
+
+    @functools.wraps(fn)
+    async def _run(**kwargs: Any) -> Any:  # Any: any tool function
+        with in_surface(surface):
+            return await invoke(fn, kwargs)
+
+    setattr(_run, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
+    return _run
+
+
 class App:
-    """`registry` is the only list of verbs; `server()`, `tools()` and the other surfaces are read from it each call."""
+    """`registry` is the only list of verbs; `server()`, `tools()` and the other surfaces are read from it each call.
+
+    Policy is a parameter, not a constant: `wire` (trace id, logger, error text, defect text), `hint_for`, `shape`, `surfaces`.
+    """
 
     def __init__(
         self,
@@ -40,76 +131,257 @@ class App:
         version: str,
         instructions: str | None = None,
         hint_for: Callable[[str, str], str | None] | None = None,
-        shape: Callable[[Tool], Tool] | None = None,
+        shape: Callable[[Tool], Tool | None] | None = None,
+        wire: ErrorWire | None = None,
+        surfaces: tuple[str, ...] = (),
     ) -> None:
-        from fastmcp import FastMCP  # noqa: PLC0415 - `import verbs` must not import fastmcp
-
         self.name = name
         self.version = version
         self.instructions = instructions
         self.hint_for = hint_for
         self.shape = shape
-        self.registry: FastMCP = FastMCP(name, version=version, instructions=instructions)
+        self.extra_surfaces = surfaces
+        self._wire = wire
+        self._entries: list[_Entry] = []
+        self._registry: FastMCP | None = None
+        self._group_docs: dict[str, str] = {}
+
+    @property
+    def registry(self) -> FastMCP:
+        """The FastMCP registry, built on first use (a CLI that never asks for it never imports FastMCP)."""
+        if self._registry is None:
+            from fastmcp import FastMCP  # noqa: PLC0415
+
+            self._registry = FastMCP(self.name, version=self.version, instructions=self.instructions)
+            for entry in self._entries:
+                self._register(entry)
+        return self._registry
+
+    @property
+    def wire(self) -> ErrorWire:
+        """The error wire every surface of this app renders failures through (`ErrorWire(UnexpectedDefect)` unless given)."""
+        if self._wire is None:
+            from verbs._wire import ErrorWire  # noqa: PLC0415
+
+            self._wire = ErrorWire(UnexpectedDefect)
+        return self._wire
+
+    def _register(self, entry: _Entry) -> None:
+        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+
+        declared = entry.declared
+        tool = FunctionTool.from_function(
+            entry.fn,
+            name=declared.name,
+            title=declared.title,
+            description=declared.description,
+            tags=entry.tags,
+            annotations=declared.annotations(),
+        )
+        assert self._registry is not None  # noqa: S101 - set before any entry is registered
+        self._registry.add_tool(tool)
 
     def add(self, verb: Callable[..., Any], *, group: str | None) -> None:  # Any: a verb's parameters and result are of any type
         """Register a function or bound method declared with `verbs.read` or `verbs.write`; `group=None` says it is flat, on purpose."""
-        from fastmcp.tools import FunctionTool  # noqa: PLC0415
-
         if not hasattr(verb, STAMP):
             msg = f"{getattr(verb, '__qualname__', verb)!r} was not declared: decorate it with verbs.read or verbs.write"
             raise TypeError(msg)
-        tool = FunctionTool.from_function(verb)
-        if group is not None:
-            tool = tool.model_copy(update={"tags": {*tool.tags, f"group:{group}"}})
-        self.registry.add_tool(tool)
+        entry = _Entry(verb, group)
+        self._entries.append(entry)
+        if self._registry is not None:
+            self._register(entry)
 
-    def include(self, owner: object, *, group: str | None) -> None:
-        """Register every declared method of `owner`, bound to it."""
-        for attr in dir(type(owner)):
-            if hasattr(inspect.getattr_static(type(owner), attr), STAMP):
-                self.add(getattr(owner, attr), group=group)
+    def include(self, owner: object, *, group: str | None, description: str | None = None) -> None:
+        """Register every declared method of `owner`, bound to it; or, given a class, their signatures only (see `UnboundVerbError`).
 
-    async def tools(self, *, surface: Surface | None = None) -> list[Tool]:
-        """The registry's tools, checked; those on `surface` when given."""
+        `description` is the group's line of help; it defaults to the first line of the owner's docstring.
+        """
+        cls = owner if isinstance(owner, type) else type(owner)
+        for attr in dir(cls):
+            member = inspect.getattr_static(cls, attr)
+            if hasattr(member, STAMP):
+                self.add(_unbound(member) if isinstance(owner, type) else getattr(owner, attr), group=group)
+        said = description or next(iter(inspect.cleandoc(cls.__doc__ or "").splitlines()), "")
+        if group is not None and said and (description or group not in self._group_docs):
+            self._group_docs[group] = said
+
+    async def _surface_tools(self, surface: Surface | None) -> list[Tool]:
+        from verbs._shape import drop_params, only_names  # noqa: PLC0415
+
         await require_declared(self.registry)
         every = await self.registry.list_tools()
+        require_known_surfaces(every, self.extra_surfaces)
         require_grouped(every)
-        return [t for t in every if surface is None or _on(t, surface)]
+        on = [t for t in every if surface is None or _on(t, surface)]
+        if surface is None:
+            return on
+        out: list[Tool] = []
+        for tool in on:
+            names = only_names(tool.fn, surface) if hasattr(tool, "fn") else ()
+            out.append(drop_params(tool, *names) if names else tool)
+        return out
 
-    async def server(self) -> FastMCP:
-        """A FastMCP server of the verbs on the MCP surface. Add middleware to it; check it again with `verbs.require_declared` at serve."""
+    async def tools(self, *, surface: Surface | None = None) -> list[Tool]:
+        """The registry's tools, checked; those on `surface` when given (a parameter marked `verbs.Only` for another surface is gone)."""
+        return await self._surface_tools(surface)
+
+    async def server(self, **fastmcp: Any) -> FastMCP:  # Any: FastMCP's own keywords (`lifespan`, `auth`, ...)
+        """A FastMCP server of the verbs on the MCP surface; `fastmcp` keywords go to `FastMCP(...)` (`lifespan=`, `auth=`).
+
+        Each tool is guarded by `self.wire`, its schema made lean, its description one line, its internal tags removed; `shape`
+        may change it or return `None` to leave it out. Middleware (`middleware=` here, or `add_middleware` on the result)
+        runs inside the error middleware, so a typed error it raises is rendered, not masked.
+        """
         from fastmcp import FastMCP  # noqa: PLC0415
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         from verbs._arg_errors import ArgumentErrorMiddleware  # noqa: PLC0415
+        from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware  # noqa: PLC0415
         from verbs._problem import render_fault  # noqa: PLC0415
         from verbs._schema import lean  # noqa: PLC0415
-        from verbs._wire import ErrorWire  # noqa: PLC0415
 
-        wire = ErrorWire(UnexpectedDefect)
-        server = FastMCP(self.name, version=self.version, instructions=self.instructions)
+        wire = self.wire
+        own = tuple(fastmcp.pop("middleware", ()))
+        server = FastMCP(self.name, version=self.version, instructions=self.instructions, **fastmcp)
         for tool in await self.tools(surface="mcp"):
             if isinstance(tool, FunctionTool):
-                tool = tool.model_copy(update={"fn": wire.guard(tool.fn), "parameters": lean(tool.parameters), "output_schema": None})  # noqa: PLW2901
-            if self.shape is not None:
-                tool = self.shape(tool)  # noqa: PLW2901
-            server.add_tool(tool)
+                guarded = wire.guard(_tagged(tool.fn, "mcp"))
+                tool = tool.model_copy(update={"fn": guarded, "parameters": lean(tool.parameters), "output_schema": None})  # noqa: PLW2901
+            shaped = self.shape(tool) if self.shape is not None else tool
+            if shaped is not None:
+                server.add_tool(_advertised(shaped))
+        server.add_middleware(ErrorMiddleware(wire))
+        server.add_middleware(UnknownToolMiddleware(wire))
         server.add_middleware(ArgumentErrorMiddleware(lambda fault: wire.result(render_fault(fault, self.hint_for))))
+        for each in own:
+            server.add_middleware(each)
         await require_declared(server)
         return server
 
-    async def cli(self) -> Cli:
-        """The argparse tree of the verbs on the CLI surface, checked: `<group> <verb> --flags`."""
-        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+    def _cli_verbs(
+        self, aliases: Mapping[str, tuple[str | None, str]]
+    ) -> tuple[dict[str, tuple[str | None, Callable[..., Any]]], dict[int, str]]:  # Any: a verb
+        """The CLI-surface verbs from the entries alone: no registry, so no FastMCP."""
+        from verbs._shape import only_names, without  # noqa: PLC0415
 
+        light = [_Light(e.name, e.tags, e.fn) for e in self._entries]
+        require_known_surfaces(light, self.extra_surfaces)  # type: ignore[arg-type]
+        require_grouped(light)  # type: ignore[arg-type]
+        verbs: dict[str, tuple[str | None, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
+        names: dict[int, str] = {}
+        for entry, tool in zip(self._entries, light, strict=True):
+            if not _on(tool, "cli"):
+                continue
+            only = only_names(entry.fn, "cli")
+            fn = without(entry.fn, only, what=entry.name) if only else entry.fn
+            group, name = aliases.get(entry.name, (entry.group, entry.name))
+            verbs[_cli_key(group, name)] = (group, fn)
+            names[id(fn)] = entry.name
+        return verbs, names
+
+    async def cli(
+        self,
+        *,
+        shared: type | None = None,
+        description: str | None = None,
+        epilog: str | None = None,
+        aliases: Mapping[str, tuple[str | None, str]] | None = None,
+        commands: Mapping[str, Callable[..., Any]] | None = None,  # Any: a command takes and returns any type
+        hooks: CliHooks | None = None,
+        lenient: Lenient | None = None,
+    ) -> Cli:
+        """The argparse tree of the verbs on the CLI surface, checked: `<group> <verb> --flags`.
+
+        Built from the declarations: the CLI starts without importing FastMCP unless a registry was already asked for.
+        `shared` is a class whose parameters are flags of every verb, before or after the command. `aliases` renames a verb's
+        spelling (`{"entity_read": ("entity", "read")}`); `commands` are the app's own non-verb commands (`serve`, `health`);
+        `hooks` is how the app runs, prints and exits (`CliHooks`); `lenient` forgives an agent's spellings.
+        """
         from verbs._cli import Cli  # noqa: PLC0415
 
-        verbs: dict[str, tuple[str | None, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
-        for tool in await self.tools(surface="cli"):
+        aliases = aliases or {}
+        if self._registry is None:
+            verbs, names = self._cli_verbs(aliases)
+        else:
+            from fastmcp.tools import FunctionTool  # noqa: PLC0415
+
+            verbs = {}
+            names = {}
+            for tool in await self.tools(surface="cli"):
+                if isinstance(tool, FunctionTool):
+                    group = next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)
+                    new_group, new_name = aliases.get(tool.name, (group, tool.name))
+                    verbs[_cli_key(new_group, new_name)] = (new_group, tool.fn)
+                    names[id(tool.fn)] = tool.name
+        return Cli(
+            verbs,
+            shared=shared,
+            descriptions=self._group_docs,
+            commands=commands,
+            hooks=hooks,
+            lenient=lenient,
+            names=names,
+            description=description,
+            epilog=epilog,
+            wire=self._wire,
+        )
+
+    async def api_server(
+        self,
+        *,
+        read_only: bool = False,
+        shape: Callable[[Tool], Tool | None] | None = None,
+        middleware: Sequence[Middleware] = (),
+    ) -> FastMCP:
+        """The private FastMCP server the API calls, built from the API-surface verbs: for `api()`, and for a test that calls it directly.
+
+        Each tool is guarded: an untyped failure becomes a defect (trace id, log line, status 500); a typed error, and the
+        failure of a verb that elicits (a surface without one to ask), leave as they are for the route to classify. `read_only`
+        leaves out every verb that writes; `shape` is the API's own (the MCP one does not reach it); `middleware` is FastMCP's.
+        """
+        from fastmcp import FastMCP  # noqa: PLC0415
+        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+
+        server = FastMCP(self.name, version=self.version, instructions=self.instructions)
+        for tool in await self.tools(surface="api"):
+            if read_only and not is_read(tool):
+                continue
+            # No output schema: FastMCP would wrap a list or scalar reply as {"result": ...}; the API replies with the value itself.
+            tool = tool.model_copy(update={"output_schema": None})  # noqa: PLW2901
             if isinstance(tool, FunctionTool):
-                group = next((t.removeprefix("group:") for t in tool.tags if t.startswith("group:")), None)
-                verbs[tool.name] = (group, tool.fn)
-        return Cli(verbs)
+                tool = tool.model_copy(update={"fn": self._api_guard(tool.fn)})  # noqa: PLW2901
+            shaped = shape(tool) if shape is not None else tool
+            if shaped is not None:
+                server.add_tool(shaped)
+        for each in middleware:
+            server.add_middleware(each)
+        return server
+
+    def _api_guard(self, fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: any tool function
+        """`fn` where an untyped failure is the wire's defect; typed errors, and a verb that elicits, are left to the route."""
+        from a2effect import AppError  # noqa: PLC0415
+        from fastmcp import Context  # noqa: PLC0415
+        from mcp.shared.exceptions import McpError  # noqa: PLC0415
+
+        from verbs._invoke import invoke  # noqa: PLC0415
+
+        elicits = _elicits(fn, Context)
+        wire = self.wire
+        tagged = _tagged(fn, "api")
+
+        @functools.wraps(fn)
+        async def _api_guarded(**kwargs: Any) -> Any:  # Any: any tool function
+            try:
+                return await invoke(tagged, kwargs)
+            except Exception as exc:
+                if isinstance(exc, AppError) and exc.kind != "bug":
+                    raise
+                if elicits and isinstance(exc, McpError | RuntimeError):
+                    raise
+                return wire.result(exc)
+
+        setattr(_api_guarded, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
+        return _api_guarded
 
     async def api(
         self,
@@ -117,21 +389,72 @@ class App:
         auth: Callable[[ASGIApp], ASGIApp],
         etag: Callable[[], str] | None = None,
         errors: Mapping[str, type[AppError]] | None = None,
+        read_only: bool = False,
+        shape: Callable[[Tool], Tool | None] | None = None,
+        middleware: Sequence[Middleware] = (),
+        prefix: str = "/v1",
+        same_origin: Callable[[Request], bool] | None = None,
+        fallback: ASGIApp | None = None,
     ) -> ASGIApp:
-        """The checked HTTP routes of the API-surface verbs, wrapped by `auth` (no default: an ungated API is not offered)."""
-        from fastmcp import FastMCP  # noqa: PLC0415
+        """The checked HTTP routes of the API-surface verbs, wrapped by `auth` (no default: an ungated API is not offered).
 
+        `read_only`, `shape` and `middleware` are those of `api_server`; `prefix`, `same_origin` and `fallback` those of `verbs.mount`.
+        """
         from verbs._api import mount  # noqa: PLC0415
 
-        server = FastMCP(self.name, version=self.version, instructions=self.instructions)
-        for tool in await self.tools(surface="api"):
-            # No output schema: FastMCP would wrap a list or scalar reply as {"result": ...}; the API replies with the value itself.
-            server.add_tool(tool.model_copy(update={"output_schema": None}))
-        routes: Starlette = await mount(server, etag=etag, errors=errors, title=self.name, version=self.version)
+        server = await self.api_server(read_only=read_only, shape=shape, middleware=middleware)
+        routes: Starlette = await mount(
+            server,
+            etag=etag,
+            errors=errors,
+            title=self.name,
+            version=self.version,
+            prefix=prefix,
+            same_origin=same_origin,
+            fallback=fallback,
+        )
         return auth(routes)
 
-    def feedback(self, *, endpoint: str, api_key: str, extra_instructions: str | None = None) -> None:
-        """Add the fixed `report_feedback` verb: OTLP/HTTP logs to `endpoint`, best-effort; `extra_instructions` extends its description."""
+    async def openapi(self, *, prefix: str = "/v1") -> bytes:
+        """The OpenAPI document of the API-surface verbs, as `GET /openapi.json` serves it, without mounting anything."""
+        from verbs._api import document  # noqa: PLC0415
+
+        return await document(await self.api_server(), title=self.name, version=self.version, prefix=prefix)
+
+    def feedback(
+        self,
+        *,
+        endpoint: str,
+        api_key: str,
+        extra_instructions: str | None = None,
+        group: str | None = None,
+        surfaces: tuple[str, ...] = ("mcp", "cli"),
+        service_name: str = "mcp-feedback",
+    ) -> None:
+        """Add the fixed `report_feedback` verb: OTLP/HTTP logs to `endpoint`, best-effort; `extra_instructions` extends its description.
+
+        `group` and `surfaces` place it (it is not on the API unless asked); `service_name` is the `service.name` the logs carry.
+        """
         from verbs._feedback import register  # noqa: PLC0415
 
-        register(self, endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions)
+        register(
+            self,
+            endpoint=endpoint,
+            api_key=api_key,
+            extra_instructions=extra_instructions,
+            group=group,
+            surfaces=surfaces,
+            service_name=service_name,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _Light:
+    """The two things a build check reads of a tool, from an entry."""
+
+    name: str
+    tags: set[str]
+    fn: Callable[..., Any]  # Any: a verb's parameters and result are of any type
+
+
+__all__ = ["App", "UnboundVerbError"]

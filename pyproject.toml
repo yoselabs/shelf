@@ -725,6 +725,7 @@ ignore_imports = [
     "verbs._routes -> content_digest",
     "verbs._api -> a2effect",
     "verbs._cli -> verb_cli",
+    "verbs._app -> verb_cli",
     "verbs._cli -> a2effect",
     "verbs._app -> a2effect",
     "any_local_service.health -> async_scope",
