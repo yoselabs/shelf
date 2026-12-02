@@ -48,6 +48,13 @@ _ALLOWED = {
         "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
         "mutation-prune:prune:full",
     ),
+    **rows(
+        "split: refuse and report a held lock whose recorded holder is dead, or replace its lock file and take it; "
+        "a destructive step the caller opts into per acquire, the default never breaks (process-lock 0.5.0; a separate "
+        "function would double the two acquire entry points)",
+        "process-lock:acquire:break_stale",
+        "process-lock:acquire_exclusive:break_stale",
+    ),
     # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",

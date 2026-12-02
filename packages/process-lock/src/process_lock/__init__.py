@@ -6,8 +6,11 @@
 - **A structured holder record.** The lock file holds one JSON record (pid, created timestamp, free-form ``label``
   and ``meta``, and the holder's process start token), readable by
   :func:`holder` without taking the lock. Informational only; no host name.
-- **Never broken.** A lock the kernel says is held is never taken over. If the recorded pid is
+- **Never broken by default.** A lock the kernel says is held is not taken over. If the recorded pid is
   gone, a forked child kept the descriptor; the error says so and the caller decides.
+- **Stale-holder break, opt-in** (``break_stale=True``). When the recorded holder (pid and start token) is
+  dead, the lock file is replaced by a fresh one and locked; the orphaned descriptor holds the old file.
+  A live holder is never broken. A record that is absent or unreadable is not proof of death.
 - **Re-entrant within a process** by default: two handles on one descriptor, released at the
   last :meth:`ProcessLock.release`. ``acquire_exclusive`` makes a second acquire of the same
   path in this process wait or fail like any other holder. Not ``lockf``: a POSIX record lock
@@ -17,6 +20,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
@@ -119,13 +123,15 @@ class ProcessLock:
         on_wait: Callable[[Waiting], None] | None = None,
         label: str | None = None,
         meta: Mapping[str, object] | None = None,
+        break_stale: bool = False,
     ) -> ProcessLock:
         """Lock ``path`` for this process; a second acquire in this process shares the lock (re-entrant).
 
         ``timeout`` is seconds to wait (0: refuse at once, None: wait forever); on expiry raise
         :class:`LockHeldError`. ``on_wait`` is called on every poll while waiting.
+        ``break_stale``: take a lock whose recorded holder is dead (see the module docstring).
         """
-        return cls._take(path, reentrant=True, timeout=timeout, on_wait=on_wait, label=label, meta=meta)
+        return cls._take(path, reentrant=True, timeout=timeout, on_wait=on_wait, label=label, meta=meta, break_stale=break_stale)
 
     @classmethod
     def acquire_exclusive(
@@ -136,10 +142,11 @@ class ProcessLock:
         on_wait: Callable[[Waiting], None] | None = None,
         label: str | None = None,
         meta: Mapping[str, object] | None = None,
+        break_stale: bool = False,
     ) -> ProcessLock:
         """:meth:`acquire` that is not re-entrant: a second acquire of ``path`` in this process waits or raises
         :class:`LockHeldError` (pid = own), like any other holder. Re-entry needs both acquirers re-entrant."""
-        return cls._take(path, reentrant=False, timeout=timeout, on_wait=on_wait, label=label, meta=meta)
+        return cls._take(path, reentrant=False, timeout=timeout, on_wait=on_wait, label=label, meta=meta, break_stale=break_stale)
 
     @classmethod
     def _take(
@@ -151,13 +158,14 @@ class ProcessLock:
         on_wait: Callable[[Waiting], None] | None,
         label: str | None,
         meta: Mapping[str, object] | None,
+        break_stale: bool,
     ) -> ProcessLock:
         key = path.resolve()
         record: dict[str, object] = {"label": label, "meta": dict(meta or {})}
         json.dumps(record)  # refuse an unserializable record before taking anything
         began = time.monotonic()
         while True:
-            seen = _try(key, record, reentrant=reentrant)
+            seen = _try(key, record, reentrant=reentrant, break_stale=break_stale)
             if seen is None:
                 return cls(path=key)
             elapsed = time.monotonic() - began
@@ -191,10 +199,18 @@ class ProcessLock:
 @dataclass(frozen=True)
 class _Refused:
     holder: Holder | None
+    stale: bool = False  # the holder was dead and the lock file was replaced: try again
 
 
-def _try(key: Path, record: dict[str, object], *, reentrant: bool) -> _Refused | None:
+def _try(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool) -> _Refused | None:
     """One attempt: None when this process now holds ``key``, else who refused."""
+    refused = _try_once(key, record, reentrant=reentrant, break_stale=break_stale)
+    if refused is not None and refused.stale:
+        return _try_once(key, record, reentrant=reentrant, break_stale=False)  # the path is a fresh file now
+    return refused
+
+
+def _try_once(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool) -> _Refused | None:
     with _REGISTRY_LOCK:
         entry = _REGISTRY.get(key)
         if entry is not None:
@@ -208,7 +224,10 @@ def _try(key: Path, record: dict[str, object], *, reentrant: bool) -> _Refused |
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return _Refused(_parse(os.pread(fd, _READ_BYTES, 0)))
+                seen = _parse(os.pread(fd, _READ_BYTES, 0))
+                if break_stale and seen is not None and not alive(seen.pid, seen.start) and _unlink_if_same(key, fd):
+                    return _Refused(seen, stale=True)
+                return _Refused(seen)
             _write(fd, record)
             _REGISTRY[key] = _Held(fd=fd, reentrant=reentrant, count=1)
         finally:
@@ -217,6 +236,16 @@ def _try(key: Path, record: dict[str, object], *, reentrant: bool) -> _Refused |
             if owner is None or owner.fd != fd:
                 os.close(fd)
         return None
+
+
+def _unlink_if_same(key: Path, fd: int) -> bool:
+    """Remove ``key`` only while it is still the file ``fd`` opened (a racing breaker may have replaced it)."""
+    removed = False
+    with contextlib.suppress(FileNotFoundError):  # a racing breaker already removed it: not ours to unlink
+        if key.stat().st_ino == os.fstat(fd).st_ino:
+            key.unlink()
+            removed = True
+    return removed
 
 
 def _write(fd: int, record: dict[str, object]) -> None:

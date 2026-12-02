@@ -100,9 +100,9 @@ def _release_later(world: World, secs: float) -> None:
     world.threads.append(thread)
 
 
-def _acquire(world: World, acquire: Callable[..., ProcessLock], name: str, secs: float) -> None:
+def _acquire(world: World, acquire: Callable[..., ProcessLock], name: str, secs: float, **kw: bool) -> None:
     try:
-        world.locks.append(acquire(world.root / name, timeout=secs, on_wait=world.seen.append))
+        world.locks.append(acquire(world.root / name, timeout=secs, on_wait=world.seen.append, **kw))
     except LockHeldError as exc:
         world.refusal = exc
 
@@ -110,6 +110,16 @@ def _acquire(world: World, acquire: Callable[..., ProcessLock], name: str, secs:
 @when(parsers.parse('I acquire "{name}" waiting up to {secs:g} seconds'))
 def _acquire_waiting(world: World, name: str, secs: float) -> None:
     _acquire(world, ProcessLock.acquire, name, secs)
+
+
+@when(parsers.parse('I acquire "{name}" breaking a stale holder'))
+def _acquire_breaking(world: World, name: str) -> None:
+    _acquire(world, ProcessLock.acquire, name, 0.0, break_stale=True)
+
+
+@when(parsers.parse('I acquire "{name}" breaking a stale holder waiting up to {secs:g} seconds'))
+def _acquire_breaking_waiting(world: World, name: str, secs: float) -> None:
+    _acquire(world, ProcessLock.acquire, name, secs, break_stale=True)
 
 
 @when(parsers.parse('I acquire "{name}" non-reentrantly waiting up to {secs:g} seconds'))
