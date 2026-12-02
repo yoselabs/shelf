@@ -10,9 +10,7 @@
   pool (:class:`Slots`: how many transcribe and diarize calls run at once, machine-wide).
 - :class:`Drain`: runs every pending :class:`Job` with N workers, rescanning until none is left; a failed file is
   recorded and skipped until it changes.
-- :class:`Synthesizer`: the other direction, text to speech. ``synthesize(text, Reference(audio, transcript), seed=...)`` returns a
-  :class:`Clip` (mono float32 samples). ``any_stt.take`` (needs numpy, ``any-stt[tts]``) adds ``take`` and ``said_right``;
-  ``Speech.synthesis_slot()`` holds one machine-wide synthesis slot.
+- ``Speech.synthesis_slot()``: the machine-wide slot a heavy second model (any-tts) waits for, beside the transcribe and diarize slots.
 - :class:`Voice`: a speaker embedding for matching a voice across files.
 - ``any_stt.adapters``: the engines; ``any_stt.testing``: scripted fakes.
 """
@@ -30,7 +28,7 @@ from any_stt.format import Provenance, Segment, Speaker, Transcript, Word, job_k
 from any_stt.guard import DEFAULT_BUDGET_GB, MemoryBudgetError
 from any_stt.models import CARDS, ModelCard, card_for, default_card
 from any_stt.pipeline import AudioHasher, Pipeline
-from any_stt.ports import Clip, Diarized, Diarizer, Heard, Identity, Reference, Synthesizer, Transcriber, Voice, VoiceEmbedder
+from any_stt.ports import Diarized, Diarizer, Heard, Identity, Transcriber, Voice, VoiceEmbedder
 from any_stt.speech import Slots, Speech
 from any_stt.words import Piece, Turn, assign_speakers, segments_from_words, words_from_pieces
 
@@ -38,7 +36,6 @@ __all__ = [
     "CARDS",
     "DEFAULT_BUDGET_GB",
     "AudioHasher",
-    "Clip",
     "Diarized",
     "Diarizer",
     "Drain",
@@ -52,12 +49,10 @@ __all__ = [
     "Piece",
     "Pipeline",
     "Provenance",
-    "Reference",
     "Segment",
     "Slots",
     "Speaker",
     "Speech",
-    "Synthesizer",
     "Transcriber",
     "Transcript",
     "Turn",

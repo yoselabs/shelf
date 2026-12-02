@@ -8,9 +8,6 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import numpy as np
-    from numpy.typing import NDArray
-
     from any_stt.format import Word
     from any_stt.words import Turn
 
@@ -69,28 +66,3 @@ class VoiceEmbedder(Protocol):
     identity: Identity
 
     def embed(self, audio: Path, *, start: float | None = None, end: float | None = None) -> Voice: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Reference:
-    """The voice to clone: a clip of it and the words said in the clip."""
-
-    audio: Path
-    transcript: str
-
-
-@dataclass(frozen=True, slots=True)
-class Clip:
-    """What a Synthesizer returns: mono float32 samples at `sample_rate`."""
-
-    samples: NDArray[np.float32]
-    sample_rate: int
-    peak_memory_gb: float | None = None
-
-
-class Synthesizer(Protocol):
-    """Text in, a voice's speech out. `seed` makes the call repeatable; None leaves the sampling free."""
-
-    identity: Identity
-
-    def synthesize(self, text: str, ref: Reference, *, seed: int | None) -> Clip: ...

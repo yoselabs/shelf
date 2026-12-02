@@ -38,6 +38,8 @@ any-yaml = { workspace = true }
 # any-stt composes any-clock, any-pipeline, any-versioned, any-lease, process-lock, atomic-io, content-digest, app-dirs and verb-cli.
 # any-net composes any-versioned too.
 any-stt = { workspace = true }
+# any-tts composes any-stt (its ports and slots, and the transcriber that checks each take).
+any-tts = { workspace = true }
 any-clock = { workspace = true }
 mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
@@ -366,6 +368,7 @@ testpaths = [
     "packages/any-lease/tests",
     "packages/any-yaml/tests",
     "packages/any-stt/tests",
+    "packages/any-tts/tests",
     "packages/any-pipeline/tests",
     "packages/any-versioned/tests",
     "packages/any-arch/tests",
@@ -489,6 +492,7 @@ root_packages = [
     "any_lease",
     "any_yaml",
     "any_stt",
+    "any_tts",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -592,6 +596,7 @@ source_modules = [
     "any_lease",
     "any_yaml",
     "any_stt",
+    "any_tts",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -697,6 +702,7 @@ modules = [
     "any_lease",
     "any_yaml",
     "any_stt",
+    "any_tts",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -804,6 +810,11 @@ ignore_imports = [
     "any_stt.defaults -> app_dirs",
     "any_stt.setup -> app_dirs",
     "any_stt.pipeline -> any_pipeline",
+    "any_tts.ports -> any_stt.ports",
+    "any_tts.testing -> any_stt.ports",
+    "any_tts.take -> any_stt.ports",
+    "any_tts.take -> any_stt.guard",
+    "any_tts.adapters.fish_drama3 -> any_stt.ports",
     "any_stt.pipeline -> content_digest",
     "any_stt.pipeline -> stream_proc.capture",
     "any_stt.defaults -> content_digest",
@@ -940,6 +951,13 @@ unused-call-result = false
 # optional extras, not installed in the shared venv, so their imports cannot resolve here.
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-stt/src/any_stt/adapters/*.py"
+
+[tool.pyrefly.sub-config.errors]
+missing-import = false
+
+# any-tts imports mlx-audio (the optional `fish` extra) lazily, the same way.
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-tts/src/any_tts/adapters/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
@@ -1097,6 +1115,7 @@ packages = [
     "any-recorded-fixture",
     "any-shell-policy",
     "any-stt",
+    "any-tts",
     "any-ttl-cache",
     "any-versioned",
     "any-arch",

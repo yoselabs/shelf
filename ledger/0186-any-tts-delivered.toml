@@ -1,0 +1,10 @@
+seq = 186
+date = "2026-12-03"
+event = "delivery"
+software = "any-tts"
+release = "any-tts-v0.1.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "SPLIT from any-stt 0.10.x (the package was then named any-speech, last tag any-speech-v0.10.0): Synthesizer, Reference, Clip, FishDrama3, take, heard and FakeSynthesizer move here; any-stt 0.11.0 drops them and renames the package, module and command. Trigger: an import of the optional tts dependency (numpy) at module level crashed every transcription-only install, and the fix showed text to speech was a second purpose carried as an extra. Wire names kept under the old name on purpose (lease pools, state folder, ANY_SPEECH_* variables, .speech.json) so older pinned installs keep sharing the machine-wide slots."

@@ -5,13 +5,15 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any
 
-from any_stt.adapters._mlx import CACHE_MB, Memory, MlxMemory
-from any_stt.ports import Clip, Identity
+from any_stt.ports import Identity
+
+from any_tts.adapters._mlx import CACHE_MB, MlxCache, MlxMemory
+from any_tts.ports import Clip
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from any_stt.ports import Reference
+    from any_tts.ports import Reference
 
 MODEL = "mlx-community/fish-audio-drama-3-3bit"
 SPEAKER_TAG = "<|speaker:0|> "  # Drama 3 reference transcripts carry a speaker tag; one voice per call is speaker 0
@@ -63,13 +65,13 @@ class FishDrama3:
         loader: Callable[..., Any] = _load_fish,  # Any: mlx-audio's untyped model, injected by tests
         audio_loader: Callable[[str, int], Any] = _load_audio,
         seeder: Callable[[int], None] = _seed,
-        memory: Callable[[], Memory] = MlxMemory,
+        memory: Callable[[], MlxCache] = MlxMemory,
     ) -> None:
         self.identity = Identity("fish-drama3", model, runtime, {"max_tokens": MAX_TOKENS})
         self._model_id, self._local_only = model, offline(env)
         self._loader, self._audio_loader, self._seeder, self._memory_factory = loader, audio_loader, seeder, memory
         self._model: Any = None
-        self._memory: Memory | None = None
+        self._memory: MlxCache | None = None
         self._lock = threading.Lock()
 
     def synthesize(self, text: str, ref: Reference, *, seed: int | None) -> Clip:

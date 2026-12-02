@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "any-tts"
+software = "any-stt"
+why = "any-tts shares one machine-wide model-slot pool with transcription (Speech.synthesis_slot) and checks each take by transcribing it (said_right takes a Transcriber), so it composes any-stt's ports instead of writing its own."
+needs = "Identity, Transcriber and Heard (ports); Speech.synthesis_slot() and Slots.synthesize; guard.check_peak."
+sponsor = "yoselabs"
+requester = "any-tts"
+status = "active" # active | retired

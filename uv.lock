@@ -40,6 +40,7 @@ members = [
     "any-stt",
     "any-supervise",
     "any-ttl-cache",
+    "any-tts",
     "any-versioned",
     "any-work",
     "any-yaml",
@@ -870,7 +871,7 @@ dev = [
 
 [[package]]
 name = "any-stt"
-version = "0.10.1"
+version = "0.11.0"
 source = { editable = "packages/any-stt" }
 dependencies = [
     { name = "any-clock" },
@@ -896,17 +897,13 @@ parakeet = [
     { name = "mlx" },
     { name = "parakeet-mlx" },
 ]
-tts = [
-    { name = "huggingface-hub" },
-    { name = "mlx-audio" },
+whisper = [
     { name = "mlx-whisper" },
-    { name = "numpy" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
-    { name = "numpy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -923,23 +920,19 @@ requires-dist = [
     { name = "atomic-io", editable = "packages/atomic-io" },
     { name = "child-env", editable = "packages/child-env" },
     { name = "content-digest", editable = "packages/content-digest" },
-    { name = "huggingface-hub", marker = "extra == 'tts'", specifier = ">=0.24" },
     { name = "mlx", marker = "extra == 'parakeet'", specifier = ">=0.22" },
-    { name = "mlx-audio", marker = "extra == 'tts'", specifier = ">=0.6.2" },
-    { name = "mlx-whisper", marker = "extra == 'tts'", specifier = ">=0.4" },
-    { name = "numpy", marker = "extra == 'tts'", specifier = ">=1.24,<3" },
+    { name = "mlx-whisper", marker = "extra == 'whisper'", specifier = ">=0.4" },
     { name = "parakeet-mlx", marker = "extra == 'parakeet'", specifier = ">=0.3" },
     { name = "process-lock", editable = "packages/process-lock" },
     { name = "sherpa-onnx", marker = "extra == 'embed'", specifier = ">=1.10" },
     { name = "stream-proc", editable = "packages/stream-proc" },
     { name = "verb-cli", editable = "packages/verb-cli" },
 ]
-provides-extras = ["parakeet", "embed", "tts"]
+provides-extras = ["parakeet", "embed", "whisper"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.100,<7" },
-    { name = "numpy", specifier = ">=1.24,<3" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
@@ -994,6 +987,46 @@ dev = [
 
 [package.metadata]
 requires-dist = [{ name = "aiosqlite", specifier = ">=0.20,<1" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "any-tts"
+version = "0.1.0"
+source = { editable = "packages/any-tts" }
+dependencies = [
+    { name = "any-stt" },
+    { name = "numpy" },
+]
+
+[package.optional-dependencies]
+fish = [
+    { name = "huggingface-hub" },
+    { name = "mlx" },
+    { name = "mlx-audio" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "any-stt", editable = "packages/any-stt" },
+    { name = "huggingface-hub", marker = "extra == 'fish'", specifier = ">=0.24" },
+    { name = "mlx", marker = "extra == 'fish'", specifier = ">=0.22" },
+    { name = "mlx-audio", marker = "extra == 'fish'", specifier = ">=0.6.2" },
+    { name = "numpy", specifier = ">=1.24,<3" },
+]
+provides-extras = ["fish"]
 
 [package.metadata.requires-dev]
 dev = [

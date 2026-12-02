@@ -86,8 +86,8 @@ NEEDS_A_PROPERTY = rule(
             _DEBT,
             "packages/any-stt/src/any_stt/adapters/sherpa_embed.py:decode_f32#P2",
             "packages/any-stt/src/any_stt/guard.py:check_peak#P2",
-            "packages/any-stt/src/any_stt/take.py:onset_level#P7",
-            "packages/any-stt/src/any_stt/take.py:seed_of#P7",
+            "packages/any-tts/src/any_tts/take.py:onset_level#P7",
+            "packages/any-tts/src/any_tts/take.py:seed_of#P7",
         ),
         **rows(
             _DEBT,

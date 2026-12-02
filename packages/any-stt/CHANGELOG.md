@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.10.1
+> **Renamed from `any-speech` (last tag `any-speech-v0.10.0`; tags of that name stay).** The package, module (`any_stt`) and command are `any-stt`. Kept under the old name because older pinned installs share them machine-wide: the lease pools and state folder (`any-speech-*`, `~/.local/state/any-speech`), the `ANY_SPEECH_*` environment variables and the `<stem>.speech.json` extension.
+
+## 0.11.0 (breaking)
+
+- **Text to speech moved to [any-tts](../any-tts/README.md)**: `Synthesizer`, `Reference`, `Clip`, `FishDrama3`, `take`, `heard`, `FakeSynthesizer` are no longer here. `WhisperMlx` stays (it is a transcriber); the `tts` extra is gone and `whisper` replaces it. `Slots.synthesize` and `Speech.synthesis_slot()` stay: this package owns the machine-wide pools.
 
 - **Fix: a transcription-only install imports again.** `adapters.fish_drama3` imported numpy at module level, so `import any_speech` (and `--help`) failed without the `tts` extra. numpy is now imported inside `FishDrama3`. A subprocess test blocks numpy and runs `--help`. The suite's `dev` group carries numpy, which is why this was not caught.
 - `transcribe --diarize` prints one stderr line when the diarizer failed (`diarizer failed: 5.10 GB used, budget 4.00 GB; rerun with --budget-gb 7`); the transcript is still written and the exit code stays 0.

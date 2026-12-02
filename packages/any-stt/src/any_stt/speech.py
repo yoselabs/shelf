@@ -34,7 +34,7 @@ class Slots:
     """The shared bottleneck: every model call, of any kind, also takes one of these. Set it below
     transcribe + diarize when the machine cannot carry all of them at once."""
     synthesize: int = 1
-    """Text-to-speech calls at once. A speech model is far larger than a transcriber (Fish Drama 3 is about 20 GB)."""
+    """Text-to-speech calls at once (any-tts takes this slot). A speech model is far larger than a transcriber (Fish Drama 3: ~20 GB)."""
 
     @classmethod
     def auto(cls, *, ram_bytes: int | None = None) -> Slots:

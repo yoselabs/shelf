@@ -1,0 +1,26 @@
+[project]
+name = "any-tts"
+version = "0.1.0"
+description = "Stop caring which engine turns text into a cloned voice's speech — one Synthesizer port (text, a reference clip and its words, a seed in; mono float32 samples out), the Fish Drama 3 engine on MLX, take logic that retries a take that starts mid-sound or reads the line twice, and a scripted fake for a consumer's tests. Split from any-stt, which owns the machine-wide model slots and the transcriber that checks each take."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "any-stt>=0.11,<1",
+    "numpy>=1.24,<3",
+]
+
+[project.optional-dependencies]
+fish = ["mlx-audio>=0.6.2", "mlx>=0.22", "huggingface-hub>=0.24"]
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_tts"]

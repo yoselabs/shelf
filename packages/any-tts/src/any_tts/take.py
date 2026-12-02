@@ -3,7 +3,7 @@
 `take` generates again while the clip starts mid-sound; `said_right` transcribes a suspiciously long take with a
 `Transcriber` and generates again with a moved seed when it read the line twice or skipped words. Both report what
 they did through `on_event(kind, **fields)` (kinds in :data:`EVENTS`) instead of logging or counting.
-Needs numpy: install `any-stt[tts]`.
+Needs numpy: it is a dependency of any-tts.
 """
 
 from __future__ import annotations
@@ -18,16 +18,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
-
-from any_stt import heard
 from any_stt.guard import check_peak
+
+from any_tts import heard
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from any_stt.ports import Transcriber
     from numpy.typing import NDArray
 
-    from any_stt.ports import Clip, Reference, Synthesizer, Transcriber
+    from any_tts.ports import Clip, Reference, Synthesizer
 
 ONSET_RETRIES = 3  # extra generations when the first sound is cut
 SPEECH_RETRIES = 2  # extra takes when the words are wrong (a repeat, skipped words)

@@ -82,34 +82,12 @@ The binary is found, in order, from `ANY_SPEECH_FLUIDAUDIO_BIN`, the folder `any
   **The FluidAudio engines are guarded live**: each runs in its own process group whose resident memory is read every 0.5 s, and a group over the budget is killed (`MemoryBudgetError`; the drain records the failure and moves on). `ParakeetMlx` runs in-process, so its guard is after the fact and reads MLX's own figure (3.44 GB at 57 min while the process footprint was 4.09 GB); it also serialises its calls with a lock, because one MLX model is not known to be thread-safe.
 - **`Speech`** runs each model call in a slot: `Slots(transcribe, diarize)` units of an `any-lease` resource, shared by every process on the machine, freed by the kernel if the holder dies. A caller waits for a free unit. `transcribe(path, out)` reuses a current `out` and runs one job once however many callers ask.
 - **`Drain`** takes `workers` tasks; each claims one pending job (a lock beside its output) and rescans until none is left. A job is pending when its output is missing or its `provenance.key` (audio hash, engine, model, settings) differs. A failed file gets `<out>.failed.json` keyed to its size and mtime and is skipped until it changes. A transcript whose **diarizer** failed (words kept, `diarizer.status = failed`) is not current: the next drain redoes it, up to 3 tries (`diarizer.tries`), then keeps `speaker = None`. A job runs once per drain. Each audio file is hashed once per process (path, size, mtime).
-- **Engines are optional.** `pip install any-stt[parakeet]` or `[embed]`; the FluidAudio adapter needs a built binary. Nothing is imported until its adapter runs.
+- **Engines are optional.** `pip install any-stt[parakeet]`, `[embed]` or `[whisper]`; the FluidAudio adapter needs a built binary. Nothing is imported until its adapter runs.
 - Measured numbers, the verdict per engine, and what is untested: [measurement note](../../openspec/changes/any-stt/measurement.md).
 
-## Text to speech
-
-The other direction, behind the same kind of small port. Install `any-stt[tts]`; the core import needs none of it.
-
-```python
-from any_stt import Reference, Slots, Speech
-from any_stt.adapters import FishDrama3, WhisperMlx
-from any_stt.take import PaceBook, said_right
-
-voice = FishDrama3(runtime="mlx-audio-0.6.5", env=os.environ)           # loads on first call; HF_HUB_OFFLINE=1 means cache only
-ear = WhisperMlx(runtime="mlx-whisper-0.4.3")                           # the Transcriber that checks the take; or ParakeetMlx
-paces = PaceBook()                                                      # one per run: each voice's usual pace
-with speech.synthesis_slot():                                           # the machine-wide synthesis pool (Slots.synthesize)
-    clip = said_right(voice, "[sighs] Ну да.", Reference(Path("anna.wav"), "привет"), voice="anna", free_seed=False,
-                      transcriber=ear, paces=paces, on_event=lambda kind, **fields: print(kind, fields))
-```
-
-`take` generates again while the first 10 ms are loud (a cut first sound; up to 3 more, keeps the softest start). `said_right` transcribes a take
-that is more than 1.15 times slower per character than the voice's usual pace (and the voice's first two takes, to learn it), and generates again
-with a moved seed when the words show a repeat, an overrun, or under half the text; after 2 more it keeps the closest. The seed is the voice's
-(`seed_of(voice, retry)`), so one voice's lines stay close; `free_seed=True` leaves sampling free. Progress is reported through
-`on_event(kind, **fields)`, kinds `onset_retry`, `heard`, `speech_retry`, each with `voice` and your `context` fields.
-`Slots.synthesize` (default 1; `Slots.auto_synthesize()` sizes it at one per 24 GB) is the pool `Speech.synthesis_slot()` takes from.
-The heard check uses whichever `Transcriber` you pass; `WhisperMlx` keeps the voicebox's Whisper large-v3-turbo behaviour, Parakeet also works but is untested for this check.
 
 ## Refused or untested
 
 mlx-whisper (over the memory budget at 57 min), sherpa-onnx ASR and diarisation, and pyannote are not built. No streaming; no speaker names.
+
+Text to speech moved to [any-tts](../any-tts/README.md) in 0.11.0; this package keeps the machine-wide slot it waits for (`Speech.synthesis_slot()`).

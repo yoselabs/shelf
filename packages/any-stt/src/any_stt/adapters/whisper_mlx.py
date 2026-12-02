@@ -1,7 +1,7 @@
 """Whisper large-v3-turbo on MLX (the mlx-whisper package): the check that a spoken line said what it should.
 
 Words come from the segments, not from word timestamps: a segment's words share its span evenly. That is enough for the
-heard check (`any_stt.take.said_right`), which compares text; do not use these times for alignment. mlx-whisper reads
+heard check (`any_tts.take.said_right`), which compares text; do not use these times for alignment. mlx-whisper reads
 the file with ffmpeg, so ffmpeg must be on PATH.
 """
 
