@@ -84,10 +84,10 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/any-speech/src/any_speech/adapters/sherpa_embed.py:decode_f32#P2",
-            "packages/any-speech/src/any_speech/guard.py:check_peak#P2",
-            "packages/any-speech/src/any_speech/take.py:onset_level#P7",
-            "packages/any-speech/src/any_speech/take.py:seed_of#P7",
+            "packages/any-stt/src/any_stt/adapters/sherpa_embed.py:decode_f32#P2",
+            "packages/any-stt/src/any_stt/guard.py:check_peak#P2",
+            "packages/any-stt/src/any_stt/take.py:onset_level#P7",
+            "packages/any-stt/src/any_stt/take.py:seed_of#P7",
         ),
         **rows(
             _DEBT,

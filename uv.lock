@@ -37,7 +37,7 @@ members = [
     "any-proc",
     "any-recorded-fixture",
     "any-shell-policy",
-    "any-speech",
+    "any-stt",
     "any-supervise",
     "any-ttl-cache",
     "any-versioned",
@@ -869,9 +869,9 @@ dev = [
 ]
 
 [[package]]
-name = "any-speech"
+name = "any-stt"
 version = "0.10.1"
-source = { editable = "packages/any-speech" }
+source = { editable = "packages/any-stt" }
 dependencies = [
     { name = "any-clock" },
     { name = "any-file" },

@@ -114,7 +114,7 @@ _ALLOWED: dict[str, Row] = {
     **rows(
         "debt: `FluidAudioError`, `EngineMissingError`, `MemoryBudgetError` and `SetupError` each derive from RuntimeError; add "
         "`AnySpeechError(RuntimeError)` as their base",
-        ("packages/any-speech", 4),
+        ("packages/any-stt", 4),
     ),
     **rows(
         "debt: `AnyLLMError` exists but `CostViolation` (RuntimeError) and `_StartRefusedError` (Exception) bypass it; derive both "

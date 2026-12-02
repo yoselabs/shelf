@@ -35,9 +35,9 @@ child-env = { workspace = true }
 # any-frontmatter, dir-trust and any-net compose atomic-io.
 # any-yaml composes yaml-merge and atomic-io.
 any-yaml = { workspace = true }
-# any-speech composes any-clock, any-pipeline, any-versioned, any-lease, process-lock, atomic-io, content-digest, app-dirs and verb-cli.
+# any-stt composes any-clock, any-pipeline, any-versioned, any-lease, process-lock, atomic-io, content-digest, app-dirs and verb-cli.
 # any-net composes any-versioned too.
-any-speech = { workspace = true }
+any-stt = { workspace = true }
 any-clock = { workspace = true }
 mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
@@ -56,7 +56,7 @@ sqlite-store = { workspace = true }
 content-digest = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
-# dir-trust, jsonl-log and any-speech compose any-file.
+# dir-trust, jsonl-log and any-stt compose any-file.
 any-file = { workspace = true }
 atomic-io = { workspace = true }
 # sqlite-store composes sqlite-sidecar.
@@ -259,12 +259,12 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 # import lazily by design), full D (docstrings not policed in throwaway code, as
 # in tests), and SLF (the docx fixture generator does low-level oxml surgery).
 "packages/*/bench/**" = ["T201", "INP001", "PLC0415", "SLF"]
-# any-speech: verb-cli reads the verbs' and Settings' annotations at runtime (typing.get_type_hints), so Path stays a
+# any-stt: verb-cli reads the verbs' and Settings' annotations at runtime (typing.get_type_hints), so Path stays a
 # real import in the CLI module; the engine lane imports each optional engine inside its test, skipping when it is not installed.
-"packages/any-speech/src/any_speech/cli.py" = ["TC003"]
-"packages/any-speech/tests/engines/**" = ["PLC0415"]
-# any-speech tests are async and touch their own tmp files; a blocking Path call there stalls nothing but the test.
-"packages/any-speech/tests/**" = ["ASYNC240"]
+"packages/any-stt/src/any_stt/cli.py" = ["TC003"]
+"packages/any-stt/tests/engines/**" = ["PLC0415"]
+# any-stt tests are async and touch their own tmp files; a blocking Path call there stalls nothing but the test.
+"packages/any-stt/tests/**" = ["ASYNC240"]
 # any-browser's two engine adapters are DEFINED by "render never raises for a
 # routine failure" (the base.py BrowserBackend contract): every driver / CDP /
 # telemetry quirk is caught and turned into a RenderOutcome or a best-effort
@@ -365,7 +365,7 @@ testpaths = [
     "packages/process-lock/tests",
     "packages/any-lease/tests",
     "packages/any-yaml/tests",
-    "packages/any-speech/tests",
+    "packages/any-stt/tests",
     "packages/any-pipeline/tests",
     "packages/any-versioned/tests",
     "packages/any-arch/tests",
@@ -397,7 +397,7 @@ testpaths = [
 # lane with SHELF_REQUIRE_BROWSER=1 where a non-launching engine is a hard fail.
 addopts = '-ra --strict-markers -p no:randomly -m "not browser and not engines"'
 markers = [
-    "engines: runs a real speech engine (any-speech: FluidAudio, parakeet-mlx) on a real clip named by ANY_SPEECH_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
+    "engines: runs a real speech engine (any-stt: FluidAudio, parakeet-mlx) on a real clip named by ANY_SPEECH_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
     "contract: a scenario of a package's contract suite that runs the same steps against the real implementation and its in-memory fake (git-porcelain's RealRepo and FakeRepo), so the fake cannot drift. Runs in the default gate and in `just check`; `-m contract` runs just this lane.",
     "real_only: a contract scenario that only the real implementation can run: it names a fidelity gap of the in-memory fake (git-porcelain's FakeRepo), which the suite leaves out of the fake run.",
     "browser: real-browser test that launches a headless engine (any-browser); opt-in, excluded from the default run and `just check`; `just test-browser` runs it, and CI runs it with SHELF_REQUIRE_BROWSER=1 where a missing engine FAILS instead of skipping",
@@ -488,7 +488,7 @@ root_packages = [
     "mutation_prune",
     "any_lease",
     "any_yaml",
-    "any_speech",
+    "any_stt",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -591,7 +591,7 @@ source_modules = [
     "mutation_prune",
     "any_lease",
     "any_yaml",
-    "any_speech",
+    "any_stt",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -696,7 +696,7 @@ modules = [
     "mutation_prune",
     "any_lease",
     "any_yaml",
-    "any_speech",
+    "any_stt",
     "any_pipeline",
     "any_versioned",
     "any_arch",
@@ -743,7 +743,7 @@ ignore_imports = [
     "dir_trust -> atomic_io",
     "dir_trust -> any_file",
     "jsonl_log._held -> any_file",
-    "any_speech.pipeline -> any_file",
+    "any_stt.pipeline -> any_file",
     "any_net.probe -> atomic_io",
     "any_net.probe -> any_versioned",
     "any_json_doc -> atomic_io",
@@ -790,33 +790,33 @@ ignore_imports = [
     "any_yaml.write -> yaml_merge",
     "any_yaml.write -> atomic_io",
     "any_yaml.append -> atomic_io",
-    "any_speech.format -> content_digest",
-    "any_speech.format -> atomic_io",
-    "any_speech.format -> any_versioned",
-    "any_speech.format -> any_frontmatter",
-    "any_speech.failures -> atomic_io",
-    "any_speech.failures -> any_clock",
-    "any_speech.pipeline -> any_clock",
-    "any_speech.drain -> process_lock",
-    "any_speech.speech -> process_lock",
-    "any_speech.speech -> any_lease",
-    "any_speech.cli -> app_dirs",
-    "any_speech.defaults -> app_dirs",
-    "any_speech.setup -> app_dirs",
-    "any_speech.pipeline -> any_pipeline",
-    "any_speech.pipeline -> content_digest",
-    "any_speech.pipeline -> stream_proc.capture",
-    "any_speech.defaults -> content_digest",
-    "any_speech.defaults -> child_env",
-    "any_speech.setup -> child_env",
-    "any_speech.setup -> stream_proc",
-    "any_speech.adapters._child -> stream_proc",
-    "any_speech.adapters.sherpa_embed -> stream_proc.capture",
+    "any_stt.format -> content_digest",
+    "any_stt.format -> atomic_io",
+    "any_stt.format -> any_versioned",
+    "any_stt.format -> any_frontmatter",
+    "any_stt.failures -> atomic_io",
+    "any_stt.failures -> any_clock",
+    "any_stt.pipeline -> any_clock",
+    "any_stt.drain -> process_lock",
+    "any_stt.speech -> process_lock",
+    "any_stt.speech -> any_lease",
+    "any_stt.cli -> app_dirs",
+    "any_stt.defaults -> app_dirs",
+    "any_stt.setup -> app_dirs",
+    "any_stt.pipeline -> any_pipeline",
+    "any_stt.pipeline -> content_digest",
+    "any_stt.pipeline -> stream_proc.capture",
+    "any_stt.defaults -> content_digest",
+    "any_stt.defaults -> child_env",
+    "any_stt.setup -> child_env",
+    "any_stt.setup -> stream_proc",
+    "any_stt.adapters._child -> stream_proc",
+    "any_stt.adapters.sherpa_embed -> stream_proc.capture",
     "anyembed.cache -> content_digest",
     "anyembed.cache -> sqlite_sidecar",
     "fts_query -> sqlite_sidecar",
     "any_pipeline.filestore -> atomic_io",
-    "any_speech.cli -> verb_cli",
+    "any_stt.cli -> verb_cli",
     "coupling_report.cli -> verb_cli",
     "test_lineage.shape -> content_digest",
     "test_lineage.cli -> verb_cli",
@@ -936,10 +936,10 @@ unused-call-result = false
 # without `[patchright]` and resolvable with it. Silencing the check is the only
 # spelling that is correct in both states; an inline suppression reads as unused in
 # one of them.
-# any-speech's adapters import their engines (mlx, parakeet-mlx, sherpa-onnx) lazily; the engines are
+# any-stt's adapters import their engines (mlx, parakeet-mlx, sherpa-onnx) lazily; the engines are
 # optional extras, not installed in the shared venv, so their imports cannot resolve here.
 [[tool.pyrefly.sub-config]]
-matches = "packages/any-speech/src/any_speech/adapters/*.py"
+matches = "packages/any-stt/src/any_stt/adapters/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
@@ -1096,7 +1096,7 @@ packages = [
     "any-proc",
     "any-recorded-fixture",
     "any-shell-policy",
-    "any-speech",
+    "any-stt",
     "any-ttl-cache",
     "any-versioned",
     "any-arch",

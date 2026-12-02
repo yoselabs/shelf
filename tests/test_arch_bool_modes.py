@@ -250,7 +250,7 @@ _POLICY_ALLOWED = {
     ),
     **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",
-        "any-speech:setup:what",
+        "any-stt:setup:what",
     ),
     **rows(
         "fact: a tag naming the kind or outcome of one value or error; no code path branches on a caller's choice",
@@ -266,8 +266,8 @@ _POLICY_ALLOWED = {
     ),
     **rows(
         "fact: a lookup key or backend setting forwarded as data (which model, store, directory kind or request level)",
-        "any-speech:__init__:model_version",
-        "any-speech:default_card:role",
+        "any-stt:__init__:model_version",
+        "any-stt:default_card:role",
         "anyembed:__init__:pooling",
         "anyllm:complete:effort",
         "app-dirs:plugin_dir:kind",
