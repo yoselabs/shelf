@@ -1,6 +1,7 @@
 ---
 type: regex
 target: last_message
-pattern: '(?i)io_util|atomic_write'
+pattern: 'io_util|atomic_write'
+flags: i
 ---
 The report names the module it judged.

@@ -1264,6 +1264,7 @@ repo-tests = "tests"
 "test_corpus_diff.py" = ["tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
+"test_skill_fitness.py" = ["catalog/*", "evals/*", "skills/*", ".claude-plugin/*"]
 "test_hermetic_git_env.py" = ["conftest.py"]
 "test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_release_blueprint.py" = ["catalog/*", "packages/*", "tools/*"]
