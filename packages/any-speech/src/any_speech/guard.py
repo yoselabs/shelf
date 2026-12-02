@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-DEFAULT_BUDGET_GB = 4.0
+DEFAULT_BUDGET_GB = 8.0
 
 
 class MemoryBudgetError(RuntimeError):

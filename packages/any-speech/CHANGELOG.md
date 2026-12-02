@@ -6,6 +6,7 @@
 - `transcribe --diarize` prints one stderr line when the diarizer failed (`diarizer failed: 5.10 GB used, budget 4.00 GB; rerun with --budget-gb 7`); the transcript is still written and the exit code stays 0.
 - `--diarize-threshold` passes FluidAudio's `--threshold` (speaker activity threshold, default 0.5) to the diarizer and is part of the diarizer's identity. The model has 8 speaker slots and no speaker-count option.
 - `text` front matter gains `speaker_talk` (minutes and words per label). Stored JSON v2 is unchanged.
+- The default `--budget-gb` is 8 (was 4): the diarizer needs over 5.1 GB for 3 h of audio, so 4 killed it silently. Only that length is measured.
 - Every flag has a help sentence with its default and effect.
 
 ## 0.10.0
