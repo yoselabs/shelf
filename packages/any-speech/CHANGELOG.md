@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 - **Fix: a transcription-only install imports again.** `adapters.fish_drama3` imported numpy at module level, so `import any_speech` (and `--help`) failed without the `tts` extra. numpy is now imported inside `FishDrama3`. A subprocess test blocks numpy and runs `--help`. The suite's `dev` group carries numpy, which is why this was not caught.
 - `transcribe --diarize` prints one stderr line when the diarizer failed (`diarizer failed: 5.10 GB used, budget 4.00 GB; rerun with --budget-gb 7`); the transcript is still written and the exit code stays 0.
