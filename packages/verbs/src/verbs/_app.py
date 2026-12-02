@@ -5,6 +5,8 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING, Any
 
+from a2effect import UnexpectedDefect
+
 from verbs._declare import TAG, Surface
 from verbs._registry import require_declared
 
@@ -31,12 +33,22 @@ def _on(tool: Tool, surface: Surface) -> bool:
 class App:
     """`registry` is the only list of verbs; `server()`, `tools()` and the other surfaces are read from it each call."""
 
-    def __init__(self, name: str, *, version: str, instructions: str | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        *,
+        version: str,
+        instructions: str | None = None,
+        hint_for: Callable[[str, str], str | None] | None = None,
+        shape: Callable[[Tool], Tool] | None = None,
+    ) -> None:
         from fastmcp import FastMCP  # noqa: PLC0415 - `import verbs` must not import fastmcp
 
         self.name = name
         self.version = version
         self.instructions = instructions
+        self.hint_for = hint_for
+        self.shape = shape
         self.registry: FastMCP = FastMCP(name, version=version, instructions=instructions)
 
     def add(self, verb: Callable[..., Any], *, group: str | None = None) -> None:  # Any: a verb's parameters and result are of any type
@@ -66,10 +78,22 @@ class App:
     async def server(self) -> FastMCP:
         """A FastMCP server of the verbs on the MCP surface. Add middleware to it; check it again with `verbs.require_declared` at serve."""
         from fastmcp import FastMCP  # noqa: PLC0415
+        from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
+        from verbs._arg_errors import ArgumentErrorMiddleware  # noqa: PLC0415
+        from verbs._problem import render_fault  # noqa: PLC0415
+        from verbs._schema import lean  # noqa: PLC0415
+        from verbs._wire import ErrorWire  # noqa: PLC0415
+
+        wire = ErrorWire(UnexpectedDefect)
         server = FastMCP(self.name, version=self.version, instructions=self.instructions)
         for tool in await self.tools(surface="mcp"):
+            if isinstance(tool, FunctionTool):
+                tool = tool.model_copy(update={"fn": wire.guard(tool.fn), "parameters": lean(tool.parameters)})  # noqa: PLW2901
+            if self.shape is not None:
+                tool = self.shape(tool)  # noqa: PLW2901
             server.add_tool(tool)
+        server.add_middleware(ArgumentErrorMiddleware(lambda fault: wire.result(render_fault(fault, self.hint_for))))
         await require_declared(server)
         return server
 

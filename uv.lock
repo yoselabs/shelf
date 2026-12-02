@@ -4183,8 +4183,7 @@ name = "mcp-arg-errors"
 version = "0.2.0"
 source = { editable = "packages/mcp-arg-errors" }
 dependencies = [
-    { name = "fastmcp" },
-    { name = "pydantic" },
+    { name = "verbs" },
 ]
 
 [package.dev-dependencies]
@@ -4197,10 +4196,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "fastmcp", specifier = ">=3.4,<4" },
-    { name = "pydantic", specifier = ">=2,<3" },
-]
+requires-dist = [{ name = "verbs", editable = "packages/verbs" }]
 
 [package.metadata.requires-dev]
 dev = [

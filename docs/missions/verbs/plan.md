@@ -145,3 +145,13 @@ What the count does not measure: sameness. The measure is the parity test passin
 - `python -m verbs.lint <dir>`: AST ban on raw `.tool`, `add_tool`, `from_function`.
 - `_cli.py` imports argparse (one listed exception in `tests/test_arch_cli_surfaces.py`): VerbCli is one flat level. Move the nesting into verb-cli when a 2nd app needs groups; verb-cli must then release before `verbs-v0.1.0`.
 - Not built: error wire, arg-error fold, schema trim, hooks, blueprint rule, a2kay/a2web adoption.
+
+## 10. Built 2026-12-02 (slice D: error wire and argument errors)
+- `App.server()` guards every tool with `ErrorWire` (typed error as itself, anything else a defect with a trace id) and adds `ArgumentErrorMiddleware`. A bad argument is `invalid_argument`; an unknown one is `unknown_argument` with the stale-tool-list hint. `App(hint_for=(tool, argument) -> str | None)` replaces that hint (a2kay's `_INSTEAD` table).
+- The code moved from `mcp-arg-errors` into `verbs/_wire.py` and `verbs/_arg_errors.py`; `mcp-arg-errors` re-exports it (deprecate when a2kay and a2web adopt `verbs`).
+- API surface unchanged: it is built without the guard, so a raised `AppError` answers its `http_status`.
+- Not built: schema trim, a2kay's `shape` hook, blueprint rule, adoption PRs.
+
+## 11. Built 2026-12-02 (slice E: schema trim, shape hook)
+- `App.server()` advertises `lean(schema)` (`_schema.py`: no null or false default, no open `additionalProperties`, no null alternative, no nested `additionalProperties: false`). The API keeps the full schema. `App(shape=tool -> tool)` reshapes each MCP tool (a2kay's description edits).
+- The API is Starlette over its own server of API-surface tools: MCP middleware (lean reply or TSV, notices) never applies to it, so HTTP replies are JSON. A notices endpoint is a later addition. Not yet pinned by a test.

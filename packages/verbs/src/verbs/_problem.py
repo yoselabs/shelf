@@ -11,9 +11,11 @@ from pydantic import ValidationError
 from starlette.responses import Response
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from starlette.requests import Request
+
+    from verbs._arg_errors import ArgumentFault
 
 PROBLEM = "application/problem+json"
 
@@ -27,6 +29,14 @@ class InvalidArgumentError(McpHttpError):
 
     kind = "input"
     code = "invalid_argument"
+    http_status = 400
+
+
+class UnknownArgumentError(McpHttpError):
+    """The tool has no such argument: the client's tool list is older than the server's."""
+
+    kind = "input"
+    code = "unknown_argument"
     http_status = 400
 
 
@@ -116,3 +126,10 @@ def _errors(exc: ValidationError) -> list[dict[str, Any]]:
 
 def _dump(payload: Mapping[str, Any]) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode()
+
+
+def render_fault(fault: ArgumentFault, hint_for: Callable[[str, str], str | None] | None = None) -> AppError:
+    """The typed error an argument fault stands for; `hint_for(tool, argument)` may replace the stale-list hint of an unknown one."""
+    if not fault.unknown:
+        return InvalidArgumentError(fault.message)
+    return UnknownArgumentError(fault.message, hint=(hint_for(fault.tool, fault.argument) if hint_for else None) or fault.hint)
