@@ -6983,6 +6983,9 @@ wheels = [
 name = "task-spec"
 version = "0.1.0"
 source = { editable = "packages/task-spec" }
+dependencies = [
+    { name = "verb-cli" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -6992,6 +6995,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "verb-cli", editable = "packages/verb-cli" }]
 
 [package.metadata.requires-dev]
 dev = [

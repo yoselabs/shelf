@@ -105,6 +105,13 @@ _ALLOWED = {
         "beads-client:find:include_closed",
     ),
     **rows(
+        "fact: a flag the user types on the command line (the repo scope, the output format), not a code path",
+        "task-spec:lint:all_repos",
+        "task-spec:lint:json_",
+        "task-spec:queue:all_repos",
+        "task-spec:queue:json_",
+    ),
+    **rows(
         "fact: json.dumps's own formatting option, passed through (like indent)",
         "atomic-io:atomic_write_json:sort_keys",
         "atomic-io:atomic_replace_json:sort_keys",
@@ -218,6 +225,11 @@ _POLICY_ALLOWED = {
     **rows(
         "fact: git reset's own --soft/--mixed/--hard, passed through; it names git's three reset depths",
         "git-porcelain:reset:mode",
+    ),
+    **rows(
+        "fact: a Literal CLI positional naming the verb's mode or the template kind, not a switch inside a function",
+        "task-spec:lint:mode",
+        "task-spec:template:kind",
     ),
     **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",

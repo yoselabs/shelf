@@ -1,12 +1,18 @@
 [project]
 name = "task-spec"
 version = "0.1.0"
-description = "Tasks as specifications: the Task and Finding model, the remedy a finding carries, and the TaskStore and AttentionStore ports. Stdlib only."
+description = "Tasks as specifications: the Task and Finding model, the remedy a finding carries, and the TaskStore and AttentionStore ports. The model, the ports and the linter are stdlib only; only the command line uses verb-cli."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
-dependencies = []
+dependencies = ["verb-cli>=0.2,<1"]
+
+[tool.uv.sources]
+verb-cli = { workspace = true }
+
+[project.scripts]
+task-spec = "task_spec.cli:run"
 
 [dependency-groups]
 # The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).

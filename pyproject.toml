@@ -809,6 +809,7 @@ ignore_imports = [
     "any_pipeline.filestore -> atomic_io",
     "any_speech.cli -> verb_cli",
     "coupling_report.cli -> verb_cli",
+    "task_spec.cli -> verb_cli",
     "any_agent.procs -> stream_proc",
     "any_agent.supervisor -> stream_proc",
     "any_agent.harnesses.claude -> child_env",

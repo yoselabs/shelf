@@ -23,7 +23,10 @@ class Remedy(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Task:
-    """One unit of work as the owner would sign it. ``acceptance`` entries are a command plus its expected result."""
+    """One unit of work as the owner would sign it.
+
+    ``acceptance`` entries are a command plus its expected result; ``body`` is the text the sections came from.
+    """
 
     id: str
     title: str
@@ -34,14 +37,17 @@ class Task:
     open_questions: tuple[str, ...] = ()
     trust: Trust = Trust.PROPOSED
     status: str = "open"
+    labels: tuple[str, ...] = ()
+    body: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """One rule a task breaks, with who can fix it."""
+    """One rule a task breaks, with who can fix it (``remedy``) and what to do about it (``fix``)."""
 
     task: str
     repo: str
     rule: str
     remedy: Remedy
     why: str
+    fix: str = ""
