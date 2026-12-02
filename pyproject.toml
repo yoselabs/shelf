@@ -1038,6 +1038,7 @@ data_file = ".cache/coverage"
 branch = true
 source = ["packages", "tools"]
 omit = ["*/tests/*"]
+patch = ["subprocess"]  # pytest-cov 7 no longer follows child processes; coverage 7.10+ does, and a tool run as `python -I tool.py` counts (shelf-691)
 
 [tool.coverage.report]
 show_missing = true
