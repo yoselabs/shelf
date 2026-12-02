@@ -65,3 +65,26 @@ document.
 Findings: `bench/results/2026-07-10-docx-findings.md`. Open axes not yet in the
 corpus: OMML equations (synthesis-weak, D2 exception) and a marked-header table
 variant.
+
+## `html/` — real-web corpus (shelf-4x0, 2026-12-02)
+
+Twelve public pages fetched with `curl` on 2026-12-02 by `fetch_html_corpus.sh` into
+`corpus/html/<name>.html` (~3.3 MB, git-ignored: the pages embed their publishers' public keys and the
+repo's secret scan refuses them). No private data. Pages drift, so a re-fetch is a new dated run, not a replay.
+
+| File | URL | Page class |
+|---|---|---|
+| `wikipedia_article` | en.wikipedia.org/wiki/Markdown | encyclopedia article, infobox, navboxes |
+| `wikipedia_table` | en.wikipedia.org/wiki/List_of_programming_languages_by_type | huge list page (700 KB) |
+| `python_docs` | docs.python.org/3/library/pathlib.html | API reference, inline code everywhere |
+| `python_peps` | peps.python.org/pep-0008/ | long technical text |
+| `hn_thread` | news.ycombinator.com/item?id=8863 | forum: comments are the content |
+| `github_readme` | github.com/psf/requests | app page, README inside heavy chrome |
+| `bbc_news` | bbc.com/news | news index (listing, no article) |
+| `blog_post` | paulgraham.com/greatwork.html | plain-HTML essay, almost no chrome |
+| `mdn` | developer.mozilla.org/en-US/docs/Web/HTML/Element/table | reference, code samples, tables |
+| `gov` | nasa.gov/missions/ | government landing/listing page |
+| `rust_book` | doc.rust-lang.org/book/ch04-01-what-is-ownership.html | mdBook chapter, code listings |
+| `recipe` | bbcgoodfood.com/recipes/classic-lasagne | recipe: list + steps + heavy ads/nav |
+
+Fetch attempts for stackoverflow.com (403), lobste.rs (404) and gutenberg.org (503) failed and are not in the corpus.
