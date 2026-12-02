@@ -12,7 +12,7 @@ from fastmcp import Client
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from httpx import ASGITransport, AsyncClient
-from mcp.types import ToolAnnotations
+from mcp.types import TextContent, ToolAnnotations
 
 
 class Notes:
@@ -148,7 +148,9 @@ async def test_server_of_an_apps_own_surface_keeps_registry_names_and_skips_the_
     assert server.name == "demo-spoke"
     async with Client(server) as client:
         assert [t.name for t in await client.list_tools()] == ["note_get"]
-        assert (await client.call_tool("note_get", {"note_id": "7"})).content[0].text == "7"
+        reply = await client.call_tool("note_get", {"note_id": "7"})
+        assert isinstance(reply.content[0], TextContent)
+        assert reply.content[0].text == "7"
 
 
 def test_a_server_can_be_built_without_awaiting() -> None:

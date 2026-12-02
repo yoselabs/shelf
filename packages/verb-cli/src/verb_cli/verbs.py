@@ -88,7 +88,7 @@ class VerbCli:
         """The verb's own flags and positionals, shared parameters excluded."""
         return list(self._specs[name])
 
-    def _flags(self, name: str) -> list[vc.FlagSpec]:
+    def _specs_of(self, name: str) -> list[vc.FlagSpec]:
         """Every flag the verb's parser reads: its own and the shared ones (what a rewrite of its words must know)."""
         return [*self._specs[name], *self._shared_specs]
 
@@ -131,7 +131,7 @@ class VerbCli:
         if lenient is not None and words and words[0] in self.verbs:
             from verb_cli.lenient import rewrite  # noqa: PLC0415
 
-            words = [words[0], *rewrite(words[1:], self._flags(words[0]), lenient)]
+            words = [words[0], *rewrite(words[1:], self._specs_of(words[0]), lenient)]
         return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient if lenient is not None else False)
 
 
@@ -232,9 +232,9 @@ class GroupedCli:
 
             if len(words) > 1 and words[0] in self.groups and words[1] in self.groups[words[0]].verbs:
                 cli = self.groups[words[0]]
-                words = [*words[:2], *rewrite(words[2:], cli._flags(words[1]), lenient)]  # noqa: SLF001
+                words = [*words[:2], *rewrite(words[2:], cli._specs_of(words[1]), lenient)]  # noqa: SLF001
             elif words and words[0] in self.flat.verbs:
-                words = [words[0], *rewrite(words[1:], self.flat._flags(words[0]), lenient)]  # noqa: SLF001
+                words = [words[0], *rewrite(words[1:], self.flat._specs_of(words[0]), lenient)]  # noqa: SLF001
         return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient if lenient is not None else False)
 
 

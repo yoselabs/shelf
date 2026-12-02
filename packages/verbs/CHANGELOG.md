@@ -4,7 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-## unreleased (on 0.3.0)
+## 0.4.0
 
 - new: `verbs.shared()` (the parsed shared options inside a CLI hook); `App.cli(shortcuts={spelling: (group, leaf)})`; `Cli.resolve(argv)` (the registry name and kwargs a command line asks for, nothing run)
 - new: `DuplicateToolError`: two verbs that end with one name on a surface (after `shape`) refuse at build, MCP and API
@@ -12,7 +12,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 - changed: `drop_params` keeps the tool's own schema (a lean tool stays lean, a full one stays full), minus the names
 - changed: the API answers an unknown argument as `unknown_argument` with `details.takes` (was `invalid_argument`)
 - changed: `Cli.run` returns a typed `AppError` raised while parsing (from `Lenient.refuse`) through `render_error` and the exit codes of its kind
-- requires: `verb-cli` unreleased `Lenient(refuse=)`
+- requires: `verb-cli>=0.6` (`Lenient(refuse=)`)
 
 ## 0.3.0
 

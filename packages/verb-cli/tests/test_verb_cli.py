@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from pydantic import BaseModel, Field
-from verb_cli import FlagJsonError, FlagSpec, VerbCliError, flags_of, kwargs_of, to_argparse
+from verb_cli import FlagJsonError, FlagSpec, VerbCliError, choice_flags_of, flags_of, kwargs_of, spec_from_json, spec_to_json, to_argparse
 
 
 class _Where(BaseModel):
@@ -169,9 +172,6 @@ async def _every_kind(
 
 
 def test_a_spec_survives_a_round_trip_through_json_and_still_makes_the_same_flag() -> None:
-    import json  # noqa: PLC0415
-
-    from verb_cli import choice_flags_of, spec_from_json, spec_to_json  # noqa: PLC0415
     from verb_cli.lenient import lenient_kwargs_of  # noqa: PLC0415
 
     specs = choice_flags_of(_every_kind)
@@ -185,3 +185,10 @@ def test_a_spec_survives_a_round_trip_through_json_and_still_makes_the_same_flag
 
     assert parsed(back) == parsed(specs)
     assert parsed(back)["kind"] == "word"
+
+
+@given(st.sampled_from(choice_flags_of(_every_kind)))
+def test_a_spec_written_read_and_written_again_is_the_same_json(spec: FlagSpec) -> None:
+    """``base`` (the python type) is not kept; what a parser needs is, so the wire form is the fixed point."""
+    written = spec_to_json(spec)
+    assert spec_to_json(spec_from_json(json.loads(json.dumps(written)))) == written

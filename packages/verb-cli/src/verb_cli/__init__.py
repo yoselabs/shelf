@@ -358,7 +358,7 @@ def spec_to_json(spec: FlagSpec) -> dict[str, Any]:  # Any: JSON
         "dest": spec.dest,
         "flag": spec.flag,
         "kind": "json" if spec.needs_json else _KIND_OF.get(spec.base, "str"),
-        "text": bool(spec.needs_json and str in members),
+        "text": spec.needs_json and str in members,
         "words": any(typing.get_origin(m) is list and typing.get_args(m) == (str,) for m in members),
         "required": spec.required,
         "default": spec.default,
@@ -376,7 +376,7 @@ def spec_from_json(row: Mapping[str, Any]) -> FlagSpec:  # Any: JSON
     repeat = _KINDS[row["repeat"]] if row.get("repeat") else None
     choices = tuple(row["choices"]) if row.get("choices") is not None else None
     if choices is not None:
-        base: Any = typing.Literal[choices]  # Any: a type
+        base: Any = typing.Literal[choices]  # pyrefly: ignore[not-a-type]  # Any: a type, built from the cached choices
     elif repeat is not None:
         base = list[repeat]
     elif kind == "json":
