@@ -534,7 +534,7 @@ dev = [
 
 [[package]]
 name = "any-knowledge"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "packages/any-knowledge" }
 
 [package.dev-dependencies]
@@ -1447,7 +1447,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.30.0"
+version = "0.31.0"
 source = { editable = "packages/blueprint" }
 
 [package.dev-dependencies]
@@ -4180,7 +4180,7 @@ dev = [
 
 [[package]]
 name = "mcp-arg-errors"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/mcp-arg-errors" }
 dependencies = [
     { name = "verbs" },

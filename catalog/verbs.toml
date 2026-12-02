@@ -7,4 +7,4 @@ capability = "Stop hand-writing the MCP, CLI and API layers of an app: declare e
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Born as mcp-http 0.1.2 (git mv, behaviour unchanged); plan docs/missions/verbs/plan.md (owner approved 2026-12-02). Absorbs mcp-http, mcp-arg-errors and mcp-feedback; mcp-http stays tagged. Release tag not created by this change."
+notes = "Born as mcp-http 0.1.2 (git mv, behaviour unchanged); plan docs/missions/verbs/plan.md (owner approved 2026-12-02). Absorbs mcp-http, mcp-arg-errors and mcp-feedback; mcp-http stays tagged."

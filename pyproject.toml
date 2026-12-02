@@ -736,6 +736,7 @@ ignore_imports = [
     "verbs._routes -> content_digest",
     "verbs._api -> a2effect",
     "verbs._cli -> verb_cli",
+    "verbs._cli -> a2effect",
     "verbs._cli -> verb_cli.verbs",
     "verbs._app -> a2effect",
     "mcp_arg_errors -> verbs._arg_errors",
