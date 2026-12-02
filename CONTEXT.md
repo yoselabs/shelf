@@ -38,7 +38,7 @@ One entry per term: a one-line definition, `_Avoid_:` names where a near-synonym
 - **Owner**: controls the Shape (CODEOWNERS); may churn it freely.
   _Avoid_: Requester (the other hat: controls retirement).
 - **Requester**: controls retirement; a use case may not be silently deleted while a Consumer still depends on it.
-- **Lifecycle**: candidate, active, deprecated, retired, plus orphaned (no active use case).
+- **Lifecycle**: candidate, active, then removed (no deprecated state), plus orphaned (no active use case).
 - **Lineage**: arcs between pieces: renamed-from, absorbed-into, merged-with, supersedes.
 - **LedgerEntry**: an append-only record of request, delivery, verdict and cost; the fitness record.
 - **any-\***: a domain promise: the consumer stops caring about a whole domain, however many Implementations sit underneath.
@@ -66,7 +66,7 @@ Shelf ─ the repo; the corpus of shared software pieces               (a2kay an
                    ├─ owned-by ▸ Owner ─ controls SHAPE (CODEOWNERS)
                    └─ retired-by ▸ Requester ─ controls RETIREMENT (the two hats)
 
-  Lifecycle (state):  candidate → active → deprecated → retired       (+ orphaned)
+  Lifecycle (state):  candidate → active → removed                    (+ orphaned)
   Lineage (arcs):     renamed-from ▸ · absorbed-into ▸ · merged-with ▸ · supersedes ▸
   LedgerEntry ─ append-only: request → delivery → verdict → cost      (R154 fitness record; later)
 ```

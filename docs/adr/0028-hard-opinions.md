@@ -23,7 +23,7 @@ Narrowed by it, each amended in the text: Article VI ("duplicate locally"), Arti
 keep-local for niche pieces only), Article VIII ("duplicate back" becomes demote back), doctrine idea 3.
 Read with it: [ADR 0007](0007-evolve-on-monotonic-contracts.md) means no capability is lost at a merge, not that
 an old API shape stays; [ADR 0018](0018-new-checkpoints-warn-until-the-next-audit.md) governs how a new check
-rolls out to consumer repos, not code paths; the `deprecated` catalog state is a label. Kept: versions as git
+rolls out to consumer repos, not code paths; there is no `deprecated` catalog state (the constitution: removal only). Kept: versions as git
 tags with pinned consumers (a breaking change bumps the tag; no shims) and ADR 0022 (an exception is a named
 row, not a flag).
 

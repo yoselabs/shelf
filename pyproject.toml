@@ -23,8 +23,7 @@ convert-md = { workspace = true }
 # the real-socket lane; the package itself depends on no sibling.
 async-scope = { workspace = true }
 anyllm = { workspace = true }
-# page-tsv composes lean-wire; mcp-result-wire composes page-tsv. Resolve the
-# siblings from the workspace, not PyPI.
+# page-tsv composes lean-wire. Resolve the sibling from the workspace, not PyPI.
 lean-wire = { workspace = true }
 # any-frontmatter's `merge` extra is yaml-merge; the dev group installs it.
 yaml-merge = { workspace = true }
@@ -338,19 +337,15 @@ testpaths = [
     "packages/llm-cache/tests",
     "packages/llm-wobble/tests",
     "packages/managed-region/tests",
-    "packages/mcp-arg-errors/tests",
     "packages/mcp-bridge/tests",
     "packages/verbs/tests",
     "packages/mcp-call/tests",
     "packages/mcp-clients/tests",
-    "packages/mcp-feedback/tests",
     "packages/mcp-steps/tests",
-    "packages/mcp-result-wire/tests",
     "packages/page-tsv/tests",
     "packages/partial-time/tests",
     "packages/path-pattern/tests",
     "packages/any-breaker/tests",
-    "packages/argparse-mcp/tests",
     "packages/any-json-doc/tests",
     "packages/any-path-glob/tests",
     "packages/any-failure-fp/tests",
@@ -460,19 +455,15 @@ root_packages = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
     "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -566,19 +557,15 @@ source_modules = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
     "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -674,19 +661,15 @@ modules = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
     "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -737,11 +720,7 @@ ignore_imports = [
     "verbs._api -> a2effect",
     "verbs._cli -> verb_cli",
     "verbs._cli -> a2effect",
-    "verbs._cli -> verb_cli.verbs",
     "verbs._app -> a2effect",
-    "mcp_arg_errors -> verbs._arg_errors",
-    "mcp_arg_errors -> verbs._wire",
-    "mcp_arg_errors.wire -> verbs._wire",
     "any_local_service.health -> async_scope",
     "any_local_service.serve -> async_scope.asgi",
     "any_local_service.endpoint -> atomic_io",
@@ -770,7 +749,6 @@ ignore_imports = [
     "llm_cache -> anyllm",
     "anyllm.providers.* -> any_agent",
     "anyllm.providers.* -> child_env",
-    "mcp_result_wire._format_routing -> page_tsv",
     "page_tsv.page -> lean_wire",
     "page_tsv.render -> lean_wire",
     "any_lease.leases -> process_lock",
@@ -1057,36 +1035,6 @@ reason = "shelf-ycd lands the marker: this repo's docs/agents copies pre-date it
 since = "2026-12-01"
 until = "2027-01-15"
 
-[[tool.blueprint.waivers]]
-id = "framework.mcp.framework-version"
-reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
-since = "2026-12-02"
-until = "2027-01-15"
-
-[[tool.blueprint.waivers]]
-id = "framework.mcp.build"
-reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
-since = "2026-12-02"
-until = "2027-01-15"
-
-[[tool.blueprint.waivers]]
-id = "framework.mcp.tests"
-reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
-since = "2026-12-02"
-until = "2027-01-15"
-
-[[tool.blueprint.waivers]]
-id = "framework.mcp.surface-integrity"
-reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
-since = "2026-12-02"
-until = "2027-01-15"
-
-[[tool.blueprint.waivers]]
-id = "framework.mcp.architecture"
-reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
-since = "2026-12-02"
-until = "2027-01-15"
-
 # Shared SLOC caps, copied to consumers with the linter preset.
 # The shelf's gate differs from the rendered python steps in data only (blueprint gate_py, ADR 0033).
 [tool.blueprint.gate]
@@ -1145,7 +1093,6 @@ packages = [
     "anyembed",
     "anyllm",
     "app-dirs",
-    "argparse-mcp",
     "asgi-token-gate",
     "async-scope",
     "atomic-io",
@@ -1175,13 +1122,10 @@ packages = [
     "llm-cache",
     "llm-wobble",
     "managed-region",
-    "mcp-arg-errors",
     "mcp-bridge",
     "verbs",
     "mcp-call",
     "mcp-clients",
-    "mcp-feedback",
-    "mcp-result-wire",
     "mcp-steps",
     "page-tsv",
     "partial-time",

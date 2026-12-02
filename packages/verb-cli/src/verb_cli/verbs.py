@@ -91,6 +91,56 @@ class VerbCli:
         return self.invocation(self.parser(prog=prog).parse_args(argv))
 
 
+class GroupedCli:
+    """Verbs in groups: a verb in a group is ``<group> <verb>``, one without a group is ``<verb>``.
+
+    Built from ``{name: (group | None, fn)}``; each group is its own :class:`VerbCli`, so ``specs`` and flags are per group.
+    """
+
+    def __init__(self, verbs: Mapping[str, tuple[str | None, Callable[..., Any]]]) -> None:  # Any: a verb takes and returns any type
+        self.flat = VerbCli({n: fn for n, (g, fn) in verbs.items() if g is None})
+        grouped: dict[str, dict[str, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
+        for name, (group, fn) in verbs.items():
+            if group is not None:
+                grouped.setdefault(group, {})[name] = fn
+        self.groups = {g: VerbCli(members) for g, members in grouped.items()}
+
+    def names(self) -> list[str]:
+        """Every verb name, groups flattened."""
+        return [*self.flat.verbs, *(n for g in self.groups.values() for n in g.verbs)]
+
+    def parser(self, *, prog: str | None = None, description: str | None = None) -> argparse.ArgumentParser:
+        """The whole tree."""
+        parser = argparse.ArgumentParser(prog=prog, description=description or "Commands.")
+        head = parser.add_subparsers(dest="_head", metavar="command", required=True)
+        for name, fn in self.flat.verbs.items():
+            self._leaf(head, self.flat, name, fn).set_defaults(_group=None, _verb=name)
+        for group, cli in self.groups.items():
+            node = head.add_parser(group, help=f"{group} commands")
+            node.set_defaults(_group=group)
+            sub = node.add_subparsers(dest="_verb", metavar="command", required=True)
+            for name, fn in cli.verbs.items():
+                self._leaf(sub, cli, name, fn)
+        return parser
+
+    @staticmethod
+    def _leaf(sub: Any, cli: VerbCli, name: str, fn: Callable[..., Any]) -> argparse.ArgumentParser:  # Any: argparse's private action type
+        doc = inspect.getdoc(fn)
+        child: argparse.ArgumentParser = sub.add_parser(
+            name, help=_first_line(doc) or name, description=doc or name, formatter_class=argparse.RawDescriptionHelpFormatter
+        )
+        vc.to_argparse(child, cli.specs(name))
+        return child
+
+    def invocation(self, ns: argparse.Namespace) -> Invocation:
+        """The call a parsed namespace asks for."""
+        return (self.groups[ns._group] if ns._group else self.flat).invocation(ns)  # noqa: SLF001
+
+    def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> Invocation:
+        """Parse ``argv`` (argparse exits with 2 on a refusal)."""
+        return self.invocation(self.parser(prog=prog).parse_args(argv))
+
+
 def _positional_args(fn: Callable[..., Any], kwargs: dict[str, Any]) -> tuple[Any, ...]:
     """Move arguments into positions when the verb takes ``*args`` or positional-only ones; else all stay keywords."""
     params = inspect.signature(fn).parameters

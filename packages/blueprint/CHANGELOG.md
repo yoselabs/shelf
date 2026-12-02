@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0
+
+- A library workspace (a uv workspace root with no `[project.scripts]`) no longer detects frameworks from dependencies: a member that builds a `FastMCP` is a library for servers, not a server (shelf-siac.3). A marker file or a declared `[profile.frameworks]` still counts.
+- `framework.mcp` text names `verbs` in place of the removed `mcp-feedback`, `mcp-result-wire` and `mcp-arg-errors`.
+
 ## 0.31.0
 
 - `framework.mcp.surface-integrity` now also asks for the shelf's `verbs`: a `verbs>=` dependency and a test that runs `verbs.lint` (no raw `.tool(`, `add_tool(` or `from_function(`), beside the committed tool-list snapshot. A repo with FastMCP tools and no `verbs` reads not-set-up (shelf-siac).

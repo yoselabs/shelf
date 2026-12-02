@@ -109,7 +109,7 @@ provenance. `to_markdown()` and `any-speech text` give the compact, token-cheap 
 6. **Conflict-freedom by structure.** Files are truth; indexes are *derived*, never hand-edited. One
    concept per file. Parallel agents add disjoint files and never collide — no locks, by design.
 
-7. **Evolution is the point.** Absorb, merge, rename, deprecate freely — the lineage is an arc in the
+7. **Evolution is the point.** Absorb, merge, rename, remove freely — the lineage is an arc in the
    graph, the contract survives, the tests protect the use case. Decay is mandatory; a smaller shelf is
    a healthier one.
 

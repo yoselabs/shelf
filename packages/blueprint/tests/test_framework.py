@@ -120,6 +120,21 @@ def test_a_throwaway_server_in_tests_does_not_make_a_server(repo: Repo) -> None:
     assert _rows(repo) == {}
 
 
+def test_a_library_workspace_member_that_builds_a_fastmcp_is_not_a_server(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "shelf"\nversion = "0"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    _mcp(repo, root="packages/lib")
+    assert _rows(repo) == {}
+
+
+def test_a_workspace_with_an_entry_point_is_an_application_and_still_detects_its_server(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "app"\nversion = "0"\n[project.scripts]\napp = "app:main"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n',
+    )
+    _mcp(repo, root="packages/srv")
+    assert "framework.mcp.profile" in _rows(repo)
+
+
 def test_a_declared_framework_wins_over_detection(repo: Repo) -> None:
     _mcp(repo)
     repo.write("docs/blueprint/blueprint.toml", '[profile.frameworks]\nmcp = "elsewhere"\n')

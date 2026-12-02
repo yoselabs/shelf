@@ -4,6 +4,13 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.2.0
+
+- new: `App.feedback(*, endpoint, api_key, extra_instructions=None)` adds the fixed `report_feedback(subject, note, request=None, response=None, wanted=None)` verb (OTLP/HTTP logs, best-effort: a failure is logged, never raised; `{"sent": bool}` says a send was attempted); folded in from `mcp-feedback` 0.3.1
+- changed: `report_feedback` is now declared `openWorldHint=True` (it posts to an external endpoint; mcp-feedback said False)
+- removed: the `testing` extra (httpx is a runtime dependency now)
+- removed from the shelf, not deprecated: `mcp-feedback`, `mcp-arg-errors` (its code lives in `verbs`), `mcp-result-wire`, `argparse-mcp`; their tags stay
+
 ## 0.1.0
 
 - new: package born as `mcp-http` 0.1.2 (git mv, behaviour unchanged): `await mount(server, *, etag=None, errors=None, title="API", version="0") -> Starlette`, `await document(...)`, `MAX_QUERY`, `PROBLEM`, `ElicitationUnavailableError`; testing helpers `testing_query`, `testing_stale304`, `testing_degradation`

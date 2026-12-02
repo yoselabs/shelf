@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "a2web"
+software = "verbs"
+why = "a2web hand-writes its CLI (Typer), its error wire, its tool hint flags and its agent-invoked report_feedback tool; verbs declares each verb once with four hints and projects it to MCP, CLI and API, with one error wire, and carries the fixed report_feedback verb (folded in from mcp-feedback)."
+needs = "App(...).include(owner) for the tools, App.feedback(endpoint, api_key, extra_instructions) for the fixed report_feedback verb, App.server() for MCP and App.cli() for the CLI."
+sponsor = "yoselabs"
+requester = "a2web"
+status = "active"          # active | retired

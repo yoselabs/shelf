@@ -11,7 +11,7 @@ source = "mcp-profile.md (2026-10-11): fastmcp 3.4.8 and 4.1.0 and mcp 2.3.0 run
 role = "framework-version"
 tool = "fastmcp (standalone, PrefectHQ) in [project].dependencies with a lower bound and a major cap, resolved in uv.lock; the negotiated protocol version is asserted in one test so an SDK bump that moves it shows as a diff"
 install = """`uv add 'fastmcp>=<x.y>,<<next major>'` (new servers: the current major, 4.x on 2026-10-11; 3.4.x is still maintained). \
-Never `mcp.server.fastmcp` (frozen v1 copy; gone in mcp 2.x) and never `from mcp.server.mcpserver import MCPServer` for a server the shelf's FastMCP packages (mcp-bridge, mcp-feedback, mcp-result-wire, mcp-arg-errors) must serve. \
+Never `mcp.server.fastmcp` (frozen v1 copy; gone in mcp 2.x) and never `from mcp.server.mcpserver import MCPServer` for a server the shelf's FastMCP packages (verbs, mcp-bridge) must serve. \
 One test reads `client.initialize_result` and asserts `.protocolVersion` equals the pinned revision string"""
 config = [
     { any = [
@@ -63,7 +63,7 @@ gate = '\bblueprint gate test(?:-all)?\b'
 role = "tests"
 tool = "in-memory contract tests: `Client(server)` against the built FastMCP object, no subprocess, no network; Gherkin through the shelf's mcp-steps where the steps are shared; a bad-argument call returns an is_error result an agent can act on"
 install = """`from fastmcp import Client` then `async with Client(server) as client:` (FastMCP's own testing page recommends this; pytest-asyncio with asyncio_mode = "auto", inline-snapshot for the structures). \
-Cover: the tool set equals the frozen set; one call per tool round-trips; a call with a wrong argument type and one with an unknown argument both come back `is_error=True` with text naming the argument (shelf package mcp-arg-errors makes that one shape); \
+Cover: the tool set equals the frozen set; one call per tool round-trips; a call with a wrong argument type and one with an unknown argument both come back `is_error=True` with text naming the argument (`verbs` makes that one shape); \
 a failing tool body comes back as the catalogued error, never a masked 'Error calling tool'. `raise_on_error=False` to inspect the error result"""
 config = [
     { any = [

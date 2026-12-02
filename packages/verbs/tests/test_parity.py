@@ -57,7 +57,7 @@ async def test_the_cli_flags_are_the_mcp_arguments() -> None:
     app = _app()
     cli = await app.cli()
     properties = next(t for t in await (await app.server()).list_tools() if t.name == "lookup").parameters["properties"]
-    flags = {s.dest for s in cli._groups["shelf"].specs("lookup")}
+    flags = {s.dest for s in cli.groups["shelf"].specs("lookup")}
     assert flags == set(properties)
 
 

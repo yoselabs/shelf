@@ -33,9 +33,11 @@ Accumulation without consolidation is drift. Hard opinions, a breach is a defect
 - **No optionality.** One behaviour per concern: no flags, modes or config switches that choose between
   behaviours. A real variant is a separate type behind an injected interface. An exception is a named,
   justified row ([ADR 0022](adr/0022-every-exception-is-justified.md)), never a flag.
-- **No backward compatibility in code.** No shims, aliases, deprecated paths or dual code paths (the
-  catalog's `deprecated` state, Article VIII, is a lifecycle label, not a code path). A breaking change
+- **No backward compatibility in code.** No shims, aliases, deprecated paths or dual code paths. A breaking change
   bumps the package tag; consumers move or stay pinned (tags are never deleted).
+- **No deprecation, only removal.** (Owner, 2026-12-02.) Nothing is marked deprecated, ever: a piece that should no
+  longer be used is removed in one change (package, catalog manifest, use-cases, blueprint and doc mentions), and a
+  re-export left behind "until the apps move" is a shim. Pinned consumers keep working because the tags stay.
 - **Breaking is free; only the right shape costs.** Shelf is not afraid of breaking things. A change that makes a
   caller fail (a new exception to handle, a required argument, a removed name) is fine, because the failure is loud
   and a caller moves in minutes. Never keep a wrong shape to spare a caller, and never add a flag, alias or silent
@@ -88,7 +90,7 @@ Each rule names its check; where the check does not exist yet, adopting the rule
 | One dispatch on the OS (III) | `tests/test_arch_platform_sites.py` platform reads only in allowlisted modules | blocking |
 | One value, no output-shape flags (IX) | `tests/test_arch_output_shape_flags.py` flag parameters that select the return shape | blocking |
 | Async hygiene (III) | ruff `ASYNC` repo-wide (blocking calls inside `async def`) and `tests/test_arch_threads.py` hand-made threads only in reasoned files | blocking |
-| One CLI home (III) | `tests/test_arch_cli_surfaces.py` `import argparse` only in verb-cli, argparse-mcp, `__main__` modules and reasoned files | blocking |
+| One CLI home (III) | `tests/test_arch_cli_surfaces.py` `import argparse` only in verb-cli, `__main__` modules and reasoned files | blocking |
 | No backward compatibility | shim / legacy / compat ban | task shelf-au97 |
 | No silent failures | planted-violation test for a swallowed exception (effects research, task shelf-tyld.22) | task |
 | Tolerance is a handler | `tests/test_arch_bool_modes.py` public parameters named force/overwrite/missing_ok/exist_ok/ignore_errors/check, or annotated Literal/Enum (aliases included); `debt:` rows are conversions still owed | blocking |
@@ -151,7 +153,7 @@ does not support my case yet" is the reason to change the package. Order of pref
 it in the shelf (its own PR) before the consumer ships, so the consumer is born on the improved piece.
 
 ### VIII. Decay and reconciliation are mandatory.
-Every piece carries a TTL; unreused past it → deprecate → retire. And a recurring **reconciliation** pass
+Every piece carries a TTL; unreused past it → remove (no deprecation step: Article III). And a recurring **reconciliation** pass
 adjudicates the aggressively-promoted catalog *with hindsight* — **merge** overlaps, **split** a
 kitchen-sink, **delete** the unused, **demote back** to its one consumer (no copy left on the shelf) an over-promotion (lineage arcs record
 it). This is where "was that the right abstraction?" is answered. Deletion is a virtue; a smaller shelf is

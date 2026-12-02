@@ -1,7 +1,7 @@
 """``argparse`` has one home: verb-cli (constitution Article III, bead shelf-tyld.15).
 
 Checked statically over every ``packages/*/src`` and ``tools`` file (tests and ``bench`` excluded). ``import argparse`` is
-allowed in verb-cli (the owner), argparse-mcp (it reads a parser it is handed) and any ``__main__.py`` (a module's own
+allowed in verb-cli (the owner) and any ``__main__.py`` (a module's own
 entry point); anything else is a CLI to build on verb-cli. The rows below hold today's other users, each with its reason;
 a new file never joins them, and a listed file that no longer imports argparse fails the test (shrink the list).
 """
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from any_arch import Hit, Source
 
 _ROOT = Path(__file__).resolve().parent.parent
-_OWNERS = ("packages/verb-cli/", "packages/argparse-mcp/")
+_OWNERS = ("packages/verb-cli/",)
 _RECIPE = "a standalone script a repo copies alone into its tools/: it cannot import verb-cli"
 _ALLOWED = {
     **rows(
@@ -49,9 +49,6 @@ _ALLOWED = {
             "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/release_blueprint/release_blueprint.py": "a repo tool script, run by hand at a release: stdlib only, no import",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
-            "packages/verbs/src/verbs/_cli.py": (
-                "nests `<group> <verb>` over verb-cli's flags (VerbCli is one flat level); move into verb-cli when a 2nd app needs groups"
-            ),
             "packages/gate-runner/src/gate_runner/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),

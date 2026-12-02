@@ -128,3 +128,9 @@ class App:
             server.add_tool(tool.model_copy(update={"output_schema": None}))
         routes: Starlette = await mount(server, etag=etag, errors=errors, title=self.name, version=self.version)
         return auth(routes)
+
+    def feedback(self, *, endpoint: str, api_key: str, extra_instructions: str | None = None) -> None:
+        """Add the fixed `report_feedback` verb: OTLP/HTTP logs to `endpoint`, best-effort; `extra_instructions` extends its description."""
+        from verbs._feedback import register  # noqa: PLC0415
+
+        register(self, endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions)
