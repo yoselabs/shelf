@@ -14,6 +14,8 @@ from due_schedule import (
     parse_interval,
     schedule_is_due,
 )
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 
 @pytest.mark.parametrize(
@@ -131,3 +133,15 @@ def test_no_spec_is_neither_cron_nor_valid() -> None:
 
 def test_an_interval_job_never_run_is_due_through_the_router() -> None:
     assert schedule_is_due("1d", None, datetime(2026, 6, 28, 9, 0, tzinfo=UTC)) is True
+
+
+@pytest.mark.parametrize("spec", ["1000000000d", "99999999999999999d"])
+def test_parse_interval_returns_none_for_a_count_too_large_for_a_timedelta(spec: str) -> None:
+    assert parse_interval(spec) is None
+
+
+@settings(derandomize=True, max_examples=200)
+@given(st.text())
+def test_parse_interval_never_raises_on_any_text(spec: str) -> None:
+    result = parse_interval(spec)
+    assert result is None or result > timedelta(0)
