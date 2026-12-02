@@ -107,7 +107,7 @@ gate = "CiValidate"
 role = "architecture"
 tool = "assembly definitions are the layer map: one .asmdef per layer with explicit `references`, autoReferenced false, and `noEngineReferences: true` on the engine-free core (a UnityEngine use there is a compile error, seen); analyzers run through `dotnet build` of the generated solution with project-scoped PackageReferences and ONE Unity.globalconfig for both the editor compile (-analyzerconfig in each per-asmdef csc.rsp) and dotnet; BannedApiAnalyzers and NsDepCop run on the dotnet side only"
 install = """Layers: Game.Core (noEngineReferences true, references []), Game.Runtime (references Game.Core; MonoBehaviours), Game.Editor (includePlatforms [Editor]), tests per layer. A wrong edge is CS0246 at compile; a cycle is an error. This replaces dotnet.toml's AllowedRefs MSBuild guard, which would duplicate the asmdef graph; ArchUnitNET (cycles, naming) stays untested in-editor and runs on the Core test project like any .NET repo. \
-Directory.Build.props: every Unity analyzer item is conditioned on the generated project names (`Condition="$(MSBuildProjectName.StartsWith('Game.'))"`), so package projects (UnityEngine.TestRunner, Unity.Rider.Editor) never inherit them; `<GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory){root}/Assets/Unity.globalconfig" />`. \
+Directory.Build.props (the repo root's, or {root}/Directory.Build.props, the nearest props above the generated csproj; when the root props hold non-Unity settings (net10.0, C# 14, layer guards), put the Unity items in {root}/Directory.Build.props and do NOT import the root one, since those settings break Unity's generated projects): every Unity analyzer item is conditioned on the generated project names (`Condition="$(MSBuildProjectName.StartsWith('Game.'))"`), so package projects (UnityEngine.TestRunner, Unity.Rider.Editor) never inherit them; `<GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory){root}/Assets/Unity.globalconfig" />`. \
 {root}/Assets/Unity.globalconfig (`is_global = true`) holds ONLY the Unity exemptions below as `dotnet_diagnostic.<ID>.severity = none`; repo-wide strictness stays in .editorconfig (seen: an ID line in the globalconfig beats the bulk `dotnet_analyzer_diagnostic.severity = warning` in .editorconfig; CA1051 still fired, CA1822 did not). \
 Editor compile strictness (measured in lifesim, 6000.7.0b4): a csc.rsp NEXT TO EACH project .asmdef (an .asmref folder gets its target's rsp) applies to that assembly only; Bee's Library/Bee/artifacts/*.dag/<Assembly>.rsp held -nullable:enable and -warnaserror+ for the project assembly and neither for UnityEngine.UI. Content: `-nullable:enable`, `-warnaserror+`, optionally `-analyzerconfig:Assets/Unity.globalconfig`. The row checks every asmdef under {root}/Assets (not Packages/ or Library/) and names each one missing its rsp. \
 NEVER {root}/Assets/csc.rsp: it applies to packages compiled from source too; with those two flags com.unity.ugui and com.unity.pipeline produced 1,026 errors and the project's own assemblies never compiled. The row flags it. (A file named <Assembly>.rsp, as the old lab used, is not read: it must be csc.rsp.) .editorconfig is ignored by the Unity compiler (seen). \
@@ -122,7 +122,10 @@ config = [
         { path = "{root}/Assets/*/*/*.asmdef", contains = '"noEngineReferences": true' },
         { path = "{root}/Assets/*/*/*/*.asmdef", contains = '"noEngineReferences": true' },
     ] },
-    { path = "Directory.Build.props", contains = "GlobalAnalyzerConfigFiles" },
+    { any = [
+        { path = "Directory.Build.props", contains = "GlobalAnalyzerConfigFiles" },
+        { path = "{root}/Directory.Build.props", contains = "GlobalAnalyzerConfigFiles" },
+    ] },
     { path = "{root}/Assets/Unity.globalconfig", contains = "is_global = true" },
     { path = "{root}/Assets/Unity.globalconfig", contains = "CA1822" },
     { path = "{root}/Assets/Unity.globalconfig", contains = "CA2007" },
