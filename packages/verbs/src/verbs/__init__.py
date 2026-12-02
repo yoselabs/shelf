@@ -13,11 +13,12 @@ if TYPE_CHECKING:
     from verbs._app import App, UnboundVerbError
     from verbs._arg_errors import ArgumentErrorMiddleware, ArgumentFault
     from verbs._cli import CliHooks
-    from verbs._declare import Surface, is_read, read, write
+    from verbs._declare import Surface, group_of, is_read, read, write
     from verbs._feedback import post_feedback_logs
     from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware
     from verbs._registry import (
         DeclarationError,
+        DuplicateToolError,
         ForeignToolError,
         UndeclaredToolError,
         UngroupedToolError,
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from verbs._reply import Reply
     from verbs._schema import lean
     from verbs._shape import drop_params
-    from verbs._surface import Only, surface
+    from verbs._surface import Only, shared, surface
     from verbs._wire import ErrorWire
 
 __all__ = [
@@ -38,6 +39,7 @@ __all__ = [
     "ArgumentFault",
     "CliHooks",
     "DeclarationError",
+    "DuplicateToolError",
     "ElicitationUnavailableError",
     "ErrorMiddleware",
     "ErrorWire",
@@ -52,12 +54,14 @@ __all__ = [
     "UnknownToolMiddleware",
     "document",
     "drop_params",
+    "group_of",
     "is_read",
     "lean",
     "mount",
     "post_feedback_logs",
     "read",
     "require_declared",
+    "shared",
     "surface",
     "write",
 ]
@@ -66,10 +70,12 @@ _HOME = {
     "App": "_app",
     "Surface": "_declare",
     "is_read": "_declare",
+    "group_of": "_declare",
     "read": "_declare",
     "write": "_declare",
     "UndeclaredToolError": "_registry",
     "UngroupedToolError": "_registry",
+    "DuplicateToolError": "_registry",
     "UnknownSurfaceError": "_registry",
     "UnboundVerbError": "_app",
     "DeclarationError": "_registry",
@@ -77,6 +83,7 @@ _HOME = {
     "CliHooks": "_cli",
     "Reply": "_reply",
     "Only": "_surface",
+    "shared": "_surface",
     "surface": "_surface",
     "ArgumentErrorMiddleware": "_arg_errors",
     "ArgumentFault": "_arg_errors",

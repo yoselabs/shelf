@@ -206,7 +206,7 @@ _ALLOWED = {
         ("packages/stream-proc/src/stream_proc/proctable.py:group_alive", 1),
         ("packages/stream-proc/src/stream_proc/tree.py:_Sent.call", 1),
     ),
-    # --- outcome-absent: 21 rows, 22 hits ---
+    # --- outcome-absent: 22 rows, 23 hits ---
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
@@ -233,6 +233,7 @@ _ALLOWED = {
         ("packages/page-tsv/src/page_tsv/render.py:_tsv_or_none", 1),
         ("packages/process-lock/src/process_lock/__init__.py:holder", 1),
         ("packages/stream-proc/src/stream_proc/procfs.py:boot_id", 1),
+        ("packages/verb-cli/src/verb_cli/lenient.py:_is_json", 1),
     ),
 }
 

@@ -19,7 +19,7 @@ import verb_cli as vc
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
 _TRUE = frozenset({"true", "yes", "on", "1"})
 _FALSE = frozenset({"false", "no", "off", "0"})
@@ -27,10 +27,16 @@ _FALSE = frozenset({"false", "no", "off", "0"})
 
 @dataclass(frozen=True)
 class Lenient:
-    """How a parse is forgiving: the flag a lone bare word goes to, and the parameters whose commas are text."""
+    """How a parse is forgiving: where a lone bare word goes, and which parameters keep their commas as text.
 
-    first: str | None = None
+    ``first`` names the flags a lone bare word may go to (the first the verb has; none when the verb requires another flag).
+    """
+
+    first: str | tuple[str, ...] | None = None
     literal: tuple[str, ...] = field(default=())
+    #: ``refuse(spec, text)``: the app's own refusal for a word that is not JSON for a flag that takes only JSON, in place of
+    #: the generic `FlagJsonError`; ``None`` leaves the word to the generic one.
+    refuse: Callable[[vc.FlagSpec, str], Exception | None] | None = None
 
 
 def rewrite(words: list[str], specs: list[vc.FlagSpec], lenient: Lenient) -> list[str]:
@@ -71,7 +77,17 @@ def _flag(spec: vc.FlagSpec, value: str | None, literal: Iterable[str]) -> list[
     return [f"{spec.flag}={value}"]
 
 
-def forgive(words: list[str], specs: list[vc.FlagSpec], *, first: str | None = None, literal: Iterable[str] = ()) -> list[str]:
+def _first_of(first: str | tuple[str, ...] | None, by_flag: dict[str, vc.FlagSpec]) -> vc.FlagSpec | None:
+    """The first of the flags named in ``first`` that the verb has."""
+    for flag in (first,) if isinstance(first, str) else (first or ()):
+        if flag in by_flag:
+            return by_flag[flag]
+    return None
+
+
+def forgive(
+    words: list[str], specs: list[vc.FlagSpec], *, first: str | tuple[str, ...] | None = None, literal: Iterable[str] = ()
+) -> list[str]:
     """``words`` (one verb's arguments) as flags.
 
     ``name=value`` is ``--name=value`` for any flag of the verb; ``--flag=false`` and ``flag=false`` flip a switch;
@@ -114,7 +130,9 @@ def forgive(words: list[str], specs: list[vc.FlagSpec], *, first: str | None = N
         else:
             seen.add(spec.flag)
             out.extend(_flag(spec, value, literal))
-    target = by_flag.get(first) if first else None
+    target = _first_of(first, by_flag)
+    if target is not None and any(s.required and s is not target for s in named):
+        target = None  # the verb asks for something else by name: a bare word is not that
     if len(bare) == 1 and target is not None and target.flag not in seen:
         return [*out, *_flag(target, bare[0], literal)]
     return [*out, *bare]
@@ -131,14 +149,31 @@ def _is_text(text: str, members: tuple[Any, ...]) -> bool:  # Any: annotations
     return type(decoded) not in set(members)
 
 
-def lenient_kwargs_of(ns: argparse.Namespace, specs: list[vc.FlagSpec]) -> dict[str, Any]:  # Any: a verb's arguments
+def lenient_kwargs_of(
+    ns: argparse.Namespace, specs: list[vc.FlagSpec], lenient: Lenient | None = None
+) -> dict[str, Any]:  # Any: a verb's arguments
     """``kwargs_of`` where a plain word stands for a JSON flag whose type also takes text (``str | list[str]``).
 
     Only a union with ``str`` forgives: for ``dict`` or ``list`` alone a word is still an error. A word that happens to be
-    JSON for a number, ``true`` or ``null`` stays the word; a list or object is decoded.
+    JSON for a number, ``true`` or ``null`` stays the word; a list or object is decoded. A word that is not JSON for any other
+    JSON flag is refused as ``lenient.refuse`` says (``FlagJsonError`` when it names none).
     """
     for spec in specs:
         value = getattr(ns, spec.dest, None)
-        if spec.needs_json and isinstance(value, str) and str in _members(spec.base) and _is_text(value, _members(spec.base)):
+        if not (spec.needs_json and isinstance(value, str)):
+            continue
+        if str in _members(spec.base) and _is_text(value, _members(spec.base)):
             setattr(ns, spec.dest, json.dumps(value))
+        elif lenient is not None and lenient.refuse is not None and not _is_json(value):
+            refusal = lenient.refuse(spec, value)
+            if refusal is not None:
+                raise refusal
     return vc.kwargs_of(ns, specs)
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    return True

@@ -56,11 +56,6 @@ _ALLOWED = {
         "verbs:api_server:read_only",
     ),
     **rows(
-        "fact: lenient flag decoding (`lenient=True`) is a CLI input policy the app picks once; the parser has one path and the "
-        "option only widens what it accepts",
-        "verb-cli:invocation:lenient",
-    ),
-    **rows(
         "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
         "mutation-prune:prune:full",
     ),

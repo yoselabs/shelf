@@ -157,6 +157,39 @@ async def test_shape_returning_none_drops_the_verb() -> None:
         assert await client.list_tools() == []
 
 
+async def test_a_refusal_raised_by_a_function_shape_wrapped_is_a_typed_error_on_the_wire() -> None:
+    def shape(tool: Any) -> Any:  # Any: a FastMCP tool
+        inner = tool.fn
+
+        async def refusing(**kwargs: Any) -> Any:  # Any: any tool function
+            msg = "never again"
+            raise GoneError(msg)
+
+        refusing.__signature__ = __import__("inspect").signature(inner)  # type: ignore[attr-defined]
+        return tool.model_copy(update={"fn": refusing})
+
+    server = await _app(shape=shape).server()
+    res = await _call(server, "lookup", {"key": "k"})
+    assert res.is_error
+    assert res.structured_content["error"]["code"] == "gone"
+
+
+async def test_two_verbs_shaped_to_one_name_refuse_to_build() -> None:
+    class Two:
+        @verbs.read(open_world=False)
+        async def a(self) -> int:
+            return 1
+
+        @verbs.read(open_world=False)
+        async def b(self) -> int:
+            return 2
+
+    app = verbs.App("shelf", version="1", shape=lambda tool: tool.model_copy(update={"name": "same"}))
+    app.include(Two(), group="two")
+    with pytest.raises(verbs.DuplicateToolError, match="'same'"):
+        await app.server()
+
+
 def test_is_read_tells_a_read_from_a_write() -> None:
     class Both:
         @verbs.read(open_world=False)

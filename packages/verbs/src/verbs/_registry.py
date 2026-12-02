@@ -33,6 +33,18 @@ class UngroupedToolError(DeclarationError):
     """A flat tool is named like a verb of an existing group: it belongs in that group."""
 
 
+class DuplicateToolError(DeclarationError):
+    """Two verbs end up with one name on a surface (after `shape` renamed them): one would shadow the other."""
+
+
+def require_unique(seen: set[str], name: str, surface: str) -> None:
+    """Add ``name`` to ``seen``; raise `DuplicateToolError` when it is already there."""
+    if name in seen:
+        msg = f"two verbs are named {name!r} on the {surface} surface; rename one in `shape` or its declaration"
+        raise DuplicateToolError(msg)
+    seen.add(name)
+
+
 def require_grouped(tools: Sequence[Tool]) -> None:
     """Raise `UngroupedToolError` for a tool with no group whose name starts with `<group>_` of a group that exists."""
     groups = {t.removeprefix("group:") for tool in tools for t in tool.tags if t.startswith("group:")}

@@ -7,12 +7,13 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, override
 
+from a2effect import AppError
 from pydantic import TypeAdapter, ValidationError
 from verb_cli import GroupedCli, VerbCliError
 
 from verbs._registry import DeclarationError
 from verbs._reply import Reply
-from verbs._surface import in_surface
+from verbs._surface import in_shared, in_surface
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -58,6 +59,7 @@ class Cli(GroupedCli):
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
         names: Mapping[int, str] | None = None,
+        shortcuts: Mapping[str, tuple[str, str]] | None = None,
         description: str | None = None,
         epilog: str | None = None,
         wire: ErrorWire | None = None,
@@ -71,9 +73,22 @@ class Cli(GroupedCli):
         self.hooks = hooks or CliHooks()
         self.lenient = lenient
         self._names = dict(names or {})
+        self._shortcuts = dict(shortcuts or {})
         self._description = description
         self._epilog = epilog
         self._wire = wire
+
+    @override
+    def parse(
+        self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None
+    ) -> Any:  # Any: Invocation
+        """`GroupedCli.parse`, where a shortcut (`find` for `graph query`) is read at the root and under any group that has no such verb."""
+        words = self._hoisted(list(sys.argv[1:] if argv is None else argv))
+        if words and words[0] in self._shortcuts and words[0] not in self.groups and words[0] not in self.flat.verbs:
+            words = [*self._shortcuts[words[0]], *words[1:]]
+        elif len(words) > 1 and words[0] in self.groups and words[1] not in self.groups[words[0]].verbs and words[1] in self._shortcuts:
+            words = [*self._shortcuts[words[1]], *words[2:]]
+        return super().parse(words, prog=prog, lenient=lenient)
 
     @override
     def parser(self, *, prog: str | None = None, description: str | None = None, epilog: str | None = None) -> Any:  # Any: argparse's type
@@ -101,10 +116,20 @@ class Cli(GroupedCli):
         mapped = (self.hooks.exit_codes or {}).get(kind)
         return mapped if mapped is not None else (getattr(exc, "cli_exit_code", None) or 1)
 
+    def resolve(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> tuple[str, dict[str, Any]]:  # Any: arguments
+        """What a command line asks for, without running it: the registry's name of the verb and its keyword arguments.
+
+        A flag that does not parse is a refusal as in `parse` (argparse exits 2, a bad value raises).
+        """
+        call = self.parse(argv, prog=prog, lenient=self.lenient)
+        name = self._names.get(id(call.fn), call.name)
+        return name, dict(inspect.signature(call.fn).bind(*call.args, **call.kwargs).arguments)
+
     async def run(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
         """Parse, call, print: the value on stdout (JSON, or the text as it is), a failure on stderr; the exit code is the app's.
 
-        A flag that does not parse is a message and exit 2. A `Reply` brings its own exit code with its value; `CliHooks`
+        A flag that does not parse is a message and exit 2 (the app's own typed refusal of a flag leaves as any typed error).
+        A `Reply` brings its own exit code with its value; `CliHooks`
         carries the app's policy for the rest. `verbs.surface()` answers `"cli"` inside the verb.
         """
         from verbs._app import UNBOUND, UnboundVerbError  # noqa: PLC0415
@@ -119,11 +144,17 @@ class Cli(GroupedCli):
         except VerbCliError as exc:
             sys.stderr.write(f"{exc}\n")
             return USAGE_EXIT
+        except AppError as exc:  # the app's own refusal of a flag (`Lenient.refuse`): a typed error like any other
+            return self._fail(exc)
         if getattr(call.fn, UNBOUND, False) and self.hooks.call is None:
             msg = f"{call.name}: this CLI was built from a class, so it has nothing to run on; give CliHooks.call"
             raise UnboundVerbError(msg)
         name = self._names.get(id(call.fn), call.name)
         hooks = self.hooks
+        with in_shared(call.shared):
+            return await self._run_call(call, name, hooks)
+
+    async def _run_call(self, call: Any, name: str, hooks: CliHooks) -> int:  # Any: verb_cli's Invocation
         try:
             with in_surface("cli"):
                 value = (

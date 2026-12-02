@@ -139,3 +139,8 @@ def is_read(verb: Any) -> bool:  # Any: a declared function, a bound method, or 
     if declared is not None:
         return bool(declared.read_only)
     return bool(getattr(getattr(verb, "annotations", None), "readOnlyHint", False))
+
+
+def group_of(tool: Any) -> str | None:  # Any: a registered tool
+    """The group a tool was added under (`App.add(group=)`), or `None` when it is flat."""
+    return next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)
