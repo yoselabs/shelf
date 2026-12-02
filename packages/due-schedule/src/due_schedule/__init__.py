@@ -32,7 +32,7 @@ def parse_interval(spec: str | None) -> timedelta | None:
     """Parse ``"30s"``/``"15m"``/``"6h"``/``"1d"`` into a positive timedelta.
 
     Returns None for an empty/None spec, an unparsable string, a non-positive
-    count, or a cron-like expression (use :func:`is_cron_like` to tell the last
+    count, a count too large for a timedelta, or a cron-like expression (use :func:`is_cron_like` to tell the last
     case apart).
     """
     if not spec:
@@ -44,7 +44,10 @@ def parse_interval(spec: str | None) -> timedelta | None:
     count = int(match.group(1))
     if count <= 0:
         return None
-    return timedelta(seconds=count * _UNIT_SECONDS[match.group(2)])
+    try:
+        return timedelta(seconds=count * _UNIT_SECONDS[match.group(2)])
+    except OverflowError:  # a count too large for a timedelta is unparsable, not an error
+        return None
 
 
 def is_cron_like(spec: str | None) -> bool:
