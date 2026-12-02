@@ -47,6 +47,7 @@ __all__ = [
     "heavy_slot",
     "hold",
     "lease_label",
+    "tick_message",
     "wait_message",
 ]
 
@@ -75,6 +76,12 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     held = f", held for {age / 60:.0f} min" if age is not None else ""
     hint = f"; if it hangs (no output, idle CPU): kill {holder.pid}" if age is not None and age > 600 else ""
     return f"waiting for a {what}, held by {holder.label or 'an unnamed run'} (pid {holder.pid}{held}){hint}"
+
+
+def tick_message(waited: float, label: str | None) -> str:
+    """The short "still waiting" line: seconds queued and who holds the slot (the repo and branch, not its step list)."""
+    who = (label or "an unnamed run").split(":")[0]
+    return f"gate: still waiting for the gate slot, {waited:.0f}s, held by {who}"
 
 
 def lease_label(repo: Path, names: Sequence[str], bead: str, env: Mapping[str, str]) -> tuple[str, str]:
@@ -158,7 +165,7 @@ def hold(
         since = time.monotonic() - queued  # not wait.elapsed: that restarts at each re-judgement of the holder
         if told >= 0 and since - told < REPEAT_WAIT_NOTICE and since - ticked >= TICK_WAIT_NOTICE:
             ticked = since
-            say(f"gate: still waiting for the gate slot, {since:.0f}s, held by {(holder.label if holder else None) or 'an unnamed run'}")
+            say(tick_message(since, holder.label if holder else None))
         if told < 0 or since - told >= REPEAT_WAIT_NOTICE:
             told = ticked = since
             mine = holder is not None and (holder.label == mine_label or (holder.label or "").startswith(f"{mine_label} "))
