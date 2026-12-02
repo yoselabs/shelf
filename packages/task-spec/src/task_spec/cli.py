@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 from verb_cli import POSITIONAL, VerbCli
 
-from task_spec.bd import discover_repos, fetch_live, fetch_one, find_repo, run_bd
+from task_spec.bd import discover_repos, fetch_ids, fetch_live, fetch_one, find_repo, run_bd
+from task_spec.files import lint_files, lint_orphans
+from task_spec.git import tracked_files
 from task_spec.lint import lint
 from task_spec.model import Trust
 from task_spec.template import template as template_body
@@ -47,8 +49,11 @@ def _emit_findings(findings: Sequence[Finding], *, as_json: bool) -> None:
 class _Cli:
     """The verbs, with the tracker command, the working directory and the workspaces folder injected."""
 
-    def __init__(self, runner: Callable[[Sequence[str], Path], str], cwd: Path, workspaces: Path) -> None:
+    def __init__(
+        self, runner: Callable[[Sequence[str], Path], str], cwd: Path, workspaces: Path, tracked: Callable[[Path], frozenset[str]]
+    ) -> None:
         self.runner = runner
+        self.tracked = tracked
         self.cwd = cwd
         self.workspaces = workspaces
 
@@ -63,6 +68,18 @@ class _Cli:
                 sys.stderr.write(f"{repo.name}: {error}\n")
                 failed = True
         return tasks, failed
+
+    def _findings(self, task: Task, repo: Path) -> list[Finding]:
+        return [*lint(task, repo.name, _exists(repo)), *lint_files(task, repo.name, self.tracked(repo))]
+
+    def _orphans(self, repos: set[Path]) -> list[Finding]:
+        found: list[Finding] = []
+        for repo in sorted(repos):
+            try:
+                found += lint_orphans(repo.name, self.tracked(repo), fetch_ids(self.runner, repo))
+            except (RuntimeError, ValueError) as error:
+                sys.stderr.write(f"{repo.name}: {error}\n")
+        return found
 
     def lint(
         self,
@@ -80,7 +97,8 @@ class _Cli:
         if mode == "one":
             return self._one(task, as_json=json_)
         tasks, failed = self._live(all_repos=all_repos)
-        findings = [f for repo, each in tasks for f in lint(each, repo.name, _exists(repo))]
+        findings = [f for repo, each in tasks for f in self._findings(each, repo)]
+        findings += self._orphans({repo for repo, _ in tasks})
         _emit_findings(findings, as_json=json_)
         return 2 if failed else int(bool(findings))
 
@@ -90,7 +108,7 @@ class _Cli:
         if task is None:
             sys.stderr.write(f"no task {task_id} in {repo.name}\n")
             return 2
-        findings = lint(task, repo.name, _exists(repo))
+        findings = self._findings(task, repo)
         _emit_findings(findings, as_json=as_json)
         return int(bool(findings))
 
@@ -98,7 +116,7 @@ class _Cli:
         """List the proposed tasks waiting for the owner, each with its finding count."""
         tasks, failed = self._live(all_repos=all_repos)
         rows = [
-            {"repo": repo.name, "task": task.id, "title": task.title, "findings": len(lint(task, repo.name, _exists(repo)))}
+            {"repo": repo.name, "task": task.id, "title": task.title, "findings": len(self._findings(task, repo))}
             for repo, task in tasks
             if task.trust is Trust.PROPOSED
         ]
@@ -116,8 +134,13 @@ def template(kind: Annotated[Literal["feature", "bug"], POSITIONAL]) -> int:
     return 0
 
 
-def build_cli(runner: Callable[[Sequence[str], Path], str] = run_bd, cwd: Path | None = None, workspaces: Path | None = None) -> VerbCli:
-    cli = _Cli(runner, cwd or Path.cwd(), workspaces or Path.home() / "Workspaces")
+def build_cli(
+    runner: Callable[[Sequence[str], Path], str] = run_bd,
+    cwd: Path | None = None,
+    workspaces: Path | None = None,
+    tracked: Callable[[Path], frozenset[str]] = tracked_files,
+) -> VerbCli:
+    cli = _Cli(runner, cwd or Path.cwd(), workspaces or Path.home() / "Workspaces", tracked)
     return VerbCli({"lint": cli.lint, "template": template, "queue": cli.queue})
 
 
@@ -127,8 +150,9 @@ def main(
     runner: Callable[[Sequence[str], Path], str] = run_bd,
     cwd: Path | None = None,
     workspaces: Path | None = None,
+    tracked: Callable[[Path], frozenset[str]] = tracked_files,
 ) -> int:
-    return int(build_cli(runner, cwd, workspaces).parse(argv, prog="task-spec").call())
+    return int(build_cli(runner, cwd, workspaces, tracked).parse(argv, prog="task-spec").call())
 
 
 def run() -> None:
