@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
+import re
 import sys
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -37,19 +39,39 @@ APP = "any-speech"
 
 
 @dataclass(frozen=True)
+class Help:
+    """A flag's help line, in the shape verb-cli reads from `Annotated` metadata (duck-typed, so no pydantic here)."""
+
+    description: str
+    alias: str | None = None
+
+
+@dataclass(frozen=True)
 class Settings:
     """Shared by every verb."""
 
-    engine: EngineName = "fluidaudio"  # the default model; another engine is only used when named, never as a fallback
-    diarize: bool = False
-    model_version: Literal["v3", "ultra"] = "v3"
-    fluidaudio_bin: Path | None = None
-    voice_model: Path | None = None
-    budget_gb: float = DEFAULT_BUDGET_GB
-    transcribe_slots: int | None = None  # the slot counts are sized from the machine unless given
-    diarize_slots: int | None = None
-    total_slots: int | None = None
-    workers: int = 2
+    engine: Annotated[EngineName, Help("speech engine; another one is used only when named, never as a fallback (default: fluidaudio)")] = (
+        "fluidaudio"
+    )
+    diarize: Annotated[bool, Help("also label who speaks (default: off); a failure keeps the words, says why on stderr, exits 0")] = False
+    diarize_threshold: Annotated[
+        float | None,
+        Help("diarizer speaker activity threshold (default: the model's 0.5); the model has 8 speaker slots and no speaker-count option"),
+    ] = None
+    model_version: Annotated[Literal["v3", "ultra"], Help("fluidaudio ASR model version (default: v3)")] = "v3"
+    fluidaudio_bin: Annotated[Path | None, Help("path of fluidaudiocli (default: env, `any-speech setup fluidaudio`, PATH)")] = None
+    voice_model: Annotated[Path | None, Help("sherpa-onnx speaker model (.onnx); needed by embed and match")] = None
+    budget_gb: Annotated[
+        float,
+        Help(
+            f"a child process (transcriber or diarizer) is killed above this much memory (default: {DEFAULT_BUDGET_GB:g}); "
+            "the diarizer needed over 5.1 GB for 3 h of audio, so give long files more"
+        ),
+    ] = DEFAULT_BUDGET_GB
+    transcribe_slots: Annotated[int | None, Help("machine-wide transcribe units (default: sized from the machine)")] = None
+    diarize_slots: Annotated[int | None, Help("machine-wide diarize units (default: sized from the machine)")] = None
+    total_slots: Annotated[int | None, Help("machine-wide units across both (default: sized from the machine)")] = None
+    workers: Annotated[int, Help("drain only: files worked at once (default: 2)")] = 2
 
 
 def make_transcriber(s: Settings) -> Transcriber:
@@ -69,7 +91,7 @@ def make_diarizer(s: Settings) -> Diarizer | None:
     from any_speech.adapters import FluidAudioDiarizer  # noqa: PLC0415
 
     binary = _fluidaudio_bin(s)
-    return FluidAudioDiarizer(binary, runtime=runtime_of(binary), budget_gb=s.budget_gb)
+    return FluidAudioDiarizer(binary, runtime=runtime_of(binary), budget_gb=s.budget_gb, threshold=s.diarize_threshold)
 
 
 def make_embedder(s: Settings) -> VoiceEmbedder:
@@ -83,6 +105,20 @@ def make_embedder(s: Settings) -> VoiceEmbedder:
 
 def _fluidaudio_bin(s: Settings) -> Path:
     return s.fluidaudio_bin or find_fluidaudio(os.environ, Path.home())
+
+
+def _warn_if_diarizer_failed(transcript: Transcript) -> None:
+    """The transcript is kept without speakers (exit code 0); the reason and the fix go to stderr so the caller can see it."""
+    d = transcript.provenance.diarizer
+    if d.get("status") != "failed":
+        return
+    detail = d.get("detail", "")
+    used = re.search(r"using ([\d.]+) GB, over the ([\d.]+) GB budget", detail)
+    if used:
+        fix = f"rerun with --budget-gb {math.ceil(float(used[1]) * 1.25)}"
+        sys.stderr.write(f"diarizer failed: {used[1]} GB used, budget {used[2]} GB; {fix} (the transcript has no speakers)\n")
+    else:
+        sys.stderr.write(f"diarizer failed: {detail or 'unknown reason'} (the transcript has no speakers)\n")
 
 
 def make_pipeline(s: Settings) -> Pipeline:
@@ -101,9 +137,15 @@ def _speech(build: Callable[[Settings], Pipeline], leases_root: Callable[[], Pat
 def _verbs(
     build: Callable[[Settings], Pipeline], embedder: Callable[[Settings], VoiceEmbedder], leases_root: Callable[[], Path]
 ) -> dict[str, Callable[..., int]]:
-    def transcribe(audio: Annotated[Path, POSITIONAL], settings: Settings, out: Path | None = None) -> int:
+    def transcribe(
+        audio: Annotated[Path, POSITIONAL, Help("the audio file")],
+        settings: Settings,
+        out: Annotated[Path | None, Help("where to write the JSON (default: beside the audio, `<stem>.speech.json`)")] = None,
+    ) -> int:
         """Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.speech.json`); --diarize adds speakers."""
-        asyncio.run(_speech(build, leases_root, settings).transcribe(audio, out))
+        transcript = asyncio.run(_speech(build, leases_root, settings).transcribe(audio, out))
+        if settings.diarize:
+            _warn_if_diarizer_failed(transcript)
         sys.stdout.write(f"{out or default_out(audio)}\n")
         return 0
 

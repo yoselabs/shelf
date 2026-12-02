@@ -222,3 +222,14 @@ def test_voices_compare_by_dot_product_and_refuse_other_models() -> None:
 
 def test_piece_is_public() -> None:
     assert Piece(" a", 0.0, 1.0).probability is None
+
+
+def test_fluidaudio_diarizer_passes_the_threshold_and_records_it_in_its_identity(tmp_path: Path) -> None:
+    run = _runner({"--output": _RTTM})
+    diarizer = FluidAudioDiarizer(Path("fa"), runtime="r", threshold=0.3, run=run)
+    diarizer.diarize(tmp_path / "a.wav")
+    assert run.seen[0][run.seen[0].index("--threshold") + 1] == "0.3"
+    assert diarizer.identity.settings["threshold"] == "0.3"
+    plain = _runner({"--output": _RTTM})
+    FluidAudioDiarizer(Path("fa"), runtime="r", run=plain).diarize(tmp_path / "a.wav")
+    assert "--threshold" not in plain.seen[0]

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: a transcription-only install imports again.** `adapters.fish_drama3` imported numpy at module level, so `import any_speech` (and `--help`) failed without the `tts` extra. numpy is now imported inside `FishDrama3`. A subprocess test blocks numpy and runs `--help`. The suite's `dev` group carries numpy, which is why this was not caught.
+- `transcribe --diarize` prints one stderr line when the diarizer failed (`diarizer failed: 5.10 GB used, budget 4.00 GB; rerun with --budget-gb 7`); the transcript is still written and the exit code stays 0.
+- `--diarize-threshold` passes FluidAudio's `--threshold` (speaker activity threshold, default 0.5) to the diarizer and is part of the diarizer's identity. The model has 8 speaker slots and no speaker-count option.
+- `text` front matter gains `speaker_talk` (minutes and words per label). Stored JSON v2 is unchanged.
+- Every flag has a help sentence with its default and effect.
+
 ## 0.10.0
 
 - **Text to speech, added beside transcription; no existing port, signature or stored byte changes.** `Synthesizer` (`synthesize(text, ref, *, seed) -> Clip`), `Reference(audio, transcript)` and `Clip(samples, sample_rate, peak_memory_gb)` in `any_speech` (numpy only under `TYPE_CHECKING`; the core import needs none).

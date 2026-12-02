@@ -71,8 +71,24 @@ def parse_words(raw: dict[str, object]) -> tuple[Word, ...]:
 
 
 class FluidAudioDiarizer:
-    def __init__(self, binary: Path, *, runtime: str, budget_gb: float | None = DEFAULT_BUDGET_GB, run: Runner = run_child) -> None:
-        self.identity = Identity("fluidaudio", _DIARIZER_MODEL, runtime, {"compute_units": "gpu"})
+    def __init__(
+        self,
+        binary: Path,
+        *,
+        runtime: str,
+        budget_gb: float | None = DEFAULT_BUDGET_GB,
+        threshold: float | None = None,
+        run: Runner = run_child,
+    ) -> None:
+        """`threshold` is the model's speaker activity threshold (its default is 0.5): lower finds more, quieter speakers.
+
+        The model has 8 speaker slots and no speaker-count option, so a talk with more voices gets several people under one label.
+        """
+        settings: dict[str, object] = {"compute_units": "gpu"}
+        if threshold is not None:
+            settings["threshold"] = str(threshold)
+        self.identity = Identity("fluidaudio", _DIARIZER_MODEL, runtime, settings)
+        self._threshold = threshold
         self._binary = binary
         self._budget = budget_gb
         self._run = run
@@ -81,6 +97,8 @@ class FluidAudioDiarizer:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out.rttm"
             args = [self._binary, "nemotron3-diarize", audio, "--output", out, "--compute-units", "gpu"]
+            if self._threshold is not None:
+                args += ["--threshold", str(self._threshold)]
             result = self._run(args, timeout=_TIMEOUT, budget_gb=self._budget)
             _check(result, "nemotron3-diarize")
             return Diarized(parse_rttm(out.read_text(encoding="utf-8")))

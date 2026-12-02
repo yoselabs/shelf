@@ -6,9 +6,9 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_speech import Pipeline, Transcript, Word
+from any_speech import MemoryBudgetError, Pipeline, Transcript, Word
 from any_speech.cli import Settings, main
-from any_speech.testing import FakeEmbedder, FakeTranscriber
+from any_speech.testing import FakeDiarizer, FakeEmbedder, FakeTranscriber
 
 if TYPE_CHECKING:
     import pytest
@@ -83,3 +83,27 @@ def test_text_prints_the_markdown_view_of_a_stored_transcript(tmp_path: Path, ca
     capsys.readouterr()
     assert main(["text", str(tmp_path / "a.speech.json")], build=_build, leases_root=_lock(tmp_path)) == 0
     assert capsys.readouterr().out == str(Transcript.load(tmp_path / "a.speech.json").to_markdown())
+
+
+def test_a_transcription_only_install_imports_and_prints_help_without_numpy() -> None:
+    """numpy belongs to the tts extra; with it blocked, `import any_speech` and `--help` must still work."""
+    code = "import sys; sys.modules['numpy'] = None; import any_speech; from any_speech.cli import main; main(['--help'])"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert "transcribe" in done.stdout + done.stderr
+    assert "ModuleNotFoundError" not in done.stderr
+    assert "ImportError" not in done.stderr
+
+
+def test_a_failed_diarizer_says_why_and_the_fix_on_stderr_and_keeps_exit_code_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def build(_s: Settings) -> Pipeline:
+        error = MemoryBudgetError("child group is using 5.10 GB, over the 4.00 GB budget: killed")
+        return Pipeline(FakeTranscriber((Word("да", 0.0, 0.5),)), FakeDiarizer(error=error), probe=lambda _p: 1.0)
+
+    audio = tmp_path / "a.m4a"
+    audio.write_bytes(b"x")
+    assert main(["transcribe", str(audio), "--diarize"], build=build, leases_root=_lock(tmp_path)) == 0
+    err = capsys.readouterr().err
+    assert "diarizer failed: 5.10 GB used, budget 4.00 GB" in err
+    assert "--budget-gb 7" in err

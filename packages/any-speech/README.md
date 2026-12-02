@@ -52,6 +52,14 @@ any-speech embed host.wav --out host.voice.json --voice-model 3dspeaker_speech_e
 any-speech match clip.wav --voice host.voice.json --voice-model 3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx
 ```
 
+### Speakers: memory budget, limits, leftovers
+
+- **Budget.** `--budget-gb` (default 4) kills a child process (transcriber or diarizer) above that memory. The transcript step peaked at 0.94 GB on 3 h 9 min of audio; the diarizer used over 5.1 GB on the same file, so it grows with duration (`--budget-gb 10` worked; 11 min wall). Only that one length is measured; 30 min and 1 h are not, so give long files `--budget-gb 8` or more.
+- **A diarizer failure never fails the transcript.** The words are kept, `provenance.diarizer` says why, and `transcribe --diarize` prints one stderr line with the reason and the budget to rerun with. The exit code stays 0 (there is no `--strict`); a script that needs speakers checks `diarizer` in `any-speech text` or the stored JSON.
+- **Limits.** The model (Nemotron 3, via `fluidaudiocli nemotron3-diarize`) has 8 speaker slots and no speaker-count option, so a talk with more voices gets several people under one label. The one lever is `--diarize-threshold` (speaker activity threshold, default 0.5). `text` front matter shows `speaker_talk` (minutes and words per label): one label holding most of the file suggests merged people.
+- **`.claim` files.** `<out>.claim` beside an output is the lock file of the claim on that output; the kernel frees the lock when its holder dies, so a leftover file never blocks a rerun and is safe to delete. It is kept on purpose: removing it while a second process waits would let two runs of one file overlap.
+- **Install.** `uv tool install "any-speech @ git+https://github.com/yoselabs/shelf@any-speech-vX.Y.Z#subdirectory=packages/any-speech"` gives a plain `any-speech` command; the `uvx --from ...` form needs the full URL every time.
+
 ## Speed (Apple M3 Max, 36 GB, FluidAudio Parakeet v3, 2026-11-19)
 
 | run | files | audio | wall | note |

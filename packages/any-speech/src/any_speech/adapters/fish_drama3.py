@@ -5,8 +5,6 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
 from any_speech.adapters._mlx import CACHE_MB, Memory, MlxMemory
 from any_speech.ports import Clip, Identity
 
@@ -79,6 +77,8 @@ class FishDrama3:
             return self._synthesize(text, ref, seed)
 
     def _synthesize(self, text: str, ref: Reference, seed: int | None) -> Clip:
+        import numpy as np  # noqa: PLC0415  the tts extra is optional; transcription installs have no numpy
+
         if self._model is None:
             self._memory = self._memory_factory()
             self._memory.cap(CACHE_MB)

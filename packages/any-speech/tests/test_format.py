@@ -203,6 +203,8 @@ _GOLDEN = """---
 audio_seconds: 12.5
 speakers:
   S1: voice 1
+speaker_talk:
+  S1: 0 s, 1 words
 diarizer: not_run
 transcribed_at: '2026-11-19T10:00:00Z'
 transcriber: m1

@@ -37,6 +37,12 @@ class Speaker:
     words: int
 
 
+def _talk(v: Speaker) -> str:
+    """`72.2 min, 12786 words`: a label holding most of a long file is the sign of several people under one label."""
+    spoken = f"{v.seconds / 60:.1f} min" if v.seconds >= 60 else f"{v.seconds:.0f} s"
+    return f"{spoken}, {v.words} words"
+
+
 def speakers_of(words: tuple[Word, ...], names: Mapping[str, str]) -> dict[str, Speaker]:
     spoken: dict[str, list[Word]] = {label: [] for label in names}
     for word in words:
@@ -115,6 +121,7 @@ class Transcript:
         header = {
             "audio_seconds": round(p.audio_seconds, 1),
             "speakers": {label: v.name for label, v in self.speakers.items()},
+            "speaker_talk": {label: _talk(v) for label, v in self.speakers.items()},
             "diarizer": d["model"] if d.get("status") == "ok" else d.get("status", "not_run"),
             "transcribed_at": p.made_at,
             "transcriber": p.model,
