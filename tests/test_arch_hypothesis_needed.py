@@ -45,7 +45,6 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/any-file/src/any_file/_names.py:slugify#P4",
         ),
         **rows(
             _DEBT,
@@ -113,7 +112,6 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/due-schedule/src/due_schedule/__init__.py:parse_interval#P5",
         ),
         **rows(
             _DEBT,
