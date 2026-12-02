@@ -1,0 +1,11 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "blueprint-skill"
+kind = "skill"
+unit = "blueprint"   # the skills/<unit>/ directory, when it differs from the entry name (the engine owns "blueprint")
+tier = "T1"
+release = "blueprint-skill-v0.1.0"
+capability = "Stop auditing a repository's setup by hand — /blueprint runs the blueprint engine, writes a verdict table per concern to docs/blueprint/, proposes a remediation per finding and applies it only after the owner's yes."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "The user-invoked skill face of the blueprint engine (catalog/blueprint.toml); disable-model-invocation, so ~140 tok in the plugin listing estimate, ~2.5k on invoke (claude plugin details, 2026-12-02). Eight eval cases under evals/blueprint/, not yet run live, so not active."

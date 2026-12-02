@@ -1,0 +1,9 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+# One file per (consumer x software); the consumer owns it.
+consumer = "shelf"
+software = "blueprint-skill"
+why = "Every repo, the shelf included, is audited and started through /blueprint; the skill is the owner-facing entry to the engine."
+needs = "/blueprint as a user-invoked plugin skill: audit changes nothing, remediation only after the owner's yes."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired
