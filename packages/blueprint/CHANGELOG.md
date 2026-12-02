@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.0
+
+- Rendered `base.just` gains a `doctor` recipe (shelf-49i): the version of every pinned tool, one line per missing piece, exit 1 when any is missing. A consumer re-runs `blueprint gate render` once; `just render` fails until it does. Windows and Unity-path parts of shelf-49i are not built.
+- Snapshot carries `gate-runner` 0.12.0 (pool sized at 0.5 GB a worker) and `process-lock` 0.5.0.
+
 ## 0.29.2
 
 - Snapshot carries `mcp-http` 0.1.2 (wire-aliased overload params kept; an empty list reply is `[]`).
