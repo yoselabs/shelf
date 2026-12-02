@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-predictable"
+kind = "any-lib"
+tier = "T1"
+release = "any-predictable-v0.1.0"
+capability = "Catch the branch that silently ignores a newly added member of an Enum, Literal or tagged union: AST finders, as any-arch rules, for the sites pyrefly strict does not force to be exhaustive (dispatch tables, subset sets, else-raise, side-effect chains, .value strings), each finding with a hint an AI can act on."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Finders only; the engine is any-arch and the consumer owns its rows (bead shelf-86fo, home decided 2026-12-02). Born candidate; the shelf's tests/test_arch_exhaustive_branches.py is its first consumer. Not here: default-else chains (about 40% deliberate), ternary chains, flows through a plain str."

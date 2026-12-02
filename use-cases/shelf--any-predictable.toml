@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "any-predictable"
+why = "A member added to an Enum, Literal or dataclass union leaves some branching site silently wrong, and pyrefly strict reports 0 errors for most of them (measured 2026-12-02: 30 of 32 sites in the shelf not forced). The shelf's own tests/test_arch_exhaustive_branches.py gates new ones."
+needs = "Finders for the unforced forms (subset literals, complete chains with no assert_never, dispatch tables, .value strings) as any-arch rules, resolved across the tree, with a hint per finding naming the site, the set and its members."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active" # active | retired
