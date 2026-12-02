@@ -5542,7 +5542,7 @@ wheels = [
 
 [[package]]
 name = "process-lock"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "packages/process-lock" }
 dependencies = [
     { name = "stream-proc" },

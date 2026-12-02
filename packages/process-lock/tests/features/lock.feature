@@ -31,3 +31,13 @@ Feature: One holder owns a path, and waiters can wait, give up or break a dead h
     And I release it after 0.3 seconds
     When I acquire "a.lock" non-reentrantly waiting up to 5 seconds
     Then I hold "a.lock"
+
+  Scenario: Break-stale takes a lock whose recorded holder is gone
+    Given a lock on "a.lock" whose record names a dead process
+    When I acquire "a.lock" breaking a stale holder
+    Then I hold "a.lock"
+
+  Scenario: Break-stale leaves a live holder alone
+    Given a lock on "a.lock" held by another thread for 5 seconds
+    When I acquire "a.lock" breaking a stale holder waiting up to 0.3 seconds
+    Then the acquire is refused naming the holder's pid
