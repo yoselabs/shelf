@@ -31,6 +31,9 @@ _CONSTRUCTORS = {
 _ALLOWED = {
     key: Row(reason)
     for key, reason in {
+        "packages/mutation-prune/src/mutation_prune/runs.py": (
+            "one pytest subprocess per mutant, run in parallel; each thread waits on its child and returns a value, joined by the executor"
+        ),
         "packages/stream-proc/src/stream_proc/pump.py": (
             "owner of child pipes: one reader thread per output pipe and a stdin feeder, released by the owner; sync API by design"
         ),
