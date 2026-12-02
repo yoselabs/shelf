@@ -1,7 +1,7 @@
 [project]
 name = "any-predictable"
 version = "0.1.0"
-description = "The arch-test finders that say which public functions call for a Hypothesis property test (loop, related numbers, round-trip pair, normaliser, parser, collection transform, division), plus the check that a Hypothesis test (not pytest-bdd's given) exists, and a hint for the AI that names the property to try. Rows stay with the consumer."
+description = "Finders for the Python a type checker cannot make predictable, as any-arch rules, each reported with a hint an AI can act on: a public function that calls for a Hypothesis property test and has none (loop, related numbers, round-trip pair, normaliser, parser, collection transform, division), and a branch on a closed set (Enum, Literal, tagged union) that pyrefly does not force to be exhaustive. Rows stay with the consumer."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"

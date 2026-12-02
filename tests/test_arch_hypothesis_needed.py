@@ -69,6 +69,7 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
+            "packages/any-predictable/src/any_predictable/exhaustive.py:chains#P1",
             "packages/any-predictable/src/any_predictable/finders.py:context#P1",
             "packages/any-predictable/src/any_predictable/finders.py:hits#P1",
             "packages/any-predictable/src/any_predictable/finders.py:is_impure#P1",

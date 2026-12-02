@@ -45,7 +45,7 @@ any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
 any-arch = { workspace = true }
-# the shelf's arch tests also compose any-predictable (which public functions need a Hypothesis test).
+# any-predictable composes any-arch; the shelf's arch tests (test_arch_hypothesis_needed, test_arch_exhaustive_branches) compose it.
 any-predictable = { workspace = true }
 any-lease = { workspace = true }
 # any-work composes any-lease, any-failure-fp and sqlite-store.
@@ -791,6 +791,9 @@ ignore_imports = [
     "any_predictable.rule -> any_arch",
     "any_predictable.tested -> any_arch",
     "any_predictable.tested -> any_arch.source",
+    "any_predictable.exhaustive -> any_arch",
+    "any_predictable.exhaustive -> any_arch.source",
+    "any_predictable.closed_sets -> any_arch.source",
     "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
     "any_supervise.fleet -> child_env",
@@ -1026,7 +1029,7 @@ unannotated-return = false
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
 skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
-ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
+ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.
 ignore-regex = "\\[[A-Za-z]{2}\\][a-z]+"
 check-filenames = ""
@@ -1243,6 +1246,7 @@ repo-tests = "tests"
 # It prunes docs, catalog and ledger (`_PRUNE`): named, never read, hence the `!`.
 "test_arch_dead_public_api.py" = ["README.md", "justfile", "pyproject.toml", "packages/*", "tests/*", "tools/*", "skills/*", "use-cases/*", "evals/*", "!docs/*", "!catalog/*", "!ledger/*"]
 "test_arch_duplicate_names.py" = ["packages/*/src/*"]
+"test_arch_exhaustive_branches.py" = ["packages/*/src/*"]
 "test_arch_environment.py" = ["packages/*/src/*"]
 "test_arch_error_erasure.py" = ["packages/*/src/*"]
 "test_arch_exe_env.py" = ["packages/*/src/*"]
