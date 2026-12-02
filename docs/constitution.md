@@ -22,6 +22,8 @@ harness names). A caller that must know how has found a missing boundary (Articl
 finished; a close under a reader is a defect, not a race to tune. Collaborators
 arrive as instances passed in at the edge: no module-level I/O, no global state, no constructing a
 collaborator inside the code that uses it.
+The same holds for the tracker: beads/bd is one implementation of the task system. Code, contracts, docs and
+messages say "task"; the word "bead" appears only inside the bd adapter. New code obeys this now.
 
 ### III. Leave it smaller; one way only.
 Shared coordination surfaces (indexes, ledgers, catalogs) take *additive, one-concept-per-file* writes
