@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 REF = "#/components/schemas/{model}"
 
 
-def build(ops: list[Operation], *, title: str, version: str) -> dict[str, Any]:  # Any: a JSON document
+def build(ops: list[Operation], *, title: str, version: str, prefix: str = "/v1") -> dict[str, Any]:  # Any: a JSON document
     schemas: dict[str, Any] = {}
     _add(schemas, "ErrorEnvelope", ErrorEnvelope.model_json_schema(ref_template=REF))
     problem = {
@@ -51,7 +51,7 @@ def build(ops: list[Operation], *, title: str, version: str) -> dict[str, Any]: 
             ]
             fresh = {"304": {"description": "The client's copy is current"}}
             item["get"] = base | {"operationId": op.id, "parameters": query, "responses": responses | fresh}
-        paths[f"/v1/{op.id}"] = item
+        paths[f"{prefix}/{op.id}"] = item
     return {
         "openapi": "3.1.0",
         "info": {"title": title, "version": version},

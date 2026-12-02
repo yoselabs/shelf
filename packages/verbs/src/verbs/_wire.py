@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
 from fastmcp.tools import ToolResult
 
+from verbs._invoke import invoke
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -77,13 +79,18 @@ def _fresh_trace_id(_exc: BaseException) -> str:
     return str(uuid.uuid4())
 
 
+def _hidden(_exc: BaseException, trace_id: str) -> str:
+    return f"internal error; trace_id={trace_id}"
+
+
 class ErrorWire:
     """Turns whatever a tool raised into the error result.
 
     ``defect`` builds the typed error an untyped failure becomes, from a message naming
     the trace id (``a2effect.UnexpectedDefect``). ``trace_id`` reads the id a failure was
     stamped with (default: a fresh one). ``text`` renders the result's text from the typed
-    error and its envelope (default :func:`envelope_text`). ``passthrough`` exception types
+    error and its envelope (default :func:`envelope_text`). ``defect_message`` builds the defect's message from the failure and
+    the trace id (default: the id only, never the failure's own text). ``passthrough`` exception types
     are re-raised untouched, for a failure the author already shaped for the wire.
     """
 
@@ -95,8 +102,10 @@ class ErrorWire:
         text: Callable[[TypedError, Mapping[str, Any]], str] = _envelope_only,  # Any: any tool function
         passthrough: tuple[type[BaseException], ...] = (),
         logger: logging.Logger | None = None,
+        defect_message: Callable[[BaseException, str], str] = _hidden,
     ) -> None:
         self._defect = defect
+        self._defect_message = defect_message
         self._trace_id = trace_id
         self._text = text
         self._passthrough = passthrough
@@ -110,37 +119,24 @@ class ErrorWire:
         else:
             trace_id = self._trace_id(exc)
             self._log.error("internal_error trace_id=%s", trace_id, exc_info=exc)
-            typed = exc if isinstance(exc, TypedError) else self._defect(f"internal error; trace_id={trace_id}")
+            typed = exc if isinstance(exc, TypedError) else self._defect(self._defect_message(exc, trace_id))
             envelope = typed.to_envelope_dict()
             envelope["details"] = {**(envelope.get("details") or {}), "trace_id": trace_id}
         return ToolResult(content=self._text(typed, envelope), structured_content={"error": envelope}, is_error=True)
 
-    def guard(
-        self, fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()
-    ) -> Callable[..., Any]:  # Any: any tool function, signature preserved
-        """Wrap an async tool function so every failure leaves as :meth:`result`.
-
-        The wrapper advertises ``fn``'s signature (FastMCP builds the schema from it),
-        minus ``drop_params``: a parameter dropped here is absent from the schema on this
-        binding, and stripped from the call too, so it does not rest on schema validation
-        alone.
-        """
+    def guard(self, fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: any tool function, signature preserved
+        """Wrap a tool function so every failure leaves as :meth:`result`; FastMCP builds the schema from the kept signature."""
 
         @functools.wraps(fn)
         async def _guarded(**kwargs: Any) -> Any:
-            for name in drop_params:
-                kwargs.pop(name, None)
             try:
-                return await fn(**kwargs)
+                return await invoke(fn, kwargs)
             except self._passthrough:
                 raise
-            except Exception as exc:  # noqa: BLE001 — the boundary: every failure leaves as an error result
+            except Exception as exc:  # noqa: BLE001 - the boundary: every failure leaves as an error result
                 return self.result(exc)
 
-        sig = inspect.signature(fn)
-        if drop_params:
-            sig = sig.replace(parameters=[p for name, p in sig.parameters.items() if name not in drop_params])
-        setattr(_guarded, "__signature__", sig)  # noqa: B010 — PEP 362's introspection target, read by FastMCP
+        setattr(_guarded, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
         return _guarded
 
 

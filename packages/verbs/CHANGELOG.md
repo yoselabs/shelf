@@ -4,6 +4,26 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.3.0
+
+- new: `App(wire=ErrorWire(...), surfaces=(...))`; `app.wire` public; `ErrorWire(trace_id=, logger=, defect_message=, text=)`; `ErrorWire.result(exc)`
+- new: `await App.server(**fastmcp_kwargs)` (`lifespan`, `auth`, `middleware`, `strict_input_validation` reach `FastMCP`); advertised list has no `group:`/`surface:` tags (a consumer's own stay) and one-line descriptions; `title` is copied to `annotations.title`
+- new: exported `ErrorMiddleware`, `UnknownToolMiddleware` (`details.tools`, closest names), `ArgumentErrorMiddleware`, `ArgumentFault`, `lean`, `post_feedback_logs`, `is_read`, `drop_params`; unknown/invalid argument says `it takes ...`, `details={tool, argument, takes}`; `hint_for` consulted for both
+- new: `shape` may return `None` (drops the verb); `drop_params(tool, *names)` removes parameters from schema and signature
+- new: `Surface = str`, open set; `UnknownSurfaceError` at build; `App.tools(surface=)`
+- new: `read(cache=False)`: no `ETag`, `Cache-Control: no-store` for that verb
+- new: `await App.api(auth, etag, errors, read_only, shape, middleware, prefix, fallback, same_origin)`, `await App.api_server(...)`, `await App.openapi(prefix=)`
+- changed: the API guards every tool with `app.wire`: untyped failure `501` with raw text => `500` with trace id and log line (bug fix); `501 elicitation_unavailable` only for `McpError` or a verb taking `Context`
+- new: `App.include(owner_or_class, *, group, description=None)`: a class gives signature-only tools whose body raises `UnboundVerbError`; `CliHooks.call` runs them
+- new: `await App.cli(shared=, description=, epilog=, aliases=, commands=, hooks=, lenient=)`; `CliHooks(call, render, exit_for, render_error, exit_codes, defect_exit)`; `Cli.run` catches `FlagJsonError` and `ValidationError` (stderr, exit 2)
+- new: `verbs.Reply(value, exit_code=)`; `verbs.surface()` and `Annotated[T, verbs.Only(...)]`; sync verbs run in a thread (was: `internal_error` on MCP)
+- new: `App.feedback(..., group=None, surfaces=, service_name="mcp-feedback")`
+- new: `# verbs: raw <reason>` waives `verbs.lint` on that line; `verbs.lint` also flags any `.registry` access
+- changed: `server()`, `cli()`, `api()` and `tools()` raise `ForeignToolError` for a registry tool not declared through `add`/`include` (was: a raw tool with full hints appeared on every surface); `App.cli` has one builder
+- removed: `ErrorWire.guard(drop_params=)` (use `verbs.drop_params`)
+- new: declaring a verb imports no FastMCP (`read`/`write` defer it to `App.add`); `DeclarationError` is the root of `UndeclaredToolError`, `UngroupedToolError`, `UnknownSurfaceError`, `UnboundVerbError`
+- requires: `verb-cli>=0.5.0`
+
 ## 0.2.0
 
 - new: `App.feedback(*, endpoint, api_key, extra_instructions=None)` adds the fixed `report_feedback(subject, note, request=None, response=None, wanted=None)` verb (OTLP/HTTP logs, best-effort: a failure is logged, never raised; `{"sent": bool}` says a send was attempted); folded in from `mcp-feedback` 0.3.1

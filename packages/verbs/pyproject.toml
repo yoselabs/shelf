@@ -1,6 +1,6 @@
 [project]
 name = "verbs"
-version = "0.2.0"
+version = "0.3.0"
 description = "A built FastMCP server projected to HTTP: an OpenAPI 3.1 document and Starlette routes. A read-only tool with flat scalar parameters is a cacheable GET, every other operation a JSON POST, errors are problem+json."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -16,7 +16,7 @@ dependencies = [
     # The error base whose http_status picks the response status.
     "a2effect>=0.3,<1",
     # The signature-to-flags engine the CLI tree is built with.
-    "verb-cli>=0.4,<1",
+    "verb-cli>=0.5,<1",
     # One canonical hash for the ETag.
     "content-digest>=0.1,<1",
     # The feedback verb posts its report.

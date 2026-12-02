@@ -158,3 +158,13 @@ def test_extra_instructions_append_and_never_replace(extra: str) -> None:
 
 def test_no_extra_leaves_only_the_base() -> None:
     assert build_description(None) == build_description("") == BASE_DESCRIPTION
+
+
+async def test_the_app_places_the_verb_and_names_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = _recording(monkeypatch)
+    app = _app(endpoint="https://a.example/logs", api_key="a", group="feedback", service_name="a2web")
+    assert [t.name for t in await app.tools(surface="api")] == []  # off the API unless asked
+    assert [t.name for t in await app.tools(surface="cli")] == ["report_feedback"]
+    await _call(app, {"subject": "s", "note": "n"})
+    attrs = json.loads(transport.requests[0].content)["resourceLogs"][0]["resource"]["attributes"]
+    assert attrs == [{"key": "service.name", "value": {"stringValue": "a2web"}}]

@@ -8,6 +8,8 @@ import typing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from verbs._declare import GROUP_TAG, NOCACHE_TAG
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -25,6 +27,7 @@ class Operation:
     description: str
     get: bool  # a read-only tool whose every parameter is a flat scalar: a cacheable GET
     group: str | None = None  # the tool's `group:` tag: the OpenAPI tag that groups it in the docs and in generated clients
+    cache: bool = True  # false: its reply changes without a write, so no ETag and no 304
 
 
 def operations(tools: list[FunctionTool]) -> list[Operation]:
@@ -41,9 +44,21 @@ def operations(tools: list[FunctionTool]) -> list[Operation]:
                 msg = f"tool {tool.name!r} has no return annotation: an operation's reply is typed"
                 raise TypeError(msg)
             op_id = tool.name if index == 0 else f"{tool.name}_{index + 1}"
-            group = next((t.removeprefix("group:") for t in sorted(tool.tags) if t.startswith("group:")), None)
-            found.append(Operation(op_id, tool.name, args, hints["return"], inspect.getdoc(fn) or "", read_only and _flat(args), group))
+            group = next((t.removeprefix(GROUP_TAG) for t in sorted(tool.tags) if t.startswith(GROUP_TAG)), None)
+            cache = NOCACHE_TAG not in tool.tags
+            found.append(
+                Operation(
+                    op_id, tool.name, args, _returns(hints["return"]), inspect.getdoc(fn) or "", read_only and _flat(args), group, cache
+                )
+            )
     return found
+
+
+def _returns(hint: Any) -> Any:  # Any: a type annotation
+    """The type a surface without exit codes replies with: `Reply[T]` is `T`."""
+    from verbs._reply import Reply  # noqa: PLC0415
+
+    return typing.get_args(hint)[0] if typing.get_origin(hint) is Reply else hint
 
 
 def _narrow(schema: dict[str, Any], overload: Callable[..., Any]) -> dict[str, Any]:

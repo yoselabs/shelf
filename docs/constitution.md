@@ -1,6 +1,6 @@
 # The shelf constitution
 
-Small on purpose. A constitution that grows long is already failing. Nine articles.
+Small on purpose. A constitution that grows long is already failing. Ten articles.
 
 Seeded from a2kay's AGENTS.md (whole-codebase Definition of Done, no carve-outs), its glossary
 discipline (one canonical name per concept), the primitive-shelf rule-of-three, and R154's factory
@@ -176,3 +176,18 @@ Check: the package's README names its value, its default view and its opt-ins; a
 selects an output shape. State: the flag rule is blocking (`tests/test_arch_output_shape_flags.py`, row "One value, no output-shape
 flags (IX)" in the Article III table). The README naming is blocking too (`tests/test_arch_readme_names_its_value.py`, convention in
 [arch-rules](arch-rules.md#readme-convention)). "One value, one file" is review-only: two files for one result needs meaning a parser cannot see.
+
+### X. The shelf decides how; an app keeps why and what.
+(Owner, 2026-12-02.) How a thing is shaped in an app's code is **not evidence**. Existing code is read for its purpose (why it
+exists) and its behaviour (what it must do), never for its form: that an app does it one way is no reason the shelf does, and
+no reason the shelf adapts to it.
+- **The shelf owns the best way.** Where several shapes would work (a result envelope, an exit code, a flag rule, an error
+  body, a cache header), the shelf decides which one is best, once, and ships only that. Distributing a second-best practice,
+  or a shape a consumer already had, is the shelf failing its job.
+- **A probe is read for needs, not designs.** What a consumer's code proves is a need (an exit code beside a result, a
+  variadic argument). Its way of meeting the need is a candidate, judged against the best way like any other; a vibe-coded or
+  accidental one carries no weight.
+- **An app moves to the shelf's shape**, not the reverse (Article III: breaking is free). Policy that is truly the app's
+  (the text of its errors, its exit codes, its cache rules) is a parameter the shelf takes; the mechanism and the default are the shelf's.
+Check: review. A change that bends a shelf piece to an app's existing shape, with no need behind it, is rejected; a probe note
+separates the needs it found from the shapes it saw.

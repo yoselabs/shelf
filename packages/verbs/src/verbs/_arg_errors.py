@@ -7,7 +7,7 @@ list when it connects, and keeps sending an argument the server later dropped. T
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, override
 
 from fastmcp.server.middleware import Middleware
@@ -43,11 +43,13 @@ class ArgumentFault:
     argument: str
     reason: str
     unknown: bool
+    takes: tuple[str, ...] = ()
 
     @property
     def message(self) -> str:
         if self.unknown:
-            return f"{self.tool} has no argument {self.argument!r}"
+            takes = f"; it takes {', '.join(self.takes)}" if self.takes else ""
+            return f"{self.tool} has no argument {self.argument!r}{takes}"
         return f"{self.argument}: {self.reason}"
 
     @property
@@ -92,4 +94,13 @@ class ArgumentErrorMiddleware(Middleware):
             fault = argument_fault(exc, context.message.name)
             if fault is None:
                 raise
-            return self._to_result(fault)
+            return self._to_result(replace(fault, takes=await _takes(context)))
+
+
+async def _takes(context: MiddlewareContext[mt.CallToolRequestParams]) -> tuple[str, ...]:
+    """The argument names the tool of this call takes, as it is advertised."""
+    try:
+        tool = await context.fastmcp_context.fastmcp.get_tool(context.message.name)  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 - a tool that cannot be read only costs the "it takes" part of the message
+        return ()
+    return tuple(tool.parameters.get("properties", {})) if tool is not None else ()

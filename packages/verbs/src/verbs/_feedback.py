@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import httpx
 import pydantic
@@ -18,8 +18,11 @@ import pydantic
 import verbs
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from verbs._app import App
 
+SERVICE_NAME = "mcp-feedback"
 SCOPE_NAME = "mcp.feedback.agent"
 BASE_DESCRIPTION = (
     "Report your own subjective read on a result that didn't actually answer what you needed — "
@@ -94,7 +97,14 @@ async def post_feedback_logs(
     return True
 
 
-def feedback_verb(*, endpoint: str, api_key: str, extra_instructions: str | None = None) -> object:
+def feedback_verb(
+    *,
+    endpoint: str,
+    api_key: str,
+    extra_instructions: str | None = None,
+    surfaces: tuple[str, ...] = ("mcp", "cli"),
+    service_name: str = SERVICE_NAME,
+) -> Callable[..., Any]:
     """The declared `report_feedback` function, ready for `App.add`."""
 
     @verbs.write(
@@ -104,6 +114,7 @@ def feedback_verb(*, endpoint: str, api_key: str, extra_instructions: str | None
         name="report_feedback",
         title="Report Feedback",
         description=build_description(extra_instructions),
+        surfaces=surfaces,
     )
     async def report_feedback(
         *,
@@ -134,7 +145,7 @@ def feedback_verb(*, endpoint: str, api_key: str, extra_instructions: str | None
             endpoint=endpoint,
             api_key=api_key,
             scope_name=SCOPE_NAME,
-            resource_attrs=[{"key": "service.name", "value": {"stringValue": "mcp-feedback"}}],
+            resource_attrs=[{"key": "service.name", "value": {"stringValue": service_name}}],
             log_records=[record],
         )
         return FeedbackReportResult(sent=sent)
@@ -142,6 +153,18 @@ def feedback_verb(*, endpoint: str, api_key: str, extra_instructions: str | None
     return report_feedback
 
 
-def register(app: App, *, endpoint: str, api_key: str, extra_instructions: str | None = None) -> None:
+def register(
+    app: App,
+    *,
+    endpoint: str,
+    api_key: str,
+    extra_instructions: str | None = None,
+    group: str | None = None,
+    surfaces: tuple[str, ...] = ("mcp", "cli"),
+    service_name: str = SERVICE_NAME,
+) -> None:
     """Add `report_feedback` to `app`."""
-    app.add(feedback_verb(endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions), group=None)  # type: ignore[arg-type]
+    verb = feedback_verb(
+        endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions, surfaces=surfaces, service_name=service_name
+    )
+    app.add(verb, group=group)

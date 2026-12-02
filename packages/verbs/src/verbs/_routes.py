@@ -27,25 +27,41 @@ if TYPE_CHECKING:
 
 MAX_QUERY = 2048
 CACHE_CONTROL = "private, no-cache"
+NO_STORE = "no-store"
 
 
-def routes(server: FastMCP, ops: list[Operation], etag: Callable[[], str] | None, errors: Mapping[str, type[AppError]]) -> list[Route]:
-    return [Route(f"/v1/{op.id}", _handler(server, op, etag, errors), methods=["GET", "POST"] if op.get else ["POST"]) for op in ops]
+def routes(
+    server: FastMCP,
+    ops: list[Operation],
+    etag: Callable[[], str] | None,
+    errors: Mapping[str, type[AppError]],
+    *,
+    prefix: str = "/v1",
+    same_origin: Callable[[Request], bool] | None = None,
+) -> list[Route]:
+    check = same_origin or _same_origin
+    return [
+        Route(f"{prefix}/{op.id}", _handler(server, op, etag, errors, check), methods=["GET", "POST"] if op.get else ["POST"]) for op in ops
+    ]
 
 
 def _handler(
-    server: FastMCP, op: Operation, etag: Callable[[], str] | None, errors: Mapping[str, type[AppError]]
+    server: FastMCP,
+    op: Operation,
+    etag: Callable[[], str] | None,
+    errors: Mapping[str, type[AppError]],
+    same_origin: Callable[[Request], bool],
 ) -> Callable[[Request], Awaitable[Response]]:
     async def handle(request: Request) -> Response:
         headers: dict[str, str] = {}
         if request.method == "GET":
-            tag = _etag(etag(), request) if etag is not None else None
-            headers = {"Cache-Control": CACHE_CONTROL} | ({"ETag": tag} if tag is not None else {})
-            if tag is not None and request.headers.get("if-none-match") == tag:
+            tag = _etag(etag(), request) if etag is not None and op.cache else None
+            headers = {"Cache-Control": CACHE_CONTROL if op.cache else NO_STORE} | ({"ETag": tag} if tag is not None else {})
+            if tag is not None and _matches(request.headers.get("if-none-match"), tag):
                 return Response(status_code=304, headers=headers)
             arguments = _query(request)
         else:
-            if not _same_origin(request):
+            if not same_origin(request):
                 return problem(CrossOriginError("a write from another origin is refused"))
             arguments = await _body(request)
         if isinstance(arguments, Response):
@@ -68,11 +84,18 @@ async def _call(server: FastMCP, op: Operation, arguments: dict[str, Any], error
     payload = result.structured_content
     if payload is None:
         text = [c.text for c in result.content if isinstance(c, TextContent)]
-        payload = _json(text[0]) if len(text) == 1 else _empty(op) if not text else {"text": text}
+        payload = _payload(op, text)
     if getattr(result, "is_error", False) and isinstance(payload, dict):
         envelope = payload.get("error", payload)
         return from_envelope(envelope if isinstance(envelope, dict) else payload, errors)
     return JSONResponse(payload)
+
+
+def _payload(op: Operation, text: list[str]) -> Any:  # Any: whatever the tool said
+    """The JSON of a reply that came as text: a verb typed `str` answers that string, whatever it looks like."""
+    if len(text) == 1:
+        return text[0] if op.returns is str else _json(text[0])
+    return _empty(op) if not text else {"text": text}
 
 
 def _query(request: Request) -> dict[str, str] | Response:
@@ -100,9 +123,17 @@ def _same_origin(request: Request) -> bool:
     return origin is None or urlsplit(origin).netloc == request.headers.get("host")
 
 
+def _matches(header: str | None, tag: str) -> bool:
+    """`If-None-Match` names this tag: one of a list, `*`, or the weak form of it (a proxy may add `W/`)."""
+    if header is None:
+        return False
+    wanted = [part.strip().removeprefix("W/") for part in header.split(",")]
+    return "*" in wanted or tag in wanted
+
+
 def _etag(revision: str, request: Request) -> str:
     """The revision and the request, arguments in name order: the same query written another way is the same entity."""
-    key = request.url.path + "?" + "&".join(f"{k}={v}" for k, v in sorted(request.query_params.multi_items()))
+    key = request.url.path + "?" + json.dumps(sorted(request.query_params.multi_items()))
     return f'"{digest_text(f"{revision}|{key}", length=32)}"'
 
 

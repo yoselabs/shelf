@@ -4,37 +4,142 @@ from __future__ import annotations
 
 import inspect
 import sys
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, override
 
-from pydantic import TypeAdapter
-from verb_cli import GroupedCli
+from pydantic import TypeAdapter, ValidationError
+from verb_cli import GroupedCli, VerbCliError
+
+from verbs._registry import DeclarationError
+from verbs._reply import Reply
+from verbs._surface import in_surface
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Mapping, Sequence
+
+    from verb_cli import Lenient
+
+    from verbs._wire import ErrorWire
 
 _JSON: TypeAdapter[Any] = TypeAdapter(Any)
+#: A refusal of the command line itself (a flag that does not parse), as argparse exits for its own.
+USAGE_EXIT = 2
+
+
+@dataclass(frozen=True, slots=True)
+class CliHooks:
+    """How an app runs, prints and exits; every field is optional and none is a constant of the package.
+
+    - `call(name, kwargs)`: run the verb somewhere else (through a server, in another process); `name` is the registry's name.
+    - `render(name, value)`: the text to print for a value (`None`: the default, JSON or the text as it is).
+    - `exit_for(name, value)`: the exit code of a value that succeeded (a `Reply`'s own wins).
+    - `render_error(exc)`: the text for stderr (`None`: the error's own message, hint and details).
+    - `exit_codes`: exit code by error `kind`; `defect_exit`: that of an untyped failure. Else the error's `cli_exit_code`, else 1.
+    """
+
+    call: Callable[[str, dict[str, Any]], Any] | None = None  # Any: a verb's arguments and value
+    render: Callable[[str, Any], str | None] | None = None  # Any: a verb's value
+    exit_for: Callable[[str, Any], int] | None = None  # Any: a verb's value
+    render_error: Callable[[Exception], str | None] | None = None
+    exit_codes: Mapping[str, int] | None = None
+    defect_exit: int = 1
 
 
 class Cli(GroupedCli):
     """The CLI-surface tools as one parser (`verb_cli.GroupedCli`), plus `run`: parse, call, print, exit code."""
 
+    def __init__(
+        self,
+        verbs: Mapping[str, tuple[str | None, Callable[..., Any]]],  # Any: a verb takes and returns any type
+        *,
+        shared: type | None = None,
+        descriptions: Mapping[str, str] | None = None,
+        commands: Mapping[str, Callable[..., Any]] | None = None,  # Any: a command takes and returns any type
+        hooks: CliHooks | None = None,
+        lenient: Lenient | None = None,
+        names: Mapping[int, str] | None = None,
+        description: str | None = None,
+        epilog: str | None = None,
+        wire: ErrorWire | None = None,
+    ) -> None:
+        clash = sorted(set(verbs) & set(commands or {}))
+        if clash:
+            msg = f"a command is named like a verb: {', '.join(clash)}"
+            raise DeclarationError(msg)
+        merged = {**verbs, **{name: (None, fn) for name, fn in (commands or {}).items()}}
+        super().__init__(merged, shared=shared, descriptions=descriptions)
+        self.hooks = hooks or CliHooks()
+        self.lenient = lenient
+        self._names = dict(names or {})
+        self._description = description
+        self._epilog = epilog
+        self._wire = wire
+
+    @override
+    def parser(self, *, prog: str | None = None, description: str | None = None, epilog: str | None = None) -> Any:  # Any: argparse's type
+        """The whole tree, with the app's own description and epilog unless given."""
+        return super().parser(prog=prog, description=description or self._description, epilog=epilog or self._epilog)
+
+    def _error_wire(self) -> ErrorWire:
+        if self._wire is None:
+            from a2effect import UnexpectedDefect  # noqa: PLC0415
+
+            from verbs._wire import ErrorWire  # noqa: PLC0415
+
+            self._wire = ErrorWire(UnexpectedDefect)
+        return self._wire
+
+    def _fail(self, exc: Exception) -> int:
+        """Print a failure on stderr; its exit code is the app's by kind, else the error's own, else 1 (untyped: `defect_exit`)."""
+        text = self.hooks.render_error(exc) if self.hooks.render_error is not None else None
+        if text is None:
+            text = self._error_wire().result(exc).content[0].text  # type: ignore[union-attr]
+        sys.stderr.write(f"{text}\n")
+        kind = getattr(exc, "kind", None)
+        if kind is None or kind == "bug" or not hasattr(exc, "to_envelope_dict"):
+            return self.hooks.defect_exit
+        mapped = (self.hooks.exit_codes or {}).get(kind)
+        return mapped if mapped is not None else (getattr(exc, "cli_exit_code", None) or 1)
+
     async def run(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
-        """Parse, call, print: the value on stdout (JSON, or the text as it is), a failure on stderr; the exit code is the error's own.
+        """Parse, call, print: the value on stdout (JSON, or the text as it is), a failure on stderr; the exit code is the app's.
 
-        A typed error exits with its `cli_exit_code` (1 when it has none); any other failure is a defect with a trace id and exits 1.
+        A flag that does not parse is a message and exit 2. A `Reply` brings its own exit code with its value; `CliHooks`
+        carries the app's policy for the rest. `verbs.surface()` answers `"cli"` inside the verb.
         """
-        from a2effect import AppError, UnexpectedDefect  # noqa: PLC0415
+        from verbs._app import UNBOUND, UnboundVerbError  # noqa: PLC0415
 
-        from verbs._wire import ErrorWire  # noqa: PLC0415
-
-        call = self.parse(argv, prog=prog)
         try:
-            value = call.call()
-            if inspect.isawaitable(value):
-                value = await value
+            call = self.parse(argv, prog=prog, lenient=self.lenient)
+        except SystemExit as exc:  # argparse printed its own usage or help
+            return exc.code if isinstance(exc.code, int) else USAGE_EXIT
+        except ValidationError as exc:
+            sys.stderr.write("\n".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()) + "\n")
+            return USAGE_EXIT
+        except VerbCliError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return USAGE_EXIT
+        if getattr(call.fn, UNBOUND, False) and self.hooks.call is None:
+            msg = f"{call.name}: this CLI was built from a class, so it has nothing to run on; give CliHooks.call"
+            raise UnboundVerbError(msg)
+        name = self._names.get(id(call.fn), call.name)
+        hooks = self.hooks
+        try:
+            with in_surface("cli"):
+                value = (
+                    hooks.call(name, dict(inspect.signature(call.fn).bind(*call.args, **call.kwargs).arguments))
+                    if hooks.call
+                    else call.call()
+                )
+                if inspect.isawaitable(value):
+                    value = await value
         except Exception as exc:  # noqa: BLE001 - the boundary: every failure leaves as a message and an exit code
-            result = ErrorWire(UnexpectedDefect).result(exc)
-            sys.stderr.write(f"{result.content[0].text}\n")  # type: ignore[union-attr]
-            return (exc.cli_exit_code if isinstance(exc, AppError) else None) or 1
-        sys.stdout.write((value if isinstance(value, str) else _JSON.dump_json(value).decode()) + "\n")
-        return 0
+            return self._fail(exc)
+        reply = value if isinstance(value, Reply) else Reply(value)
+        text = hooks.render(name, reply.value) if hooks.render is not None else None
+        if text is None:
+            text = reply.value if isinstance(reply.value, str) else _JSON.dump_json(reply.value).decode()
+        sys.stdout.write(text + "\n")
+        if reply.exit_code is not None:
+            return reply.exit_code
+        return hooks.exit_for(name, reply.value) if hooks.exit_for is not None else 0

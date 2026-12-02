@@ -45,6 +45,22 @@ def _bool_modes(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
+        "fact: a verb opts out of the revision ETag (`read(cache=False)`): data stamped on the verb and read as a tag, no code path "
+        "switches on it",
+        "verbs:read:cache",
+        "verbs:_verb:cache",
+    ),
+    **rows(
+        "fact: the API mounts only the reads (`read_only=True`) or both reads and writes: a filter over the one registry's tags",
+        "verbs:api:read_only",
+        "verbs:api_server:read_only",
+    ),
+    **rows(
+        "fact: lenient flag decoding (`lenient=True`) is a CLI input policy the app picks once; the parser has one path and the "
+        "option only widens what it accepts",
+        "verb-cli:invocation:lenient",
+    ),
+    **rows(
         "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
         "mutation-prune:prune:full",
     ),
@@ -241,12 +257,6 @@ _POLICY_ALLOWED = {
         "fact: a Literal CLI positional naming the verb's mode or the template kind, not a switch inside a function",
         "task-spec:lint:mode",
         "task-spec:template:kind",
-    ),
-    **rows(
-        "fact: the surfaces a verb mounts on (mcp, cli, api): data that selects tags on the one registry, no code path switches on it",
-        "verbs:surface_tags:surfaces",
-        "verbs:read:surfaces",
-        "verbs:write:surfaces",
     ),
     **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",

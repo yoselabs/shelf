@@ -78,6 +78,7 @@ _ALLOWED = {
     **rows(
         "outcome: `SystemExit` here is argparse rejecting its own input inside the call; the usage message is the answer",
         ("packages/verb-cli/src/verb_cli/testing.py", 1),
+        ("packages/verbs/src/verbs/_cli.py", 1),
         ("packages/blueprint/src/blueprint/testing.py", 1),
     ),
 }

@@ -59,7 +59,7 @@ async def test_each_surface_lists_only_its_own_tools() -> None:
     assert {t.name for t in await app.tools(surface="api")} == {"get"}
 
 
-async def test_a_raw_tool_with_full_hints_is_on_every_surface() -> None:
+async def test_a_raw_tool_with_full_hints_is_refused_on_every_surface() -> None:
     app = _app()
 
     @app.registry.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -67,7 +67,10 @@ async def test_a_raw_tool_with_full_hints_is_on_every_surface() -> None:
         return "x"
 
     for surface in ("mcp", "cli", "api"):
-        assert "raw" in {t.name for t in await app.tools(surface=surface)}
+        with pytest.raises(verbs.ForeignToolError, match="raw"):
+            await app.tools(surface=surface)
+    with pytest.raises(verbs.ForeignToolError, match="raw"):
+        await app.cli()
 
 
 @pytest.mark.parametrize("missing", HINTS)
