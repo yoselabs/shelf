@@ -144,7 +144,7 @@ _ALLOWED = {
         ("packages/mcp-clients/src/mcp_clients/__init__.py:configured_servers", 1),
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:unreadable", 1),
     ),
-    # --- outcome-parse: 17 rows, 18 hits ---
+    # --- outcome-parse: 18 rows, 19 hits ---
     **rows(
         _OUTCOME_PARSE,
         ("packages/any-agent/src/any_agent/activity.py:decode", 2),
@@ -156,6 +156,7 @@ _ALLOWED = {
         ("packages/blueprint/src/blueprint/concerns/beads/agents.py:_settings", 1),
         ("packages/blueprint/src/blueprint/model.py:Context.toml", 1),
         ("packages/content-extract/src/content_extract/__init__.py:_parse_date", 1),
+        ("packages/due-schedule/src/due_schedule/__init__.py:parse_interval", 1),
         ("packages/json-in-html/src/json_in_html/__init__.py:_try_parse", 1),
         ("packages/partial-time/src/partial_time/__init__.py:_instant", 1),
         ("packages/partial-time/src/partial_time/__init__.py:_partial", 1),

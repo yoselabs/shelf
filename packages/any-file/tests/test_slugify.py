@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 from any_file import slugify
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 
 @pytest.mark.parametrize(
@@ -68,3 +70,15 @@ def test_an_empty_fallback_is_honoured() -> None:
     """A caller appending a hash suffix asks for one: a name that slugs to nothing must
     yield the bare hash, not `-<hash>`."""
     assert slugify("!!!", fallback="") == ""
+
+
+def test_the_fallback_is_cut_to_max_length() -> None:
+    assert slugify("", max_length=1) == "u"
+
+
+@settings(derandomize=True, max_examples=200)
+@given(st.text(), st.integers(min_value=1, max_value=64))
+def test_slugify_is_bounded_and_idempotent_for_every_max_length(text: str, n: int) -> None:
+    once = slugify(text, max_length=n)
+    assert len(once) <= n
+    assert slugify(once, max_length=n) == once
