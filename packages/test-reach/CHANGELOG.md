@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `record`, `drift`, `save`, `load`, `to_file_map`, `python -m test_reach`: reach per test file, recorded and diffed to flag a widening (shelf-0huw).
+
 ## 0.1.0
 
 - `run`, `Reach`, `union`: per-test-call coverage mapped to qualified functions through py-symbols. Promoted from ogy's locate module.

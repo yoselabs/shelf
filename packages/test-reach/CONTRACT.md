@@ -7,5 +7,6 @@ Status: **candidate**. Shape: flexible. Protection is not yet earned by a live c
 - A missing node id or file yields `Reach(frozenset(), frozenset(), False)`. No node ids yields `{}`.
 - `import_roots` are prepended to `sys.path` for the run, and modules loaded from under `root` are dropped before and after, so edited sources are re-read.
 - `union(reaches) -> Reach`: set union; passed only when non-empty and all passed.
+- `to_file_map(reaches)`, `record(root, test_files, *, import_roots)`: reach per test file (union over its tests); an uncollectable file maps to the empty set. `drift(old, new, *, threshold)`: `Growth(test_file, before, after, added)` for each file that gained more than `threshold` source files (a new file starts from zero; shrinking is ignored). `save`/`load`: sorted JSON. `python -m test_reach record|drift` wraps them; `drift` exits 1 when anything is flagged.
 
 No consumer app is imported. Executable acceptance: `tests/`.
