@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from a2effect import UnexpectedDefect
 
 from verbs._declare import GROUP_TAG, INTERNAL_PREFIXES, STAMP, TAG, Declared, Surface, is_read
-from verbs._registry import DeclarationError, require_declared, require_grouped, require_known_surfaces
+from verbs._registry import DeclarationError, ForeignToolError, require_declared, require_grouped, require_known_surfaces
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -205,11 +205,20 @@ class App:
         if group is not None and said and (description or group not in self._group_docs):
             self._group_docs[group] = said
 
+    async def _declared_tools(self) -> list[Tool]:
+        """The registry's tools, checked: hints set, and each one declared through `add` or `include` (raw ones are refused)."""
+        await require_declared(self.registry)
+        every = list(await self.registry.list_tools())
+        foreign = sorted({t.name for t in every} - {e.name for e in self._entries})
+        if foreign:
+            msg = f"in the registry but not declared through App.add or App.include: {', '.join(foreign)}"
+            raise ForeignToolError(msg)
+        return every
+
     async def _surface_tools(self, surface: Surface | None) -> list[Tool]:
         from verbs._shape import drop_params, only_names  # noqa: PLC0415
 
-        await require_declared(self.registry)
-        every = await self.registry.list_tools()
+        every = await self._declared_tools()
         require_known_surfaces(every, self.extra_surfaces)
         require_grouped(every)
         on = [t for t in every if surface is None or _on(t, surface)]
@@ -299,20 +308,9 @@ class App:
         """
         from verbs._cli import Cli  # noqa: PLC0415
 
-        aliases = aliases or {}
-        if self._registry is None:
-            verbs, names = self._cli_verbs(aliases)
-        else:
-            from fastmcp.tools import FunctionTool  # noqa: PLC0415
-
-            verbs = {}
-            names = {}
-            for tool in await self.tools(surface="cli"):
-                if isinstance(tool, FunctionTool):
-                    group = next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)
-                    new_group, new_name = aliases.get(tool.name, (group, tool.name))
-                    verbs[_cli_key(new_group, new_name)] = (new_group, tool.fn)
-                    names[id(tool.fn)] = tool.name
+        if self._registry is not None:
+            await self._declared_tools()  # a raw tool in the registry is refused here too
+        verbs, names = self._cli_verbs(aliases or {})
         return Cli(
             verbs,
             shared=shared,

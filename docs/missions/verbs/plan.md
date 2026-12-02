@@ -137,7 +137,7 @@ What the count does not measure: sameness. The measure is the parity test passin
 3. **a2kay's census ran on a stale local branch first.** Re-run on `origin/main`: same import set, plus `mcp_http` (merged PR 162).
 4. **Per-verb surfaces stay.** a2kay `origin/main` has about 40 verbs with `surfaces=` (`_CLI` operator verbs in `routers/admin.py`, `_SPOKE`, `_CLI_API`). They are stored as FastMCP tags `surface:mcp|cli|api` on the one registry; each surface lists the tools carrying its tag. No second list.
 5. **No marker of our own.** Spike (fastmcp 3.4.4): `fastmcp.tools.tool` stamps a method, `server.add_tool(bound_method)` registers it, `typing.get_overloads` survives. `verbs.read/write` are typed wrappers over it; `VerbMarker`, `VERB_MARKER_ATTR` and `derive_descriptors` have no replacement to write. Hooks: two, named (`shape`, `hint_for`), not one.
-6. **Constraints pinned by the first tests:** one registry (CLI, API and check read the built server's tool list; a raw `@server.tool` with full hints appears on all surfaces, one without fails); check runs at build and again at serve/mount; `import verbs` must not import fastmcp or starlette (a2kay's CLI fast path).
+6. **Constraints pinned by the first tests:** one registry (the built server's tool list; a raw tool is refused by `ForeignToolError` since 0.3.0, where 0.1 let one with full hints through); check runs at build and again at serve/mount; `import verbs` must not import fastmcp or starlette (a2kay's CLI fast path).
 7. Bead dependency `shelf-siac` supersedes `shelf-xu03` was recorded; direction to confirm with `bd show`.
 
 ## 9. Built 2026-12-02 (slice C)

@@ -16,7 +16,14 @@ if TYPE_CHECKING:
     from verbs._declare import Surface, is_read, read, write
     from verbs._feedback import post_feedback_logs
     from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware
-    from verbs._registry import DeclarationError, UndeclaredToolError, UngroupedToolError, UnknownSurfaceError, require_declared
+    from verbs._registry import (
+        DeclarationError,
+        ForeignToolError,
+        UndeclaredToolError,
+        UngroupedToolError,
+        UnknownSurfaceError,
+        require_declared,
+    )
     from verbs._reply import Reply
     from verbs._schema import lean
     from verbs._shape import drop_params
@@ -34,6 +41,7 @@ __all__ = [
     "ElicitationUnavailableError",
     "ErrorMiddleware",
     "ErrorWire",
+    "ForeignToolError",
     "Only",
     "Reply",
     "Surface",
@@ -65,6 +73,7 @@ _HOME = {
     "UnknownSurfaceError": "_registry",
     "UnboundVerbError": "_app",
     "DeclarationError": "_registry",
+    "ForeignToolError": "_registry",
     "CliHooks": "_cli",
     "Reply": "_reply",
     "Only": "_surface",

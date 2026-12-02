@@ -124,32 +124,19 @@ class ErrorWire:
             envelope["details"] = {**(envelope.get("details") or {}), "trace_id": trace_id}
         return ToolResult(content=self._text(typed, envelope), structured_content={"error": envelope}, is_error=True)
 
-    def guard(
-        self, fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()
-    ) -> Callable[..., Any]:  # Any: any tool function, signature preserved
-        """Wrap an async tool function so every failure leaves as :meth:`result`.
-
-        The wrapper advertises ``fn``'s signature (FastMCP builds the schema from it),
-        minus ``drop_params``: a parameter dropped here is absent from the schema on this
-        binding, and stripped from the call too, so it does not rest on schema validation
-        alone.
-        """
+    def guard(self, fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: any tool function, signature preserved
+        """Wrap a tool function so every failure leaves as :meth:`result`; FastMCP builds the schema from the kept signature."""
 
         @functools.wraps(fn)
         async def _guarded(**kwargs: Any) -> Any:
-            for name in drop_params:
-                kwargs.pop(name, None)
             try:
                 return await invoke(fn, kwargs)
             except self._passthrough:
                 raise
-            except Exception as exc:  # noqa: BLE001 — the boundary: every failure leaves as an error result
+            except Exception as exc:  # noqa: BLE001 - the boundary: every failure leaves as an error result
                 return self.result(exc)
 
-        sig = inspect.signature(fn)
-        if drop_params:
-            sig = sig.replace(parameters=[p for name, p in sig.parameters.items() if name not in drop_params])
-        setattr(_guarded, "__signature__", sig)  # noqa: B010 — PEP 362's introspection target, read by FastMCP
+        setattr(_guarded, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
         return _guarded
 
 

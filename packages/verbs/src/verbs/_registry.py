@@ -21,6 +21,10 @@ class UndeclaredToolError(DeclarationError):
     """A registered tool leaves a hint unset; MCP would default it silently."""
 
 
+class ForeignToolError(DeclarationError):
+    """The registry holds a tool that was not declared through `App.add` or `App.include`: there is one way to add a verb."""
+
+
 class UnknownSurfaceError(DeclarationError):
     """A verb names a surface the app has not declared."""
 

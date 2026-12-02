@@ -13,7 +13,15 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize(
     "line",
-    ["@mcp.tool\ndef f(): ...", "@mcp.tool()\ndef f(): ...", "server.add_tool(t)", "FunctionTool.from_function(f)", "x = tool(f)"],
+    [
+        "@mcp.tool\ndef f(): ...",
+        "@mcp.tool()\ndef f(): ...",
+        "server.add_tool(t)",
+        "FunctionTool.from_function(f)",
+        "x = tool(f)",
+        "app.registry.add_tool(t)",
+        "server = app.registry",
+    ],
 )
 def test_a_raw_registration_is_reported_with_its_line(tmp_path: Path, line: str) -> None:
     (tmp_path / "a.py").write_text(f"{line}\n", encoding="utf-8")
@@ -37,3 +45,9 @@ def test_a_registration_marked_raw_with_a_reason_is_allowed_one_without_is_not(t
     source = "server.add_tool(a)  # verbs: raw the job spoke is not the agent MCP\nserver.add_tool(b)  # verbs: raw\nserver.add_tool(c)\n"
     (tmp_path / "a.py").write_text(source, encoding="utf-8")
     assert [n for _, n in scan(tmp_path)] == [2, 3]
+
+
+def test_a_registry_access_needs_a_reason(tmp_path: Path) -> None:
+    source = "app.registry.list_tools()  # verbs: raw the audit lists the registry it did not build\napp.registry.list_tools()\n"
+    (tmp_path / "a.py").write_text(source, encoding="utf-8")
+    assert [n for _, n in scan(tmp_path)] == [2]

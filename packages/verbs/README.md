@@ -52,7 +52,7 @@ A tag outside the built-ins and the declared ones fails the build. `include(Owne
 | per-surface behaviour | `verbs.surface()` inside a verb; `Annotated[T, verbs.Only("cli")]` on a parameter | one behaviour |
 
 A sync verb is run in a thread. A failure in the API answers its `http_status` (typed) or `500` with a trace id (untyped).
-`verbs.lint` (`python -m verbs.lint <dir>`) fails on a raw `.tool(`, `add_tool(`, `from_function(`; `# verbs: raw <reason>` on the line waives it.
+`verbs.lint` (`python -m verbs.lint <dir>`) fails on a raw `.tool(`, `add_tool(`, `from_function(` and on any `.registry` access; `# verbs: raw <reason>` on the line waives it. At run time the registry holds only what `add` or `include` declared: `ForeignToolError` otherwise.
 `App.feedback(endpoint=, api_key=, group=, surfaces=, service_name=)` adds the fixed `report_feedback` verb.
 
 ## API rules (unchanged from 0.2)

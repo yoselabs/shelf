@@ -18,7 +18,9 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 - new: `await App.cli(shared=, description=, epilog=, aliases=, commands=, hooks=, lenient=)`; `CliHooks(call, render, exit_for, render_error, exit_codes, defect_exit)`; `Cli.run` catches `FlagJsonError` and `ValidationError` (stderr, exit 2)
 - new: `verbs.Reply(value, exit_code=)`; `verbs.surface()` and `Annotated[T, verbs.Only(...)]`; sync verbs run in a thread (was: `internal_error` on MCP)
 - new: `App.feedback(..., group=None, surfaces=, service_name="mcp-feedback")`
-- new: `# verbs: raw <reason>` waives `verbs.lint` on that line
+- new: `# verbs: raw <reason>` waives `verbs.lint` on that line; `verbs.lint` also flags any `.registry` access
+- changed: `server()`, `cli()`, `api()` and `tools()` raise `ForeignToolError` for a registry tool not declared through `add`/`include` (was: a raw tool with full hints appeared on every surface); `App.cli` has one builder
+- removed: `ErrorWire.guard(drop_params=)` (use `verbs.drop_params`)
 - new: declaring a verb imports no FastMCP (`read`/`write` defer it to `App.add`); `DeclarationError` is the root of `UndeclaredToolError`, `UngroupedToolError`, `UnknownSurfaceError`, `UnboundVerbError`
 - requires: `verb-cli>=0.5.0`
 
