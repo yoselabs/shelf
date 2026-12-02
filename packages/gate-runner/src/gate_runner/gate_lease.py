@@ -2,7 +2,9 @@
 
 Overlapping gates in separate worktrees drove the load to 95-160 on a 14-core Mac (every file open is also scanned by the antivirus).
 The wait is named at once (who holds the slot, since when; on a tty and, when stderr is captured as under a git hook, on /dev/tty),
-repeated every `REPEAT_WAIT_NOTICE` seconds. A live holder is waited for as long as it lives: every `WAIT_LIMIT` seconds the gate
+repeated in full every `REPEAT_WAIT_NOTICE` seconds, with a short tick every `TICK_WAIT_NOTICE` seconds between.
+A live holder is waited for as long as it lives:
+every `WAIT_LIMIT` seconds the gate
 re-judges it and runs anyway only when the holder is dead (its pid is gone: a child kept the flock), unnamed, or older than
 `STALE_AFTER` (a hung gate must not hang every other one). The slot is a flock (`any_lease`): the kernel frees it when its holder
 dies, kill -9 included. A gate run by a gate takes no second slot: `GATE_RUNNER_LEASED` holds the pid of the gate that owns the slot
@@ -38,12 +40,14 @@ __all__ = [
     "LEASED_ENV",
     "REPEAT_WAIT_NOTICE",
     "STALE_AFTER",
+    "TICK_WAIT_NOTICE",
     "WAIT_LIMIT",
     "LeaseBusyError",
     "default_root",
     "heavy_slot",
     "hold",
     "lease_label",
+    "tick_message",
     "wait_message",
 ]
 
@@ -55,7 +59,8 @@ DEFAULT_HEAVY_SLOTS = 2
 BUSY = 75  # the exit code of a gate that was told not to queue (`--wait`) and found the slot held (EX_TEMPFAIL)
 WAIT_LIMIT = 900.0  # seconds between re-judgements of a live holder (it is waited for, not overrun)
 STALE_AFTER = 7200.0  # a holder older than this is hung (the step limit is 3600): run anyway
-REPEAT_WAIT_NOTICE = 300.0  # seconds between "still waiting" notices: a hung holder shows as a growing age, not as silence
+REPEAT_WAIT_NOTICE = 300.0  # seconds between the full "waiting" notices: a hung holder shows as a growing age, not as silence
+TICK_WAIT_NOTICE = 15.0  # seconds between the short "still waiting" ticks: a queued gate under a git hook must not read as hung
 
 
 class LeaseBusyError(GateError):
@@ -71,6 +76,12 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     held = f", held for {age / 60:.0f} min" if age is not None else ""
     hint = f"; if it hangs (no output, idle CPU): kill {holder.pid}" if age is not None and age > 600 else ""
     return f"waiting for a {what}, held by {holder.label or 'an unnamed run'} (pid {holder.pid}{held}){hint}"
+
+
+def tick_message(waited: float, label: str | None) -> str:
+    """The short "still waiting" line: seconds queued and who holds the slot (the repo and branch, not its step list)."""
+    who = (label or "an unnamed run").split(":")[0]
+    return f"gate: still waiting for the gate slot, {waited:.0f}s, held by {who}"
 
 
 def lease_label(repo: Path, names: Sequence[str], bead: str, env: Mapping[str, str]) -> tuple[str, str]:
@@ -142,17 +153,21 @@ def hold(
     child = {**env, LEASED_ENV: str(os.getpid())}
     stale_after = float(env.get("GATE_STALE_AFTER") or STALE_AFTER) if stale_after is None else stale_after
     say = _visible(say)
-    told = -1.0
+    told = ticked = -1.0
     latest: list[Waiting] = []
     mine_label = label if same is None else same
     queued = time.monotonic()
 
     def waiting(wait: Waiting) -> None:
-        nonlocal told
+        nonlocal told, ticked
         latest[:] = [wait]
-        if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
-            told = wait.elapsed
-            holder = wait.occupants[0].holder if wait.occupants else None
+        holder = wait.occupants[0].holder if wait.occupants else None
+        since = time.monotonic() - queued  # not wait.elapsed: that restarts at each re-judgement of the holder
+        if told >= 0 and since - told < REPEAT_WAIT_NOTICE and since - ticked >= TICK_WAIT_NOTICE:
+            ticked = since
+            say(tick_message(since, holder.label if holder else None))
+        if told < 0 or since - told >= REPEAT_WAIT_NOTICE:
+            told = ticked = since
             mine = holder is not None and (holder.label == mine_label or (holder.label or "").startswith(f"{mine_label} "))
             lead = "a gate already runs in this repo: " if mine else ""
             held_by = wait_message(wait, what="gate slot")
