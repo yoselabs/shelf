@@ -244,3 +244,18 @@ def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo, capsys: 
     repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
     _init(repo, capsys)
     assert (repo.root / "policy/compose.rego").is_file()
+
+
+def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    """shelf-z1j: the old onboarding copied the shelf's dev group, its package paths and `source = [packages, tools]` into a consumer."""
+    repo.write("pyproject.toml", _PYPROJECT + '\n[build-system]\nrequires = ["uv_build>=0.13.0,<0.14.0"]\nbuild-backend = "uv_build"\n')
+    repo.write("uv.lock", "")
+    _init(repo, capsys)
+    data = tomllib.loads((repo.root / "pyproject.toml").read_text())
+    assert "dependency-groups" not in data
+    assert "coverage" not in data["tool"]
+    written = "".join(p.read_text() for p in (repo.root / ".config/blueprint").glob("*.just")) + (repo.root / "justfile").read_text()
+    for shelf_only in ("catalog", "use-cases", "ledger", "conftest.py", "packages tools"):
+        assert shelf_only not in written
+    assert not (repo.root / "packages").exists()
+    assert not (repo.root / "tools").exists()

@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "a2kay"
+software = "verbs"
+why = "a2kay's owner API and the OpenAPI experiment each hand-write the HTTP projection of its FastMCP tools (routes, status tables, spec emission, five private imports of its server module); adopting verbs (born as mcp-http 0.1.2, the same code) deletes that code (net -279 lines on main, docs/missions/verbs/deletions.md)."
+needs = "A built FastMCP server in, OpenAPI 3.1 and Starlette routes out: GET with an app ETag and 304 for flat-scalar reads, JSON POST otherwise, one operation per overload, problem+json with a2effect http_status, a typed unavailable error for elicitation."
+sponsor = "yoselabs"
+requester = "a2kay"
+status = "active"          # active | retired

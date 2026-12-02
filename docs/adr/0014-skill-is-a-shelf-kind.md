@@ -48,8 +48,7 @@ Current rules (after the 2026-10-10 amendment):
   a shelf tag `<name>-vX.Y.Z`. Blueprint consumers record the checkpoint-set hash they were audited
   against, not a version.
 
-Not decided: the numeric token-budget ceiling (deferred to the first real skill's `PROMOTE`, where
-`claude plugin details` gives a number instead of a guess); converting any specific runbook (conversion
+Token-budget ceiling: decided 2026-12-02 (see History). Not decided: converting any specific runbook (conversion
 is earned by evidence); authoring `shelf-c2s`'s catalog/onboard skill.
 
 ## Rejected
@@ -79,3 +78,20 @@ is earned by evidence); authoring `shelf-c2s`'s catalog/onboard skill.
     ("a loaded component directory"), through both `experimental.evals` and `--eval-dir`, so
     `experimental.evals: "skills"` was dropped for `evals/<name>/<case>/`.
   - Tag format recorded: `claude plugin tag` tags the plugin (`skills--v<version>`), not a skill.
+- 2026-12-02 first end-to-end exercise (shelf-uvf; Claude Code 2.1.328; skills: shelf-scan, blueprint):
+  - **Measured:** `claude plugin details skills` = ~239 tok always-on for both skills (shelf-scan ~100,
+    blueprint ~140; on invoke ~1.3k and ~2.5k). Both are `disable-model-invocation`, yet the figure
+    counts them: it is a projection, so treat it as an upper bound.
+  - **Budget ceiling decided:** the plugin's always-on figure from `claude plugin details` stays at or
+    under 1,000 tok (the skill-authoring doc's k-my example, ~4,300 tok for 23 skills, is the cost to avoid;
+    1,000 leaves room for ~5 skills at today's ~120 tok each). Enforced by the measurement, not a
+    character cap (rejected fork B). Revisit when the roster passes 5 or a push-based skill lands.
+  - **Slots:** unit dir holds (`skills/<name>/`; a catalog `unit` key now maps an entry whose name the
+    engine owns, `blueprint-skill` -> `skills/blueprint/`). Contract-verify holds once the case runs from
+    `just eval` (a direct `claude plugin eval .` in the repo fails: >20,000 entries); the first run found two
+    broken graders (inline `(?i)` is invalid, a wrong source pattern) and both arms scored 0 until fixed.
+    After the fix: with-arm 1.0 on 3 runs, without-arm 0.67, delta +0.33, cost ~$0.76. The case is weak
+    (its safety grader passes in both arms). Pin: needs a follow-up (no per-skill version source, the
+    catalog `release` names tags that do not exist; `claude plugin tag --dry-run` gives `skills--v0.1.0`,
+    not `<name>-vX.Y.Z`). Breaking-change signal: needs a follow-up (nothing defines one for a skill).
+    Gate-membership holds (`tests/test_gate_covers_every_skill.py`, plus the new `tests/test_skill_fitness.py`).

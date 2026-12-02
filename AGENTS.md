@@ -63,7 +63,7 @@ Read [docs/constitution.md](docs/constitution.md) before changing anything. The 
   enough, no 2nd consumer needed. **Three triggers** ([ADR 0015](docs/adr/0015-ergonomics-is-a-capability.md)):
   glue you're about to write, a bug rooted in a dependency, and a dependency that merely made you
   *type too much*. On the third, extract the **thing** the domain has, name it `any-<domain>`.
-- **Decay + reconciliation are mandatory.** Unreused past TTL → deprecate. A recurring reconciliation
+- **Decay + reconciliation are mandatory.** Unreused past TTL → remove (never deprecate). A recurring reconciliation
   pass merges/splits/deletes/demotes the aggressively-promoted catalog with hindsight. Deletion is a
   virtue.
 

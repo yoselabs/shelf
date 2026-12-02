@@ -1,5 +1,5 @@
 """One place configures an httpx client: bare `httpx.Client(` / `httpx.AsyncClient(` is built only by
-mcp-call and mcp-feedback source (each states timeout, redirect policy and a body policy) plus the test
+mcp-call and verbs source (each states timeout, redirect policy and a body policy) plus the test
 files below, which talk to a local server. Anything else (a new package, a script) goes through http-fetch
 (curl_cffi, capped body) or joins the list with a reason, so a client never ships with httpx's defaults:
 no overall timeout budget, redirects unchecked, body unbounded.
@@ -12,13 +12,18 @@ _ROOT = Path(__file__).resolve().parent.parent
 _PACKAGES = _ROOT / "packages"
 _CLIENTS = {"Client", "AsyncClient"}
 
-_SOURCE_OWNERS = ("mcp-call/src/", "mcp-feedback/src/")
+_SOURCE_OWNERS = ("mcp-call/src/", "verbs/src/")
 _TEST_FILES = {
     "any-local-service/tests/test_serve.py": "legitimate: verifies real loopback serving, discovery and lifespan cleanup",
     "any-local-service/tests/test_health.py": "legitimate: observes staged readiness over a real loopback socket",
     "any-local-service/tests/test_once.py": "legitimate: observes late ASGI transport errors through an in-process client",
     "async-scope/tests/test_asgi.py": "legitimate: drives serve_asgi over a local socket",
     "asgi-token-gate/tests/test_asgi_token_gate.py": "legitimate: in-process ASGI transport",
+    "verbs/tests/test_api.py": "legitimate: in-process ASGI transport over the projected routes",
+    "verbs/tests/test_parity.py": "legitimate: in-process ASGI transport over the app's api surface",
+    "verbs/tests/test_surfaces.py": "legitimate: in-process ASGI transport over the app's api surface",
+    "verbs/tests/test_api_regressions.py": "legitimate: in-process ASGI transport over the projected routes",
+    "verbs/src/verbs/testing_stale304.py": "legitimate: a test helper, in-process ASGI transport over the projected routes",
 }
 
 
@@ -57,7 +62,7 @@ def _violations(packages: Path) -> set[str]:
 
 
 def test_bare_httpx_clients_live_only_in_the_two_owners_and_listed_tests() -> None:
-    assert _violations(_PACKAGES) == set(), "a bare httpx client outside mcp-call/mcp-feedback: use http-fetch or state why here"
+    assert _violations(_PACKAGES) == set(), "a bare httpx client outside mcp-call/verbs: use http-fetch or state why here"
 
 
 def test_every_listed_test_file_still_builds_a_client() -> None:

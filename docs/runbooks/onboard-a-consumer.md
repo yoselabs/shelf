@@ -77,7 +77,7 @@ Follow **agent-loop.md §4** exactly, in the project's shelf worktree `../shelf-
 extract behind a Capability + boundary test + `candidate` Contract; `just check` green in the worktree;
 tag namespaced; repoint **every** consumer that wants it (delete each in-repo copy, keep tests green); a
 breaking change ships its migration. For a *superset* promotion that supersedes an existing thinner package,
-the old package is `deprecated` (not deleted — Article VIII) with a migration note; consumers move opt-in.
+the old package is removed in the same change (no deprecated state, Article III); consumers stay pinned to its last tag until they move.
 
 ## Phase F — record & report
 

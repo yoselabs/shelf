@@ -33,3 +33,5 @@ computes it); ready ids must be unique seeded records, per-id `faults` apply to 
 
 Executable acceptance: `tests/test_reads.py`, `tests/test_writes.py`, `tests/test_classify.py` over recorded bd 1.3.1 JSON in
 `tests/fixtures/`, `tests/test_task_read.py` and `tests/test_ready_read.py` for the shared semantic contracts, and `tests/test_boundary_beads_client.py` (stdlib only, no consumer imported).
+
+`beads_client.task_store.BdTaskStore(bd)` implements task-spec's `TaskStore` (`get` None only on authoritative absence, `all` including closed, `save` creates with the given id or replaces). A task is one bd issue: Why, Touches, Acceptance Criteria, Decisions and Open questions are `##` description sections (list items one line each, else `ValueError`); `trust` is metadata key `trust` (absent = proposed, unknown = `BdError("malformed")`); other sections survive a replace. `testing.FakeBdRunner` is the stateful bd the shared `task_store_contract` runs against (`tests/test_task_store.py`).

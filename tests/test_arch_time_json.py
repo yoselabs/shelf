@@ -42,9 +42,7 @@ _DEFAULT_STR_ALLOWED = {
     f"packages/{key}": Row(reason)
     for key, reason in {
         "any-frontmatter/src/any_frontmatter/version.py": "stored versions hash YAML dates through default=str; dropping it changes them",
-        "mcp-arg-errors/src/mcp_arg_errors/wire.py": (
-            "error details rendered as display text on the wire, never stored; best-effort by design"
-        ),
+        "verbs/src/verbs/_wire.py": ("error details rendered as display text on the wire, never stored; best-effort by design"),
     }.items()
 }
 

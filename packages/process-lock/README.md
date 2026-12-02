@@ -36,10 +36,13 @@ pl.holder(path)             # Holder(pid, created, label, meta, start) -- no loc
 - **Holder record.** The lock file holds JSON: `pid`, `created`, free-form `label` and `meta`, and `start` (the holder's process start token,
   so a reused pid is not mistaken for the holder; absent in records older versions wrote).
   `holder(path)` reads it without the lock; no host name. Informational only.
-- **Never broken.** A lock the kernel says is held is never taken over. If a wait times out
+- **Never broken by default.** A lock the kernel says is held is never taken over. If a wait times out
   and the recorded pid is gone, a forked child kept the descriptor (Python's own descriptors
   are non-inheritable, so only a raw `fork` does); the error reads "held by an inherited
   descriptor; recorded holder pid N is gone" and the caller decides what to do.
+- **Stale-holder break (opt-in).** `acquire(..., break_stale=True)` (also on `acquire_exclusive`): when the flock is
+  held but the recorded holder (pid and start token) is dead, the lock file is replaced by a fresh one and locked; the
+  orphaned descriptor keeps the old file. A live holder is never broken; an absent or unreadable record is not proof of death.
 - **Non-reentrant acquire.** `ProcessLock.acquire_exclusive(path)`: a second acquire of the path in this process
   waits or raises like any other holder. Re-entry needs both acquirers reentrant.
 - **Released by the kernel.** A `flock` dies with its holder, `kill -9` included: no stale

@@ -8,6 +8,7 @@
   ``choice_flags_of(fn)`` is ``flags_of`` that maps a ``Literal`` or ``Enum`` to argparse choices.
 - :class:`VerbCli` turns ``{name: fn}`` into one parser with a subparser per verb, folds a shared
   parameter class (``--repo``, ``--kb``) into every verb, and parses argv into an :class:`Invocation`.
+- :class:`GroupedCli` is the same over ``{name: (group | None, fn)}``: ``<group> <verb>``, or ``<verb>`` without a group.
 - :func:`kwargs_of` turns the parsed namespace into keyword arguments, decoding JSON flags
   and validating a model; invalid JSON raises :class:`FlagJsonError`.
 
@@ -253,12 +254,13 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]: 
     return kwargs
 
 
-from verb_cli.verbs import Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
+from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
 
 __all__ = [
     "POSITIONAL",
     "FlagJsonError",
     "FlagSpec",
+    "GroupedCli",
     "Invocation",
     "VerbCli",
     "VerbCliError",

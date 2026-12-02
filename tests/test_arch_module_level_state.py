@@ -286,8 +286,6 @@ _ALLOWED = {
     ),
     **_rows(
         "debt: a process-wide warn-once set; the middleware instance owns its own seen-set",
-        ("mcp-result-wire/src/mcp_result_wire/_format_routing.py", 1),
-        ("mcp-result-wire/src/mcp_result_wire/_list_view.py", 1),
     ),
     **_rows(
         "debt: a process-wide savepoint-name counter; the connection wrapper owns it",

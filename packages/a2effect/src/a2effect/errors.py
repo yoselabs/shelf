@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from a2effect.envelope import ErrorEnvelope
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ErrorKind = Literal["input", "auth", "policy", "infra", "bug"]
 
@@ -64,6 +67,9 @@ def _extension_default_retryable(kind: str) -> bool | None:
     return ext.retryable if ext is not None else None
 
 
+#: The HTTP status a kind answers when its class declares none (the kind's base for an extension).
+_DEFAULT_HTTP_STATUS: dict[str, int] = {"input": 400, "auth": 401, "policy": 403, "infra": 503, "bug": 500}
+
 _CODE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -82,6 +88,9 @@ class AppError(Exception):
     code: ClassVar[str]
     retryable: bool = False
     hint: str | None = None
+    #: The HTTP status this class answers (4xx/5xx). Declare it to override; left out, it is the
+    #: kind's default (400/401/403/503/500) — resolved at class definition, never ``None`` on a
+    #: concrete class. A subclass keeps its parent's status unless it moves to another kind.
     http_status: ClassVar[int | None] = None
     cli_exit_code: ClassVar[int | None] = None
     #: Overrides the default kind label in error prose (e.g.,
@@ -117,6 +126,7 @@ class AppError(Exception):
                 ext_default = _extension_default_retryable(kind)
                 if ext_default is not None:
                     cls.retryable = ext_default
+        cls._resolve_http_status(own)
         if "code" not in own and not abstract:
             msg = (
                 f"AppError subclass {cls.__name__!r} must declare a class-level `code` "
@@ -126,6 +136,22 @@ class AppError(Exception):
         if "code" in own and not (isinstance(own["code"], str) and _CODE.match(own["code"])):
             msg = f"AppError subclass {cls.__name__!r} declares code {own['code']!r}; a code is snake_case ({_CODE.pattern})"
             raise TypeError(msg)
+
+    @classmethod
+    def _resolve_http_status(cls, own: Mapping[str, Any]) -> None:
+        """Validate a declared `http_status`, or fill it from the kind (see :attr:`http_status`)."""
+        if "http_status" in own:
+            status = own["http_status"]
+            if not (type(status) is int and 400 <= status <= 599):
+                msg = f"AppError subclass {cls.__name__!r} declares http_status {status!r}; a status is an int from 400 to 599"
+                raise TypeError(msg)
+            return
+        if "kind" not in own:
+            return
+        parent_kind = getattr(cls.__base__, "kind", None)
+        same_kind = parent_kind is not None and _resolve_base_kind(parent_kind) == _resolve_base_kind(own["kind"])
+        if cls.http_status is None or not same_kind:
+            cls.http_status = _DEFAULT_HTTP_STATUS[_resolve_base_kind(own["kind"])]
 
     @classmethod
     def is_abstract(cls) -> bool:

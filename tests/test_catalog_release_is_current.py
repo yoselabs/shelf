@@ -74,7 +74,9 @@ def test_every_catalog_entry_names_a_real_package_or_skill() -> None:
         name
         for name, cfg, _ in _entries()
         if not (
-            (_SKILLS / name / "SKILL.md").is_file() if cfg.get("kind") == _SKILL_KIND else (_PACKAGES / name / "pyproject.toml").is_file()
+            (_SKILLS / str(cfg.get("unit", name)) / "SKILL.md").is_file()
+            if cfg.get("kind") == _SKILL_KIND
+            else (_PACKAGES / name / "pyproject.toml").is_file()
         )
     ]
     assert not missing, f"catalog entries with no package/skill on disk: {missing}"

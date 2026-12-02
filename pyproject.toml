@@ -23,8 +23,7 @@ convert-md = { workspace = true }
 # the real-socket lane; the package itself depends on no sibling.
 async-scope = { workspace = true }
 anyllm = { workspace = true }
-# page-tsv composes lean-wire; mcp-result-wire composes page-tsv. Resolve the
-# siblings from the workspace, not PyPI.
+# page-tsv composes lean-wire. Resolve the sibling from the workspace, not PyPI.
 lean-wire = { workspace = true }
 # any-frontmatter's `merge` extra is yaml-merge; the dev group installs it.
 yaml-merge = { workspace = true }
@@ -46,6 +45,8 @@ any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
 any-arch = { workspace = true }
+# any-predictable composes any-arch; the shelf's arch tests (test_arch_hypothesis_needed, test_arch_exhaustive_branches) compose it.
+any-predictable = { workspace = true }
 any-lease = { workspace = true }
 # any-work composes any-lease, any-failure-fp and sqlite-store.
 any-work = { workspace = true }
@@ -67,6 +68,7 @@ any-agent = { workspace = true }
 any-mailbox = { workspace = true }
 any-disk = { workspace = true }
 coupling-report = { workspace = true }
+test-lineage = { workspace = true }
 any-recorded-fixture = { workspace = true }
 task-spec = { workspace = true }
 # test-reach composes py-symbols.
@@ -338,18 +340,15 @@ testpaths = [
     "packages/llm-cache/tests",
     "packages/llm-wobble/tests",
     "packages/managed-region/tests",
-    "packages/mcp-arg-errors/tests",
     "packages/mcp-bridge/tests",
+    "packages/verbs/tests",
     "packages/mcp-call/tests",
     "packages/mcp-clients/tests",
-    "packages/mcp-feedback/tests",
     "packages/mcp-steps/tests",
-    "packages/mcp-result-wire/tests",
     "packages/page-tsv/tests",
     "packages/partial-time/tests",
     "packages/path-pattern/tests",
     "packages/any-breaker/tests",
-    "packages/argparse-mcp/tests",
     "packages/any-json-doc/tests",
     "packages/any-path-glob/tests",
     "packages/any-failure-fp/tests",
@@ -362,6 +361,7 @@ testpaths = [
     "packages/mcp-app/tests",
     "packages/any-disk/tests",
     "packages/coupling-report/tests",
+    "packages/test-lineage/tests",
     "packages/any-plugin-cache/tests",
     "packages/plugin-surface/tests",
     "packages/process-lock/tests",
@@ -371,9 +371,11 @@ testpaths = [
     "packages/any-pipeline/tests",
     "packages/any-versioned/tests",
     "packages/any-arch/tests",
+    "packages/any-predictable/tests",
     "packages/any-ttl-cache/tests",
     "packages/py-symbols/tests",
     "packages/test-reach/tests",
+    "packages/mutation-prune/tests",
     "packages/any-agent/tests",
     "packages/any-mailbox/tests",
     "packages/any-recorded-fixture/tests",
@@ -458,18 +460,15 @@ root_packages = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
+    "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -483,17 +482,20 @@ root_packages = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
     "py_symbols",
     "test_reach",
+    "mutation_prune",
     "any_lease",
     "any_yaml",
     "any_speech",
     "any_pipeline",
     "any_versioned",
     "any_arch",
+    "any_predictable",
     "any_mailbox",
     "any_recorded_fixture",
     "task_spec",
@@ -562,18 +564,15 @@ source_modules = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
+    "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -587,17 +586,20 @@ source_modules = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
     "py_symbols",
     "test_reach",
+    "mutation_prune",
     "any_lease",
     "any_yaml",
     "any_speech",
     "any_pipeline",
     "any_versioned",
     "any_arch",
+    "any_predictable",
     "any_mailbox",
     "any_recorded_fixture",
     "task_spec",
@@ -668,18 +670,15 @@ modules = [
     "llm_cache",
     "llm_wobble",
     "managed_region",
-    "mcp_arg_errors",
     "mcp_bridge",
+    "verbs",
     "mcp_call",
     "mcp_clients",
-    "mcp_feedback",
-    "mcp_result_wire",
     "mcp_steps",
     "page_tsv",
     "partial_time",
     "path_pattern",
     "any_breaker",
-    "argparse_mcp",
     "any_json_doc",
     "any_path_glob",
     "any_failure_fp",
@@ -693,17 +692,20 @@ modules = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
     "py_symbols",
     "test_reach",
+    "mutation_prune",
     "any_lease",
     "any_yaml",
     "any_speech",
     "any_pipeline",
     "any_versioned",
     "any_arch",
+    "any_predictable",
     "any_mailbox",
     "any_recorded_fixture",
     "task_spec",
@@ -722,6 +724,14 @@ modules = [
 ]
 ignore_imports = [
     "any_local_service.access -> asgi_token_gate",
+    "verbs._problem -> a2effect",
+    "verbs._spec -> a2effect",
+    "verbs._routes -> a2effect",
+    "verbs._routes -> content_digest",
+    "verbs._api -> a2effect",
+    "verbs._cli -> verb_cli",
+    "verbs._cli -> a2effect",
+    "verbs._app -> a2effect",
     "any_local_service.health -> async_scope",
     "any_local_service.serve -> async_scope.asgi",
     "any_local_service.endpoint -> atomic_io",
@@ -733,6 +743,8 @@ ignore_imports = [
     "llm_cache -> content_digest",
     "py_symbols -> content_digest",
     "static_page_check -> content_digest",
+    "mutation_prune.* -> content_digest",
+    "mutation_prune.__main__ -> child_env",
     "dir_trust -> atomic_io",
     "dir_trust -> any_file",
     "jsonl_log._held -> any_file",
@@ -748,7 +760,6 @@ ignore_imports = [
     "llm_cache -> anyllm",
     "anyllm.providers.* -> any_agent",
     "anyllm.providers.* -> child_env",
-    "mcp_result_wire._format_routing -> page_tsv",
     "page_tsv.page -> lean_wire",
     "page_tsv.render -> lean_wire",
     "any_lease.leases -> process_lock",
@@ -762,10 +773,17 @@ ignore_imports = [
     "launchd_agent -> child_env",
     "mcp_clients -> child_env",
     "beads_client.client -> child_env",
+    "beads_client.task_store -> task_spec",
     "convert_md.dispatch -> child_env",
     "any_work.model -> any_failure_fp.fingerprint",
     "any_work.retry -> any_failure_fp.backoff",
     "any_work.work -> any_lease",
+    "any_predictable.rule -> any_arch",
+    "any_predictable.tested -> any_arch",
+    "any_predictable.tested -> any_arch.source",
+    "any_predictable.exhaustive -> any_arch",
+    "any_predictable.exhaustive -> any_arch.source",
+    "any_predictable.closed_sets -> any_arch.source",
     "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
     "any_supervise.fleet -> child_env",
@@ -805,6 +823,9 @@ ignore_imports = [
     "any_pipeline.filestore -> atomic_io",
     "any_speech.cli -> verb_cli",
     "coupling_report.cli -> verb_cli",
+    "test_lineage.shape -> content_digest",
+    "test_lineage.cli -> verb_cli",
+    "task_spec.cli -> verb_cli",
     "any_agent.procs -> stream_proc",
     "any_agent.supervisor -> stream_proc",
     "any_agent.harnesses.claude -> child_env",
@@ -1001,7 +1022,7 @@ unannotated-return = false
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
 skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
-ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
+ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.
 ignore-regex = "\\[[A-Za-z]{2}\\][a-z]+"
 check-filenames = ""
@@ -1016,6 +1037,7 @@ data_file = ".cache/coverage"
 branch = true
 source = ["packages", "tools"]
 omit = ["*/tests/*"]
+patch = ["subprocess"]  # pytest-cov 7 no longer follows child processes; coverage 7.10+ does, and a tool run as `python -I tool.py` counts (shelf-691)
 
 [tool.coverage.report]
 show_missing = true
@@ -1064,6 +1086,7 @@ packages = [
     "any-contract",
     "any-disk",
     "coupling-report",
+    "test-lineage",
     "any-failure-fp",
     "any-file",
     "any-frontmatter",
@@ -1085,12 +1108,12 @@ packages = [
     "any-ttl-cache",
     "any-versioned",
     "any-arch",
+    "any-predictable",
     "any-work",
     "any-yaml",
     "anyembed",
     "anyllm",
     "app-dirs",
-    "argparse-mcp",
     "asgi-token-gate",
     "async-scope",
     "atomic-io",
@@ -1120,12 +1143,10 @@ packages = [
     "llm-cache",
     "llm-wobble",
     "managed-region",
-    "mcp-arg-errors",
     "mcp-bridge",
+    "verbs",
     "mcp-call",
     "mcp-clients",
-    "mcp-feedback",
-    "mcp-result-wire",
     "mcp-steps",
     "page-tsv",
     "partial-time",
@@ -1143,6 +1164,7 @@ packages = [
     "stream-proc",
     "task-spec",
     "test-reach",
+    "mutation-prune",
     "timefmt",
     "verb-cli",
     "yaml-merge",
@@ -1214,10 +1236,12 @@ repo-tests = "tests"
 # It prunes docs, catalog and ledger (`_PRUNE`): named, never read, hence the `!`.
 "test_arch_dead_public_api.py" = ["README.md", "justfile", "pyproject.toml", "packages/*", "tests/*", "tools/*", "skills/*", "use-cases/*", "evals/*", "!docs/*", "!catalog/*", "!ledger/*"]
 "test_arch_duplicate_names.py" = ["packages/*/src/*"]
+"test_arch_exhaustive_branches.py" = ["packages/*/src/*"]
 "test_arch_environment.py" = ["packages/*/src/*"]
 "test_arch_error_erasure.py" = ["packages/*/src/*"]
 "test_arch_exe_env.py" = ["packages/*/src/*"]
 "test_arch_hashing.py" = ["packages/*/src/*"]
+"test_arch_hypothesis_needed.py" = ["packages/*/src/*", "packages/*/tests/*"]
 "test_arch_http_clients.py" = ["packages/*/src/*", "packages/*/tests/*"]
 "test_arch_module_level_state.py" = ["packages/*/src/*"]
 "test_arch_no_dead_private_code.py" = ["packages/*/src/*", "tools/*"]
@@ -1245,6 +1269,7 @@ repo-tests = "tests"
 "test_corpus_diff.py" = ["tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
+"test_skill_fitness.py" = ["catalog/*", "evals/*", "skills/*", ".claude-plugin/*"]
 "test_hermetic_git_env.py" = ["conftest.py"]
 "test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_release_blueprint.py" = ["catalog/*", "packages/*", "tools/*"]

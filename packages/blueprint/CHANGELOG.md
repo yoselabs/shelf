@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.32.0
+
+- A library workspace (a uv workspace root with no `[project.scripts]`) no longer detects frameworks from dependencies: a member that builds a `FastMCP` is a library for servers, not a server (shelf-siac.3). A marker file or a declared `[profile.frameworks]` still counts.
+- `framework.mcp` text names `verbs` in place of the removed `mcp-feedback`, `mcp-result-wire` and `mcp-arg-errors`.
+
+## 0.31.0
+
+- `framework.mcp.surface-integrity` now also asks for the shelf's `verbs`: a `verbs>=` dependency and a test that runs `verbs.lint` (no raw `.tool(`, `add_tool(` or `from_function(`), beside the committed tool-list snapshot. A repo with FastMCP tools and no `verbs` reads not-set-up (shelf-siac).
+
+## 0.30.0
+
+- Rendered `base.just` gains a `doctor` recipe (shelf-49i): the version of every pinned tool, one line per missing piece, exit 1 when any is missing. A consumer re-runs `blueprint gate render` once; `just render` fails until it does. Windows and Unity-path parts of shelf-49i are not built.
+- Snapshot carries `gate-runner` 0.12.0 (pool sized at 0.5 GB a worker) and `process-lock` 0.5.0.
+
+## 0.29.2
+
+- Snapshot carries `mcp-http` 0.1.2 (wire-aliased overload params kept; an empty list reply is `[]`).
+
+## 0.29.1
+
+- Snapshot carries `mcp-http` 0.1.1 (adds the three test helpers; 0.1.0 was never pushed).
+
+## 0.29.0
+
+- Snapshot carries the new `mcp-http` package (v0.1.0, candidate: a built FastMCP server to OpenAPI 3.1 and Starlette routes; ADR 0037) and `a2effect` 0.4.0 (`AppError.http_status` resolved per error class). No audit row changes; a consumer that adopts them pins this tag.
+
 ## 0.28.0
 
 - Renames: `any-gate` is now `gate-runner` (module `gate_runner`), `any-gate-python` is `gate-runner-python`, `any-structure` is `coupling-report`. Rendered justfile parts call `gate_runner`: a consumer re-renders after bumping to this tag. Old `any-gate-v*` tags stay. Catalog manifests carry `kind = "tool"` (ADR 0008).

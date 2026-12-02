@@ -76,6 +76,7 @@ class NewBead:
     parent: str = ""
     deps: tuple[str, ...] = ()
     no_inherit_labels: bool = False
+    id: str = ""
 
 
 def _str(d: dict[str, Any], key: str) -> str:

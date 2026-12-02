@@ -11,7 +11,7 @@ package. Every Python rule applies. `{{mcp_root}}` is the folder holding the `py
 | project-hygiene | no `print()` in server code (ruff `T20`); logs go to stderr; stdout carries only JSON-RPC | ruff, stdio test |
 | build | stdio smoke test: real subprocess, handshake, list tools, one call, one bad call | gate (`pytest`) |
 | tests | in-memory `Client(server)` contract tests; Gherkin through `mcp-steps` where steps are shared | gate (`pytest`) |
-| surface-integrity | the tool list is a committed snapshot; property tests over the live list (description, annotations, schema) | gate (`pytest`) |
+| surface-integrity | every tool declared with `verbs.read` or `verbs.write` (four hints required), `verbs.lint` run as a test (no raw `.tool(`); the tool list is a committed snapshot; property tests over the live list (description, annotations, schema) | gate (`pytest`) |
 | architecture | the core does not import `fastmcp`; the server module is a thin adapter | untested (python-uv architecture tool open) |
 | binary-assets, embedded-script-lint, ci, hooks | not applicable | - |
 
@@ -55,7 +55,7 @@ uv run fastmcp inspect <file.py>:mcp --format mcp   # what a client would see, a
 - FastMCP 4 dumps `ToolAnnotations` in snake_case unless you pass `by_alias=True`; FastMCP 3 does not care. Dump the snapshot with `model_dump(mode="json", by_alias=True, exclude_none=True)` so it reads as the wire does. A 3 to 4 bump adds a `title` field to every tool in the snapshot.
 - `strict_input_validation` is off by default: `"10"` is coerced to `10`. Decide on purpose; the contract test for a wrong argument type must match the choice.
 - The official SDK renamed its server class: `mcp.server.fastmcp` is removed in `mcp` 2.x (`MCPServer` instead). Depend on `fastmcp`, not on the SDK's server class; import `mcp.types` only when you need a content type.
-- A tool body exception is masked by FastMCP before middleware sees it. Convert at the tool boundary (`ToolError`, or the shelf's `mcp-arg-errors` `ErrorWire.guard`), or the model gets a generic message.
+- A tool body exception is masked by FastMCP before middleware sees it. Convert at the tool boundary (`ToolError`, or `verbs`, which guards every tool), or the model gets a generic message.
 - Sync tools run in a thread pool in FastMCP 3 and later; do not rely on being on the event loop.
 - A banner or `rich` console on stdout breaks stdio. FastMCP writes its own to stderr; yours must too.
 - Tools list order should be deterministic (newer protocol revisions say SHOULD): register in a fixed order and sort in the snapshot.

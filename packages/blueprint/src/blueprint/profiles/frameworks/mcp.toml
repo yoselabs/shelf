@@ -11,7 +11,7 @@ source = "mcp-profile.md (2026-10-11): fastmcp 3.4.8 and 4.1.0 and mcp 2.3.0 run
 role = "framework-version"
 tool = "fastmcp (standalone, PrefectHQ) in [project].dependencies with a lower bound and a major cap, resolved in uv.lock; the negotiated protocol version is asserted in one test so an SDK bump that moves it shows as a diff"
 install = """`uv add 'fastmcp>=<x.y>,<<next major>'` (new servers: the current major, 4.x on 2026-10-11; 3.4.x is still maintained). \
-Never `mcp.server.fastmcp` (frozen v1 copy; gone in mcp 2.x) and never `from mcp.server.mcpserver import MCPServer` for a server the shelf's FastMCP packages (mcp-bridge, mcp-feedback, mcp-result-wire, mcp-arg-errors) must serve. \
+Never `mcp.server.fastmcp` (frozen v1 copy; gone in mcp 2.x) and never `from mcp.server.mcpserver import MCPServer` for a server the shelf's FastMCP packages (verbs, mcp-bridge) must serve. \
 One test reads `client.initialize_result` and asserts `.protocolVersion` equals the pinned revision string"""
 config = [
     { any = [
@@ -63,7 +63,7 @@ gate = '\bblueprint gate test(?:-all)?\b'
 role = "tests"
 tool = "in-memory contract tests: `Client(server)` against the built FastMCP object, no subprocess, no network; Gherkin through the shelf's mcp-steps where the steps are shared; a bad-argument call returns an is_error result an agent can act on"
 install = """`from fastmcp import Client` then `async with Client(server) as client:` (FastMCP's own testing page recommends this; pytest-asyncio with asyncio_mode = "auto", inline-snapshot for the structures). \
-Cover: the tool set equals the frozen set; one call per tool round-trips; a call with a wrong argument type and one with an unknown argument both come back `is_error=True` with text naming the argument (shelf package mcp-arg-errors makes that one shape); \
+Cover: the tool set equals the frozen set; one call per tool round-trips; a call with a wrong argument type and one with an unknown argument both come back `is_error=True` with text naming the argument (`verbs` makes that one shape); \
 a failing tool body comes back as the catalogued error, never a masked 'Error calling tool'. `raise_on_error=False` to inspect the error result"""
 config = [
     { any = [
@@ -83,12 +83,18 @@ gate = '\bblueprint gate test(?:-all)?\b'
 
 [[role]]
 role = "surface-integrity"
-tool = "the tool list is a committed snapshot: wire JSON of list_tools (names, descriptions, inputSchema, outputSchema, annotations), sorted, diffed by a test; plus property tests over the live list: every tool has a description, annotations that are set (not the pessimistic defaults), and inputSchema.additionalProperties false"
-install = """tests/contracts/test_tool_list.py: build the server, `list_tools()` through the in-memory Client, dump each tool with `model_dump(mode="json", by_alias=True, exclude_none=True)` (by_alias is required: tested, fastmcp 4.1.0 dumps annotations as read_only_hint without it, 3.4.8 dumps readOnlyHint either way; 4 also adds a `title` field, so a 3 to 4 bump shows in the snapshot), \
+tool = "every tool is declared with the shelf's `verbs` (`@verbs.read(open_world=...)` or `@verbs.write(destructive=..., idempotent=..., open_world=...)` on an `App`; the four hints are required, and the build check refuses a tool missing one), and one test runs `verbs.lint` so a raw `.tool(`, `add_tool(` or `FunctionTool.from_function(` fails `just check`; the tool list is a committed snapshot: wire JSON of list_tools (names, descriptions, inputSchema, outputSchema, annotations), sorted, diffed by a test; plus property tests over the live list: every tool has a description, annotations that are set (not the pessimistic defaults; with `verbs` the build check refuses a tool missing any of the four), and inputSchema.additionalProperties false"
+install = """`uv add 'verbs>=0.1,<1'`; build with `verbs.App(name, version=...)`, `app.include(router, group=...)`, `await app.server()`; hooks for what only the app knows: `App(hint_for=, shape=)`. tests/test_verbs_declared.py: `from verbs.lint import main; assert main(["src"]) == 0`. \
+tests/contracts/test_tool_list.py: build the server, `list_tools()` through the in-memory Client, dump each tool with `model_dump(mode="json", by_alias=True, exclude_none=True)` (by_alias is required: tested, fastmcp 4.1.0 dumps annotations as read_only_hint without it, 3.4.8 dumps readOnlyHint either way; 4 also adds a `title` field, so a 3 to 4 bump shows in the snapshot), \
 sort by name, compare with tests/contracts/<name>.snapshot.json; regenerate only on purpose through an env var (a2kay: A2KAY_UPDATE_SNAPSHOT=1). \
 Property asserts: description non-empty; `annotations` present with all of readOnlyHint, destructiveHint, idempotentHint, openWorldHint set explicitly (FastMCP defaults are readOnly false, destructive true, openWorld true); a read tool is readOnly and not destructive; no dotted or prefixed names that the code lacks; total serialized size under a budget. \
 Pattern: a2kay tests/contracts/test_mcp_tool_list.py"""
 config = [
+    { path = "{py}pyproject.toml", contains = '"verbs>=' },
+    { any = [
+        { path = "{py}tests/*.py", contains = "verbs.lint" },
+        { path = "{py}tests/*/*.py", contains = "verbs.lint" },
+    ] },
     { any = [
         { path = "{py}tests/*.snapshot.json" },
         { path = "{py}tests/*/*.snapshot.json" },

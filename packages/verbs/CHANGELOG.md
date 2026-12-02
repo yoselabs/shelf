@@ -1,0 +1,43 @@
+# verbs — changelog
+
+AI-facing only: one line per contract-shape change, arrow notation. No prose, no rationale
+(the ledger carries that). Read this before source/README when reconciling a pin
+(agent-loop.md WORKFLOW: RECEIVE).
+
+## 0.2.0
+
+- new: `App.feedback(*, endpoint, api_key, extra_instructions=None)` adds the fixed `report_feedback(subject, note, request=None, response=None, wanted=None)` verb (OTLP/HTTP logs, best-effort: a failure is logged, never raised; `{"sent": bool}` says a send was attempted); folded in from `mcp-feedback` 0.3.1
+- changed: `report_feedback` is now declared `openWorldHint=True` (it posts to an external endpoint; mcp-feedback said False)
+- changed: `App.add(fn, *, group)` and `App.include(owner, *, group)` take `group` with no default (`group=None` says flat, on purpose); `UngroupedToolError` when a flat tool is named `<group>_...` of an existing group (raised by `tools()`, `server()`, `cli()`, `api()`)
+- new: the CLI names a grouped verb without its `<group>_` prefix (MCP and API names unchanged); every OpenAPI operation of a grouped tool carries `tags: [group]`
+- removed: the `testing` extra (httpx is a runtime dependency now)
+- removed from the shelf, not deprecated: `mcp-feedback`, `mcp-arg-errors` (its code lives in `verbs`), `mcp-result-wire`, `argparse-mcp`; their tags stay
+
+## 0.1.0
+
+- new: package born as `mcp-http` 0.1.2 (git mv, behaviour unchanged): `await mount(server, *, etag=None, errors=None, title="API", version="0") -> Starlette`, `await document(...)`, `MAX_QUERY`, `PROBLEM`, `ElicitationUnavailableError`; testing helpers `testing_query`, `testing_stale304`, `testing_degradation`
+- new: `App(name, *, version, instructions=None)` with `.registry` (the one FastMCP), `.add(fn, *, group=None)`, `.include(owner, *, group=None)`, `await .tools(surface=None)`, `await .server()`; `read(*, open_world, name, title, description, surfaces)`, `write(*, destructive, idempotent, open_world, ...)`; `require_declared(server)`; `UndeclaredToolError`; `Surface`
+- `mount` and `document` now raise `UndeclaredToolError` for a tool missing any of the four hints (was: accepted); `import verbs` imports neither fastmcp nor starlette
+- new: `await App.cli()` -> `Cli` (`<group> <verb> --flags` from each signature through verb-cli; `.parse(argv)`, `.parser(prog=)`, `.names()`, `await .run(argv)` prints the value as JSON and exits with the error's `cli_exit_code`, an untyped failure a defect with a trace id and exit 1); `await App.api(*, auth, etag=None, errors=None)` (auth required, no default; MCP middleware never reaches it, replies are plain JSON)
+- new: `App.server()` guards every tool (typed error as its own envelope, anything else a defect with a trace id) and adds the argument-error middleware: `invalid_argument` names the argument, `unknown_argument` says the client's tool list is stale; `App(hint_for=(tool, argument) -> str | None, shape=tool -> tool)` are the app's two hooks; the MCP tool list is trimmed (no null or false default, no nested `additionalProperties: false`, no output schema)
+- new: `python -m verbs.lint <dir>` fails on a raw `.tool(`, `add_tool(` or `from_function(`
+- import name `mcp_http` -> `verbs`; distribution `mcp-http` -> `verbs`; history below is mcp-http's
+
+## mcp-http history (0.1.2)
+
+- Overload narrowing matches a parameter to its schema property by wire name (`type_` is `type`): a wire-aliased param is no longer dropped from an overloaded tool
+- A tool with nothing to return as text answers `[]` when it returns a list (null otherwise), never `{"text": []}`
+
+## 0.1.1
+
+- Test helpers `testing_query`, `testing_stale304`, `testing_degradation` (per-call degradation, stale-304 after a write, GET query round-trip); the shared assertion lives in `_check.require`
+
+## 0.1.0
+
+- new: `await mount(server, *, etag=None, errors=None, title="API", version="0") -> Starlette`; `await document(server, ...) -> bytes`; `MAX_QUERY`; `PROBLEM`; `ElicitationUnavailableError`
+- routes: `GET /openapi.json`; `/v1/<tool>` or `/v1/<tool>_<n>` per overload; flat-scalar read-only tool  ⇒  `GET` (+ `POST` for a big input), else `POST`
+- failure  ⇒  `application/problem+json` of the a2effect envelope, status from the class's `http_status`
+
+## unreleased
+
+- new: `mcp_http.testing_stale304.assert_writes_invalidate_reads(server, *, etag, reads, writes)`; extra `testing` (httpx)

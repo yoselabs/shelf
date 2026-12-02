@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 import pytest
 from pydantic import Field
-from verb_cli import POSITIONAL, VerbCli, VerbCliError, choice_flags_of, flags_of
+from verb_cli import POSITIONAL, GroupedCli, VerbCli, VerbCliError, choice_flags_of, flags_of
 from verb_cli.testing import assert_help_tree
 
 
@@ -99,3 +99,66 @@ def test_a_verb_parameter_that_clashes_with_a_shared_one_is_refused() -> None:
 def test_flags_of_keeps_a_literal_one_json_flag_and_choice_flags_of_makes_choices() -> None:
     assert flags_of(show)[2].needs_json is True
     assert choice_flags_of(show)[2].choices == ("short", "full")
+
+
+def _grouped() -> GroupedCli:
+    def ping() -> str:
+        """Ping."""
+        return "pong"
+
+    def get(key: str) -> str:
+        """Get a key."""
+        return key
+
+    def drop(key: str, *, force: bool = False) -> str:
+        """Drop a key."""
+        return f"{key}{force}"
+
+    return GroupedCli({"ping": (None, ping), "get": ("store", get), "drop": ("store", drop)})
+
+
+def test_a_grouped_verb_is_group_then_verb_and_a_flat_one_is_alone() -> None:
+    cli = _grouped()
+    assert cli.names() == ["ping", "get", "drop"]
+    assert cli.parse(["ping"]).call() == "pong"
+    assert cli.parse(["store", "get", "--key", "a"]).call() == "a"
+    assert cli.parse(["store", "drop", "--key", "a", "--force"]).call() == "aTrue"
+
+
+def test_flags_are_per_group_and_a_missing_group_is_refused() -> None:
+    cli = _grouped()
+    assert {s.dest for s in cli.groups["store"].specs("drop")} == {"key", "force"}
+    with pytest.raises(SystemExit) as caught:
+        cli.parse(["get", "--key", "a"])
+    assert caught.value.code == 2
+
+
+def test_a_group_prefix_is_stripped_from_the_verb_name_and_a_collision_is_refused() -> None:
+    def project_delete(key: str) -> str:
+        """Delete a project."""
+        return key
+
+    def delete(key: str) -> str:
+        """Delete."""
+        return key
+
+    cli = GroupedCli({"project_delete": ("project", project_delete)})
+    assert cli.names() == ["delete"]
+    assert cli.parse(["project", "delete", "--key", "a"]).call() == "a"
+    with pytest.raises(VerbCliError, match="project"):
+        GroupedCli({"project_delete": ("project", project_delete), "delete": ("project", delete)})
+
+
+def test_the_help_is_three_short_levels(capsys: pytest.CaptureFixture[str]) -> None:
+    cli = _grouped()
+    for argv in ([], ["store"], ["store", "drop"]):
+        with pytest.raises(SystemExit):
+            cli.parse([*argv, "-h"], prog="app")
+    out = capsys.readouterr().out
+    root, group, verb = out.split("usage:")[1:]
+    assert "store" in root
+    assert "get drop" in root
+    assert "Get a key" not in root
+    assert "-h after its name" in root
+    assert "--key Get a key" in group
+    assert "--force" in verb

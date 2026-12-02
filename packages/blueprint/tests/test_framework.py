@@ -78,6 +78,7 @@ def test_no_framework_means_no_rows(repo: Repo) -> None:
 _SERVER = "from fastmcp import FastMCP\n\nmcp = FastMCP('demo')\n"
 _CLIENT = "from fastmcp import Client\n\nclient = Client('http://localhost/mcp')\n"
 _DEPENDS = 'dependencies = ["fastmcp>=3.4,<4"]'
+_WITH_VERBS = 'dependencies = ["fastmcp>=3.4,<4", "verbs>=0.1,<1"]'
 
 
 def _mcp(repo: Repo, *, dependency: str = _DEPENDS, source: str = _SERVER, root: str = ".") -> None:
@@ -119,6 +120,21 @@ def test_a_throwaway_server_in_tests_does_not_make_a_server(repo: Repo) -> None:
     assert _rows(repo) == {}
 
 
+def test_a_library_workspace_member_that_builds_a_fastmcp_is_not_a_server(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "shelf"\nversion = "0"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    _mcp(repo, root="packages/lib")
+    assert _rows(repo) == {}
+
+
+def test_a_workspace_with_an_entry_point_is_an_application_and_still_detects_its_server(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "app"\nversion = "0"\n[project.scripts]\napp = "app:main"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n',
+    )
+    _mcp(repo, root="packages/srv")
+    assert "framework.mcp.profile" in _rows(repo)
+
+
 def test_a_declared_framework_wins_over_detection(repo: Repo) -> None:
     _mcp(repo)
     repo.write("docs/blueprint/blueprint.toml", '[profile.frameworks]\nmcp = "elsewhere"\n')
@@ -132,7 +148,7 @@ def test_a_declared_framework_is_judged_even_when_nothing_is_detected(repo: Repo
 
 
 def _a2kay_shaped(repo: Repo) -> None:
-    _mcp(repo, dependency=_DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]')
+    _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]')
     repo.write("uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
         "tests/test_server.py",
@@ -140,6 +156,7 @@ def _a2kay_shaped(repo: Repo) -> None:
         "    assert Client(s) and r.is_error\n",
     )
     repo.write("tests/test_stdio.py", "t = StdioTransport\n")
+    repo.write("tests/test_verbs_declared.py", "from verbs.lint import main\n")
     repo.write("tests/contracts/test_tool_list.py", "tools = list_tools()\nhint = 'readOnlyHint'\n")
     repo.write("tests/contracts/tools.snapshot.json", "[]\n")
     repo.write("justfile", "check:\n\tuv run pytest\n")
@@ -281,6 +298,16 @@ def test_unity_strict_compile_passes_with_a_csc_rsp_beside_every_project_asmdef(
     assert _rows(repo)["framework.unity.architecture"][0] is Verdict.PASSING
 
 
+def test_unity_analyzer_props_in_the_project_folder_count_when_the_repo_root_props_hold_none(repo: Repo) -> None:
+    # shelf-eyz: lifesim scopes the analyzers in client/Directory.Build.props and keeps the root one free of Unity settings.
+    _unity_architecture(repo)
+    repo.write("Directory.Build.props", "<Project><PropertyGroup><LangVersion>14</LangVersion></PropertyGroup></Project>\n")
+    repo.write("Game/Directory.Build.props", "<GlobalAnalyzerConfigFiles />\n")
+    repo.write("Game/Assets/Scripts/Core/csc.rsp", _STRICT)
+    repo.write("Game/Assets/Scripts/Runtime/csc.rsp", _STRICT)
+    assert _rows(repo)["framework.unity.architecture"][0] is Verdict.PASSING
+
+
 def test_unity_rsp_without_the_strict_flags_does_not_count(repo: Repo) -> None:
     _unity_architecture(repo)
     repo.write("Game/Assets/Scripts/Core/csc.rsp", _STRICT)
@@ -346,7 +373,7 @@ def test_unity_ignores_missing_everywhere_still_fail(repo: Repo) -> None:
 
 def _a2kay_in_backend(repo: Repo) -> None:
     """`_a2kay_shaped`, with every file the mcp rows read moved into backend/ and a frontend/ beside it."""
-    _mcp(repo, dependency=_DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]', root="backend")
+    _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]', root="backend")
     repo.write("backend/uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
         "backend/tests/test_server.py",
@@ -354,6 +381,7 @@ def _a2kay_in_backend(repo: Repo) -> None:
         "    assert Client(s) and r.is_error\n",
     )
     repo.write("backend/tests/test_stdio.py", "t = StdioTransport\n")
+    repo.write("backend/tests/test_verbs_declared.py", "from verbs.lint import main\n")
     repo.write("backend/tests/contracts/test_tool_list.py", "tools = list_tools()\nhint = 'readOnlyHint'\n")
     repo.write("backend/tests/contracts/tools.snapshot.json", "[]\n")
     repo.write("frontend/package.json", '{"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1"}}')
@@ -384,3 +412,9 @@ def test_the_mcp_rows_in_backend_still_fail_when_the_files_are_missing(repo: Rep
     (repo.root / "backend/uv.lock").unlink()
     rows = _rows(repo)
     assert rows["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP
+
+
+def test_a_server_that_does_not_declare_its_tools_with_verbs_is_not_set_up(repo: Repo) -> None:
+    _a2kay_shaped(repo)
+    repo.write("pyproject.toml", '[project]\nname = "demo"\nversion = "0"\n' + _DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]')
+    assert _rows(repo)["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP

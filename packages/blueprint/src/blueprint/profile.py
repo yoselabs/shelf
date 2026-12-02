@@ -423,13 +423,17 @@ def _source_uses(folder: Path, needles: tuple[str, ...]) -> bool:
     return False
 
 
-def detect_frameworks(repo: Path, skip: tuple[str, ...] = ()) -> tuple[tuple[str, str], ...]:
-    """Each framework found within three levels of the root, with its folder: by marker file, then by dependency."""
+def detect_frameworks(repo: Path, skip: tuple[str, ...] = (), *, kind: str = "application") -> tuple[tuple[str, str], ...]:
+    """Each framework found within three levels of the root, with its folder: by marker file, then by dependency.
+
+    A library workspace ships packages, not servers: a member that builds a `FastMCP` is a framework for servers, so
+    the dependency rules are skipped there (a marker file still counts; a declared `[profile.frameworks]` always wins).
+    """
     found: list[tuple[str, str]] = []
     for name, marker in FRAMEWORK_MARKERS.items():
         roots = (marker.root(p) for p in walk(repo, marker.file, 5 if marker.folder else 4, skip))
         found += [(name, str(r.relative_to(repo)) or ".") for r in roots if r is not None]
-    for name, rule in FRAMEWORK_DEPENDENCIES.items():
+    for name, rule in () if kind == "library" else FRAMEWORK_DEPENDENCIES.items():
         for pyproject in walk(repo, "pyproject.toml", 4, skip):
             if _runtime_dependencies(pyproject) & set(rule.deps) and _source_uses(pyproject.parent, rule.used):
                 found.append((name, str(pyproject.parent.relative_to(repo)) or "."))
@@ -462,13 +466,14 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         if declared_stacks
         else tuple((s, _evidence_files(files)) for s, files in found.items())
     )
+    kind = str(declared.get("kind") or _detect_kind(repo, skip))
     profile = Profile(
-        kind=str(declared.get("kind") or _detect_kind(repo, skip)),
+        kind=kind,
         surfaces=tuple(declared.get("surfaces", ())),
         traits=tuple(declared.get("traits", ())),
         stacks=declared_stacks or tuple(found),
         tracker="beads" if (repo / ".beads").is_dir() else declared.get("tracker"),
-        frameworks=tuple((str(f), str(r)) for f, r in declared.get("frameworks", {}).items()) or detect_frameworks(repo, skip),
+        frameworks=tuple((str(f), str(r)) for f, r in declared.get("frameworks", {}).items()) or detect_frameworks(repo, skip, kind=kind),
         stack_files=stack_files,
         stack_roots=_stack_roots(found),
         edges=state.edges,

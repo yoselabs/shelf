@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "mutation-prune"
+why = "Blueprint's test.mutation-prune check needs a mutation-proven answer to 'which unit tests guard nothing' (docs/agents/testing.md: delete tests only with proof from a mutation run). a2kay wrote the runner as a project script with its own paths hardcoded; every repo would copy it."
+needs = "prune(PruneConfig(root, source, domains, ...), domain, full=) writing report.md and report.json; the mutation-prune CLI; run_mutant and the exit-code rule (only pytest's 1 kills); greedy_cover. Not yet adopted by a2kay (it removed its script in 89aff773) or by blueprint."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired

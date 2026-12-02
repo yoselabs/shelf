@@ -271,14 +271,14 @@ STEPS: walk `<shelf>/catalog/README.md`, ask per piece:
    as their first argument, and consumers pass that raw type around → the domain has a **thing**
    nobody extracted (ADR 0015). Evolve to the type (monotonic: it exposes more and removes
    nothing), keep the functions as thin delegates for one release.
-4. **Unused?** No active use-case past its TTL → **deprecate → delete** (decay is a virtue).
+4. **Unused?** No active use-case past its TTL → **delete** (decay is a virtue; never a `deprecated` step).
 5. **Over-promoted?** Turned out too niche / wrong shape → **demote**: duplicate back into its one
-   consumer, retire the package. Expected and cheap to undo here — that's the deal.
+   consumer, remove the package. Expected and cheap to undo here — that's the deal.
 6. **Inherited choice unproven?** A package carries an engine/tool/dep chosen on reputation or
    carried over from an earlier decision, never tested → `BENCH` it (below) and record the verdict.
 
-Never delete a *tag* (`PROMOTE` step 5); retiring a package means marking it `deprecated` and
-stopping new adoption.
+Never delete a *tag* (`PROMOTE` step 5); removing a package deletes its directory, manifest and use-cases in one change; the tags stay,
+so a pinned consumer keeps working.
 
 **Close the loop** (ADR 0009), same shape as `PROMOTE` step 8: `just catalog`, a `verdict`
 ledger row per action taken (merge/split/delete/demote, against the affected package(s)), `just

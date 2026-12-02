@@ -97,6 +97,7 @@ _ALLOWED = {
         ("git-porcelain/src/git_porcelain/real_observe.py", 1),
         ("jsonl-log/src/jsonl_log/_retention.py", 1),
         ("jsonl-log/src/jsonl_log/_rewrite.py", 1),
+        ("process-lock/src/process_lock/__init__.py", 1),
         ("stream-proc/src/stream_proc/procfs.py", 1),
         ("stream-proc/src/stream_proc/procmac.py", 1),
         ("stream-proc/src/stream_proc/tree.py", 3),

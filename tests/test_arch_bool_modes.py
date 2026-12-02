@@ -44,6 +44,17 @@ def _bool_modes(source: Source) -> Iterator[Hit]:
 
 
 _ALLOWED = {
+    **rows(
+        "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
+        "mutation-prune:prune:full",
+    ),
+    **rows(
+        "split: refuse and report a held lock whose recorded holder is dead, or replace its lock file and take it; "
+        "a destructive step the caller opts into per acquire, the default never breaks (process-lock 0.5.0; a separate "
+        "function would double the two acquire entry points)",
+        "process-lock:acquire:break_stale",
+        "process-lock:acquire_exclusive:break_stale",
+    ),
     # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",
@@ -103,6 +114,13 @@ _ALLOWED = {
     **rows(
         "fact: a query predicate on one `bd list` call (mirrors bd's own --all)",
         "beads-client:find:include_closed",
+    ),
+    **rows(
+        "fact: a flag the user types on the command line (the repo scope, the output format), not a code path",
+        "task-spec:lint:all_repos",
+        "task-spec:lint:json_",
+        "task-spec:queue:all_repos",
+        "task-spec:queue:json_",
     ),
     **rows(
         "fact: json.dumps's own formatting option, passed through (like indent)",
@@ -218,6 +236,17 @@ _POLICY_ALLOWED = {
     **rows(
         "fact: git reset's own --soft/--mixed/--hard, passed through; it names git's three reset depths",
         "git-porcelain:reset:mode",
+    ),
+    **rows(
+        "fact: a Literal CLI positional naming the verb's mode or the template kind, not a switch inside a function",
+        "task-spec:lint:mode",
+        "task-spec:template:kind",
+    ),
+    **rows(
+        "fact: the surfaces a verb mounts on (mcp, cli, api): data that selects tags on the one registry, no code path switches on it",
+        "verbs:surface_tags:surfaces",
+        "verbs:read:surfaces",
+        "verbs:write:surfaces",
     ),
     **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",

@@ -23,11 +23,11 @@ def slugify(text: str, *, max_length: int = DEFAULT_SLUG_LENGTH, fallback: str =
     Transliterated first (anyascii), so ``Проект`` is ``proekt`` and not the fallback every
     non-Latin title used to share. anyascii is the identity on ASCII, so an ASCII slug is
     what ``[^a-z0-9]+`` alone gives. Truncation happens after collapsing: ``max_length``
-    bounds the result, and a cut mid-word leaves no trailing hyphen.
+    bounds the result, the fallback included, and a cut mid-word leaves no trailing hyphen.
     """
     ascii_text = cast("str", anyascii(text))  # anyascii ships no annotations
     collapsed = _UNSAFE.sub("-", ascii_text.lower()).strip("-")
-    return collapsed[:max_length].rstrip("-") or fallback
+    return (collapsed[:max_length].rstrip("-") or fallback)[:max_length]
 
 
 #: Basename patterns, lowercase, of files that hold a credential because of what they are

@@ -86,6 +86,21 @@ preset:
 render:
     uv run blueprint gate render --repo . --check
 
+# What this machine has against what the repo pins: the version of every pinned tool, then one line per missing piece. One short command in place of probing
+# PATH tool by tool (shelf-49i). Exit 1 when anything is missing; the fix for a missing pin is `just tools`.
+[group('gate')]
+doctor:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    rc=0
+    for cmd in git just uv mise; do command -v "$cmd" >/dev/null || { echo "missing: $cmd is not on PATH"; rc=1; }; done
+    command -v mise >/dev/null || exit 1
+    export MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise"
+    mise ls --current
+    missing=$(mise ls --missing)
+    [ -z "$missing" ] || { echo "missing pinned tools (run just tools):"; echo "$missing"; rc=1; }
+    exit "$rc"
+
 # The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .

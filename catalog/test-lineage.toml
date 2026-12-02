@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "test-lineage"
+kind = "tool"
+tier = "T0"
+release = "test-lineage-v0.1.0"
+capability = "Stop guessing which tests guard which function — rank a Python code base's functions by the unit tests aimed at them (a test's target is the last call into the code before its first assert, resolved through the test file's imports, so a same-named test helper never steals it), and print a per-change report of every changed function's shape (cc, branches, statements, fan-out, IO kinds) before and after, with the tests aimed at it and a growth-only flag; static, no coverage run."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from a2kay scripts/lineage (metrics.py, check.py, and the import-resolved act-target step of build.py; a2kay deleted the folder in 89aff773, source read from its worktree laughing-mclaren-a5c7ec). The coverage-intersect index (build.py) stays out: attribution here is static. Born candidate; not tagged. Blueprint's test.lineage area is the intended consumer."

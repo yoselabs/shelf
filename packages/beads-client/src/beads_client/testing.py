@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from beads_client.errors import BdError, ErrorKind
 from beads_client.records import Bead, Dep
@@ -30,6 +31,81 @@ class Script:
     def say(self, out: str = "", err: str = "", code: int = 0) -> Script:
         self.replies.append(BdRun(code, out, err))
         return self
+
+
+class FakeBdRunner:
+    """A stateful stand-in for bd's ``create`` (with ``--id``), ``show``, ``list`` and ``update`` over an in-memory backlog.
+
+    A Runner: pass it to ``Bd(run=...)``. ``beads`` holds bd's own JSON rows by id; ``calls`` records every argv.
+    Verbs and flags it does not know answer exit 1, so a test cannot pass on a call the real bd would refuse.
+    """
+
+    def __init__(self) -> None:
+        self.beads: dict[str, dict[str, Any]] = {}  # Any: bd's JSON, foreign data
+        self.calls: list[list[str]] = []
+
+    def seed(self, bead_id: str, *, title: str = "", description: str = "", status: str = "open") -> None:
+        self.beads[bead_id] = {"id": bead_id, "title": title, "description": description, "status": status}
+
+    def __call__(self, argv: list[str], _cwd: str | None) -> BdRun:
+        self.calls.append(argv)
+        verb, *rest = argv[3:-1]
+        handler = {"create": self._create, "show": self._show, "list": self._list, "update": self._update}.get(verb)
+        return handler(rest) if handler else BdRun(1, "", f"unknown command {verb!r}")
+
+    @staticmethod
+    def _flags(args: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+        positional: list[str] = []
+        flags: dict[str, list[str]] = {}
+        i = 0
+        while i < len(args):
+            if args[i].startswith("-"):
+                name = args[i]
+                if name == "--all":
+                    flags.setdefault(name, []).append("")
+                    i += 1
+                else:
+                    flags.setdefault(name, []).append(args[i + 1])
+                    i += 2
+            else:
+                positional.append(args[i])
+                i += 1
+        return positional, flags
+
+    def _missing(self, bead_id: str) -> BdRun:
+        return BdRun(1, "", f"Issue {bead_id} not found")
+
+    def _create(self, args: list[str]) -> BdRun:
+        (title,), flags = self._flags(args)
+        bead_id = flags["--id"][0] if "--id" in flags else f"fake-{len(self.beads) + 1}"
+        if bead_id in self.beads:
+            return BdRun(1, "", f"issue {bead_id} already exists")
+        row: dict[str, Any] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
+        row["description"] = flags.get("--description", [""])[0]
+        self.beads[bead_id] = row
+        return BdRun(0, json.dumps(row), "")
+
+    def _show(self, args: list[str]) -> BdRun:
+        row = self.beads.get(args[0])
+        return BdRun(0, json.dumps([row]), "") if row else self._missing(args[0])
+
+    def _list(self, args: list[str]) -> BdRun:
+        _, flags = self._flags(args)
+        rows = [r for r in self.beads.values() if "--all" in flags or r["status"] != "closed"]
+        return BdRun(0, json.dumps(rows), "")
+
+    def _update(self, args: list[str]) -> BdRun:
+        (bead_id,), flags = self._flags(args)
+        row = self.beads.get(bead_id)
+        if row is None:
+            return self._missing(bead_id)
+        for flag, key in (("--title", "title"), ("--description", "description"), ("--status", "status")):
+            if flag in flags:
+                row[key] = flags[flag][0]
+        for pair in flags.get("--set-metadata", []):
+            name, _, value = pair.partition("=")
+            row.setdefault("metadata", {})[name] = value
+        return BdRun(0, json.dumps([row]), "")
 
 
 class FakeTaskReadClient:
