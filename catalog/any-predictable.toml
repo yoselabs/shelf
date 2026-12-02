@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-predictable"
+kind = "any-lib"
+tier = "T1"
+release = "any-predictable-v0.1.0"
+capability = "Find the Python a type checker cannot make predictable, as any-arch rules with a hint an AI can act on: a public function that calls for a Hypothesis property test and has none (loop, related numbers, round-trip pair, normaliser, parser, collection transform, division; pytest-bdd's given does not count), and a branch that silently ignores a newly added member of an Enum, Literal or tagged union where pyrefly strict does not force exhaustiveness (dispatch tables, subset sets, else-raise, side-effect chains, .value strings)."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Finders only; the engine is any-arch and the consumer owns its rows (beads shelf-i8bj and shelf-86fo, home decided 2026-12-02). Born candidate; the shelf's tests/test_arch_hypothesis_needed.py and tests/test_arch_exhaustive_branches.py are its first consumers. Not here: default-else chains (about 40% deliberate), ternary chains, flows through a plain str. Revisit if the pack stays at these two rules with no second consumer after 90 days."
