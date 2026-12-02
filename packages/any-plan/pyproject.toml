@@ -1,0 +1,32 @@
+[project]
+name = "any-plan"
+version = "0.1.0"
+description = "A program as data: a generator yields typed effects, its declared yield type is the effect row, and one program runs under a real, a model (every outcome of every effect) and a seeded simulation interpreter."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "atomic-io>=0.3,<1",
+    "process-lock>=0.4,<1",
+    "stream-proc>=0.19,<1",
+]
+
+[tool.uv.sources]
+atomic-io = { workspace = true }
+process-lock = { workspace = true }
+stream-proc = { workspace = true }
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_plan"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
