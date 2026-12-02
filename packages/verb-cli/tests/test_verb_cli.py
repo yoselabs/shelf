@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 import pytest
 from pydantic import BaseModel, Field
-from verb_cli import FlagJsonError, VerbCliError, flags_of, kwargs_of, to_argparse
+from verb_cli import FlagJsonError, FlagSpec, VerbCliError, flags_of, kwargs_of, to_argparse
 
 
 class _Where(BaseModel):
@@ -39,7 +39,7 @@ def test_the_alias_names_the_flag_and_the_description_is_the_help() -> None:
     assert [(s.dest, s.flag, s.required, s.help) for s in specs] == [
         ("type_", "--type", True, "the kind"),
         ("id_", "--id", True, "text"),
-        ("where", "--where", False, "JSON object"),
+        ("where", "--where", False, 'JSON object {"field": …, "value": …}'),
     ]
 
 
@@ -129,7 +129,7 @@ def test_a_param_without_a_description_shows_its_type_label() -> None:
         "ratio": "number",
         "where": "path",
         "flag": "true or false",
-        "doc": "JSON object",
+        "doc": 'JSON object {"a": …}',
         "items": "JSON array",
         "mode": "JSON value",
         "note": "given",
@@ -140,3 +140,48 @@ def test_every_flag_of_a_parser_has_help_text() -> None:
     parser = argparse.ArgumentParser()
     to_argparse(parser, flags_of(_typed))
     assert all(a.help for a in parser._actions if a.dest != "help")
+
+
+class Level(BaseModel):
+    level: str
+    reason: str
+
+
+def test_a_model_flag_without_a_description_names_its_keys() -> None:
+    async def fn(*, sensitive: Level | None = None) -> None: ...
+
+    (spec,) = flags_of(fn)
+    assert spec.help == 'JSON object {"level": …, "reason": …}'
+
+
+async def _every_kind(
+    *,
+    ref: str,
+    n: int = 3,
+    ratio: float = 0.5,
+    where: Path | None = None,
+    on: bool = False,
+    mode: Literal["a", "b"] = "a",
+    tags: list[str] | None = None,
+    doc: dict[str, int] | None = None,
+    kind: str | list[str] | None = None,
+) -> None: ...
+
+
+def test_a_spec_survives_a_round_trip_through_json_and_still_makes_the_same_flag() -> None:
+    import json  # noqa: PLC0415
+
+    from verb_cli import choice_flags_of, spec_from_json, spec_to_json  # noqa: PLC0415
+    from verb_cli.lenient import lenient_kwargs_of  # noqa: PLC0415
+
+    specs = choice_flags_of(_every_kind)
+    back = [spec_from_json(json.loads(json.dumps(spec_to_json(s)))) for s in specs]
+    argv = ["--ref", "r", "--n", "4", "--mode", "b", "--tags", "x", "--tags", "y", "--doc", '{"a": 1}', "--kind", "word", "--on"]
+
+    def parsed(items: list[FlagSpec]) -> dict[str, object]:
+        parser = argparse.ArgumentParser()
+        to_argparse(parser, items)
+        return lenient_kwargs_of(parser.parse_args(argv), items)
+
+    assert parsed(back) == parsed(specs)
+    assert parsed(back)["kind"] == "word"

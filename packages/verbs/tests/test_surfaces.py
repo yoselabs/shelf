@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, override
 
 import pytest
@@ -132,3 +133,37 @@ async def test_what_an_app_adds_to_the_mcp_server_never_reaches_the_api() -> Non
         reply = await client.get("/v1/rows")
     assert reply.headers["content-type"].startswith("application/json")
     assert reply.json() == [{"id": "1", "name": "x"}]
+
+
+async def test_server_of_an_apps_own_surface_keeps_registry_names_and_skips_the_agent_shape() -> None:
+    class Spoke:
+        @verbs.read(open_world=False, surfaces=("spoke",), name="note_get")
+        async def get(self, note_id: str) -> str:
+            """Read a note."""
+            return note_id
+
+    app = verbs.App("demo", version="1", surfaces=("spoke",), shape=lambda tool: tool.model_copy(update={"name": "renamed"}))
+    app.include(Spoke(), group="note")
+    server = await app.server(surface="spoke", name="demo-spoke")
+    assert server.name == "demo-spoke"
+    async with Client(server) as client:
+        assert [t.name for t in await client.list_tools()] == ["note_get"]
+        assert (await client.call_tool("note_get", {"note_id": "7"})).content[0].text == "7"
+
+
+def test_a_server_can_be_built_without_awaiting() -> None:
+    app = _app()
+    server = app.build_server()
+    assert {t.name for t in asyncio.run(server.list_tools())} == {"get", "drop"}
+
+
+async def test_group_of_a_registered_tool() -> None:
+    by_name = {t.name: verbs.group_of(t) for t in await _app().tools()}
+    assert by_name["get"] == "note"
+    flat = verbs.App("demo", version="1")
+    flat.include(Notes(), group=None)
+    assert {verbs.group_of(t) for t in await flat.tools()} == {None}
+
+
+def test_tools_can_be_listed_without_awaiting() -> None:
+    assert {t.name for t in _app().build_tools(surface="cli")} == {"get", "drop", "add_note"}

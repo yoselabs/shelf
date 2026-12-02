@@ -88,6 +88,10 @@ class VerbCli:
         """The verb's own flags and positionals, shared parameters excluded."""
         return list(self._specs[name])
 
+    def _flags(self, name: str) -> list[vc.FlagSpec]:
+        """Every flag the verb's parser reads: its own and the shared ones (what a rewrite of its words must know)."""
+        return [*self._specs[name], *self._shared_specs]
+
     def parser(self, *, prog: str | None = None, description: str | None = None) -> argparse.ArgumentParser:
         """The parser: one subparser per verb, its help the first line of the docstring."""
         parser = _Parser(prog=prog, description=description or "Commands.")
@@ -103,13 +107,17 @@ class VerbCli:
             vc.to_argparse(child, [*self._specs[name], *self._shared_specs])
         return parser
 
-    def invocation(self, ns: argparse.Namespace, *, lenient: bool = False) -> Invocation:
+    def invocation(self, ns: argparse.Namespace, *, lenient: Lenient | bool = False) -> Invocation:
         """The call a parsed namespace asks for; ``lenient`` takes a bare word for a JSON flag it does not parse as."""
         from verb_cli.lenient import lenient_kwargs_of  # noqa: PLC0415
 
         name: str = ns._verb  # noqa: SLF001
         fn = self.verbs[name]
-        kwargs = (lenient_kwargs_of if lenient else vc.kwargs_of)(ns, self._specs[name])
+        kwargs = (
+            lenient_kwargs_of(ns, self._specs[name], lenient if not isinstance(lenient, bool) else None)
+            if lenient
+            else vc.kwargs_of(ns, self._specs[name])
+        )
         shared = self.shared(**vc.kwargs_of(ns, self._shared_specs)) if self.shared is not None else None
         if shared is not None:
             hints = typing.get_type_hints(fn)
@@ -123,8 +131,8 @@ class VerbCli:
         if lenient is not None and words and words[0] in self.verbs:
             from verb_cli.lenient import rewrite  # noqa: PLC0415
 
-            words = [words[0], *rewrite(words[1:], self.specs(words[0]), lenient)]
-        return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient is not None)
+            words = [words[0], *rewrite(words[1:], self._flags(words[0]), lenient)]
+        return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient if lenient is not None else False)
 
 
 class GroupedCli:
@@ -167,8 +175,11 @@ class GroupedCli:
             prog=prog,
             description=description or "Commands.",
             epilog=epilog or ("Details of a group or a command: add -h after its name." if self.groups else None),
+            formatter_class=argparse.RawDescriptionHelpFormatter,  # the app's own description and epilog keep their lines
         )
-        head = parser.add_subparsers(dest="_head", metavar="command", required=True)
+        head = parser.add_subparsers(
+            dest="_head", metavar="command", required=True, help="a group (its verbs are listed under it) or a command"
+        )
         for name, fn in self.flat.verbs.items():
             self._leaf(head, self.flat, name, fn, _first_line(inspect.getdoc(fn)) or name).set_defaults(_group=None, _verb=name)
         for group, cli in self.groups.items():
@@ -209,7 +220,7 @@ class GroupedCli:
         stop = rest.index("--") if "--" in rest else len(rest)
         return [*rest[:stop], *lead, *rest[stop:]]
 
-    def invocation(self, ns: argparse.Namespace, *, lenient: bool = False) -> Invocation:
+    def invocation(self, ns: argparse.Namespace, *, lenient: Lenient | bool = False) -> Invocation:
         """The call a parsed namespace asks for."""
         return (self.groups[ns._group] if ns._group else self.flat).invocation(ns, lenient=lenient)  # noqa: SLF001
 
@@ -221,10 +232,10 @@ class GroupedCli:
 
             if len(words) > 1 and words[0] in self.groups and words[1] in self.groups[words[0]].verbs:
                 cli = self.groups[words[0]]
-                words = [*words[:2], *rewrite(words[2:], cli.specs(words[1]), lenient)]
+                words = [*words[:2], *rewrite(words[2:], cli._flags(words[1]), lenient)]  # noqa: SLF001
             elif words and words[0] in self.flat.verbs:
-                words = [words[0], *rewrite(words[1:], self.flat.specs(words[0]), lenient)]
-        return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient is not None)
+                words = [words[0], *rewrite(words[1:], self.flat._flags(words[0]), lenient)]  # noqa: SLF001
+        return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient if lenient is not None else False)
 
 
 def _positional_args(fn: Callable[..., Any], kwargs: dict[str, Any]) -> tuple[Any, ...]:
