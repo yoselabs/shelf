@@ -66,6 +66,7 @@ any-agent = { workspace = true }
 any-mailbox = { workspace = true }
 any-disk = { workspace = true }
 coupling-report = { workspace = true }
+test-lineage = { workspace = true }
 any-recorded-fixture = { workspace = true }
 task-spec = { workspace = true }
 # test-reach composes py-symbols.
@@ -361,6 +362,7 @@ testpaths = [
     "packages/mcp-app/tests",
     "packages/any-disk/tests",
     "packages/coupling-report/tests",
+    "packages/test-lineage/tests",
     "packages/any-plugin-cache/tests",
     "packages/plugin-surface/tests",
     "packages/process-lock/tests",
@@ -482,6 +484,7 @@ root_packages = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -586,6 +589,7 @@ source_modules = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -692,6 +696,7 @@ modules = [
     "any_ttl_cache",
     "any_disk",
     "coupling_report",
+    "test_lineage",
     "any_plugin_cache",
     "plugin_surface",
     "process_lock",
@@ -810,6 +815,8 @@ ignore_imports = [
     "any_pipeline.filestore -> atomic_io",
     "any_speech.cli -> verb_cli",
     "coupling_report.cli -> verb_cli",
+    "test_lineage.shape -> content_digest",
+    "test_lineage.cli -> verb_cli",
     "task_spec.cli -> verb_cli",
     "any_agent.procs -> stream_proc",
     "any_agent.supervisor -> stream_proc",
@@ -1067,6 +1074,7 @@ packages = [
     "any-contract",
     "any-disk",
     "coupling-report",
+    "test-lineage",
     "any-failure-fp",
     "any-file",
     "any-frontmatter",

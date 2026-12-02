@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "test-lineage"
+why = "Blueprint's testing area (test.lineage) ranks functions by the tests aimed at them and reports each change's shape and tests. Planned, not wired: protection is earned, so the row waits for the package to prove itself on the shelf and a2kay."
+needs = "rank(root) -> [Ranked]; change_report(root, base) -> Report with growth-only cc / fan-out flags; CLI `test-lineage rank ROOT`, `test-lineage change ROOT --strict`; attribution resolved through the test file's imports."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired -- the planned retention claim until the blueprint row lands
