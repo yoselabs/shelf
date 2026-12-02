@@ -281,6 +281,16 @@ def test_unity_strict_compile_passes_with_a_csc_rsp_beside_every_project_asmdef(
     assert _rows(repo)["framework.unity.architecture"][0] is Verdict.PASSING
 
 
+def test_unity_analyzer_props_in_the_project_folder_count_when_the_repo_root_props_hold_none(repo: Repo) -> None:
+    # shelf-eyz: lifesim scopes the analyzers in client/Directory.Build.props and keeps the root one free of Unity settings.
+    _unity_architecture(repo)
+    repo.write("Directory.Build.props", "<Project><PropertyGroup><LangVersion>14</LangVersion></PropertyGroup></Project>\n")
+    repo.write("Game/Directory.Build.props", "<GlobalAnalyzerConfigFiles />\n")
+    repo.write("Game/Assets/Scripts/Core/csc.rsp", _STRICT)
+    repo.write("Game/Assets/Scripts/Runtime/csc.rsp", _STRICT)
+    assert _rows(repo)["framework.unity.architecture"][0] is Verdict.PASSING
+
+
 def test_unity_rsp_without_the_strict_flags_does_not_count(repo: Repo) -> None:
     _unity_architecture(repo)
     repo.write("Game/Assets/Scripts/Core/csc.rsp", _STRICT)
