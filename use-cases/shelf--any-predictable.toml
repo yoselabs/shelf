@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "any-predictable"
+why = "A scanner of the shelf's public functions found that Hypothesis tests on the ones that loop, parse, round-trip or normalise find real defects (3 real, 1 borderline from 19 tests, 2026-12-02), but nothing says which functions still lack one. tests/test_arch_hypothesis_needed.py makes a new uncovered function fail the gate and tells the AI which property to write."
+needs = "rule(root, rows) returning an any-arch Rule keyed path:function#CODE, the P1..P7 finders with their hint text, and a check that resolves Hypothesis's given through the imports so pytest-bdd's given does not count."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active" # active | retired

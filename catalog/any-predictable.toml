@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-predictable"
+kind = "any-lib"
+tier = "T1"
+release = "any-predictable-v0.1.0"
+capability = "Stop hand-picking which functions deserve a property test: seven AST finders name the public functions that call for a Hypothesis test (loop, related numbers, round-trip pair, normaliser, parser, collection transform, division), a check says whether the package's tests test the function with Hypothesis (pytest-bdd's given does not count), and the failure text tells an AI which property to write."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Finders for any-arch (bead shelf-i8bj); the engine and the consumer's rows stay in any-arch and the consumer's tests/test_arch_*.py. Born candidate; the shelf's own arch test is its first consumer. Revisit if the pack stays at one finder set with no second consumer after 90 days."
