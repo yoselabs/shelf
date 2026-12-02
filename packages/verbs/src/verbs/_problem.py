@@ -40,6 +40,14 @@ class UnknownArgumentError(McpHttpError):
     http_status = 400
 
 
+class UnknownToolError(McpHttpError):
+    """The server has no tool of this name; the error lists the ones it has."""
+
+    kind = "input"
+    code = "unknown_tool"
+    http_status = 404
+
+
 class UnknownOperationError(McpHttpError):
     """No such operation."""
 
@@ -129,7 +137,11 @@ def _dump(payload: Mapping[str, Any]) -> bytes:
 
 
 def render_fault(fault: ArgumentFault, hint_for: Callable[[str, str], str | None] | None = None) -> AppError:
-    """The typed error an argument fault stands for; `hint_for(tool, argument)` may replace the stale-list hint of an unknown one."""
+    """The typed error an argument fault stands for; `hint_for(tool, argument)` may give a hint (it beats the stale-list one)."""
+    details: dict[str, Any] = {"tool": fault.tool, "argument": fault.argument}
+    hint = hint_for(fault.tool, fault.argument) if hint_for else None
     if not fault.unknown:
-        return InvalidArgumentError(fault.message)
-    return UnknownArgumentError(fault.message, hint=(hint_for(fault.tool, fault.argument) if hint_for else None) or fault.hint)
+        return InvalidArgumentError(fault.message, hint=hint, details=details)
+    if fault.takes:
+        details["takes"] = list(fault.takes)
+    return UnknownArgumentError(fault.message, hint=hint or fault.hint, details=details)

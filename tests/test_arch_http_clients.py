@@ -21,6 +21,8 @@ _TEST_FILES = {
     "asgi-token-gate/tests/test_asgi_token_gate.py": "legitimate: in-process ASGI transport",
     "verbs/tests/test_api.py": "legitimate: in-process ASGI transport over the projected routes",
     "verbs/tests/test_parity.py": "legitimate: in-process ASGI transport over the app's api surface",
+    "verbs/tests/test_review_fixes.py": "legitimate: in-process ASGI transport over the app's api surface",
+    "verbs/tests/test_api_policy.py": "legitimate: in-process ASGI transport over the app's api surface",
     "verbs/tests/test_surfaces.py": "legitimate: in-process ASGI transport over the app's api surface",
     "verbs/tests/test_api_regressions.py": "legitimate: in-process ASGI transport over the projected routes",
     "verbs/src/verbs/testing_stale304.py": "legitimate: a test helper, in-process ASGI transport over the projected routes",

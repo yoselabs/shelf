@@ -162,3 +162,51 @@ def test_the_help_is_three_short_levels(capsys: pytest.CaptureFixture[str]) -> N
     assert "-h after its name" in root
     assert "--key Get a key" in group
     assert "--force" in verb
+
+
+def _pct(
+    *, rate: Annotated[str, Field(description="a 95% rate")] = "x", tags: Annotated[list[str] | None, Field(description="labels")] = None
+) -> list[str]:
+    """Reads ~95% of pages."""
+    return [rate, *(tags or [])]
+
+
+def test_a_percent_sign_in_help_text_does_not_break_help() -> None:
+    cli = GroupedCli({"pct": (None, _pct), "pct_other": ("g", _pct)})
+    for argv in (["-h"], ["pct", "-h"], ["g", "-h"], ["g", "pct_other", "-h"]):
+        with pytest.raises(SystemExit) as stop:
+            cli.parse(argv)
+        assert stop.value.code == 0
+
+
+def test_a_list_of_scalars_is_a_repeatable_flag_and_json_still_works() -> None:
+    cli = VerbCli({"pct": _pct})
+    assert cli.parse(["pct", "--tags", "a", "--tags", "b"]).call() == ["x", "a", "b"]
+    assert cli.parse(["pct", "--tags", '["a","b"]']).call() == ["x", "a", "b"]
+
+
+def test_a_grouped_cli_folds_shared_flags_and_shows_group_descriptions_and_root_texts(capsys: pytest.CaptureFixture[str]) -> None:
+    cli = GroupedCli({"show": (None, show), "thing_show": ("thing", show)}, shared=Target, descriptions={"thing": "Things of the repo."})
+    assert cli.parse(["thing", "show", "x", "--repo", "/r"]).call()["repo"] == "/r"
+    assert cli.parse(["show", "x", "--rev", "abc"]).call()["rev"] == "abc"
+    parser = cli.parser(prog="app", description="The app.", epilog="More: app group -h.")
+    with pytest.raises(SystemExit):
+        parser.parse_args(["-h"])
+    out = capsys.readouterr().out
+    assert "The app." in out
+    assert "More: app group -h." in out
+    assert "Things of the repo." in out
+    assert "Details of a group" not in out
+
+
+def words(*, find: Annotated[list[str], POSITIONAL], limit: int = 5) -> tuple[list[str], int]:
+    """Find by words."""
+    return find, limit
+
+
+def test_a_list_of_scalars_marked_positional_takes_the_words_one_by_one() -> None:
+    cli = VerbCli({"words": words})
+    assert cli.parse(["words", "a", "b", "--limit", "2"]).call() == (["a", "b"], 2)
+    assert cli.parse(["words", "a"]).call() == (["a"], 5)
+    with pytest.raises(SystemExit):
+        cli.parse(["words"])  # a required list needs at least one word

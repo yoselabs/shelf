@@ -1,0 +1,270 @@
+"""The CLI is a view of the registry with the app's policy: exit codes, hooks, shared flags, aliases, commands, surfaces."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from dataclasses import dataclass
+from typing import Annotated, Any
+
+import pytest
+import verbs
+from a2effect.errors import AuthError, InfrastructureError, InputError
+from fastmcp import Client
+from pydantic import Field
+from verb_cli import POSITIONAL, Lenient
+
+
+class BadError(InputError):
+    kind = "input"
+    code = "bad"
+    http_status = 400
+
+
+class DownError(InfrastructureError):
+    kind = "infra"
+    code = "down"
+    http_status = 503
+
+
+class NopeError(AuthError):
+    kind = "auth"
+    code = "nope"
+    http_status = 401
+
+
+@dataclass(frozen=True)
+class Target:
+    repo: Annotated[str, Field(description="the repository")] = "."
+
+
+class Tasks:
+    """Tasks of a repo."""
+
+    @verbs.read(open_world=False)
+    async def list(self, repo: str = ".", *, words: Annotated[list[str] | None, POSITIONAL] = None) -> dict[str, Any]:
+        """List the tasks."""
+        return {"repo": repo, "words": words}
+
+    @verbs.read(open_world=False)
+    def sync_count(self) -> int:
+        """A plain function, not a coroutine."""
+        return 3
+
+    @verbs.read(open_world=False)
+    async def check(self) -> verbs.Reply[dict[str, str]]:
+        """Check: a verdict with an exit code."""
+        return verbs.Reply({"verdict": "red"}, exit_code=1)
+
+    @verbs.read(open_world=False)
+    async def bad(self) -> str:
+        """Refuse."""
+        msg = "no good"
+        raise BadError(msg, hint="try again")
+
+    @verbs.read(open_world=False)
+    async def down(self) -> str:
+        """Fail on infrastructure."""
+        msg = "gone"
+        raise DownError(msg)
+
+    @verbs.read(open_world=False)
+    async def locked(self) -> str:
+        """Fail on auth."""
+        msg = "locked"
+        raise NopeError(msg)
+
+    @verbs.read(open_world=False)
+    async def boom(self) -> str:
+        """Crash."""
+        msg = "private"
+        raise RuntimeError(msg)
+
+    @verbs.read(open_world=False)
+    async def where(self, *, only_cli: Annotated[str, verbs.Only("cli")] = "x", only_mcp: Annotated[str, verbs.Only("mcp")] = "y") -> str:
+        """Say which surface runs the verb."""
+        return f"{verbs.surface()}:{only_cli}:{only_mcp}"
+
+
+def _text(reply: Any) -> str:  # Any: a call result
+    return str(reply.content[0].text)
+
+
+def _app(**kw: Any) -> verbs.App:  # Any: App keywords
+    app = verbs.App("tasks", version="1", **kw)
+    app.include(Tasks(), group="task")
+    return app
+
+
+async def _run(app: verbs.App, argv: list[str], **cli: Any) -> int:  # Any: App.cli keywords
+    return await (await app.cli(**cli)).run(argv, prog="t")
+
+
+async def test_a_reply_prints_its_value_on_stdout_and_exits_with_its_code(capsys: pytest.CaptureFixture[str]) -> None:
+    assert await _run(_app(), ["task", "check"]) == 1
+    captured = capsys.readouterr()
+    assert '"verdict":"red"' in captured.out
+    assert captured.err == ""
+
+
+async def test_a_reply_is_just_its_value_on_mcp_and_api() -> None:
+    app = _app()
+    async with Client(await app.server()) as client:
+        reply = await client.call_tool("check", {})
+    assert '"verdict"' in _text(reply)
+    assert b"Reply" not in await app.openapi()
+
+
+@pytest.mark.parametrize(("verb", "error"), [("bad", BadError), ("down", DownError), ("locked", NopeError), ("boom", None)])
+async def test_the_default_exit_code_is_the_errors_own_or_one(
+    verb: str, error: type[Exception] | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expected = (getattr(error, "cli_exit_code", None) or 1) if error is not None else 1
+    assert await _run(_app(), ["task", verb]) == expected
+    capsys.readouterr()
+
+
+async def test_the_app_maps_error_kinds_to_exit_codes_and_names_the_defect_code(capsys: pytest.CaptureFixture[str]) -> None:
+    hooks = verbs.CliHooks(exit_codes={"input": 2, "auth": 77, "infra": 75}, defect_exit=70)
+    app = _app()
+    got = {v: await _run(app, ["task", v], hooks=hooks) for v in ("bad", "down", "locked", "boom")}
+    capsys.readouterr()
+    assert got == {"bad": 2, "down": 75, "locked": 77, "boom": 70}
+
+
+async def test_a_bad_flag_is_a_message_and_exit_two_not_a_traceback(capsys: pytest.CaptureFixture[str]) -> None:
+    class Model:
+        @verbs.read(open_world=False)
+        async def put(self, doc: dict[str, int]) -> str:
+            """Put."""
+            return "ok"
+
+    app = verbs.App("m", version="1")
+    app.include(Model(), group="m")
+    assert await _run(app, ["m", "put", "--doc", "{nope"]) == 2
+    assert "--doc" in capsys.readouterr().err
+
+
+async def test_the_hooks_render_decide_the_exit_and_run_the_call(capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []  # Any: arguments
+
+    async def call(name: str, kwargs: dict[str, Any]) -> Any:  # Any: a verb's value
+        calls.append((name, kwargs))
+        return {"remote": True}
+
+    hooks = verbs.CliHooks(
+        call=call,
+        render=lambda name, value: f"<{name} {value}>",
+        exit_for=lambda _name, value: 4 if value.get("remote") else 0,
+        render_error=lambda exc: f"E:{exc}",
+    )
+    assert await _run(_app(), ["task", "list", "--repo", "/r"], hooks=hooks) == 4
+    assert capsys.readouterr().out == "<list {'remote': True}>\n"
+    assert calls == [("list", {"repo": "/r"})]
+    assert await _run(_app(), ["task", "bad"], hooks=verbs.CliHooks(render_error=lambda exc: f"E:{exc}")) == BadError.cli_exit_code
+    assert capsys.readouterr().err.strip() == "E:no good"
+
+
+async def test_help_and_parsing_need_no_instance_but_running_does() -> None:
+    app = verbs.App("tasks", version="1")
+    app.include(Tasks, group="task")  # the class, not an instance: signatures only
+    cli = await app.cli()
+    assert cli.parse(["task", "list", "--repo", "/r"]).kwargs["repo"] == "/r"
+    with pytest.raises(verbs.UnboundVerbError, match="list"):
+        await cli.run(["task", "list"])
+
+
+async def test_shared_flags_go_before_or_after_the_command(capsys: pytest.CaptureFixture[str]) -> None:
+    class Repo:
+        @verbs.read(open_world=False)
+        async def show(self, target: Target, what: str = "x") -> str:
+            """Show."""
+            return f"{target.repo}:{what}"
+
+    app = verbs.App("r", version="1")
+    app.include(Repo(), group=None)
+    assert await _run(app, ["--repo", "/a", "show", "--what", "w"], shared=Target) == 0
+    assert await _run(app, ["show", "--what", "w", "--repo", "/b"], shared=Target) == 0
+    out = capsys.readouterr().out
+    assert "/a:w" in out
+    assert "/b:w" in out
+
+
+async def test_root_texts_group_description_aliases_and_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    seen: list[str] = []
+
+    def hello(*, name: str = "world") -> int:
+        """Say hello."""
+        seen.append(name)
+        return 7
+
+    app = _app()
+    cli = await app.cli(description="Tasks app.", epilog="See docs.", aliases={"list": ("ls", "all")}, commands={"hello": hello})
+    with pytest.raises(SystemExit):
+        cli.parser(prog="t").parse_args(["-h"])
+    out = capsys.readouterr().out
+    assert "Tasks app." in out
+    assert "See docs." in out
+    assert "Tasks of a repo." in out
+    assert await cli.run(["ls", "all"]) == 0
+    assert await cli.run(["hello", "--name", "x"]) == 0
+    assert seen == ["x"]
+    assert '"repo"' in capsys.readouterr().out
+
+
+async def test_a_command_may_set_the_exit_code_with_a_reply(capsys: pytest.CaptureFixture[str]) -> None:
+    def health() -> verbs.Reply[str]:
+        """Health."""
+        return verbs.Reply("degraded", exit_code=1)
+
+    cli = await _app().cli(commands={"health": health})
+    assert await cli.run(["health"]) == 1
+    assert "degraded" in capsys.readouterr().out
+
+
+async def test_a_list_of_words_is_a_variadic_positional_and_the_lenient_reader_forgives(capsys: pytest.CaptureFixture[str]) -> None:
+    app = _app()
+    assert await _run(app, ["task", "list", "--repo", "/r", "a", "b"]) == 0
+    assert '"words":["a","b"]' in capsys.readouterr().out
+    assert await _run(app, ["task", "list", "repo=/z"], lenient=Lenient()) == 0
+    assert '"repo":"/z"' in capsys.readouterr().out
+
+
+async def test_a_sync_verb_runs_on_every_surface() -> None:
+    app = _app()
+    assert await _run(app, ["task", "sync_count"]) == 0
+    async with Client(await app.server()) as client:
+        assert _text(await client.call_tool("sync_count", {})) == "3"
+    server = await app.api_server()
+    async with Client(server) as client:
+        assert _text(await client.call_tool("sync_count", {})) == "3"
+
+
+async def test_a_verb_sees_its_surface_and_a_parameter_can_belong_to_one() -> None:
+    app = _app()
+    async with Client(await app.server()) as client:
+        mcp = _text(await client.call_tool("where", {}))
+        schema = next(t for t in await client.list_tools() if t.name == "where").inputSchema["properties"]
+    assert mcp == "mcp:x:y"
+    assert set(schema) == {"only_mcp"}
+    cli = await app.cli()
+    assert {f.dest for f in cli.groups["task"].specs("where")} == {"only_cli"}
+    assert verbs.surface() is None
+
+
+def test_declaring_and_building_the_cli_do_not_import_fastmcp() -> None:
+    code = (
+        "import asyncio, sys, verbs\n"
+        "class A:\n"
+        "    @verbs.read(open_world=False)\n"
+        "    async def f(self, x: int = 1) -> int:\n"
+        "        '''F.'''\n"
+        "        return x\n"
+        "app = verbs.App('a', version='1')\n"
+        "app.include(A, group='g')\n"
+        "cli = asyncio.run(app.cli())\n"
+        "cli.parse(['g', 'f', '--x', '2'])\n"
+        "assert 'fastmcp' not in sys.modules, 'fastmcp was imported'\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr

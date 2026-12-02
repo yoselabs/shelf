@@ -36,6 +36,16 @@ await read(**kwargs)
 Metadata is read by duck typing (`alias`, `description`, `model_validate`): stdlib only,
 pydantic optional.
 
+## Shared flags, repeats, positionals, leniency (0.5)
+
+- `GroupedCli(verbs, shared=Cls)`: the parameters of `Cls` are flags of every verb, accepted before or after the command; the
+  verb gets one built instance. `parser(description=, epilog=)` set the root text; a group's text comes from `descriptions=`.
+- `list[str | int | float | Path]` is a repeatable flag (`--tag a --tag b`); JSON is still accepted.
+- `Annotated[list[T], POSITIONAL]` is a variadic positional (`find a b`).
+- `Lenient`: `parse(argv, lenient=...)` forgives an agent's spelling: a bare string for a union-with-str JSON flag,
+  `name=value`, `flag=false`, `--x a,b`. Off by default.
+- `%` in a description or `Field(description=...)` is escaped; `--help` no longer crashes.
+
 ## Testing the --help tree
 
 `verb_cli.testing.assert_help_tree(parser)` walks `--help` on the parser and every subcommand

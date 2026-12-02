@@ -82,6 +82,7 @@ class FlagSpec:
     variadic: bool = False
     choices: tuple[Any, ...] | None = None  # Any: a verb's parameters and defaults are of any type
     enum: Any = None  # Any: a verb's parameters and defaults are of any type
+    repeat: Any = None  # Any: the item type of a list flag given once per item (``--tag a --tag b``)
 
 
 def _strip_optional(ann: Any) -> Any:
@@ -133,6 +134,19 @@ def _analyze(pname: str, ann: Any) -> tuple[str, Any, bool, str | None, bool]:
     return flag, base, not is_scalar, help_text, positional
 
 
+def _item_of(base: Any) -> Any:
+    """The scalar item type of ``list[scalar]`` (a repeatable flag), else ``None``."""
+    args = typing.get_args(base)
+    if typing.get_origin(base) is list and len(args) == 1 and isinstance(args[0], type) and issubclass(args[0], _SCALAR_TYPES):
+        return None if args[0] is bool else args[0]
+    return None
+
+
+def help_text(text: str | None) -> str | None:
+    """``text`` safe as an argparse ``help=`` (argparse %-expands it)."""
+    return text.replace("%", "%%") if text else text
+
+
 def _no_choices(_base: Any) -> tuple[tuple[Any, ...] | None, Any]:
     return None, None
 
@@ -164,6 +178,9 @@ def _flags(fn: Callable[..., Any], choices_of: Callable[[Any], tuple[tuple[Any, 
         if variadic and not positional:
             continue
         values, enum_type = choices_of(base)
+        item = _item_of(base)
+        if item is not None:
+            needs_json = False
         if values is not None:
             needs_json = False
         if positional and base is bool:
@@ -183,6 +200,7 @@ def _flags(fn: Callable[..., Any], choices_of: Callable[[Any], tuple[tuple[Any, 
                 variadic=variadic,
                 choices=values,
                 enum=enum_type,
+                repeat=item,
             )
         )
     return specs
@@ -195,13 +213,20 @@ def _converter(spec: FlagSpec) -> Any:
 
 
 def _add_positional(parser: argparse.ArgumentParser, spec: FlagSpec) -> None:
-    kwargs: dict[str, Any] = {"metavar": spec.flag.lstrip("-"), "help": spec.help}
-    if spec.needs_json:
+    kwargs: dict[str, Any] = {"metavar": spec.flag.lstrip("-"), "help": help_text(spec.help)}
+    if spec.repeat is not None:  # a list of scalars: the words, one by one
+        kwargs["type"] = _item_type(spec)
+        kwargs["nargs"] = "+" if spec.required else "*"
+        if not spec.required:
+            kwargs["default"] = spec.default
+    elif spec.needs_json:
         kwargs["default"] = None
     else:
         kwargs["type"] = _converter(spec)
         kwargs["choices"] = spec.choices
-    if spec.variadic:
+    if spec.repeat is not None:
+        pass
+    elif spec.variadic:
         kwargs["nargs"] = "*"
     elif not spec.required:
         kwargs["nargs"] = "?"
@@ -216,11 +241,23 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
             _add_positional(parser, spec)
         elif spec.base is bool and not spec.needs_json:
             action = argparse.BooleanOptionalAction
-            parser.add_argument(spec.flag, dest=spec.dest, action=action, default=spec.default, required=spec.required, help=spec.help)
+            parser.add_argument(
+                spec.flag, dest=spec.dest, action=action, default=spec.default, required=spec.required, help=help_text(spec.help)
+            )
+        elif spec.repeat is not None:
+            parser.add_argument(
+                spec.flag,
+                dest=spec.dest,
+                action="append",
+                type=_item_type(spec),
+                default=None,
+                required=spec.required,
+                help=help_text(spec.help),
+            )
         elif spec.needs_json:
             # No default here: a flag left out is left out of the call, so the function's
             # own default applies, and a default is never decoded as JSON.
-            parser.add_argument(spec.flag, dest=spec.dest, default=None, required=spec.required, help=spec.help)
+            parser.add_argument(spec.flag, dest=spec.dest, default=None, required=spec.required, help=help_text(spec.help))
         else:
             parser.add_argument(
                 spec.flag,
@@ -229,8 +266,41 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
                 choices=spec.choices,
                 default=spec.default,
                 required=spec.required,
-                help=spec.help,
+                help=help_text(spec.help),
             )
+
+
+def _item_type(spec: FlagSpec) -> Callable[[str], Any]:  # Any: the item type
+    """argparse's ``type`` for one item of a repeatable flag: converted, but a ``[`` item of a non-text list is JSON for all of them."""
+    convert = spec.repeat if spec.repeat in _CONVERTED else None
+    if convert is None:
+        return str
+
+    def item(text: str) -> Any:  # Any: the item type
+        return text if text.lstrip().startswith("[") else convert(text)
+
+    item.__name__ = getattr(convert, "__name__", "item")
+    return item
+
+
+def _items(spec: FlagSpec, given: list[Any]) -> list[Any]:  # Any: the items are of the list's scalar type
+    """The items of a repeatable flag; one item that is a JSON array stands for the whole list (``--tags '["a","b"]'``)."""
+    convert = spec.repeat if spec.repeat in _CONVERTED else None
+    items = given
+    if len(given) == 1 and isinstance(given[0], str) and given[0].lstrip().startswith("["):
+        try:
+            decoded = json.loads(given[0])
+        except json.JSONDecodeError:
+            decoded = None  # an item that starts with a bracket is the item
+        if isinstance(decoded, list):
+            items = decoded
+    if convert is None:
+        return items
+    try:
+        return [convert(item) if isinstance(item, str) else item for item in items]
+    except ValueError as exc:
+        msg = f"{spec.flag}: {exc}"
+        raise VerbCliError(msg) from exc
 
 
 def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]:  # Any: a verb's parameters and defaults are of any type
@@ -239,6 +309,11 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]: 
     for spec in specs:
         value = getattr(ns, spec.dest)
         if spec.needs_json and value is None:
+            continue
+        if spec.repeat is not None:
+            if value is None or (spec.positional and not spec.required and value == []):
+                continue
+            kwargs[spec.dest] = _items(spec, value)
             continue
         if spec.needs_json and isinstance(value, str):
             try:
@@ -254,6 +329,7 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]: 
     return kwargs
 
 
+from verb_cli.lenient import Lenient  # noqa: E402
 from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
 
 __all__ = [
@@ -262,10 +338,12 @@ __all__ = [
     "FlagSpec",
     "GroupedCli",
     "Invocation",
+    "Lenient",
     "VerbCli",
     "VerbCliError",
     "choice_flags_of",
     "flags_of",
+    "help_text",
     "kwargs_of",
     "to_argparse",
 ]

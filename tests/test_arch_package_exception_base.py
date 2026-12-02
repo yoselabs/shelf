@@ -87,10 +87,11 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
 
 _ALLOWED: dict[str, Row] = {
     **rows(
-        "outcome: `UndeclaredToolError` and `UngroupedToolError` are build-time defects in the app's own declarations, raised before "
-        "any request; none must be "
+        "outcome: `DeclarationError` (root of the undeclared, ungrouped, unknown-surface and unbound-verb "
+        "errors) is a build-time "
+        "defect in the app's own declarations, raised before any request; none must be "
         "caught as a wire error (`except McpHttpError` handles what a caller sent, this is what the programmer wrote)",
-        ("packages/verbs", 3),
+        ("packages/verbs", 2),
     ),
     **rows(
         "debt: `IntentNotRecordedError` (RuntimeError) beside the `EntrySignal` / `ParentGone` SystemExit signals; add `AnyAgentError` "

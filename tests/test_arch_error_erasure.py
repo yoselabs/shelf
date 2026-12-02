@@ -103,6 +103,10 @@ _OUTCOME_TYPED = (
 _OUTCOME_PROBE = (
     "outcome: a bool probe (`is_*`, `*_available`, `has_*`) answers no when it cannot look: absent file, process gone, platform unsupported"
 )
+_OUTCOME_ADVERT = (
+    "outcome: an advertisement that cannot be read (the tool's own argument list, or type hints that do not resolve) leaves out the "
+    "extra it would have added to a message or a filter; the call itself still gets its typed refusal"
+)
 _OUTCOME_ABSENT = "outcome: a file, record or value that is absent or unreadable is the answer of a read-only lookup typed `T | None`"
 
 _ALLOWED = {
@@ -181,6 +185,12 @@ _ALLOWED = {
         ("packages/git-porcelain/src/git_porcelain/history.py:show_at", 1),
     ),
     # --- outcome-probe: 13 rows, 13 hits ---
+    **rows(
+        _OUTCOME_ADVERT,
+        ("packages/verbs/src/verbs/_arg_errors.py:_takes", 1),
+        ("packages/verbs/src/verbs/_shape.py:only_names", 1),
+        ("packages/verbs/src/verbs/_app.py:_elicits", 1),
+    ),
     **rows(
         _OUTCOME_PROBE,
         ("packages/any-lease/src/any_lease/leases.py:_is_held", 1),
