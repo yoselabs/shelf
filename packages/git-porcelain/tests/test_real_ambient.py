@@ -52,3 +52,19 @@ def test_the_path_functions_run_on_the_environment_they_are_given_not_the_proces
         run_git(work, "status", ambient=nowhere)
     with pytest.raises(GitError, match="git not found"):
         sync_status(work, ambient=nowhere)
+
+
+def test_the_ambient_environment_is_built_and_git_found_once_per_repo_not_once_per_call(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from git_porcelain import real, real_env  # noqa: PLC0415
+
+    builds: list[int] = []
+    searches: list[int] = []
+    build, search = real_env.base, real._find_git
+    monkeypatch.setattr(real_env, "base", lambda *a, **k: (builds.append(1), build(*a, **k))[1])
+    monkeypatch.setattr(real, "_find_git", lambda *a, **k: (searches.append(1), search(*a, **k))[1])
+    repo = RealRepo(work, ambient=dict(os.environ))
+    for _ in range(5):
+        repo.try_run(work, "status", pin=False)
+    assert (len(builds), len(searches)) == (1, 1)
