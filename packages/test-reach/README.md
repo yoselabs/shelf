@@ -22,3 +22,13 @@ union(reaches.values()).passed                                   # every test pa
 A node id that does not exist, or whose file is missing, returns not passed with nothing reached; it never stops
 the session. `run` runs pytest in the calling process: call it from a tool, not from inside a running test session
 that measures coverage itself.
+
+## Reach per test file, recorded and diffed
+
+```bash
+python -m test_reach record . --out .reach/reach.json tests/test_a.py tests/test_b.py   # refresh the map: test file -> source files executed
+python -m test_reach drift  . --baseline .reach/reach.json --threshold 5 tests/test_a.py  # exit 1 and list files that gained more than 5 source files
+```
+
+`record`, `drift`, `to_file_map`, `save`, `load` are the same steps as library calls. The map is sorted JSON, so a diff of
+two records is a diff of reach. Derive it locally; do not commit it (a record from another commit is stale).
