@@ -32,6 +32,11 @@ _STATES = "debt: a state-machine guard that lists states by hand; a new State mu
 
 _ROWS = {
     **rows(
+        "outcome: the outcome table is keyed by Effect classes the caller may override per effect; "
+        "packages/any-plan/tests/test_model.py::test_the_default_outcomes_cover_every_effect pins its keys to the members",
+        f"{_P}/any-plan/src/any_plan/model.py:<module>:Effect",
+    ),
+    **rows(
         _NAMED_VERDICTS,
         f"{_P}/blueprint/src/blueprint/concerns/stacks/stack.py:provisional_finding:Verdict",
         f"{_P}/blueprint/src/blueprint/init.py:<module>:Verdict",

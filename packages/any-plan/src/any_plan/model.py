@@ -11,7 +11,7 @@ import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from any_plan.effects import Acquire, EffectFailedError, PlanError, Read, Release, Run, Sleep, Unlink, Write
+from any_plan.effects import Acquire, EffectFailedError, PlanError, Read, Release, Run, Sleep, Unlink, Write, mutates
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -142,7 +142,7 @@ def locked_effects(outcome: Outcome) -> str | None:
             held += 1
         elif isinstance(effect, Release):
             held -= 1
-        elif isinstance(effect, (Write, Unlink)) and held <= 0:
+        elif mutates(effect) and held <= 0:
             return f"{type(effect).__name__} at step {index} with no lock held"
     return None
 

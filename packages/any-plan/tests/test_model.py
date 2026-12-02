@@ -3,10 +3,26 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
-from any_plan import FAIL, Acquire, ExplosionError, Program, Read, Release, Run, balanced_locks, do, explore, locked, violations
+from any_plan import (
+    DEFAULT_OUTCOMES,
+    FAIL,
+    Acquire,
+    Effect,
+    ExplosionError,
+    Program,
+    Read,
+    Release,
+    Run,
+    balanced_locks,
+    do,
+    explore,
+    locked,
+    violations,
+)
 
 LOCK = Path("l")
 
@@ -79,3 +95,7 @@ def test_locked_is_balanced_on_every_path_even_when_the_body_fails() -> None:
     outcomes = explore(prog, outcomes={Acquire: (None, FAIL), Release: (None,), Run: (0, FAIL)})
     assert len(outcomes) == 3
     assert violations(outcomes, (balanced_locks,)) == []
+
+
+def test_the_default_outcomes_cover_every_effect() -> None:
+    assert set(DEFAULT_OUTCOMES) == set(get_args(Effect.__value__))

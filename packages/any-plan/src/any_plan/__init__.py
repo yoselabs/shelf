@@ -20,6 +20,7 @@ from any_plan.effects import (
     Write,
     do,
     locked,
+    mutates,
 )
 from any_plan.model import (
     DEFAULT_OUTCOMES,
@@ -63,6 +64,7 @@ __all__ = [
     "explore",
     "locked",
     "locked_effects",
+    "mutates",
     "run",
     "simulate",
     "violations",

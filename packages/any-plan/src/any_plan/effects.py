@@ -10,7 +10,7 @@ import math
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path  # noqa: TC003 - dataclass field types are read at runtime by nothing, but kept importable for callers
-from typing import Any, overload
+from typing import Any, assert_never, overload
 
 __all__ = [
     "Acquire",
@@ -101,6 +101,17 @@ type Program[E, R] = Generator[E, Any, R]
 
 # Effect<A, E, R>: success A, expected errors E (flat union, returned, narrowed by match + assert_never), requirements R (the yield row).
 type Eff[A, E, R] = Generator[R, Any, A | E]
+
+
+def mutates(effect: Effect) -> bool:
+    """Whether ``effect`` changes the world other programs see (a file written or removed)."""
+    match effect:
+        case Write() | Unlink():
+            return True
+        case Read() | Acquire() | Release() | Run() | Sleep():
+            return False
+        case _:
+            assert_never(effect)
 
 
 class PlanError(Exception):

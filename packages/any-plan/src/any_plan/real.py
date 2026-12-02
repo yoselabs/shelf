@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from atomic_io import atomic_write_bytes
 from process_lock import LockHeldError, ProcessLock
@@ -44,6 +44,8 @@ def _perform_effect(effect: Effect, locks: dict[Path, ProcessLock]) -> object:
             return capture(argv, timeout=timeout).exit
         case Sleep(seconds):
             time.sleep(seconds)
+        case _:
+            assert_never(effect)
     return None
 
 

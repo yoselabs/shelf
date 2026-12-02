@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import random
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, assert_never, override
 
 from any_plan.effects import Acquire, EffectFailedError, Read, Release, Run, Sleep, Unlink, Write
 
@@ -114,6 +114,8 @@ async def _simulate_effect(effect: Effect, name: str, world: World, rng: random.
             return TIMEOUT_EXIT if wanted > timeout else 0
         case Sleep(seconds):
             await asyncio.sleep(seconds)
+        case _:
+            assert_never(effect)
     return None
 
 
