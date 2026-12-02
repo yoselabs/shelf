@@ -2675,7 +2675,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.11.0"
+version = "0.12.0"
 source = { editable = "packages/gate-runner" }
 dependencies = [
     { name = "any-lease" },

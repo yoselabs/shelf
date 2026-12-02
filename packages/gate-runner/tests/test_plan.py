@@ -20,8 +20,8 @@ from stream_proc.capture import Captured
         (5000, 14, 64, 8),  # the default cap: 8 workers, the lease holds one test run per box (shelf-a2kg)
         (5000, 8, 16, 8),
         (5000, 2, 16, 2),  # never more workers than cores
-        (5000, 8, 6, 3),  # nor more than the memory feeds (2 GB each)
-        (5000, 8, 1, 1),
+        (5000, 8, 1.5, 3),  # nor more than the memory feeds (0.5 GB each)
+        (5000, 8, 0.4, 1),
     ],
 )
 def test_a_run_uses_the_fewest_workers_its_work_the_cores_and_the_memory_allow(tests: int, cpus: int, ram_gb: float, expected: int) -> None:
@@ -54,7 +54,7 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
     ("tests", "cpus", "ram", "size", "held"),
     [
         (5000, 14, 64, 8, "cap"),
-        (5000, 14, 5, 2, "ram"),  # a busy Mac: little free memory sizes the pool, not the cores (shelf-r3xj)
+        (5000, 14, 1.5, 3, "ram"),  # a busy Mac: little free memory sizes the pool, not the cores (shelf-r3xj)
         (5000, 4, 64, 4, "cpus"),
         (200, 14, 64, 2, "tests"),
     ],
