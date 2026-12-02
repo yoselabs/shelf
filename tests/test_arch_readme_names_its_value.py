@@ -169,6 +169,7 @@ _ALLOWED = {
         ("stream-proc", 2),
         ("task-spec", 2),
         ("test-reach", 2),
+        ("mutation-prune", 2),
         ("timefmt", 2),
         ("verb-cli", 2),
         ("yaml-merge", 2),

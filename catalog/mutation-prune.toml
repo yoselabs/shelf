@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "mutation-prune"
+kind = "composite"
+tier = "T2"
+release = "mutation-prune-v0.1.0"
+capability = "Prove which unit tests of one domain can be deleted: mutmut mutants run against only the tests whose coverage reaches their lines, cached per mutant, and only a pytest exit code of 1 counts as a kill."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from a2kay's scripts/prune/run.py (last seen in a2kay 89aff773^) with the source path, cache name, tests folder, scenario folder and mutmut copy list as parameters. mutmut 3.8.0 is the optional `mutmut` extra. Candidate contract: packages/mutation-prune/CONTRACT.md. No release tag created by this change."

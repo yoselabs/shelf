@@ -44,6 +44,10 @@ def _bool_modes(source: Source) -> Iterator[Hit]:
 
 
 _ALLOWED = {
+    **rows(
+        "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
+        "mutation-prune:prune:full",
+    ),
     # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",
