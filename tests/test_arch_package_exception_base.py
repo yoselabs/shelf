@@ -87,6 +87,11 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
 
 _ALLOWED: dict[str, Row] = {
     **rows(
+        "outcome: `UndeclaredToolError` is a build-time defect in the app's own declarations, raised before any request; it must not be "
+        "caught as a wire error (`except McpHttpError` handles what a caller sent, this is what the programmer wrote)",
+        ("packages/verbs", 2),
+    ),
+    **rows(
         "debt: `IntentNotRecordedError` (RuntimeError) beside the `EntrySignal` / `ParentGone` SystemExit signals; add `AnyAgentError` "
         "and derive the first from it (the signals may stay apart on purpose: `except AnyAgentError` must not stop a process exit)",
         ("packages/any-agent", 3),

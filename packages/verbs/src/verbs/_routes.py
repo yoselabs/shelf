@@ -14,7 +14,7 @@ from mcp.types import TextContent
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from mcp_http._problem import CrossOriginError, InvalidArgumentError, QueryTooLongError, classify, from_envelope, problem
+from verbs._problem import CrossOriginError, InvalidArgumentError, QueryTooLongError, classify, from_envelope, problem
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
     from starlette.requests import Request
 
-    from mcp_http._ops import Operation
+    from verbs._ops import Operation
 
 MAX_QUERY = 2048
 CACHE_CONTROL = "private, no-cache"

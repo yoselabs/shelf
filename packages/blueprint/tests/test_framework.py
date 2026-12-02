@@ -78,6 +78,7 @@ def test_no_framework_means_no_rows(repo: Repo) -> None:
 _SERVER = "from fastmcp import FastMCP\n\nmcp = FastMCP('demo')\n"
 _CLIENT = "from fastmcp import Client\n\nclient = Client('http://localhost/mcp')\n"
 _DEPENDS = 'dependencies = ["fastmcp>=3.4,<4"]'
+_WITH_VERBS = 'dependencies = ["fastmcp>=3.4,<4", "verbs>=0.1,<1"]'
 
 
 def _mcp(repo: Repo, *, dependency: str = _DEPENDS, source: str = _SERVER, root: str = ".") -> None:
@@ -132,7 +133,7 @@ def test_a_declared_framework_is_judged_even_when_nothing_is_detected(repo: Repo
 
 
 def _a2kay_shaped(repo: Repo) -> None:
-    _mcp(repo, dependency=_DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]')
+    _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]')
     repo.write("uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
         "tests/test_server.py",
@@ -140,6 +141,7 @@ def _a2kay_shaped(repo: Repo) -> None:
         "    assert Client(s) and r.is_error\n",
     )
     repo.write("tests/test_stdio.py", "t = StdioTransport\n")
+    repo.write("tests/test_verbs_declared.py", "from verbs.lint import main\n")
     repo.write("tests/contracts/test_tool_list.py", "tools = list_tools()\nhint = 'readOnlyHint'\n")
     repo.write("tests/contracts/tools.snapshot.json", "[]\n")
     repo.write("justfile", "check:\n\tuv run pytest\n")
@@ -356,7 +358,7 @@ def test_unity_ignores_missing_everywhere_still_fail(repo: Repo) -> None:
 
 def _a2kay_in_backend(repo: Repo) -> None:
     """`_a2kay_shaped`, with every file the mcp rows read moved into backend/ and a frontend/ beside it."""
-    _mcp(repo, dependency=_DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]', root="backend")
+    _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]', root="backend")
     repo.write("backend/uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
         "backend/tests/test_server.py",
@@ -364,6 +366,7 @@ def _a2kay_in_backend(repo: Repo) -> None:
         "    assert Client(s) and r.is_error\n",
     )
     repo.write("backend/tests/test_stdio.py", "t = StdioTransport\n")
+    repo.write("backend/tests/test_verbs_declared.py", "from verbs.lint import main\n")
     repo.write("backend/tests/contracts/test_tool_list.py", "tools = list_tools()\nhint = 'readOnlyHint'\n")
     repo.write("backend/tests/contracts/tools.snapshot.json", "[]\n")
     repo.write("frontend/package.json", '{"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1"}}')
@@ -394,3 +397,9 @@ def test_the_mcp_rows_in_backend_still_fail_when_the_files_are_missing(repo: Rep
     (repo.root / "backend/uv.lock").unlink()
     rows = _rows(repo)
     assert rows["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP
+
+
+def test_a_server_that_does_not_declare_its_tools_with_verbs_is_not_set_up(repo: Repo) -> None:
+    _a2kay_shaped(repo)
+    repo.write("pyproject.toml", '[project]\nname = "demo"\nversion = "0"\n' + _DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]')
+    assert _rows(repo)["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP

@@ -1,0 +1,47 @@
+"""`python -m verbs.lint <dir>...`: no tool is registered except through `verbs.read` and `verbs.write`.
+
+Bans `<x>.tool(...)`, `@<x>.tool`, `add_tool(...)` and `FunctionTool.from_function(...)`, and a bare `tool(...)` call, in any
+file under the given directories. A raw registration skips the four hints; the build check catches it at run time, this catches it at lint.
+"""
+
+from __future__ import annotations
+
+import ast
+import sys
+from pathlib import Path
+
+_BANNED = {"tool", "add_tool", "from_function"}
+
+
+def _hit(node: ast.AST) -> bool:
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Attribute):
+        return node.attr in _BANNED
+    return isinstance(node, ast.Name) and node.id == "tool"
+
+
+def scan(root: Path) -> list[tuple[Path, int]]:
+    """Every (file, line) under `root` that registers a tool by hand."""
+    found: list[tuple[Path, int]] = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                found += [(path, d.lineno) for d in node.decorator_list if _hit(d)]
+            elif isinstance(node, ast.Call) and _hit(node):
+                found.append((path, node.lineno))
+    return sorted(set(found))
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Exit 1 when any directory holds a raw registration."""
+    roots = [Path(a) for a in (sys.argv[1:] if argv is None else argv)]
+    hits = [h for root in roots for h in scan(root)]
+    for path, line in hits:
+        sys.stdout.write(f"{path}:{line}: register tools with verbs.read or verbs.write\n")
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,4 +1,4 @@
-"""mcp-http: a built FastMCP server projected to HTTP.
+"""verbs: a built FastMCP server projected to HTTP.
 
 `await mount(server)` reads the server's tools (`tool.fn`, `tool.annotations`, `tool.parameters`) and returns a Starlette app:
 `GET /openapi.json` and one `/v1/<operation>` route per tool, or per `typing.get_overloads` overload of its function.
@@ -13,10 +13,11 @@ from starlette.applications import Starlette
 from starlette.responses import Response
 from starlette.routing import Route
 
-from mcp_http._ops import operations
-from mcp_http._problem import PROBLEM, ElicitationUnavailableError, routing_failure
-from mcp_http._routes import MAX_QUERY, routes
-from mcp_http._spec import build, dumps
+from verbs._ops import operations
+from verbs._problem import PROBLEM, ElicitationUnavailableError, routing_failure
+from verbs._registry import require_declared
+from verbs._routes import MAX_QUERY, routes
+from verbs._spec import build, dumps
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -29,6 +30,7 @@ __all__ = ["MAX_QUERY", "PROBLEM", "ElicitationUnavailableError", "document", "m
 
 async def document(server: FastMCP, *, title: str = "API", version: str = "0") -> bytes:
     """The OpenAPI 3.1 document of `server`: the same bytes for the same tools, whatever order they were added in."""
+    await require_declared(server)
     tools = [t for t in await server.list_tools() if isinstance(t, FunctionTool)]
     return dumps(build(operations(tools), title=title, version=version))
 
@@ -47,6 +49,7 @@ async def mount(
     client's copy has that revision. `errors` maps a wire `code` to its class (`a2effect.codes(Root)`) for a tool whose own
     guard already turned a failure into an envelope; a raised `AppError` needs no map.
     """
+    await require_declared(server)
     tools = [t for t in await server.list_tools() if isinstance(t, FunctionTool)]
     ops = operations(tools)
     body = dumps(build(ops, title=title, version=version))

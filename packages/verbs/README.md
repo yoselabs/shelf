@@ -1,13 +1,13 @@
-# mcp-http
+# verbs
 
 **Stop hand-writing the HTTP layer over your FastMCP tools.** One call turns a built FastMCP server into an OpenAPI 3.1
 document and Starlette routes; the tools stay the only registry.
 
 ```python
-import mcp_http
+import verbs
 
-app = await mcp_http.mount(server, etag=lambda: str(vault.revision), errors=a2effect.codes(AppError))
-spec_bytes = await mcp_http.document(server, title="my app", version="1")   # the same bytes as GET /openapi.json
+app = await verbs.mount(server, etag=lambda: str(vault.revision), errors=a2effect.codes(AppError))
+spec_bytes = await verbs.document(server, title="my app", version="1")   # the same bytes as GET /openapi.json
 ```
 
 Default view: `GET /openapi.json` and one `/v1/<operation>` route per tool; a read-only flat-scalar tool is a cacheable `GET`.

@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.3.1
+
+- `agents/mcp.md` template: the surface-integrity row asks for `verbs` (four hints required) and a `verbs.lint` test (shelf-siac)
+
 ## 0.3.0
 
 - `agents/working-with-agents.md` template, delivery scope (shelf-9cv0): the example grant names tickets `a2-101..103`, branch `feature/a2-epic`, and excludes merge/deploy/data changes; a narrower grant or a later "go ahead" is never broadened; handoff phases and the no-bypass rule stay. Tested.

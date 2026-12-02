@@ -6,7 +6,9 @@ import pytest
 from fastmcp import Context, FastMCP
 from mcp.shared.exceptions import McpError
 from mcp.types import ErrorData
-from mcp_http.testing_degradation import Outcome, Surface
+from verbs.testing_degradation import Outcome, Surface
+
+CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
 
 @pytest.fixture
@@ -32,7 +34,7 @@ def server() -> FastMCP:
         return "plain"
 
     for fn in (elicits, mcp_error, runtime_error, plain):
-        app.tool(fn, output_schema=None)
+        app.tool(fn, output_schema=None, annotations=CHANGES)
     return app
 
 

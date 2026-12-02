@@ -342,7 +342,7 @@ testpaths = [
     "packages/managed-region/tests",
     "packages/mcp-arg-errors/tests",
     "packages/mcp-bridge/tests",
-    "packages/mcp-http/tests",
+    "packages/verbs/tests",
     "packages/mcp-call/tests",
     "packages/mcp-clients/tests",
     "packages/mcp-feedback/tests",
@@ -465,7 +465,7 @@ root_packages = [
     "managed_region",
     "mcp_arg_errors",
     "mcp_bridge",
-    "mcp_http",
+    "verbs",
     "mcp_call",
     "mcp_clients",
     "mcp_feedback",
@@ -572,7 +572,7 @@ source_modules = [
     "managed_region",
     "mcp_arg_errors",
     "mcp_bridge",
-    "mcp_http",
+    "verbs",
     "mcp_call",
     "mcp_clients",
     "mcp_feedback",
@@ -681,7 +681,7 @@ modules = [
     "managed_region",
     "mcp_arg_errors",
     "mcp_bridge",
-    "mcp_http",
+    "verbs",
     "mcp_call",
     "mcp_clients",
     "mcp_feedback",
@@ -736,11 +736,18 @@ modules = [
 ]
 ignore_imports = [
     "any_local_service.access -> asgi_token_gate",
-    "mcp_http._problem -> a2effect",
-    "mcp_http._spec -> a2effect",
-    "mcp_http._routes -> a2effect",
-    "mcp_http._routes -> content_digest",
-    "mcp_http -> a2effect",
+    "verbs._problem -> a2effect",
+    "verbs._spec -> a2effect",
+    "verbs._routes -> a2effect",
+    "verbs._routes -> content_digest",
+    "verbs._api -> a2effect",
+    "verbs._cli -> verb_cli",
+    "verbs._cli -> a2effect",
+    "verbs._cli -> verb_cli.verbs",
+    "verbs._app -> a2effect",
+    "mcp_arg_errors -> verbs._arg_errors",
+    "mcp_arg_errors -> verbs._wire",
+    "mcp_arg_errors.wire -> verbs._wire",
     "any_local_service.health -> async_scope",
     "any_local_service.serve -> async_scope.asgi",
     "any_local_service.endpoint -> atomic_io",
@@ -1044,6 +1051,7 @@ data_file = ".cache/coverage"
 branch = true
 source = ["packages", "tools"]
 omit = ["*/tests/*"]
+patch = ["subprocess"]  # pytest-cov 7 no longer follows child processes; coverage 7.10+ does, and a tool run as `python -I tool.py` counts (shelf-691)
 
 [tool.coverage.report]
 show_missing = true
@@ -1059,6 +1067,36 @@ exclude_lines = [
 id = "agents.templates-current"
 reason = "shelf-ycd lands the marker: this repo's docs/agents copies pre-date it and five differ from their template on purpose; adopting each is its own review"
 since = "2026-12-01"
+until = "2027-01-15"
+
+[[tool.blueprint.waivers]]
+id = "framework.mcp.framework-version"
+reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
+since = "2026-12-02"
+until = "2027-01-15"
+
+[[tool.blueprint.waivers]]
+id = "framework.mcp.build"
+reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
+since = "2026-12-02"
+until = "2027-01-15"
+
+[[tool.blueprint.waivers]]
+id = "framework.mcp.tests"
+reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
+since = "2026-12-02"
+until = "2027-01-15"
+
+[[tool.blueprint.waivers]]
+id = "framework.mcp.surface-integrity"
+reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
+since = "2026-12-02"
+until = "2027-01-15"
+
+[[tool.blueprint.waivers]]
+id = "framework.mcp.architecture"
+reason = "packages/verbs is a library member that builds FastMCP, not an MCP server; blueprint applies the server profile to it anyway (shelf-siac.3 fixes the detection)"
+since = "2026-12-02"
 until = "2027-01-15"
 
 # Shared SLOC caps, copied to consumers with the linter preset.
@@ -1152,7 +1190,7 @@ packages = [
     "managed-region",
     "mcp-arg-errors",
     "mcp-bridge",
-    "mcp-http",
+    "verbs",
     "mcp-call",
     "mcp-clients",
     "mcp-feedback",

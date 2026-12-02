@@ -11,7 +11,7 @@ package. Every Python rule applies. `{{mcp_root}}` is the folder holding the `py
 | project-hygiene | no `print()` in server code (ruff `T20`); logs go to stderr; stdout carries only JSON-RPC | ruff, stdio test |
 | build | stdio smoke test: real subprocess, handshake, list tools, one call, one bad call | gate (`pytest`) |
 | tests | in-memory `Client(server)` contract tests; Gherkin through `mcp-steps` where steps are shared | gate (`pytest`) |
-| surface-integrity | the tool list is a committed snapshot; property tests over the live list (description, annotations, schema) | gate (`pytest`) |
+| surface-integrity | every tool declared with `verbs.read` or `verbs.write` (four hints required), `verbs.lint` run as a test (no raw `.tool(`); the tool list is a committed snapshot; property tests over the live list (description, annotations, schema) | gate (`pytest`) |
 | architecture | the core does not import `fastmcp`; the server module is a thin adapter | untested (python-uv architecture tool open) |
 | binary-assets, embedded-script-lint, ci, hooks | not applicable | - |
 

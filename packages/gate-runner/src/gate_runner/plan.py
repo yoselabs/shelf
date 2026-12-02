@@ -12,7 +12,7 @@ from stream_proc import capture
 __all__ = ["Resources", "detect", "too_wide", "workers"]
 
 PER_WORKER_TESTS = 150
-RAM_PER_WORKER_GB = 2.0
+RAM_PER_WORKER_GB = 0.5  # measured peak 0.21 GB a process in the heaviest suite; 2.0 starved a busy box of workers (shelf-nj4y)
 DEFAULT_CAP = 8  # 7298 tests: 381 s at 4 workers, 216 s at 8 (shelf-a2kg); the gate lease already holds one test run per box
 WIDE_SHARE = 0.5
 

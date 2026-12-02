@@ -6,14 +6,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import FastMCP
-from mcp_http.testing_stale304 import assert_writes_invalidate_reads
 from pydantic import BaseModel
+from verbs.testing_stale304 import assert_writes_invalidate_reads
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+READ_HINTS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 READ = {"words": {"text": "a"}}
 WRITES = {"add": {"word": "x"}, "clear": {}}
+
+CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
 
 class Words(BaseModel):
@@ -51,9 +54,13 @@ class Fake:
             self._wrote("clear")
             return Words(words=[])
 
-        app.tool(words, output_schema=None, annotations={"readOnlyHint": True})
+        app.tool(
+            words,
+            output_schema=None,
+            annotations=READ_HINTS,
+        )
         for fn in (add, clear):
-            app.tool(fn, output_schema=None)
+            app.tool(fn, output_schema=None, annotations=CHANGES)
         return app
 
     def etag(self) -> str:
@@ -108,6 +115,6 @@ async def test_a_write_that_fails_is_reported_not_taken_for_a_pass() -> None:
         msg = "no"
         raise ValueError(msg)
 
-    server.tool(boom, output_schema=None)
+    server.tool(boom, output_schema=None, annotations=CHANGES)
     with pytest.raises(AssertionError, match=r"write 'boom' answered 500"):
         await assert_writes_invalidate_reads(server, etag=etag, reads=READ, writes=WRITES | {"boom": {}})

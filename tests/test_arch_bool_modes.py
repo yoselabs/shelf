@@ -243,6 +243,12 @@ _POLICY_ALLOWED = {
         "task-spec:template:kind",
     ),
     **rows(
+        "fact: the surfaces a verb mounts on (mcp, cli, api): data that selects tags on the one registry, no code path switches on it",
+        "verbs:surface_tags:surfaces",
+        "verbs:read:surfaces",
+        "verbs:write:surfaces",
+    ),
+    **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",
         "any-speech:setup:what",
     ),

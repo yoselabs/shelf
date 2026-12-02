@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from fastmcp.tools import FunctionTool
 
-import mcp_http
-from mcp_http._check import require
-from mcp_http._ops import operations
+import verbs
+from verbs._check import require
+from verbs._ops import operations
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -48,7 +48,7 @@ async def assert_writes_invalidate_reads(
     for name in write_ops:
         require(name in writes, f"write {name!r} has no sample arguments: give it one, a write is never skipped")
 
-    app = await mcp_http.mount(server, etag=etag)
+    app = await verbs.mount(server, etag=etag)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app.test") as http:
         for write in write_ops:
             for read, query in reads.items():

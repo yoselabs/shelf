@@ -7,10 +7,10 @@ from urllib.parse import urlencode
 
 import pytest
 from fastmcp import FastMCP
-from mcp_http import MAX_QUERY
-from mcp_http.testing_query import assert_query_round_trip, decode_query, encode_query
+from verbs import MAX_QUERY
+from verbs.testing_query import assert_query_round_trip, decode_query, encode_query
 
-READ_ONLY = {"readOnlyHint": True}
+READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 
 def _server() -> FastMCP:
