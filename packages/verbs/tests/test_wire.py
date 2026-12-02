@@ -93,4 +93,4 @@ async def test_the_app_can_say_what_to_use_instead_of_a_removed_argument() -> No
 async def test_a_call_that_works_is_untouched() -> None:
     result = await _call(_app(), "echo", {"count": 3})
     assert not result.is_error
-    assert result.data == 3
+    assert result.content[0].text == "3"

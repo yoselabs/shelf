@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any, override
+
 import pytest
 import verbs
 from asgi_token_gate import StaticTokenGate
+from fastmcp import Client
+from fastmcp.server.middleware import Middleware
+from fastmcp.tools import ToolResult
 from httpx import ASGITransport, AsyncClient
 from mcp.types import ToolAnnotations
 
@@ -97,3 +102,33 @@ async def test_surfaces_agree_on_names() -> None:
     app = _app()
     cli = await app.cli()
     assert {t.name for t in await app.tools(surface="cli")} == set(cli.names())
+
+
+class _Tsv(Middleware):
+    """Stand-in for a reply-shaping middleware (a2kay's TSV): whatever an app adds to the MCP server."""
+
+    @override
+    async def on_call_tool(self, context: Any, call_next: Any) -> ToolResult:  # Any: fastmcp middleware types
+        await call_next(context)
+        return ToolResult(content="id\tname\n1\tx")
+
+
+class Rows:
+    @verbs.read(open_world=False)
+    async def rows(self) -> list[dict[str, str]]:
+        """Rows."""
+        return [{"id": "1", "name": "x"}]
+
+
+async def test_what_an_app_adds_to_the_mcp_server_never_reaches_the_api() -> None:
+    app = verbs.App("demo", version="1")
+    app.include(Rows())
+    server = await app.server()
+    server.add_middleware(_Tsv())
+    async with Client(server) as client:
+        assert (await client.call_tool("rows", {})).content[0].text == "id\tname\n1\tx"  # type: ignore[union-attr]
+    api = await app.api(auth=lambda inner: inner)
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://t") as client:
+        reply = await client.get("/v1/rows")
+    assert reply.headers["content-type"].startswith("application/json")
+    assert reply.json() == [{"id": "1", "name": "x"}]

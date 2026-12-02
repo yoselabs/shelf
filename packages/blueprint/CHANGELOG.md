@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `framework.mcp.surface-integrity` now also asks for the shelf's `verbs`: a `verbs>=` dependency and a test that runs `verbs.lint` (no raw `.tool(`, `add_tool(` or `from_function(`), beside the committed tool-list snapshot. A repo with FastMCP tools and no `verbs` reads not-set-up (shelf-siac).
+
 ## 0.29.2
 
 - Snapshot carries `mcp-http` 0.1.2 (wire-aliased overload params kept; an empty list reply is `[]`).

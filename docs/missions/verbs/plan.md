@@ -155,3 +155,8 @@ What the count does not measure: sameness. The measure is the parity test passin
 ## 11. Built 2026-12-02 (slice E: schema trim, shape hook)
 - `App.server()` advertises `lean(schema)` (`_schema.py`: no null or false default, no open `additionalProperties`, no null alternative, no nested `additionalProperties: false`). The API keeps the full schema. `App(shape=tool -> tool)` reshapes each MCP tool (a2kay's description edits).
 - The API is Starlette over its own server of API-surface tools: MCP middleware (lean reply or TSV, notices) never applies to it, so HTTP replies are JSON. A notices endpoint is a later addition. Not yet pinned by a test.
+
+## 12. Built 2026-12-02 (slice F: API is JSON, blueprint rule)
+- A test pins that what an app adds to the MCP server (a reply-shaping middleware such as TSV) never reaches the API: HTTP replies are the plain JSON value. MCP tools and API tools carry no output schema (FastMCP would wrap a list as `{"result": ...}`).
+- Blueprint: `framework.mcp.surface-integrity` now needs `verbs` in dependencies and a test that runs `verbs.lint`; the other `framework.mcp` rows are unchanged. TID251 entries and a lint gate step were not added: the lint runs as a test, so the existing pytest gate carries it.
+- Measured cost (this machine, in-process, one GET): about 195 µs over a bare Starlette route; the spec, operations and routes are built once at `app.api()` (about 12 to 19 ms). Per request the cost is FastMCP's `call_tool` (tool lookup, argument validation, reply wrapping) plus the JSON the route writes. A direct-call fast path is possible and not built: no consumer has shown the 195 µs matters.

@@ -49,7 +49,7 @@ async def test_extra_forbid_is_dropped_inside_an_argument_but_kept_on_the_tool()
 async def test_the_function_still_takes_an_explicit_null_and_refuses_a_stray_key() -> None:
     async with Client(await _app().server()) as client:
         ok = await client.call_tool("find", {"text": "a", "limit": None})
-        assert ok.data == "a:None:False:None"
+        assert ok.content[0].text == "a:None:False:None"  # type: ignore[union-attr]
         bad = await client.call_tool("find", {"text": "a", "flt": {"nope": 1}}, raise_on_error=False)
         assert bad.is_error
 

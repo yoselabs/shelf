@@ -89,7 +89,7 @@ class App:
         server = FastMCP(self.name, version=self.version, instructions=self.instructions)
         for tool in await self.tools(surface="mcp"):
             if isinstance(tool, FunctionTool):
-                tool = tool.model_copy(update={"fn": wire.guard(tool.fn), "parameters": lean(tool.parameters)})  # noqa: PLW2901
+                tool = tool.model_copy(update={"fn": wire.guard(tool.fn), "parameters": lean(tool.parameters), "output_schema": None})  # noqa: PLW2901
             if self.shape is not None:
                 tool = self.shape(tool)  # noqa: PLW2901
             server.add_tool(tool)
@@ -124,6 +124,7 @@ class App:
 
         server = FastMCP(self.name, version=self.version, instructions=self.instructions)
         for tool in await self.tools(surface="api"):
-            server.add_tool(tool)
+            # No output schema: FastMCP would wrap a list or scalar reply as {"result": ...}; the API replies with the value itself.
+            server.add_tool(tool.model_copy(update={"output_schema": None}))
         routes: Starlette = await mount(server, etag=etag, errors=errors, title=self.name, version=self.version)
         return auth(routes)
