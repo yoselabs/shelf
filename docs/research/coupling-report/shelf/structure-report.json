@@ -364,151 +364,151 @@
           },
           {
             "imported": "stream_proc",
-            "importer": "any_speech.adapters._child",
+            "importer": "any_stt.adapters._child",
             "line": 12,
             "text": "from stream_proc import group_rss, peak_bytes, popen_held, stop_tree"
           },
           {
             "imported": "stream_proc.capture",
-            "importer": "any_speech.adapters.sherpa_embed",
+            "importer": "any_stt.adapters.sherpa_embed",
             "line": 9,
             "text": "from stream_proc import capture"
           },
           {
             "imported": "app_dirs",
-            "importer": "any_speech.cli",
+            "importer": "any_stt.cli",
             "line": 18,
             "text": "import app_dirs"
           },
           {
             "imported": "verb_cli",
-            "importer": "any_speech.cli",
+            "importer": "any_stt.cli",
             "line": 19,
             "text": "from verb_cli import POSITIONAL, VerbCli"
           },
           {
             "imported": "app_dirs",
-            "importer": "any_speech.defaults",
+            "importer": "any_stt.defaults",
             "line": 9,
             "text": "import app_dirs"
           },
           {
             "imported": "child_env",
-            "importer": "any_speech.defaults",
+            "importer": "any_stt.defaults",
             "line": 10,
             "text": "from child_env import NotFound, find"
           },
           {
             "imported": "content_digest",
-            "importer": "any_speech.defaults",
+            "importer": "any_stt.defaults",
             "line": 11,
             "text": "from content_digest import digest_file"
           },
           {
             "imported": "process_lock",
-            "importer": "any_speech.drain",
+            "importer": "any_stt.drain",
             "line": 9,
             "text": "from process_lock import LockHeldError, ProcessLock"
           },
           {
             "imported": "any_clock",
-            "importer": "any_speech.failures",
+            "importer": "any_stt.failures",
             "line": 10,
             "text": "from any_clock import utc_stamp"
           },
           {
             "imported": "atomic_io",
-            "importer": "any_speech.failures",
+            "importer": "any_stt.failures",
             "line": 11,
             "text": "from atomic_io import atomic_write_json"
           },
           {
             "imported": "any_frontmatter",
-            "importer": "any_speech.format",
+            "importer": "any_stt.format",
             "line": 9,
             "text": "from any_frontmatter import Document"
           },
           {
             "imported": "any_versioned",
-            "importer": "any_speech.format",
+            "importer": "any_stt.format",
             "line": 10,
             "text": "from any_versioned import Versioned"
           },
           {
             "imported": "atomic_io",
-            "importer": "any_speech.format",
+            "importer": "any_stt.format",
             "line": 11,
             "text": "from atomic_io import atomic_write_json"
           },
           {
             "imported": "content_digest",
-            "importer": "any_speech.format",
+            "importer": "any_stt.format",
             "line": 12,
             "text": "from content_digest import digest"
           },
           {
             "imported": "any_clock",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 10,
             "text": "from any_clock import utc_stamp"
           },
           {
             "imported": "any_file",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 11,
             "text": "from any_file import path_key"
           },
           {
             "imported": "any_pipeline",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 12,
             "text": "from any_pipeline import Limit, Stage, blocking, gather, run_one"
           },
           {
             "imported": "any_pipeline",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 25,
             "text": "from any_pipeline import Flow"
           },
           {
             "imported": "content_digest",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 13,
             "text": "from content_digest import digest_file"
           },
           {
             "imported": "stream_proc.capture",
-            "importer": "any_speech.pipeline",
+            "importer": "any_stt.pipeline",
             "line": 14,
             "text": "from stream_proc import capture"
           },
           {
             "imported": "app_dirs",
-            "importer": "any_speech.setup",
+            "importer": "any_stt.setup",
             "line": 9,
             "text": "import app_dirs"
           },
           {
             "imported": "child_env",
-            "importer": "any_speech.setup",
+            "importer": "any_stt.setup",
             "line": 10,
             "text": "from child_env import NotFound, find"
           },
           {
             "imported": "stream_proc",
-            "importer": "any_speech.setup",
+            "importer": "any_stt.setup",
             "line": 11,
             "text": "from stream_proc import run_inherited"
           },
           {
             "imported": "any_lease",
-            "importer": "any_speech.speech",
+            "importer": "any_stt.speech",
             "line": 10,
             "text": "from any_lease import Leases"
           },
           {
             "imported": "process_lock",
-            "importer": "any_speech.speech",
+            "importer": "any_stt.speech",
             "line": 11,
             "text": "from process_lock import ProcessLock"
           },
@@ -873,7 +873,7 @@
           "any_net",
           "any_pipeline",
           "any_proc",
-          "any_speech",
+          "any_stt",
           "coupling_report",
           "any_supervise",
           "any_ttl_cache",
@@ -2158,330 +2158,330 @@
         "count": 51,
         "offenders": [
           {
-            "imported": "any_speech.guard",
-            "importer": "any_speech.adapters._child",
+            "imported": "any_stt.guard",
+            "importer": "any_stt.adapters._child",
             "line": 14,
-            "text": "from any_speech.guard import MemoryBudgetError"
+            "text": "from any_stt.guard import MemoryBudgetError"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.fish_drama3",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.fish_drama3",
             "line": 11,
-            "text": "from any_speech.ports import Clip, Identity"
+            "text": "from any_stt.ports import Clip, Identity"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.fish_drama3",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.fish_drama3",
             "line": 16,
-            "text": "from any_speech.ports import Reference"
+            "text": "from any_stt.ports import Reference"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.adapters.fluidaudio",
+            "imported": "any_stt.format",
+            "importer": "any_stt.adapters.fluidaudio",
             "line": 16,
-            "text": "from any_speech.format import Word"
+            "text": "from any_stt.format import Word"
           },
           {
-            "imported": "any_speech.guard",
-            "importer": "any_speech.adapters.fluidaudio",
+            "imported": "any_stt.guard",
+            "importer": "any_stt.adapters.fluidaudio",
             "line": 17,
-            "text": "from any_speech.guard import DEFAULT_BUDGET_GB"
+            "text": "from any_stt.guard import DEFAULT_BUDGET_GB"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.fluidaudio",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.fluidaudio",
             "line": 18,
-            "text": "from any_speech.ports import Diarized, Heard, Identity"
+            "text": "from any_stt.ports import Diarized, Heard, Identity"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.adapters.fluidaudio",
+            "imported": "any_stt.words",
+            "importer": "any_stt.adapters.fluidaudio",
             "line": 19,
-            "text": "from any_speech.words import Turn"
+            "text": "from any_stt.words import Turn"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.parakeet_mlx",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.parakeet_mlx",
             "line": 10,
-            "text": "from any_speech.ports import Heard, Identity"
+            "text": "from any_stt.ports import Heard, Identity"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.adapters.parakeet_mlx",
+            "imported": "any_stt.words",
+            "importer": "any_stt.adapters.parakeet_mlx",
             "line": 11,
-            "text": "from any_speech.words import Piece, words_from_pieces"
+            "text": "from any_stt.words import Piece, words_from_pieces"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.sherpa_embed",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.sherpa_embed",
             "line": 11,
-            "text": "from any_speech.ports import Identity, Voice"
+            "text": "from any_stt.ports import Identity, Voice"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.adapters.whisper_mlx",
+            "imported": "any_stt.format",
+            "importer": "any_stt.adapters.whisper_mlx",
             "line": 15,
-            "text": "from any_speech.format import Word"
+            "text": "from any_stt.format import Word"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.adapters.whisper_mlx",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.adapters.whisper_mlx",
             "line": 16,
-            "text": "from any_speech.ports import Heard, Identity"
+            "text": "from any_stt.ports import Heard, Identity"
           },
           {
-            "imported": "any_speech.adapters",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.adapters",
+            "importer": "any_stt.cli",
             "line": 57,
-            "text": "from any_speech.adapters import FluidAudioCli  # noqa: PLC0415  only the chosen engine is imported"
+            "text": "from any_stt.adapters import FluidAudioCli  # noqa: PLC0415  only the chosen engine is imported"
           },
           {
-            "imported": "any_speech.adapters",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.adapters",
+            "importer": "any_stt.cli",
             "line": 61,
-            "text": "from any_speech.adapters import ParakeetMlx  # noqa: PLC0415"
+            "text": "from any_stt.adapters import ParakeetMlx  # noqa: PLC0415"
           },
           {
-            "imported": "any_speech.adapters",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.adapters",
+            "importer": "any_stt.cli",
             "line": 69,
-            "text": "from any_speech.adapters import FluidAudioDiarizer  # noqa: PLC0415"
+            "text": "from any_stt.adapters import FluidAudioDiarizer  # noqa: PLC0415"
           },
           {
-            "imported": "any_speech.adapters",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.adapters",
+            "importer": "any_stt.cli",
             "line": 76,
-            "text": "from any_speech.adapters import SherpaEmbedder  # noqa: PLC0415"
+            "text": "from any_stt.adapters import SherpaEmbedder  # noqa: PLC0415"
           },
           {
-            "imported": "any_speech.defaults",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.defaults",
+            "importer": "any_stt.cli",
             "line": 21,
-            "text": "from any_speech.defaults import find_fluidaudio, runtime_of"
+            "text": "from any_stt.defaults import find_fluidaudio, runtime_of"
           },
           {
-            "imported": "any_speech.drain",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.drain",
+            "importer": "any_stt.cli",
             "line": 22,
-            "text": "from any_speech.drain import Drain, Job"
+            "text": "from any_stt.drain import Drain, Job"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.format",
+            "importer": "any_stt.cli",
             "line": 23,
-            "text": "from any_speech.format import Transcript"
+            "text": "from any_stt.format import Transcript"
           },
           {
-            "imported": "any_speech.guard",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.guard",
+            "importer": "any_stt.cli",
             "line": 24,
-            "text": "from any_speech.guard import DEFAULT_BUDGET_GB"
+            "text": "from any_stt.guard import DEFAULT_BUDGET_GB"
           },
           {
-            "imported": "any_speech.pipeline",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.pipeline",
+            "importer": "any_stt.cli",
             "line": 25,
-            "text": "from any_speech.pipeline import Pipeline"
+            "text": "from any_stt.pipeline import Pipeline"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.cli",
             "line": 26,
-            "text": "from any_speech.ports import Voice"
+            "text": "from any_stt.ports import Voice"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.cli",
             "line": 33,
-            "text": "from any_speech.ports import Diarizer, Transcriber, VoiceEmbedder"
+            "text": "from any_stt.ports import Diarizer, Transcriber, VoiceEmbedder"
           },
           {
-            "imported": "any_speech.setup",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.setup",
+            "importer": "any_stt.cli",
             "line": 27,
-            "text": "from any_speech.setup import SetupError, install_fluidaudio"
+            "text": "from any_stt.setup import SetupError, install_fluidaudio"
           },
           {
-            "imported": "any_speech.speech",
-            "importer": "any_speech.cli",
+            "imported": "any_stt.speech",
+            "importer": "any_stt.cli",
             "line": 28,
-            "text": "from any_speech.speech import Slots, Speech, default_out"
+            "text": "from any_stt.speech import Slots, Speech, default_out"
           },
           {
-            "imported": "any_speech.adapters",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.adapters",
+            "importer": "any_stt.defaults",
             "line": 13,
-            "text": "from any_speech.adapters import FluidAudioCli, FluidAudioDiarizer"
+            "text": "from any_stt.adapters import FluidAudioCli, FluidAudioDiarizer"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.format",
+            "importer": "any_stt.defaults",
             "line": 21,
-            "text": "from any_speech.format import Transcript"
+            "text": "from any_stt.format import Transcript"
           },
           {
-            "imported": "any_speech.pipeline",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.pipeline",
+            "importer": "any_stt.defaults",
             "line": 14,
-            "text": "from any_speech.pipeline import Pipeline"
+            "text": "from any_stt.pipeline import Pipeline"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.defaults",
             "line": 22,
-            "text": "from any_speech.ports import Diarizer, Transcriber"
+            "text": "from any_stt.ports import Diarizer, Transcriber"
           },
           {
-            "imported": "any_speech.setup",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.setup",
+            "importer": "any_stt.defaults",
             "line": 15,
-            "text": "from any_speech.setup import BINARY, COMMIT_SUFFIX, installed_binary"
+            "text": "from any_stt.setup import BINARY, COMMIT_SUFFIX, installed_binary"
           },
           {
-            "imported": "any_speech.speech",
-            "importer": "any_speech.defaults",
+            "imported": "any_stt.speech",
+            "importer": "any_stt.defaults",
             "line": 16,
-            "text": "from any_speech.speech import Slots, Speech"
+            "text": "from any_stt.speech import Slots, Speech"
           },
           {
-            "imported": "any_speech.failures",
-            "importer": "any_speech.drain",
+            "imported": "any_stt.failures",
+            "importer": "any_stt.drain",
             "line": 11,
-            "text": "from any_speech.failures import is_known_failure, record"
+            "text": "from any_stt.failures import is_known_failure, record"
           },
           {
-            "imported": "any_speech.speech",
-            "importer": "any_speech.drain",
+            "imported": "any_stt.speech",
+            "importer": "any_stt.drain",
             "line": 12,
-            "text": "from any_speech.speech import claim_path, is_current"
+            "text": "from any_stt.speech import claim_path, is_current"
           },
           {
-            "imported": "any_speech.speech",
-            "importer": "any_speech.drain",
+            "imported": "any_stt.speech",
+            "importer": "any_stt.drain",
             "line": 18,
-            "text": "from any_speech.speech import Speech"
+            "text": "from any_stt.speech import Speech"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.format",
+            "importer": "any_stt.pipeline",
             "line": 16,
-            "text": "from any_speech.format import Provenance, Transcript, job_key, speakers_of"
+            "text": "from any_stt.format import Provenance, Transcript, job_key, speakers_of"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.format",
+            "importer": "any_stt.pipeline",
             "line": 27,
-            "text": "from any_speech.format import Word"
+            "text": "from any_stt.format import Word"
           },
           {
-            "imported": "any_speech.guard",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.guard",
+            "importer": "any_stt.pipeline",
             "line": 17,
-            "text": "from any_speech.guard import DEFAULT_BUDGET_GB, check_peak"
+            "text": "from any_stt.guard import DEFAULT_BUDGET_GB, check_peak"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.pipeline",
             "line": 28,
-            "text": "from any_speech.ports import Diarizer, Heard, Transcriber"
+            "text": "from any_stt.ports import Diarizer, Heard, Transcriber"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.words",
+            "importer": "any_stt.pipeline",
             "line": 18,
-            "text": "from any_speech.words import assign_speakers, segments_from_words"
+            "text": "from any_stt.words import assign_speakers, segments_from_words"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.pipeline",
+            "imported": "any_stt.words",
+            "importer": "any_stt.pipeline",
             "line": 29,
-            "text": "from any_speech.words import Turn"
+            "text": "from any_stt.words import Turn"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.ports",
+            "imported": "any_stt.format",
+            "importer": "any_stt.ports",
             "line": 14,
-            "text": "from any_speech.format import Word"
+            "text": "from any_stt.format import Word"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.ports",
+            "imported": "any_stt.words",
+            "importer": "any_stt.ports",
             "line": 15,
-            "text": "from any_speech.words import Turn"
+            "text": "from any_stt.words import Turn"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.speech",
+            "imported": "any_stt.format",
+            "importer": "any_stt.speech",
             "line": 13,
-            "text": "from any_speech.format import Transcript"
+            "text": "from any_stt.format import Transcript"
           },
           {
-            "imported": "any_speech.pipeline",
-            "importer": "any_speech.speech",
+            "imported": "any_stt.pipeline",
+            "importer": "any_stt.speech",
             "line": 19,
-            "text": "from any_speech.pipeline import Pipeline"
+            "text": "from any_stt.pipeline import Pipeline"
           },
           {
-            "imported": "any_speech.guard",
-            "importer": "any_speech.take",
+            "imported": "any_stt.guard",
+            "importer": "any_stt.take",
             "line": 23,
-            "text": "from any_speech.guard import check_peak"
+            "text": "from any_stt.guard import check_peak"
           },
           {
-            "imported": "any_speech.heard",
-            "importer": "any_speech.take",
+            "imported": "any_stt.heard",
+            "importer": "any_stt.take",
             "line": 22,
-            "text": "from any_speech import heard"
+            "text": "from any_stt import heard"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.take",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.take",
             "line": 30,
-            "text": "from any_speech.ports import Clip, Reference, Synthesizer, Transcriber"
+            "text": "from any_stt.ports import Clip, Reference, Synthesizer, Transcriber"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.testing",
+            "imported": "any_stt.format",
+            "importer": "any_stt.testing",
             "line": 13,
-            "text": "from any_speech.format import Word"
+            "text": "from any_stt.format import Word"
           },
           {
-            "imported": "any_speech.ports",
-            "importer": "any_speech.testing",
+            "imported": "any_stt.ports",
+            "importer": "any_stt.testing",
             "line": 7,
-            "text": "from any_speech.ports import Clip, Diarized, Heard, Identity, Reference, Voice"
+            "text": "from any_stt.ports import Clip, Diarized, Heard, Identity, Reference, Voice"
           },
           {
-            "imported": "any_speech.words",
-            "importer": "any_speech.testing",
+            "imported": "any_stt.words",
+            "importer": "any_stt.testing",
             "line": 14,
-            "text": "from any_speech.words import Turn"
+            "text": "from any_stt.words import Turn"
           },
           {
-            "imported": "any_speech.format",
-            "importer": "any_speech.words",
+            "imported": "any_stt.format",
+            "importer": "any_stt.words",
             "line": 8,
-            "text": "from any_speech.format import Segment, Word"
+            "text": "from any_stt.format import Segment, Word"
           }
         ],
-        "parent": "any_speech",
+        "parent": "any_stt",
         "type": "independence",
         "units": [
-          "any_speech.adapters",
-          "any_speech.cli",
-          "any_speech.defaults",
-          "any_speech.drain",
-          "any_speech.failures",
-          "any_speech.format",
-          "any_speech.guard",
-          "any_speech.heard",
-          "any_speech.pipeline",
-          "any_speech.ports",
-          "any_speech.setup",
-          "any_speech.speech",
-          "any_speech.take",
-          "any_speech.testing",
-          "any_speech.words"
+          "any_stt.adapters",
+          "any_stt.cli",
+          "any_stt.defaults",
+          "any_stt.drain",
+          "any_stt.failures",
+          "any_stt.format",
+          "any_stt.guard",
+          "any_stt.heard",
+          "any_stt.pipeline",
+          "any_stt.ports",
+          "any_stt.setup",
+          "any_stt.speech",
+          "any_stt.take",
+          "any_stt.testing",
+          "any_stt.words"
         ]
       },
       {
@@ -2489,39 +2489,39 @@
         "count": 4,
         "offenders": [
           {
-            "imported": "any_speech.adapters._mlx",
-            "importer": "any_speech.adapters.fish_drama3",
+            "imported": "any_stt.adapters._mlx",
+            "importer": "any_stt.adapters.fish_drama3",
             "line": 10,
-            "text": "from any_speech.adapters._mlx import CACHE_MB, Memory, MlxMemory"
+            "text": "from any_stt.adapters._mlx import CACHE_MB, Memory, MlxMemory"
           },
           {
-            "imported": "any_speech.adapters._child",
-            "importer": "any_speech.adapters.fluidaudio",
+            "imported": "any_stt.adapters._child",
+            "importer": "any_stt.adapters.fluidaudio",
             "line": 15,
-            "text": "from any_speech.adapters._child import ChildResult, Runner, run_child"
+            "text": "from any_stt.adapters._child import ChildResult, Runner, run_child"
           },
           {
-            "imported": "any_speech.adapters._mlx",
-            "importer": "any_speech.adapters.parakeet_mlx",
+            "imported": "any_stt.adapters._mlx",
+            "importer": "any_stt.adapters.parakeet_mlx",
             "line": 9,
-            "text": "from any_speech.adapters._mlx import CACHE_MB, Memory, MlxMemory"
+            "text": "from any_stt.adapters._mlx import CACHE_MB, Memory, MlxMemory"
           },
           {
-            "imported": "any_speech.adapters._mlx",
-            "importer": "any_speech.adapters.whisper_mlx",
+            "imported": "any_stt.adapters._mlx",
+            "importer": "any_stt.adapters.whisper_mlx",
             "line": 14,
-            "text": "from any_speech.adapters._mlx import CACHE_MB, Memory, MlxMemory"
+            "text": "from any_stt.adapters._mlx import CACHE_MB, Memory, MlxMemory"
           }
         ],
-        "parent": "any_speech.adapters",
+        "parent": "any_stt.adapters",
         "type": "independence",
         "units": [
-          "any_speech.adapters._child",
-          "any_speech.adapters._mlx",
-          "any_speech.adapters.fish_drama3",
-          "any_speech.adapters.fluidaudio",
-          "any_speech.adapters.parakeet_mlx",
-          "any_speech.adapters.whisper_mlx"
+          "any_stt.adapters._child",
+          "any_stt.adapters._mlx",
+          "any_stt.adapters.fish_drama3",
+          "any_stt.adapters.fluidaudio",
+          "any_stt.adapters.parakeet_mlx",
+          "any_stt.adapters.whisper_mlx"
         ]
       },
       {
@@ -6504,7 +6504,7 @@
           "any_mailbox",
           "any_net",
           "any_pipeline",
-          "any_speech",
+          "any_stt",
           "any_supervise",
           "any_yaml",
           "dir_trust",
@@ -6524,7 +6524,7 @@
           "any_json_doc",
           "any_lease",
           "any_pipeline",
-          "any_speech",
+          "any_stt",
           "anyembed",
           "http_cache",
           "llm_cache",
@@ -6561,7 +6561,7 @@
         "importers": [
           "any_agent",
           "any_gate_python",
-          "any_speech",
+          "any_stt",
           "any_supervise",
           "anyllm",
           "beads_client",
@@ -6578,18 +6578,18 @@
         "fan_in": 8,
         "fan_out": 0,
         "importers": [
-          "any_speech.adapters",
-          "any_speech.cli",
-          "any_speech.defaults",
-          "any_speech.pipeline",
-          "any_speech.ports",
-          "any_speech.speech",
-          "any_speech.testing",
-          "any_speech.words"
+          "any_stt.adapters",
+          "any_stt.cli",
+          "any_stt.defaults",
+          "any_stt.pipeline",
+          "any_stt.ports",
+          "any_stt.speech",
+          "any_stt.testing",
+          "any_stt.words"
         ],
-        "parent": "any_speech",
+        "parent": "any_stt",
         "pattern": "fan-in-hub",
-        "unit": "any_speech.format"
+        "unit": "any_stt.format"
       },
       {
         "fan_in": 8,
@@ -6616,7 +6616,7 @@
           "any_gate",
           "any_gate_python",
           "any_proc",
-          "any_speech",
+          "any_stt",
           "any_supervise",
           "git_porcelain",
           "process_lock"
@@ -6661,16 +6661,16 @@
         "fan_in": 6,
         "fan_out": 2,
         "importers": [
-          "any_speech.adapters",
-          "any_speech.cli",
-          "any_speech.defaults",
-          "any_speech.pipeline",
-          "any_speech.take",
-          "any_speech.testing"
+          "any_stt.adapters",
+          "any_stt.cli",
+          "any_stt.defaults",
+          "any_stt.pipeline",
+          "any_stt.take",
+          "any_stt.testing"
         ],
-        "parent": "any_speech",
+        "parent": "any_stt",
         "pattern": "fan-in-hub",
-        "unit": "any_speech.ports"
+        "unit": "any_stt.ports"
       },
       {
         "fan_in": 6,
@@ -6709,7 +6709,7 @@
           "any_json_doc",
           "any_lease",
           "any_mailbox",
-          "any_speech",
+          "any_stt",
           "any_supervise",
           "jsonl_log"
         ],
@@ -6931,7 +6931,7 @@
     "any_proc",
     "any_recorded_fixture",
     "any_shell_policy",
-    "any_speech",
+    "any_stt",
     "coupling_report",
     "any_supervise",
     "any_ttl_cache",

@@ -54,9 +54,9 @@ any-stt match clip.wav --voice host.voice.json --voice-model 3dspeaker_speech_er
 
 ### Speakers: memory budget, limits, leftovers
 
-- **Budget.** `--budget-gb` (default 8, raised from 4 in 0.10.1) kills a child process (transcriber or diarizer) above that memory. The transcript step peaked at 0.94 GB on 3 h 9 min of audio; the diarizer used over 5.1 GB on the same file, so it grows with duration (`--budget-gb 10` worked; 11 min wall). Only that one length is measured; 30 min and 1 h are not, so 8 covers a 3 h file with room. Longer files are unmeasured: raise it if the stderr line says so.
+- **Budget.** `--budget-gb` (default 8) kills a child process (transcriber or diarizer) above that memory. The transcript step peaked at 0.94 GB on 3 h 9 min of audio. The diarizer grows with duration, about 1.6 GB per hour of audio (peak resident, M3 Max, 2026-12-03): 0.83 GB at 30 min, 1.64 GB at 1 h, over 5.1 GB at 3 h 9 min. Rule: budget at least 2 GB per hour of audio; the default 8 covers about 4 hours. Raise it for longer files.
 - **A diarizer failure never fails the transcript.** The words are kept, `provenance.diarizer` says why, and `transcribe --diarize` prints one stderr line with the reason and the budget to rerun with. The exit code stays 0 (there is no `--strict`); a script that needs speakers checks `diarizer` in `any-stt text` or the stored JSON.
-- **Limits.** The model (Nemotron 3, via `fluidaudiocli nemotron3-diarize`) has 8 speaker slots and no speaker-count option, so a talk with more voices gets several people under one label. The one lever is `--diarize-threshold` (speaker activity threshold, default 0.5). `text` front matter shows `speaker_talk` (minutes and words per label): one label holding most of the file suggests merged people.
+- **Limits.** The model (Nemotron 3, via `fluidaudiocli nemotron3-diarize`) has 8 speaker slots and no speaker-count option, so a talk with more voices gets several people under one label. The one lever is `--diarize-threshold` (speaker activity threshold, default 0.5); on a 30 min cut 0.3, 0.5 and 0.7 all gave 8 labels, so it moves minutes between labels and does not fix merged speakers. `text` front matter shows `speaker_talk` (minutes and words per label): one label holding most of the file suggests merged people.
 - **`.claim` files.** `<out>.claim` beside an output is the lock file of the claim on that output; the kernel frees the lock when its holder dies, so a leftover file never blocks a rerun and is safe to delete. It is kept on purpose: removing it while a second process waits would let two runs of one file overlap.
 - **Install.** `uv tool install "any-stt @ git+https://github.com/yoselabs/shelf@any-stt-vX.Y.Z#subdirectory=packages/any-stt"` gives a plain `any-stt` command; the `uvx --from ...` form needs the full URL every time.
 
@@ -82,12 +82,10 @@ The binary is found, in order, from `ANY_STT_FLUIDAUDIO_BIN`, the folder `any-st
   **The FluidAudio engines are guarded live**: each runs in its own process group whose resident memory is read every 0.5 s, and a group over the budget is killed (`MemoryBudgetError`; the drain records the failure and moves on). `ParakeetMlx` runs in-process, so its guard is after the fact and reads MLX's own figure (3.44 GB at 57 min while the process footprint was 4.09 GB); it also serialises its calls with a lock, because one MLX model is not known to be thread-safe.
 - **`Speech`** runs each model call in a slot: `Slots(transcribe, diarize)` units of an `any-lease` resource, shared by every process on the machine, freed by the kernel if the holder dies. A caller waits for a free unit. `transcribe(path, out)` reuses a current `out` and runs one job once however many callers ask.
 - **`Drain`** takes `workers` tasks; each claims one pending job (a lock beside its output) and rescans until none is left. A job is pending when its output is missing or its `provenance.key` (audio hash, engine, model, settings) differs. A failed file gets `<out>.failed.json` keyed to its size and mtime and is skipped until it changes. A transcript whose **diarizer** failed (words kept, `diarizer.status = failed`) is not current: the next drain redoes it, up to 3 tries (`diarizer.tries`), then keeps `speaker = None`. A job runs once per drain. Each audio file is hashed once per process (path, size, mtime).
-- **Engines are optional.** `pip install any-stt[parakeet]`, `[embed]` or `[whisper]`; the FluidAudio adapter needs a built binary. Nothing is imported until its adapter runs.
+- **Engines are optional.** `pip install any-stt[parakeet]` or `[embed]`; the FluidAudio adapter needs a built binary. Nothing is imported until its adapter runs.
 - Measured numbers, the verdict per engine, and what is untested: [measurement note](../../openspec/changes/any-stt/measurement.md).
 
 
 ## Refused or untested
 
 mlx-whisper (over the memory budget at 57 min), sherpa-onnx ASR and diarisation, and pyannote are not built. No streaming; no speaker names.
-
-Text to speech moved to [any-tts](../any-tts/README.md) in 0.11.0; this package keeps the machine-wide slot it waits for (`Speech.synthesis_slot()`).

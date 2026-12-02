@@ -3,12 +3,12 @@
 ## 0.11.0 (breaking)
 
 - **Renamed**: the package, module (`any_stt`), command (`any-stt`), lease pools and state folder (`any-stt-*`, `~/.local/state/any-stt`), environment variables (`ANY_STT_*`) and the stored file name (`<stem>.stt.json`, drain default `stt.json`). Existing files need renaming (`for f in **/*.speech.json; do mv $f ${f%.speech.json}.stt.json; done`) or they are transcribed again.
-- **Text to speech moved to [any-tts](../any-tts/README.md)**: `Synthesizer`, `Reference`, `Clip`, `FishDrama3`, `take`, `heard`, `FakeSynthesizer` are no longer here, and neither are `Slots.synthesize` and `Speech.synthesis_slot()` (any-tts owns its own slot). `WhisperMlx` stays (it is a transcriber); the `tts` extra is gone and `whisper` replaces it. A transcription-only install imports without numpy.
+- **Text to speech moved to [any-tts](../any-tts/README.md)**: `Synthesizer`, `Reference`, `Clip`, `FishDrama3`, `take`, `heard`, `FakeSynthesizer` are no longer here, and neither are `Slots.synthesize` and `Speech.synthesis_slot()` (any-tts owns its own slot). `WhisperMlx` moved with them (its only job is checking a take); the `tts` extra is gone. A transcription-only install imports without numpy.
 - Public for any-tts: `adapters.mlx_memory` (the MLX cache cap) and `speech.TOTAL_POOL` / `speech.MAX_SLOTS`.
 - `transcribe --diarize` prints one stderr line when the diarizer failed (`diarizer failed: 5.10 GB used, budget 4.00 GB; rerun with --budget-gb 7`); the transcript is still written and the exit code stays 0.
-- `--diarize-threshold` passes FluidAudio's `--threshold` (speaker activity threshold, default 0.5) to the diarizer and is part of the diarizer's identity. The model has 8 speaker slots and no speaker-count option.
+- `--diarize-threshold` passes FluidAudio's `--threshold` (speaker activity threshold, default 0.5) to the diarizer and is part of the diarizer's identity. The model has 8 speaker slots and no speaker-count option. On a 30 min cut, thresholds 0.3, 0.5 and 0.7 all gave 8 labels and only moved minutes between them, so it is a weak lever.
 - `text` front matter gains `speaker_talk` (minutes and words per label). Stored JSON v2 is unchanged.
-- The default `--budget-gb` is 8 (was 4): the diarizer needs over 5.1 GB for 3 h of audio, so 4 killed it silently. Only that length is measured.
+- The default `--budget-gb` is 8 (was 4): the diarizer needs over 5.1 GB for 3 h of audio, so 4 killed it silently. Measured peak (M3 Max): 0.83 GB at 30 min, 1.64 GB at 1 h, over 5.1 GB at 3 h 9 min.
 - Every flag has a help sentence with its default and effect.
 
 ## 0.10.0

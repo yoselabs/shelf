@@ -25,7 +25,6 @@ dependencies = [
 [project.optional-dependencies]
 parakeet = ["parakeet-mlx>=0.3", "mlx>=0.22"]
 embed = ["sherpa-onnx>=1.10"]
-whisper = ["mlx-whisper>=0.4"]
 
 [project.scripts]
 any-stt = "any_stt.cli:run"

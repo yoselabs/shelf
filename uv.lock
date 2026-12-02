@@ -897,9 +897,6 @@ parakeet = [
     { name = "mlx" },
     { name = "parakeet-mlx" },
 ]
-whisper = [
-    { name = "mlx-whisper" },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -921,14 +918,13 @@ requires-dist = [
     { name = "child-env", editable = "packages/child-env" },
     { name = "content-digest", editable = "packages/content-digest" },
     { name = "mlx", marker = "extra == 'parakeet'", specifier = ">=0.22" },
-    { name = "mlx-whisper", marker = "extra == 'whisper'", specifier = ">=0.4" },
     { name = "parakeet-mlx", marker = "extra == 'parakeet'", specifier = ">=0.3" },
     { name = "process-lock", editable = "packages/process-lock" },
     { name = "sherpa-onnx", marker = "extra == 'embed'", specifier = ">=1.10" },
     { name = "stream-proc", editable = "packages/stream-proc" },
     { name = "verb-cli", editable = "packages/verb-cli" },
 ]
-provides-extras = ["parakeet", "embed", "whisper"]
+provides-extras = ["parakeet", "embed"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1011,6 +1007,10 @@ fish = [
     { name = "mlx" },
     { name = "mlx-audio" },
 ]
+whisper = [
+    { name = "mlx" },
+    { name = "mlx-whisper" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -1025,10 +1025,12 @@ requires-dist = [
     { name = "any-stt", editable = "packages/any-stt" },
     { name = "huggingface-hub", marker = "extra == 'fish'", specifier = ">=0.24" },
     { name = "mlx", marker = "extra == 'fish'", specifier = ">=0.22" },
+    { name = "mlx", marker = "extra == 'whisper'", specifier = ">=0.22" },
     { name = "mlx-audio", marker = "extra == 'fish'", specifier = ">=0.6.2" },
+    { name = "mlx-whisper", marker = "extra == 'whisper'", specifier = ">=0.4" },
     { name = "numpy", specifier = ">=1.24,<3" },
 ]
-provides-extras = ["fish"]
+provides-extras = ["fish", "whisper"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -9,11 +9,10 @@ from typing import Any
 import numpy as np
 import pytest
 from any_stt import MemoryBudgetError, Slots
-from any_stt.adapters import WhisperMlx
 from any_stt.format import Word
 from any_stt.testing import FakeTranscriber
 from any_tts import Clip, Reference
-from any_tts.adapters import FishDrama3
+from any_tts.adapters import FishDrama3, WhisperMlx
 from any_tts.adapters.fish_drama3 import offline
 from any_tts.slot import SynthesisSlots, auto_synthesize
 from any_tts.take import ONSET_RETRIES, SPEECH_RETRIES, PaceBook, cut_onset, onset_level, said_right, seed_of, take

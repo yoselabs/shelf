@@ -79,7 +79,7 @@
 
 ## 0.22.0
 
-- No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-speech 0.10.0 (text to speech); consumers pin one tag for every shelf source.
+- No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-stt 0.10.0 (text to speech); consumers pin one tag for every shelf source.
 
 ## 0.21.0
 

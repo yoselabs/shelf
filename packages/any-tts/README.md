@@ -5,13 +5,12 @@ Stop caring which engine turns text into a cloned voice's speech. Split from [an
 Default view: a `Clip` (mono float32 samples at the engine's rate) from `synthesize(text, Reference(audio, transcript), seed=None)`.
 Opt-ins: `seed` (a repeatable take), `take` / `said_right` (retry a take that starts mid-sound or reads the line twice), `HF_HUB_OFFLINE=1` (cache only).
 
-The other direction, behind the same kind of small port. Install `any-tts[fish]` for the Fish Drama 3 engine; the core import needs only numpy.
+The other direction, behind the same kind of small port. Install `any-tts[fish]` for the Fish Drama 3 engine and `any-tts[whisper]` for the transcriber that checks a take; the core import needs only numpy.
 
 ```python
 from any_stt import Slots, Speech
-from any_stt.adapters import WhisperMlx
 from any_tts import Reference
-from any_tts.adapters import FishDrama3
+from any_tts.adapters import FishDrama3, WhisperMlx
 from any_tts.take import PaceBook, said_right
 
 voice = FishDrama3(runtime="mlx-audio-0.6.5", env=os.environ)           # loads on first call; HF_HUB_OFFLINE=1 means cache only
