@@ -39,6 +39,7 @@ any-yaml = { workspace = true }
 # any-net composes any-versioned too.
 any-speech = { workspace = true }
 any-clock = { workspace = true }
+any-plan = { workspace = true }
 mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
@@ -356,6 +357,7 @@ testpaths = [
     "packages/any-shell-policy/tests",
     "packages/any-net/tests",
     "packages/any-clock/tests",
+    "packages/any-plan/tests",
     "packages/mcp-app/tests",
     "packages/any-disk/tests",
     "packages/coupling-report/tests",
@@ -475,6 +477,7 @@ root_packages = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "any_plan",
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
@@ -578,6 +581,7 @@ source_modules = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "any_plan",
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
@@ -683,6 +687,7 @@ modules = [
     "any_shell_policy",
     "any_net",
     "any_clock",
+    "any_plan",
     "mcp_app",
     "any_ttl_cache",
     "any_disk",
@@ -863,6 +868,9 @@ ignore_imports = [
     "sqlite_store.* -> sqlite_sidecar",
     "any_mailbox -> atomic_io",
     "any_mailbox -> process_lock",
+    "any_plan.real -> atomic_io",
+    "any_plan.real -> process_lock",
+    "any_plan.real -> stream_proc.capture",
     "test_reach.reach -> py_symbols",
 ]
 

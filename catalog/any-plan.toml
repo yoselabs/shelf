@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-plan"
+kind = "any-lib"
+tier = "T1"
+release = "any-plan-v0.1.0"
+capability = "Stop trusting a function body on its failure path: write it as a generator of typed effects whose yield type is its effect row, then run it for real, under a model that enumerates every outcome of every effect, or in a seeded simulation with a virtual clock."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Pilot (shelf-yw1a) of plan-as-data. Not an effect system for general code: a program may yield only what its row declares, and only the effects in effects.py exist. Real interpreter composes atomic-io, process-lock and stream-proc. Pilot target: any-mailbox take/post as programs (packages/any-plan/tests/pilot_mailbox.py). Verdict on cost: docs/research/plan-as-data/verdict.md. Born candidate; no release tag created by this change."

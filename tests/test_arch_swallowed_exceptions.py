@@ -66,6 +66,12 @@ def _rows(reason: str, *paths: tuple[str, int]) -> dict[str, Row]:
 
 
 _ALLOWED = {
+    **_rows(
+        "outcome: closing an unfinished program runs its `finally`, and a `finally` that yields an effect answers GeneratorExit with "
+        "a yield (RuntimeError); the branch point or the leaked-lock report is the answer, nothing is hidden",
+        ("any-plan/src/any_plan/model.py", 1),
+        ("any-plan/src/any_plan/real.py", 1),
+    ),
     # --- outcome: the failure is the expected answer ---
     **_rows(
         "outcome: a torn, foreign or undecodable line or item is skipped; the rest of the input is the answer",

@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "any-plan"
+why = "The shelf pilots plan-as-data (bead shelf-yw1a): a program is a generator of typed effects, so a lock or file failure path can be enumerated by a model interpreter instead of tested by hand. Retire this use-case if the verdict (docs/research/plan-as-data/verdict.md) is no."
+needs = "Typed effects with mandatory timeouts, a real, a model and a seeded simulation interpreter, and the any-mailbox take/post pilot."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired
