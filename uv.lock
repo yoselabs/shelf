@@ -1000,6 +1000,7 @@ name = "any-tts"
 version = "0.1.0"
 source = { editable = "packages/any-tts" }
 dependencies = [
+    { name = "any-lease" },
     { name = "any-stt" },
     { name = "numpy" },
 ]
@@ -1020,6 +1021,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "any-lease", editable = "packages/any-lease" },
     { name = "any-stt", editable = "packages/any-stt" },
     { name = "huggingface-hub", marker = "extra == 'fish'", specifier = ">=0.24" },
     { name = "mlx", marker = "extra == 'fish'", specifier = ">=0.22" },

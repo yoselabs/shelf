@@ -7,7 +7,7 @@
 - :mod:`any_tts.adapters`: ``FishDrama3`` (mlx-audio), loaded on first use.
 - :mod:`any_tts.testing`: ``FakeSynthesizer``.
 
-The machine-wide slot a synthesis waits for is any-stt's: ``Speech.synthesis_slot()`` (one lease pool beside transcription).
+- :mod:`any_tts.slot`: ``SynthesisSlots``, the machine-wide slot a synthesis waits for (its own pool plus one any-stt ``total`` unit).
 """
 
 from __future__ import annotations

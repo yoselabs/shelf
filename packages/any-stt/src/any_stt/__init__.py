@@ -10,7 +10,6 @@
   pool (:class:`Slots`: how many transcribe and diarize calls run at once, machine-wide).
 - :class:`Drain`: runs every pending :class:`Job` with N workers, rescanning until none is left; a failed file is
   recorded and skipped until it changes.
-- ``Speech.synthesis_slot()``: the machine-wide slot a heavy second model (any-tts) waits for, beside the transcribe and diarize slots.
 - :class:`Voice`: a speaker embedding for matching a voice across files.
 - ``any_stt.adapters``: the engines; ``any_stt.testing``: scripted fakes.
 """

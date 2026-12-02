@@ -27,7 +27,7 @@ def _speech(tmp_path: Path, pipeline: Pipeline | None = None, slots: Slots = Slo
 def _job(tmp_path: Path, name: str, body: bytes = b"audio") -> Job:
     audio = tmp_path / f"{name}.m4a"
     audio.write_bytes(body)
-    return Job(audio, tmp_path / f"{name}.speech.json")
+    return Job(audio, tmp_path / f"{name}.stt.json")
 
 
 async def _drain(jobs: list[Job], speech: Speech, workers: int = 1) -> DrainReport:
@@ -85,7 +85,7 @@ def test_a_changed_file_is_hashed_again(tmp_path: Path) -> None:
 async def test_drain_writes_every_pending_transcript(tmp_path: Path) -> None:
     jobs = [_job(tmp_path, "a"), _job(tmp_path, "b")]
     report = await _drain(jobs, _speech(tmp_path), workers=2)
-    assert sorted(p.name for p in report.done) == ["a.speech.json", "b.speech.json"]
+    assert sorted(p.name for p in report.done) == ["a.stt.json", "b.stt.json"]
     assert (await _drain(jobs, _speech(tmp_path))).done == []
 
 
@@ -158,7 +158,7 @@ async def test_the_slot_count_is_the_most_transcriptions_running_at_once(
 async def test_a_caller_waits_for_a_busy_slot_and_gets_in_when_it_frees(tmp_path: Path) -> None:
     leases = Leases(tmp_path / "leases")
     speech = _speech(tmp_path, slots=Slots(1, 1, 2))
-    held = leases.acquire("any-speech-transcribe", 1, timeout=0)
+    held = leases.acquire("any-stt-transcribe", 1, timeout=0)
     call = asyncio.ensure_future(speech.transcribe(_job(tmp_path, "a").audio))
     done, _ = await asyncio.wait({call}, timeout=0.3)
     assert not done, "the call waits while the slot is taken"

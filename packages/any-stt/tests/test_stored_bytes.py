@@ -43,7 +43,7 @@ def test_runtime_is_the_commit_and_the_first_twelve_hex_of_the_binary_sha256(tmp
 def test_failure_record_at_stays_a_whole_second_utc_stamp(tmp_path: Path) -> None:
     audio = tmp_path / "talk.m4a"
     audio.write_bytes(b"x")
-    out = tmp_path / "talk.speech.json"
+    out = tmp_path / "talk.stt.json"
     record(out, audio, RuntimeError("boom"))
     at = json.loads(record_path(out).read_text(encoding="utf-8"))["at"]
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", at)
@@ -84,13 +84,13 @@ def _golden_transcript() -> Transcript:
 
 
 def test_a_v2_transcript_is_stored_byte_for_byte_as_it_was(tmp_path: Path) -> None:
-    path = tmp_path / "t.speech.json"
+    path = tmp_path / "t.stt.json"
     _golden_transcript().save(path)
     assert path.read_bytes() == _V2_FILE.encode("utf-8")
 
 
 def test_a_stored_v2_file_reads_back_and_a_v1_file_still_reads(tmp_path: Path) -> None:
-    path = tmp_path / "t.speech.json"
+    path = tmp_path / "t.stt.json"
     path.write_bytes(_V2_FILE.encode("utf-8"))
     assert Transcript.load(path) == _golden_transcript()
     v1 = json.loads(_V2_FILE)

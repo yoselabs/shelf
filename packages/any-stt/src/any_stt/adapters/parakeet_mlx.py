@@ -6,7 +6,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
-from any_stt.adapters._mlx import CACHE_MB, Memory, MlxMemory
+from any_stt.adapters.mlx_memory import CACHE_MB, Memory, MlxMemory
 from any_stt.ports import Heard, Identity
 from any_stt.words import Piece, words_from_pieces
 

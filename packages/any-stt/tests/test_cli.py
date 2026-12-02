@@ -26,8 +26,8 @@ def test_transcribe_writes_the_json_beside_the_audio(tmp_path: Path, capsys: pyt
     audio = tmp_path / "a.m4a"
     audio.write_bytes(b"x")
     assert main(["transcribe", str(audio), "--engine", "fluidaudio"], build=_build, leases_root=_lock(tmp_path)) == 0
-    assert Transcript.load(tmp_path / "a.speech.json").text == "да"
-    assert capsys.readouterr().out.strip().endswith("a.speech.json")
+    assert Transcript.load(tmp_path / "a.stt.json").text == "да"
+    assert capsys.readouterr().out.strip().endswith("a.stt.json")
 
 
 def test_drain_transcribes_a_folder_and_reports_counts(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -36,7 +36,7 @@ def test_drain_transcribes_a_folder_and_reports_counts(tmp_path: Path, capsys: p
         (tmp_path / name / "audio.m4a").write_bytes(name.encode())
     assert main(["drain", str(tmp_path), "--engine", "fluidaudio"], build=_build, leases_root=_lock(tmp_path)) == 0
     assert json.loads(capsys.readouterr().out) == {"done": 2, "failed": 0, "skipped": 0}
-    assert (tmp_path / "v1" / "speech.json").exists()
+    assert (tmp_path / "v1" / "stt.json").exists()
     assert main(["drain", str(tmp_path), "--engine", "fluidaudio"], build=_build, leases_root=_lock(tmp_path)) == 0
     assert json.loads(capsys.readouterr().out)["done"] == 0
 
@@ -81,8 +81,8 @@ def test_text_prints_the_markdown_view_of_a_stored_transcript(tmp_path: Path, ca
     audio.write_bytes(b"x")
     main(["transcribe", str(audio)], build=_build, leases_root=_lock(tmp_path))
     capsys.readouterr()
-    assert main(["text", str(tmp_path / "a.speech.json")], build=_build, leases_root=_lock(tmp_path)) == 0
-    assert capsys.readouterr().out == str(Transcript.load(tmp_path / "a.speech.json").to_markdown())
+    assert main(["text", str(tmp_path / "a.stt.json")], build=_build, leases_root=_lock(tmp_path)) == 0
+    assert capsys.readouterr().out == str(Transcript.load(tmp_path / "a.stt.json").to_markdown())
 
 
 def test_a_transcription_only_install_imports_and_prints_help_without_numpy() -> None:

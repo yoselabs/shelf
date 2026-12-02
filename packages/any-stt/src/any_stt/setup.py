@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-APP = "any-speech"
+APP = "any-stt"
 FLUIDAUDIO_REPO = "https://github.com/FluidInference/FluidAudio"
 FLUIDAUDIO_COMMIT = "0b1f46289fe27d95b5e66ad8be46e64f5ee02ae7"  # the checkout Reco builds and our measurements used
 BINARY = "fluidaudiocli"

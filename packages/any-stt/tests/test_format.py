@@ -132,8 +132,8 @@ def test_job_key_is_the_provenance_key() -> None:
 
 
 def test_default_out_is_the_stem_with_speech_json() -> None:
-    assert default_out(Path("/x/talk.m4a")) == Path("/x/talk.speech.json")
-    assert default_out(Path("/x/a.b.wav")) == Path("/x/a.b.speech.json")
+    assert default_out(Path("/x/talk.m4a")) == Path("/x/talk.stt.json")
+    assert default_out(Path("/x/a.b.wav")) == Path("/x/a.b.stt.json")
 
 
 async def test_is_current_works_for_the_stem_name(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@ def test_locate_prefers_the_environment_then_the_installed_copy_then_path_then_l
     installed = _binary(installed_binary({}, tmp_path))
     on_path = _binary(tmp_path / "p" / "fluidaudiocli")
     local = _binary(tmp_path / ".local" / "bin" / "fluidaudiocli")
-    env = {"ANY_SPEECH_FLUIDAUDIO_BIN": str(env_bin), "PATH": str(on_path.parent)}
+    env = {"ANY_STT_FLUIDAUDIO_BIN": str(env_bin), "PATH": str(on_path.parent)}
     assert find_fluidaudio(env, tmp_path) == env_bin
     assert find_fluidaudio({"PATH": str(on_path.parent)}, tmp_path) == installed
     installed.unlink()
@@ -41,9 +41,7 @@ def test_runtime_is_the_pinned_commit_and_the_binary_hash_for_an_installed_build
     binary.with_name("fluidaudiocli.commit").write_text(FLUIDAUDIO_COMMIT, encoding="utf-8")
     runtime = default_transcriber(env={"PATH": ""}, home=tmp_path).identity.runtime
     assert runtime.startswith(f"fluidaudio-{FLUIDAUDIO_COMMIT[:8]}+")
-    other = default_transcriber(
-        env={"ANY_SPEECH_FLUIDAUDIO_BIN": str(_binary(tmp_path / "x" / "fluidaudiocli", b"another"))}, home=tmp_path
-    )
+    other = default_transcriber(env={"ANY_STT_FLUIDAUDIO_BIN": str(_binary(tmp_path / "x" / "fluidaudiocli", b"another"))}, home=tmp_path)
     assert other.identity.runtime.startswith("fluidaudio-unknown+")
     assert other.identity.runtime != runtime
 

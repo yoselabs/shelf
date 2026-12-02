@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from any_stt.ports import Diarizer, Transcriber, VoiceEmbedder
 
 EngineName = Literal["fluidaudio", "parakeet-mlx"]
-APP = "any-speech"
+APP = "any-stt"
 
 
 @dataclass(frozen=True)
@@ -140,16 +140,16 @@ def _verbs(
     def transcribe(
         audio: Annotated[Path, POSITIONAL, Help("the audio file")],
         settings: Settings,
-        out: Annotated[Path | None, Help("where to write the JSON (default: beside the audio, `<stem>.speech.json`)")] = None,
+        out: Annotated[Path | None, Help("where to write the JSON (default: beside the audio, `<stem>.stt.json`)")] = None,
     ) -> int:
-        """Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.speech.json`); --diarize adds speakers."""
+        """Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.stt.json`); --diarize adds speakers."""
         transcript = asyncio.run(_speech(build, leases_root, settings).transcribe(audio, out))
         if settings.diarize:
             _warn_if_diarizer_failed(transcript)
         sys.stdout.write(f"{out or default_out(audio)}\n")
         return 0
 
-    def drain(root: Annotated[Path, POSITIONAL], settings: Settings, pattern: str = "**/audio.*", out_name: str = "speech.json") -> int:
+    def drain(root: Annotated[Path, POSITIONAL], settings: Settings, pattern: str = "**/audio.*", out_name: str = "stt.json") -> int:
         """Transcribe every audio file under ROOT without a current transcript, one model per machine."""
 
         def scan() -> list[Job]:

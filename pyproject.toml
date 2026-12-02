@@ -38,7 +38,7 @@ any-yaml = { workspace = true }
 # any-stt composes any-clock, any-pipeline, any-versioned, any-lease, process-lock, atomic-io, content-digest, app-dirs and verb-cli.
 # any-net composes any-versioned too.
 any-stt = { workspace = true }
-# any-tts composes any-stt (its ports and slots, and the transcriber that checks each take).
+# any-tts composes any-stt (its ports, its MLX memory cap, its shared slot pool) and any-lease.
 any-tts = { workspace = true }
 any-clock = { workspace = true }
 mcp-app = { workspace = true }
@@ -400,7 +400,7 @@ testpaths = [
 # lane with SHELF_REQUIRE_BROWSER=1 where a non-launching engine is a hard fail.
 addopts = '-ra --strict-markers -p no:randomly -m "not browser and not engines"'
 markers = [
-    "engines: runs a real speech engine (any-stt: FluidAudio, parakeet-mlx) on a real clip named by ANY_SPEECH_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
+    "engines: runs a real speech engine (any-stt: FluidAudio, parakeet-mlx) on a real clip named by ANY_STT_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
     "contract: a scenario of a package's contract suite that runs the same steps against the real implementation and its in-memory fake (git-porcelain's RealRepo and FakeRepo), so the fake cannot drift. Runs in the default gate and in `just check`; `-m contract` runs just this lane.",
     "real_only: a contract scenario that only the real implementation can run: it names a fidelity gap of the in-memory fake (git-porcelain's FakeRepo), which the suite leaves out of the fake run.",
     "browser: real-browser test that launches a headless engine (any-browser); opt-in, excluded from the default run and `just check`; `just test-browser` runs it, and CI runs it with SHELF_REQUIRE_BROWSER=1 where a missing engine FAILS instead of skipping",
@@ -815,6 +815,10 @@ ignore_imports = [
     "any_tts.take -> any_stt.ports",
     "any_tts.take -> any_stt.guard",
     "any_tts.adapters.fish_drama3 -> any_stt.ports",
+    "any_tts.adapters.fish_drama3 -> any_stt.adapters.mlx_memory",
+    "any_tts.slot -> any_stt.speech",
+    "any_tts.slot -> any_stt",
+    "any_tts.slot -> any_lease",
     "any_stt.pipeline -> content_digest",
     "any_stt.pipeline -> stream_proc.capture",
     "any_stt.defaults -> content_digest",

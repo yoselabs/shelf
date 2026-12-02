@@ -27,7 +27,7 @@ Not measured: a2kay on `origin/main` (a2kay's local checkout is a stale branch; 
 | `mcp-arg-errors` | 269 | a2kay (`mcp/server.py`) only; a2web hand-rolls the same | ✅ fold into `verbs` | both apps need it; a2web wrote its own copy, so it is the same code |
 | `mcp-feedback` | 243 | a2web only (a2kay has its own feedback verb that stores into the vault) | ✅ fold into `verbs` (v0.2) | a fixed `report_feedback` tool is a verb every app should have identically; a2kay's vault store becomes the transport hook |
 | `mcp-http` | ~690 (not on main) | a2kay `origin/main` only | ✅ merge into `verbs` (its API half) | never released as its own thing on main; one registry, one package |
-| `verb-cli` | 437 | a2kay; shelf `any-speech`, `coupling-report`, `task-spec`, `test-lineage` (no MCP in those four) | ✅ keep, `verbs` depends on it | merging into `verbs` would force `fastmcp` onto four plain CLIs. Owner leaned merge: refused, with this reason |
+| `verb-cli` | 437 | a2kay; shelf `any-stt`, `coupling-report`, `task-spec`, `test-lineage` (no MCP in those four) | ✅ keep, `verbs` depends on it | merging into `verbs` would force `fastmcp` onto four plain CLIs. Owner leaned merge: refused, with this reason |
 | `asgi-token-gate` | 138 | a2kay, voicebox, shelf `any-local-service`, `mcp-http` | ✅ keep | auth, not verbs; `verbs` takes any ASGI guard |
 | `a2effect` | 1164 | a2kay, a2web, a2kit (sunset), `mcp-http` | ✅ keep | the shared error vocabulary; gains `http_status` (done) |
 | `lean-wire` | 240 | a2kay, a2web, shelf `page-tsv` | ✅ keep | wire encoding used below `verbs` too |

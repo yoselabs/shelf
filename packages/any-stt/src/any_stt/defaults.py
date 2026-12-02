@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from any_stt.format import Transcript
     from any_stt.ports import Diarizer, Transcriber
 
-FLUIDAUDIO_ENV = "ANY_SPEECH_FLUIDAUDIO_BIN"
-APP = "any-speech"
+FLUIDAUDIO_ENV = "ANY_STT_FLUIDAUDIO_BIN"
+APP = "any-stt"
 
 
 class EngineMissingError(RuntimeError):
@@ -92,7 +92,7 @@ async def transcribe(
     env: Mapping[str, str],
     home: Path,
 ) -> Transcript:
-    """The words of `audio`, stored in one file beside it (`<stem>.speech.json`, or `out`) and returned.
+    """The words of `audio`, stored in one file beside it (`<stem>.stt.json`, or `out`) and returned.
 
     No speakers: most uses do not need them, and they cost a second model. See :func:`transcribe_with_speakers`.
     """

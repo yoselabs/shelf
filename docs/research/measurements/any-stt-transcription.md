@@ -1,7 +1,7 @@
 # Measurement: speech engines on Apple Silicon, 2026-11-19
 
 Machine: Apple M3 Max, 36 GB, macOS 26 (Darwin 25.6). Nothing else heavy ran, except where noted. Every number below was
-produced in this session by the scripts in [`packages/any-speech/bench/harness.md`](../../../packages/any-speech/bench/harness.md);
+produced in this session by the scripts in [`packages/any-stt/bench/harness.md`](../../../packages/any-stt/bench/harness.md);
 numbers I did not produce are marked **cited** or **untested**.
 
 ## Method

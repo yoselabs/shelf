@@ -8,13 +8,14 @@ from typing import Any
 
 import numpy as np
 import pytest
-from any_stt import MemoryBudgetError, Slots, Speech
+from any_stt import MemoryBudgetError, Slots
 from any_stt.adapters import WhisperMlx
 from any_stt.format import Word
 from any_stt.testing import FakeTranscriber
 from any_tts import Clip, Reference
 from any_tts.adapters import FishDrama3
 from any_tts.adapters.fish_drama3 import offline
+from any_tts.slot import SynthesisSlots, auto_synthesize
 from any_tts.take import ONSET_RETRIES, SPEECH_RETRIES, PaceBook, cut_onset, onset_level, said_right, seed_of, take
 from any_tts.testing import FakeSynthesizer
 
@@ -222,18 +223,15 @@ def test_pace_history_is_an_object_not_a_global() -> None:
     assert b.suspect("anna", 0.1)
 
 
-def test_slots_stay_positional_and_gain_a_synthesis_pool() -> None:
-    assert Slots(2, 1, 3).synthesize == 1
-    assert Slots(2, 1, 3, 2).synthesize == 2
-    assert Slots.auto(ram_bytes=96 * 2**30).synthesize == 1
-    assert [Slots.auto_synthesize(ram_bytes=g * 2**30) for g in (8, 36, 48, 96, 512)] == [1, 1, 2, 4, 4]
+def test_synthesis_slots_are_sized_from_memory() -> None:
+    assert [auto_synthesize(ram_bytes=g * 2**30) for g in (8, 36, 48, 96, 512)] == [1, 1, 2, 4, 4]
 
 
-def test_speech_hands_out_a_synthesis_slot(tmp_path: Path) -> None:
-    from any_stt.pipeline import Pipeline  # noqa: PLC0415
-
-    speech = Speech(Pipeline(FakeTranscriber(())), tmp_path / "leases", Slots(1, 1, 2, 1))
-    with speech.synthesis_slot():
+def test_a_synthesis_slot_is_taken_and_given_back(tmp_path: Path) -> None:
+    slots = SynthesisSlots(tmp_path / "leases", Slots(1, 1, 2))
+    with slots():
+        pass
+    with slots():  # the unit came back, so a second hold does not wait
         pass
 
 
