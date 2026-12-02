@@ -37,6 +37,11 @@ def fetch_live(runner: Callable[[Sequence[str], Path], str], cwd: Path) -> list[
     return [parse_task(row) for row in json.loads(runner(["list", "--json", "--limit", "0"], cwd)) if row.get("status") != "closed"]
 
 
+def fetch_ids(runner: Callable[[Sequence[str], Path], str], cwd: Path) -> set[str]:
+    """Every task id, closed ones included."""
+    return {str(row["id"]) for row in json.loads(runner(["list", "--json", "--limit", "0", "--all"], cwd))}
+
+
 def discover_repos(workspaces: Path) -> list[Path]:
     """Main checkouts: a direct child holding ``.beads/embeddeddolt``. A worktree has only a redirect there, so it is skipped."""
     return sorted(p for p in workspaces.iterdir() if (p / ".beads" / "embeddeddolt").is_dir())
