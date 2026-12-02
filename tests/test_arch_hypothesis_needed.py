@@ -161,7 +161,7 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/mcp-arg-errors/src/mcp_arg_errors/__init__.py:argument_fault#P1",
+            "packages/verbs/src/verbs/_arg_errors.py:argument_fault#P1",
         ),
         **rows(
             _DEBT,
@@ -169,8 +169,8 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/mcp-http/src/mcp_http/_problem.py:classify#P1",
-            "packages/mcp-http/src/mcp_http/testing_query.py:encode_query#P3",
+            "packages/verbs/src/verbs/_problem.py:classify#P1",
+            "packages/verbs/src/verbs/testing_query.py:encode_query#P3",
         ),
         **rows(
             _DEBT,
