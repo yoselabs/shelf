@@ -1398,6 +1398,7 @@ version = "0.6.0"
 source = { editable = "packages/beads-client" }
 dependencies = [
     { name = "child-env" },
+    { name = "task-spec" },
 ]
 
 [package.dev-dependencies]
@@ -1408,7 +1409,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "child-env", editable = "packages/child-env" }]
+requires-dist = [
+    { name = "child-env", editable = "packages/child-env" },
+    { name = "task-spec", editable = "packages/task-spec" },
+]
 
 [package.metadata.requires-dev]
 dev = [

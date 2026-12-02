@@ -182,6 +182,7 @@ class Bd:
         bead: str,
         *,
         status: str | None = None,
+        title: str | None = None,
         assignee: str | None = None,
         description: str | None = None,
         notes: str | None = None,
@@ -200,6 +201,7 @@ class Bd:
             ("--if-assignee", if_assignee),
             ("--if-status", if_status),
             ("--assignee", assignee),
+            ("--title", title),
             ("--description", description),
             ("--notes", notes),
         ):
@@ -369,7 +371,12 @@ class Bd:
 
 def create_argv(new: NewBead) -> list[str]:
     a = ["create", new.title, "--type", new.issue_type]
-    for flag, val in (("--description", new.description), ("--acceptance", new.acceptance_criteria), ("--parent", new.parent)):
+    for flag, val in (
+        ("--id", new.id),
+        ("--description", new.description),
+        ("--acceptance", new.acceptance_criteria),
+        ("--parent", new.parent),
+    ):
         if val:
             a += [flag, val]
     if new.priority is not None:

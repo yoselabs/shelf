@@ -1,4 +1,4 @@
-"""The client imports only the stdlib, child-env (the shelf's binary lookup) and itself, and no consumer app."""
+"""The client imports only the stdlib, child-env (binary lookup), task-spec (the adapter module alone) and itself, no consumer app."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import beads_client
 
-_ALLOWED = {"beads_client", "child_env"}
+_ALLOWED = {"beads_client", "child_env", "task_spec"}
 _CONSUMERS = {"a2kay", "a2web", "a2kit", "a2db", "a2atlassian", "lifesim", "taskloop", "delegate"}
 
 

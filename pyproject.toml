@@ -766,6 +766,7 @@ ignore_imports = [
     "launchd_agent -> child_env",
     "mcp_clients -> child_env",
     "beads_client.client -> child_env",
+    "beads_client.task_store -> task_spec",
     "convert_md.dispatch -> child_env",
     "any_work.model -> any_failure_fp.fingerprint",
     "any_work.retry -> any_failure_fp.backoff",

@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
     "child-env>=0.2,<1",
+    "task-spec>=0.1,<1",
 ]
 
 [dependency-groups]
