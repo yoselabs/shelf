@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from verbs._api import MAX_QUERY, PROBLEM, ElicitationUnavailableError, document, mount
     from verbs._app import App
     from verbs._declare import Surface, read, write
-    from verbs._registry import UndeclaredToolError, require_declared
+    from verbs._registry import UndeclaredToolError, UngroupedToolError, require_declared
 
 __all__ = [
     "MAX_QUERY",
@@ -21,6 +21,7 @@ __all__ = [
     "ElicitationUnavailableError",
     "Surface",
     "UndeclaredToolError",
+    "UngroupedToolError",
     "document",
     "mount",
     "read",
@@ -34,6 +35,7 @@ _HOME = {
     "read": "_declare",
     "write": "_declare",
     "UndeclaredToolError": "_registry",
+    "UngroupedToolError": "_registry",
     "require_declared": "_registry",
     "MAX_QUERY": "_api",
     "PROBLEM": "_api",

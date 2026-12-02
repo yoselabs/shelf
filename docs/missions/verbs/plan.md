@@ -58,7 +58,7 @@ cli    = app.cli()             # argparse tree built by verb-cli: <group> <verb>
 asgi   = await app.api(auth=gate, etag=revision)   # opt-in; auth has no default
 ```
 
-Methods on routers (a2kay): `@verbs.read`/`@verbs.write` are also usable bare on a method (stamp only, function returned unchanged); `app.include(router, group="entity")` collects stamped methods. `group` is the CLI's first word; MCP name is the verb name or `name=`.
+Methods on routers (a2kay): `@verbs.read`/`@verbs.write` are also usable bare on a method (stamp only, function returned unchanged); `app.include(router, group="entity")` (`group` has no default; `group=None` says flat) collects stamped methods. `group` is the CLI's first word; MCP name is the verb name or `name=`.
 
 What `verbs` does, once, for every app:
 

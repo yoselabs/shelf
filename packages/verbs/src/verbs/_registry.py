@@ -5,13 +5,35 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fastmcp import FastMCP
+    from fastmcp.tools import Tool
 
 HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
 
 class UndeclaredToolError(Exception):
     """A registered tool leaves a hint unset; MCP would default it silently."""
+
+
+class UngroupedToolError(Exception):
+    """A flat tool is named like a verb of an existing group: it belongs in that group."""
+
+
+def require_grouped(tools: Sequence[Tool]) -> None:
+    """Raise `UngroupedToolError` for a tool with no group whose name starts with `<group>_` of a group that exists."""
+    groups = {t.removeprefix("group:") for tool in tools for t in tool.tags if t.startswith("group:")}
+    problems = [
+        f"{tool.name} (group {group!r})"
+        for tool in tools
+        if not any(t.startswith("group:") for t in tool.tags)
+        for group in sorted(groups)
+        if tool.name.startswith(f"{group}_")
+    ]
+    if problems:
+        message = "tools named like a verb of a group but registered flat: " + ", ".join(problems) + "; add them with group=<name>"
+        raise UngroupedToolError(message)
 
 
 async def require_declared(server: FastMCP) -> None:

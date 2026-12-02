@@ -94,8 +94,16 @@ async def test_an_untyped_failure_in_the_cli_is_a_defect_with_a_trace_id_and_exi
             msg = "secret path"
             raise RuntimeError(msg)
 
-    app.include(Boom())
+    app.include(Boom(), group=None)
     assert await (await app.cli()).run(["boom"]) == 1
     err = capsys.readouterr().err
     assert "trace_id" in err
     assert "secret" not in err
+
+
+async def test_the_openapi_document_tags_each_operation_with_its_group() -> None:
+    api = await _app().api(auth=lambda inner: StaticTokenGate(inner, "t", header="X-Token"))
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://t") as client:
+        spec = (await client.get("/openapi.json", headers={"X-Token": "t"})).json()
+    assert spec["paths"]["/v1/lookup"]["get"]["tags"] == ["shelf"]
+    assert spec["paths"]["/v1/lookup"]["post"]["tags"] == ["shelf"]

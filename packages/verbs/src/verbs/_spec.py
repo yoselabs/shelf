@@ -37,7 +37,9 @@ def build(ops: list[Operation], *, title: str, version: str) -> dict[str, Any]: 
             "4XX": problem,
             "5XX": problem,
         }
-        base = {"description": op.description, "responses": responses}
+        base: dict[str, Any] = {"description": op.description, "responses": responses}
+        if op.group:
+            base["tags"] = [op.group]
         post = base | {
             "operationId": op.id + ("_post" if op.get else ""),
             "requestBody": {"required": True, "content": {"application/json": {"schema": {"$ref": REF.format(model=f"{op.id}_args")}}}},

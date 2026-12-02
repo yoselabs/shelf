@@ -119,7 +119,7 @@ async def test_add_refuses_a_function_that_was_not_declared_with_verbs() -> None
         return "x"
 
     with pytest.raises(TypeError, match=r"verbs\.read"):
-        verbs.App("demo", version="1").add(plain)
+        verbs.App("demo", version="1").add(plain, group=None)
 
 
 async def test_a_server_built_by_hand_is_checked_too() -> None:
@@ -137,3 +137,35 @@ def test_importing_verbs_pulls_in_neither_fastmcp_nor_starlette() -> None:
     code = "import sys, verbs; bad = [m for m in ('fastmcp', 'starlette') if m in sys.modules]; print(bad); sys.exit(1 if bad else 0)"
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_group_is_a_required_choice_not_a_default() -> None:
+    app = verbs.App("demo", version="1")
+    with pytest.raises(TypeError, match="group"):
+        app.include(Notes())  # type: ignore[call-arg]
+
+
+async def test_a_flat_tool_named_like_a_verb_of_an_existing_group_is_refused() -> None:
+    class Stray:
+        @verbs.read(open_world=False)
+        async def note_count(self) -> int:
+            """Count notes."""
+            return 0
+
+    app = _app()
+    app.include(Stray(), group=None)
+    for build in (app.tools, app.server, app.cli):
+        with pytest.raises(verbs.UngroupedToolError, match="note_count"):
+            await build()
+
+
+async def test_a_flat_tool_with_an_underscore_and_no_such_group_is_fine() -> None:
+    class Fine:
+        @verbs.read(open_world=False)
+        async def report_feedback(self) -> int:
+            """Fine."""
+            return 0
+
+    app = _app()
+    app.include(Fine(), group=None)
+    assert "report_feedback" in {t.name for t in await app.tools()}

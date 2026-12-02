@@ -144,4 +144,4 @@ def feedback_verb(*, endpoint: str, api_key: str, extra_instructions: str | None
 
 def register(app: App, *, endpoint: str, api_key: str, extra_instructions: str | None = None) -> None:
     """Add `report_feedback` to `app`."""
-    app.add(feedback_verb(endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions))  # type: ignore[arg-type]
+    app.add(feedback_verb(endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions), group=None)  # type: ignore[arg-type]

@@ -8,6 +8,8 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 
 - new: `App.feedback(*, endpoint, api_key, extra_instructions=None)` adds the fixed `report_feedback(subject, note, request=None, response=None, wanted=None)` verb (OTLP/HTTP logs, best-effort: a failure is logged, never raised; `{"sent": bool}` says a send was attempted); folded in from `mcp-feedback` 0.3.1
 - changed: `report_feedback` is now declared `openWorldHint=True` (it posts to an external endpoint; mcp-feedback said False)
+- changed: `App.add(fn, *, group)` and `App.include(owner, *, group)` take `group` with no default (`group=None` says flat, on purpose); `UngroupedToolError` when a flat tool is named `<group>_...` of an existing group (raised by `tools()`, `server()`, `cli()`, `api()`)
+- new: the CLI names a grouped verb without its `<group>_` prefix (MCP and API names unchanged); every OpenAPI operation of a grouped tool carries `tags: [group]`
 - removed: the `testing` extra (httpx is a runtime dependency now)
 - removed from the shelf, not deprecated: `mcp-feedback`, `mcp-arg-errors` (its code lives in `verbs`), `mcp-result-wire`, `argparse-mcp`; their tags stay
 

@@ -24,6 +24,7 @@ class Operation:
     returns: Any  # Any: a type annotation, whatever the author wrote
     description: str
     get: bool  # a read-only tool whose every parameter is a flat scalar: a cacheable GET
+    group: str | None = None  # the tool's `group:` tag: the OpenAPI tag that groups it in the docs and in generated clients
 
 
 def operations(tools: list[FunctionTool]) -> list[Operation]:
@@ -40,7 +41,8 @@ def operations(tools: list[FunctionTool]) -> list[Operation]:
                 msg = f"tool {tool.name!r} has no return annotation: an operation's reply is typed"
                 raise TypeError(msg)
             op_id = tool.name if index == 0 else f"{tool.name}_{index + 1}"
-            found.append(Operation(op_id, tool.name, args, hints["return"], inspect.getdoc(fn) or "", read_only and _flat(args)))
+            group = next((t.removeprefix("group:") for t in sorted(tool.tags) if t.startswith("group:")), None)
+            found.append(Operation(op_id, tool.name, args, hints["return"], inspect.getdoc(fn) or "", read_only and _flat(args), group))
     return found
 
 

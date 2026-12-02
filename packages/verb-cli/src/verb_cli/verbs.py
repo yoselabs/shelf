@@ -95,39 +95,53 @@ class GroupedCli:
     """Verbs in groups: a verb in a group is ``<group> <verb>``, one without a group is ``<verb>``.
 
     Built from ``{name: (group | None, fn)}``; each group is its own :class:`VerbCli`, so ``specs`` and flags are per group.
+    A leading ``<group>_`` is stripped from the verb's name inside its group (``project_delete`` is ``project delete``); two
+    verbs of a group that end up with one name are refused. The help is three levels, each as short as it can be: the root names
+    every group with its verbs, a group lists its verbs with their required flags, a verb gives its flags.
     """
 
     def __init__(self, verbs: Mapping[str, tuple[str | None, Callable[..., Any]]]) -> None:  # Any: a verb takes and returns any type
         self.flat = VerbCli({n: fn for n, (g, fn) in verbs.items() if g is None})
         grouped: dict[str, dict[str, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
         for name, (group, fn) in verbs.items():
-            if group is not None:
-                grouped.setdefault(group, {})[name] = fn
+            if group is None:
+                continue
+            leaf = name.removeprefix(f"{group}_") or name
+            if leaf in grouped.setdefault(group, {}):
+                message = f"{group}: two verbs are called {leaf!r} once the {group}_ prefix is stripped"
+                raise vc.VerbCliError(message)
+            grouped[group][leaf] = fn
         self.groups = {g: VerbCli(members) for g, members in grouped.items()}
 
     def names(self) -> list[str]:
-        """Every verb name, groups flattened."""
+        """Every verb name as typed, groups flattened."""
         return [*self.flat.verbs, *(n for g in self.groups.values() for n in g.verbs)]
 
     def parser(self, *, prog: str | None = None, description: str | None = None) -> argparse.ArgumentParser:
         """The whole tree."""
-        parser = argparse.ArgumentParser(prog=prog, description=description or "Commands.")
+        parser = argparse.ArgumentParser(
+            prog=prog,
+            description=description or "Commands.",
+            epilog="Details of a group or a command: add -h after its name." if self.groups else None,
+        )
         head = parser.add_subparsers(dest="_head", metavar="command", required=True)
         for name, fn in self.flat.verbs.items():
-            self._leaf(head, self.flat, name, fn).set_defaults(_group=None, _verb=name)
+            self._leaf(head, self.flat, name, fn, _first_line(inspect.getdoc(fn)) or name).set_defaults(_group=None, _verb=name)
         for group, cli in self.groups.items():
-            node = head.add_parser(group, help=f"{group} commands")
+            node = head.add_parser(group, help=" ".join(cli.verbs), description=f"{group}: " + " ".join(cli.verbs))
             node.set_defaults(_group=group)
             sub = node.add_subparsers(dest="_verb", metavar="command", required=True)
             for name, fn in cli.verbs.items():
-                self._leaf(sub, cli, name, fn)
+                needs = " ".join(f"--{s.flag.removeprefix('--')}" for s in cli.specs(name) if s.required and not s.positional)
+                line = _first_line(inspect.getdoc(fn)) or name
+                self._leaf(sub, cli, name, fn, f"{needs}  {line}" if needs else line)
         return parser
 
     @staticmethod
-    def _leaf(sub: Any, cli: VerbCli, name: str, fn: Callable[..., Any]) -> argparse.ArgumentParser:  # Any: argparse's private action type
+    def _leaf(sub: Any, cli: VerbCli, name: str, fn: Callable[..., Any], help_line: str) -> argparse.ArgumentParser:  # Any: argparse's type
         doc = inspect.getdoc(fn)
         child: argparse.ArgumentParser = sub.add_parser(
-            name, help=_first_line(doc) or name, description=doc or name, formatter_class=argparse.RawDescriptionHelpFormatter
+            name, help=help_line, description=doc or name, formatter_class=argparse.RawDescriptionHelpFormatter
         )
         vc.to_argparse(child, cli.specs(name))
         return child

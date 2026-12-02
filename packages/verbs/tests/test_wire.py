@@ -41,7 +41,7 @@ async def _call(app: verbs.App, tool: str, args: dict[str, Any]) -> Any:  # Any:
 
 def _app(**kw: Any) -> verbs.App:  # Any: App options
     app = verbs.App("demo", version="1", **kw)
-    app.include(Tools())
+    app.include(Tools(), group=None)
     return app
 
 

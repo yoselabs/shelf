@@ -54,7 +54,7 @@ async def test_cli_has_no_verb_that_is_off_the_cli_surface() -> None:
             """Only on the API."""
             return "x"
 
-    app.include(Api())
+    app.include(Api(), group=None)
     cli = await app.cli()
     with pytest.raises(SystemExit):
         cli.parse(["only_api"])
@@ -122,7 +122,7 @@ class Rows:
 
 async def test_what_an_app_adds_to_the_mcp_server_never_reaches_the_api() -> None:
     app = verbs.App("demo", version="1")
-    app.include(Rows())
+    app.include(Rows(), group=None)
     server = await app.server()
     server.add_middleware(_Tsv())
     async with Client(server) as client:

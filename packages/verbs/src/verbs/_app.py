@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from a2effect import UnexpectedDefect
 
 from verbs._declare import TAG, Surface
-from verbs._registry import require_declared
+from verbs._registry import require_declared, require_grouped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -51,8 +51,8 @@ class App:
         self.shape = shape
         self.registry: FastMCP = FastMCP(name, version=version, instructions=instructions)
 
-    def add(self, verb: Callable[..., Any], *, group: str | None = None) -> None:  # Any: a verb's parameters and result are of any type
-        """Register a function or bound method declared with `verbs.read` or `verbs.write`."""
+    def add(self, verb: Callable[..., Any], *, group: str | None) -> None:  # Any: a verb's parameters and result are of any type
+        """Register a function or bound method declared with `verbs.read` or `verbs.write`; `group=None` says it is flat, on purpose."""
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         if not hasattr(verb, STAMP):
@@ -63,7 +63,7 @@ class App:
             tool = tool.model_copy(update={"tags": {*tool.tags, f"group:{group}"}})
         self.registry.add_tool(tool)
 
-    def include(self, owner: object, *, group: str | None = None) -> None:
+    def include(self, owner: object, *, group: str | None) -> None:
         """Register every declared method of `owner`, bound to it."""
         for attr in dir(type(owner)):
             if hasattr(inspect.getattr_static(type(owner), attr), STAMP):
@@ -73,6 +73,7 @@ class App:
         """The registry's tools, checked; those on `surface` when given."""
         await require_declared(self.registry)
         every = await self.registry.list_tools()
+        require_grouped(every)
         return [t for t in every if surface is None or _on(t, surface)]
 
     async def server(self) -> FastMCP:
