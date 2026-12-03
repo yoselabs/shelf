@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import gate_graph
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import detected_stack_roots
 
@@ -102,7 +103,8 @@ def plan(repo: Path) -> NodePlan | None:
             f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
             f"mod {name} '{mod_path}'\n"
         )
-        body = _MODULE_HEADER.format(name=name, folder=folder) + "\n" + body
+        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
+        body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{gate_graph.SCRIPT_INTERPRETER}\n\n" + body
         steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
@@ -136,9 +138,8 @@ def _install(folder: str, name: str) -> str:
 # is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
 # after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]
+[script]
 {name}:
-    #!/usr/bin/env bash
-    set -euo pipefail
     root="$PWD"
     lock="$root/{lock}"
     [ -d "$root/{modules}" ] && exit 0

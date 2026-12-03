@@ -20,6 +20,11 @@ everything else is fixed text. Edit here, never in a consumer's copy of an unmod
 | `agents/mcp.md` | `docs/agents/mcp.md` | per framework: mcp (fill `mcp_root`) |
 | `agents-md-block.md` | the managed block in `AGENTS.md`, between its markers | always (fill `stack_rows`: one table row per stack or framework file present) |
 
+## Writing a template
+
+Follow [agents/writing-for-agents.md](agents/writing-for-agents.md): it is the method for every text an agent reads, these
+templates included.
+
 ## Filling `python.md`
 
 The file states no tool of its own: every cell in the tools-per-role table is the repo's. Fill the

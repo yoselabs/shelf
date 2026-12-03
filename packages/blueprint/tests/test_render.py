@@ -343,7 +343,7 @@ def test_a_python_folder_below_the_root_scopes_dep_audit_to_it_and_leaves_stdlib
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]  # a scripts/ folder at the root is scanned too
     python = parts[".config/blueprint/python.just"]
     assert "stdlib-shadow:\n    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}" in python
-    assert "[working-directory('backend')]\n[group('gate')]\ndep-audit:" in python
+    assert "[group('gate')]\n[working-directory('backend')]\ndep-audit:" in python
 
 
 def _fake_uv(repo: Repo) -> None:

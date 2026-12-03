@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from blueprint.concerns.gate import (
+    gate_arg,
     gate_audit_leftovers,
     gate_clone,
     gate_command,
@@ -17,6 +18,8 @@ from blueprint.concerns.gate import (
     gate_minimum_version,
     gate_no_ci,
     gate_recipes,
+    gate_script,
+    gate_shellcheck,
 )
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
@@ -89,3 +92,12 @@ check("gate.just-comment-paths", "a backticked path in a justfile comment exists
     gate_just_comment_paths.comment_paths
 )
 check("gate.just-fmt", "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes")(gate_just_fmt.just_fmt)
+check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
+    gate_script.script
+)
+check(
+    "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
+)(gate_arg.arg)
+check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
+    gate_shellcheck.shellcheck
+)

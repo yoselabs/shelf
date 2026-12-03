@@ -11,6 +11,9 @@
 - New gate step and row `blind-spots` (`stack.python-uv.blind-spots`): a defect planted in a temp copy of every tracked `.py` must be reported by pyrefly and ruff; reasoned exceptions in `.config/blind-spots/allow.toml`.
 - Fix: a ruff select entry covers a rule only within its own linter (`A` no longer covers `ASYNC`).
 - New row `gate.just-fmt` (shelf-zc4m.12): `just --fmt --check` over the root justfile, each rendered part under `.config/blueprint` and each folder's `mod.just`; fixed by `just --fmt --justfile <file>`. The rendered `base.just` no longer carries a double blank line after `set minimum-version`, so it passes the row.
+- New row `gate.just-script` (shelf-zc4m.4): a bash recipe is `[script]`, not a shebang. Rendered recipes (beads-lint, doctor, deps, scripts, images, workflows, the node install) are bare `[script]` under `set script-interpreter := ['bash', '-euo', 'pipefail']`, rendered once in `base.just` and in each node module body (a repo's own setting replaces it). The row fails a bash shebang recipe and a `[script('bash')]` with no interpreter setting (pipefail off). A consumer re-runs `blueprint gate render` once.
+- New row `gate.just-arg` (shelf-zc4m.5): a recipe parameter its body compares against fixed words (`[ "{{ scope }}" = all ]`, `case`) carries `[arg('<param>', pattern='a|b')]`. Rendered `scripts` and `deps` take `[arg('scope', pattern='changed|all')]`, so a bad scope fails at parse time. A consumer re-runs `blueprint gate render` once.
+- New row `gate.just-shellcheck` (shelf-zc4m.9): every shebang-bash or `[script]` recipe body, read from `just --dump`, passes shellcheck, with each `{{ expr }}` replaced by one safe word; findings read `recipe:line SCxxxx`. Not checked when shellcheck is absent. Rendered `beads-lint` and `deps` were fixed (an unused variable; word-split lists marked with `# shellcheck disable`).
 
 ## 0.33.0
 
