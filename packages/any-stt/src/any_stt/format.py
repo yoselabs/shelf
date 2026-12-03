@@ -129,7 +129,7 @@ class Transcript:
         }
         return Document(frontmatter=header, body="\n".join(f"{line}\n" for line in self.to_text().splitlines()))
 
-    def to_json(self) -> dict[str, Any]:  # Any: the JSON document as stored
+    def to_json(self) -> dict[str, object]:
         """The one complete value. Word and segment times are rounded to milliseconds (`round(t, 3)`); nothing else is lossy."""
         body = asdict(self)
         for item in (*body["words"], *body["segments"]):
@@ -138,8 +138,8 @@ class Transcript:
         return _STORED.stamp(body)
 
     @classmethod
-    def from_json(cls, raw: Mapping[str, Any]) -> Transcript:  # Any: parsed JSON, checked field by field below
-        raw = _STORED.read(raw)
+    def from_json(cls, raw: Mapping[str, object]) -> Transcript:
+        raw = _STORED.read(raw)  # the stored document, read field by field below
         p = raw["provenance"]
         if p["source"] not in _SOURCES:
             message = f"source {p['source']!r} is not one of {_SOURCES}"
@@ -173,7 +173,7 @@ class Transcript:
         return cls.from_json(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _v1_to_v2(body: dict[str, Any]) -> dict[str, Any]:  # Any: parsed JSON
+def _v1_to_v2(body: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]  # boundary: the stored v1 file, read field by field; its shape is the file format and Versioned.migrations is typed dict[str, Any]
     """v1 had `speakers` as label to name only; its talk time is worked out from the words."""
     words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in body["words"])
     return {**body, "speakers": {label: asdict(s) for label, s in speakers_of(words, dict(body["speakers"])).items()}}

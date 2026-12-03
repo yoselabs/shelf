@@ -972,7 +972,6 @@ matches = "packages/any-stt/src/any_stt/adapters/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
-explicit-any = false  # 6 sites
 
 # any-tts imports mlx-audio (the optional `fish` extra) lazily, the same way.
 [[tool.pyrefly.sub-config]]
@@ -1104,12 +1103,6 @@ matches = "packages/any-shell-policy/src/**"
 
 [tool.pyrefly.sub-config.errors]
 explicit-any = false  # 2 sites
-
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-stt/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 18 sites
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-ttl-cache/src/**"

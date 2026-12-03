@@ -203,7 +203,7 @@ def test_embedder_returns_a_unit_vector_named_for_its_model(tmp_path: Path) -> N
         def create_stream(self) -> Stream:
             return Stream()
 
-        def compute(self, stream: Stream) -> list[float]:
+        def compute(self, stream: object) -> list[float]:
             return [3.0, 4.0]
 
     embedder = SherpaEmbedder(

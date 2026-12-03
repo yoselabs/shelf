@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 from any_frontmatter import parse, read, write
@@ -84,13 +85,13 @@ def test_the_contract_shows_each_voice_with_its_talk_time() -> None:
 
 
 def test_captions_are_a_source_kind() -> None:
-    caption = _transcript().to_json()
+    caption = cast("dict[str, dict[str, object]]", _transcript().to_json())
     caption["provenance"]["source"] = "captions"
     assert Transcript.from_json(caption).provenance.source == "captions"
 
 
 def test_a_source_other_than_local_or_captions_is_refused() -> None:
-    broken = _transcript().to_json()
+    broken = cast("dict[str, dict[str, object]]", _transcript().to_json())
     broken["provenance"]["source"] = "guess"
     with pytest.raises(ValueError, match="source"):
         Transcript.from_json(broken)

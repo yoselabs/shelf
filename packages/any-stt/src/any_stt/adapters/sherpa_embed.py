@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import math
 from array import array
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol
 
 from stream_proc import capture
 
 from any_stt.ports import Identity, Voice
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
 _RATE = 16000
@@ -34,7 +34,21 @@ def decode_f32(audio: Path, start: float | None, end: float | None) -> list[floa
     return list(samples)
 
 
-def _extractor(model: Path) -> Any:
+class SherpaStream(Protocol):
+    """The slice of a sherpa_onnx stream used here."""
+
+    def accept_waveform(self, sample_rate: int, waveform: list[float], /) -> None: ...
+    def input_finished(self) -> None: ...
+
+
+class SherpaExtractor(Protocol):
+    """The slice of sherpa_onnx's speaker-embedding extractor used here."""
+
+    def create_stream(self) -> SherpaStream: ...
+    def compute(self, stream: SherpaStream, /) -> Iterable[float]: ...
+
+
+def _extractor(model: Path) -> SherpaExtractor:
     import sherpa_onnx  # noqa: PLC0415  the engine is optional
 
     config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model), num_threads=2)
@@ -47,13 +61,13 @@ class SherpaEmbedder:
         model: Path,
         *,
         runtime: str,
-        extractor: Callable[[Path], Any] = _extractor,  # Any: sherpa_onnx's untyped extractor, injected by tests
+        extractor: Callable[[Path], SherpaExtractor] = _extractor,
         decode: Callable[[Path, float | None, float | None], list[float]] = decode_f32,
     ) -> None:
         self.identity = Identity("sherpa-onnx", model.stem, runtime)
         self._model = model
         self._extractor_factory, self._decode = extractor, decode
-        self._extractor: Any = None
+        self._extractor: SherpaExtractor | None = None
 
     def embed(self, audio: Path, *, start: float | None = None, end: float | None = None) -> Voice:
         if self._extractor is None:
