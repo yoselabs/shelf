@@ -17,7 +17,7 @@ def entry(package="p", version="1.0", ids=("A-1",), until=date(2026, 12, 26), re
 
 
 def test_advisories_reads_the_ids_per_package_and_skips_clean_packages():
-    report = {
+    report: dict[str, object] = {
         "dependencies": [
             {"name": "p", "version": "1.0", "vulns": [{"id": "A-1"}, {"id": "A-2"}]},
             {"name": "q", "version": "2", "vulns": []},

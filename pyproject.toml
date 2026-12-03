@@ -1130,12 +1130,6 @@ matches = "packages/beads-client/src/**"
 explicit-any = false  # 7 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/blueprint/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 62 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/content-extract/src/**"
 
 [tool.pyrefly.sub-config.errors]

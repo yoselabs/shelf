@@ -20,9 +20,10 @@ import tomllib
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from blueprint.exemption import lapsed, reason_of, until_of
+from blueprint.model import as_strs, as_tables
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -32,24 +33,24 @@ NOT_INSTALLED = 2  # exit code: the tool is missing, which is not a pass
 TIMEOUT = 600.0  # seconds one tool may take: the advisory service on a dead network must not hang a push
 
 
-def advisories(report: dict[str, Any]) -> dict[tuple[str, str], set[str]]:  # Any: parsed JSON
+def advisories(report: dict[str, object]) -> dict[tuple[str, str], set[str]]:
     """{(package, version): advisory ids} of what pip-audit's JSON reports."""
     found: dict[tuple[str, str], set[str]] = {}
-    for dep in report.get("dependencies", []):
-        ids = {v["id"] for v in dep.get("vulns", [])}
+    for dep in as_tables(report.get("dependencies")):
+        ids = {str(v["id"]) for v in as_tables(dep.get("vulns"))}
         if ids:
-            found[(dep["name"], dep["version"])] = ids
+            found[(str(dep["name"]), str(dep["version"]))] = ids
     return found
 
 
-def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, Any]], today: date) -> list[str]:  # Any: parsed TOML rows
+def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, object]], today: date) -> list[str]:
     """The lines to print: advisories nothing covers, expired entries, and entries that cover nothing now."""
     out: list[str] = []
     live: dict[tuple[str, str], set[str]] = {}  # what a still-valid entry covers
     for entry in exceptions:
         key = (str(entry["package"]), str(entry["version"]))
         reported = found.get(key, set())
-        covers = set(entry["ids"])
+        covers = set(as_strs(entry["ids"]))
         if not reason_of(entry).strip():
             out.append(f"{key[0]} {key[1]}: an exception needs a reason")
         if until_of(entry) is None:
@@ -75,7 +76,7 @@ class Offline:
     reason: str
 
 
-def audit(repo: Path) -> dict[str, Any] | Offline:  # Any: pip-audit's parsed JSON report
+def audit(repo: Path) -> dict[str, object] | Offline:
     """pip-audit's JSON report for the lock in `repo`; `Offline` when it could not ask; FileNotFoundError when not installed."""
     export = ["uv", "export", "--frozen", "--no-hashes", "--all-packages", "--no-emit-workspace", "--quiet"]
     locked = subprocess.run(export, cwd=repo, capture_output=True, text=True, check=True, timeout=TIMEOUT).stdout

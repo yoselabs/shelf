@@ -20,10 +20,10 @@ import shlex
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
 
 from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
+from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
 
 FOLDER = parts_folder.FOLDER
@@ -159,26 +159,26 @@ def parts(repo: Path) -> dict[str, str]:
     return rendered
 
 
-def _generated_inputs(entry: dict[str, Any]) -> list[str]:
+def _generated_inputs(entry: dict[str, object]) -> list[str]:
     """A `generated-<name>` step's default inputs: its outputs, what it reads and pyproject (the declaration); `*` if none declared."""
-    reads = [str(r) for r in entry.get("reads", [])]
+    reads = [str(r) for r in as_list(entry.get("reads"))]
     if not reads:
         return ["*"]
-    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in entry.get("outputs", [])]
+    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in as_list(entry.get("outputs"))]
     return [*outputs, *reads, "*pyproject.toml"]
 
 
-def _needs(entry: dict[str, Any]) -> str:
+def _needs(entry: dict[str, object]) -> str:
     """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
     raw = entry.get("needs", [])
     names: list[str] = [n for n in raw if isinstance(n, str) and re.fullmatch(r"[A-Za-z_][\w-]*", n)] if isinstance(raw, list) else []
     return "".join(f" {n}" for n in names)
 
 
-def _generated_part(generated: list[dict[str, Any]]) -> str:
+def _generated_part(generated: list[dict[str, object]]) -> str:
     recipes = "\n\n".join(
         f"# {g['name']}: what `{g['command']}` writes into a temp folder equals the committed "
-        f"{', '.join(map(str, g.get('outputs', [])))}.\n"
+        f"{', '.join(map(str, as_list(g.get('outputs'))))}.\n"
         f"[group('gate')]\ngenerated-{g['name']}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g['name']}"
         for g in generated
     )
@@ -217,7 +217,7 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
     return [f"{py_folder}/{g}" for g in globs]
 
 
-def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[str, Any]] | None = None, py_folder: str = ".") -> str:
+def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[str, object]] | None = None, py_folder: str = ".") -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
     table = tomllib.loads(_STEP_DEFAULTS.read_text())
     wide = table.pop("wide", {})

@@ -9,10 +9,21 @@ import tomllib
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Any
 
 from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json
-from blueprint.model import SKIP_DIRS, Context, Profile, dockerfiles, is_skipped, override_toml, python_folder, walk
+from blueprint.model import (
+    SKIP_DIRS,
+    Context,
+    Profile,
+    as_strs,
+    as_tables,
+    dockerfiles,
+    is_skipped,
+    override_toml,
+    python_folder,
+    toml_table,
+    walk,
+)
 from blueprint.names import canonical_name
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
@@ -119,9 +130,9 @@ class Override:
 class State:
     """What `blueprint.toml` holds: the profile as declared, overrides, settings per check."""
 
-    declared: dict[str, Any]  # Any: parsed TOML, read key by key
+    declared: dict[str, object]
     overrides: tuple[Override, ...]
-    settings: dict[str, Any]  # Any: parsed TOML, per-check shapes differ
+    settings: dict[str, object]
     problems: tuple[str, ...]
     # Paths detection and role globs skip: the justified `detection` overrides and the old `[[profile.ignore]]` entries.
     skip: tuple[str, ...] = ()
@@ -138,12 +149,12 @@ class State:
     waivers: tuple[Waiver, ...] = ()
 
 
-def _load_plugin_switches(data: dict[str, Any], problems: list[str]) -> tuple[tuple[str, bool], ...]:
+def _load_plugin_switches(data: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
     from blueprint.plugins import load_plugins  # noqa: PLC0415 -- plugins.py must not import profile.py back
 
     known = load_plugins()
     switches: list[tuple[str, bool]] = []
-    for name, value in data.get("plugins", {}).items():
+    for name, value in toml_table(data, "plugins").items():
         if name not in known:
             problems.append(f"[plugins] {name!r} is not a plugin (known: {', '.join(sorted(known))})")
         elif not isinstance(value, bool):
@@ -153,9 +164,9 @@ def _load_plugin_switches(data: dict[str, Any], problems: list[str]) -> tuple[tu
     return tuple(switches)
 
 
-def _load_edges(data: dict[str, Any], problems: list[str]) -> tuple[tuple[str, str, str], ...]:
+def _load_edges(data: dict[str, object], problems: list[str]) -> tuple[tuple[str, str, str], ...]:
     edges: list[tuple[str, str, str]] = []
-    for raw in data.get("edge", []):
+    for raw in as_tables(data.get("edge")):
         parts = tuple(str(raw.get(k, "")).strip() for k in ("from", "to", "via"))
         if not all(parts) or not str(raw.get("reason", "")).strip():
             problems.append(f"edge {dict(raw)!r} needs from, to (stacks), via (the contract file) and a reason")
@@ -164,10 +175,10 @@ def _load_edges(data: dict[str, Any], problems: list[str]) -> tuple[tuple[str, s
     return tuple(edges)
 
 
-def _load_judgements(declared: dict[str, Any], problems: list[str]) -> tuple[tuple[Judgement, ...], tuple[Judgement, ...]]:
+def _load_judgements(declared: dict[str, object], problems: list[str]) -> tuple[tuple[Judgement, ...], tuple[Judgement, ...]]:
     loaded: dict[str, list[Judgement]] = {"classified": [], "rejected": []}
     for kind, found in loaded.items():
-        for raw in declared.get(kind, []):
+        for raw in as_tables(declared.get(kind)):
             judgement, problem = judgement_problem(kind, raw)
             if problem:
                 problems.append(problem)
@@ -176,7 +187,7 @@ def _load_judgements(declared: dict[str, Any], problems: list[str]) -> tuple[tup
     return tuple(loaded["classified"]), tuple(loaded["rejected"])
 
 
-def _load_override(raw: dict[str, Any], problems: list[str]) -> Override | None:
+def _load_override(raw: dict[str, object], problems: list[str]) -> Override | None:
     oid = str(raw.get("id", ""))
     if not oid:
         problems.append("an override has no id")
@@ -199,7 +210,7 @@ def _load_override(raw: dict[str, Any], problems: list[str]) -> Override | None:
     return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified, project)
 
 
-def _legacy_ignore(raw: dict[str, Any], today: date, problems: list[str]) -> tuple[Override | None, str]:
+def _legacy_ignore(raw: dict[str, object], today: date, problems: list[str]) -> tuple[Override | None, str]:
     """An old `[[profile.ignore]]` entry as the detection override it becomes, and the notice to move it."""
     path = str(raw.get("path", "")).strip()
     expires = _date_or_none(raw.get("expires"))
@@ -455,11 +466,15 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
     return "application"
 
 
+def _optional_str(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
 def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:
     """The profile: what the state declares, else what the files say."""
     declared = state.declared
     skip = state.skip
-    declared_stacks = tuple(declared.get("stacks", ()))
+    declared_stacks = tuple(as_strs(declared.get("stacks")))
     found: dict[str, list[str]] = {} if declared_stacks else _stack_files(repo, skip)
     stack_files = (
         tuple((s, f"declared in {STATE_FILE}") for s in declared_stacks)
@@ -469,11 +484,11 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
     kind = str(declared.get("kind") or _detect_kind(repo, skip))
     profile = Profile(
         kind=kind,
-        surfaces=tuple(declared.get("surfaces", ())),
-        traits=tuple(declared.get("traits", ())),
+        surfaces=tuple(as_strs(declared.get("surfaces"))),
+        traits=tuple(as_strs(declared.get("traits"))),
         stacks=declared_stacks or tuple(found),
-        tracker="beads" if (repo / ".beads").is_dir() else declared.get("tracker"),
-        frameworks=tuple((str(f), str(r)) for f, r in declared.get("frameworks", {}).items()) or detect_frameworks(repo, skip, kind=kind),
+        tracker="beads" if (repo / ".beads").is_dir() else _optional_str(declared.get("tracker")),
+        frameworks=tuple((f, str(r)) for f, r in toml_table(declared, "frameworks").items()) or detect_frameworks(repo, skip, kind=kind),
         stack_files=stack_files,
         stack_roots=_stack_roots(found),
         edges=state.edges,

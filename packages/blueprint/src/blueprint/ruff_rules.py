@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import tomllib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from blueprint.model import as_list, toml_table
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -12,7 +14,7 @@ if TYPE_CHECKING:
 _FILES = (".ruff.toml", "ruff.toml", "pyproject.toml")
 
 
-def _lint_table(ctx: Context) -> dict[str, Any] | None:
+def _lint_table(ctx: Context) -> dict[str, object] | None:
     for rel in _FILES:
         text = ctx.read(ctx.py(rel))
         if text is None:
@@ -21,15 +23,14 @@ def _lint_table(ctx: Context) -> dict[str, Any] | None:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             continue
-        ruff = data.get("tool", {}).get("ruff", {}) if rel == "pyproject.toml" else data
-        lint = ruff.get("lint") if isinstance(ruff, dict) else None
-        if isinstance(lint, dict):
+        lint = toml_table(data, "tool", "ruff", "lint") if rel == "pyproject.toml" else toml_table(data, "lint")
+        if lint:
             return lint
     return None
 
 
-def _names(table: dict[str, Any], *keys: str) -> list[str]:
-    return [str(v) for k in keys for v in (table.get(k) or []) if isinstance(table.get(k), list)]
+def _names(table: dict[str, object], *keys: str) -> list[str]:
+    return [str(v) for k in keys for v in as_list(table.get(k))]
 
 
 def _letters_digits(text: str) -> tuple[str, str]:

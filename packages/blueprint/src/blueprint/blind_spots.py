@@ -31,7 +31,7 @@ import tomllib
 from datetime import date
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,7 +88,7 @@ def reported_by_pyrefly(root: Path, folder: Path) -> set[str]:
     done = _spawn([*_tool("pyrefly"), "check", "--output-format", "json"], folder)
     start = done.stdout.find("{")
     try:
-        errors: list[dict[str, Any]] = json.loads(done.stdout[start:])["errors"] if start >= 0 else []
+        errors: list[dict[str, object]] = json.loads(done.stdout[start:])["errors"] if start >= 0 else []
     except (json.JSONDecodeError, KeyError) as exc:
         msg = f"pyrefly gave no readable report (exit {done.returncode}): {(done.stdout + done.stderr).strip()[-300:]}"
         raise RuntimeError(msg) from exc

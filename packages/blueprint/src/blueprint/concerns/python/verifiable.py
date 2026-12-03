@@ -18,11 +18,11 @@ Four rows, each reading the repo's config and judging it against a fixed set:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
-from blueprint.model import FixedBy, check, failing, not_applicable, passing
+from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
@@ -43,19 +43,19 @@ def _uv_stack(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-def _toml(ctx: Context, name: str) -> dict[str, Any]:
+def _toml(ctx: Context, name: str) -> dict[str, object]:
     """The parsed file in the Python folder; empty when absent or malformed (the types and linter rows judge that)."""
     return dict(ctx.toml(ctx.py(name)))
 
 
-def _subtable(data: dict[str, Any], *keys: str) -> dict[str, Any]:
-    node: Any = data
+def _subtable(data: dict[str, object], *keys: str) -> dict[str, object]:
+    node: object = data
     for key in keys:
         node = node.get(key) if isinstance(node, dict) else None
     return node if isinstance(node, dict) else {}
 
 
-def _pyrefly(ctx: Context) -> dict[str, Any] | None:
+def _pyrefly(ctx: Context) -> dict[str, object] | None:
     """The pyrefly config's table (pyrefly.toml wins, as pyrefly reads it first), or None when the repo has none."""
     if ctx.read(ctx.py("pyrefly.toml")) is not None:
         return _toml(ctx, "pyrefly.toml")
@@ -110,7 +110,7 @@ def _declared(ctx: Context, key: str) -> list[str]:
     return [str(v) for v in raw] if isinstance(raw, list) else []
 
 
-def _forbids(contract: dict[str, Any], core: str) -> list[str]:
+def _forbids(contract: dict[str, object], core: str) -> list[str]:
     """The ambient modules a `forbidden` contract bans for `core`, or none when it does not name the core as a source."""
     sources = contract.get("source_modules", [])
     covers = isinstance(sources, list) and any(core == s or core.startswith(f"{s}.") for s in map(str, sources))
@@ -130,7 +130,7 @@ def pure_core_imports(ctx: Context) -> Finding:
     if not cores:
         return passing("no pure core declared, so nothing to forbid (`[tool.blueprint.verify] pure-core = [...]` declares one)")
     linter = _subtable(_toml(ctx, "pyproject.toml"), "tool", "importlinter")
-    contracts = [c for c in linter.get("contracts", []) if isinstance(c, dict) and c.get("type") == "forbidden"]
+    contracts = [c for c in as_tables(linter.get("contracts")) if c.get("type") == "forbidden"]
     external = linter.get("include_external_packages") is True
     gaps: list[str] = []
     for core in cores:
