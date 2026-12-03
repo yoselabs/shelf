@@ -129,6 +129,8 @@ a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; n
 
 The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
 
+A bash recipe is `[script]`, not a shebang header (`gate.just-script`): the rendered `base.just` (and each node module's body) declares `set script-interpreter := ['bash', '-euo', 'pipefail']` once, so a bare `[script]` body runs strict with no `#!` and no `set -euo pipefail` line. A repo that writes its own interpreter setting keeps it (just rejects a second). The row fails a bash shebang recipe, and a `[script('bash')]` where no setting exists: naming the interpreter there drops pipefail.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the

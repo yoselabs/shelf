@@ -14,6 +14,7 @@ from blueprint.concerns.gate import (
     gate_minimum_version,
     gate_no_ci,
     gate_recipes,
+    gate_script,
 )
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
@@ -78,4 +79,7 @@ check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], wh
 )
 check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
     gate_minimum_version.minimum_version
+)
+check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
+    gate_script.script
 )

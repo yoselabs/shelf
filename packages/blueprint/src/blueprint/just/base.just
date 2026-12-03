@@ -5,8 +5,7 @@
 #
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
-@MINIMUM@
-# The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
+@MINIMUM@@SCRIPT_INTERPRETER@# The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
 check: gate-start beads-lint (steps @STEPS@) check-extra
@@ -28,9 +27,8 @@ gate-start:
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
+[script]
 beads-lint:
-    #!/usr/bin/env bash
-    set -euo pipefail
     [ -d .beads ] || exit 0
     command -v bd >/dev/null || { echo "beads-lint: bd is not installed -- run just tools" >&2; exit 2; }
     # A clone with no (or an uninitialized) database lints 0 beads and exits 0; that is no pass.
@@ -90,9 +88,9 @@ render:
 # What this machine has against what the repo pins: the version of every pinned tool, then one line per missing piece. One short command in place of probing
 # PATH tool by tool (shelf-49i). Exit 1 when anything is missing; the fix for a missing pin is `just tools`.
 [group('gate')]
+[script]
 doctor:
-    #!/usr/bin/env bash
-    set -uo pipefail
+    set +e
     rc=0
     for cmd in git just uv mise; do command -v "$cmd" >/dev/null || { echo "missing: $cmd is not on PATH"; rc=1; }; done
     command -v mise >/dev/null || exit 1

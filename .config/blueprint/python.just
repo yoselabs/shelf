@@ -36,9 +36,8 @@ spell-changed:
 # package is checked when the change reaches it: its own files, a package it depends on (a dependency's modules and requirements decide what
 # deptry calls missing or transitive), or the lock read per package (`gate_runner_python packages`); where that adapter is absent, every package.
 [group('gate')]
+[script]
 deps scope="changed":
-    #!/usr/bin/env bash
-    set -euo pipefail
     env -u UV_FROZEN uv lock --check
     if [ -d packages ]; then
         every=$(cd packages && printf '%s\n' */ | tr -d /)
