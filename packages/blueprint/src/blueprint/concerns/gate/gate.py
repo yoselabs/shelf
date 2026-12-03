@@ -9,6 +9,7 @@ from blueprint.concerns.gate import (
     gate_git,
     gate_guards,
     gate_inputs,
+    gate_just_fmt,
     gate_lfs,
     gate_lint_paths,
     gate_minimum_version,
@@ -79,3 +80,4 @@ check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], wh
 check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
     gate_minimum_version.minimum_version
 )
+check("gate.just-fmt", "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes")(gate_just_fmt.just_fmt)

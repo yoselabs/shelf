@@ -28,7 +28,7 @@ name = "consumer"
 version = "0.1.0"
 
 [tool.uv.sources]
-anyllm = { path = "../shelf/packages/anyllm", editable = true }
+any-llm = { path = "../shelf/packages/any-llm", editable = true }
 """
 
 _PINNED_SOURCE = """\
@@ -37,7 +37,7 @@ name = "consumer"
 version = "0.1.0"
 
 [tool.uv.sources]
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
+any-llm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-llm", tag = "anyllm-v0.1.0" }
 """
 
 _UNRELATED_LOCAL = """\
@@ -86,7 +86,7 @@ def test_staged_local_shelf_source_is_refused(repo: Path) -> None:
     result = _run(repo)
 
     assert result.returncode == 1
-    assert "anyllm" in result.stderr
+    assert "any-llm" in result.stderr
 
 
 def test_staged_git_tag_pin_passes(repo: Path) -> None:
@@ -103,7 +103,7 @@ def test_committed_local_shelf_source_is_caught_by_the_gate(repo: Path) -> None:
     result = _run(repo, "--committed")
 
     assert result.returncode == 1
-    assert "anyllm" in result.stderr
+    assert "any-llm" in result.stderr
 
 
 def test_committed_git_tag_pin_passes_the_gate(repo: Path) -> None:
@@ -176,7 +176,7 @@ def test_malformed_toml_reports_could_not_check_not_a_crash(repo: Path) -> None:
     untested. Malformed content is "could not check", same family as "not a git
     repository" above -- never a silent pass, and never a crash either.
     """
-    _commit(repo, '[tool.uv.sources]\nanyllm = { git = "x" }\n\n[tool.uv.sources]\nother = { git = "y" }\n')
+    _commit(repo, '[tool.uv.sources]\nany-llm = { git = "x" }\n\n[tool.uv.sources]\nother = { git = "y" }\n')
 
     result = _run(repo, "--committed")
 

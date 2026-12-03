@@ -6,7 +6,8 @@ import json
 import os
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from gate_runner_python import stages as run_module
@@ -107,12 +108,10 @@ def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
     commands: list[list[str]] = []
     real = run_module.run_process
 
-    def spy(cmd: list[str], **kw: Any) -> Any:
-        commands.append(list(cmd))
-        return real(cmd, **kw)
-
+    spy = Mock(wraps=real)
     monkeypatch.setattr(run_module, "run_process", spy)
     assert _run(root, workers=None).ok
+    commands.extend(list(call.args[0]) for call in spy.call_args_list)
     assert commands
     assert all("-n" not in cmd for cmd in commands)  # no worker pool for one test
 

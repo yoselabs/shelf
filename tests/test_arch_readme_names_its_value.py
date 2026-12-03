@@ -114,7 +114,7 @@ _ALLOWED = {
         ("any-versioned", 2),
         ("any-yaml", 2),
         ("anyembed", 2),
-        ("anyllm", 2),
+        ("any-llm", 2),
         ("app-dirs", 2),
         ("asgi-token-gate", 2),
         ("async-scope", 2),

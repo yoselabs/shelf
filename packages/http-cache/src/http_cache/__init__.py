@@ -16,7 +16,7 @@ from __future__ import annotations
 import gzip
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 
 from any_ttl_cache import TtlTable
 from content_digest import digest_bytes
@@ -96,7 +96,9 @@ async def cache_get(conn: aiosqlite.Connection, url: str, variant: str = "", *, 
     entry = await _table(clock).get(conn, (url, variant))
     if entry is None:
         return None
-    etag, last_modified, status_code, content_type, content_hash, body = entry.values
+    etag, last_modified, status_code, content_type, content_hash, body = cast(
+        "tuple[str | None, str | None, int, str | None, str, bytes]", entry.values
+    )
     return CacheRow(
         url=url,
         variant=variant,

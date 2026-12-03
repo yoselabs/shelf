@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- 0.3.0: breaking (types only)  ⇒  `ld_entries()`, `microdata_to_ld()` `list[dict[str, Any]]` ⇒ `list[JsonObject]` (`dict[str, object]`); `extract_json_payloads` payload `data` `dict[str, Any] | list[Any]` ⇒ `JsonContainer`
+
 ## json-in-html-v0.2.0
 
 - New: `microdata_to_ld(data) -> list[dict]` — flatten a `source="microdata"` payload's `{"type": [...], "properties": {...}}` shape into LD-JSON shape, so one walker consumes `ld_json` and `microdata` alike. The package already decoded this shape internally (`rank_payloads` scores microdata by reaching into it), so emitting it raw meant every consumer wrote a private adapter before the source was usable. `@type` preserves list-ness: list in, list out — collapsing a one-element list would invent a distinction the source does not make.

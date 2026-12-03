@@ -2,28 +2,35 @@
 
 from __future__ import annotations
 
-from typing import Any, override
+from typing import TYPE_CHECKING, override
 
 import pytest
 import verbs
 from asgi_token_gate import StaticTokenGate
 from fastmcp import Client, Context
-from fastmcp.server.middleware import Middleware
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from httpx import ASGITransport, AsyncClient
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fastmcp.tools import Tool, ToolResult
+    from mcp.types import CallToolRequestParams
+    from starlette.types import ASGIApp
+
 H = {"X-Token": "t"}
 
 
-def _auth(inner: Any) -> Any:  # Any: an ASGI app
+def _auth(inner: ASGIApp) -> ASGIApp:
     return StaticTokenGate(inner, "t", header="X-Token")
 
 
 class Box:
     @verbs.read(open_world=False)
-    async def get(self, key: str, secret: str | None = None) -> dict[str, Any]:
+    async def get(self, key: str, secret: str | None = None) -> dict[str, str | None]:
         """Get."""
         return {"key": key, "secret": secret}
 
@@ -50,13 +57,13 @@ class Box:
         return key
 
 
-def _app(**kw: Any) -> verbs.App:  # Any: App keywords
-    app = verbs.App("box", version="1", **kw)
+def _app(*, shape: Callable[[Tool], Tool | None] | None = None) -> verbs.App:
+    app = verbs.App("box", version="1", shape=shape)
     app.include(Box(), group="box")
     return app
 
 
-def _client(asgi: Any) -> AsyncClient:  # Any: an ASGI app
+def _client(asgi: ASGIApp) -> AsyncClient:
     return AsyncClient(transport=ASGITransport(app=asgi), base_url="http://t")
 
 
@@ -107,7 +114,9 @@ async def test_the_api_has_its_own_shape_and_its_own_server_middleware() -> None
 
     class Spy(Middleware):
         @override
-        async def on_call_tool(self, context: Any, call_next: Any) -> Any:  # Any: fastmcp types
+        async def on_call_tool(
+            self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+        ) -> ToolResult:
             seen.append(context.message.name)
             return await call_next(context)
 

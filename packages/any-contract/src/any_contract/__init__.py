@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 __all__ = ["Violation", "check_contract", "diff_schema", "undeclared"]
 
 _SHOWN = 300
+
+#: A schema difference: ``(only in want, only in have)``, each sorted.
+type _Facet = tuple[tuple[object, ...], tuple[object, ...]]
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,7 @@ def check_contract(
     Anything else is a :class:`Violation`: not JSON, not an object, another number, or a missing capability (a list or
     a string of names under ``capabilities_key``).
     """
-    doc: Any = remote
+    doc: object = remote
     if isinstance(remote, str | bytes):
         try:
             doc = json.loads(remote)
@@ -67,24 +70,30 @@ def _excerpt(value: object) -> str:
     return f"{value!r:.{_SHOWN}}"
 
 
-def _node(value: object) -> Mapping[str, Any]:
+def _node(value: object) -> Mapping[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def diff_schema(
-    want: Mapping[str, Any], have: Mapping[str, Any], path: str = ""
-) -> dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]]:  # Any: JSON schema values, foreign data
+def _list(value: object) -> list[object]:
+    return value if isinstance(value, list) else []
+
+
+def _names(value: object) -> set[str]:
+    return {n for n in _list(value) if isinstance(n, str)}
+
+
+def diff_schema(want: Mapping[str, object], have: Mapping[str, object], path: str = "") -> dict[str, _Facet]:
     """Every difference between two JSON schemas, keyed ``<path>.fields`` or ``<path>.enum``.
 
     Each value is ``(only in want, only in have)``, sorted. Fields are ``properties`` plus ``required``; the walk goes
     into properties, ``items`` (path ``[]``), ``additionalProperties`` (``{}``) and ``anyOf``/``oneOf`` (``[i]``).
     """
-    out: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {}
-    wanted = set(_node(want.get("properties"))) | set(want.get("required", []))
-    actual = set(_node(have.get("properties"))) | set(have.get("required", []))
+    out: dict[str, _Facet] = {}
+    wanted = set(_node(want.get("properties"))) | _names(want.get("required"))
+    actual = set(_node(have.get("properties"))) | _names(have.get("required"))
     for facet, left, right in (
         ("fields", wanted, actual),
-        ("enum", set(want.get("enum", [])), set(have.get("enum", []))),
+        ("enum", set(_list(want.get("enum"))), set(_list(have.get("enum")))),
     ):
         if left != right:
             out[f"{path}.{facet}"] = (tuple(sorted(left - right, key=repr)), tuple(sorted(right - left, key=repr)))
@@ -101,7 +110,7 @@ def diff_schema(
         if isinstance(left, dict) or isinstance(right, dict):
             out.update(diff_schema(_node(left), _node(right), path + suffix))
     for key in ("anyOf", "oneOf"):
-        left_list, right_list = want.get(key, []), have.get(key, [])
+        left_list, right_list = _list(want.get(key)), _list(have.get(key))
         for i in range(max(len(left_list), len(right_list))):
             out.update(
                 diff_schema(
@@ -114,8 +123,8 @@ def diff_schema(
 
 
 def undeclared(
-    found: Mapping[str, tuple[tuple[Any, ...], tuple[Any, ...]]],  # Any: JSON schema values, foreign data
-    known: Mapping[str, tuple[tuple[Any, ...], tuple[Any, ...], str]],
+    found: Mapping[str, _Facet],
+    known: Mapping[str, tuple[tuple[object, ...], tuple[object, ...], str]],
 ) -> tuple[list[str], list[str]]:
     """``(new, resolved)``: differences nobody accepted, and accepted ones that are now gone or changed.
 

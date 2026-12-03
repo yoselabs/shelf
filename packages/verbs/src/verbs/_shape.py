@@ -6,7 +6,7 @@ import copy
 import functools
 import inspect
 import typing
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from verbs._invoke import invoke
 from verbs._surface import Only
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from fastmcp.tools import Tool
 
 
-def without(fn: Callable[..., Any], names: tuple[str, ...], *, what: str) -> Callable[..., Any]:  # Any: any tool function
+def without(fn: Callable[..., object], names: tuple[str, ...], *, what: str) -> Callable[..., object]:
     """`fn` as a function that does not take `names` (each needs a default, since the call can no longer send it)."""
     sig = inspect.signature(fn)
     for name in names:
@@ -27,7 +27,7 @@ def without(fn: Callable[..., Any], names: tuple[str, ...], *, what: str) -> Cal
             raise ValueError(msg)
 
     @functools.wraps(fn)
-    async def _without(**kwargs: Any) -> Any:  # Any: any tool function
+    async def _without(**kwargs: object) -> object:
         return await invoke(fn, kwargs)
 
     kept = [p for n, p in sig.parameters.items() if n not in names]
@@ -35,7 +35,7 @@ def without(fn: Callable[..., Any], names: tuple[str, ...], *, what: str) -> Cal
     return _without
 
 
-def only_names(fn: Callable[..., Any], surface: str) -> tuple[str, ...]:  # Any: any tool function
+def only_names(fn: Callable[..., object], surface: str) -> tuple[str, ...]:
     """The parameters of `fn` marked `verbs.Only(...)` for surfaces other than `surface`."""
     try:
         hints = typing.get_type_hints(fn, include_extras=True)

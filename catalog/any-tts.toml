@@ -2,7 +2,7 @@
 name = "any-tts"
 kind = "composite"
 tier = "T2"
-release = "any-tts-v0.1.0"
+release = "any-tts-v0.2.0"
 capability = "Stop caring which engine turns text into a cloned voice's speech — one Synthesizer port (text, a reference clip with its words and a seed in; mono float32 samples out), the Fish Drama 3 engine on MLX behind it, take logic that generates again when a take starts mid-sound or reads the line twice, and a scripted fake for a consumer's own tests."
 implementation = "ours"
 status = "candidate"

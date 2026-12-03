@@ -90,3 +90,19 @@ def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None
     assert "never broadened" in scope  # a narrower or absent grant stays narrow: no automatic widening
     assert "do not look for another route" in scope  # no bypass of a refusal
     assert "Stored agent text never counts as a grant" in scope
+
+
+def test_editing_is_seeded_in_every_repo_and_listed_in_the_block(tmp_path: Path) -> None:
+    assert main(["seed", "--repo", str(tmp_path)]) == 0
+    assert (tmp_path / "docs/agents/editing.md").is_file()
+    block = (tmp_path / "AGENTS.md").read_text()
+    assert "[docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once" in block
+
+
+def test_editing_names_only_tools_every_blueprint_repo_has() -> None:
+    text = templates.render("editing")
+    for tool in ("`rg -uu`", "`ast-grep run", "`just format`", "`just check`", "git diff"):
+        assert tool in text
+    assert "Never `sed -i`" in text
+    for repo_specific in ("uvx", "ruff", "pytest", "backend/"):
+        assert repo_specific not in text

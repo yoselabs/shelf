@@ -11,7 +11,7 @@ A fake revision counter proves the guard; an app plugs in its real one (`etag=la
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from fastmcp.tools import FunctionTool
@@ -33,7 +33,7 @@ async def assert_writes_invalidate_reads(
     *,
     etag: Callable[[], str],
     reads: Mapping[str, Mapping[str, str]],
-    writes: Mapping[str, Mapping[str, Any]],  # Any: JSON arguments
+    writes: Mapping[str, Mapping[str, object]],
 ) -> None:
     """Raise `AssertionError` naming the write and the read when a write leaves a read answering 304 or repeating its ETag."""
     tools = [t for t in await server.list_tools() if isinstance(t, FunctionTool)]
@@ -55,9 +55,7 @@ async def assert_writes_invalidate_reads(
                 await _check(http, write, writes[write], read, query)
 
 
-async def _check(
-    http: httpx.AsyncClient, write: str, arguments: Mapping[str, Any], read: str, query: Mapping[str, str]
-) -> None:  # Any: JSON
+async def _check(http: httpx.AsyncClient, write: str, arguments: Mapping[str, object], read: str, query: Mapping[str, str]) -> None:
     first = await http.get(f"/v1/{read}", params=dict(query))
     old = first.headers.get("etag")
     require(first.status_code == 200 and old is not None, f"read {read!r} answered {first.status_code} with no ETag before the write")

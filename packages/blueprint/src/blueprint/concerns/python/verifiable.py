@@ -1,0 +1,173 @@
+"""Category 1 of "verify by type and lint, not by test": checks whose whole mechanism is tool config, with no change to the code's syntax.
+
+Four rows, each reading the repo's config and judging it against a fixed set:
+
+- `pyrefly-errors`: the type-checker error kinds that catch what a test would otherwise have to (a forgotten `await`, a written `Any`,
+  an `Any` leaking out of a typed function, a suppression that suppresses nothing) are all `error`. `explicit-any` is the owner's call
+  (2026-12-03: no written `Any`); a package not clean yet switches it off in its own sub-config, as a visible ledger. Not
+  `unused-call-result`: 3,933 hits in the shelf, too noisy to be a gate.
+- `ruff-rules-kept`: the ruff rules that replace a test of a known Python trap stay selected (a closure bound late, a mutable default, a
+  shared class attribute, a `global`, a loop variable overwritten, a builtin shadowed, a redefinition, blocking calls in async code).
+- `pure-core-imports`: a pure core a repo declares (`[tool.blueprint.verify] pure-core = ["app.core"]`) has an import-linter `forbidden`
+  contract against the ambient modules (clock, environment, sockets, randomness); with `include_external_packages = true` that reads
+  `core.logic -> time (l.1)`. Passes when no core is declared.
+- `platform-typecheck`: a repo that claims more than one OS (`[tool.blueprint.verify] platforms = ["win32", "linux"]`) runs a type check per
+  platform, because pyrefly's `--python-platform` does not apply typeshed's platform gating and mypy does (`os.getuid` on win32,
+  `msvcrt.getch` on linux). Not applicable when no platforms are claimed.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from blueprint import ruff_rules
+from blueprint.concerns.stacks import stack
+from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
+
+if TYPE_CHECKING:
+    from blueprint.model import Context, Finding, Profile
+
+PYREFLY_KINDS = (
+    "unused-coroutine",
+    "explicit-any",
+    "no-any-return-explicit",
+    "no-any-return-implicit",
+    "unused-ignore",
+    "unused-type-ignore",
+)
+RUFF_CODES = ("B023", "B006", "RUF012", "PLW0603", "PLW2901", "A001", "F811", "ASYNC")
+AMBIENT_MODULES = ("time", "os", "socket", "random", "datetime")
+
+
+def _uv_stack(profile: Profile) -> bool:
+    return "python-uv" in profile.stacks
+
+
+def _toml(ctx: Context, name: str) -> dict[str, object]:
+    """The parsed file in the Python folder; empty when absent or malformed (the types and linter rows judge that)."""
+    return dict(ctx.toml(ctx.py(name)))
+
+
+def _subtable(data: dict[str, object], *keys: str) -> dict[str, object]:
+    node: object = data
+    for key in keys:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def _pyrefly(ctx: Context) -> dict[str, object] | None:
+    """The pyrefly config's table (pyrefly.toml wins, as pyrefly reads it first), or None when the repo has none."""
+    if ctx.read(ctx.py("pyrefly.toml")) is not None:
+        return _toml(ctx, "pyrefly.toml")
+    return _subtable(_toml(ctx, "pyproject.toml"), "tool", "pyrefly") or None
+
+
+@check(
+    "stack.python-uv.pyrefly-errors",
+    "the type checker raises the error kinds that replace a test to `error`: a forgotten await, an Any returned, an unused suppression",
+    applies=_uv_stack,
+    layer="stack",
+)
+def pyrefly_errors(ctx: Context) -> Finding:
+    """Each kind of `PYREFLY_KINDS` is set to `error` in `[errors]` (a kind set false or left to a default fails)."""
+    config = _pyrefly(ctx)
+    if config is None:
+        return not_applicable("no pyrefly config; the types row judges that")
+    errors = _subtable(config, "errors")
+    missing = [k for k in PYREFLY_KINDS if errors.get(k) != "error"]
+    if not missing:
+        return passing(f"all {len(PYREFLY_KINDS)} kinds are errors: {', '.join(PYREFLY_KINDS)}")
+    spelled = "".join(f'{k} = "error"\n' for k in missing)
+    return failing(
+        f"pyrefly error kinds not set to `error`: {', '.join(missing)}",
+        f"add to [tool.pyrefly.errors] (or [errors] in pyrefly.toml):\n{spelled}",
+        FixedBy.AGENT,
+    )
+
+
+@check(
+    "stack.python-uv.ruff-rules-kept",
+    "the ruff rules that replace a test of a known Python trap stay selected: " + ", ".join(RUFF_CODES),
+    applies=_uv_stack,
+    layer="stack",
+)
+def ruff_rules_kept(ctx: Context) -> Finding:
+    """Each code of `RUFF_CODES` is selected by the repo's lint config (by itself, its family, or `ALL`) and not ignored."""
+    if not ruff_rules.has_lint_table(ctx):
+        return not_applicable("no ruff lint config; the linter row judges that")
+    dropped = [c for c in RUFF_CODES if not ruff_rules.selects(ctx, c)]
+    if not dropped:
+        return passing(f"all {len(RUFF_CODES)} are selected: {', '.join(RUFF_CODES)}")
+    return failing(
+        f"ruff rules no longer selected: {', '.join(dropped)}",
+        "select them again in [tool.ruff.lint] select (their family, e.g. `B` for B023 and B006), or take them out of `ignore`",
+        FixedBy.AGENT,
+    )
+
+
+def _declared(ctx: Context, key: str) -> list[str]:
+    raw = _subtable(_toml(ctx, "pyproject.toml"), "tool", "blueprint", "verify").get(key, [])
+    return [str(v) for v in raw] if isinstance(raw, list) else []
+
+
+def _forbids(contract: dict[str, object], core: str) -> list[str]:
+    """The ambient modules a `forbidden` contract bans for `core`, or none when it does not name the core as a source."""
+    sources = contract.get("source_modules", [])
+    covers = isinstance(sources, list) and any(core == s or core.startswith(f"{s}.") for s in map(str, sources))
+    banned = contract.get("forbidden_modules", [])
+    return [m for m in map(str, banned) if m in AMBIENT_MODULES] if covers and isinstance(banned, list) else []
+
+
+@check(
+    "stack.python-uv.pure-core-imports",
+    "a declared pure core imports no ambient module (clock, environment, sockets, randomness): an import-linter forbidden contract says so",
+    applies=_uv_stack,
+    layer="stack",
+)
+def pure_core_imports(ctx: Context) -> Finding:
+    """Every module in `[tool.blueprint.verify] pure-core` is a source of a `forbidden` contract over `AMBIENT_MODULES`."""
+    cores = _declared(ctx, "pure-core")
+    if not cores:
+        return passing("no pure core declared, so nothing to forbid (`[tool.blueprint.verify] pure-core = [...]` declares one)")
+    linter = _subtable(_toml(ctx, "pyproject.toml"), "tool", "importlinter")
+    contracts = [c for c in as_tables(linter.get("contracts")) if c.get("type") == "forbidden"]
+    external = linter.get("include_external_packages") is True
+    gaps: list[str] = []
+    for core in cores:
+        banned = {m for c in contracts for m in _forbids(c, core)}
+        absent = [m for m in AMBIENT_MODULES if m not in banned]
+        if absent:
+            gaps.append(f"{core} may still import {', '.join(absent)}")
+    if not external:
+        gaps.append("`include_external_packages = true` is not set in [tool.importlinter], so a stdlib module is not in the graph")
+    if not gaps:
+        return passing(f"{', '.join(cores)}: a forbidden contract bans {', '.join(AMBIENT_MODULES)}")
+    modules = ", ".join(f'"{m}"' for m in AMBIENT_MODULES)
+    return failing(
+        "; ".join(gaps),
+        f'in [tool.importlinter] set `include_external_packages = true` and add a `type = "forbidden"` contract with '
+        f"`source_modules` = the core and `forbidden_modules = [{modules}]`; pass the clock, environment and randomness in as parameters",
+        FixedBy.AGENT,
+    )
+
+
+@check(
+    "stack.python-uv.platform-typecheck",
+    "a repo that claims more than one OS type-checks each: mypy --platform <os>, because pyrefly does not apply typeshed's platform gating",
+    applies=_uv_stack,
+    layer="stack",
+)
+def platform_typecheck(ctx: Context) -> Finding:
+    """Each platform in `[tool.blueprint.verify] platforms` is named by a `mypy --platform <p>` command the gate reaches."""
+    platforms = _declared(ctx, "platforms")
+    if len(platforms) < 2:  # one OS is no multi-OS claim
+        return not_applicable('no multi-OS claim (`[tool.blueprint.verify] platforms = ["win32", "linux"]` makes one)')
+    gate = stack.gate_text(ctx)
+    missing = [p for p in platforms if f"mypy --platform {p}" not in " ".join(gate.split()) and f"mypy --platform={p}" not in gate]
+    if not missing:
+        return passing(f"the gate runs mypy for {', '.join(platforms)}")
+    return failing(
+        f"the gate runs no `mypy --platform` for: {', '.join(missing)}",
+        "add a recipe running `uv run mypy --platform <p> <paths>` per claimed platform to `just check` (`uv add --dev mypy`)",
+        FixedBy.AGENT,
+    )

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fastmcp.tools import Tool
+    from mcp.types import ToolAnnotations
 
 Surface = str
 #: The surfaces verbs projects itself; an app may name others (`App(surfaces=...)`) and read them with `App.tools(surface=)`.
@@ -18,7 +21,7 @@ STAMP = "__verbs__"
 NOCACHE_TAG = "verbs:nocache"
 INTERNAL_PREFIXES = (TAG, GROUP_TAG, "verbs:")
 
-_F = TypeVar("_F", bound="Callable[..., Any]")  # Any: a verb's parameters and result are of any type
+_F = TypeVar("_F", bound="Callable[..., object]")
 
 
 def surface_tags(surfaces: tuple[Surface, ...]) -> set[str]:
@@ -42,7 +45,7 @@ class Declared:
     idempotent: bool
     open_world: bool
 
-    def annotations(self) -> Any:  # Any: mcp's ToolAnnotations, imported on use
+    def annotations(self) -> ToolAnnotations:
         from mcp.types import ToolAnnotations  # noqa: PLC0415
 
         return ToolAnnotations(
@@ -133,7 +136,7 @@ def write(
     )
 
 
-def is_read(verb: Any) -> bool:  # Any: a declared function, a bound method, or a registered tool
+def is_read(verb: object) -> bool:  # a declared function, a bound method, or a registered tool
     """Whether a verb only reads: from its function's declaration, or from a registered tool's annotations."""
     declared = getattr(verb, STAMP, None)
     if declared is not None:
@@ -141,6 +144,6 @@ def is_read(verb: Any) -> bool:  # Any: a declared function, a bound method, or 
     return bool(getattr(getattr(verb, "annotations", None), "readOnlyHint", False))
 
 
-def group_of(tool: Any) -> str | None:  # Any: a registered tool
+def group_of(tool: Tool) -> str | None:
     """The group a tool was added under (`App.add(group=)`), or `None` when it is flat."""
     return next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)

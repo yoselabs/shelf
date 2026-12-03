@@ -102,7 +102,7 @@ _DEPENDENCY_EVIDENCE = (
     ("mcp-server", ("mcp", "fastmcp", "fastmcp-slim")),
     ("http-server", ("fastapi", "starlette", "uvicorn", "aiohttp", "flask")),
     ("stores-data", ("sqlite*", "duckdb*", "aiosqlite", "sqlalchemy", "sqlmodel", "apsw")),
-    ("llm-backed", ("anthropic", "openai", "anyllm")),
+    ("llm-backed", ("anthropic", "openai", "any-llm")),
 )
 # The same, for a Node package: names in `dependencies` and `optionalDependencies` (dev and peer groups are left out).
 _NODE_DEPENDENCY_EVIDENCE = (

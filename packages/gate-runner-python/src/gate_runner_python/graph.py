@@ -15,12 +15,13 @@ import re
 import tarfile
 import tempfile
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
 
 from content_digest import digest_text
 from stream_proc import capture
+
+from gate_runner_python._toml import items, table
 
 _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
@@ -29,12 +30,12 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _requirements(project: dict[str, Any], groups: dict[str, list[Any]]) -> set[str]:
-    reqs: list[Any] = list(project.get("dependencies", []))
-    for extra in project.get("optional-dependencies", {}).values():
-        reqs += extra
+def _requirements(project: Mapping[str, object], groups: Mapping[str, object]) -> set[str]:
+    reqs = items(project.get("dependencies"))
+    for extra in table(project.get("optional-dependencies")).values():
+        reqs += items(extra)
     for group in groups.values():
-        reqs += group
+        reqs += items(group)
     return {_norm(m.group(1)) for r in reqs if isinstance(r, str) and (m := _REQ_NAME.match(r))}
 
 
@@ -45,11 +46,12 @@ def workspace(repo: Path) -> tuple[dict[str, set[str]], set[str]]:
     plugins: set[str] = set()
     for manifest in sorted(repo.glob("packages/*/pyproject.toml")):
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-        project = data.get("project", {})
+        project = table(data.get("project"))
         directory = manifest.parent.name
-        names[_norm(project.get("name", directory))] = directory
-        raw[directory] = _requirements(project, data.get("dependency-groups", {}))
-        if "pytest11" in project.get("entry-points", {}):
+        name = project.get("name")
+        names[_norm(name if isinstance(name, str) else directory)] = directory
+        raw[directory] = _requirements(project, table(data.get("dependency-groups")))
+        if "pytest11" in table(project.get("entry-points")):
             plugins.add(directory)
     graph = {d: {names[r] for r in reqs if r in names and names[r] != d} for d, reqs in raw.items()}
     return graph, plugins
@@ -96,10 +98,10 @@ def root_config(manifest: Path) -> str:
     The dependency tables are answered by the exports, and ruff, pyrefly, import-linter, deptry, `tool.uv` and the list of test paths
     are read by whole-repo gate steps, never by a suite. What stays is how pytest and coverage run, which reaches every suite.
     """
-    data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    tool: dict[str, Any] = data.get("tool", {})
-    options = {k: v for k, v in tool.get("pytest", {}).get("ini_options", {}).items() if k != "testpaths"}
-    return json.dumps({"pytest": options, "coverage": tool.get("coverage", {})}, sort_keys=True)
+    data: dict[str, object] = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    tool = table(data.get("tool"))
+    options = {k: v for k, v in table(table(tool.get("pytest")).get("ini_options")).items() if k != "testpaths"}
+    return json.dumps({"pytest": options, "coverage": table(tool.get("coverage"))}, sort_keys=True)
 
 
 def extract_base(repo: Path, base: str, dest: Path) -> None:

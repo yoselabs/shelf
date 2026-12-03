@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Annotated, Any, get_args, get_origin, get_type_hints
+from typing import TYPE_CHECKING, Annotated, get_args, get_origin, get_type_hints
 
 from a2effect.errors import AppError
 
@@ -25,7 +25,7 @@ class Raises:
         object.__setattr__(self, "types", tuple(types))
 
     @staticmethod
-    def flatten_from_annotation(fn: Callable[..., Any]) -> tuple[type[AppError], ...]:  # Any: any callable is inspected
+    def flatten_from_annotation(fn: Callable[..., object]) -> tuple[type[AppError], ...]:
         """Collect the `AppError` types declared in `fn`'s `Annotated` return `Raises`."""
         # Forward refs, unresolved typing, or NameError in annotations all
         # mean "no readable raises closure"; lint reports separately.
@@ -39,7 +39,7 @@ class Raises:
         return Raises._flatten(annotation)
 
     @staticmethod
-    def _flatten(annotation: Any) -> tuple[type[AppError], ...]:
+    def _flatten(annotation: object) -> tuple[type[AppError], ...]:
         if get_origin(annotation) is not Annotated:
             return ()
         _, *metadata = get_args(annotation)

@@ -28,3 +28,12 @@ with a moved seed when the words show a repeat, an overrun, or under half the te
 `on_event(kind, **fields)`, kinds `onset_retry`, `heard`, `speech_retry`, each with `voice` and your `context` fields.
 `Slots.synthesize` (default 1; `Slots.auto_synthesize()` sizes it at one per 24 GB) is the pool `Speech.synthesis_slot()` takes from.
 The heard check uses whichever `Transcriber` you pass; `WhisperMlx` keeps the voicebox's Whisper large-v3-turbo behaviour, Parakeet also works but is untested for this check.
+
+## Share the machine's slots
+
+```python
+from any_stt import Slots
+from any_tts.slot import Gated, SynthesisSlots
+
+synth = Gated(FishDrama3(runtime="my-app"), SynthesisSlots(leases_root, Slots.auto()))  # every call waits for a synthesis unit and a `total` unit
+```

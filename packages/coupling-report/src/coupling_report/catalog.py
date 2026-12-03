@@ -6,13 +6,16 @@ Each threshold is the value in `THRESHOLDS` the named detector reads, so the cat
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from .thresholds import THRESHOLDS
 
+if TYPE_CHECKING:
+    from .model import Antipattern
+
 _MAP = "docs/research/a2kay-slice-map.md"
 
-ANTIPATTERNS: tuple[dict[str, Any], ...] = (
+ANTIPATTERNS: tuple[Antipattern, ...] = (
     {
         "id": "mutual-pair",
         "detector": "folder_cycles, module_cycles: a cycle of exactly two units",

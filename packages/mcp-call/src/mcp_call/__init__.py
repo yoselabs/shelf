@@ -22,7 +22,7 @@ from __future__ import annotations
 import itertools
 import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Self, cast
 
 import httpx
 
@@ -41,9 +41,7 @@ class McpCallError(RuntimeError):
     """The server answered, but not with what the protocol promises (a JSON-RPC error, an
     HTTP error status, or a reply with no message for the request)."""
 
-    def __init__(
-        self, message: str, *, status: int | None = None, code: int | None = None, data: Any = None
-    ) -> None:  # Any: MCP protocol JSON, foreign data
+    def __init__(self, message: str, *, status: int | None = None, code: int | None = None, data: object = None) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
@@ -69,8 +67,8 @@ class ToolResult:
     """A ``tools/call`` result: its content blocks, its structured content, and whether the
     tool reported a failure."""
 
-    content: list[dict[str, Any]] = field(default_factory=list)  # Any: MCP protocol JSON, foreign data
-    structured: dict[str, Any] | None = None  # Any: MCP protocol JSON, foreign data
+    content: list[dict[str, object]] = field(default_factory=list)
+    structured: dict[str, object] | None = None
     is_error: bool = False
 
     @property
@@ -115,12 +113,12 @@ class McpEndpoint:
         self._http = httpx.Client(timeout=self._timeout, follow_redirects=True, max_redirects=_MAX_REDIRECTS)
         try:
             result = self._request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": self._client_info})
-            info = result.get("serverInfo") or {}
+            info = _obj(result.get("serverInfo"))
             self._server = ServerInfo(
                 name=str(info.get("name", "")),
-                version=info.get("version"),
+                version=_opt_str(info.get("version")),
                 protocol_version=str(result.get("protocolVersion", PROTOCOL_VERSION)),
-                instructions=result.get("instructions"),
+                instructions=_opt_str(result.get("instructions")),
             )
             self._notify("notifications/initialized")
         except BaseException:
@@ -145,25 +143,24 @@ class McpEndpoint:
             self._http.close()
             self._http = None
 
-    def tools(self) -> list[dict[str, Any]]:  # Any: MCP protocol JSON, foreign data
+    def tools(self) -> list[dict[str, object]]:
         """Every tool the server lists, as the protocol describes them (name, inputSchema, ...)."""
-        found: list[dict[str, Any]] = []
+        found: list[dict[str, object]] = []
         cursor: str | None = None
         while True:
             page = self._request("tools/list", {"cursor": cursor} if cursor else {})
-            found += page.get("tools", [])
-            cursor = page.get("nextCursor")
+            found += _objs(page.get("tools"))
+            cursor = _opt_str(page.get("nextCursor"))
             if not cursor:
                 return found
 
-    def call(
-        self, tool: str, arguments: Mapping[str, Any] | None = None, *, timeout: float | None = None
-    ) -> ToolResult:  # Any: MCP protocol JSON, foreign data
+    def call(self, tool: str, arguments: Mapping[str, object] | None = None, *, timeout: float | None = None) -> ToolResult:
         """Call ``tool``. A failure the tool reports comes back with ``is_error`` set."""
         result = self._request("tools/call", {"name": tool, "arguments": dict(arguments or {})}, timeout=timeout)
+        structured = result.get("structuredContent")
         return ToolResult(
-            content=list(result.get("content", [])),
-            structured=result.get("structuredContent"),
+            content=_objs(result.get("content")),
+            structured=_obj(structured) if isinstance(structured, dict) else None,
             is_error=bool(result.get("isError", False)),
         )
 
@@ -177,7 +174,7 @@ class McpEndpoint:
             headers[_VERSION_HEADER] = self._server.protocol_version
         return headers
 
-    def _post(self, message: dict[str, Any], timeout: float | None) -> httpx.Response:
+    def _post(self, message: dict[str, object], timeout: float | None) -> httpx.Response:
         if self._http is None:
             msg = "the session is not open: use the endpoint as a context manager first"
             raise McpCallError(msg)
@@ -201,26 +198,41 @@ class McpEndpoint:
     def _notify(self, method: str) -> None:
         self._post({"jsonrpc": "2.0", "method": method}, None)
 
-    def _request(self, method: str, params: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
+    def _request(self, method: str, params: dict[str, object], *, timeout: float | None = None) -> dict[str, object]:
         request_id = next(self._ids)
         response = self._post({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}, timeout)
         for message in _messages(response):
             if message.get("id") != request_id:
                 continue  # a server notification or request on the stream: not this reply
             if "error" in message:
-                error = message["error"] or {}
+                error = _obj(message["error"])
                 msg = f"{method}: {error.get('message', 'error')}"
-                raise McpCallError(msg, status=response.status_code, code=error.get("code"), data=error.get("data"))
-            return message.get("result") or {}
+                code = error.get("code")
+                raise McpCallError(msg, status=response.status_code, code=code if isinstance(code, int) else None, data=error.get("data"))
+            return _obj(message.get("result"))
         msg = f"{method}: the server's reply held no answer to request {request_id}"
         raise McpCallError(msg, status=response.status_code)
 
 
-def _messages(response: httpx.Response) -> list[dict[str, Any]]:
+def _obj(value: object) -> dict[str, object]:
+    """``value`` if it is a JSON object, else an empty one: the server's reply is foreign data."""
+    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
+
+
+def _objs(value: object) -> list[dict[str, object]]:
+    """The JSON objects in ``value`` if it is a list; anything else reads as none."""
+    return [cast("dict[str, object]", item) for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _opt_str(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _messages(response: httpx.Response) -> list[dict[str, object]]:
     """The JSON-RPC messages in a reply: one JSON body, or every ``data:`` event of an SSE stream."""
     kind = response.headers.get("content-type", "").split(";")[0].strip()
     if kind == "text/event-stream":
-        found: list[dict[str, Any]] = []
+        found: list[dict[str, object]] = []
         data: list[str] = []
         for line in [*response.text.splitlines(), ""]:
             if line.startswith("data:"):

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import aiosqlite
 import pytest
-from anyllm import Completion
+from any_llm import Completion
 from llm_cache import LlmCache
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "old_llm_cache.sqlite"

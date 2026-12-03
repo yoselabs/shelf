@@ -4,21 +4,21 @@
 the same data gives the same digest whatever the key order. A value JSON cannot say (a datetime, a set, bytes, NaN,
 a non-string key) is refused with ``TypeError`` or ``ValueError``; nothing is coerced through ``str``, so a datetime
 and its string never hash alike. ``digest_text(text)`` hashes the UTF-8 bytes.
-``digest_bytes(data)`` hashes bytes as they are. ``digest_file(path)`` streams the file in chunks,
+``digest_bytes(data)`` hashes bytes as they are. ``digest_file(path)`` and ``digest_stream(stream)`` read in chunks,
 so a large file is never held in memory.
-All four are sha256, cut to ``length`` hex characters (default 12, at most 64; a full digest is ``length=64``).
+All are sha256, cut to ``length`` hex characters (default 12, at most 64; a full digest is ``length=64``).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["digest", "digest_bytes", "digest_file", "digest_text"]
+__all__ = ["digest", "digest_bytes", "digest_file", "digest_stream", "digest_text"]
 
 DEFAULT_LENGTH = 12
 _CHUNK = 1 << 20
@@ -47,11 +47,19 @@ def digest_bytes(data: bytes, *, length: int = DEFAULT_LENGTH) -> str:
 
 def digest_file(path: Path, *, length: int = DEFAULT_LENGTH) -> str:
     """The first ``length`` hex characters of sha256 over the bytes of the file at ``path``, read in 1 MiB chunks."""
+    with path.open("rb") as f:
+        return digest_stream(f, length=length)
+
+
+def digest_stream(stream: IO[bytes], *, length: int = DEFAULT_LENGTH) -> str:
+    """The first ``length`` hex characters of sha256 over what ``stream`` yields from where it stands to its end, read in 1 MiB chunks.
+
+    The stream is left at its end; the caller rewinds it (``seek``) if it needs the bytes again.
+    """
     _check_length(length)
     h = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(_CHUNK):
-            h.update(chunk)
+    while chunk := stream.read(_CHUNK):
+        h.update(chunk)
     return h.hexdigest()[:length]
 
 

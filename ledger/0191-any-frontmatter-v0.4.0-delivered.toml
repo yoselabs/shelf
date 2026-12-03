@@ -1,0 +1,10 @@
+seq = 191
+date = "2026-12-03"
+event = "delivery"
+software = "any-frontmatter"
+release = "any-frontmatter-v0.4.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Document.frontmatter` `dict[str, Any]` ⇒ `dict[str, object]`"

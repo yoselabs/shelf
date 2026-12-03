@@ -42,5 +42,7 @@ class Settings(BaseSettings):
 
 - `resolve_env_refs(value: str, *, env: Mapping | None = None) -> str`
 - `resolve_config_path(env_var: str, default: Path, *, env: Mapping | None = None) -> Path | None`
-- `ConfigOverrideError(ValueError)`
+- `SecretsFileSource(settings_cls, *, path)` — TOML secrets file, mode `0600` or `SecretsFileModeError`; absent file = no values; list it after `env_settings` so the environment wins
+- `SettingsBaseError(ValueError)` — root of `ConfigOverrideError` and `SecretsFileModeError`
+- `ConfigOverrideError`
 - `SecretStrippingYamlSource(settings_cls, *, exclude, yaml_file)`

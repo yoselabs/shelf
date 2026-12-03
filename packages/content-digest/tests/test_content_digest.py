@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
-from content_digest import digest, digest_bytes, digest_file, digest_text
+from content_digest import digest, digest_bytes, digest_file, digest_stream, digest_text
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -97,3 +97,14 @@ def test_digest_bytes_is_sha256_of_the_bytes_as_given() -> None:
     data = b"\x00\xff raw"
     assert digest_bytes(data, length=64) == hashlib.sha256(data).hexdigest()
     assert digest_bytes("é".encode()) == digest_text("é")
+
+
+def test_stream_digest_equals_hashlib_and_starts_where_the_stream_stands() -> None:
+    import io  # noqa: PLC0415
+
+    data = b"abc" * 1_000_000
+    assert digest_stream(io.BytesIO(data), length=64) == hashlib.sha256(data).hexdigest()
+    stream = io.BytesIO(b"skip-me" + data)
+    stream.seek(7)
+    assert digest_stream(stream, length=64) == hashlib.sha256(data).hexdigest()
+    assert stream.read() == b""

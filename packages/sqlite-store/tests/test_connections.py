@@ -8,13 +8,15 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event, Thread
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, cast, override
 from unittest.mock import Mock
 
 import pytest
 from sqlite_store import SharedConnections, Store
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlite_store import Schema
 
 
@@ -79,11 +81,11 @@ def test_stale_writer_is_replaced(tmp_path: Path, store: Store, state: str) -> N
 def test_database_error_discards_shared_writer(tmp_path: Path, store: Store, stage: str, monkeypatch: pytest.MonkeyPatch) -> None:
     class Broken(sqlite3.Connection):
         @override
-        def execute(self, sql: str, *args: Any) -> sqlite3.Cursor:
+        def execute(self, sql: str, *args: object) -> sqlite3.Cursor:
             if sql == {"begin": "BEGIN IMMEDIATE", "commit": "COMMIT"}.get(stage):
                 message = f"{stage} failed"
                 raise sqlite3.DatabaseError(message)
-            return super().execute(sql, *args)
+            return super().execute(sql, *cast("tuple[Sequence[object]]", args))
 
     path = tmp_path / "journal.db"
     initial = store.open_rw(path)

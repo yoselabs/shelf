@@ -4,20 +4,40 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol
 
 from any_stt.adapters.mlx_memory import CACHE_MB, Memory, MlxMemory
 from any_stt.ports import Heard, Identity
 from any_stt.words import Piece, words_from_pieces
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
 MODEL = "mlx-community/parakeet-tdt-0.6b-v3"
 
 
-def _load(model: str) -> Any:
+class ParakeetToken(Protocol):
+    text: str
+    start: float
+    end: float
+
+
+class ParakeetSentence(Protocol):
+    tokens: Sequence[ParakeetToken]
+
+
+class ParakeetResult(Protocol):
+    sentences: Sequence[ParakeetSentence]
+
+
+class ParakeetModel(Protocol):
+    """The slice of a parakeet_mlx model used here."""
+
+    def transcribe(self, path: str, *, chunk_duration: float, overlap_duration: float) -> ParakeetResult: ...
+
+
+def _load(model: str) -> ParakeetModel:
     from parakeet_mlx import from_pretrained  # noqa: PLC0415  the engine is optional
 
     return from_pretrained(model)
@@ -39,13 +59,13 @@ class ParakeetMlx:
         runtime: str,
         chunk_seconds: float = 120.0,
         overlap_seconds: float = 15.0,
-        loader: Callable[[str], Any] = _load,  # Any: parakeet_mlx's untyped model object, injected by tests
+        loader: Callable[[str], ParakeetModel] = _load,
         memory: Callable[[], Memory] = MlxMemory,
     ) -> None:
         self.identity = Identity("parakeet-mlx", model, runtime, {"chunk_seconds": chunk_seconds, "overlap_seconds": overlap_seconds})
         self._model_id, self._chunk, self._overlap = model, chunk_seconds, overlap_seconds
         self._loader, self._memory_factory = loader, memory
-        self._model: Any = None
+        self._model: ParakeetModel | None = None
         self._memory: Memory | None = None
         self._lock = threading.Lock()
 

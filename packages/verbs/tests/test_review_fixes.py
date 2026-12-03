@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, override
+from typing import TYPE_CHECKING, override
 
 import pytest
 import verbs
@@ -11,6 +11,13 @@ from asgi_token_gate import StaticTokenGate
 from fastmcp import Client
 from fastmcp.server.middleware import Middleware
 from httpx import ASGITransport, AsyncClient
+
+if TYPE_CHECKING:
+    from fastmcp.client.client import CallToolResult
+    from fastmcp.server.middleware import CallNext, MiddlewareContext
+    from fastmcp.tools import ToolResult
+    from mcp.types import CallToolRequestParams
+    from starlette.types import ASGIApp
 
 H = {"X-Token": "t"}
 
@@ -69,15 +76,15 @@ class Tasks:
         return {"task": ref}
 
 
-def _auth(inner: Any) -> Any:  # Any: an ASGI app
+def _auth(inner: ASGIApp) -> ASGIApp:
     return StaticTokenGate(inner, "t", header="X-Token")
 
 
-def _client(asgi: Any) -> AsyncClient:  # Any: an ASGI app
+def _client(asgi: ASGIApp) -> AsyncClient:
     return AsyncClient(transport=ASGITransport(app=asgi), base_url="http://t")
 
 
-def _text(result: Any) -> str:  # Any: a call result
+def _text(result: CallToolResult) -> str:
     return str(getattr(result.content[0], "text", ""))
 
 
@@ -155,7 +162,9 @@ async def test_a_command_named_like_a_verb_is_refused() -> None:
 async def test_middleware_given_to_server_runs_inside_the_error_middleware() -> None:
     class Gate(Middleware):
         @override
-        async def on_call_tool(self, context: Any, call_next: Any) -> Any:  # Any: FastMCP's types
+        async def on_call_tool(
+            self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+        ) -> ToolResult:
             msg = "from mw"
             raise RedError(msg)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Self
+from typing import Self, TypeVar
 
 import pytest
 from async_scope import Lazy, ResourceScope, lazy, memoized
@@ -174,7 +174,10 @@ async def test_memoized_returns_the_same_instance_after_first_use() -> None:
     assert await thunk() is first
 
 
-async def _identity(value: Any) -> Any:
+T = TypeVar("T")
+
+
+async def _identity(value: T) -> T:
     return value
 
 

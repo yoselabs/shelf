@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import importlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from verbs._api import MAX_QUERY, PROBLEM, ElicitationUnavailableError, document, mount
@@ -102,7 +102,7 @@ _HOME = {
 }
 
 
-def __getattr__(name: str) -> Any:  # Any: a lazily loaded name is of any kind
+def __getattr__(name: str) -> object:  # a lazily loaded name is of any kind
     if name in _HOME:
         return getattr(importlib.import_module(f"verbs.{_HOME[name]}"), name)
     msg = f"module 'verbs' has no attribute {name!r}"

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from any_stt import Slots
 
+    from any_tts.ports import Clip, Reference, Synthesizer
+
 POOL = "any-tts-synthesize"
 _GB_PER_SYNTH = 24
 
@@ -40,3 +42,20 @@ class SynthesisSlots:
 
     def __call__(self) -> AbstractContextManager[object]:
         return self._leases.acquire_all(self._wants, label="any-tts synthesize")
+
+
+class Gated:
+    """A :class:`Synthesizer` whose every `synthesize` runs inside the machine-wide synthesis slot.
+
+    `Gated(FishDrama3(...), SynthesisSlots(leases, Slots.auto()))`: a consumer gets the shared pool (and the `total` unit it
+    shares with any-stt transcriptions) without touching the lease API. Everything else is the wrapped engine's.
+    """
+
+    def __init__(self, synth: Synthesizer, slots: SynthesisSlots) -> None:
+        self._synth = synth
+        self._slots = slots
+        self.identity = synth.identity
+
+    def synthesize(self, text: str, ref: Reference, *, seed: int | None) -> Clip:
+        with self._slots():
+            return self._synth.synthesize(text, ref, seed=seed)

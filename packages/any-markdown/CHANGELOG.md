@@ -1,5 +1,7 @@
 # Changelog
 
+- 0.7.0: breaking (types only)  ⇒  `Markdown.tokens` `list[Any]` ⇒ `list[Token]` (markdown-it)
+
 ## 0.6.0
 
 - Breaking: `anchors=` is gone from `outline`, `find` and `Markdown.section`; `Markdown.outline` is gone (it was `.sections`). GitHub's ids are their own views: `github_outline(text)` and `Markdown.github_sections`; look one up with `find(text, id, rows=...)`.

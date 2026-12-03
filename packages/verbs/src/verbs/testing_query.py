@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from fastmcp.tools import FunctionTool
 from starlette.datastructures import QueryParams
 
 from verbs._check import require
+from verbs._jsondoc import JsonObject, obj, seq
 from verbs._ops import operations
 from verbs._routes import MAX_QUERY
 
@@ -18,18 +19,18 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-Args = dict[str, Any]  # Any: the JSON scalars a flat read takes
+Args = JsonObject  # the JSON scalars a flat read takes
 
 
-def encode_query(args: Mapping[str, Any]) -> str:  # Any: JSON scalars
+def encode_query(args: Mapping[str, object]) -> str:
     """The canonical query string of `args`: names sorted, booleans `true`/`false`; the same arguments are the same URL."""
     return urlencode([(k, _text(v)) for k, v in sorted(args.items())])
 
 
-def decode_query(query: str, schema: Mapping[str, Any]) -> Args:  # Any: a JSON Schema
+def decode_query(query: str, schema: Mapping[str, object]) -> Args:
     """The arguments a query string says, each value read as the type `schema` gives its name."""
-    props = schema.get("properties", {})
-    return {k: _read(v, props[k]) for k, v in QueryParams(query).multi_items()}
+    props = obj(schema.get("properties"))
+    return {k: _read(v, obj(props[k])) for k, v in QueryParams(query).multi_items()}
 
 
 async def assert_query_round_trip(
@@ -56,7 +57,7 @@ async def assert_query_round_trip(
     return checked
 
 
-def _decoded(op_id: str, query: str, schema: Mapping[str, Any]) -> Args:  # Any: a JSON Schema
+def _decoded(op_id: str, query: str, schema: Mapping[str, object]) -> Args:
     try:
         return decode_query(query, schema)
     except (KeyError, ValueError, StopIteration) as exc:
@@ -71,18 +72,18 @@ def _orders(keys: list[str]) -> list[tuple[str, ...]]:
     return [tuple(keys[i:] + keys[:i]) for i in range(len(keys))] + [tuple(reversed(keys))]
 
 
-def _branch(prop: Mapping[str, Any]) -> Mapping[str, Any]:  # Any: a JSON Schema
-    return next(b for b in prop.get("anyOf", [prop]) if b != {"type": "null"})
+def _branch(prop: Mapping[str, object]) -> JsonObject:
+    return next(obj(b) for b in (seq(prop["anyOf"]) if "anyOf" in prop else [prop]) if b != {"type": "null"})
 
 
-def _text(value: Any) -> str:  # Any: a JSON scalar
+def _text(value: object) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
-def _read(text: str, prop: Mapping[str, Any]) -> Any:  # Any: a JSON scalar
+def _read(text: str, prop: Mapping[str, object]) -> object:
     branch = _branch(prop)
     if "enum" in branch or "const" in branch:
-        return next(m for m in branch.get("enum", [branch.get("const")]) if _text(m) == text)
+        return next(m for m in (seq(branch["enum"]) if "enum" in branch else [branch.get("const")]) if _text(m) == text)
     match branch.get("type"):
         case "integer":
             return int(text)
@@ -94,20 +95,20 @@ def _read(text: str, prop: Mapping[str, Any]) -> Any:  # Any: a JSON scalar
             return text
 
 
-def _samples(schema: Mapping[str, Any]) -> list[Args]:  # Any: a JSON Schema
+def _samples(schema: Mapping[str, object]) -> list[Args]:
     """Three argument sets: every parameter with awkward values, every parameter with edge values, the required ones alone."""
-    props = schema.get("properties", {})
-    awkward = {n: _value(p, first=True) for n, p in props.items()}
-    edge = {n: _value(p, first=False) for n, p in props.items()}
-    return [awkward, edge, {n: awkward[n] for n in schema.get("required", [])}]
+    props = obj(schema.get("properties"))
+    awkward = {n: _value(obj(p), first=True) for n, p in props.items()}
+    edge = {n: _value(obj(p), first=False) for n, p in props.items()}
+    return [awkward, edge, {str(n): awkward[str(n)] for n in seq(schema.get("required"))}]
 
 
-def _value(prop: Mapping[str, Any], *, first: bool) -> Any:  # Any: a JSON scalar
+def _value(prop: Mapping[str, object], *, first: bool) -> object:
     branch = _branch(prop)
     if "enum" in branch or "const" in branch:
-        members = branch.get("enum", [branch.get("const")])
+        members = seq(branch["enum"]) if "enum" in branch else [branch.get("const")]
         return members[0 if first else -1]
-    pair: tuple[Any, Any] = {"integer": (7, -3), "number": (1.5, -2.25), "boolean": (True, False)}.get(
+    pair: tuple[object, object] = {"integer": (7, -3), "number": (1.5, -2.25), "boolean": (True, False)}.get(
         str(branch.get("type")), ("a b&c=d/é?+%#", "")
     )
     return pair[0 if first else 1]

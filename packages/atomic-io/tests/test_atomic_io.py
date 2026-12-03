@@ -11,6 +11,7 @@ from atomic_io import (
     atomic_replace_text,
     atomic_write_bytes,
     atomic_write_json,
+    atomic_write_stream,
     atomic_write_text,
 )
 
@@ -92,3 +93,32 @@ def test_replace_text_and_json_keep_the_mode_and_write_the_same_bytes_as_write(t
         assert target.read_bytes() == (tmp_path / f"{name}.w").read_bytes()
         assert stat.S_IMODE(target.stat().st_mode) == 0o640
         assert stat.S_IMODE((tmp_path / f"{name}.w").stat().st_mode) == 0o600
+
+
+def test_stream_is_written_whole_and_atomically(tmp_path: Path) -> None:
+    import io  # noqa: PLC0415
+
+    target = tmp_path / "out" / "big.bin"
+    payload = b"x" * (3 * (1 << 20) + 5)
+    atomic_write_stream(target, io.BytesIO(payload))
+    assert target.read_bytes() == payload
+    assert [p.name for p in target.parent.iterdir()] == ["big.bin"]
+
+
+def test_a_failing_check_leaves_the_prior_target_and_no_temp_file(tmp_path: Path) -> None:
+    import io  # noqa: PLC0415
+
+    target = tmp_path / "keep.bin"
+    target.write_bytes(b"old")
+    seen: list[bytes] = []
+
+    def refuse(tmp: Path) -> None:
+        seen.append(tmp.read_bytes())
+        message = "bad bytes"
+        raise ValueError(message)
+
+    with pytest.raises(ValueError, match="bad bytes"):
+        atomic_write_stream(target, io.BytesIO(b"new"), before_swap=refuse)
+    assert seen == [b"new"]
+    assert target.read_bytes() == b"old"
+    assert [p.name for p in tmp_path.iterdir()] == ["keep.bin"]

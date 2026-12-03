@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from any_shell_policy import Verdict, judge, parse
 
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-def no_kill_by_name(tool: str, args: Mapping[str, Any]) -> str:
+def no_kill_by_name(tool: str, args: Mapping[str, object]) -> str:
     cmds = parse(str(args.get("command") or "")) if tool == "Bash" else []
     if any(c.name in {"pkill", "killall"} for c in cmds or []):
         return "kill the PID you started"
@@ -33,11 +33,11 @@ def test_other_tools_are_untouched() -> None:
 def test_first_block_wins_and_later_rules_do_not_run() -> None:
     calls: list[str] = []
 
-    def first(tool: str, args: Mapping[str, Any]) -> Verdict:
+    def first(tool: str, args: Mapping[str, object]) -> Verdict:
         calls.append("first")
         return Verdict(True, "first")
 
-    def second(tool: str, args: Mapping[str, Any]) -> str:
+    def second(tool: str, args: Mapping[str, object]) -> str:
         calls.append("second")
         return "second"
 

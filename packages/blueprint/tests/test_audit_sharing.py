@@ -7,7 +7,7 @@ question hundreds of times (shelf, 2026-11-27: 182 reads of every plugin manifes
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from blueprint import model, plugins
 from blueprint.model import Context, Profile
@@ -15,6 +15,7 @@ from blueprint.runner import run
 
 if TYPE_CHECKING:
     import subprocess
+    from collections.abc import Callable, Sequence
 
     import pytest
     from blueprint.testing import Repo
@@ -29,9 +30,9 @@ def test_a_file_is_read_once_per_run(repo: Repo, monkeypatch: pytest.MonkeyPatch
     reads: list[Path] = []
     original = Path.read_text
 
-    def counting(self: Path, *args: Any, **kwargs: Any) -> str:
+    def counting(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
         reads.append(self)
-        return original(self, *args, **kwargs)
+        return original(self, encoding=encoding, errors=errors)
 
     monkeypatch.setattr(Path, "read_text", counting)
     ctx = _ctx(repo)
@@ -54,9 +55,11 @@ def test_a_git_query_runs_once_per_run(repo: Repo) -> None:
     calls: list[tuple[str, ...]] = []
     original = ctx.run
 
-    def counting(*argv: str, **kwargs: Any) -> subprocess.CompletedProcess[str] | None:
+    def counting(
+        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str] | None:
         calls.append(argv)
-        return original(*argv, **kwargs)
+        return original(*argv, timeout=timeout, cwd=cwd, env=env)
 
     ctx.run = counting
     first = ctx.git("rev-parse", "--git-dir")
@@ -71,9 +74,11 @@ def test_a_failed_git_query_is_remembered_too(repo: Repo) -> None:
     calls: list[tuple[str, ...]] = []
     original = ctx.run
 
-    def counting(*argv: str, **kwargs: Any) -> subprocess.CompletedProcess[str] | None:
+    def counting(
+        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str] | None:
         calls.append(argv)
-        return original(*argv, **kwargs)
+        return original(*argv, timeout=timeout, cwd=cwd, env=env)
 
     ctx.run = counting
     assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
@@ -115,9 +120,9 @@ def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
 def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
     """Every child process `Context.run` starts, as (argv, cwd)."""
     started: list[tuple[tuple[str, ...], str]] = []
-    original = model.subprocess.run
+    original = cast("Callable[..., subprocess.CompletedProcess[str]]", model.subprocess.run)  # one wrapper, every call shape
 
-    def counting(argv: Any, *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def counting(argv: Sequence[str], *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         started.append((tuple(argv), str(kwargs.get("cwd"))))
         return original(argv, *args, **kwargs)
 

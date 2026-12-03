@@ -244,7 +244,10 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
         return 0, "tests\t\n" if stdin is None else ""
 
     assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=True) == 0
-    assert envs[-1] == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon"}
+    seen = dict(envs[-1])
+    assert "PYTEST_DEBUG_TEMPROOT" in seen  # the run's own temp root (its own test)
+    del seen["PYTEST_DEBUG_TEMPROOT"]
+    assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon"}
 
 
 # ── slow tests run in `check` when their suite's key changed since the last slow-green receipt (shelf-nqal) ────────────────────────────

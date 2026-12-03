@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import logging
 
+    from ._driver import DriverPage
 
-async def scroll_and_retry(page: Any, original_html: str, *, log: logging.Logger) -> str:  # Any: a Playwright Page, optional dependency
+
+async def scroll_and_retry(page: DriverPage, original_html: str, *, log: logging.Logger) -> str:
     """Scroll-to-bottom + 2s networkidle wait + re-snapshot.
 
     Returns whichever capture (original or post-scroll) is longer. Never

@@ -102,6 +102,7 @@ failed, 75 busy.
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
+| `just check` piped or filtered (`\| tail`, `\| head`, `\| grep`, `2>&1 \| tail`) | Run it bare: `uv run just check`. A pipe holds every line until the gate exits, so progress is invisible. The gate already caps its own output (a failed step: first 10 + last 10 lines, then the path to the full log); read that log, never re-run to see more. A gate too long for one call: run it in the background and `tail -f` the log folder |
 
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks
@@ -128,6 +129,8 @@ a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; n
 `mise lock`, commit both. `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not pin them again.
 
 The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
+
+Every justfile is also what `just --fmt` writes (`gate.just-fmt`): the root justfile, the rendered parts and each folder's `mod.just`, one `just --fmt --check --justfile <file>` each. A diff on a rendered part is a renderer defect; on your own file, run `just --fmt --justfile <file>`.
 
 ## No CI
 

@@ -52,7 +52,7 @@ def test_sections_the_model_does_not_own_survive_a_replace() -> None:
     store, fake = _store()
     fake.seed("t-1", title="Old", description="Preamble line.\n\n## Why\nold\n\n## Evidence\nmeasured 3 runs\n")
     store.save(Task(id="t-1", title="New", why="new"))
-    body = fake.beads["t-1"]["description"]
+    body = str(fake.beads["t-1"]["description"])
     assert "Preamble line." in body
     assert "## Evidence\nmeasured 3 runs" in body
     assert "old" not in body

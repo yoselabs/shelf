@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
@@ -17,7 +17,7 @@ from stream_proc import hold as hold_module
 from stream_proc.hold import TermHold, popen_held
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 PY = sys.executable
 needs_proc = pytest.mark.skipif(not proctable.has_table(), reason="needs a process table")
@@ -163,7 +163,7 @@ class StopSignalError(Exception):
 
 @pytest.fixture
 def raising_term() -> Iterator[None]:
-    def handler(_s: int, _f: Any) -> None:
+    def handler(_s: int, _f: object) -> None:
         raise StopSignalError
 
     old = signal.signal(signal.SIGTERM, handler)
@@ -180,10 +180,10 @@ def test_term_hold_defers_the_signal_until_replay(raising_term: None) -> None:
 
 
 def test_sigterm_between_fork_and_assignment_still_stops_the_child(raising_term: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    spawned: list[subprocess.Popen[Any]] = []
-    real = hold_module.MeasuredPopen
+    spawned: list[subprocess.Popen[bytes]] = []
+    real: Callable[..., subprocess.Popen[bytes]] = hold_module.MeasuredPopen
 
-    def popen_then_term(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+    def popen_then_term(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
         child = real(*args, **kwargs)
         spawned.append(child)
         os.kill(os.getpid(), signal.SIGTERM)  # lands before the caller holds the Popen
@@ -199,10 +199,10 @@ def test_sigterm_between_fork_and_assignment_still_stops_the_child(raising_term:
 
 
 def test_ctrl_c_during_the_spawn_still_stops_the_whole_tree(monkeypatch: pytest.MonkeyPatch) -> None:
-    spawned: list[subprocess.Popen[Any]] = []
-    real = hold_module.MeasuredPopen
+    spawned: list[subprocess.Popen[bytes]] = []
+    real: Callable[..., subprocess.Popen[bytes]] = hold_module.MeasuredPopen
 
-    def popen_then_int(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+    def popen_then_int(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
         child = real(*args, **kwargs)
         spawned.append(child)
         os.kill(os.getpid(), signal.SIGINT)  # a Ctrl-C before the caller holds the Popen
@@ -222,7 +222,7 @@ def test_ctrl_c_during_the_spawn_still_stops_the_whole_tree(monkeypatch: pytest.
 
 
 def test_a_signal_held_during_a_failed_spawn_is_not_lost(monkeypatch: pytest.MonkeyPatch) -> None:
-    def int_then_fail(*_args: Any, **_kwargs: Any) -> subprocess.Popen[Any]:
+    def int_then_fail(*_args: object, **_kwargs: object) -> subprocess.Popen[bytes]:
         os.kill(os.getpid(), signal.SIGINT)
         raise FileNotFoundError
 

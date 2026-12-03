@@ -31,7 +31,7 @@ examples for. Signals worth reaching for this runbook:
   (`timefmt`'s four tiers) — though check first whether the example suite already
   hand-covers every boundary; if it does, a property suite adds least value here.
 
-**Skip it** for thin I/O wrappers and provider-dispatch glue (`any-browser`, `anyllm`,
+**Skip it** for thin I/O wrappers and provider-dispatch glue (`any-browser`, `any-llm`,
 `anyembed`, `browser-cookies`, `http-fetch`, `git-porcelain`) — their "logic" is mostly
 calling an external system correctly, which a property test doesn't exercise any better
 than a mock-based example test, and writing one risks the tautology trap below for no
@@ -171,7 +171,7 @@ Surveyed all 27 packages against the "when to add one" criteria above.
 |---|---|
 | **Done** | `settings-base` (${VAR} interpolation + secret-stripping), `atomic-io` (round-trip, overwrite-is-total, no-temp-file-survivor, arbitrary nesting depth), `managed-region` (idempotency, always-exactly-one-pair, prose-preservation, escape-neutralizes-injection), `lean-wire` (line-oriented invariant + independent reversibility check of `_escape`), `mcp-result-wire` (the pure `_project_row`/`_apply_to_items` core of `ListViewMiddleware`), `timefmt` (tier-shape + independently-recomputed precision + negative-input crash-safety), `async-scope` (LIFO teardown under any failure pattern, record-after-enter, memoized-builds-once at any concurrency), `sqlite-resource` (on_open runs exactly once under any concurrency, close/ensure idempotency for any repeat count), `http-cache` (variant isolation, content-hash independently verified, exact ttl_s>0/<=0 boundary), `dom-schema` (OK/EMPTY/ROT verdict selection on synthetic HTML, including the all-fields-missing→ROT-not-vacuous-OK edge case), `a2effect` (the kind-taxonomy validation state machine — core-kind protection, non-core-base rejection, extension resolution), `page-tsv` (envelope-key fidelity + TSV line-count through the assembly seam), `json-in-html` (content-type/body-sniffing predicates, rank_payloads-is-a-permutation, generic-script round-trip), `record-mine` (depth-indent exactness, char/link truncation bounds, to_markdown header consistency), `convert-md` (the three calibrated fidelity-grade thresholds, generalized off the real-corpus examples to arbitrary constructed input) — 15 packages, 55 new property tests, all stable across 8+ reruns |
 | **Surveyed, skipped with a reason** | `duckdb-sidecar` (thinner than expected — one function, already well-covered, no further generalizable invariant), `plugin-surface` (the real logic — priority sort — is inline in a function that needs dynamically-generated importable Python modules to exercise in isolation; disproportionate cost for a well-known, low-risk operation) |
-| **Skip — thin I/O/dispatch, low value per "when to skip" above** | `any-browser`, `anyembed`, `anyllm`, `browser-cookies`, `http-fetch`, `git-porcelain`, `content-extract`, `html-fragment`, `llm-cache`, `llm-wobble` |
+| **Skip — thin I/O/dispatch, low value per "when to skip" above** | `any-browser`, `anyembed`, `any-llm`, `browser-cookies`, `http-fetch`, `git-porcelain`, `content-extract`, `html-fragment`, `llm-cache`, `llm-wobble` |
 
 Re-triage this table whenever a package in "not yet done" gets a real bug report in its
 invariant-bearing logic — that is the concrete trigger for moving it up the priority order,

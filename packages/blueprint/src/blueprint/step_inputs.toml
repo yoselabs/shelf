@@ -13,6 +13,8 @@ scripts = ["*.sh", "*.shellcheckrc"]
 # stdlib-shadow reads every Python file (and the package folders their `__init__.py` make) and the repo's allowlist; dep-audit reads the
 # lock, the manifests that decide what it holds, and the repo's dated exceptions (it asks the advisory service, so it also runs on `check-all`).
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
+# blind-spots plants a defect in every Python file and runs the type checker and the linter once, so it reads the files and both tools' config.
+blind-spots = ["*.py", "*pyproject.toml", "*pyrefly.toml", "*ruff.toml", "*.config/blind-spots/*"]
 dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 # The node steps: the node folder (`@NODE@/*`, rendered) and the pinned node and tools (mise.toml, mise.lock).
 # The image tools read the Dockerfiles, the compose files, their configs and the pinned tools (mise.toml, mise.lock).

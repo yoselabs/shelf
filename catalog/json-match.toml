@@ -2,7 +2,7 @@
 name = "json-match"
 kind = "primitive"
 tier = "T0"
-release = "json-match-v0.1.0"
+release = "json-match-v0.2.0"
 capability = "Stop rewriting how a test step reads and compares a JSON value — a dotted path into it (an index, -1, * over a list) with absent told apart from null, a comparison against quoted text, and a subset match that checks only the keys named."
 implementation = "ours"
 status = "candidate"

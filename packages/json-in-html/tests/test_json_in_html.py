@@ -7,6 +7,7 @@ JSON, ranking, window-var scanning, microdata + OpenGraph).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast, override
 
 from json_in_html import (
     JsonPayload,
@@ -19,6 +20,27 @@ from json_in_html import (
     rank_payloads,
     sniff_json_body,
 )
+
+
+class Nav:
+    """Extracted JSON read by index: a test walks nested levels without narrowing each one."""
+
+    def __init__(self, raw: object) -> None:
+        self.raw = raw
+
+    def __getitem__(self, key: str | int) -> Nav:
+        return Nav(cast("dict[str | int, object]", self.raw)[key])
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return self.raw == other
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+def _j(value: object) -> Nav:
+    return Nav(value)
+
 
 _FIX = Path(__file__).parent / "fixtures"
 
@@ -56,7 +78,7 @@ class TestParseJsonResponse:
         assert p.source == "generic"
         assert p.script_id is None
         assert isinstance(p.data, dict)
-        assert p.data["products"][0]["name"] == "Widget"
+        assert _j(p.data)["products"][0]["name"] == "Widget"
         assert p.byte_size > 0
 
     def test_array_response_is_generic_payload(self) -> None:
@@ -120,7 +142,7 @@ def test_next_data_detected_from_trendyol_fixture() -> None:
     assert p.script_id == "__NEXT_DATA__"
     assert isinstance(p.data, dict)
     assert "props" in p.data
-    assert p.data["props"]["pageProps"]["products"][0]["brand"] == "adidas"
+    assert _j(p.data)["props"]["pageProps"]["products"][0]["brand"] == "adidas"
     assert p.byte_size > 0
 
 
@@ -131,7 +153,7 @@ def test_ld_json_product_detected() -> None:
     assert len(ld) == 1
     assert isinstance(ld[0].data, dict)
     assert ld[0].data["@type"] == "Product"
-    assert ld[0].data["aggregateRating"]["ratingValue"] == "4.8"
+    assert _j(ld[0].data)["aggregateRating"]["ratingValue"] == "4.8"
 
 
 def test_generic_application_json_detected_yandex_shape() -> None:
@@ -140,7 +162,7 @@ def test_generic_application_json_detected_yandex_shape() -> None:
     generic = [p for p in payloads if p.source == "generic"]
     assert len(generic) == 1
     assert isinstance(generic[0].data, dict)
-    assert generic[0].data["products"][0]["name"] == "Mark Ryden MR9031Y_SJ"
+    assert _j(generic[0].data)["products"][0]["name"] == "Mark Ryden MR9031Y_SJ"
 
 
 def test_nuxt_data_detected() -> None:
@@ -150,7 +172,7 @@ def test_nuxt_data_detected() -> None:
     assert len(nuxt) == 1
     assert nuxt[0].script_id == "__NUXT_DATA__"
     assert isinstance(nuxt[0].data, dict)
-    assert nuxt[0].data["state"]["items"] == [1, 2]
+    assert _j(nuxt[0].data)["state"]["items"] == [1, 2]
 
 
 def test_malformed_json_silently_skipped() -> None:
@@ -331,7 +353,7 @@ def test_window_var_state_assignment_detected() -> None:
     assert len(wv) == 1
     assert wv[0].script_id == "state"
     assert isinstance(wv[0].data, dict)
-    assert wv[0].data["products"][0]["name"] == "X"
+    assert _j(wv[0].data)["products"][0]["name"] == "X"
 
 
 def test_window_var_initial_state_with_strings_containing_braces() -> None:
@@ -341,7 +363,7 @@ def test_window_var_initial_state_with_strings_containing_braces() -> None:
     wv = [p for p in payloads if p.source == "window_var"]
     assert len(wv) == 1
     assert isinstance(wv[0].data, dict)
-    assert wv[0].data["items"][0]["id"] == 1
+    assert _j(wv[0].data)["items"][0]["id"] == 1
     assert wv[0].data["label"] == "a{b}c"
 
 
@@ -352,7 +374,7 @@ def test_window_var_array_assignment_detected() -> None:
     wv = [p for p in payloads if p.source == "window_var"]
     assert len(wv) == 1
     assert isinstance(wv[0].data, list)
-    assert wv[0].data[1]["id"] == 2
+    assert _j(wv[0].data)[1]["id"] == 2
 
 
 def test_window_var_not_extracted_when_followed_by_code_not_object() -> None:
@@ -464,14 +486,14 @@ def test_microdata_product_is_extracted() -> None:
     items = micro[0].data
     assert isinstance(items, list)
     assert len(items) == 1
-    item = items[0]
+    item = _j(items)[0]
     assert item["type"] == ["https://schema.org/Product"]
     props = item["properties"]
     assert props["name"] == "Stratos Hiking Boot"
     assert props["sku"] == "SK-2117"
     assert props["image"] == "https://example.com/boot.jpg"
     # nested itemscope -> nested dict
-    assert isinstance(props["offers"], dict)
+    assert isinstance(props["offers"].raw, dict)
     assert props["offers"]["properties"]["price"] == "189.00"
     assert props["offers"]["properties"]["priceCurrency"] == "USD"
     assert props["aggregateRating"]["properties"]["ratingValue"] == "4.7"
@@ -530,7 +552,7 @@ def test_microdata_multi_valued_itemprop_becomes_list() -> None:
     payloads = extract_json_payloads(html)
     micro = [p for p in payloads if p.source == "microdata"]
     assert isinstance(micro[0].data, list)
-    props = micro[0].data[0]["properties"]
+    props = _j(micro[0].data)[0]["properties"]
     assert props["category"] == ["boots", "outdoor", "hiking"]
 
 

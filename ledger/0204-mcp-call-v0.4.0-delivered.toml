@@ -1,0 +1,10 @@
+seq = 204
+date = "2026-12-03"
+event = "delivery"
+software = "mcp-call"
+release = "mcp-call-v0.4.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `ToolResult.content` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`; `ToolResult.structured` `dict[str, Any] | None` ⇒ `dict[str, object] | None`; `tools()` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`"

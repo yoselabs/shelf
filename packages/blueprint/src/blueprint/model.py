@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -56,6 +56,21 @@ def toml_table(data: object, *keys: str) -> dict[str, object]:
     for key in keys:
         data = data.get(key) if isinstance(data, dict) else None
     return data if isinstance(data, dict) else {}
+
+
+def as_list(value: object) -> list[object]:
+    """`value` when it is a parsed array (TOML or JSON), else an empty list."""
+    return cast("list[object]", value) if isinstance(value, list) else []
+
+
+def as_tables(value: object) -> list[dict[str, object]]:
+    """The tables of a TOML array of tables (anything else in the array is dropped)."""
+    return [cast("dict[str, object]", v) for v in as_list(value) if isinstance(v, dict)]
+
+
+def as_strs(value: object) -> list[str]:
+    """The strings of a TOML array (anything else in the array is dropped)."""
+    return [v for v in as_list(value) if isinstance(v, str)]
 
 
 def is_skipped(rel: str, skip: tuple[str, ...]) -> bool:
