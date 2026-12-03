@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import render
-from blueprint.model import Verdict
+from blueprint.model import FixedBy, Verdict
 from blueprint.runner import run_audit
 
 if TYPE_CHECKING:
@@ -23,8 +23,12 @@ needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 PACKAGE = '{"name":"ui","scripts":{"test":"vitest run --coverage"},"devDependencies":{"vitest":"1"}}'
 
 
+def _found(repo: Repo):
+    return {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+
+
 def _row(repo: Repo) -> tuple[Verdict, str]:
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _found(repo)
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
@@ -75,3 +79,23 @@ def test_every_part_the_renderer_writes_is_what_just_fmt_leaves_alone(repo: Repo
     render.write(repo.root)
     verdict, text = _row(repo)
     assert verdict is Verdict.PASSING, text
+
+
+@needs_just
+def test_own_files_only_are_fixed_by_one_runnable_line(repo: Repo) -> None:
+    repo.write("justfile", DIRTY)
+    repo.write("ui/mod.just", DIRTY)
+    row = _found(repo)
+    assert row.fixed_by is FixedBy.AUTO
+    assert "\n" not in row.remediation
+    assert row.remediation == "just --fmt --justfile justfile && just --fmt --justfile ui/mod.just"
+
+
+@needs_just
+def test_a_dirty_rendered_part_is_an_agent_fix_that_names_the_renderer(repo: Repo) -> None:
+    repo.write("justfile", DIRTY)
+    repo.write(".config/blueprint/extra.just", DIRTY)
+    row = _found(repo)
+    assert row.fixed_by is FixedBy.AGENT
+    assert ".config/blueprint/extra.just" in row.evidence
+    assert "renderer" in row.remediation

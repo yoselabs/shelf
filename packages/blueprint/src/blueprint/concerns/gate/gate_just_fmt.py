@@ -30,10 +30,12 @@ def just_fmt(ctx: Context) -> Finding:
             dirty.append(rel)
     if not dirty:
         return passing(f"`just --fmt --check` passes on {len(files)} justfile(s)")
-    return failing(
-        f"`just --fmt --check` fails on {', '.join(dirty)}",
-        "run "
-        + "; ".join(f"`just --fmt --justfile {rel}`" for rel in dirty)
-        + " (a rendered part: `blueprint gate render` rewrites it, so fix the renderer instead)",
-        FixedBy.AUTO,
-    )
+    named = ", ".join(dirty)
+    if any(rel.startswith(f"{RENDERED}/") for rel in dirty):
+        return failing(
+            f"`just --fmt --check` fails on {named}",
+            "a rendered part that is not fmt-clean is a renderer defect: fix the render in packages/blueprint",
+            FixedBy.AGENT,
+        )
+    fix = " && ".join(f"just --fmt --justfile {rel}" for rel in dirty)
+    return failing(f"`just --fmt --check` fails on {named}", fix, FixedBy.AUTO)
