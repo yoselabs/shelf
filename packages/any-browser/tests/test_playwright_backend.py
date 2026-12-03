@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from any_browser import PlaywrightBackend, RenderOutcome
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from any_browser._driver import BrowserLauncher
 
 
 class _Resp:
@@ -143,7 +148,7 @@ def _make_backend(
         return cm
 
     backend = PlaywrightBackend(
-        _launch,
+        cast("Callable[[], BrowserLauncher]", _launch),  # the fake implements only the slice of the driver the backend touches
         max_pool=max_pool,
         idle_timeout_s=idle_timeout_s,
         launch_budget_s=launch_budget_s,
@@ -436,7 +441,7 @@ def test_is_challenged_subresource_predicate() -> None:
     assert _is_challenged_subresource(_FakeSubresource(200, "xhr")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "document")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "image")) is False
-    assert _is_challenged_subresource(object()) is False  # no .request → False, never raises
+    assert _is_challenged_subresource(object()) is False  # type: ignore[arg-type]  # no .request → False, never raises
 
 
 @pytest.mark.asyncio

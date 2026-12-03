@@ -961,14 +961,12 @@ matches = "packages/any-browser/src/any_browser/patchright.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
-explicit-any = false
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-browser/src/any_browser/playwright.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
-explicit-any = false
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-browser/tests/*.py"
