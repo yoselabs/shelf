@@ -7130,7 +7130,7 @@ wheels = [
 
 [[package]]
 name = "settings-base"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/settings-base" }
 dependencies = [
     { name = "pydantic-settings" },
