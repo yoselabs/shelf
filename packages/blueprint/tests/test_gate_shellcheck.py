@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import gate_graph
-from blueprint.model import Verdict
-from blueprint.runner import run_audit
+from blueprint.model import Context, Finding, Profile, Verdict
+from blueprint.runner import judge_row
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -24,8 +24,13 @@ needs_shellcheck = pytest.mark.skipif(not _WORKS, reason="shellcheck is not inst
 _UNQUOTED = 'name="a b"\ntouch $name\n'
 
 
+def _finding(repo: Repo, env: dict[str, str]) -> Finding:
+    """The row's own function over the repo: no audit of the other rows."""
+    return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=env)).finding
+
+
 def _row(repo: Repo) -> tuple[Verdict, str]:
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _finding(repo, repo.env)
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
@@ -86,7 +91,7 @@ def test_without_shellcheck_the_row_is_not_checked(repo: Repo) -> None:
     repo.write("justfile", _shebang(_UNQUOTED))
     path = ":".join(p for p in repo.env["PATH"].split(":") if not (shutil.which("shellcheck", path=p)))
     env = {**repo.env, "PATH": path}
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=env).rows}[ROW]
+    row = _finding(repo, env)
     assert row.verdict is Verdict.NOT_CHECKED
     assert "shellcheck" in row.evidence
 

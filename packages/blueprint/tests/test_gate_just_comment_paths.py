@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import render
-from blueprint.model import Verdict
-from blueprint.runner import run_audit
+from blueprint.model import Context, Finding, Profile, Verdict
+from blueprint.runner import judge_row
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -23,8 +23,13 @@ ROW = "gate.just-comment-paths"
 needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 
 
+def _finding(repo: Repo) -> Finding:
+    """The row's own function over the repo: no audit of the other rows, which is what made these files slow."""
+    return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=repo.env)).finding
+
+
 def _row(repo: Repo) -> tuple[Verdict, str]:
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _finding(repo)
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 

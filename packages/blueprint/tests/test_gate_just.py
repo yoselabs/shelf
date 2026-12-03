@@ -11,14 +11,20 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import gate_graph
 from blueprint.model import Context, Profile, Verdict
-from blueprint.runner import run, run_audit
+from blueprint.profile import load_state
+from blueprint.runner import judge_row, run, run_audit
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
 def _row(repo: Repo, check_id: str, *, audit: bool = True) -> tuple[Verdict, str]:
-    rows = {r.id: r for r in (run_audit if audit else run)(repo.root, concern="gate", env=repo.env).rows}
+    if audit:  # the row's own function: an audit of every other row is what made these tests slow
+        found = judge_row(
+            check_id, Context(repo.root, Profile("library", (), (), (), None), env=repo.env, settings=load_state(repo.root).settings)
+        ).finding
+        return found.verdict, found.evidence
+    rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
     return rows[check_id].verdict, rows[check_id].evidence
 
 

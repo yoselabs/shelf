@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import render
-from blueprint.model import Verdict
-from blueprint.runner import run_audit
+from blueprint.model import Context, Finding, Profile, Verdict
+from blueprint.runner import judge_row
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -18,9 +18,14 @@ needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 pytestmark = needs_just
 
 
+def _finding(repo: Repo) -> Finding:
+    """The row's own function over the repo: no audit of the other rows, which is what made these files slow."""
+    return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=repo.env)).finding
+
+
 def _row(repo: Repo, text: str) -> tuple[Verdict, str]:
     repo.write("justfile", text)
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _finding(repo)
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
@@ -87,12 +92,12 @@ def test_a_module_recipe_is_judged_as_folder_recipe(repo: Repo) -> None:
 
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _finding(repo)
     assert row.verdict is not Verdict.FAILING
 
 
 def test_the_rendered_parts_pass(repo: Repo) -> None:
     repo.write("justfile", "import '.config/blueprint/base.just'\n")
     render.write(repo.root)
-    row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
+    row = _finding(repo)
     assert row.verdict is Verdict.PASSING, row.evidence

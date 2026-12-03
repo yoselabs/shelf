@@ -200,6 +200,12 @@ def _judge(chk: Check, ctx: Context) -> list[Sub]:
     return [Sub(s.concern, s.id, s.statement, _refused(s.finding)) for s in result]
 
 
+def judge_row(check_id: str, ctx: Context) -> Sub:
+    """The one row `check_id` gives on `ctx`, without auditing the others: how a test asks one row (the fitness plugin still sees it)."""
+    (sub,) = (s for s in _judge(next(c for c in REGISTRY if c.id == check_id), ctx) if s.id == check_id)
+    return sub
+
+
 def _project_of(sub: Sub, roots: dict[str, str]) -> str:
     """The project a row judges: `stack/<name>` rows belong to that stack's folder; every other row is repo-wide (\"\")."""
     return roots.get(sub.concern.removeprefix("stack/"), "") if sub.concern.startswith("stack/") else ""
