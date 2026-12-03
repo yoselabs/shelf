@@ -1188,12 +1188,6 @@ matches = "packages/mcp-call/src/**"
 explicit-any = false  # 11 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/mcp-steps/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 22 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/mutation-prune/src/**"
 
 [tool.pyrefly.sub-config.errors]
