@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Python conventions
 
 Stack: python-uv. Gate: `just check`.
@@ -12,7 +13,7 @@ Stack: python-uv. Gate: `just check`.
 | types | pyrefly, `preset = "strict"` | `just typecheck` |
 | spelling | codespell | `just spell` |
 | dependencies | deptry (unused, missing, transitive) | `just deps` |
-| tests | pytest, strict markers, xdist | `just test` (the tests the change reaches, `blueprint gate test`; `just test-all` runs every one) |
+| tests | pytest, strict markers, xdist | `just test` (the tests the change reaches; `just test-all` runs every one) |
 | coverage | pytest-cov with a floor just below current | in `just test` |
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
 | blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
@@ -74,5 +75,5 @@ Change the pin and the floors together, then `uv lock` (shelf ADR 0016).
 - Mutable default argument → `None`, build inside.
 - A test reading `HOME`, env or git config → scrub in `conftest.py`.
 - `uv` picks another Python in a fresh worktree → commit `.python-version`.
-- pyrefly skips hidden worktree folders → pass paths explicitly if a worktree lives under one.
+- A linter or type checker may skip a hidden folder (a worktree under `.claude/`) → pass paths explicitly.
 - A dependency added without `uv lock` fails the gate.

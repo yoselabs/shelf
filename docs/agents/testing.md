@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Testing
 
 Stack-neutral. The stack file names the tools.

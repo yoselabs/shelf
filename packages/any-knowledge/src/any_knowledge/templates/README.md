@@ -1,7 +1,8 @@
 # Culture templates
 
-Files blueprint copies into a consumer repo. `{{name}}` marks what the agent fills from the repo;
-everything else is fixed text. Edit here, never in a consumer's copy of an unmodified file.
+Files `blueprint gate render` renders into a consumer repo, whole, on every run; `render --check` fails on drift. `{{name}}` takes its
+value from `[agents]` in the repo's `.config/blueprint.toml`; everything else is fixed text. Edit here, never in a consumer's copy:
+a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 
 | template | target in the consumer | required |
 |---|---|---|
@@ -9,7 +10,7 @@ everything else is fixed text. Edit here, never in a consumer's copy of an unmod
 | `agents/working-with-agents.md` | `docs/agents/working-with-agents.md` | always |
 | `agents/gate.md` | `docs/agents/gate.md` | always |
 | `agents/testing.md` | `docs/agents/testing.md` | always (fill `scenario_dir`, `unit_dir`, `architecture_dir`) |
-| `agents/architecture.md` | `docs/agents/architecture.md` | always (fill `layers`, `layer_config`) |
+| `agents/architecture.md` | `docs/agents/architecture.md` | always (fill `layer_config`) |
 | `agents/health.md` | `docs/agents/health.md` | always (fill `hot_files`, `core`) |
 | `agents/issue-tracker.md` | `docs/agents/issue-tracker.md` | always while the tracker is beads |
 | `agents/editing.md` | `docs/agents/editing.md` | always |

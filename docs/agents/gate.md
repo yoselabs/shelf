@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # The gate
 
 One command decides done; humans, agents and hooks call the same one.
@@ -84,10 +85,19 @@ Agents share one machine; a test run takes every core, so parallel gates slow ea
 - Only the expensive step takes the slot; parallel steps never wait on each other.
 - `gate-runner steps` (the `steps` recipe: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD`
   at the terminal (the "waiting" line shows; step output goes to its log). Prints one timing line, marks a step over
-  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (180 s), prints each failed step's log.
+  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (default: p90 of the last 20 same-step runs + 25%; none under 5 runs), prints each failed step's log.
 - The record keys on the tree + the upstream merge-base, in the git dir all worktrees share; a rebase changes the key → the
   gate runs again.
 - No python in the repo → the hook runs `just check` directly, no skip.
+
+## Watching a running gate
+
+`gate-runner steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
 
 ## Never bypass
 
@@ -132,12 +142,6 @@ LFS repo: `git lfs install --skip-repo` once per user. After a pin bump: `just t
 - Agent CLIs (codex, claude code, opencode, gemini) → never pinned. Machine-owned tools (git) → a minimum (`git = ">=2.40"`).
 - Bump = one commit: edit the version, `mise lock`, commit both.
 - `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not repeat them.
-
-The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
-
-A parameter in a shell body is quoted (`gate.just-quoting`): `--scope '{{ scope }}'` or `{{ quote(scope) }}`, never bare `{{ scope }}`, which splits on spaces and expands globs. A variadic parameter (`+names`) is a list and stays bare; a parameter under `[arg('x', pattern='[a-z]+')]` is one word and may too. Python and node bodies are not judged.
-
-A path named in a recipe comment exists (`gate.just-comment-paths`): comment drift (a `ui-test` comment named `ui/vite.config.ts` while the thresholds lived in `ui/vitest.config.ts`) is a finding. What counts as a path: one single-backtick word (`[\w.@/-]`) with a `/` in it that ends in a known file extension (`.ts`, `.toml`, `.just` ...) or in `/`. It resolves from the repo root, then from the folder of the module the comment sits in (`frontend/mod.just` and the parts it imports). Never judged: globs, URLs, `--flags`, `<placeholders>`, `$VARS`, commands (they have spaces), absolute and `~` paths, a bare `pass/fail`, a bare file name (`queue.py` is an example, not a reference), and a path git ignores (a build output a clean clone lacks). Unbackticked text is never read: write a path in backticks only when it is one. Widening (a word after the path must be inside the file) waits for a proof on more repos.
 
 ## No CI
 

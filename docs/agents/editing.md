@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Editing many files
 
 Read before changing more than three sites at once. Every bulk edit gets a check.

@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Issue tracker: beads
 
 Issues and specs: beads (`bd`), a local Dolt database synced through the git remote.

@@ -141,11 +141,6 @@ _ALLOWED = {
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:move_aside", 1),
     ),
     **rows(
-        "debt: create-if-absent by `exists()` then `write_text`, so a file made in between is overwritten; "
-        "`open(target, 'x')` and catch FileExistsError says what is meant (never clobber)",
-        ("packages/any-knowledge/src/any_knowledge/templates.py:install", 1),
-    ),
-    **rows(
         "outcome: the race is closed another way: the act runs under the lock, or the path has one owner for the run "
         "(a vendor install into its own staging name, a record file only this command writes) and the act tolerates absence",
         ("packages/any-mailbox/src/any_mailbox/__init__.py:Mailbox.take", 1),

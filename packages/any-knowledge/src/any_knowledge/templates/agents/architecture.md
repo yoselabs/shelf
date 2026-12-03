@@ -4,11 +4,7 @@ Layers: declared once, in one place, enforced by a tool that fails the gate. Pro
 
 ## Layers
 
-<!-- Agent fills {{layers}}: one row per layer, with the enforcing tool and its config path. -->
-
-| layer | holds | may depend on | enforced by |
-|---|---|---|---|
-{{layers}}
+The layer map: `{{layer_config}}`. Read it there; it is never restated here.
 
 ## Rules
 
