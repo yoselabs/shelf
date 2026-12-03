@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from page_tsv.inference import EncodingPlan
 from page_tsv.render import render_llm
@@ -27,7 +27,7 @@ def _plan_for_hint(format_hint: FormatHint) -> EncodingPlan:
     return EncodingPlan("json")
 
 
-def format_response(raw: Any, *, format_hint: FormatHint = "auto") -> Response:  # Any: any value a tool returns is rendered
+def format_response(raw: object, *, format_hint: FormatHint = "auto") -> Response:
     """Encode ``raw`` per ``format_hint`` and return a :class:`Response`.
 
     A thin ``format_hint``-shaped adapter over :func:`render_llm` for callers that still

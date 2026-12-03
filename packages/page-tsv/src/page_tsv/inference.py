@@ -65,12 +65,12 @@ def is_basemodel(ann: object) -> type[BaseModel] | None:
     return None
 
 
-def _is_pep604_union(annotation: Any) -> bool:
+def _is_pep604_union(annotation: object) -> bool:
     # ``str | None`` produces ``types.UnionType``, distinct from typing.Union.
     return isinstance(annotation, types.UnionType)
 
 
-def _is_dump_scalar(annotation: Any) -> bool:  # noqa: PLR0911
+def _is_dump_scalar(annotation: object) -> bool:  # noqa: PLR0911
     """Return True iff ``annotation`` dumps to a primitive scalar.
 
     Unwraps ``Optional`` / ``Annotated`` / ``Literal`` first; a scalar is a type
@@ -121,7 +121,8 @@ def infer_format_hint(return_type: object) -> FormatHintInferred:  # noqa: PLR09
     # Page[T] (or subclass) — hybrid envelope
     if origin is None and isinstance(return_type, type) and issubclass(return_type, Page):
         item_type = _page_item_type(return_type)
-        if item_type is not None and is_basemodel(item_type) and _model_is_scalar_only(item_type):
+        item_model = is_basemodel(item_type)
+        if item_model is not None and _model_is_scalar_only(item_model):
             return "page-tsv"
         return "json"
 
@@ -183,7 +184,7 @@ def build_encoding_plan(return_type: object) -> EncodingPlan:
     return EncodingPlan("json")
 
 
-def _page_item_type(cls: type[Page[object]]) -> Any | None:
+def _page_item_type(cls: type[Page[object]]) -> object | None:
     """Extract the bound item type from a ``Page`` subclass, or None if bare.
 
     For ``class SearchPage(Page[Task])`` this returns ``Task``.

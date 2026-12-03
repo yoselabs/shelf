@@ -1206,12 +1206,6 @@ matches = "packages/mutation-prune/src/**"
 explicit-any = false  # 2 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/page-tsv/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 27 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/path-pattern/src/**"
 
 [tool.pyrefly.sub-config.errors]
