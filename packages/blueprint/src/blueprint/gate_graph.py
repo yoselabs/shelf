@@ -33,11 +33,27 @@ _JUST_CALL = re.compile(r"\bjust\s+(?:--?[\w-]+(?:=\S+)?\s+)*([A-Za-z_][\w-]*)")
 
 
 @dataclass(frozen=True)
+class Parameter:
+    """A recipe parameter as the dump gives it: `kind` is singular, plus or star; `pattern` is its `[arg(pattern=...)]`, if any."""
+
+    name: str
+    kind: str = "singular"
+    pattern: str | None = None
+
+
+@dataclass(frozen=True)
 class Recipe:
     """One recipe: the recipes it names (dependencies and arguments), and its body text."""
 
     names: tuple[str, ...]
     body: str
+    parameters: tuple[Parameter, ...] = ()
+    # The body line by line, in order: ("text", s) is literal text, ("param", name) a `{{name}}` of a parameter,
+    # ("safe", "") any other `{{ expression }}` (a `quote()` call: nothing a row can judge).
+    lines: tuple[tuple[tuple[str, str], ...], ...] = ()
+    # True when a shell runs the body (not a python/node shebang or `[script('python3')]`); `linewise` when each line is its own shell.
+    shell: bool = True
+    linewise: bool = True
 
 
 @dataclass(frozen=True)
@@ -167,7 +183,7 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
             if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
         ]
         names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
-        recipes[full] = Recipe(tuple(dict.fromkeys(names)), body)
+        recipes[full] = Recipe(tuple(dict.fromkeys(names)), body, *_shape(recipe, assignments))
     stepped = tuple(
         dict.fromkeys(
             arg
@@ -178,6 +194,40 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
         )
     )
     return Gate(name, text, recipes, stepped=stepped)
+
+
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
+Shape = tuple[tuple[Parameter, ...], tuple[tuple[tuple[str, str], ...], ...], bool, bool]
+
+
+def _shape(recipe: dict[str, Any], assignments: dict[str, Any]) -> Shape:  # Any: just's untyped JSON
+    """A recipe's parameters, its body as text and parameter pieces, whether a shell runs it, and whether each line is its own shell."""
+    parameters = tuple(
+        Parameter(p["name"], p.get("kind", "singular"), (p.get("pattern") or [None])[0]) for p in recipe.get("parameters", [])
+    )
+    names = {p.name for p in parameters}
+    lines = tuple(
+        tuple(piece for part in line for piece in ([("text", part)] if isinstance(part, str) else _pieces(part, assignments, names)))
+        for line in recipe["body"]
+    )
+    script = next((a["script"] for a in recipe.get("attributes", []) if isinstance(a, dict) and "script" in a), False)
+    if script is not False:
+        command = script.get("command", "bash") if isinstance(script, dict) else "bash"
+        return parameters, lines, command.rsplit("/", 1)[-1] in _SHELLS, False
+    if recipe.get("shebang"):
+        first = "".join(text for kind, text in lines[0] if kind == "text") if lines else ""
+        return parameters, lines, any(first.rstrip().endswith(sh) for sh in _SHELLS), False
+    return parameters, lines, True, True
+
+
+def _pieces(expressions: list[Any], assignments: dict[str, Any], names: set[str]) -> list[tuple[str, str]]:  # Any: just's untyped JSON
+    """An interpolation `{{ }}` as pieces: a lone parameter is ("param", name), a justfile variable its text, the rest ("safe", "")."""
+    first = expressions[0] if expressions else None
+    if len(expressions) == 1 and isinstance(first, list) and first[:1] == ["variable"] and first[1] in names:
+        return [("param", first[1])]
+    if all(isinstance(e, list) and e[:1] == ["variable"] and e[1] in assignments for e in expressions):
+        return [("text", _fragment(expressions, assignments, 0))]
+    return [("safe", "")]
 
 
 # A recipe of the dump with its module's `folder::` prefix and assignments.

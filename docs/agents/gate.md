@@ -129,6 +129,8 @@ a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; n
 
 The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
 
+A parameter in a shell body is quoted (`gate.just-quoting`): `--scope '{{ scope }}'` or `{{ quote(scope) }}`, never bare `{{ scope }}`, which splits on spaces and expands globs. A variadic parameter (`+names`) is a list and stays bare; a parameter under `[arg('x', pattern='[a-z]+')]` is one word and may too. Python and node bodies are not judged.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the

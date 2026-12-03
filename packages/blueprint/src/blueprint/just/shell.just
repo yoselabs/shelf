@@ -7,7 +7,7 @@ scripts scope="changed":
     set -euo pipefail
     command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
     list=$(mktemp); trap 'rm -f "$list"' EXIT
-    uv run python -m gate_runner changed --scope {{ scope }} --config .shellcheckrc '*.sh' > "$list"
+    uv run python -m gate_runner changed --scope '{{ scope }}' --config .shellcheckrc '*.sh' > "$list"
     [ -s "$list" ] || { echo "skipped scripts: no shell script changed"; exit 0; }
     xargs -0 shellcheck < "$list"
 
