@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import render
-from blueprint.model import Context, Finding, Profile, Verdict
+from blueprint.model import Context, Finding, FixedBy, Profile, Verdict
 from blueprint.runner import judge_row
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def test_an_unformatted_justfile_fails_and_names_it_and_the_fix(repo: Repo) -> N
 
 @needs_just
 def test_an_unformatted_module_file_fails_and_names_it(repo: Repo) -> None:
-    repo.write("justfile", CLEAN)
+    repo.write("justfile", "mod ui\n" + CLEAN)
     repo.write("ui/mod.just", DIRTY)
     verdict, text = _row(repo)
     assert verdict is Verdict.FAILING
@@ -80,3 +80,44 @@ def test_every_part_the_renderer_writes_is_what_just_fmt_leaves_alone(repo: Repo
     render.write(repo.root)
     verdict, text = _row(repo)
     assert verdict is Verdict.PASSING, text
+
+
+@needs_just
+def test_own_files_only_are_fixed_by_one_runnable_line(repo: Repo) -> None:
+    repo.write("justfile", "mod ui\n" + DIRTY)
+    repo.write("ui/mod.just", DIRTY)
+    row = _finding(repo)
+    assert row.fixed_by is FixedBy.AUTO
+    assert "\n" not in row.remediation
+    assert row.remediation == "just --fmt --justfile justfile && just --fmt --justfile ui/mod.just"
+
+
+@needs_just
+def test_a_dirty_rendered_part_is_an_agent_fix_that_names_the_renderer(repo: Repo) -> None:
+    repo.write("justfile", DIRTY)
+    repo.write(".config/blueprint/extra.just", DIRTY)
+    row = _finding(repo)
+    assert row.fixed_by is FixedBy.AGENT
+    assert ".config/blueprint/extra.just" in row.evidence
+    assert "renderer" in row.remediation
+
+
+@needs_just
+def test_a_module_whose_file_is_not_called_mod_just_is_checked(repo: Repo) -> None:
+    """`mod x 'tools/x.just'`, `mod y` (y.just) and `mod z 'dir'` (dir/mod.just): the dump names each file, not a filename guess."""
+    repo.write("justfile", "mod x 'tools/x.just'\nmod y\nmod z 'zdir'\n" + CLEAN)
+    repo.write("tools/x.just", DIRTY)
+    repo.write("y.just", CLEAN)
+    repo.write("zdir/mod.just", DIRTY)
+    row = _finding(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "tools/x.just" in row.evidence
+    assert "zdir/mod.just" in row.evidence
+    assert "y.just" not in row.evidence.replace("tools/x.just", "")
+
+
+@needs_just
+def test_formatted_modules_of_any_file_name_pass(repo: Repo) -> None:
+    repo.write("justfile", "mod x 'tools/x.just'\n" + CLEAN)
+    repo.write("tools/x.just", CLEAN)
+    assert _row(repo)[0] is Verdict.PASSING

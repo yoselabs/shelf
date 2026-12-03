@@ -12,7 +12,7 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, as_tables, toml_table
@@ -104,6 +104,8 @@ class Gate:
     stepped: tuple[str, ...] = ()
     # The text of each `mod` module (its file and what it imports) by name, `outer::inner` when nested: a module has its own settings.
     modules: dict[str, str] = field(default_factory=dict)
+    # Repo-relative path of each `mod` file, as the dump names it.
+    module_files: tuple[str, ...] = ()
 
     def has_recipe(self, name: str) -> bool:
         return name in self.recipes if self.recipes else bool(re.search(rf"^{re.escape(name)}\s*:(?!=)", self.text, re.MULTILINE))
@@ -274,7 +276,7 @@ def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
             if isinstance(arg, str)
         )
     )
-    return Gate(name, text, recipes, stepped=stepped, modules=modules)
+    return Gate(name, text, recipes, stepped=stepped, modules=modules, module_files=_module_files(graph, ctx.repo))
 
 
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
@@ -313,6 +315,20 @@ def _pieces(part: object, assignments: dict[str, object], names: set[str]) -> li
     if all(as_list(e)[:1] == ["variable"] and as_list(e)[1] in assignments for e in expressions):
         return [("text", _fragment(expressions, assignments, 0))]
     return [("safe", "")]
+
+
+def _module_files(graph: dict[str, object], repo: Path) -> tuple[str, ...]:
+    """Repo-relative path of every `mod` file as the dump's `source` names it (`mod x 'tools/x.just'`, `mod y` -> y.just), nested too."""
+    found: list[str] = []
+    stack = [graph]
+    while stack:
+        for sub in toml_table(stack.pop().get("modules")).values():
+            module = toml_table(sub)
+            stack.append(module)
+            source = Path(str(module.get("source", ""))).resolve()
+            if source.is_relative_to(repo.resolve()):
+                found.append(source.relative_to(repo.resolve()).as_posix())
+    return tuple(sorted(dict.fromkeys(found)))
 
 
 # A recipe of the dump with its module's `folder::` prefix and assignments.

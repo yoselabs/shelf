@@ -8,11 +8,10 @@ from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, 
 RENDERED = ".config/blueprint"
 
 
-def _justfiles(ctx: Context, root_file: str) -> list[str]:
-    """The root justfile, each rendered part under `.config/blueprint`, and each folder's `mod.just`, as repo-relative paths."""
+def _justfiles(ctx: Context, gate: gate_graph.Gate) -> list[str]:
+    """The root justfile, each rendered part under `.config/blueprint`, and each `mod` file (from `just --dump`), repo-relative."""
     rendered = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.path(RENDERED), "*.just")] if ctx.path(RENDERED).is_dir() else []
-    modules = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "mod.just")]
-    return list(dict.fromkeys([root_file, *rendered, *modules]))
+    return list(dict.fromkeys([gate.path, *rendered, *gate.module_files]))
 
 
 def just_fmt(ctx: Context) -> Finding:
@@ -20,7 +19,7 @@ def just_fmt(ctx: Context) -> Finding:
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no gate: gate.one-command reports the missing one")
-    files = _justfiles(ctx, gate.path)
+    files = _justfiles(ctx, gate)
     dirty: list[str] = []
     for rel in files:
         done = ctx.run(gate_graph.just_command(ctx), "--fmt", "--check", "--justfile", rel, timeout=60)
@@ -30,10 +29,12 @@ def just_fmt(ctx: Context) -> Finding:
             dirty.append(rel)
     if not dirty:
         return passing(f"`just --fmt --check` passes on {len(files)} justfile(s)")
-    return failing(
-        f"`just --fmt --check` fails on {', '.join(dirty)}",
-        "run "
-        + "; ".join(f"`just --fmt --justfile {rel}`" for rel in dirty)
-        + " (a rendered part: `blueprint gate render` rewrites it, so fix the renderer instead)",
-        FixedBy.AUTO,
-    )
+    named = ", ".join(dirty)
+    if any(rel.startswith(f"{RENDERED}/") for rel in dirty):
+        return failing(
+            f"`just --fmt --check` fails on {named}",
+            "a rendered part that is not fmt-clean is a renderer defect: fix the render in packages/blueprint",
+            FixedBy.AGENT,
+        )
+    fix = " && ".join(f"just --fmt --justfile {rel}" for rel in dirty)
+    return failing(f"`just --fmt --check` fails on {named}", fix, FixedBy.AUTO)
