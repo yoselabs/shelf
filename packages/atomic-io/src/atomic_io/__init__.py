@@ -14,9 +14,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import tempfile
 from pathlib import Path
+from typing import IO, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = True) -> None:
@@ -78,17 +83,34 @@ def _json_body(value: object, *, indent: int | None, sort_keys: bool) -> str:
     return json.dumps(value, indent=indent, sort_keys=sort_keys, ensure_ascii=False) + "\n"
 
 
+def atomic_write_stream(path: Path, source: IO[bytes], *, fsync: bool = True, before_swap: Callable[[Path], None] | None = None) -> None:
+    """Atomically write what ``source`` yields (to its end, in 1 MiB chunks) to ``path``; options as :func:`atomic_write_bytes`.
+
+    ``before_swap`` runs on the finished temp file before the swap: an exception from it aborts the write, removes the temp file and
+    leaves any prior target untouched. Use it to verify a download (size, hash) before it replaces anything.
+    """
+    _swap(path, lambda fh: shutil.copyfileobj(source, fh, 1 << 20), fsync=fsync, mode=None, before_swap=before_swap)
+
+
 def _write(path: Path, data: bytes, *, fsync: bool, mode: int | None) -> None:
+    _swap(path, lambda fh: fh.write(data), fsync=fsync, mode=mode, before_swap=None)
+
+
+def _swap(
+    path: Path, fill: Callable[[IO[bytes]], object], *, fsync: bool, mode: int | None, before_swap: Callable[[Path], None] | None
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as fh:
-            _ = fh.write(data)
+            _ = fill(fh)
             fh.flush()
             if mode is not None:
                 os.fchmod(fh.fileno(), mode)
             if fsync:
                 os.fsync(fh.fileno())
+        if before_swap is not None:
+            before_swap(Path(tmp))
         Path(tmp).replace(path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -111,5 +133,6 @@ __all__ = [
     "atomic_replace_text",
     "atomic_write_bytes",
     "atomic_write_json",
+    "atomic_write_stream",
     "atomic_write_text",
 ]

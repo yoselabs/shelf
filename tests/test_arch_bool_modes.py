@@ -73,6 +73,7 @@ _ALLOWED = {
         "atomic-io:atomic_write_bytes:fsync",
         "atomic-io:atomic_write_json:fsync",
         "atomic-io:atomic_write_text:fsync",
+        "atomic-io:atomic_write_stream:fsync",
         "atomic-io:atomic_replace_bytes:fsync",
         "atomic-io:atomic_replace_json:fsync",
         "atomic-io:atomic_replace_text:fsync",

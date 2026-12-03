@@ -47,6 +47,8 @@ await Drain(scan=lambda: jobs, speech=speech, workers=4).run()       # a folder:
 any-stt setup fluidaudio                    # once: builds FluidAudio at the pinned commit (needs Xcode's Swift, about 3 min) and installs it
 any-stt transcribe talk.m4a                 # words only, stored in talk.stt.json; add --diarize for speakers
 any-stt text talk.stt.json               # the markdown view on stdout
+any-stt text talk.stt.json --agent       # the compact agent view: a speaker's words on one line, a new line every minute
+any-stt transcribe talk.m4a --agent      # transcribe and print that agent view straight away
 any-stt drain ~/.local/share/channel-research --pattern 'youtube/*/videos/*/audio.m4a' --out-name transcript.stt.json
 any-stt embed host.wav --out host.voice.json --voice-model 3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx
 any-stt match clip.wav --voice host.voice.json --voice-model 3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx
