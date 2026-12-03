@@ -89,9 +89,18 @@ tag; `python -m gate_runner --help` documents it) prevents both halves of that:
 Only the expensive step takes the slot, so the gate's parallel steps never wait on one another. `gate-runner steps` (the `steps` recipe
 runs it: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD` at its terminal, so the "waiting" line shows while the
 step's own output goes to its log; it prints one timing line, marks a step over `GATE_STEP_BUDGET` (default 60 s) and the gate over
-`GATE_BUDGET` (default 180 s), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
+`GATE_BUDGET` (default: measured from the run history, the p90 of the last 20 runs of the same steps plus 25%, silent without 5), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
 worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
 from the hook directly, with no skip.
+
+## Watching a running gate
+
+`gate-runner steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
 
 ## Never bypass
 
@@ -101,7 +110,7 @@ from the hook directly, with no skip.
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
-| `just check` piped or filtered (`\| tail`, `\| head`, `\| grep`, `2>&1 \| tail`) | Run it bare: `uv run just check`. A pipe holds every line until the gate exits, so progress is invisible. The gate already caps its own output (a failed step: first 10 + last 10 lines, then the path to the full log); read that log, never re-run to see more. A gate too long for one call: run it in the background and `tail -f` the log folder |
+| `just check` piped or redirected (`\|`, `>`) | Bare. Slow → background |
 
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks
@@ -113,7 +122,7 @@ prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035; prek finds
 |---|---|---|
 | pre-commit | `bd hooks run pre-commit`, then the stack's fast checks on staged files | Fast: seconds |
 | prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | bd keeps its data in step |
-| pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, exit code explained; `BD_DOLT_PUSH_OPTIONAL=1` to push offline), then `just check` unless HEAD's tree already passed it | Heavy checks once per push, and not twice per tree |
+| pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, its exit code explained; `BD_DOLT_PUSH_OPTIONAL=1` to push offline; bare `bd dolt push` only as a fallback), then `just check` unless HEAD's tree already passed it | Heavy checks once per push, and not twice per tree |
 
 After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
 `mise trust --yes && mise install --locked` (the exact tools .config/mise.toml pins, from .config/mise.lock; ADR 0024), the stack's sync

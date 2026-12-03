@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # The gate
 
 One command decides done. Humans, agents and hooks all call the same one.
@@ -49,6 +50,14 @@ Makefile fails `gate.runner`. Three rules keep the file readable by blueprint, w
 - No backticks: `just --dry-run check` evaluates them, and blueprint dry-runs `check`. Put anything that needs a command's output inside a recipe body.
 - Loops and multi-line shell go in a shebang recipe (`#!/usr/bin/env bash`, then `set -euo pipefail`); just has no loops.
 - A dependency, or a recipe argument that names a recipe (`check: (steps "lint")`), is an edge in the graph.
+
+## Steps declare their inputs
+
+Each step `check` hands to `steps` has the files it reads: blueprint's defaults per stack (rendered to `.config/blueprint/step-inputs.toml`) plus
+the repo's exceptions in `.config/gate-inputs.toml` (`lint = ["*.cfg"]` widens a default; a step of the repo's own declares its globs; `["*"]` for
+the whole repo, with a `[wide]` reason). Narrowing a default needs `[narrow] <step> = "<why>"`. A step none of whose inputs changed since
+the upstream merge-base is not started: no process, no file read. `check-all` runs every step (`steps-all`). A step with no default and no
+entry always runs, and `gate.step-inputs` says so (shelf ADR 0031).
 
 ## Generated files are current
 
@@ -102,7 +111,7 @@ failed, 75 busy.
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
-| `just check` piped or filtered (`\| tail`, `\| head`, `\| grep`, `2>&1 \| tail`) | Run it bare: `uv run just check`. A pipe holds every line until the gate exits, so progress is invisible. The gate already caps its own output (a failed step: first 10 + last 10 lines, then the path to the full log); read that log, never re-run to see more. A gate too long for one call: run it in the background and `tail -f` the log folder |
+| `just check` piped or redirected (`\|`, `>`) | Bare. Slow → background |
 
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks

@@ -21,9 +21,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder, workflows_gate
+from blueprint import adr_index, agents_block, agents_docs, config, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
-from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
 
 FOLDER = parts_folder.FOLDER
@@ -117,7 +116,7 @@ def parts(repo: Path) -> dict[str, str]:
         *(node.steps if node else ()),
         *((images_gate.STEP,) if images else ()),
         *((workflows_gate.STEP,) if workflows else ()),
-        *(f"generated-{g['name']}" for g in generated),
+        *(f"generated-{g.name}" for g in generated),
         *gate_py.extra_steps(repo),
     ]
     steps = list(dict.fromkeys(steps))
@@ -159,27 +158,23 @@ def parts(repo: Path) -> dict[str, str]:
     return rendered
 
 
-def _generated_inputs(entry: dict[str, object]) -> list[str]:
+def _generated_inputs(entry: config.Generated) -> list[str]:
     """A `generated-<name>` step's default inputs: its outputs, what it reads and pyproject (the declaration); `*` if none declared."""
-    reads = [str(r) for r in as_list(entry.get("reads"))]
-    if not reads:
+    if not entry.reads:
         return ["*"]
-    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in as_list(entry.get("outputs"))]
-    return [*outputs, *reads, "*pyproject.toml"]
+    outputs = [f"{o}/*" if not Path(o).suffix else o for o in entry.outputs]
+    return [*outputs, *entry.reads, "*pyproject.toml"]
 
 
-def _needs(entry: dict[str, object]) -> str:
+def _needs(entry: config.Generated) -> str:
     """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
-    raw = entry.get("needs", [])
-    names: list[str] = [n for n in raw if isinstance(n, str) and re.fullmatch(r"[A-Za-z_][\w-]*", n)] if isinstance(raw, list) else []
-    return "".join(f" {n}" for n in names)
+    return "".join(f" {n}" for n in entry.needs if re.fullmatch(r"[A-Za-z_][\w-]*", n))
 
 
-def _generated_part(generated: list[dict[str, object]]) -> str:
+def _generated_part(generated: tuple[config.Generated, ...]) -> str:
     recipes = "\n\n".join(
-        f"# {g['name']}: what `{g['command']}` writes into a temp folder equals the committed "
-        f"{', '.join(map(str, as_list(g.get('outputs'))))}.\n"
-        f"[group('gate')]\ngenerated-{g['name']}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g['name']}"
+        f"# {g.name}: what `{g.command}` writes into a temp folder equals the committed {', '.join(g.outputs)}.\n"
+        f"[group('gate')]\ngenerated-{g.name}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g.name}"
         for g in generated
     )
     return (
@@ -217,12 +212,12 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
     return [f"{py_folder}/{g}" for g in globs]
 
 
-def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[str, object]] | None = None, py_folder: str = ".") -> str:
+def _step_inputs(steps: list[str], node_folder: str = ".", generated: tuple[config.Generated, ...] = (), py_folder: str = ".") -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
     table = tomllib.loads(_STEP_DEFAULTS.read_text())
     wide = table.pop("wide", {})
-    for g in generated or []:
-        table[f"generated-{g['name']}"] = _generated_inputs(g)
+    for g in generated:
+        table[f"generated-{g.name}"] = _generated_inputs(g)
     known = [s for s in dict.fromkeys(steps) if isinstance(table.get(s), list)]
     if not known:
         return ""
@@ -325,7 +320,7 @@ def write(repo: Path) -> list[str]:
         head = "\n".join(lines).rstrip("\n") + "\n"
         justfile.write_text(head + ("\n" + existing if existing else ""))
         changed.append(justfile.name)
-    return changed
+    return changed + agents_block.write(repo) + agents_docs.write(repo)
 
 
 def _legacy_imports(text: str) -> str:
@@ -356,6 +351,7 @@ def drift(repo: Path) -> list[str]:
             found.append(f"  {name}: differs from what the blueprint renders (never hand-edit it; put the change in your own justfile)")
     if gate_py.adr_index(repo):
         found += [f"  {line}" for line in adr_index.problems(repo)]
+    found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo))]
     found += [f"  {name}: no stack of this repo renders it" for name in sorted(set(_present(repo)) - set(rendered))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""

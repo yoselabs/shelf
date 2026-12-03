@@ -58,7 +58,7 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
   optional `scope`, `reason`, `decided_by`, and `expires` or `adr`. `check --list` names the ids.
 - Re-run `check --concern <c> --audit`. Finish with the repo's own `just check` green and `--write` again. Never run
   `just check-all` for this: it is the release gate.
-- Rows still not ✅ become beads. Copies of the shelf's templates behind their version: `blueprint template --diff`, then `--update`.
+- Rows still not ✅ become beads. AGENTS.md block and docs/agents: `blueprint gate render` rewrites them; `[agents]` in `.config/blueprint.toml` holds their values.
 
 ## 4. What the owner sees, and who does the work
 
@@ -94,7 +94,7 @@ end your last message with it, or send it to the shelf's session when the harnes
 
 - Hooks: never let bd install its own (`bd init --skip-hooks`; `bd hooks install` never).
 - `--audit` adds the audit-only rows (slow ones, ones reading this clone's state); the repo's `just blueprint` skips them.
-- Decision records, glossary and agent docs are not blueprint's: `python -m any_knowledge` keeps them.
+- Decision records and the glossary are not blueprint's: `python -m any_knowledge` keeps them. Agent docs are: `blueprint gate render`.
 - A repo with no code yet declares its stack (`[profile] stacks = ["python-uv"]` in `docs/blueprint/blueprint.toml`).
   Do not invent rows for what the engine does not check.
 - On request ("audit how agents build and test here"): judge against [agentic-delivery.md](agentic-delivery.md), by evidence,

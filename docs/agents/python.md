@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Python conventions
 
 Stack: python-uv. The gate is `just check`; this file is what to know before writing code.
@@ -12,7 +13,7 @@ Stack: python-uv. The gate is `just check`; this file is what to know before wri
 | types | pyrefly, `preset = "strict"` | `just typecheck` |
 | spelling | codespell | `just spell` |
 | dependencies | deptry (unused, missing, transitive) | `just deps` |
-| tests | pytest, strict markers, xdist | `just test` (the tests the change reaches, `blueprint gate test`; `just test-all` runs every one) |
+| tests | pytest, strict markers, xdist | `just test` (the tests the change reaches; `just test-all` runs every one) |
 | coverage | pytest-cov with a floor just below current | in `just test` |
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
 | blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
@@ -55,6 +56,7 @@ Why: the shelf's ADR 0016. Change the pin and the floors together, then `uv lock
 | Full type annotations; no `Any` without a one-line reason; no `# type: ignore` without the error code and a reason | Strict types catch what tests do not |
 | Suppress a lint rule per path in `pyproject.toml` with a reason, not inline `# noqa` | Inline hides where the rule is weakened |
 | `pathlib` over `os.path`; `from __future__ import annotations`; `X \| None` over `Optional` | One style, fewer imports |
+| Every command answers `--help` with its usage and changes nothing, and refuses an unknown flag (ADR 0025): `parse_args`, never `parse_known_args`; keep `add_help`. Each console script has a test running it with `--help` (`stack.python-uv.cli-help-tested`) | Agents probe a command with `--help` before using it; a2kay 2026-10: `serve --help` started a server that committed to main, and five sibling commands had the same shape |
 | Dependencies injected at the edge (parameters, a factory); no module-level I/O or global state | Hermetic tests ([testing.md](testing.md)) |
 | Comments say why (units, invariant, workaround with a link), never what; a docstring only states a public contract | The code already says what |
 | No `print` in library code; return values or log | Output belongs to the surface |
@@ -74,5 +76,5 @@ Why: the shelf's ADR 0016. Change the pin and the floors together, then `uv lock
 - Mutable default arguments: use `None`, build inside.
 - A test reading `HOME`, env or git config: scrub in `conftest.py`.
 - `uv` choosing a different Python in a fresh worktree: commit `.python-version`.
-- pyrefly skips hidden worktree folders; pass paths explicitly if a worktree lives under one.
+- A linter or type checker can skip a hidden folder (a worktree under `.claude/`): pass paths explicitly there.
 - A dependency added without `uv lock` fails the gate.

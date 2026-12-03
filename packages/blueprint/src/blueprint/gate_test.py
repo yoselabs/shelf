@@ -21,8 +21,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from blueprint import gate_py, gate_units, unit_runner
-from blueprint.model import toml_table
+from blueprint import config, gate_py, gate_units, unit_runner
 
 # Coverage is a whole-repo measure: a partial run cannot meet a floor, so the default run turns the plugin off (`just cov` measures).
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -108,11 +107,8 @@ def _execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str
 
 def declared_floor(repo: Path) -> float | None:
     """The whole-repo floor the repo declares (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`), or None."""
-    config = gate_py.settings(repo)
-    for raw in (toml_table(config, "test").get("floor"), toml_table(config, "coverage-report").get("fail_under")):
-        if isinstance(raw, int | float) and not isinstance(raw, bool):
-            return float(raw)
-    return None
+    floor = config.tool(repo)[0].test.floor
+    return floor if floor is not None else gate_py.coverage_fail_under(repo)
 
 
 def _cov_off(repo: Path, extra: str) -> bool:
@@ -224,7 +220,7 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
-    if whole and toml_table(gate_py.settings(repo), "test").get("randomize") is True:
+    if whole and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]  # the release run shuffles; `check` does not
     if floor is not None:
         own += ["--cov", "--cov-append", "--cov-report=", "--cov-fail-under=0"]  # one stage cannot meet a whole-repo floor

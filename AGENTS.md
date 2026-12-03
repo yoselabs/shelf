@@ -240,7 +240,7 @@ bd prime                # Refresh Beads context
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
-Run the gate bare (`uv run just check`): never pipe it through `tail`, `head` or `grep`. It prints live progress and caps its own output; read the full log at the path it prints, never re-run to see more. Run the gate, not its parts (no bare `pytest` or `ruff`).
+Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
 Read a file below when its trigger applies, not before.
 
 | file | read when |

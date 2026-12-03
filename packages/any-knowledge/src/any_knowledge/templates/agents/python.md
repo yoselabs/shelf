@@ -15,9 +15,16 @@ Stack: python-uv. The gate is `just check`; this file is what to know before wri
 | tests | {{tests_tool}} | {{tests_run}} |
 | coverage | {{coverage_tool}} | {{coverage_run}} |
 | architecture | {{architecture_tool}} | {{architecture_run}} |
+| blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
 | hooks | {{hooks_tool}} | {{hooks_run}} |
 
 Why: one tool per role, strictest preset.
+
+Config that replaces a test (blueprint rows, no change to the code's syntax): the pyrefly kinds `unused-coroutine`, `explicit-any`, `no-any-return-explicit`,
+`no-any-return-implicit`, `unused-ignore` and `unused-type-ignore` are `error`; ruff keeps B023, B006, RUF012, PLW0603, PLW2901, A001, F811 and
+ASYNC selected. A repo with a pure core declares it (`[tool.blueprint.verify] pure-core = ["pkg.core"]`) and an import-linter `forbidden`
+contract bans `time`, `os`, `socket`, `random` and `datetime` there; one that claims several OSes declares `platforms = ["win32", "linux"]`
+and runs `mypy --platform <os>` for each (pyrefly does not apply typeshed's platform gating).
 
 ## Run
 

@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Constitution
 
 How work is done in this repo. Short on purpose. Reads on top of the shelf constitution

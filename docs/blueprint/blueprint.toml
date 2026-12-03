@@ -4,3 +4,34 @@
 # gate.clean-clone: a fresh clone's `just check`, measured at 19 s with the gate image cached
 # (2026-10-10); an image rebuild after a lockfile change takes about 1-2 min more.
 clean-clone-seconds = 240
+
+# Values for the {{name}} slots of the docs/agents templates (`blueprint gate render` fills them; shelf-m9xf.2).
+[agents]
+scenario_dir = "packages/<name>/tests/features/"
+unit_dir = "packages/<name>/tests/"
+architecture_dir = "tests/"
+layer_config = "[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py"
+hot_files = "uv.lock, .config/mise.lock, the generated catalog indexes"
+core = "packages/*/src contracts and catalog/"
+glossary_file = "CONTEXT.md"
+inner_loop = "just test                # the tests the change reaches"
+toolchain_tool = "uv, committed `uv.lock`, declared Python range or `.python-version`"
+toolchain_run = "`uv sync`"
+formatter_tool = "`ruff format`"
+formatter_run = "`just format` (check in the gate)"
+linter_tool = "`ruff check`, the shelf's rule set from `[tool.ruff.lint]`"
+linter_run = "`just lint`"
+types_tool = 'pyrefly, `preset = "strict"`'
+types_run = "`just typecheck`"
+spelling_tool = "codespell"
+spelling_run = "`just spell`"
+dependencies_tool = "deptry (unused, missing, transitive)"
+dependencies_run = "`just deps`"
+tests_tool = "pytest, strict markers, xdist"
+tests_run = "`just test` (the tests the change reaches; `just test-all` runs every one)"
+coverage_tool = "pytest-cov with a floor just below current"
+coverage_run = "in `just test`"
+architecture_tool = "import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs"
+architecture_run = "`just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md)"
+hooks_tool = "prek: ruff check and ruff format on staged `.py`"
+hooks_run = "[gate.md](gate.md)"

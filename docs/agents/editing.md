@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Editing many files
 
 Read before changing more than three sites at once. The edit engine matters little; what failed in practice was an edit with no check: a regex that clipped an argument list, a `MISS` printed while the run still succeeded, a syntax error found only on the first real run, and the owner reviewing a script instead of a diff.

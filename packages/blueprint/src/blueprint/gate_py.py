@@ -19,7 +19,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint.model import python_folder, toml_table
+from blueprint import config
+from blueprint.model import toml_table
 
 LINT_CONFIGS = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 SPELL_CONFIGS = ("pyproject.toml", ".codespellrc")
@@ -28,59 +29,52 @@ _TIMEOUT = 3600.0  # seconds one tool may take
 
 def manifest(repo: Path) -> Path:
     """The Python stack's `pyproject.toml`: the repo's own at the root, else the one in the folder below it (ADR 0034)."""
-    return repo / (python_folder(repo) or ".") / "pyproject.toml"
+    return config.manifest(repo)
 
 
-def settings(repo: Path) -> dict[str, object]:
+def coverage_fail_under(repo: Path) -> float | None:
+    """`[tool.coverage.report] fail_under` of the Python stack: coverage's own key, so not blueprint's config."""
     try:
         data = tomllib.loads(manifest(repo).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
-        return {}
-    table = toml_table(data, "tool", "blueprint")
-    return {
-        "gate": toml_table(table, "gate"),
-        "test": toml_table(table, "test"),
-        "coverage-report": toml_table(data, "tool", "coverage", "report"),
-    }
+        return None
+    raw = toml_table(data, "tool", "coverage", "report").get("fail_under")
+    return float(raw) if isinstance(raw, int | float) and not isinstance(raw, bool) else None
 
 
-def _paths(repo: Path, key: str) -> list[str]:
-    raw = toml_table(settings(repo), "gate").get(key)
-    return [str(p) for p in raw] if isinstance(raw, list) else []
+def gate(repo: Path) -> config.GateConfig:
+    """`[tool.blueprint.gate]` of the Python stack."""
+    return config.tool(repo)[0].gate
 
 
 def spell_paths(repo: Path) -> list[str]:
     """The `spell-paths` of the Python stack in `repo` (relative to its folder, where the recipe runs codespell)."""
-    return _paths(repo, "spell-paths")
+    return list(gate(repo).spell_paths)
 
 
 def lint_paths(repo: Path) -> list[str]:
     """The `lint-paths` of the Python stack in `repo` (relative to its folder, where the recipe runs ruff)."""
-    return _paths(repo, "lint-paths")
+    return list(gate(repo).lint_paths)
 
 
 def extra_steps(repo: Path) -> tuple[str, ...]:
     """The steps `[tool.blueprint.gate] steps` adds to `check`, in order."""
-    return tuple(_paths(repo, "steps"))
+    return gate(repo).steps
 
 
-def generated(repo: Path) -> list[dict[str, object]]:
+def generated(repo: Path) -> tuple[config.Generated, ...]:
     """The `[[tool.blueprint.gate.generated]]` entries that name a generator, a command with `{out}` and outputs."""
-    raw = toml_table(settings(repo), "gate").get("generated")
-    entries: list[object] = raw if isinstance(raw, list) else []
-    return [e for e in entries if isinstance(e, dict) and e.get("name") and "{out}" in str(e.get("command", "")) and e.get("outputs")]
+    return tuple(g for g in gate(repo).generated if g.name and "{out}" in g.command and g.outputs)
 
 
 def release_gate(repo: Path) -> bool:
     """Only an explicit boolean opts a repo into rendering the release gate."""
-    gate = settings(repo).get("gate", {})
-    return isinstance(gate, dict) and gate.get("release-gate") is True
+    return gate(repo).release_gate
 
 
 def adr_index(repo: Path) -> bool:
     """Only an explicit boolean opts a repo into the generated `docs/adr/INDEX.md` (`blueprint.adr_index`)."""
-    gate = settings(repo).get("gate", {})
-    return isinstance(gate, dict) and gate.get("adr-index") is True
+    return gate(repo).adr_index
 
 
 def norm(path: str) -> str:
@@ -128,9 +122,9 @@ def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: st
     """The files to check (paths relative to `repo`), or None when git or gate_runner failed (the caller then checks everything)."""
     top, prefix = _anchor(repo)
     cmd = [sys.executable, "-m", "gate_runner", "changed", "--scope", scope]
-    for config in configs:
-        if (repo / config).is_file():
-            cmd += ["--config", f"{prefix}{config}"]
+    for name in configs:
+        if (repo / name).is_file():
+            cmd += ["--config", f"{prefix}{name}"]
     done = subprocess.run(cmd + [f"{prefix}{g}" for g in globs], cwd=top, capture_output=True, check=False, timeout=_TIMEOUT)
     if done.returncode != 0:
         return None
@@ -154,10 +148,10 @@ def lint_changed(repo: Path) -> int:
 
 
 def _run_lint(repo: Path, *, only_changed: bool) -> int:
-    paths = _paths(repo, "lint-paths") or ["."]
+    paths = lint_paths(repo) or ["."]
     targets = paths
     if only_changed:
-        files = changed(repo, _globs(repo, _paths(repo, "lint-paths"), ".py"), LINT_CONFIGS, scope="changed")
+        files = changed(repo, _globs(repo, lint_paths(repo), ".py"), LINT_CONFIGS, scope="changed")
         if files is not None:
             if not files:
                 sys.stdout.write("skipped lint: no Python file changed\n")
@@ -174,7 +168,7 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
 
 
 def format_(repo: Path) -> int:
-    return _call([sys.executable, "-m", "ruff", "format", *(_paths(repo, "lint-paths") or ["."])], repo)
+    return _call([sys.executable, "-m", "ruff", "format", *(lint_paths(repo) or ["."])], repo)
 
 
 def spell(repo: Path) -> int:
@@ -188,7 +182,7 @@ def spell_changed(repo: Path) -> int:
 
 
 def _run_spell(repo: Path, *, only_changed: bool) -> int:
-    paths = _paths(repo, "spell-paths")
+    paths = spell_paths(repo)
     targets = paths
     if only_changed:
         files = changed(repo, _globs(repo, paths, ""), SPELL_CONFIGS, scope="changed")

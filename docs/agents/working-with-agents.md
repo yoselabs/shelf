@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Working with agents
 
 How an agent (or a person) works in this repo, session start to handoff.
