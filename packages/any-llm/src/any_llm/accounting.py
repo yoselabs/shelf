@@ -9,7 +9,6 @@ wants it (ADR 0007 reconcile-later note).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 # Per-1M-token pricing (USD), Anthropic public list. Update when the table moves.
 _PRICING: dict[str, dict[str, float]] = {
@@ -20,7 +19,7 @@ _PRICING: dict[str, dict[str, float]] = {
 }
 
 
-def extract_token_counts(usage: Mapping[str, Any] | Any) -> tuple[int, int, int, int]:  # Any: a provider usage object or a mapping
+def extract_token_counts(usage: object) -> tuple[int, int, int, int]:  # a provider usage object or a mapping
     """Pull ``(prompt_total, output, cache_creation, cache_read)`` from Anthropic usage.
 
     Anthropic splits the prompt across three counters: fresh ``input_tokens`` plus

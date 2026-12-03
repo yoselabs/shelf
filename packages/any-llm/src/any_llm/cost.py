@@ -145,7 +145,7 @@ class _GuardedProvider:
         """Delegate the usability probe to the wrapped provider."""
         return self._inner.available()
 
-    def __getattr__(self, item: str) -> Any:
+    def __getattr__(self, item: str) -> Any:  # pyrefly: ignore[explicit-any]  # boundary: forwards whatever attribute the wrapped provider has
         # Forward unknown attributes (default_model, etc.) to the inner
         # provider. Guarded against recursion before _inner is set.
         inner = self.__dict__.get("_inner")

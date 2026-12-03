@@ -12,7 +12,7 @@ import pytest.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 from any_llm.providers.claude_code_cli import ClaudeCodeCliAdapter
 from any_llm.providers.claude_code_sdk import ClaudeCodeSdkAdapter
@@ -37,7 +37,7 @@ class _Patch(Protocol):
     """The part of ``pytest.MonkeyPatch`` this module uses."""
 
     def delenv(self, name: str, raising: bool = ...) -> None: ...  # noqa: FBT001 — MonkeyPatch's own signature
-    def setattr(self, target: Any, name: str, value: Any, raising: bool = ...) -> None: ...  # noqa: FBT001
+    def setattr(self, target: object, name: str, value: object, raising: bool = ...) -> None: ...  # noqa: FBT001
 
 
 def _unavailable(_self: object) -> bool:

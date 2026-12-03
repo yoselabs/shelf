@@ -30,6 +30,8 @@ from any_llm.providers._prompt import flat_system, flat_user
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from claude_agent_sdk import ResultMessage
+
     from any_llm.base import PromptParts
 
 _SDK_MODULE = "claude_agent_sdk"
@@ -202,7 +204,7 @@ class ClaudeCodeSdkAdapter:
         prompt_str = flat_user(parts, user)
 
         text_parts: list[str] = []
-        result_msg: Any = None
+        result_msg: ResultMessage | None = None
         t0 = time.perf_counter()
         try:
             async for msg in query(prompt=prompt_str, options=options):
@@ -236,7 +238,7 @@ class ClaudeCodeSdkAdapter:
         )
 
 
-def _options_kwargs(*, model: str, system: str, thinking_disabled: bool) -> dict[str, Any]:
+def _options_kwargs(*, model: str, system: str, thinking_disabled: bool) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to ClaudeAgentOptions
     """Build ClaudeAgentOptions kwargs: single-turn pure completion, host context blocked.
 
     ``system_prompt`` is always an explicit string (``None`` silently loads the
@@ -246,7 +248,7 @@ def _options_kwargs(*, model: str, system: str, thinking_disabled: bool) -> dict
     """
     from claude_agent_sdk import ThinkingConfigDisabled  # noqa: PLC0415 — lazy: optional [claude-code-sdk] extra
 
-    kwargs: dict[str, Any] = {
+    kwargs: dict[str, Any] = {  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to ClaudeAgentOptions
         "model": model,
         "tools": [],
         "max_turns": 1,
@@ -265,7 +267,7 @@ def _options_kwargs(*, model: str, system: str, thinking_disabled: bool) -> dict
     return {k: v for k, v in kwargs.items() if v is not None}
 
 
-def _result_raw(result_msg: Any) -> dict[str, Any] | None:
+def _result_raw(result_msg: ResultMessage | None) -> dict[str, object] | None:
     """Project the SDK ResultMessage into a debug dict (or ``None`` when absent)."""
     if result_msg is None:
         return None

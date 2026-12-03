@@ -19,6 +19,8 @@ from any_llm.providers._prompt import flat_system, flat_user
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from openai import AsyncOpenAI
+
     from any_llm.base import PromptParts
 
 
@@ -46,7 +48,7 @@ class OpenAICompatibleAdapter:
         """Report whether an API key is resolvable from the configured env var."""
         return bool(self._env.get(self._api_key_env, "").strip())
 
-    def _client(self) -> Any:
+    def _client(self) -> AsyncOpenAI:
         key = self._env.get(self._api_key_env, "").strip()
         if not key:
             msg = f"no OpenAI-compatible API key (env {self._api_key_env})"
@@ -79,7 +81,7 @@ class OpenAICompatibleAdapter:
         if system_str:
             messages.append({"role": "system", "content": system_str})
         messages.append({"role": "user", "content": flat_user(parts, user)})
-        kwargs: dict[str, Any] = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+        kwargs: dict[str, Any] = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to the SDK's chat.completions.create()
 
         t0 = time.perf_counter()
         try:

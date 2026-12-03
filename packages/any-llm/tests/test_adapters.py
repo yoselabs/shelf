@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import types
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import anthropic
 import any_llm.providers.claude_code_sdk as _cc
@@ -65,6 +65,10 @@ class _FakeAnthropicError(anthropic.APIError):
     def __init__(self, status: int) -> None:
         self.status_code = status
         Exception.__init__(self, f"status {status}")
+
+
+if TYPE_CHECKING:
+    from claude_agent_sdk import ResultMessage
 
 
 def test_anthropic_available_reflects_key() -> None:
@@ -203,7 +207,7 @@ def test_sdk_result_raw_projection() -> None:
         usage = {"input_tokens": 1}  # noqa: RUF012
         num_turns = 1
 
-    raw = claude_code_sdk._result_raw(_RM())
+    raw = claude_code_sdk._result_raw(cast("ResultMessage", _RM()))  # a fake with the fields the projection reads
     assert raw is not None
     assert raw["stop_reason"] == "end_turn"
 

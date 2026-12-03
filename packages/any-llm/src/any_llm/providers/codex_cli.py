@@ -22,12 +22,11 @@ except ImportError:
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Any
 
     from any_llm.base import PromptParts
 
 
-def _write_schema(directory: str, schema: Mapping[str, Any]) -> str:
+def _write_schema(directory: str, schema: Mapping[str, object]) -> str:
     path = Path(directory) / "schema.json"
     path.write_text(json.dumps(schema), encoding="utf-8")
     return str(path)
@@ -56,7 +55,7 @@ class CodexCliAdapter:
         temperature: float = 0.0,
         thinking_disabled: bool = True,
         parts: PromptParts | None = None,
-        response_schema: Mapping[str, Any] | None = None,  # Any: provider-specific options pass through
+        response_schema: Mapping[str, object] | None = None,  # provider-specific options pass through
         effort: Effort | None = None,
     ) -> Completion:
         """Complete once; max_tokens, temperature and thinking_disabled are not CLI knobs.

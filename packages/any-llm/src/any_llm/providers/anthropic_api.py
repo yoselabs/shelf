@@ -19,6 +19,8 @@ from any_llm.providers._prompt import resolve_system
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from anthropic import AsyncAnthropic
+
     from any_llm.base import PromptParts
 
 _DEFAULT_MODEL = "claude-sonnet-4-6"
@@ -45,7 +47,7 @@ class AnthropicApiAdapter:
         """Report whether an API key is resolvable (literal or from the env var)."""
         return bool(self._key())
 
-    def _client(self) -> Any:
+    def _client(self) -> AsyncAnthropic:
         key = self._key()
         if not key:
             msg = f"no Anthropic API key (env {self._api_key_env})"
@@ -109,9 +111,9 @@ def _build_kwargs(
     max_tokens: int,
     temperature: float,
     parts: PromptParts | None,
-) -> dict[str, Any]:
+) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to the SDK's messages.create()
     """Assemble the ``messages.create`` kwargs, placing cache breakpoints when ``parts`` asks."""
-    kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "temperature": temperature}
+    kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "temperature": temperature}  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to the SDK's messages.create()
     if parts is not None and parts.cache_prefix != "":
         kwargs["messages"] = [
             {
