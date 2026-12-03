@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from blueprint.concerns.gate import (
+    gate_arg,
     gate_audit_leftovers,
     gate_clone,
     gate_command,
@@ -10,12 +11,17 @@ from blueprint.concerns.gate import (
     gate_guards,
     gate_inputs,
     gate_just_comment_paths,
+    gate_just_fmt,
     gate_just_quoting,
     gate_lfs,
     gate_lint_paths,
     gate_minimum_version,
+    gate_module_declared,
+    gate_module_snippets,
     gate_no_ci,
     gate_recipes,
+    gate_script,
+    gate_shellcheck,
 )
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
@@ -87,3 +93,21 @@ check("gate.just-quoting", "no recipe parameter stands outside quotes in a shell
 check("gate.just-comment-paths", "a backticked path in a justfile comment exists (from the repo root or the comment's module folder)")(
     gate_just_comment_paths.comment_paths
 )
+check("gate.just-fmt", "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes")(gate_just_fmt.just_fmt)
+check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
+    gate_script.script
+)
+check(
+    "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
+)(gate_arg.arg)
+check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
+    gate_shellcheck.shellcheck
+)
+check(
+    "gate.module-declared",
+    "every code folder below the root is a declared [[module]] named by its folder, with its folder and its own mod.just",
+)(gate_module_declared.module_declared)
+check(
+    "gate.module-snippets",
+    "the plugin snippets composed into a module do not collide with each other or with its mod.just, and fit its stacks",
+)(gate_module_snippets.module_snippets)

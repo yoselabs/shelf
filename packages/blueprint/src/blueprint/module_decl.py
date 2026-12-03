@@ -1,0 +1,46 @@
+"""`[[module]]` of .config/blueprint.toml: the code folders a repo states as just modules (shelf-zc4m.6)."""
+
+from __future__ import annotations
+
+import posixpath
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from blueprint.config import ModuleEntry
+
+MODULE_STACKS = ("node", "python")
+
+
+@dataclass(frozen=True)
+class Module:
+    """`[[module]]`: a code folder the repo states as a just module (shelf-zc4m.6). The module is named by its folder, never by its stack.
+
+    `name` is what the repo wrote, if anything: `gate.module-declared` fails one that is not the folder's own name.
+    """
+
+    path: str
+    stack: str
+    frameworks: tuple[str, ...] = ()
+    name: str = ""
+
+
+def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple[Module, ...]:
+    modules: list[Module] = []
+    for i, raw in enumerate(entries, 1):
+        path = posixpath.normpath(raw.path.strip() or ".")
+        stack = raw.stack.strip()
+        frameworks: object = raw.frameworks if raw.frameworks is not None else list[str]()
+        if not raw.path.strip():
+            problems.append(f"module {i} needs a path: the folder, relative to the repo root")
+        elif path.startswith(("/", "..")):
+            problems.append(f"module path {path!r} must be a folder inside the repo")
+        elif stack not in MODULE_STACKS:
+            problems.append(f"module {path!r} stack {stack!r} must be one of {', '.join(MODULE_STACKS)}")
+        elif not isinstance(frameworks, list) or not all(isinstance(f, str) for f in frameworks):
+            problems.append(f"module {path!r} frameworks must be a list of names")
+        elif any(m.path == path for m in modules):
+            problems.append(f"module {path!r} is declared twice")
+        else:
+            modules.append(Module(path, stack, tuple(str(f) for f in frameworks), raw.name.strip()))
+    return tuple(modules)

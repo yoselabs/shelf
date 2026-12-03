@@ -37,6 +37,7 @@ from blueprint.model import (
     python_folder,
     walk,
 )
+from blueprint.module_decl import Module, load_modules
 from blueprint.names import canonical_name
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
@@ -154,6 +155,8 @@ class State:
     plugins: tuple[tuple[str, bool], ...] = ()
     # `[[tool.blueprint.waivers]]` (ADR 0018): the dated waits; a waiver that does not count carries its `problem`.
     waivers: tuple[Waiver, ...] = ()
+    # `[[module]]` (shelf-zc4m.6): the code folders the repo states; render reads them over detection.
+    modules: tuple[Module, ...] = ()
 
 
 def _load_plugin_switches(declared: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
@@ -279,6 +282,7 @@ def load_state(repo: Path, today: date | None = None) -> State:
     classified, rejected = _load_judgements(declared, problems)
     edges = _load_edges(state.edges, problems)
     switches = _load_plugin_switches(state.plugins, problems)
+    modules = load_modules(state.modules, problems)
     return State(
         declared,
         tuple(overrides),
@@ -291,6 +295,7 @@ def load_state(repo: Path, today: date | None = None) -> State:
         edges,
         switches,
         waivers,
+        modules,
     )
 
 

@@ -218,6 +218,16 @@ class EdgeEntry:
 
 
 @dataclass(frozen=True)
+class ModuleEntry:
+    """One `[[module]]`: a code folder the repo states as a just module; `frameworks` is as parsed, judged by `module_decl`."""
+
+    path: str
+    stack: str
+    frameworks: object
+    name: str
+
+
+@dataclass(frozen=True)
 class ProfileConfig:
     """`[profile]`: the profile as declared."""
 
@@ -251,6 +261,7 @@ class StateConfig:
     edges: tuple[EdgeEntry, ...] = ()
     agents: dict[str, str] = field(default_factory=dict[str, str])
     waivers: tuple[WaiverEntry, ...] = ()
+    modules: tuple[ModuleEntry, ...] = ()
 
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
@@ -304,6 +315,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(EdgeEntry(e.text("from"), e.text("to"), e.text("via"), e.text("reason")) for e in t.tables("edge")),
         {k: str(agents.raw(k)) for k in agents.names()},
         _waivers(t.table("tool").table("blueprint")),
+        tuple(ModuleEntry(m.text("path"), m.text("stack"), m.raw("frameworks"), m.text("name")) for m in t.tables("module")),
     )
     return state, t.unknown()
 

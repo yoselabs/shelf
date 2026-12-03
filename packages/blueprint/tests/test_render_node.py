@@ -37,6 +37,7 @@ def _node(repo: Repo, folder: str = "ui", lock: str = "pnpm-lock.yaml", config: 
     prefix = "" if folder == "." else f"{folder}/"
     repo.write(f"{prefix}package.json", PACKAGE)
     repo.write(f"{prefix}{lock}", "")
+    repo.declare_module(folder)
     for name, text in (ALL_CONFIG if config is None else config).items():
         repo.write(f"{prefix}{name}", text)
 

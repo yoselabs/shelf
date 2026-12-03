@@ -84,6 +84,7 @@ def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folde
     repo.write(folder + "package.json", '{"scripts": {"build": "vite build"}}')
     if lock:
         repo.write(folder + lock, "")
+    repo.declare_module(folder)
     tools = render.parts(repo.root)[".config/blueprint/base.just"].split("\ntools:\n", 1)[1].split("\n\n", 1)[0]
     lines = tools.splitlines()[2:]
     expected = f"cd {folder.rstrip('/')} && {command}" if folder else command
@@ -103,6 +104,8 @@ def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folde
 def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifests: tuple[str, ...], install_lines: tuple[str, ...]) -> None:
     for manifest in manifests:
         repo.write(manifest, '{"scripts": {"build": "vite build"}}' if manifest == "package.json" else '[project]\nname = "x"\n')
+    if "package.json" in manifests:
+        repo.declare_module(".")
     base = render.parts(repo.root)[".config/blueprint/base.just"]
     tools = base.split("\ntools:\n", 1)[1].split("\n\n", 1)[0]
     assert tools.splitlines() == [
@@ -116,6 +119,7 @@ def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifest
 def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeypatch: pytest.MonkeyPatch, stacks: tuple[str, ...]) -> None:
     repo.write("package.json", "{}")
     repo.write("pnpm-lock.yaml", "")
+    repo.declare_module(".")
     monkeypatch.setattr(render, "detect_stacks", lambda _repo: stacks)
     base = render.parts(repo.root)[".config/blueprint/base.just"]
     assert base.count("    pnpm install --frozen-lockfile\n") == 1
@@ -343,7 +347,7 @@ def test_a_python_folder_below_the_root_scopes_dep_audit_to_it_and_leaves_stdlib
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]  # a scripts/ folder at the root is scanned too
     python = parts[".config/blueprint/python.just"]
     assert "stdlib-shadow:\n    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}" in python
-    assert "[working-directory('backend')]\n[group('gate')]\ndep-audit:" in python
+    assert "[group('gate')]\n[working-directory('backend')]\ndep-audit:" in python
 
 
 def _fake_uv(repo: Repo) -> None:
