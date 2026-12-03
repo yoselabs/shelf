@@ -110,7 +110,7 @@ def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifest
     tools = base.split("\ntools:\n", 1)[1].split("\n\n", 1)[0]
     assert tools.splitlines() == [
         "    mise trust --yes .",
-        '    MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked',
+        '    MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/dev/null mise install --locked',
         *(f"    {line}" for line in install_lines),
     ]
 

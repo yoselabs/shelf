@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `gate.clean-clone`, `just tools` and `just doctor` also leave out the machine's mise config (`MISE_SYSTEM_CONFIG_FILE` at the null device): a system `/etc/mise/config.toml` with `latest` tools (NixOS) made `mise install --locked` fail on every clean clone. A consumer re-runs `blueprint gate render` once.
+
 ## 0.35.0
 
 - The python-uv profile now tells consumers to pin `import-linter>=2.17,<3` and names two new things it brings: the `private_modules` contract (a `_module` is imported only inside its own package) and `broken_contract_guidance` (a fix hint printed on every broken contract). No consumer breaks; a repo on an older import-linter is judged as before on the contracts it has.

@@ -47,7 +47,7 @@ VERSION_ARGV = {
     "hadolint": ("hadolint", "--version"),
 }
 _TOOLS = Path(__file__).resolve().parent.parent.parent / "tools.toml"
-_INSTALL = 'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked`'
+_INSTALL = 'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/dev/null mise install --locked`'
 
 
 def _rust_just(ctx: Context) -> bool:
