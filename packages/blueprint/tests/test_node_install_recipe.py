@@ -1,4 +1,4 @@
-"""The rendered `ui-install` recipe, run for real: two concurrent callers install once, the lock never outlives a run (shelf-txwh)."""
+"""The rendered `install` recipe, run for real: two concurrent callers install once, the lock never outlives a run (shelf-txwh)."""
 
 from __future__ import annotations
 
@@ -21,15 +21,19 @@ mkdir -p node_modules
 
 
 def _recipe(repo: Repo, folder: str = "ui") -> Path:
-    """The body of the rendered `ui-install` recipe, written as the script just would run."""
+    """The body of the folder module's rendered `install` recipe, written as the script just would run: in the module's folder."""
     prefix = "" if folder == "." else f"{folder}/"
     repo.write(f"{prefix}package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write(f"{prefix}pnpm-lock.yaml", "")
     repo.write(f"{prefix}biome.json", "{}")
-    node = render.parts(repo.root)[".config/blueprint/node.just"]
-    body = node.split("\nui-install:\n", 1)[1].split("\n\n", 1)[0]
+    parts = render.parts(repo.root)
+    node = parts[".config/blueprint/modules/ui.just"] if folder != "." else parts[".config/blueprint/node.just"]
+    name = "install" if folder != "." else "ui-install"
+    body = node.split(f"\n{name}:\n", 1)[1].split("\n\n", 1)[0]
     lines = [line.removeprefix("    ") for line in body.splitlines()]
-    return repo.write_executable("ui-install.sh", "\n".join(lines) + "\n")
+    shebang, rest = lines[0], lines[1:]
+    cwd = f'cd "{repo.root / folder}"' if folder != "." else "true"  # a module recipe starts in its folder
+    return repo.write_executable("install.sh", "\n".join([shebang, cwd, *rest]) + "\n")
 
 
 def _start(repo: Repo, script: Path, log: Path, **extra: str) -> subprocess.Popen[str]:
@@ -118,4 +122,4 @@ def test_a_step_waiting_on_a_live_lock_says_it_waits_and_names_the_holder(repo: 
     run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="3", BLUEPRINT_INSTALL_NOTICE="1")
     code, err = _finish(run)
     assert code != 0
-    assert f"ui-install: waiting for {lock}, held by pid {os.getpid()}" in err
+    assert f"install: waiting for {lock}, held by pid {os.getpid()}" in err

@@ -249,6 +249,9 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
         ("gate.recipe-calls", 1, False),
         ("gate.recipe-shadowing", 1, False),
         ("gate.lint-paths-cover-python", 1, False),
+        ("gate.just-minimum-version", 1, False),
+        ("gate.just-quoting", 1, False),
+        ("gate.just-comment-paths", 1, False),
     )
     audited = run_audit(repo.root, concern="gate", env=repo.env)
     gated = run(repo.root, concern="gate", env=repo.env)
@@ -420,3 +423,15 @@ def test_a_stale_wide_entry_names_the_file_read(repo: Repo) -> None:
     assert verdict is Verdict.FAILING
     assert "in gate-inputs.toml" in evidence
     assert ".config/" not in evidence
+
+
+def test_gate_graph_reads_the_recipes_of_a_just_module(repo: Repo) -> None:
+    """shelf-zc4m.1: `mod ui` recipes are in the dump's `modules`, not `recipes`; the graph names them folder::recipe."""
+    repo.write("justfile", "mod ui\ncheck: ui::lint\n")
+    repo.write("ui/mod.just", "lint: prepare\n    uv run blueprint gate lint\nprepare:\n    true\n")
+    gate = gate_graph.load(Context(repo.root, Profile("library", (), (), (), None), env=repo.env))
+    assert gate is not None
+    assert {"check", "ui::lint", "ui::prepare"} <= gate.recipes.keys()
+    assert gate.recipes["ui::lint"].names == ("ui::prepare",)  # a dependency written inside a module is relative to it
+    assert "blueprint gate lint" in gate.gate_recipes()  # reached from check through ui::lint
+    assert gate.has_recipe("ui::lint")

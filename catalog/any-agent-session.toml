@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-agent-session"
+kind = "any-lib"
+tier = "T1"
+release = "any-agent-session-v0.1.0"
+capability = "Stop guessing who holds a lock or wrote a line: which agent session runs this process (Claude Code desktop or CLI, Codex, CI, a person by hand) and its human title, read from the files the agent already keeps, on any OS, never raising."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Written for gate-runner's gate-slot holder label (shelf-300i, shelf-ulio): a waiting gate named the holder by branch, which often says nothing. Stdlib only; env, home, user and host are parameters. Vendor file formats are undocumented (Claude transcript custom-title/ai-title records, Codex session_index.jsonl); a change reads as no title. Codex's state_*.sqlite title is not read: sqlite3.connect is reserved for the sqlite-* packages and the schema is Codex's. Born candidate; no release tag created by this change."

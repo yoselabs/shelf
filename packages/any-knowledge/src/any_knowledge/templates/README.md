@@ -23,15 +23,8 @@ a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 
 ## Writing a template
 
-Readers are agents, every token is paid on every read. Model line (the gate rule in `agents-md-block.md`):
-
-> Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
-
-- Command, then rules as fragments: `Slow → background`, `no \`|\``. No connective prose.
-- Rules, not reasons. A reason stays only when an agent would argue the rule away without it.
-- Symbols an agent already reads: `→`, `|`, `>`, `✅`/`❌`. No invented abbreviations.
-- Stack-neutral unless the file is per stack (`just check`, never `uv run just check`).
-- No history, dates or incident stories; those go in ADRs.
+Follow [agents/writing-for-agents.md](agents/writing-for-agents.md): it is the method for every text an agent reads, these
+templates included.
 
 ## Filling `python.md`
 

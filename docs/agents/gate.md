@@ -1,30 +1,26 @@
 <!-- rendered by `blueprint gate render`: never edit -->
 # The gate
 
-One command decides done. Humans, agents and hooks all call the same one.
+One command decides done; humans, agents and hooks call the same one.
 
 | item | value |
 |---|---|
 | Command | `just check` |
-| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, `just blueprint` (the stack list is in the stack file) |
+| Runs | format check, lint, types, spelling, dependency hygiene, tests with coverage, architecture rules, `just blueprint` (stack list: the stack file) |
 | Passes when | exit 0; cross-file checks cover the whole repo, per-file linters the changed files, nothing else skipped |
 
 ## Changed files and the whole repo
 
-Locally, a linter that judges one file at a time (formatter, per-file linter, shellcheck, spelling) runs on
-the files changed against the base: committed on the branch, staged, unstaged, untracked and not ignored; never a
-deleted one. A linter with nothing to look at is skipped and says so in one line. A change to a linter's own
-config runs it over everything. A check that reads across files (types, architecture, dependencies) always
-covers the whole repo, and so does `just check-all`. No base found means everything runs.
+- Per-file linters (formatter, linter, shellcheck, spelling) run locally on the files changed against the base: committed on
+  the branch, staged, unstaged, untracked-not-ignored; never deleted ones. Nothing to look at → skipped, one line says so.
+- A linter's own config changed → it runs over everything. No base found → everything runs.
+- Cross-file checks (types, architecture, dependencies) and `just check-all` → always the whole repo.
+- **While working: `just check`** (tests the change reaches; skips a suite already green on the same input; seconds to a
+  minute). **`just check-all`**: every test, coverage floor, minutes → only before a release tag. Never per task, commit or PR.
 
-**Run `just check` while working; `just check-all` is rare.** `check` runs the tests the change reaches and skips any suite that already
-passed on the same input, so a normal change takes seconds to a minute. `check-all` runs every test in every package with the coverage floor,
-two minutes or more, and is the release gate: run it before a release tag. Do not run it per task, per
-commit or per PR: it re-proves what `check` already proved.
-
-`python -m gate_runner changed` is the selector (`gate-runner`, a dev dependency pinned by git tag; `--help` documents it). It prints the
-changed files matching its globs, NUL-separated, or everything on `--scope all`, when a `--config` file changed, or with
-no base. A repo adds a `-changed` twin of each per-file recipe and `check` calls the twins:
+Selector: `python -m gate_runner changed` (`gate-runner`, a dev dependency pinned by git tag; `--help`). Prints the changed
+files matching its globs, NUL-separated; everything on `--scope all`, a changed `--config` file, or no base. Each per-file
+recipe gets a `-changed` twin, and `check` calls the twins:
 
 ```just
 lint-changed:
@@ -37,33 +33,33 @@ lint-changed:
     xargs -0 uv run ruff format --check --force-exclude < "$list"
 ```
 
-`spell-changed` is the same with `--config .codespellrc` and `xargs -0 uv run codespell < "$list"`. Keep the whole-repo
-`lint` and `spell`; `check-all` calls those.
+`spell-changed`: same, with `--config .codespellrc` and `xargs -0 uv run codespell < "$list"`. Keep whole-repo `lint` and
+`spell`; `check-all` calls them.
 
 ## The runner
 
-The gate is a `justfile`, and `just` is the runner (shelf ADR 0023). Pin it per repo: Python `uv add --dev rust-just`,
-run as `uv run just check`; other stacks `uvx rust-just@<version>` or brew. A gate that is only a
-Makefile fails `gate.runner`. Three rules keep the file readable by blueprint, which dumps the graph with
-`just --dump --dump-format json`:
+The gate is a `justfile`, run by `just` (shelf ADR 0023). Pin it per repo: Python `uv add --dev rust-just` → `uv run just
+check`; other stacks `uvx rust-just@<version>` or brew. A Makefile-only gate fails `gate.runner`. Blueprint reads the graph
+via `just --dump --dump-format json`, so:
 
-- No backticks: `just --dry-run check` evaluates them, and blueprint dry-runs `check`. Put anything that needs a command's output inside a recipe body.
-- Loops and multi-line shell go in a shebang recipe (`#!/usr/bin/env bash`, then `set -euo pipefail`); just has no loops.
-- A dependency, or a recipe argument that names a recipe (`check: (steps "lint")`), is an edge in the graph.
+- No backticks (`just --dry-run check` evaluates them; blueprint dry-runs `check`). Command output → inside a recipe body.
+- Loops, multi-line shell → a shebang recipe (`#!/usr/bin/env bash`, `set -euo pipefail`).
+- A dependency, or a recipe argument naming a recipe (`check: (steps "lint")`), is a graph edge.
 
 ## Steps declare their inputs
 
-Each step `check` hands to `steps` has the files it reads: blueprint's defaults per stack (rendered to `.config/blueprint/step-inputs.toml`) plus
-the repo's exceptions in `.config/gate-inputs.toml` (`lint = ["*.cfg"]` widens a default; a step of the repo's own declares its globs; `["*"]` for
-the whole repo, with a `[wide]` reason). Narrowing a default needs `[narrow] <step> = "<why>"`. A step none of whose inputs changed since
-the upstream merge-base is not started: no process, no file read. `check-all` runs every step (`steps-all`). A step with no default and no
-entry always runs, and `gate.step-inputs` says so (shelf ADR 0031).
+- Each step `check` hands to `steps` has its input files: blueprint's per-stack defaults (`.config/blueprint/step-inputs.toml`)
+  + the repo's exceptions in `.config/gate-inputs.toml`.
+- `lint = ["*.cfg"]` widens a default; a repo's own step declares its globs; `["*"]` = whole repo, needs a `[wide]` reason.
+  Narrowing a default needs `[narrow] <step> = "<why>"`.
+- No input changed since the upstream merge-base → the step is not started (no process, no file read). `check-all` runs
+  every step (`steps-all`).
+- No default and no entry → always runs; `gate.step-inputs` reports it (shelf ADR 0031).
 
 ## Generated files are current
 
-A file a generator writes (a stylesheet, a schema, samples) is committed, so a change to its inputs must come with its regeneration. Declare
-each generator in `pyproject.toml`; blueprint renders one `generated-<name>` step per entry, which runs the command into a temp folder and
-compares:
+A generated file (stylesheet, schema, samples) is committed → a change to its inputs comes with its regeneration. Declare
+each generator in `pyproject.toml`; blueprint renders a `generated-<name>` step that runs it into a temp folder and compares:
 
 ```toml
 [[tool.blueprint.gate.generated]]
@@ -73,26 +69,26 @@ outputs = ["contract"]                                      # files or folders
 reads = ["src/*", "scripts/*"]                              # optional, fnmatch: what it reads; absent: the step runs on any change
 ```
 
-A file that differs, is missing, or is left over (in an output folder, not generated) fails and names the fix: the same command with `{out}` as `.`.
+Differs, missing, or left over (in an output folder, not generated) → fails, naming the fix: the same command with `{out}` = `.`.
 
 ## One box, many gates
 
-Several agents share one machine, and each test run takes every core: on 2026-10-20 four gates at once on a 6-CPU box
-took 11-14 min each instead of 2, and a push was killed. The shelf's `gate-runner` package (a dev dependency, pinned by git
-tag; `python -m gate_runner --help` documents it) prevents both halves of that:
+Agents share one machine; a test run takes every core, so parallel gates slow each other and pushes time out. `gate-runner`
+(dev dependency, pinned by git tag; `python -m gate_runner --help`) serializes them:
 
 | piece | in the justfile | does |
 |---|---|---|
-| the test slot | the test command runs as `python -m any_lease run --root <dir> tests 1 <label> -- <command>`, or through `python -m gate_runner test` | one test run per box at a time; a second gate waits and says who holds the slot. |
-| the green record | `check` takes a first dependency running `python -m gate_runner start`, and its body runs `python -m gate_runner passed --gate check` | records the tree a green `check` saw, if no file changed during the run |
-| the pre-push skip | the hook's entry is `uv run python -m gate_runner pre-push --gate check -- uv run just check` | no second run when the working tree is clean and HEAD's tree is recorded; any doubt runs it |
+| test slot | the test command runs as `python -m any_lease run --root <dir> tests 1 <label> -- <command>`, or via `python -m gate_runner test` | one test run per box; a second gate waits and names the holder |
+| green record | `check`'s first dependency runs `python -m gate_runner start`; its body runs `python -m gate_runner passed --gate check` | records the tree a green `check` saw, if no file changed during the run |
+| pre-push skip | hook entry: `uv run python -m gate_runner pre-push --gate check -- uv run just check` | no second run when the tree is clean and HEAD's tree is recorded; any doubt → runs |
 
-Only the expensive step takes the slot, so the gate's parallel steps never wait on one another. `gate-runner steps` (the `steps` recipe
-runs it: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD` at its terminal, so the "waiting" line shows while the
-step's own output goes to its log; it prints one timing line, marks a step over `GATE_STEP_BUDGET` (default 60 s) and the gate over
-`GATE_BUDGET` (default: measured from the run history, the p90 of the last 20 runs of the same steps plus 25%, silent without 5), and prints the log of each failed step. The record keys on the tree and the upstream merge-base, and lives in the git directory every
-worktree of the checkout shares: a rebase changes the key, and the gate runs again. A repo with no python runs `just check`
-from the hook directly, with no skip.
+- Only the expensive step takes the slot; parallel steps never wait on each other.
+- `gate-runner steps` (the `steps` recipe: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD`
+  at the terminal (the "waiting" line shows; step output goes to its log). Prints one timing line, marks a step over
+  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (default: p90 of the last 20 same-step runs + 25%; none under 5 runs), prints each failed step's log.
+- The record keys on the tree + the upstream merge-base, in the git dir all worktrees share; a rebase changes the key → the
+  gate runs again.
+- No python in the repo → the hook runs `just check` directly, no skip.
 
 ## Watching a running gate
 
@@ -107,49 +103,60 @@ failed, 75 busy.
 
 | forbidden | do instead |
 |---|---|
-| `git commit --no-verify`, `git push --no-verify`, `SKIP=<hook>` | Fix the failure. If the check is wrong, change the check in its own reviewed commit |
+| `git commit --no-verify`, `git push --no-verify`, `SKIP=<hook>` | Fix the failure. Wrong check → change it in its own reviewed commit |
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
 | `just check` piped or redirected (`\|`, `>`) | Bare. Slow → background |
 
-Why: a gate that can be waved through is not a gate. Only the owner may bypass.
+Only the owner may bypass.
+
 ## Hooks
 
-prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035; prek finds no config there by itself, so the hooks are installed with `prek install -c .config/pre-commit-config.yaml`, which bakes `--config=` into every shim). A repo that has not moved keeps `.pre-commit-config.yaml` and a plain `prek install`. bd never installs its own (`bd init --skip-hooks`;
-`bd hooks install` is never run): bd's hooks injected beside another manager's silently stop blocking commits.
+- prek owns the hooks, from `.config/pre-commit-config.yaml` (ADR 0035). Install: `prek install -c
+  .config/pre-commit-config.yaml` (prek finds no config there alone; the flag bakes `--config=` into every shim). A repo not
+  yet moved keeps `.pre-commit-config.yaml` + plain `prek install`.
+- bd never installs its own hooks: `bd init --skip-hooks`, never `bd hooks install` (bd's hooks beside another manager's
+  silently stop blocking commits).
 
 | stage | runs | why here |
 |---|---|---|
-| pre-commit | `bd hooks run pre-commit`, then the stack's fast checks on staged files | Fast: seconds |
-| prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | bd keeps its data in step |
-| pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, its exit code explained; `BD_DOLT_PUSH_OPTIONAL=1` to push offline; bare `bd dolt push` only as a fallback), then `just check` unless HEAD's tree already passed it | Heavy checks once per push, and not twice per tree |
+| pre-commit | `bd hooks run pre-commit`, then the stack's fast checks on staged files | seconds |
+| prepare-commit-msg, post-merge, post-checkout | `bd hooks run <event>` | keeps bd's data in step |
+| pre-push | `bd hooks run pre-push`, `bd sync` (pull, conflict check, push with retry; fatal, exit code explained; offline: `BD_DOLT_PUSH_OPTIONAL=1`), then `just check` unless HEAD's tree already passed | heavy checks once per push, once per tree |
 
-After a clone, in this order, as plain commands (until `mise trust` every mise shim refuses, uv and just included):
-`mise trust --yes && mise install --locked` (the exact tools .config/mise.toml pins, from .config/mise.lock; ADR 0024), the stack's sync
-(python: `uv sync --locked`), `bd bootstrap` in a beads repo (its database comes from refs/dolt/data, not from git),
-then `prek install -c .config/pre-commit-config.yaml`. A repo with LFS also needs `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's `recipes/pre-commit-config.yaml`; bd hooks come first.
+After a clone, in order, as plain commands (before `mise trust` every mise shim refuses, uv and just included):
+
+1. `mise trust --yes && mise install --locked` (exact pins of `.config/mise.toml`, from `.config/mise.lock`; ADR 0024)
+2. the stack's sync (python: `uv sync --locked`)
+3. beads repo: `bd bootstrap` (its database comes from refs/dolt/data, not git)
+4. `prek install -c .config/pre-commit-config.yaml`
+
+LFS repo: `git lfs install --skip-repo` once per user. After a pin bump: `just tools`. Recipe: blueprint's
+`recipes/pre-commit-config.yaml`; bd hooks first.
 
 ## Tool versions
 
-Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) is pinned exactly in `.config/mise.toml` and locked in
-`.config/mise.lock`; agent CLIs (codex, claude code, opencode, gemini) are never pinned (they update themselves per machine), and
-a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; never install one with brew, apt or a curl script for this repo. A bump is a commit: edit the version, run
-`mise lock`, commit both. `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not pin them again.
+- Every tool that builds or tests the repo (uv, just, prek, bd, an engine editor) → exact pin in `.config/mise.toml`, locked
+  in `.config/mise.lock`. Never install one via brew, apt or a curl script for this repo.
+- Agent CLIs (codex, claude code, opencode, gemini) → never pinned. Machine-owned tools (git) → a minimum (`git = ">=2.40"`).
+- Bump = one commit: edit the version, `mise lock`, commit both.
+- `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not repeat them.
 
 ## No CI
 
-No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the
-machine that pushes are the only enforcement, so run `just check` before every push and never skip the hook. A
-`.github/workflows` or `.github/actions` folder fails `gate.no-ci`: delete it. A duty a workflow carried that is not CI
-(image publish, deploy, a scheduled eval) becomes a local command or waits for an owner decision; never keep a workflow to hold it.
+No GitHub Actions CI (shelf ADR 0027). The pre-push hook and `just check` on the pushing machine are the only enforcement →
+`just check` before every push, never skip the hook. `.github/workflows` or `.github/actions` fails `gate.no-ci`: delete it.
+A non-CI duty a workflow held (image publish, deploy, scheduled eval) → a local command or an owner decision; never keep a
+workflow for it.
 
 ## Exceptions
 
-An exception to a blueprint rule (an override, an ignored path in `docs/blueprint/blueprint.toml`) carries a reason and
-either `expires = <date>` or `adr = "NNNN"`, an accepted ADR in `docs/adr/` that records the durable decision. The gate
-reports an exception with neither, or naming an ADR that is missing or not accepted.
+An exception to a blueprint rule (an override, an ignored path in `docs/blueprint/blueprint.toml`) carries a reason + either
+`expires = <date>` or `adr = "NNNN"` (an accepted ADR in `docs/adr/`). The gate reports one with neither, or naming a missing
+or unaccepted ADR.
 
 ## Adding a check
 
-Plant a violation, see the gate fail, add the check to `just check` (a hook only if it takes seconds), remove the violation, see green.
+Plant a violation → see the gate fail → add the check to `just check` (to a hook only if it takes seconds) → remove the
+violation → see green.

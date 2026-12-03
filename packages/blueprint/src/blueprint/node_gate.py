@@ -1,17 +1,23 @@
 """The node stack's gate steps, rendered from the tool configs a folder commits (`blueprint gate render`).
 
 a2kay wrote these by hand for its `ui/` folder: Biome, tsc, knip, dependency-cruiser and vitest, behind one locked install. The tool is the
-repo's choice, read from its config file: a folder with no `biome.json` gets no `ui-lint`, one with ESLint is left to its own recipe.
-Step names are `ui-<slot>` (`ui-arch` is the node twin of python's `arch`: both are the layering check, over different languages).
+repo's choice, read from its config file: a folder with no `biome.json` gets no `lint`, one with ESLint is left to its own recipe.
+A folder below the root is a just module named after it (shelf-zc4m.2): the steps are `<folder>::<slot>` (`ui::arch` is the node twin of
+python's `arch`: both are the layering check, over different languages), the recipes run in the folder, and `<folder>/mod.just` is the
+repo's own file that imports the rendered body and holds its custom recipes. A node folder at the repo root has no module: flat
+`ui-<slot>` recipes, as before.
 One folder gets the set: the first node manifest with a lockfile.
 """
 
 from __future__ import annotations
 
+import os
 import shlex
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint.parts_folder import FOLDER
 from blueprint.profile import detected_stack_roots
 
 if TYPE_CHECKING:
@@ -28,16 +34,50 @@ _HEADER = (
     "# The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,\n"
     "# vitest), after one locked install.\n"
 )
-INPUT_STEPS = ("ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test")
+_MODULE_HEADER = (
+    "# Rendered by `blueprint gate render` -- never edit. The body of the `{name}` module: `{folder}/mod.just` imports it and holds the\n"
+    "# repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).\n"
+    "# The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,\n"
+    "# vitest), after one locked install. A module recipe runs in its folder.\n"
+)
+SLOTS = ("lint", "types", "deps", "arch", "test")
+# The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
+INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
+NODE_PART = f"{FOLDER}/node.just"
 
 
 @dataclass(frozen=True)
 class NodePlan:
-    """The node folder's rendered part: the folder, the steps `check` runs, and the part's text."""
+    """The node folder's rendered parts: the folder, the steps `check` runs, each part's text by path, and the module (empty when flat)."""
 
     folder: str
     steps: tuple[str, ...]
-    text: str
+    files: dict[str, str]
+    module: str = ""
+
+    @property
+    def inputs_keys(self) -> dict[str, str]:
+        """The default-input key (`ui-lint`) of each step this plan renders (`ui::lint`)."""
+        return {f"ui-{step.rsplit('::', 1)[-1].removeprefix('ui-')}": step for step in self.steps}
+
+
+def module_name(folder: str) -> str:
+    """The just module of a node folder below the root: the folder's own name (`frontend`, or `ui` for `apps/ui`)."""
+    return PurePosixPath(folder).name
+
+
+def module_body_path(folder: str) -> str:
+    return f"{FOLDER}/modules/{module_name(folder)}.just"
+
+
+def module_justfile(folder: str) -> str:
+    """The repo's own file of the module, which `blueprint gate render` creates once: it imports the rendered body."""
+    return f"{folder}/mod.just"
+
+
+def module_import(folder: str) -> str:
+    """The line of `<folder>/mod.just` that pulls the rendered body in (the path is relative to that file)."""
+    return f"import '{os.path.relpath(module_body_path(folder), folder)}'"
 
 
 def plan(repo: Path) -> NodePlan | None:
@@ -47,11 +87,24 @@ def plan(repo: Path) -> NodePlan | None:
             continue
         if not (repo / folder / LOCKFILE).is_file():
             continue
-        chosen = _recipes(repo / folder, folder)
-        if chosen:
-            install = _install(folder)
-            text = _HEADER + "\n" + "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
-            return NodePlan(folder, tuple(step for step, _ in chosen), text)
+        module = folder != "."
+        chosen = _recipes(repo / folder, "." if module else folder, module=module)
+        if not chosen:
+            continue
+        install = _install("." if module else folder, "install" if module else "ui-install")
+        body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
+        if not module:
+            return NodePlan(folder, tuple(f"ui-{slot}" for slot, _ in chosen), {NODE_PART: _HEADER + "\n" + body})
+        name = module_name(folder)
+        mod_path = os.path.relpath(module_justfile(folder), FOLDER)
+        mod = (
+            "# Rendered by `blueprint gate render` -- never edit. Declares the node folder's just module; its recipes are "
+            f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
+            f"mod {name} '{mod_path}'\n"
+        )
+        body = _MODULE_HEADER.format(name=name, folder=folder) + "\n" + body
+        steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
+        return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
 
 
@@ -73,7 +126,7 @@ def _package_mentions(root: Path, word: str) -> bool:
     return package.is_file() and word in package.read_text()
 
 
-def _install(folder: str) -> str:
+def _install(folder: str, name: str) -> str:
     lock = f"{folder}/.node-install.lock" if folder != "." else ".node-install.lock"
     modules = f"{folder}/node_modules" if folder != "." else "node_modules"
     run = INSTALL if folder == "." else f"( cd {shlex.quote(folder)} && {INSTALL} )"
@@ -83,7 +136,7 @@ def _install(folder: str) -> str:
 # is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
 # after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]
-ui-install:
+{name}:
     #!/usr/bin/env bash
     set -euo pipefail
     root="$PWD"
@@ -94,16 +147,16 @@ ui-install:
     until mkdir "$lock" 2>/dev/null; do
         holder="$(cat "$lock/pid" 2>/dev/null || true)"
         if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            echo "ui-install: reclaiming $lock, its holder pid $holder is dead" >&2
+            echo "{name}: reclaiming $lock, its holder pid $holder is dead" >&2
             rm -rf "$lock"
             continue
         fi
         if [ "$waited" -ge "$limit" ]; then
-            echo "ui-install: waited ${{limit}}s for $lock, held by pid ${{holder:-unknown}}; delete it if no install runs" >&2
+            echo "{name}: waited ${{limit}}s for $lock, held by pid ${{holder:-unknown}}; delete it if no install runs" >&2
             exit 1
         fi
         if [ "$waited" -eq "${{BLUEPRINT_INSTALL_NOTICE:-10}}" ]; then
-            echo "ui-install: waiting for $lock, held by pid ${{holder:-unknown}}; fails after ${{limit}}s" >&2
+            echo "{name}: waiting for $lock, held by pid ${{holder:-unknown}}; fails after ${{limit}}s" >&2
         fi
         waited=$((waited + 1))
         sleep 1
@@ -113,24 +166,28 @@ ui-install:
     [ -d "$root/{modules}" ] || {run}"""
 
 
-def _recipes(root: Path, folder: str) -> list[tuple[str, str]]:
-    def recipe(name: str, doc: str, command: str) -> tuple[str, str]:
-        return name, f"# {doc}\n[group('gate')]\n{name}: ui-install\n    {_in(folder, f'{RUN} {command}')}"
+def _recipes(root: Path, folder: str, *, module: bool) -> list[tuple[str, str]]:
+    """`(slot, recipe text)` of each tool the folder configures; a module's recipes are the bare slot, a flat folder's `ui-<slot>`."""
+    install = "install" if module else "ui-install"
+
+    def recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
+        name = slot if module else f"ui-{slot}"
+        return slot, f"# {doc}\n[group('gate')]\n{name}: {install}\n    {_in(folder, f'{RUN} {command}')}"
 
     out: list[tuple[str, str]] = []
     if _has(root, "biome.json", "biome.jsonc"):
-        out.append(recipe("ui-lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
+        out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
     if _has(root, "tsconfig.json"):
-        out.append(recipe("ui-types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
+        out.append(recipe("types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
     if _has(root, "knip.json", "knip.jsonc") or _package_mentions(root, '"knip"'):
-        out.append(recipe("ui-deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
+        out.append(recipe("deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
     if _has(root, ".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"):
         config = next(n for n in (".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs") if (root / n).is_file())
         target = "src" if (root / "src").is_dir() else "*.js"
         out.append(
-            recipe("ui-arch", "dependency-cruiser: the layering rules of the folder's config.", f"depcruise {target} --config {config}")
+            recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", f"depcruise {target} --config {config}")
         )
     if _package_mentions(root, "vitest"):
         coverage = " --coverage" if _package_mentions(root, "coverage") else ""
-        out.append(recipe("ui-test", "vitest, headless, run once.", f"vitest run{coverage}"))
+        out.append(recipe("test", "vitest, headless, run once.", f"vitest run{coverage}"))
     return out

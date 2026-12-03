@@ -1,7 +1,9 @@
-"""`blueprint gate render` for a node stack: the `ui-*` steps, each rendered only for the tool whose config the folder commits.
+"""`blueprint gate render` for a node stack: a just module named after the folder (`ui::lint`), each step rendered only for the tool whose
+config the folder commits.
 
-The recipes are what a2kay wrote by hand (Biome, tsc, knip, dependency-cruiser, vitest, one locked `pnpm install`); the tool is the repo's
-choice, read from its config file, never hard-coded: no `biome.json`, no `ui-lint`.
+The recipes are what a2kay wrote by hand (Biome, tsc, knip, dependency-cruiser, vitest, one locked `pnpm install`); the tool is the
+repo's choice, read from its config file, never hard-coded: no `biome.json`, no `lint`. A folder below the root is a module
+(shelf-zc4m.2): `<folder>/mod.just` is the repo's, the rendered recipes are imported into it. A node folder at the root stays flat.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ ALL_CONFIG = {
     "knip.json": "{}",
     ".dependency-cruiser.cjs": "module.exports = {}",
 }
+MODULE = ".config/blueprint/modules/ui.just"
+NODE = ".config/blueprint/node.just"
 
 
 def _node(repo: Repo, folder: str = "ui", lock: str = "pnpm-lock.yaml", config: dict[str, str] | None = None) -> None:
@@ -40,93 +44,123 @@ def _node(repo: Repo, folder: str = "ui", lock: str = "pnpm-lock.yaml", config: 
 def _steps(repo: Repo) -> list[str]:
     base = render.parts(repo.root)[".config/blueprint/base.just"]
     line = next(line for line in base.splitlines() if line.startswith("check:"))
-    return re.findall(r'"([\w-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
+    return re.findall(r'"([\w:-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
 
 
-def test_a_node_folder_with_every_config_renders_the_five_steps_and_the_install(repo: Repo) -> None:
+def test_a_node_folder_with_every_config_renders_a_module_of_five_steps_and_the_install(repo: Repo) -> None:
     _node(repo)
     parts = render.parts(repo.root)
-    assert ".config/blueprint/node.just" in parts
-    node = parts[".config/blueprint/node.just"]
-    for recipe in ("ui-install", "ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"):
-        assert f"\n{recipe}:" in node or f"\n{recipe}: " in node
-    assert {"ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"} <= set(_steps(repo))
-    assert "ui-install" not in _steps(repo)
+    assert "mod ui '../../ui/mod.just'" in parts[NODE]  # explicit path: a bare `mod ui` in an imported file resolves next to that file
+    for recipe in ("install", "lint", "types", "deps", "arch", "test"):
+        assert f"\n{recipe}:" in parts[MODULE] or f"\n{recipe}: " in parts[MODULE]
+    assert {"ui::lint", "ui::types", "ui::deps", "ui::arch", "ui::test"} <= set(_steps(repo))
+    assert "ui::install" not in _steps(repo)
+    assert not any(line.startswith("ui-") for text in parts.values() for line in text.splitlines())  # no folder prefix on a recipe
 
 
-def test_each_recipe_runs_its_tool_in_the_folder_with_the_pinned_binary(repo: Repo) -> None:
+def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(repo: Repo) -> None:
     _node(repo)
-    node = render.parts(repo.root)[".config/blueprint/node.just"]
-    assert "cd ui && pnpm exec biome ci --error-on-warnings ." in node
-    assert "cd ui && pnpm exec tsc --noEmit" in node
-    assert "cd ui && pnpm exec knip" in node
-    assert "cd ui && pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in node
-    assert "cd ui && pnpm exec vitest run --coverage" in node
+    module = render.parts(repo.root)[MODULE]
+    assert "cd " not in module.replace("( cd", "")  # a module recipe already runs in its folder
+    assert "    pnpm exec biome ci --error-on-warnings ." in module
+    assert "    pnpm exec tsc --noEmit" in module
+    assert "    pnpm exec knip" in module
+    assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
+    assert "    pnpm exec vitest run --coverage" in module
 
 
 def test_the_install_takes_an_atomic_mkdir_lock_so_parallel_steps_install_once(repo: Repo) -> None:
     _node(repo)
-    node = render.parts(repo.root)[".config/blueprint/node.just"]
-    assert 'until mkdir "$lock"' in node
-    assert 'lock="$root/ui/.node-install.lock"' in node
-    assert "( cd ui && pnpm install --frozen-lockfile )" in node
-    assert "ui-install" in node.split("\nui-lint:")[1].split("\n")[0]  # the step depends on it
+    module = render.parts(repo.root)[MODULE]
+    assert 'until mkdir "$lock"' in module
+    assert 'lock="$root/.node-install.lock"' in module
+    assert "pnpm install --frozen-lockfile" in module
+    assert "install" in module.split("\nlint:")[1].split("\n")[0]  # the step depends on it
 
 
 @pytest.mark.parametrize("missing", ["biome.json", "tsconfig.json", "knip.json", ".dependency-cruiser.cjs"])
 def test_a_step_is_rendered_only_for_a_tool_the_folder_configures(repo: Repo, missing: str) -> None:
     _node(repo, config={k: v for k, v in ALL_CONFIG.items() if k != missing})
-    step = {"biome.json": "ui-lint", "tsconfig.json": "ui-types", "knip.json": "ui-deps", ".dependency-cruiser.cjs": "ui-arch"}[missing]
-    assert step not in _steps(repo)
-    assert f"\n{step}:" not in render.parts(repo.root)[".config/blueprint/node.just"]
+    slot = {"biome.json": "lint", "tsconfig.json": "types", "knip.json": "deps", ".dependency-cruiser.cjs": "arch"}[missing]
+    assert f"ui::{slot}" not in _steps(repo)
+    assert f"\n{slot}:" not in render.parts(repo.root)[MODULE]
 
 
 def test_knip_in_package_json_counts_as_its_config(repo: Repo) -> None:
     _node(repo, config={})
     repo.write("ui/package.json", '{"knip":{},"devDependencies":{"vitest":"1"}}')
-    assert "ui-deps" in _steps(repo)
+    assert "ui::deps" in _steps(repo)
 
 
 @pytest.mark.parametrize("lock", ["package-lock.json", "yarn.lock"])
 def test_an_npm_or_yarn_lock_renders_no_node_steps(repo: Repo, lock: str) -> None:
     _node(repo, lock=lock)
-    assert ".config/blueprint/node.just" not in render.parts(repo.root)
+    assert NODE not in render.parts(repo.root)
+    assert MODULE not in render.parts(repo.root)
 
 
 def test_a_node_repo_with_no_lockfile_renders_no_node_steps(repo: Repo) -> None:
     repo.write("ui/package.json", PACKAGE)
     repo.write("ui/biome.json", "{}")
-    assert ".config/blueprint/node.just" not in render.parts(repo.root)
+    assert NODE not in render.parts(repo.root)
 
 
 def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
     _node(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
-    for step in ("ui-lint", "ui-types", "ui-deps", "ui-arch", "ui-test"):
+    for step in ("ui::lint", "ui::types", "ui::deps", "ui::arch", "ui::test"):
         assert table[step] == ["ui/*", "mise.*", "*config/mise.*"]
 
 
-def test_a_node_folder_at_the_repo_root_has_no_cd_and_no_narrow_default(repo: Repo) -> None:
+def test_a_node_folder_at_the_repo_root_stays_flat_with_no_cd_and_no_narrow_default(repo: Repo) -> None:
     _node(repo, folder=".")
     parts = render.parts(repo.root)
-    assert "pnpm exec biome ci --error-on-warnings ." in parts[".config/blueprint/node.just"]
-    assert "cd ." not in parts[".config/blueprint/node.just"]
+    assert "pnpm exec biome ci --error-on-warnings ." in parts[NODE]
+    assert "cd ." not in parts[NODE]
+    assert "mod " not in parts[NODE]
     assert tomllib.loads(parts[render.INPUTS_PART])["ui-lint"] == ["*"]
 
 
 def test_a_depcruise_target_is_src_when_the_folder_has_one(repo: Repo) -> None:
     _node(repo)
     repo.write("ui/src/a.ts", "export {}")
-    assert "depcruise src --config" in render.parts(repo.root)[".config/blueprint/node.just"]
+    assert "depcruise src --config" in render.parts(repo.root)[MODULE]
+
+
+def test_write_creates_the_modules_own_justfile_once_and_never_overwrites_it(repo: Repo) -> None:
+    _node(repo)
+    render.write(repo.root)
+    assert (repo.root / "ui/mod.just").read_text().startswith("import '../.config/blueprint/modules/ui.just'")
+    repo.write("ui/mod.just", "import '../.config/blueprint/modules/ui.just'\n\nstorybook:\n    pnpm exec storybook dev\n")
+    render.write(repo.root)
+    assert "storybook:" in (repo.root / "ui/mod.just").read_text()
+    assert render.check(repo.root) == 0
+
+
+def test_check_reports_a_module_justfile_that_does_not_import_its_rendered_part(repo: Repo) -> None:
+    _node(repo)
+    render.write(repo.root)
+    repo.write("ui/mod.just", "storybook:\n    true\n")
+    assert any("ui/mod.just" in line for line in render.drift(repo.root))
+
+
+def test_the_root_justfile_imports_the_mod_part_and_not_the_module_body(repo: Repo) -> None:
+    _node(repo)
+    render.write(repo.root)
+    root = (repo.root / "justfile").read_text()
+    assert "import '.config/blueprint/node.just'" in root
+    assert "modules/ui.just" not in root  # the body is imported by ui/mod.just; at the root its recipes would be flat
 
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
-def test_the_rendered_node_part_is_valid_just_and_the_repo_stays_current(repo: Repo) -> None:
+def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo) -> None:
     _node(repo)
     render.write(repo.root)
-    done = subprocess.run(["just", "--list"], cwd=repo.root, capture_output=True, text=True, check=False)
+    done = subprocess.run(["just", "--list", "--list-submodules"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
-    assert "ui-lint" in done.stdout
+    assert "ui::lint" in done.stdout or "lint" in done.stdout
+    dry = subprocess.run(["just", "--dry-run", "ui::lint"], cwd=repo.root, capture_output=True, text=True, check=False)
+    assert dry.returncode == 0, dry.stderr
     assert render.check(repo.root) == 0
 
 

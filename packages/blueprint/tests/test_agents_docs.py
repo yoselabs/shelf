@@ -87,3 +87,13 @@ def test_an_old_copy_equal_to_its_template_is_adopted(tmp_path: Path) -> None:
     editing.write_text(editing.read_text().removeprefix(agents_docs.HEADER))
     assert render.write(root) == ["docs/agents/editing.md"]
     assert editing.read_text().startswith(agents_docs.HEADER)
+
+
+def test_writing_for_agents_is_rendered_in_every_repo_and_listed_in_the_block(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    assert (root / "docs/agents/writing-for-agents.md").is_file()
+    assert (
+        "[docs/agents/writing-for-agents.md](docs/agents/writing-for-agents.md) | before writing text an agent reads"
+        in (root / "AGENTS.md").read_text()
+    )

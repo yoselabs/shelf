@@ -9,8 +9,11 @@ from blueprint.concerns.gate import (
     gate_git,
     gate_guards,
     gate_inputs,
+    gate_just_comment_paths,
+    gate_just_quoting,
     gate_lfs,
     gate_lint_paths,
+    gate_minimum_version,
     gate_no_ci,
     gate_recipes,
 )
@@ -74,4 +77,13 @@ check(
 )(gate_recipes.shadowing)
 check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], when set, covers every tracked .py file")(
     gate_lint_paths.lint_paths_cover
+)
+check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
+    gate_minimum_version.minimum_version
+)
+check("gate.just-quoting", "no recipe parameter stands outside quotes in a shell body (it splits on spaces)")(
+    gate_just_quoting.just_quoting
+)
+check("gate.just-comment-paths", "a backticked path in a justfile comment exists (from the repo root or the comment's module folder)")(
+    gate_just_comment_paths.comment_paths
 )

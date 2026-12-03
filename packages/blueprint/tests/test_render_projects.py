@@ -47,7 +47,7 @@ def test_backend_and_frontend_steps_are_tagged_with_their_project(repo: Repo) ->
     labels = _labels(repo)
     assert labels["typecheck"] == "backend:typecheck"
     assert labels["test"] == "backend:test"
-    assert labels["ui-types"] == "frontend:ui-types"
+    assert labels["frontend::types"] == "frontend:frontend::types"
     assert labels["blueprint"] == "repo:blueprint"
     assert labels["secrets"] == "repo:secrets"
 
@@ -57,7 +57,7 @@ def test_the_root_project_is_named_root(repo: Repo) -> None:
     _node(repo, "ui")
     labels = _labels(repo)
     assert labels["typecheck"] == "root:typecheck"
-    assert labels["ui-types"] == "ui:ui-types"
+    assert labels["ui::types"] == "ui:ui::types"
 
 
 def test_the_release_gate_tags_its_whole_forms_too(repo: Repo) -> None:
