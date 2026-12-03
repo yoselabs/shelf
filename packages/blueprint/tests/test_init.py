@@ -6,12 +6,12 @@ import shutil
 import tomllib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import init
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
 
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -105,6 +105,10 @@ def test_hooks_write_the_config_and_run_prek_install(repo: Repo, capsys: pytest.
     assert "install -c .config/pre-commit-config.yaml" in (repo.bin_dir / "prek.calls").read_text().splitlines()
 
 
+@pytest.mark.slow(
+    budget=60,
+    reason="a real `prek install` (hooks=True): 18 to 21 s alone here, over the 20 s default; a fake installer proves nothing",
+)
 def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _python_repo(repo)
     repo.write(".pre-commit-config.yaml", "repos: []\n")
@@ -113,6 +117,10 @@ def test_an_existing_hook_config_is_kept(repo: Repo, capsys: pytest.CaptureFixtu
     assert not (repo.root / ".config/pre-commit-config.yaml").exists()
 
 
+@pytest.mark.slow(
+    budget=60,
+    reason="a real `prek install` (hooks=True): 18 to 21 s alone here, over the 20 s default; a fake installer proves nothing",
+)
 def test_an_existing_hook_config_in_config_is_kept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _python_repo(repo)
     repo.write(".config/pre-commit-config.yaml", "repos: []\n")

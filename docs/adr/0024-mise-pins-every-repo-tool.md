@@ -5,7 +5,7 @@ statement: Each repo pins the tools that build or test it exactly in mise.toml, 
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
-updated: 2026-11-20
+updated: 2026-12-03
 distilled_into: blueprint stack.tool-pins, stack.agent-cli-pins, stack.tools-installed (concerns/tool_pins.py); the shelf's mise.toml, mise.lock and `just tools`
 ---
 
@@ -45,3 +45,4 @@ pinned agent CLI (list: `blueprint/tools.toml`); as a new checkpoint it warns un
 - 2026-10-27: gitleaks leaves the pins (owner: remove gitleaks everywhere); blueprint's `secrets.scanner` checkpoint and the tool-pin rule for it are removed. The sops checks stay.
 - 2026-11-20: gitleaks returns to the pins (mission blueprint-multi-stack-contracts, task 6). The 2026-10-27 removal paid for a full-history scan in the gate; the scan now covers only staged or changed code (`python -m blueprint.secret_scan staged|range|full`), and `secrets.scanner` checks the pin and that a hook or the gate runs it.
 - 2026-11-20: amended (shelf-y4je, owner): agent CLIs are never pinned; machine-owned tools get a floor.
+- 2026-12-03: amended (shelf-aawb, owner): every repo with a code stack pins ripgrep (rg) and ast-grep, locked; agents search with rg and bulk-edit with ast-grep, and an unpinned one sends them hunting for a binary on disk. `stack.tool-pins` requires both; `stack.tools-installed` asks their version.
