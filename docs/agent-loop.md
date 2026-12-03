@@ -209,10 +209,12 @@ STEPS:
 8. **Close the loop** (ADR 0009) — the change isn't done when the code is right, it's done
    when the shelf's shared surfaces agree with it and `main` carries it:
    - `just catalog` if `catalog/*.toml` or `use-cases/*.toml` changed — a stale derived README lies.
-   - Append a `ledger/00NN-<slug>.toml` **`delivery`** row (grep `ledger/*.toml` for `^event` for
-     the existing vocabulary — don't invent a new one). If the same session also completes the
-     repoint (step 6) and it holds, append a **separate** `verdict` row (`adopted`/`kept`) — two
-     events, two rows, never one row wearing both hats.
+   - Append a `ledger/00NN-<slug>.toml` **`delivery`** row only for a package's **first release** or a
+     **contract-breaking** one (grep `ledger/*.toml` for `^event` for the existing vocabulary — don't
+     invent a new one). Any other release adds no row: the tag and the package's `CHANGELOG.md` are its
+     record (2026-12-03: 285 of 403 tags had no row, and nothing checks one). When a consumer adopts or
+     rejects, append a **separate** `verdict` row (`adopted`/`kept`/`rejected`) — two events, two rows,
+     never one row wearing both hats.
    - If this closed a bead, `bd close <id>` in the same change; if only partially closed,
      `bd update <id> --append-notes "<what remains>"` instead of closing it.
    - `just check` green, **then merge `work/<project>` into `main` and push** — a promotion that
@@ -225,7 +227,7 @@ Push rejected (non-fast-forward, another session got there first)? `pull --rebas
 one-concept-per-file keeps textual conflicts rare by construction.
 
 OUTPUT: a tagged, catalog-listed package on `main`; the origin consumer repointed at it; a
-`CHANGELOG.md` entry if the change was breaking; a ledger row; no dangling worktree or branch.
+`CHANGELOG.md` entry if the change was breaking; a ledger row when it is a first or breaking release; no dangling worktree or branch.
 
 ---
 
