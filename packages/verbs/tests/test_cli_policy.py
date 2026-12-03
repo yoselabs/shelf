@@ -155,7 +155,7 @@ async def test_the_hooks_render_decide_the_exit_and_run_the_call(capsys: pytest.
     hooks = verbs.CliHooks(
         call=call,
         render=lambda name, value: f"<{name} {value}>",
-        exit_for=lambda _name, value: 4 if value.get("remote") else 0,
+        exit_for=lambda _name, value: 4 if isinstance(value, dict) and value.get("remote") else 0,
         render_error=lambda exc: f"E:{exc}",
     )
     assert await _run(_app(), ["task", "list", "--repo", "/r"], hooks=hooks) == 4

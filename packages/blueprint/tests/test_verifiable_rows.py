@@ -42,7 +42,7 @@ def test_a_missing_unused_coroutine_fails_and_is_named(repo: Repo) -> None:
     assert "unused-coroutine" in row.evidence
 
 
-def test_a_kind_turned_off_fails_each_of_the_five(repo: Repo) -> None:
+def test_a_kind_turned_off_fails_each_required_kind(repo: Repo) -> None:
     for kind in verifiable.PYREFLY_KINDS:
         kept = [k for k in verifiable.PYREFLY_KINDS if k != kind]
         row = _row(repo, _PYREFLY, _errors(*kept) + f"{kind} = false\n")
@@ -50,8 +50,8 @@ def test_a_kind_turned_off_fails_each_of_the_five(repo: Repo) -> None:
         assert kind in row.evidence
 
 
-def test_explicit_any_is_not_among_the_required_kinds() -> None:
-    assert "explicit-any" not in verifiable.PYREFLY_KINDS  # an owner decision: 535 sites in the shelf's src
+def test_explicit_any_is_a_required_kind_and_a_repo_without_it_fails() -> None:
+    assert "explicit-any" in verifiable.PYREFLY_KINDS  # owner, 2026-12-03: no written Any
 
 
 # -- ruff-rules-kept -----------------------------------------------------------------------------------------------------------------------

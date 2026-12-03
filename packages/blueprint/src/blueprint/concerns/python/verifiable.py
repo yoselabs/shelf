@@ -2,9 +2,10 @@
 
 Four rows, each reading the repo's config and judging it against a fixed set:
 
-- `pyrefly-errors`: the type-checker error kinds that catch what a test would otherwise have to (a forgotten `await`, an `Any` leaking out
-  of a typed function, a suppression that suppresses nothing) are all `error`. Not `explicit-any`: 535 sites in the shelf's own `src`,
-  private code included, an owner decision. Not `unused-call-result`: 3,933 hits in the shelf, too noisy to be a gate.
+- `pyrefly-errors`: the type-checker error kinds that catch what a test would otherwise have to (a forgotten `await`, a written `Any`,
+  an `Any` leaking out of a typed function, a suppression that suppresses nothing) are all `error`. `explicit-any` is the owner's call
+  (2026-12-03: no written `Any`); a package not clean yet switches it off in its own sub-config, as a visible ledger. Not
+  `unused-call-result`: 3,933 hits in the shelf, too noisy to be a gate.
 - `ruff-rules-kept`: the ruff rules that replace a test of a known Python trap stay selected (a closure bound late, a mutable default, a
   shared class attribute, a `global`, a loop variable overwritten, a builtin shadowed, a redefinition, blocking calls in async code).
 - `pure-core-imports`: a pure core a repo declares (`[tool.blueprint.verify] pure-core = ["app.core"]`) has an import-linter `forbidden`
@@ -26,7 +27,14 @@ from blueprint.model import FixedBy, check, failing, not_applicable, passing
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
 
-PYREFLY_KINDS = ("unused-coroutine", "no-any-return-explicit", "no-any-return-implicit", "unused-ignore", "unused-type-ignore")
+PYREFLY_KINDS = (
+    "unused-coroutine",
+    "explicit-any",
+    "no-any-return-explicit",
+    "no-any-return-implicit",
+    "unused-ignore",
+    "unused-type-ignore",
+)
 RUFF_CODES = ("B023", "B006", "RUF012", "PLW0603", "PLW2901", "A001", "F811", "ASYNC")
 AMBIENT_MODULES = ("time", "os", "socket", "random", "datetime")
 

@@ -918,6 +918,7 @@ untyped-import = "error"
 unnecessary-type-conversion = "error"
 unannotated-return = "error"
 unused-coroutine = "error"
+explicit-any = "error"
 no-any-return-explicit = "error"
 no-any-return-implicit = "error"
 unused-ignore = "error"
@@ -953,18 +954,21 @@ matches = "packages/any-speech/src/any_speech/adapters/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+explicit-any = false
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-browser/src/any_browser/patchright.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+explicit-any = false
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-browser/src/any_browser/playwright.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+explicit-any = false
 
 [[tool.pyrefly.sub-config]]
 matches = "packages/any-browser/tests/*.py"
@@ -973,6 +977,7 @@ matches = "packages/any-browser/tests/*.py"
 # lighter test bar below rather than inherit it.
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false
@@ -987,6 +992,7 @@ matches = "packages/plugin-surface/tests/**/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false
@@ -1003,12 +1009,263 @@ unannotated-return = false
 matches = "packages/*/tests/**"
 
 [tool.pyrefly.sub-config.errors]
+explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false
 implicit-any-attribute = false
 implicit-any-empty-container = false
 unannotated-return = false
+
+
+# explicit-any is an error (owner, 2026-12-03: no written Any). Debt ledger, bead shelf-BEAD: each block below switches it off for one
+# package's src until that package is cleaned; delete the block with the last site. The tests blocks above carry the same switch (stage 2).
+# Only the FIRST matching sub-config applies, so a package block sits where no earlier block matches its src.
+[[tool.pyrefly.sub-config]]
+matches = "packages/a2effect/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 22 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-breaker/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 3 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-browser/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 37 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-contract/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 12 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-frontmatter/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 14 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-json-doc/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 4 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-markdown/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 4 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-pipeline/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 17 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-plan/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 4 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-proc/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 9 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-shell-policy/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 2 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-speech/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 18 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-ttl-cache/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 1 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/any-versioned/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 6 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/anyembed/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 8 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/anyllm/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 19 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/async-scope/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 15 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/beads-client/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 7 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/blueprint/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 62 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/content-extract/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 2 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/coupling-report/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 23 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/gate-runner-python/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 7 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/http-fetch/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 2 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/json-in-html/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 30 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/json-match/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 9 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/jsonl-log/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 5 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/lean-wire/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 10 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/llm-wobble/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 9 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/mcp-app/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 7 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/mcp-bridge/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 3 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/mcp-call/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 11 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/mcp-steps/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 22 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/mutation-prune/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 2 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/page-tsv/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 27 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/path-pattern/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 1 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/settings-base/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 1 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/stream-proc/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 6 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/test-lineage/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 1 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/verb-cli/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 53 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/yaml-merge/src/**"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 52 sites
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/convert-md/bench/run_bench.py"
+
+[tool.pyrefly.sub-config.errors]
+explicit-any = false  # 1 site: parsed JSON return, assess (JSON alias or TypedDict)
 
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]

@@ -27,14 +27,17 @@ import inspect
 import json
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
 from fastmcp.tools import ToolResult
 
 from verbs._invoke import invoke
+from verbs._jsondoc import obj
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from verbs._jsondoc import JsonObject
 
 #: The most of ``details`` an error's text carries; the envelope keeps them whole.
 DETAILS_CHARS = 2_000
@@ -48,12 +51,10 @@ class TypedError(Protocol):
 
     kind: ClassVar[str]
 
-    def to_envelope_dict(self) -> dict[str, Any]: ...  # Any: an error envelope is JSON; tool functions have any signature
+    def to_envelope_dict(self) -> JsonObject: ...
 
 
-def envelope_text(
-    envelope: Mapping[str, Any], *, details_chars: int = DETAILS_CHARS
-) -> str:  # Any: an error envelope is JSON; tool functions have any signature
+def envelope_text(envelope: Mapping[str, object], *, details_chars: int = DETAILS_CHARS) -> str:
     """What an agent reads of an error: the message, the hint, and the details as JSON.
 
     Some clients show only the text of a failed call and drop ``structured_content``, so
@@ -71,7 +72,7 @@ def envelope_text(
     return "\n".join(lines)
 
 
-def _envelope_only(_error: TypedError, envelope: Mapping[str, Any]) -> str:
+def _envelope_only(_error: TypedError, envelope: Mapping[str, object]) -> str:
     return envelope_text(envelope)
 
 
@@ -99,7 +100,7 @@ class ErrorWire:
         defect: Callable[[str], TypedError],
         *,
         trace_id: Callable[[BaseException], str] = _fresh_trace_id,
-        text: Callable[[TypedError, Mapping[str, Any]], str] = _envelope_only,  # Any: any tool function
+        text: Callable[[TypedError, Mapping[str, object]], str] = _envelope_only,
         passthrough: tuple[type[BaseException], ...] = (),
         logger: logging.Logger | None = None,
         defect_message: Callable[[BaseException, str], str] = _hidden,
@@ -121,14 +122,14 @@ class ErrorWire:
             self._log.error("internal_error trace_id=%s", trace_id, exc_info=exc)
             typed = exc if isinstance(exc, TypedError) else self._defect(self._defect_message(exc, trace_id))
             envelope = typed.to_envelope_dict()
-            envelope["details"] = {**(envelope.get("details") or {}), "trace_id": trace_id}
+            envelope["details"] = {**obj(envelope.get("details")), "trace_id": trace_id}
         return ToolResult(content=self._text(typed, envelope), structured_content={"error": envelope}, is_error=True)
 
-    def guard(self, fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: any tool function, signature preserved
+    def guard(self, fn: Callable[..., object]) -> Callable[..., object]:
         """Wrap a tool function so every failure leaves as :meth:`result`; FastMCP builds the schema from the kept signature."""
 
         @functools.wraps(fn)
-        async def _guarded(**kwargs: Any) -> Any:
+        async def _guarded(**kwargs: object) -> object:
             try:
                 return await invoke(fn, kwargs)
             except self._passthrough:

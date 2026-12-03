@@ -6,7 +6,7 @@ import functools
 import inspect
 import typing
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from a2effect import UnexpectedDefect
 
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from verb_cli import Lenient
 
     from verbs._cli import Cli, CliHooks
+    from verbs._jsondoc import JsonObject
     from verbs._wire import ErrorWire
 
 #: The attribute an unbound verb (a class's function with `self` taken off, for its signature only) carries.
@@ -40,7 +41,7 @@ class UnboundVerbError(DeclarationError):
 class _Entry:
     """A declared verb as the app holds it before any registry exists."""
 
-    fn: Callable[..., Any]  # Any: a verb's parameters and result are of any type
+    fn: Callable[..., object]
     group: str | None
 
     @property
@@ -56,7 +57,14 @@ class _Entry:
         return {*self.declared.tags, *([f"{GROUP_TAG}{self.group}"] if self.group is not None else [])}
 
 
-def _on(tool: Any, surface: Surface) -> bool:  # Any: a registry tool or an entry: both have `tags`
+class _Tagged(Protocol):
+    """A registry tool or an entry: both have `tags`."""
+
+    @property
+    def tags(self) -> set[str]: ...
+
+
+def _on(tool: _Tagged, surface: Surface) -> bool:
     """A tool is on a surface when it carries that tag, or carries no surface tag at all (a raw tool)."""
     surfaces = {t for t in tool.tags if t.startswith(TAG)}
     return not surfaces or f"{TAG}{surface}" in surfaces
@@ -64,18 +72,18 @@ def _on(tool: Any, surface: Surface) -> bool:  # Any: a registry tool or an entr
 
 def _advertised(tool: Tool) -> Tool:
     """The copy a client sees: the description on one line and none of verbs' own tags (a consumer's tags stay)."""
-    update: dict[str, Any] = {"tags": {t for t in tool.tags if not t.startswith(INTERNAL_PREFIXES)}}
+    update: JsonObject = {"tags": {t for t in tool.tags if not t.startswith(INTERNAL_PREFIXES)}}
     if tool.description:
         update["description"] = " ".join(tool.description.split())
     return tool.model_copy(update=update)
 
 
-def _unbound(fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: a verb's parameters and result are of any type
+def _unbound(fn: Callable[..., object]) -> Callable[..., object]:
     """A class's verb with `self` taken off: its signature and declaration, and a body that says it has no instance."""
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)
-    async def _no_instance(**_: Any) -> Any:  # Any: never returns
+    async def _no_instance(**_: object) -> object:
         msg = f"{fn.__qualname__} was included as a class: it has no instance to run on"
         raise UnboundVerbError(msg)
 
@@ -89,14 +97,14 @@ def _cli_key(group: str | None, name: str) -> str:
     return name if group is None or name.startswith(f"{group}_") else f"{group}_{name}"
 
 
-def _elicits(fn: Callable[..., Any], context: type) -> bool:  # Any: any tool function
+def _elicits(fn: Callable[..., object], context: type) -> bool:
     """Whether `fn` takes a `Context` (bare, optional or annotated): the one verb that may ask a client something."""
     try:
         hints = typing.get_type_hints(fn, include_extras=True)
     except (NameError, TypeError):
         return False
 
-    def holds(hint: Any) -> bool:  # Any: a type hint
+    def holds(hint: object) -> bool:
         if isinstance(hint, type):
             return issubclass(hint, context)
         return any(holds(arg) for arg in typing.get_args(hint))
@@ -104,13 +112,13 @@ def _elicits(fn: Callable[..., Any], context: type) -> bool:  # Any: any tool fu
     return any(holds(h) for h in hints.values())
 
 
-def _tagged(fn: Callable[..., Any], surface: str) -> Callable[..., Any]:  # Any: any tool function
+def _tagged(fn: Callable[..., object], surface: str) -> Callable[..., object]:
     """`fn` that runs as `surface`, so `verbs.surface()` answers inside the verb."""
     from verbs._invoke import invoke  # noqa: PLC0415
     from verbs._surface import in_surface  # noqa: PLC0415
 
     @functools.wraps(fn)
-    async def _run(**kwargs: Any) -> Any:  # Any: any tool function
+    async def _run(**kwargs: object) -> object:
         with in_surface(surface):
             return await invoke(fn, kwargs)
 
@@ -181,7 +189,7 @@ class App:
         assert self._registry is not None  # noqa: S101 - set before any entry is registered
         self._registry.add_tool(tool)
 
-    def add(self, verb: Callable[..., Any], *, group: str | None) -> None:  # Any: a verb's parameters and result are of any type
+    def add(self, verb: Callable[..., object], *, group: str | None) -> None:
         """Register a function or bound method declared with `verbs.read` or `verbs.write`; `group=None` says it is flat, on purpose."""
         if not hasattr(verb, STAMP):
             msg = f"{getattr(verb, '__qualname__', verb)!r} was not declared: decorate it with verbs.read or verbs.write"
@@ -234,7 +242,7 @@ class App:
         """The registry's tools, checked; those on `surface` when given (a parameter marked `verbs.Only` for another surface is gone)."""
         return await self._surface_tools(surface)
 
-    async def server(self, **fastmcp: Any) -> FastMCP:  # Any: FastMCP's own keywords (`lifespan`, `auth`, ...)
+    async def server(self, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords (`lifespan`, `auth`, ...), passed through (`lifespan`, `auth`, ...)
         """A FastMCP server of the verbs on the MCP surface; `fastmcp` keywords go to `FastMCP(...)` (`lifespan=`, `auth=`).
 
         Each tool is guarded by `self.wire`, its schema made lean, its description one line, its internal tags removed; `shape`
@@ -269,14 +277,14 @@ class App:
 
     def _cli_verbs(
         self, aliases: Mapping[str, tuple[str | None, str]]
-    ) -> tuple[dict[str, tuple[str | None, Callable[..., Any]]], dict[int, str]]:  # Any: a verb
+    ) -> tuple[dict[str, tuple[str | None, Callable[..., object]]], dict[int, str]]:
         """The CLI-surface verbs from the entries alone: no registry, so no FastMCP."""
         from verbs._shape import only_names, without  # noqa: PLC0415
 
         light = [_Light(e.name, e.tags, e.fn) for e in self._entries]
         require_known_surfaces(light, self.extra_surfaces)  # type: ignore[arg-type]
         require_grouped(light)  # type: ignore[arg-type]
-        verbs: dict[str, tuple[str | None, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
+        verbs: dict[str, tuple[str | None, Callable[..., object]]] = {}
         names: dict[int, str] = {}
         for entry, tool in zip(self._entries, light, strict=True):
             if not _on(tool, "cli"):
@@ -295,7 +303,7 @@ class App:
         description: str | None = None,
         epilog: str | None = None,
         aliases: Mapping[str, tuple[str | None, str]] | None = None,
-        commands: Mapping[str, Callable[..., Any]] | None = None,  # Any: a command takes and returns any type
+        commands: Mapping[str, Callable[..., object]] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
     ) -> Cli:
@@ -355,7 +363,7 @@ class App:
             server.add_middleware(each)
         return server
 
-    def _api_guard(self, fn: Callable[..., Any]) -> Callable[..., Any]:  # Any: any tool function
+    def _api_guard(self, fn: Callable[..., object]) -> Callable[..., object]:
         """`fn` where an untyped failure is the wire's defect; typed errors, and a verb that elicits, are left to the route."""
         from a2effect import AppError  # noqa: PLC0415
         from fastmcp import Context  # noqa: PLC0415
@@ -368,7 +376,7 @@ class App:
         tagged = _tagged(fn, "api")
 
         @functools.wraps(fn)
-        async def _api_guarded(**kwargs: Any) -> Any:  # Any: any tool function
+        async def _api_guarded(**kwargs: object) -> object:
             try:
                 return await invoke(tagged, kwargs)
             except Exception as exc:
@@ -452,7 +460,7 @@ class _Light:
 
     name: str
     tags: set[str]
-    fn: Callable[..., Any]  # Any: a verb's parameters and result are of any type
+    fn: Callable[..., object]
 
 
 __all__ = ["App", "UnboundVerbError"]
