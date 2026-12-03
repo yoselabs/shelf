@@ -177,7 +177,8 @@ def test_red_rows_from_a_provisional_profile_reach_the_reports_as_owner_rows(rep
     )
     repo.write("src/App/App.csproj", "<Project/>")
     result = run(repo.root, concern="stack", env=repo.env)
-    red = [r for r in result.rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP}]
+    # stack.tool-pins is every code repo's own row (rg and ast-grep, ADR 0024), not the provisional profile's.
+    red = [r for r in result.rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP} and r.id != "stack.tool-pins"]
     assert red
     assert all(r.fixed_by is FixedBy.OWNER and r.evidence.startswith("unproven-standard: ") for r in red)
     data = json.loads(report.as_json(result))

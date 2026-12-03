@@ -124,7 +124,7 @@ def test_no_recipe_installing_the_lock_fails(repo: Repo) -> None:
 
 
 def test_just_from_the_rust_just_dev_dependency_is_not_pinned_again(repo: Repo) -> None:
-    _tools_repo(repo, _PINS.replace('just = "1.58.0"\n', ""))
+    _tools_repo(repo, _PINS.replace('just = "1.58.0"\n', "") + _EDIT_PINS, _LOCK + _EDIT_LOCK)
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n\n[dependency-groups]\ndev = ["rust-just==1.58.0"]\n')
     assert _pins(repo)[0] is Verdict.PASSING
     _tools_repo(repo)
@@ -214,9 +214,51 @@ def test_git_lfs_pinned_in_mise_is_flagged_with_the_reason(repo: Repo) -> None:
     assert "git clone" in evidence
 
 
+_EDIT_PINS = 'ripgrep = "16.0.0"\nast-grep = "0.51.3"\n'
+_EDIT_LOCK = '\n[[tools.ripgrep]]\nversion = "16.0.0"\n\n[[tools.ast-grep]]\nversion = "0.51.3"\n'
+
+
+def _code_repo(repo: Repo, pins: str = _PINS, lock: str = _LOCK) -> None:
+    """A repo with a code stack (python + uv): the tools agents edit with are then required too."""
+    _tools_repo(repo, pins + 'uv = "0.13.0"\n', lock + '\n[[tools.uv]]\nversion = "0.13.0"\n')
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    repo.write("uv.lock", "")
+
+
+def test_a_code_repo_must_pin_rg_and_ast_grep(repo: Repo) -> None:
+    """Agents search with rg and bulk-edit with ast-grep; an unpinned one sends them hunting for a binary on disk."""
+    _code_repo(repo)
+    verdict, evidence = _pins(repo)
+    assert verdict is Verdict.FAILING
+    assert "rg is not pinned" in evidence
+    assert "ast-grep is not pinned" in evidence
+
+
+def test_a_code_repo_pinning_rg_and_ast_grep_passes(repo: Repo) -> None:
+    _code_repo(repo, _PINS + _EDIT_PINS, _LOCK + _EDIT_LOCK)
+    assert _pins(repo)[0] is Verdict.PASSING
+
+
+def test_a_repo_with_no_code_stack_is_not_asked_for_rg_and_ast_grep(repo: Repo) -> None:
+    _tools_repo(repo)
+    assert _pins(repo)[0] is Verdict.PASSING
+
+
+def test_the_audit_asks_rg_and_ast_grep_their_version(repo: Repo) -> None:
+    _code_repo(repo, _PINS + _EDIT_PINS, _LOCK + _EDIT_LOCK)
+    for tool, said in (("bd", "bd version 1.3.1 (dev)"), ("prek", "prek 0.5.5"), ("just", "just 1.58.0"), ("uv", "uv 0.13.0")):
+        repo.fake_tool(repo.bin_dir / tool, said)
+    repo.fake_tool(repo.bin_dir / "rg", "ripgrep 14.1.1")
+    repo.fake_tool(repo.bin_dir / "ast-grep", "ast-grep 0.51.3")
+    verdict, evidence = _rows(repo, audit=True)["stack.tools-installed"]
+    assert verdict is Verdict.FAILING
+    assert "rg 14.1.1 (pin 16.0.0)" in evidence
+    assert "ast-grep" not in evidence
+
+
 def test_a_python_repo_may_run_bare_just_pinned_in_mise(repo: Repo) -> None:
     """`just` from mise (no rust-just dev dependency) is a first-class runner: pinned once, the repo's gate resolves with it."""
-    _tools_repo(repo, _PINS + 'uv = "0.13.0"\n', _LOCK + '\n[[tools.uv]]\nversion = "0.13.0"\n')
+    _tools_repo(repo, _PINS + _EDIT_PINS + 'uv = "0.13.0"\n', _LOCK + _EDIT_LOCK + '\n[[tools.uv]]\nversion = "0.13.0"\n')
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("uv.lock", "")
     assert _pins(repo)[0] is Verdict.PASSING

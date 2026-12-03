@@ -62,7 +62,7 @@ def build_cli() -> VerbCli:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return int(build_cli().parse(argv, prog="test-lineage").call())
+    return build_cli().parse(argv, prog="test-lineage").exit_code()
 
 
 def run() -> None:

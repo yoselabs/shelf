@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2effect import AppError, UnexpectedDefect
 from mcp.shared.exceptions import McpError
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from starlette.requests import Request
 
     from verbs._arg_errors import ArgumentFault
+    from verbs._jsondoc import JsonObject
 
 PROBLEM = "application/problem+json"
 
@@ -121,24 +122,24 @@ def classify(exc: BaseException) -> AppError:
             return UnexpectedDefect(type(cause).__name__)
 
 
-def from_envelope(payload: Mapping[str, Any], errors: Mapping[str, type[AppError]]) -> Response:
+def from_envelope(payload: Mapping[str, object], errors: Mapping[str, type[AppError]]) -> Response:
     """An error result that already carries a wire envelope (an app's own guard made it): its class names the status."""
     cls = errors.get(str(payload.get("code", "")))
     status = (cls.http_status if cls is not None else None) or 500
     return Response(_dump(payload), status_code=status, media_type=PROBLEM)
 
 
-def _errors(exc: ValidationError) -> list[dict[str, Any]]:
+def _errors(exc: ValidationError) -> list[JsonObject]:
     return [{"loc": [str(p) for p in e["loc"]], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
 
 
-def _dump(payload: Mapping[str, Any]) -> bytes:
+def _dump(payload: Mapping[str, object]) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode()
 
 
 def render_fault(fault: ArgumentFault, hint_for: Callable[[str, str], str | None] | None = None) -> AppError:
     """The typed error an argument fault stands for; `hint_for(tool, argument)` may give a hint (it beats the stale-list one)."""
-    details: dict[str, Any] = {"tool": fault.tool, "argument": fault.argument}
+    details: JsonObject = {"tool": fault.tool, "argument": fault.argument}
     hint = hint_for(fault.tool, fault.argument) if hint_for else None
     if not fault.unknown:
         return InvalidArgumentError(fault.message, hint=hint, details=details)

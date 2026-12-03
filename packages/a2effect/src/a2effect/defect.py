@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, final
+from typing import final
 
 from a2effect.errors import AppError
 
 
 class _DefectType(type):
     def __new__(
-        mcls: type[_DefectType], name: str, bases: tuple[type[object], ...], namespace: dict[str, object], /, **kwargs: Any
+        mcls: type[_DefectType], name: str, bases: tuple[type[object], ...], namespace: dict[str, object], /, **kwargs: object
     ) -> _DefectType:
         if any(isinstance(base, _DefectType) for base in bases):
             msg = (

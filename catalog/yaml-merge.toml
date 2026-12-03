@@ -2,7 +2,7 @@
 name = "yaml-merge"
 kind = "primitive"
 tier = "T1"
-release = "yaml-merge-v0.2.0"
+release = "yaml-merge-v0.3.0"
 capability = "Stop caring that writing a config back destroys the file its author wrote — carry a payload's values into the existing YAML document, so comments, blank lines, key order and quoting survive a round trip through something that cannot carry them; and merge two edits of one document by structure (merge3), keeping ours' comments."
 implementation = "ours"
 status = "candidate"

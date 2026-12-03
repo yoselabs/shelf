@@ -6,7 +6,7 @@ import io
 import json
 import os
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from any_proc.run import (
@@ -106,7 +106,7 @@ def test_the_child_observes_its_limits() -> None:
     assert out.result["fsize"] == 100 * 1024 * 1024
     running = user_task_count()
     assert running is not None
-    assert out.result["nproc"] > 64  # headroom over what the user already runs, not a total of 64
+    assert cast("int", out.result["nproc"]) > 64  # headroom over what the user already runs, not a total of 64
 
 
 def test_the_user_task_count_reads_no_ps_text(monkeypatch: pytest.MonkeyPatch) -> None:

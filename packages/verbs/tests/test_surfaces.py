@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, override
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 import verbs
@@ -13,6 +13,12 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from httpx import ASGITransport, AsyncClient
 from mcp.types import TextContent, ToolAnnotations
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
+    from fastmcp.server.middleware import CallNext, MiddlewareContext
+    from mcp.types import CallToolRequestParams
 
 
 class Notes:
@@ -42,7 +48,7 @@ async def test_cli_tree_is_group_then_verb_for_the_verbs_on_the_cli_surface() ->
     cli = await _app().cli()
     call = cli.parse(["note", "get", "--note-id", "7"])
     assert (call.name, call.kwargs) == ("get", {"note_id": "7"})
-    assert await call.call() == "7"
+    assert await cast("Awaitable[object]", call.call()) == "7"
     assert cli.parse(["note", "add_note", "--text", "hi"]).name == "add_note"
 
 
@@ -109,7 +115,9 @@ class _Tsv(Middleware):
     """Stand-in for a reply-shaping middleware (a2kay's TSV): whatever an app adds to the MCP server."""
 
     @override
-    async def on_call_tool(self, context: Any, call_next: Any) -> ToolResult:  # Any: fastmcp middleware types
+    async def on_call_tool(
+        self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
         await call_next(context)
         return ToolResult(content="id\tname\n1\tx")
 

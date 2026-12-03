@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 import verbs
 from fastmcp import Client, FastMCP
 from pydantic import BaseModel, ConfigDict
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fastmcp.tools import Tool
 
 
 class Filter(BaseModel):
@@ -21,13 +26,13 @@ class Tools:
         return f"{text}:{limit}:{deep}:{flt}"
 
 
-def _app(**kw: Any) -> verbs.App:  # Any: App options
-    app = verbs.App("demo", version="1", **kw)
+def _app(*, shape: Callable[[Tool], Tool | None] | None = None) -> verbs.App:
+    app = verbs.App("demo", version="1", shape=shape)
     app.include(Tools(), group=None)
     return app
 
 
-async def _schema(app: verbs.App) -> dict[str, Any]:  # Any: JSON Schema
+async def _schema(app: verbs.App) -> dict[str, object]:
     return next(t for t in await (await app.server()).list_tools() if t.name == "find").parameters
 
 
@@ -36,8 +41,9 @@ async def test_null_false_and_open_object_are_not_advertised() -> None:
     text = repr(schema)
     assert "'default': None" not in text
     assert "'default': False" not in text
-    assert {"type": "null"} not in schema["properties"]["limit"].get("anyOf", [])
-    assert schema["properties"]["limit"]["type"] == "integer"
+    limit = cast("dict[str, object]", cast("dict[str, object]", schema["properties"])["limit"])
+    assert {"type": "null"} not in cast("list[object]", limit.get("anyOf", []))
+    assert limit["type"] == "integer"
 
 
 async def test_extra_forbid_is_dropped_inside_an_argument_but_kept_on_the_tool() -> None:
@@ -61,14 +67,14 @@ async def test_the_api_keeps_the_full_schema() -> None:
 
 
 async def test_the_apps_shape_hook_may_reshape_each_tool() -> None:
-    def shape(tool: Any) -> Any:  # Any: a fastmcp Tool
+    def shape(tool: Tool) -> Tool | None:
         return tool.model_copy(update={"description": "shaped"})
 
     tools = await (await _app(shape=shape).server()).list_tools()
     assert [t.description for t in tools] == ["shaped"]
 
 
-def _server_of_api(tools: list[Any]) -> Any:  # Any: a fastmcp Tool / server
+def _server_of_api(tools: list[Tool]) -> FastMCP:
     server = FastMCP("x")
     for tool in tools:
         server.add_tool(tool)

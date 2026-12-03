@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 from any_frontmatter import Document
 from any_versioned import Versioned
@@ -17,6 +17,50 @@ if TYPE_CHECKING:
 
 Source = Literal["local", "captions"]
 _SOURCES = ("local", "captions")
+
+
+class _WordRow(TypedDict):
+    text: str
+    start: float
+    end: float
+    probability: float | None
+    speaker: str | None
+
+
+class _SegmentRow(TypedDict):
+    start: float
+    end: float
+    text: str
+    speaker: str | None
+
+
+class _SpeakerRow(TypedDict):
+    name: str
+    seconds: float
+    words: int
+
+
+class _ProvenanceRow(TypedDict):
+    engine: str
+    model: str
+    runtime: str
+    settings: dict[str, object]
+    audio_sha256: str
+    audio_seconds: float
+    seconds: float
+    peak_memory_gb: float | None
+    diarizer: dict[str, str]
+    made_at: str
+    source: Source
+
+
+class _StoredTranscript(TypedDict):
+    """The stored document at the current version, as `to_json` writes it."""
+
+    words: list[_WordRow]
+    segments: list[_SegmentRow]
+    speakers: dict[str, _SpeakerRow]
+    provenance: _ProvenanceRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +85,26 @@ def _talk(v: Speaker) -> str:
     """`72.2 min, 12786 words`: a label holding most of a long file is the sign of several people under one label."""
     spoken = f"{v.seconds / 60:.1f} min" if v.seconds >= 60 else f"{v.seconds:.0f} s"
     return f"{spoken}, {v.words} words"
+
+
+def _clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+def _blocks(words: tuple[Word, ...], minute: float) -> list[list[Word]]:
+    out: list[list[Word]] = []
+    for word in words:
+        if out and out[-1][-1].speaker == word.speaker and int(out[-1][0].start // minute) == int(word.start // minute):
+            out[-1].append(word)
+        else:
+            out.append([word])
+    return out
+
+
+def _agent_line(block: list[Word]) -> str:
+    who = f"{block[0].speaker}: " if block[0].speaker else ""
+    return f"[{_clock(block[0].start)}] {who}{' '.join(w.text for w in block)}"
 
 
 def speakers_of(words: tuple[Word, ...], names: Mapping[str, str]) -> dict[str, Speaker]:
@@ -110,6 +174,23 @@ class Transcript:
             lines.append(f"[{clock}] {who}{seg.text}\n")
         return "".join(lines)
 
+    def to_agent_text(self, *, minute: float = 60.0) -> str:
+        """The compact view for a language model: a four-key header, then `[MM:SS] S1: text` lines.
+
+        A speaker's consecutive words join into one line; a line is cut where the speaker changes or the `minute`-second
+        clock turns, so every line starts with a time at most a minute from the next. Words only (no diarization): no label.
+        """
+        p = self.provenance
+        diarized = p.diarizer.get("status") == "ok"
+        head = [
+            "---",
+            f"audio_seconds: {round(p.audio_seconds, 1)}",
+            f"speakers: {len(self.speakers)}" if diarized else "speakers: not_run",
+            f"transcriber: {p.model}",
+            "---",
+        ]
+        return "\n".join([*head, *(_agent_line(block) for block in _blocks(self.words, minute))]) + "\n"
+
     def to_markdown(self) -> Document:
         """The readable view as a Markdown document: a front-matter mapping, then one `[MM:SS] S1: text` turn per paragraph.
 
@@ -118,7 +199,7 @@ class Transcript:
         JSON keeps the model and the reason).
         """
         p, d = self.provenance, self.provenance.diarizer
-        header = {
+        header: dict[str, object] = {
             "audio_seconds": round(p.audio_seconds, 1),
             "speakers": {label: v.name for label, v in self.speakers.items()},
             "speaker_talk": {label: _talk(v) for label, v in self.speakers.items()},
@@ -129,7 +210,7 @@ class Transcript:
         }
         return Document(frontmatter=header, body="\n".join(f"{line}\n" for line in self.to_text().splitlines()))
 
-    def to_json(self) -> dict[str, Any]:  # Any: the JSON document as stored
+    def to_json(self) -> dict[str, object]:
         """The one complete value. Word and segment times are rounded to milliseconds (`round(t, 3)`); nothing else is lossy."""
         body = asdict(self)
         for item in (*body["words"], *body["segments"]):
@@ -138,9 +219,9 @@ class Transcript:
         return _STORED.stamp(body)
 
     @classmethod
-    def from_json(cls, raw: Mapping[str, Any]) -> Transcript:  # Any: parsed JSON, checked field by field below
-        raw = _STORED.read(raw)
-        p = raw["provenance"]
+    def from_json(cls, raw: Mapping[str, object]) -> Transcript:
+        stored = cast("_StoredTranscript", _STORED.read(raw))  # the stored document, read field by field below
+        p = stored["provenance"]
         if p["source"] not in _SOURCES:
             message = f"source {p['source']!r} is not one of {_SOURCES}"
             raise ValueError(message)
@@ -157,11 +238,11 @@ class Transcript:
             made_at=p["made_at"],
             source=p["source"],
         )  # the file's own "key" is ignored: it is derived
-        words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in raw["words"])
+        words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in stored["words"])
         return cls(
             words=words,
-            segments=tuple(Segment(s["start"], s["end"], s["text"], s["speaker"]) for s in raw["segments"]),
-            speakers={label: Speaker(v["name"], v["seconds"], v["words"]) for label, v in raw["speakers"].items()},
+            segments=tuple(Segment(s["start"], s["end"], s["text"], s["speaker"]) for s in stored["segments"]),
+            speakers={label: Speaker(v["name"], v["seconds"], v["words"]) for label, v in stored["speakers"].items()},
             provenance=provenance,
         )
 
@@ -173,10 +254,12 @@ class Transcript:
         return cls.from_json(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _v1_to_v2(body: dict[str, Any]) -> dict[str, Any]:  # Any: parsed JSON
+def _v1_to_v2(body: dict[str, object]) -> dict[str, object]:
     """v1 had `speakers` as label to name only; its talk time is worked out from the words."""
-    words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in body["words"])
-    return {**body, "speakers": {label: asdict(s) for label, s in speakers_of(words, dict(body["speakers"])).items()}}
+    rows = cast("list[_WordRow]", body["words"])
+    words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in rows)
+    names = cast("dict[str, str]", body["speakers"])
+    return {**body, "speakers": {label: asdict(s) for label, s in speakers_of(words, names).items()}}
 
 
 _STORED = Versioned(current=2, migrations={1: _v1_to_v2})

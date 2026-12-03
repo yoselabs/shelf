@@ -1,6 +1,7 @@
 """The typed access policy: defaults equal the old launches; a choice reaches the argv; a wrong one is refused."""
 
-from typing import Any
+import dataclasses
+from collections.abc import Callable
 
 import pytest
 
@@ -9,21 +10,23 @@ from any_agent.harnesses.claude import ClaudeHarness, launch_argv
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.protocol import LaunchInputs
 
-INPUTS: dict[str, Any] = {
-    "exe": "/bin/x",
-    "cwd": "/w",
-    "model": "m",
-    "effort": "high",
-    "prompt": "brief",
-    "env": {},
-    "session": "rid",
-    "system": "r",
-    "settings": '{"a": 1}',
-}
+replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
+
+INPUTS = LaunchInputs(
+    exe="/bin/x",
+    cwd="/w",
+    model="m",
+    effort="high",
+    prompt="brief",
+    env={},
+    session="rid",
+    system="r",
+    settings='{"a": 1}',
+)
 
 
-def make(**kw: Any) -> LaunchInputs:
-    return LaunchInputs(**(INPUTS | kw))
+def make(**kw: object) -> LaunchInputs:
+    return replace_inputs(INPUTS, **kw)
 
 
 def after(argv: list[str], flag: str) -> str:

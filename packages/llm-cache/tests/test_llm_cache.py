@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import aiosqlite
 import pytest
-from anyllm import Completion
+from any_llm import Completion
 from llm_cache import LlmCache, hash_text, make_key
 
 

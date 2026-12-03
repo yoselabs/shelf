@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from any_lease import Occupant, Waiting
 from gate_runner.cli import wait_message
@@ -10,11 +10,12 @@ from gate_runner.cli import wait_message
 
 @dataclass(frozen=True)
 class Holder:
-    """The three fields of a lock holder's record that the message reads (process-lock's Holder is not a dependency here)."""
+    """The fields of a lock holder's record that the message reads (process-lock's Holder is not a dependency here)."""
 
     pid: int
     created: float
     label: str
+    meta: dict[str, object] = field(default_factory=dict[str, object])
 
 
 def _wait(holder: Holder | None) -> Waiting:
@@ -38,3 +39,9 @@ def test_a_long_hold_says_how_to_free_it() -> None:
 
 def test_an_unreadable_holder_is_still_named_unnamed() -> None:
     assert "unnamed run" in wait_message(_wait(None))
+
+
+def test_a_holder_that_names_its_agent_session_is_named_by_it_first() -> None:
+    who = 'Claude session "Gate locking" (7e30e21f)'
+    text = wait_message(_wait(Holder(pid=42, created=1000.0, label="gate in /r (branch b): test", meta={"holder": who})), now=1060.0)
+    assert text.startswith(f"waiting for a test slot, held by {who}, gate in /r (branch b): test (pid 42")

@@ -9,7 +9,7 @@ the one above it — a chain, not a bag. (Modelled on a2kay's glossary.)
 > Litmus: *"Would this entry still exist if we deleted every single package?"*
 > **YES → glossary** (a concept). **NO → it names a specific piece → the catalog/manifest, never here.**
 
-So `anyllm` never appears in this file; `MicroSoftware` and `Capability` do. The glossary is bounded
+So `any-llm` never appears in this file; `MicroSoftware` and `Capability` do. The glossary is bounded
 by the size of the ontology (~15 concepts, fixed), never by the size of the shelf.
 
 ---
@@ -82,7 +82,7 @@ Shelf ─ the repo; the corpus of shared software pieces               (a2kay an
   interchangeable Implementations; the winning end-state is often a thin adapter over a dep.
 - **`any-*` is a domain promise, not a backend-swap promise.** The prefix means the consumer stops
   caring about a whole domain. Several interchangeable Implementations is the most visible way to
-  earn it (`anyllm`), and an *ergonomic* surface over exactly one library earns it too (ADR
+  earn it (`any-llm`), and an *ergonomic* surface over exactly one library earns it too (ADR
   0015) — the count of implementations is itself a detail the name promises the consumer will stop
   tracking. Fusing several libraries to take the better half of each is `composite`, not `any-lib`.
 - **A Capability may be a thing, not a verb.** Where a domain has a noun — a document, a connection,

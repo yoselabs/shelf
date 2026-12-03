@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 
-from gate_runner.gate_lease import DEFAULT_HEAVY_SLOTS, WAIT_LIMIT
+from gate_runner.gate_lease import DEFAULT_HEAVY_SLOTS, WAIT_LIMIT, default_gate_slots
 from gate_runner.steps import HEARTBEAT, STEP_BUDGET, STEP_LIMIT
 
 __all__ = ["steps_parser"]
@@ -53,8 +53,9 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     st.add_argument(
         "--gate-slots",
         type=int,
-        default=int(os.environ.get("GATE_SLOTS") or 1),
-        help="gates allowed at once on this box (default $GATE_SLOTS, else 1; 0: no lease): a second gate waits",
+        default=default_gate_slots(os.environ),
+        help="gates allowed at once on this box (default $GATE_SLOTS, else 2 where Defender's mdatp is on PATH, else 5; 0: no lease): "
+        "one more waits",
     )
     st.add_argument(
         "--heavy-slots",

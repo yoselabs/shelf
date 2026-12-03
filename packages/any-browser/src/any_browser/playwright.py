@@ -20,7 +20,7 @@ import sys
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Self, TextIO
 from urllib.parse import urlparse
 
 from async_scope import cleanup, cleanup_sync
@@ -30,6 +30,8 @@ from .scroll import scroll_and_retry
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+
+    from ._driver import Browser, BrowserContext, BrowserLauncher, DriverPage, DriverResponse, PlaywrightLauncher
 
 _DEFAULT_LOG = logging.getLogger("any_browser")
 
@@ -42,7 +44,7 @@ _CLOSE_S = 10.0  # the bound of one close step (a page, a context, the browser):
 _SCROLL_STABLE_MAX_PASSES = 8
 
 
-def camoufox_launcher() -> Any:  # Any: a Playwright object, an optional dependency typed only at runtime
+def camoufox_launcher() -> BrowserLauncher:
     """Yield an async-CM that launches headless Camoufox.
 
     The import is optional — ``ImportError`` (the ``camoufox`` engine is not
@@ -56,8 +58,8 @@ def camoufox_launcher() -> Any:  # Any: a Playwright object, an optional depende
 
 @asynccontextmanager
 async def chromium_launch(
-    async_playwright_fn: Callable[[], Any],
-) -> AsyncGenerator[Any]:  # Any: a Playwright callable and Browser, optional dependency
+    async_playwright_fn: Callable[[], PlaywrightLauncher],
+) -> AsyncGenerator[Browser]:
     """Two-step Playwright launch flattened into a one-shot CM yielding a Browser.
 
     Drop-in Chromium engines (Patchright, rebrowser-playwright) expose
@@ -78,9 +80,9 @@ async def chromium_launch(
             await cleanup(browser.close, within=_CLOSE_S)
 
 
-def _cookie_to_playwright(cookie: BackendCookie) -> dict[str, Any]:
+def _cookie_to_playwright(cookie: BackendCookie) -> dict[str, object]:
     """Engine-neutral :class:`BackendCookie` → Playwright ``add_cookies`` shape."""
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "name": cookie.name,
         "value": cookie.value,
         "domain": cookie.domain,
@@ -97,7 +99,7 @@ def _cookie_to_playwright(cookie: BackendCookie) -> dict[str, Any]:
 _CHALLENGE_STATUSES = (401, 403, 429)
 
 
-def _is_challenged_subresource(response: Any) -> bool:
+def _is_challenged_subresource(response: DriverResponse) -> bool:
     """True if a page subresource (XHR/fetch) returned a bot-challenge status.
 
     A raw observation only — this counts XHR/fetch responses whose status is
@@ -123,11 +125,13 @@ def _summarize_exc(exc: BaseException) -> str:
     return f"{name}: {first}" if first else name
 
 
-async def _keep(_page: Any, html: str) -> str:
+async def _keep(_page: object, html: str) -> str:
     return html
 
 
-async def _scroll_to_stable(page: Any, original_html: str, *, log: logging.Logger, max_passes: int = _SCROLL_STABLE_MAX_PASSES) -> str:
+async def _scroll_to_stable(
+    page: DriverPage, original_html: str, *, log: logging.Logger, max_passes: int = _SCROLL_STABLE_MAX_PASSES
+) -> str:
     """Scroll repeatedly until the captured HTML stops growing (infinite-scroll).
 
     Unlike :func:`_scroll_and_retry` (one thin-triggered pass), this drives an
@@ -175,14 +179,14 @@ class _StderrFilenoShim:
     to the spawned child; the parent's fd 2 is never touched.
     """
 
-    def __init__(self, real: Any, fileno: int) -> None:
+    def __init__(self, real: TextIO, fileno: int) -> None:
         self._real = real
         self._fileno = fileno
 
     def fileno(self) -> int:
         return self._fileno
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(self._real, name)
 
 
@@ -195,7 +199,7 @@ class PlaywrightBackend:
 
     def __init__(
         self,
-        launch_fn: Callable[[], Any],  # Any: a Playwright launcher, optional dependency
+        launch_fn: Callable[[], BrowserLauncher],
         *,
         name: str = "camoufox",
         max_pool: int = 4,
@@ -203,7 +207,7 @@ class PlaywrightBackend:
         page_budget_s: int = 30,
         launch_budget_s: float = 30.0,
         reaper_interval_s: float = 30.0,
-        stderr_sink: Callable[[str], Coroutine[Any, Any, None]] | None = None,
+        stderr_sink: Callable[[str], Coroutine[object, object, None]] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self.name = name
@@ -224,8 +228,8 @@ class PlaywrightBackend:
         self._log = logger if logger is not None else _DEFAULT_LOG
         # Insertion order = LRU (move-to-end on touch).
         self._contexts: OrderedDict[str, _HostContext] = OrderedDict()
-        self._launch_cm: Any | None = None
-        self._browser: Any | None = None
+        self._launch_cm: BrowserLauncher | None = None
+        self._browser: Browser | None = None
         self._lock = asyncio.Lock()
         self._closed = False
         self._eviction_tasks: set[asyncio.Task[None]] = set()
@@ -257,7 +261,7 @@ class PlaywrightBackend:
         Scrolls until the captured HTML stops growing, instead of the single thin-triggered pass.
         """
 
-        async def settle(page: Any, html: str) -> str:
+        async def settle(page: DriverPage, html: str) -> str:
             return await _scroll_to_stable(page, html, log=self._log)
 
         return await self._render(url, cookies=cookies, budget_s=budget_s, js_heavy=js_heavy, settle=settle)
@@ -269,7 +273,7 @@ class PlaywrightBackend:
         cookies: list[BackendCookie],
         budget_s: float,
         js_heavy: bool,
-        settle: Callable[[Any, str], Awaitable[str]],
+        settle: Callable[[DriverPage, str], Awaitable[str]],
     ) -> RenderedPage:
         try:
             await asyncio.wait_for(self._ensure(), timeout=self.launch_budget_s)
@@ -292,7 +296,7 @@ class PlaywrightBackend:
         # predicate) so a driver quirk can never fail the render.
         blocked: list[int] = []
 
-        def _on_response(response: Any) -> None:
+        def _on_response(response: DriverResponse) -> None:
             if _is_challenged_subresource(response):
                 blocked.append(1)
 
@@ -374,7 +378,7 @@ class PlaywrightBackend:
             self._last_activity = time.monotonic()
             self._start_reaper_locked()
 
-    def _install_stderr_capture(self) -> Any:
+    def _install_stderr_capture(self) -> TextIO | None:
         """Swap `sys.stderr` for a pipe-backed shim across the driver launch.
 
         Returns the real `sys.stderr` to restore, or None when capture is off
@@ -390,7 +394,7 @@ class PlaywrightBackend:
         sys.stderr = _StderrFilenoShim(real, write_fd)
         return real
 
-    def _restore_stderr(self, saved: Any) -> None:
+    def _restore_stderr(self, saved: TextIO | None) -> None:
         """Restore `sys.stderr` and drop the parent's copy of the pipe writer."""
         if self._stderr_sink is None or self._stderr_read_fd is None:
             return
@@ -480,7 +484,7 @@ class PlaywrightBackend:
         self._contexts.clear()
         self._launch_cm = None
         self._browser = None
-        steps: list[Callable[[], Any]] = [*contexts, lambda: asyncio.gather(*evictions)]
+        steps: list[Callable[[], object]] = [*contexts, lambda: asyncio.gather(*evictions)]
         if launch_cm is not None:
             steps.append(lambda: launch_cm.__aexit__(None, None, None))
         await cleanup(*steps, within=_CLOSE_S)
@@ -542,7 +546,7 @@ class PlaywrightBackend:
         await self.close()
 
     @asynccontextmanager
-    async def acquire(self, url: str) -> AsyncGenerator[Any]:  # Any: a Playwright Page, optional dependency
+    async def acquire(self, url: str) -> AsyncGenerator[DriverPage]:
         """Yield a fresh page for `url`'s host. Closes the page on exit.
 
         The host's BrowserContext is reused across fetches (cookie jar warm);
@@ -560,7 +564,7 @@ class PlaywrightBackend:
             self._last_activity = time.monotonic()
             await cleanup(page.close, within=_CLOSE_S)
 
-    async def _open_page(self, host: str) -> Any:
+    async def _open_page(self, host: str) -> DriverPage:
         async with self._lock:
             self._evict_idle_locked()
             host_ctx = self._contexts.get(host)
@@ -604,6 +608,6 @@ def _ms(start: float) -> int:
 class _HostContext:
     __slots__ = ("context", "last_used")
 
-    def __init__(self, *, context: Any, last_used: float) -> None:
+    def __init__(self, *, context: BrowserContext, last_used: float) -> None:
         self.context = context
         self.last_used = last_used

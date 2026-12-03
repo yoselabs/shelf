@@ -4,7 +4,7 @@
 tool-using processes: each prints its own stream, retries a limit in its own way and ends in its own words. A **harness** is the
 one class that knows a CLI: it builds the launch, parses each output line **once** into typed events and evidence, finds the
 transcript and probes the login. `run` supervises any harness the same way, and `classify` turns what the vendor said into one
-reason. A sibling of [anyllm](../anyllm/README.md), not a merge: anyllm is an async one-shot `complete()`; a harness is a
+reason. A sibling of [any-llm](../any-llm/README.md), not a merge: any-llm is an async one-shot `complete()`; a harness is a
 supervised process.
 
 Stdlib plus [stream-proc](../stream-proc/README.md) (the shelf's one place that signals a process; itself stdlib-only), so a
@@ -37,7 +37,7 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
   `subscription` (default; `claude.launch_env` drops `ANTHROPIC_API_KEY` so the run stays on the login) or `api_key` (the key must be in
   the environment, else `ValueError`). `ClaudeHarness.launch_spec` applies both.
 - **A sealed launch is a pure completion.** `LaunchInputs.sealed=True` makes claude and codex take only `system` and `prompt`: no tools, MCP,
-  skills, hooks, memory, user or project instructions, one turn, an empty temp cwd. The default for completions (anyllm); an agent leaves it
+  skills, hooks, memory, user or project instructions, one turn, an empty temp cwd. The default for completions (any-llm); an agent leaves it
   off. Call `harness.cleanup()` afterwards to remove the directory.
 - **`run` supervises, the caller injects.** What it needs from the caller comes as callables, never as imports: `live` (a
   `LiveSink`: `started/feed/poll/end`), `gone() -> (why, msg) | None` (the lane was marked out, why = limit|credit|logged_out: stop and say why), `policy(event) -> str | None`

@@ -14,7 +14,7 @@ import contextlib
 import os
 import subprocess
 import sys
-from typing import Any
+from typing import Any, cast
 
 from stream_proc import stop_tree
 
@@ -39,17 +39,20 @@ for sig in (signal.SIGTERM, signal.SIGKILL):
     time.sleep(2)
 """
 
-Child = subprocess.Popen[Any]
+Child = subprocess.Popen[bytes]
 
 _live: list[Child] = []
 # Each child's watcher, held so the Popen is not collected while it still runs (a collected live Popen is a ResourceWarning,
 # an error under `filterwarnings = ["error"]`); `kill_group` reaps it once the group is gone and the watcher exits on its own.
-_watchers: dict[int, subprocess.Popen[Any]] = {}
+_watchers: dict[int, subprocess.Popen[bytes]] = {}
 
 
-def start_child(argv: list[str], **popen_kwargs: Any) -> Child:  # Any: Popen's own keyword arguments, passed through
-    """``subprocess.Popen(argv, **popen_kwargs)`` as the leader of a new process group, watched until the test process dies."""
-    child = subprocess.Popen(argv, start_new_session=True, **popen_kwargs)
+def start_child(argv: list[str], **popen_kwargs: Any) -> Child:  # pyrefly: ignore[explicit-any]  # Any: boundary: Popen's own keywords
+    """``subprocess.Popen(argv, **popen_kwargs)`` as the leader of a new process group, watched until the test process dies.
+
+    Bytes mode only: no ``text=`` or ``encoding=``, because Popen's overloads cannot follow ``**kwargs``.
+    """
+    child = cast("Child", subprocess.Popen(argv, start_new_session=True, **popen_kwargs))
     _watchers[child.pid] = subprocess.Popen(
         [sys.executable, "-c", _WATCHER, str(os.getpid()), str(child.pid)],
         start_new_session=True,

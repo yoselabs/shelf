@@ -21,7 +21,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, SupportsIndex, SupportsInt, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::(\d+))?\}")
 
@@ -53,7 +56,7 @@ def placeholders(pattern: str) -> list[str]:
     return [p.name for p in parse(pattern)]
 
 
-def resolve(pattern: str, args: dict[str, Any]) -> str:  # Any: placeholder values of any type are formatted
+def resolve(pattern: str, args: Mapping[str, object]) -> str:
     """Substitute ``args`` into ``pattern``.
 
     Missing keys raise ``PatternError`` so we never silently drop a placeholder.
@@ -68,7 +71,7 @@ def resolve(pattern: str, args: dict[str, Any]) -> str:  # Any: placeholder valu
         value = args[name]
         if width:
             try:
-                int_value = int(value)
+                int_value = int(cast("SupportsInt | SupportsIndex | str | bytes", value))
             except (TypeError, ValueError) as exc:
                 msg = f"placeholder {name!r} expects integer (width={width}), got {value!r}"
                 raise PatternError(msg) from exc

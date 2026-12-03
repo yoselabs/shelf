@@ -13,9 +13,9 @@ import subprocess
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from blueprint.model import walk, without_git_location
+from blueprint.model import as_list, toml_table, walk, without_git_location
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -43,22 +43,22 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     """The member globs and the excluded globs a workspace root at `folder` declares: uv, npm/yarn, pnpm and cargo."""
     include: list[str] = []
     exclude: list[str] = []
-    data: dict[str, Any]  # Any: parsed TOML, read key by key
+    data: dict[str, object]
     try:
         data = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         data = {}
-    uv = data.get("tool", {}).get("uv", {}).get("workspace", {})
-    include += [str(m) for m in uv.get("members", [])]
-    exclude += [str(m) for m in uv.get("exclude", [])]
-    cargo: dict[str, Any]
+    uv = toml_table(toml_table(toml_table(data, "tool"), "uv"), "workspace")
+    include += [str(m) for m in as_list(uv.get("members"))]
+    exclude += [str(m) for m in as_list(uv.get("exclude"))]
+    cargo: dict[str, object]
     try:
-        cargo = tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8")).get("workspace", {})
+        cargo = toml_table(tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8")), "workspace")
     except (OSError, tomllib.TOMLDecodeError):
         cargo = {}
-    include += [str(m) for m in cargo.get("members", [])]
-    exclude += [str(m) for m in cargo.get("exclude", [])]
-    package: Any  # parsed JSON
+    include += [str(m) for m in as_list(cargo.get("members"))]
+    exclude += [str(m) for m in as_list(cargo.get("exclude"))]
+    package: object  # parsed JSON
     try:
         package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

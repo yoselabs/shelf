@@ -9,7 +9,7 @@ failure (timeout, connection error, proxy error, non-2xx) — every outcome maps
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 from curl_cffi import requests as cr
 from curl_cffi.requests import exceptions as ce
@@ -138,11 +138,11 @@ async def _through_breaker(
     return outcome
 
 
-async def _outcome(response: Any, max_body_bytes: int) -> FetchOutcome:
+async def _outcome(response: cr.Response, max_body_bytes: int) -> FetchOutcome:
     """Read the streamed response under the body cap and map it to an outcome."""
-    url = str(response.url)
+    url = response.url
     content_type = response.headers.get("content-type", "")
-    response_headers = dict(response.headers)
+    response_headers = {k: v for k, v in response.headers.items() if v is not None}
     if response.status_code == 304:
         return FetchOutcome(
             body=b"",
@@ -226,10 +226,8 @@ async def fetch_bytes(
             request_kwargs["proxies"] = {"http": proxy_url, "https": proxy_url}
         if cookies:
             request_kwargs["cookies"] = dict(cookies)
-        # `impersonate` is a wide curl_cffi Literal; keep the public API a plain str and
-        # unpack through an Any-typed mapping so the transport stays backend-agnostic.
-        session_kwargs: dict[str, Any] = {"impersonate": impersonate}
-        async with cr.AsyncSession(**session_kwargs) as session:
+        # `impersonate` is a wide curl_cffi Literal; keep the public API a plain str and narrow it here.
+        async with cr.AsyncSession(impersonate=cast("cr.BrowserTypeLiteral", impersonate)) as session:
             try:
                 response = await session.get(url, **request_kwargs)
                 try:

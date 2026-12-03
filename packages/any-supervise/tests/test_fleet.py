@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from stream_proc import alive, proc_start, stop_pid
@@ -97,10 +97,10 @@ stop_timeout_s = {stop_timeout_s}
 def make_fleet(tmp_path: Path) -> Iterator[object]:
     made: list[Fleet] = []
 
-    def make(**kwargs: Any) -> Fleet:
+    def make(*, mode: str = "sleep", count: int = 2, stop_timeout_s: float = 5, args: tuple[str, ...] = (), extra: str = "") -> Fleet:
         (tmp_path / "VERSION").write_text("v1\n", encoding="utf-8")
         clock = ManualClock()
-        spec = load_spec(write_spec(tmp_path, **kwargs))
+        spec = load_spec(write_spec(tmp_path, mode=mode, count=count, stop_timeout_s=stop_timeout_s, args=args, extra=extra))
         fleet = Fleet(tmp_path, spec, clock, Host(environ=os.environ, clock=clock, sleep=clock.sleep))
         made.append(fleet)
         return fleet

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 
-def ledger() -> dict[str, dict[str, Any]]:  # Any: JSON wire shape defined by the MCP Apps spec
-    return cast("dict[str, dict[str, Any]]", json.loads((Path(__file__).parent / "ledger.json").read_text()))
+def ledger() -> dict[str, dict[str, object]]:
+    return cast("dict[str, dict[str, object]]", json.loads((Path(__file__).parent / "ledger.json").read_text()))
 
 
 def supports(surface: str, capability: str) -> bool | int | None:
     """True/False as measured; a number for a measured limit; None for an unknown surface or capability."""
-    return cast("bool | int | None", ledger().get(surface, {}).get("facts", {}).get(capability))
+    facts = cast("dict[str, object]", ledger().get(surface, {}).get("facts", {}))
+    return cast("bool | int | None", facts.get(capability))

@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "a2kay"
+software = "any-objectstore"
+why = "a2kay's agent-session archive keeps every Claude Code, Desktop and Codex transcript as an immutable, hash-named object in a private Backblaze B2 bucket (epic a2kay-7mxq), and reads one back verified."
+needs = "LocalStore and S3Store: put-if-absent by sha256, stat, read, download, list, verify; a fake and a local directory for tests; boto3 only through S3Store.connect."
+sponsor = "yoselabs"
+requester = "a2kay"
+status = "active"          # active | retired

@@ -1,6 +1,6 @@
 [project]
 name = "any-tts"
-version = "0.1.0"
+version = "0.2.0"
 description = "Stop caring which engine turns text into a cloned voice's speech — one Synthesizer port (text, a reference clip and its words, a seed in; mono float32 samples out), the Fish Drama 3 engine on MLX, take logic that retries a take that starts mid-sound or reads the line twice, and a scripted fake for a consumer's tests. Split from any-stt, which owns the machine-wide model slots and the transcriber that checks each take."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

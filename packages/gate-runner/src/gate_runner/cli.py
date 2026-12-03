@@ -43,8 +43,10 @@ The core knows no language: the plan, the receipts and the runner contract are a
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import signal
+import socket
 import sys
 import tempfile
 import threading
@@ -65,6 +67,7 @@ from gate_runner.gate_lease import (
     REPEAT_WAIT_NOTICE,
     LeaseBusyError,
     default_root,
+    gate_holder,
     heavy_slot,
     hold,
     lease_label,
@@ -282,6 +285,7 @@ def _steps(args: argparse.Namespace) -> int:
     else:
         _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
+    holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
     try:
         with (
             hold(
@@ -290,13 +294,14 @@ def _steps(args: argparse.Namespace) -> int:
                 wait_limit=args.gate_wait,
                 label=label,
                 same=same,
+                holder=holder,
                 wait_total=args.wait,
                 env=os.environ,
                 say=_say,
             ) as env,
             tempfile.TemporaryDirectory() as folder,
         ):
-            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast)
+            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder)
     except LeaseBusyError as busy:
         _say(f"gate: busy: {busy}")
         if run is not None:
@@ -305,7 +310,15 @@ def _steps(args: argparse.Namespace) -> int:
 
 
 def _gate_held(
-    args: argparse.Namespace, repo: Path, *, labels: dict[str, str], run: RunLog | None, env: dict[str, str], folder: str, fail_fast: bool
+    args: argparse.Namespace,
+    repo: Path,
+    *,
+    labels: dict[str, str],
+    run: RunLog | None,
+    env: dict[str, str],
+    folder: str,
+    fail_fast: bool,
+    holder: str,
 ) -> int:
     """The gate with the slot held: decide what to skip, run the steps, record what passed."""
     receipts = _receipts(None, repo)
@@ -351,7 +364,9 @@ def _gate_held(
             ended=ended,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
-            slot=heavy_slot(_lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say),
+            slot=heavy_slot(
+                _lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say, holder=holder
+            ),
         )
         if args.reads and hooked is not None:
             report, under = reads.audit(repo, [n for n in args.names if n not in skip], hooked, args.runner)

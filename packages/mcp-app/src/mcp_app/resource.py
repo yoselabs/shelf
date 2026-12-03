@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
-from typing import Any
 
 MIME = "text/html;profile=mcp-app"
 META_KEY = "mcp-app/html"
@@ -22,17 +21,17 @@ class Resource:
             msg = f"{self.uri!r}: a resource needs a ui://authority/path uri"
             raise ValueError(msg)
 
-    def registration(self) -> dict[str, Any]:  # Any: JSON wire shape defined by the MCP Apps spec
+    def registration(self) -> dict[str, object]:
         return {"uri": self.uri, "name": self.name, "mimeType": MIME}
 
-    def tool_meta(self) -> dict[str, Any]:  # Any: JSON wire shape defined by the MCP Apps spec
+    def tool_meta(self) -> dict[str, object]:
         return {"ui": {"resourceUri": self.uri, "visibility": ["model", "app"]}}
 
-    def read(self) -> dict[str, Any]:  # Any: JSON wire shape defined by the MCP Apps spec
+    def read(self) -> dict[str, object]:
         return {"contents": [{"uri": self.uri, "mimeType": MIME, "text": self.html}]}
 
 
-def tool_result(text: str, html: str, **meta: str) -> dict[str, Any]:  # Any: JSON wire shape defined by the MCP Apps spec
+def tool_result(text: str, html: str, **meta: str) -> dict[str, object]:
     """The model sees only `content`; the panel paints `html` from `_meta`."""
     return {"content": [{"type": "text", "text": text}], "_meta": {META_KEY: html, **{f"mcp-app/{k}": v for k, v in meta.items()}}}
 
@@ -59,9 +58,7 @@ def guard_context(text: str, *, tokens: int | None = None) -> str:
     return text
 
 
-def csp(
-    connect: list[str] | None = None, resource: list[str] | None = None, frame: list[str] | None = None
-) -> dict[str, Any]:  # Any: JSON wire shape defined by the MCP Apps spec
+def csp(connect: list[str] | None = None, resource: list[str] | None = None, frame: list[str] | None = None) -> dict[str, list[str]]:
     """A resource CSP declaration. The host may drop http loopback even when it lists it back (measured), so warn."""
     out = {"connectDomains": list(connect or []), "resourceDomains": list(resource or []), "frameDomains": list(frame or [])}
     if any(d.startswith(("http://127.", "http://localhost", "ws://127.", "ws://localhost")) for v in out.values() for d in v):

@@ -12,12 +12,18 @@ everything else is fixed text. Edit here, never in a consumer's copy of an unmod
 | `agents/architecture.md` | `docs/agents/architecture.md` | always (fill `layers`, `layer_config`) |
 | `agents/health.md` | `docs/agents/health.md` | always (fill `hot_files`, `core`) |
 | `agents/issue-tracker.md` | `docs/agents/issue-tracker.md` | always while the tracker is beads |
+| `agents/editing.md` | `docs/agents/editing.md` | always |
 | `agents/domain.md` | `docs/agents/domain.md` | always |
 | `agents/python.md` | `docs/agents/python.md` | per stack: python-uv (fill `<role>_tool` and `<role>_run` for each role in the table, `inner_loop`, `scenario_dir`, `glossary_file`) |
 | `agents/dotnet.md` | `docs/agents/dotnet.md` | per stack: dotnet |
 | `agents/godot.md` | `docs/agents/godot.md` | per framework: godot (fill `godot_root`) |
 | `agents/mcp.md` | `docs/agents/mcp.md` | per framework: mcp (fill `mcp_root`) |
 | `agents-md-block.md` | the managed block in `AGENTS.md`, between its markers | always (fill `stack_rows`: one table row per stack or framework file present) |
+
+## Writing a template
+
+Follow [agents/writing-for-agents.md](agents/writing-for-agents.md): it is the method for every text an agent reads, these
+templates included.
 
 ## Filling `python.md`
 

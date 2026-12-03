@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 import httpx
 import pydantic
@@ -104,7 +104,7 @@ def feedback_verb(
     extra_instructions: str | None = None,
     surfaces: tuple[str, ...] = ("mcp", "cli"),
     service_name: str = SERVICE_NAME,
-) -> Callable[..., Any]:
+) -> Callable[..., object]:
     """The declared `report_feedback` function, ready for `App.add`."""
 
     @verbs.write(

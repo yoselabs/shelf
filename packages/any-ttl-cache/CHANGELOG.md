@@ -1,5 +1,7 @@
 # Changelog
 
+- 0.2.0: breaking (types only)  ⇒  row `values` `tuple[Any, ...]` ⇒ `tuple[object, ...]`
+
 ## 0.1.0
 
 - `# Any: <reason>` on the public signature that names `Any`; no behaviour or stored byte changes (shelf public-any rule, tests/test_arch_public_any.py)

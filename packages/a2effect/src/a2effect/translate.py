@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from a2effect.errors import AppError
 
@@ -39,9 +39,7 @@ async def raises_as(awaitable: Awaitable[T], mapping: _Mapping) -> T:
 
 
 @asynccontextmanager
-async def translate_to(
-    target: type[AppError], *sources: type[BaseException]
-) -> Any:  # Any: the async context manager type is awkward to spell
+async def translate_to(target: type[AppError], *sources: type[BaseException]) -> AsyncGenerator[None]:
     """Async context manager that re-raises any `sources` exception as `target`.
 
     The original is chained as `__cause__`; exceptions outside `sources` propagate.

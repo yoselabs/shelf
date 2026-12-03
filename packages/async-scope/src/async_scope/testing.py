@@ -16,12 +16,12 @@ beside whatever brings anyio (the mcp SDK does). Delete this module when the ups
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 __all__ = ["close_leaked_memory_streams"]
 
@@ -31,10 +31,10 @@ def close_leaked_memory_streams(monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     """Hold every anyio memory receive stream a test creates, then close it at teardown."""
     from anyio.streams.memory import MemoryObjectReceiveStream  # noqa: PLC0415 — only the suites that use the fixture have anyio
 
-    held: list[MemoryObjectReceiveStream[Any]] = []
-    original = MemoryObjectReceiveStream.__init__
+    held: list[MemoryObjectReceiveStream[object]] = []
+    original: Callable[..., None] = MemoryObjectReceiveStream.__init__
 
-    def tracked(self: MemoryObjectReceiveStream[Any], *args: Any, **kwargs: Any) -> None:
+    def tracked(self: MemoryObjectReceiveStream[object], *args: object, **kwargs: object) -> None:
         original(self, *args, **kwargs)
         held.append(self)
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Final
+from typing import Final
 
 __all__ = ["MISSING", "OPS", "as_text", "compare", "dig", "matches"]
 
@@ -24,7 +24,7 @@ class _Missing:
 
 
 #: A key absent from a value, apart from a key present with ``null``.
-MISSING: Final[Any] = _Missing()
+MISSING: Final = _Missing()
 
 #: Every operator :func:`compare` takes, longest first so a regex alternation built from it
 #: never stops at a prefix (``is`` inside ``is not``).
@@ -33,7 +33,7 @@ OPS: Final = ("does not contain", "is more than", "starts with", "ends with", "c
 _INDEX = re.compile(r"-?\d+")
 
 
-def dig(value: Any, path: str) -> Any:  # Any: any JSON value is compared
+def dig(value: object, path: str) -> object:
     """The value at a dotted ``path``: a number indexes a list (``-1`` the last), ``*`` maps over one."""
     if not path or value is MISSING:
         return value
@@ -46,7 +46,7 @@ def dig(value: Any, path: str) -> Any:  # Any: any JSON value is compared
     return dig(_step(value, head), rest)
 
 
-def _step(value: Any, key: str) -> Any:
+def _step(value: object, key: str) -> object:
     if isinstance(value, list) and _INDEX.fullmatch(key):
         index = int(key)
         return value[index] if -len(value) <= index < len(value) else MISSING
@@ -55,7 +55,7 @@ def _step(value: Any, key: str) -> Any:
     return MISSING
 
 
-def as_text(value: Any) -> str:  # Any: any JSON value is compared
+def as_text(value: object) -> str:
     """A string as is, a list as its items' text joined by ``", "``, anything else as JSON."""
     if isinstance(value, str):
         return value
@@ -64,7 +64,7 @@ def as_text(value: Any) -> str:  # Any: any JSON value is compared
     return json.dumps(value)
 
 
-def compare(actual: Any, op: str, expected: str) -> bool:  # Any: any JSON value is compared
+def compare(actual: object, op: str, expected: str) -> bool:
     """``actual {op} expected``, for every operator in :data:`OPS`.
 
     ``contains`` on a list means some item contains the text; ``is more than`` compares numbers.
@@ -87,7 +87,7 @@ def compare(actual: Any, op: str, expected: str) -> bool:  # Any: any JSON value
     raise ValueError(msg)
 
 
-def matches(expected: Any, actual: Any) -> bool:  # Any: any JSON value is compared
+def matches(expected: object, actual: object) -> bool:
     """Subset match: named keys only, objects recursively, a list of objects item by item
     against any actual item, a list of plain values as the same values in any order."""
     if isinstance(expected, dict):
@@ -98,4 +98,4 @@ def matches(expected: Any, actual: Any) -> bool:  # Any: any JSON value is compa
         if all(isinstance(item, dict) for item in expected):
             return all(any(matches(e, a) for a in actual) for e in expected)
         return sorted(map(json.dumps, expected)) == sorted(map(json.dumps, actual))
-    return bool(expected == actual)
+    return expected == actual

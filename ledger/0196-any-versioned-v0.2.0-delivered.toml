@@ -1,0 +1,10 @@
+seq = 196
+date = "2026-12-03"
+event = "delivery"
+software = "any-versioned"
+release = "any-versioned-v0.2.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Versioned.stamp()`, `.read()` `dict[str, Any]` ⇒ `dict[str, object]`; `Migration` `Callable[[dict[str, Any]], dict[str, Any]]` ⇒ `Callable[[dict[str, object]], dict[str, object]]`"

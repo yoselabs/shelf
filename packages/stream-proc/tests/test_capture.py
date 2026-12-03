@@ -6,14 +6,14 @@ import signal
 import subprocess
 import sys
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from stream_proc import alive, capture, run_inherited
 from stream_proc.hold import MeasuredPopen
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 PY = sys.executable
 
@@ -161,9 +161,9 @@ class BoomError(Exception):
 def sigterm_during_spawn(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
     """Popen delivers SIGTERM right after the real spawn; the handler raises ``BoomError``. Yields the spawned pids."""
     pids: list[int] = []
-    real_init = subprocess.Popen.__init__
+    real_init: Callable[..., None] = subprocess.Popen.__init__
 
-    def init(self: subprocess.Popen[bytes], *args: Any, **kwargs: Any) -> None:
+    def init(self: subprocess.Popen[bytes], *args: object, **kwargs: object) -> None:
         real_init(self, *args, **kwargs)
         pids.append(self.pid)
         signal.raise_signal(signal.SIGTERM)

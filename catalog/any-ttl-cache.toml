@@ -2,7 +2,7 @@
 name = "any-ttl-cache"
 kind = "any-lib"
 tier = "T1"
-release = "any-ttl-cache-v0.1.0"
+release = "any-ttl-cache-v0.2.0"
 capability = "Stop re-writing the sqlite TTL table: put stamps the expiry, get returns a fresh row or None and deletes expired rows on the read that finds one, and time comes from an injected clock so a test steps time instead of sleeping. The caller keeps its keying, value encoding and schema text, so an existing database keeps its bytes."
 implementation = "ours"
 status = "candidate"
