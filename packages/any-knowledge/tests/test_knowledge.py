@@ -99,6 +99,13 @@ def test_editing_is_seeded_in_every_repo_and_listed_in_the_block(tmp_path: Path)
     assert "[docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once" in block
 
 
+def test_writing_for_agents_is_seeded_in_every_repo_and_listed_in_the_block(tmp_path: Path) -> None:
+    assert main(["seed", "--repo", str(tmp_path)]) == 0
+    assert (tmp_path / "docs/agents/writing-for-agents.md").is_file()
+    block = (tmp_path / "AGENTS.md").read_text()
+    assert "[docs/agents/writing-for-agents.md](docs/agents/writing-for-agents.md) | before writing text an agent reads" in block
+
+
 def test_editing_names_only_tools_every_blueprint_repo_has() -> None:
     text = templates.render("editing")
     for tool in ("`rg -uu`", "`ast-grep run", "`just format`", "`just check`", "git diff"):
