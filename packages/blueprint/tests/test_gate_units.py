@@ -87,6 +87,7 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     assert all(_keys(repo)[name] != before[name] for name in before)
 
 
+@pytest.mark.slow(budget=45, reason="two real gate runs, each starting pytest: 13 s alone, over 20 s when other gates share the machine")
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n")

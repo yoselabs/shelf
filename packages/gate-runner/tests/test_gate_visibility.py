@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import textwrap
 import threading
 from pathlib import Path
@@ -80,17 +81,17 @@ def test_a_skipped_step_has_its_live_line_without_the_scanned_prefix() -> None:
     assert report.steps[0].log == "skipped a: receipt 1a2b3c4d\n"  # the line other tools scan for is untouched
 
 
-def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log(fake: str, tmp_path: Path) -> None:
+def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log(fake: str) -> None:
     said: list[str] = []
-    logs = tmp_path / "run"
-    logs.mkdir()
-    report = run_steps(["slow"], env={}, runner=fake, progress=said.append, heartbeat=0.2, logs=logs)
-    assert report.failed == ()
-    beats = [line for line in said if "still running" in line]
-    assert beats
-    head, _, shown = beats[0].partition(" | log ")
-    assert re.fullmatch(r"gate slow: still running \d+s, last output \d+s ago", head)
-    assert str(logs / "slow.log").startswith(shown.removesuffix("…"))  # a long temp path is cut at the line cap
+    # A short path of its own: the line is cut at LINE_CAP, and a `tmp_path` under a gate run's temp root is long enough to be cut.
+    with tempfile.TemporaryDirectory() as raw:
+        logs = Path(raw).resolve() / "run"
+        logs.mkdir()
+        report = run_steps(["slow"], env={}, runner=fake, progress=said.append, heartbeat=0.2, logs=logs)
+        assert report.failed == ()
+        beats = [line for line in said if "still running" in line]
+        assert beats
+        assert re.fullmatch(rf"gate slow: still running \d+s, last output \d+s ago \| log {re.escape(str(logs / 'slow.log'))}", beats[0])
 
 
 def test_no_heartbeat_when_it_is_off(fake: str) -> None:
