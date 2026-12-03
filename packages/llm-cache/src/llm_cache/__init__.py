@@ -22,7 +22,7 @@ lifecycle, so it can share one sqlite file with other tables.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from any_llm import Completion
 from any_ttl_cache import TtlTable
@@ -117,14 +117,14 @@ class LlmCache:
         entry = await self._table.get(self._conn, (key, model))
         if entry is None:
             return None
-        text, prompt_tokens, completion_tokens, cost_usd, latency_ms = entry.values
+        text, prompt_tokens, completion_tokens, cost_usd, latency_ms = cast("tuple[str, int, int, float, int]", entry.values)
         return Completion(
-            text=str(text),
+            text=text,
             model=model,
-            prompt_tokens=int(prompt_tokens),
-            completion_tokens=int(completion_tokens),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             cost_usd=float(cost_usd),
-            latency_ms=int(latency_ms),
+            latency_ms=latency_ms,
         )
 
     async def put(self, *, key: str, model: str, completion: Completion) -> None:

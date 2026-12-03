@@ -117,8 +117,8 @@ class Doc[T]:
     def __init__(
         self,
         path: Path,
-        load: Callable[[Any], T] = _same,  # Any: the caller's JSON document shape
-        dump: Callable[[T], Any] = _same,
+        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]  # Any: boundary: the default `_same` makes T the caller's JSON shape
+        dump: Callable[[T], object] = _same,
         *,
         fsync: bool = False,
     ) -> None:
@@ -209,8 +209,8 @@ class DocSet[T]:
         self,
         folder: Path,
         suffix: str = ".json",
-        load: Callable[[Any], T] = _same,  # Any: the caller's JSON document shape
-        dump: Callable[[T], Any] = _same,
+        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]  # Any: boundary: the default `_same` makes T the caller's JSON shape
+        dump: Callable[[T], object] = _same,
         *,
         fsync: bool = False,
     ) -> None:

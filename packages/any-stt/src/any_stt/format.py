@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 from any_frontmatter import Document
 from any_versioned import Versioned
@@ -17,6 +17,50 @@ if TYPE_CHECKING:
 
 Source = Literal["local", "captions"]
 _SOURCES = ("local", "captions")
+
+
+class _WordRow(TypedDict):
+    text: str
+    start: float
+    end: float
+    probability: float | None
+    speaker: str | None
+
+
+class _SegmentRow(TypedDict):
+    start: float
+    end: float
+    text: str
+    speaker: str | None
+
+
+class _SpeakerRow(TypedDict):
+    name: str
+    seconds: float
+    words: int
+
+
+class _ProvenanceRow(TypedDict):
+    engine: str
+    model: str
+    runtime: str
+    settings: dict[str, object]
+    audio_sha256: str
+    audio_seconds: float
+    seconds: float
+    peak_memory_gb: float | None
+    diarizer: dict[str, str]
+    made_at: str
+    source: Source
+
+
+class _StoredTranscript(TypedDict):
+    """The stored document at the current version, as `to_json` writes it."""
+
+    words: list[_WordRow]
+    segments: list[_SegmentRow]
+    speakers: dict[str, _SpeakerRow]
+    provenance: _ProvenanceRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,8 +183,8 @@ class Transcript:
 
     @classmethod
     def from_json(cls, raw: Mapping[str, object]) -> Transcript:
-        raw = _STORED.read(raw)  # the stored document, read field by field below
-        p = raw["provenance"]
+        stored = cast("_StoredTranscript", _STORED.read(raw))  # the stored document, read field by field below
+        p = stored["provenance"]
         if p["source"] not in _SOURCES:
             message = f"source {p['source']!r} is not one of {_SOURCES}"
             raise ValueError(message)
@@ -157,11 +201,11 @@ class Transcript:
             made_at=p["made_at"],
             source=p["source"],
         )  # the file's own "key" is ignored: it is derived
-        words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in raw["words"])
+        words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in stored["words"])
         return cls(
             words=words,
-            segments=tuple(Segment(s["start"], s["end"], s["text"], s["speaker"]) for s in raw["segments"]),
-            speakers={label: Speaker(v["name"], v["seconds"], v["words"]) for label, v in raw["speakers"].items()},
+            segments=tuple(Segment(s["start"], s["end"], s["text"], s["speaker"]) for s in stored["segments"]),
+            speakers={label: Speaker(v["name"], v["seconds"], v["words"]) for label, v in stored["speakers"].items()},
             provenance=provenance,
         )
 
@@ -173,10 +217,12 @@ class Transcript:
         return cls.from_json(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _v1_to_v2(body: dict[str, Any]) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]  # boundary: the stored v1 file, read field by field; its shape is the file format and Versioned.migrations is typed dict[str, Any]
+def _v1_to_v2(body: dict[str, object]) -> dict[str, object]:
     """v1 had `speakers` as label to name only; its talk time is worked out from the words."""
-    words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in body["words"])
-    return {**body, "speakers": {label: asdict(s) for label, s in speakers_of(words, dict(body["speakers"])).items()}}
+    rows = cast("list[_WordRow]", body["words"])
+    words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in rows)
+    names = cast("dict[str, str]", body["speakers"])
+    return {**body, "speakers": {label: asdict(s) for label, s in speakers_of(words, names).items()}}
 
 
 _STORED = Versioned(current=2, migrations={1: _v1_to_v2})

@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -40,7 +40,7 @@ class Entry:
     """One fresh row: its value columns in declared order, when it was written, when it expires."""
 
     # sqlite columns are dynamically typed; each caller narrows its own values.
-    values: tuple[Any, ...]  # Any: sqlite's own dynamic column types
+    values: tuple[object, ...]
     stamped: int
     expires_at: int
 

@@ -18,6 +18,10 @@ _KINDS = {"function", "method", "class", "attribute", "variable", "property"}
 # "path:name" -> why it has a reader vulture cannot see
 _ALLOWED = {
     "packages/a2effect/src/a2effect/errors.py:_abstract": "kept: read by string key, cls.__dict__.get('_abstract'), not inherited",
+    "packages/any-net/src/any_net/probe.py:_StoredProbe": "kept: named in a quoted cast(), which vulture does not read",
+    "packages/any-stt/src/any_stt/format.py:_StoredTranscript": "kept: named in a quoted cast(), which vulture does not read",
+    "packages/mutation-prune/src/mutation_prune/mutants.py:_LibcstBlock": "kept: named in a quoted cast(), which vulture does not read",
+    "packages/mutation-prune/src/mutation_prune/mutants.py:_LibcstClassDef": "kept: named in a quoted cast(), which vulture does not read",
     "packages/stream-proc/src/stream_proc/hold.py:_try_wait": "kept: overrides Popen._try_wait, which CPython's own poll and wait call",
 }
 

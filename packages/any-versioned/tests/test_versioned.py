@@ -29,7 +29,9 @@ def test_an_old_document_is_migrated_to_the_current_body() -> None:
 
 
 def test_migrations_run_in_order_across_several_steps() -> None:
-    chain = Versioned(current=4, migrations={1: lambda b: {**b, "a": 1}, 2: lambda b: {**b, "b": b["a"] + 1}, 3: lambda b: {**b, "c": 3}})
+    chain = Versioned(
+        current=4, migrations={1: lambda b: {**b, "a": 1}, 2: lambda b: {**b, "b": int(str(b["a"])) + 1}, 3: lambda b: {**b, "c": 3}}
+    )
     assert chain.read({"version": 1}) == {"a": 1, "b": 2, "c": 3}
     assert chain.read({"version": 3}) == {"c": 3}
 

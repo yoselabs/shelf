@@ -35,7 +35,7 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from markdown_it import MarkdownIt
 
@@ -46,6 +46,8 @@ from any_markdown.sections import ATX_HEADING_RE, Section, clip, find, github_ou
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from markdown_it.token import Token
 
 WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]")
 """The ``[[anchor|name]]`` grammar. Exposed because a caller sometimes holds one
@@ -148,7 +150,7 @@ class Markdown:
         return self._text
 
     @cached_property
-    def tokens(self) -> list[Any]:  # Any: markdown-it's Token is an untyped third-party class
+    def tokens(self) -> list[Token]:
         """The markdown-it token stream — the escape hatch, for questions this type has
         no method for yet. Held, never inherited from."""
         return MarkdownIt("commonmark").parse(self.text)
@@ -238,8 +240,8 @@ class Markdown:
         return f"<Markdown{where} chars={len(self.text)}>"
 
 
-def _walk(tokens: list[Any]) -> list[Any]:
-    out: list[Any] = []
+def _walk(tokens: Sequence[Token]) -> list[Token]:
+    out: list[Token] = []
     for token in tokens:
         out.append(token)
         if token.children:
