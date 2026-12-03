@@ -1134,12 +1134,6 @@ matches = "packages/content-extract/src/**"
 explicit-any = false  # 2 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/coupling-report/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 23 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/gate-runner-python/src/**"
 
 [tool.pyrefly.sub-config.errors]

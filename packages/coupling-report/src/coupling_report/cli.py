@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path  # noqa: TC003  verb-cli reads the flag types from the signature at run time
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 from verb_cli import POSITIONAL, VerbCli
 
@@ -16,6 +16,8 @@ from .report import build_report
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from .model import Report
+
 JSON_NAME = "structure-report.json"
 MARKDOWN_NAME = "structure-report.md"
 
@@ -24,11 +26,11 @@ def _dump(data: object) -> str:
     return json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def _built(roots: tuple[Path, ...], package: str | None, tests: Path | None) -> dict[str, Any]:  # Any: the report is JSON-shaped data
+def _built(roots: tuple[Path, ...], package: str | None, tests: Path | None) -> Report:
     return build_report([r.resolve() for r in roots], package.split(",") if package else None, [tests] if tests else None)
 
 
-def _write(built: dict[str, Any], out: Path) -> None:  # Any: the report is JSON-shaped data
+def _write(built: Report, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / JSON_NAME).write_text(_dump(built), encoding="utf-8")
     (out / MARKDOWN_NAME).write_text(render_markdown(built), encoding="utf-8")
