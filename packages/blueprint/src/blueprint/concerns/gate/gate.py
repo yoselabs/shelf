@@ -12,6 +12,7 @@ from blueprint.concerns.gate import (
     gate_lfs,
     gate_lint_paths,
     gate_minimum_version,
+    gate_module_declared,
     gate_no_ci,
     gate_recipes,
 )
@@ -79,3 +80,7 @@ check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], wh
 check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
     gate_minimum_version.minimum_version
 )
+check(
+    "gate.module-declared",
+    "every code folder below the root is a declared [[module]] named by its folder, with its folder and its own mod.just",
+)(gate_module_declared.module_declared)

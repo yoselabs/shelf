@@ -24,6 +24,7 @@ def _node(repo: Repo, folder: str) -> None:
     repo.write(f"{folder}/package.json", _TS)
     repo.write(f"{folder}/pnpm-lock.yaml", "")
     repo.write(f"{folder}/tsconfig.json", "{}")
+    repo.declare_module(folder)
 
 
 def _labels(repo: Repo, recipe: str = "steps") -> dict[str, str]:

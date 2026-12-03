@@ -119,6 +119,7 @@ def _both(repo: Repo) -> None:
     repo.write("frontend/package.json", json.dumps({"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1"}}))
     repo.write("frontend/pnpm-lock.yaml", "{}")
     repo.write("frontend/biome.json", "{}")
+    repo.declare_module("frontend")
 
 
 def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:

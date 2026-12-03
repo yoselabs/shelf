@@ -130,6 +130,8 @@ a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not a pin; n
 
 The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
 
+A code folder below the repo root is a just module named by its folder, never by its stack or framework: `.config/blueprint.toml` declares it, `[[module]]` with `path = "frontend"`, `stack = "node"` (or `python`) and optional `frameworks = ["react"]`. Render reads the declaration and nothing else: a node folder nobody declared renders no steps. `gate.module-declared` fails a detected code folder with no `[[module]]`, a declared folder that is missing, a declared module with no `<folder>/mod.just` (the repo's own file, created once by `blueprint gate render` for node, never overwritten; an agent's custom recipes go there) and a `name` that is not the folder's.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the

@@ -6,7 +6,7 @@ A folder below the root is a just module named after it (shelf-zc4m.2): the step
 python's `arch`: both are the layering check, over different languages), the recipes run in the folder, and `<folder>/mod.just` is the
 repo's own file that imports the rendered body and holds its custom recipes. A node folder at the repo root has no module: flat
 `ui-<slot>` recipes, as before.
-One folder gets the set: the first node manifest with a lockfile.
+One folder gets the set: the first declared node `[[module]]` with a lockfile.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.parts_folder import FOLDER
-from blueprint.profile import detected_stack_roots
+from blueprint.profile import load_state
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,11 +80,15 @@ def module_import(folder: str) -> str:
     return f"import '{os.path.relpath(module_body_path(folder), folder)}'"
 
 
+def node_folders(repo: Path) -> list[str]:
+    """The folders the node stack renders for: the `[[module]]` entries of stack node, and only those (shelf-zc4m.6, owner decision
+    2026-12-03: no detection fallback; `gate.module-declared` fails a node folder nobody declared)."""
+    return sorted(m.path for m in load_state(repo).modules if m.stack == "node")
+
+
 def plan(repo: Path) -> NodePlan | None:
     """The node steps for this repo, or None when no node folder has a lockfile or a configured tool."""
-    for stack, folder in sorted(detected_stack_roots(repo)):
-        if stack not in {"node", "node-tooling"}:
-            continue
+    for folder in node_folders(repo):
         if not (repo / folder / LOCKFILE).is_file():
             continue
         module = folder != "."

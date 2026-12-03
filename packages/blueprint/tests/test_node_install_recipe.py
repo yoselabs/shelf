@@ -26,6 +26,7 @@ def _recipe(repo: Repo, folder: str = "ui") -> Path:
     repo.write(f"{prefix}package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write(f"{prefix}pnpm-lock.yaml", "")
     repo.write(f"{prefix}biome.json", "{}")
+    repo.declare_module(folder)
     parts = render.parts(repo.root)
     node = parts[".config/blueprint/modules/ui.just"] if folder != "." else parts[".config/blueprint/node.just"]
     name = "install" if folder != "." else "ui-install"
