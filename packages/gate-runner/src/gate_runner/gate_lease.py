@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_agent_session import current
-from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, Waiting
+from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, OwnLimit, Waiting
 from child_env import NotFound, find
 from stream_proc import alive
 
@@ -126,19 +126,6 @@ def default_gate_slots(env: Mapping[str, str]) -> int:
     return SCANNED_SLOTS
 
 
-def _box_slots(leases: Leases, slots: int, root: Path, say: Callable[[str], None]) -> int:
-    """`slots`, or the number this box declared first in `<root>/gate.limit` (a gate that asks for another must not crash)."""
-    try:
-        return leases.declare(GATE_LEASE, slots)
-    except ValueError:
-        declared = leases.declare(GATE_LEASE)
-        say(
-            f"gate: this box allows {declared} gate at once ({root / GATE_LEASE}.limit), not {slots}: {declared} stands;"
-            " delete that file to change it"
-        )
-        return declared
-
-
 def _full_notice(wait: Waiting, mine_label: str, stale_after: float) -> str:
     holder = wait.occupants[0].holder if wait.occupants else None
     mine = holder is not None and (holder.label == mine_label or (holder.label or "").startswith(f"{mine_label} "))
@@ -227,11 +214,10 @@ def hold(
     leases = Leases(root)
     while True:
         try:
-            slots = _box_slots(leases, slots, root, say)
             left = None if wait_total is None else max(0.0, wait_total - (time.monotonic() - queued))
             held = leases.acquire(
                 GATE_LEASE,
-                slots,
+                OwnLimit(slots),  # never the box's gate.limit: gates on older code declare 1 there and crash on any other number
                 timeout=wait_limit if left is None else min(wait_limit, left),
                 label=label,
                 meta={"holder": holder} if holder else None,

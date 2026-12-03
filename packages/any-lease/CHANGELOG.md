@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- unreleased: new `OwnLimit(units)` (frozen, exported); `Leases.acquire(name, OwnLimit(n))` and `holders(name, OwnLimit(n))` use units `0..n-1` and neither read nor write `<name>.limit`; callers on a declared limit share the same units; `int`/`None` limits unchanged
 - 0.4.0: new `Pacer.penalize(key, seconds, *, reason="") -> float`: shared `blocked_until = max(existing, now + seconds)`, returns it; state `<root>/<slug>-<hash>.block`, written under the `.pace` flock; `seconds < 0` ⇒ ValueError
 - 0.4.0: new `Pacer.blocked_until(key) -> float | None` (None when not blocked or passed), `Pacer.clear(key)`
 - 0.4.0: new `Pacer.status(key) -> PaceStatus(next_slot, blocked_until, reason)` (frozen, exported); reads under a shared lock, books no slot, creates no file
