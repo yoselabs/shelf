@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "gate-runner"
+software = "any-agent-session"
+why = "A gate waiting for the box-wide gate slot named the holder by repo and branch; a branch like claude/tag-candidates-and-any-adr in worktree lucid-chatelet told the owner nothing. The holder's session title does, at no token cost."
+needs = "current(env, home=, user=, host=, cwd=).label(): one line naming the Claude session or Codex thread by title and short id, else CI or a manual run; never raises."
+sponsor = "yoselabs"
+requester = "gate-runner"
+status = "active" # active | retired

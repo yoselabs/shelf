@@ -88,7 +88,9 @@ def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log
     assert report.failed == ()
     beats = [line for line in said if "still running" in line]
     assert beats
-    assert re.fullmatch(rf"gate slow: still running \d+s, last output \d+s ago \| log {re.escape(str(logs / 'slow.log'))}", beats[0])
+    head, _, shown = beats[0].partition(" | log ")
+    assert re.fullmatch(r"gate slow: still running \d+s, last output \d+s ago", head)
+    assert str(logs / "slow.log").startswith(shown.removesuffix("…"))  # a long temp path is cut at the line cap
 
 
 def test_no_heartbeat_when_it_is_off(fake: str) -> None:
