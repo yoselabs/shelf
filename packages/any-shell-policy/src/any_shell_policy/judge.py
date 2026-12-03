@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
 
 # A rule answers one tool call: a Verdict, a reason string (non-empty blocks), or None / "" to allow.
-Rule = Callable[[str, Mapping[str, Any]], "Verdict | str | None"]
+Rule = Callable[[str, Mapping[str, object]], "Verdict | str | None"]
 
 
 @dataclass(frozen=True)
@@ -18,7 +17,7 @@ class Verdict:
     reason: str = ""
 
 
-def judge(rules: Iterable[Rule], tool: str, tool_input: Mapping[str, Any]) -> Verdict:  # Any: a tool's input is the agent's JSON
+def judge(rules: Iterable[Rule], tool: str, tool_input: Mapping[str, object]) -> Verdict:
     """The first rule that blocks `tool` called with `tool_input`; allowed when none does. Exceptions from a rule propagate."""
     for rule in rules:
         answer = rule(tool, tool_input)

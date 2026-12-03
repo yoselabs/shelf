@@ -7,7 +7,7 @@ worker (this package's or another's, under xdist) that asserts an empty registry
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import process_lock
 import pytest
@@ -27,10 +27,10 @@ def _no_lease_outlives_its_test() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _reap_spawned_children(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Every child a test spawns is waited for and its pipes closed at teardown, so none leaks past the test."""
-    spawned: list[subprocess.Popen[Any]] = []
+    spawned: list[subprocess.Popen[bytes]] = []
 
     class TrackedPopen(subprocess.Popen):  # type: ignore[type-arg]
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
+        def __init__(self, *args, **kwargs) -> None:  # mirrors the overloaded Popen signature
             super().__init__(*args, **kwargs)
             spawned.append(self)
 

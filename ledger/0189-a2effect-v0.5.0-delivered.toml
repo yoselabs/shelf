@@ -1,0 +1,10 @@
+seq = 189
+date = "2026-12-03"
+event = "delivery"
+software = "a2effect"
+release = "a2effect-v0.5.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `AppError.details`, `ErrorEnvelope.details`, `to_envelope_dict()` `dict[str, Any]` ⇒ `dict[str, object]`; `discover_rules()` `dict[str, Callable[..., Any]]` ⇒ `dict[str, Callable[..., Iterable[LintMessage]]]`; `translate_to` `Any` ⇒ `AsyncGenerator[None]` context manager"

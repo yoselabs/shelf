@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import override
+from typing import cast, override
 
 import pytest
 from llm_wobble import (
@@ -66,7 +66,7 @@ def test_strict_missing_raises_parse_error() -> None:
 
 
 def test_derive_calls_callable_and_logs(caplog: pytest.LogCaptureFixture) -> None:
-    policy = WobblePolicy(WobbleTolerance.DERIVE, derive=lambda p: int(p["base"]) * 2)
+    policy = WobblePolicy(WobbleTolerance.DERIVE, derive=lambda p: cast("int", p["base"]) * 2)
     with caplog.at_level(logging.WARNING, logger=_TEST_LOGGER.name):
         out = _resolve({"base": 3}, "x", policy)
     assert out == 6

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .model import CompositionRoot, Contract, FolderCycle, Hub, ModuleCycle, PrefixGroup, Report
 
 _TOP = 10
 
 
-def _head(report: dict[str, Any]) -> list[str]:
+def _head(report: Report) -> list[str]:
     totals = report["totals"]
     return [
         "# Structure report",
@@ -40,29 +43,29 @@ def _names(names: list[str]) -> str:
     return ", ".join(f"`{n}`" for n in names)
 
 
-def _folder_cycle(c: dict[str, Any]) -> str:
+def _folder_cycle(c: FolderCycle) -> str:
     return f"- `{c['parent'] or '(roots)'}`: {c['size']} units ({c['kind']}, {c['statements']} statements): {_names(c['units'])}"
 
 
-def _module_cycle(c: dict[str, Any]) -> str:
+def _module_cycle(c: ModuleCycle) -> str:
     return f"- {c['size']} modules ({c['kind']}): {_names(c['modules'][:6])}{' …' if c['size'] > 6 else ''}"
 
 
-def _hub(h: dict[str, Any]) -> str:
+def _hub(h: Hub) -> str:
     return f"- `{h['unit']}`: imported by {h['fan_in']} sibling units (imports {h['fan_out']})"
 
 
-def _group(g: dict[str, Any]) -> str:
+def _group(g: PrefixGroup) -> str:
     verb = "move into the existing" if g["existing_package"] else "candidate"
     return f"- `{g['parent']}.{g['prefix']}_*`: {len(g['modules'])} modules → {verb} package `{g['candidate_package']}`"
 
 
-def _root(r: dict[str, Any]) -> str:
+def _root(r: CompositionRoot) -> str:
     reach = ", ".join(f"{n} units of `{layer}`" for layer, n in r["reaches"].items())
     return f"- `{r['module']}`: reaches {reach}; {len(r['tests'])} test files import it"
 
 
-def _contract(c: dict[str, Any]) -> str:
+def _contract(c: Contract) -> str:
     return f"- `{c['type']}` over `{c['parent'] or '(roots)'}`: {c['count']} imports flagged"
 
 
@@ -72,7 +75,7 @@ def _bullets(title: str, lines: list[str]) -> list[str]:
     return [f"## {title}", "", *lines[:_TOP], *([f"- … and {len(lines) - _TOP} more (see the JSON)"] if len(lines) > _TOP else []), ""]
 
 
-def render_markdown(report: dict[str, Any]) -> str:  # Any: the report is JSON-shaped data
+def render_markdown(report: Report) -> str:
     cycles = sorted(report["folder_cycles"]["items"], key=lambda c: (-c["size"], c["parent"]))
     modules = sorted(report["module_cycles"]["items"], key=lambda c: (-c["size"], c["modules"]))
     contracts = sorted(report["contracts"]["items"], key=lambda c: (-c["count"], c["type"], c["parent"]))

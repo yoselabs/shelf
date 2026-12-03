@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from . import scc
 from .thresholds import THRESHOLDS
@@ -11,7 +11,7 @@ from .thresholds import THRESHOLDS
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from .model import Import, Snapshot
+    from .model import CompositionRoot, Contract, FolderCycle, Hub, Import, ModuleCycle, Offender, PrefixGroup, Snapshot
     from .units import Layout
 
 # parent -> (importing unit, imported unit) -> the statements between them
@@ -33,7 +33,7 @@ def _kind(size: int) -> tuple[str, str]:
     return ("mutual", "mutual-pair") if size == THRESHOLDS["mutual_units"] else ("cluster", "unit-cycle-cluster")
 
 
-def module_cycles(snapshot: Snapshot) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
+def module_cycles(snapshot: Snapshot) -> list[ModuleCycle]:
     edges: dict[str, set[str]] = defaultdict(set)
     for statement in snapshot.imports:
         edges[statement.importer].add(statement.imported)
@@ -43,8 +43,8 @@ def module_cycles(snapshot: Snapshot) -> list[dict[str, Any]]:  # Any: the repor
     ]
 
 
-def folder_cycles(cross: Cross) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
-    items = []
+def folder_cycles(cross: Cross) -> list[FolderCycle]:
+    items: list[FolderCycle] = []
     for parent in sorted(cross):
         edges: dict[str, set[str]] = defaultdict(set)
         for a, b in cross[parent]:
@@ -75,8 +75,8 @@ def _fans(pairs: Mapping[tuple[str, str], list[Import]]) -> tuple[dict[str, set[
     return fan_in, fan_out
 
 
-def hubs(cross: Cross) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
-    items = []
+def hubs(cross: Cross) -> list[Hub]:
+    items: list[Hub] = []
     for parent in sorted(cross):
         fan_in, fan_out = _fans(cross[parent])
         items.extend(
@@ -94,8 +94,8 @@ def hubs(cross: Cross) -> list[dict[str, Any]]:  # Any: the report is JSON-shape
     return sorted(items, key=lambda h: (-h["fan_in"], h["unit"]))
 
 
-def prefix_groups(layout: Layout) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
-    items = []
+def prefix_groups(layout: Layout) -> list[PrefixGroup]:
+    items: list[PrefixGroup] = []
     for label, members in sorted(layout.group_members.items()):
         parent, _, star = label.rpartition(".")
         prefix = star.removesuffix("_*")
@@ -132,7 +132,7 @@ def shared_base_layers(snapshot: Snapshot, layout: Layout) -> list[str]:
 
 def composition_roots(
     snapshot: Snapshot, layout: Layout, tests: Mapping[str, list[str]], bases: Iterable[str] = ()
-) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
+) -> list[CompositionRoot]:
     skip = set(bases)
     reached: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for statement in snapshot.imports:
@@ -143,7 +143,7 @@ def composition_roots(
         unit = layout.unit_of(statement.imported, target) if target in layout.packages else statement.imported
         if unit is not None:
             reached[statement.importer][target].add(unit)
-    items = []
+    items: list[CompositionRoot] = []
     for module, layers in reached.items():
         reaches = {layer: len(units) for layer, units in layers.items() if len(units) >= THRESHOLDS["root_min_units"]}
         if reaches:
@@ -160,7 +160,7 @@ def composition_roots(
     return sorted(items, key=lambda r: (-max(r["reaches"].values()), r["module"]))
 
 
-def _offender(statement: Import) -> dict[str, Any]:
+def _offender(statement: Import) -> Offender:
     return {"importer": statement.importer, "imported": statement.imported, "line": statement.line, "text": statement.text}
 
 
@@ -176,9 +176,9 @@ def _layers_order(pairs: Mapping[tuple[str, str], list[Import]]) -> list[str]:
     return order
 
 
-def contracts(cross: Cross) -> list[dict[str, Any]]:  # Any: the report is JSON-shaped data
+def contracts(cross: Cross) -> list[Contract]:
     """Per folder: the imports an `independence` contract over its units flags, and a `layers` draft with the upward imports."""
-    items: list[dict[str, Any]] = []
+    items: list[Contract] = []
     for parent in sorted(cross):
         pairs = cross[parent]
         flagged = sorted((s for found in pairs.values() for s in found), key=lambda s: (s.importer, s.imported, s.line))

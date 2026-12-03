@@ -10,11 +10,13 @@ string ``items`` value (and can fall back to splitting on ``\n`` to inspect rows
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, TypeVar, get_args, get_origin
+from typing import TYPE_CHECKING, TypeVar, get_args, get_origin
 
 from lean_wire import derive_columns, encode_tsv
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from page_tsv.response import Page
 
 
@@ -43,17 +45,15 @@ def _item_columns(page: Page[T]) -> list[str]:
     return derive_columns(list(page.items))
 
 
-def assemble_page_envelope(
-    envelope_no_items: dict[str, Any], rows: list[Any], columns: list[str]
-) -> str:  # Any: any value a tool returns is rendered
+def assemble_page_envelope(envelope_no_items: Mapping[str, object], rows: Sequence[object], columns: list[str]) -> str:
     """Serialize a page-shaped dict into the wire JSON string.
 
     Take the envelope (with ``items`` already excluded), the row list, and the
     resolved TSV columns; return JSON with ``items`` replaced by a TSV blob and the
     ``_items_format`` discriminator set.
     """
-    envelope: dict[str, Any] = dict(envelope_no_items)
-    envelope["items"] = encode_tsv(rows, columns=columns)
+    envelope: dict[str, object] = dict(envelope_no_items)
+    envelope["items"] = encode_tsv(list(rows), columns=columns)
     envelope["_items_format"] = "tsv"
     return json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
 

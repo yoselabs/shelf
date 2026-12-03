@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypeVar
 
 from . import detect, graph, tests_scan
 from .units import Layout
@@ -10,6 +10,10 @@ from .units import Layout
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    from .model import CompositionRoot, Report, RootsSection, Section
+
+T = TypeVar("T")
 
 SCHEMA_VERSION = 1
 
@@ -30,13 +34,15 @@ def default_test_dirs(roots: Sequence[Path]) -> list[Path]:
     return [found[key] for key in sorted(found)]
 
 
-def _section(items: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
-    return {"basis": "static", **extra, "count": len(items), "items": items}
+def _section(items: list[T]) -> Section[T]:
+    return {"basis": "static", "count": len(items), "items": items}
 
 
-def build_report(
-    roots: Sequence[Path], packages: Sequence[str] | None = None, tests: Sequence[Path] | None = None
-) -> dict[str, Any]:  # Any: the report is JSON-shaped data
+def _roots(items: list[CompositionRoot], bases: list[str]) -> RootsSection:
+    return {"basis": "static", "count": len(items), "items": items, "shared_base_layers": bases}
+
+
+def build_report(roots: Sequence[Path], packages: Sequence[str] | None = None, tests: Sequence[Path] | None = None) -> Report:
     names = sorted(packages) if packages else discover_packages(roots)
     snapshot = graph.load(roots, names)
     layout = Layout(snapshot.modules)
@@ -60,6 +66,6 @@ def build_report(
         "folder_cycles": _section(detect.folder_cycles(cross)),
         "hubs": _section(detect.hubs(cross)),
         "prefix_groups": _section(detect.prefix_groups(layout)),
-        "composition_roots": _section(detect.composition_roots(snapshot, layout, test_imports, bases), shared_base_layers=bases),
+        "composition_roots": _roots(detect.composition_roots(snapshot, layout, test_imports, bases), bases),
         "contracts": _section(detect.contracts(cross)),
     }

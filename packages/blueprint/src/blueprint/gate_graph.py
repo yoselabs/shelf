@@ -11,7 +11,9 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from blueprint.model import as_list
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -156,14 +158,15 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
     known = set(flat)
     recipes: dict[str, Recipe] = {}
     for full, (prefix, recipe, assignments) in flat.items():
-        body = "\n".join("".join(_fragment(part, assignments, 0) for part in line) for line in recipe["body"])
+        body = "\n".join("".join(_fragment(part, assignments, 0) for part in as_list(line)) for line in as_list(recipe.get("body")))
         # A name written inside a module is relative to it: `lint: prepare` in `ui` reaches `ui::prepare`.
-        names = [prefix + dep["recipe"] for dep in recipe["dependencies"]]
+        deps = [_object(dep) for dep in as_list(recipe.get("dependencies"))]
+        names = [prefix + str(dep["recipe"]) for dep in deps]
         # An argument that is a recipe's name is an edge: check -> steps("lint") reaches lint.
         names += [
             found
-            for dep in recipe["dependencies"]
-            for arg in dep["arguments"]
+            for dep in deps
+            for arg in as_list(dep.get("arguments"))
             if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
         ]
         names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
@@ -181,31 +184,37 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
 
 
 # A recipe of the dump with its module's `folder::` prefix and assignments.
-Flat = tuple[str, dict[str, Any], dict[str, Any]]  # Any: just's untyped JSON
+Flat = tuple[str, dict[str, object], dict[str, object]]
 
 
-def flatten(graph: dict[str, Any], prefix: str) -> Iterator[tuple[str, Flat]]:  # Any: just's untyped JSON
+def _object(value: object) -> dict[str, object]:
+    """`value` when it is a JSON object, else an empty one (just's dump is untyped JSON)."""
+    return value if isinstance(value, dict) else {}
+
+
+def flatten(graph: object, prefix: str) -> Iterator[tuple[str, Flat]]:
     """Every recipe of the dump and of its `mod` modules, recursively, as `folder::recipe` -> (its module's prefix, recipe, assignments)."""
-    assignments = {n: a.get("value") for n, a in graph.get("assignments", {}).items()}
-    for name, recipe in graph["recipes"].items():
-        yield prefix + name, (prefix, recipe, assignments)
-    for module, sub in graph.get("modules", {}).items():
+    top = _object(graph)
+    assignments = {n: _object(a).get("value") for n, a in _object(top.get("assignments")).items()}
+    for name, recipe in _object(top.get("recipes")).items():
+        yield prefix + name, (prefix, _object(recipe), assignments)
+    for module, sub in _object(top.get("modules")).items():
         yield from flatten(sub, f"{prefix}{module}::")
 
 
-def _fragment(part: Any, assignments: dict[str, Any], depth: int) -> str:
+def _fragment(part: object, assignments: dict[str, object], depth: int) -> str:
     """A body line's piece: literal text, or a list of expressions interpolated from `{{ }}`."""
     if isinstance(part, str):
         return part
-    return "".join(_expression(e, assignments, depth) for e in part)
+    return "".join(_expression(e, assignments, depth) for e in as_list(part))
 
 
-def _expression(expr: Any, assignments: dict[str, Any], depth: int) -> str:
+def _expression(expr: object, assignments: dict[str, object], depth: int) -> str:
     if isinstance(expr, str):
         return expr
-    kind, *rest = expr
+    kind, *rest = as_list(expr)
     if kind == "variable":
-        value = assignments.get(rest[0])
+        value = assignments.get(str(rest[0]))
         # A recipe parameter is not an assignment: it stays `{{name}}`. Depth guards a self-referencing assignment.
         return _expression(value, assignments, depth + 1) if value is not None and depth < 8 else "{{" + str(rest[0]) + "}}"
     if kind == "call":

@@ -27,7 +27,7 @@ known-duplicate siblings). Decide each contract axis by the **monotonicity test*
 - Where an axis is not strictly monotonic (a changed call convention), pick **the superset that can
   express the other**.
 
-First case, `anyllm` (sync `complete(prompt)->str`, fail-loud) vs a2web's `Provider` (async,
+First case, `any-llm` (sync `complete(prompt)->str`, fail-loud) vs a2web's `Provider` (async,
 accounting, cache breakpoints). Net: **one `complete`, one `Completion`, fail-loud, no sibling**.
 
 | Axis | Unified contract | Why |
@@ -41,7 +41,7 @@ its own seam. The shared contract stays lossless; the consumer localizes its own
 
 Mechanics for a breaking evolution of an *active* package (never delete a tag): `anyllm-v0.1.0`
 stays; the superset ships as `anyllm-v0.2.0` with a migration note. a2web adopts v0.2.0 at once,
-deletes its `providers/*` and `Provider` contract, keeps its `Extractor` composing on `anyllm`.
+deletes its `providers/*` and `Provider` contract, keeps its `Extractor` composing on `any-llm`.
 a2kay stays on v0.1.0; adopting is a reconcile item (ledger) done when it next touches its LLM
 seam. The generic cache-tier token-to-cost accounting (`extract_token_counts` + pricing) and
 `PromptParts` ride inside v0.2.0; extracting a tiny shared T0 is reconcile-later, only if a second
@@ -56,7 +56,7 @@ holder outside the LLM path wants them.
 ## History
 
 - 2026-07-08: decided; refines the EVOLVE-vs-sibling call in the four directions (agent-loop §2).
-  Trigger: the first real case, a2web's LLM `Provider` vs `anyllm`. Expires 2027-01-08 (re-justify,
+  Trigger: the first real case, a2web's LLM `Provider` vs `any-llm`. Expires 2027-01-08 (re-justify,
   especially whether any consumer ever needed the escape valve). Track: governance / promotion model,
   follows ADR 0006.
 - 2026-11-05: amended (ADR 0028). "Removes nothing" means no capability is lost at a merge, not that an old API

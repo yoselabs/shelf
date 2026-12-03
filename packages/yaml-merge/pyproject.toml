@@ -1,6 +1,6 @@
 [project]
 name = "yaml-merge"
-version = "0.2.0"
+version = "0.3.0"
 description = "Stop caring that writing a config back destroys the file its author wrote — carry a payload's values into the existing YAML document, and merge two edits of one by structure, keeping every comment, blank line and key the human put there."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

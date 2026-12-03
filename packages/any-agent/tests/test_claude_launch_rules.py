@@ -1,6 +1,7 @@
 """Claude's launch rules, in one place: never --bare, never an API key in the child's environment."""
 
-from typing import Any
+import dataclasses
+from collections.abc import Callable
 
 import pytest
 
@@ -8,21 +9,23 @@ from any_agent.harnesses import claude
 from any_agent.harnesses.claude import ClaudeHarness, launch_argv, launch_env
 from any_agent.protocol import LaunchInputs
 
-INPUTS: dict[str, Any] = {
-    "exe": "/bin/claude",
-    "cwd": "/w",
-    "model": "m",
-    "effort": "high",
-    "prompt": "brief",
-    "env": {},
-    "session": "rid",
-    "system": "r",
-    "settings": "{}",
-}
+replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
+
+INPUTS = LaunchInputs(
+    exe="/bin/claude",
+    cwd="/w",
+    model="m",
+    effort="high",
+    prompt="brief",
+    env={},
+    session="rid",
+    system="r",
+    settings="{}",
+)
 
 
-def make(**kw: Any) -> LaunchInputs:
-    return LaunchInputs(**(INPUTS | kw))
+def make(**kw: object) -> LaunchInputs:
+    return replace_inputs(INPUTS, **kw)
 
 
 def test_the_api_key_never_reaches_the_child():
@@ -43,7 +46,7 @@ def test_an_api_key_lane_keeps_its_key_and_needs_one():
 
 
 def test_a_launch_never_passes_bare():
-    kws: list[dict[str, Any]] = [{}, {"write": True}, {"resume": "old"}]
+    kws: list[dict[str, object]] = [{}, {"write": True}, {"resume": "old"}]
     for kw in kws:
         assert "--bare" not in launch_argv(make(**kw))
 

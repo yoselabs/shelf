@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from any_stt import EngineMissingError, default_transcriber
 from any_stt.defaults import find_fluidaudio
 from any_stt.setup import FLUIDAUDIO_COMMIT, SetupError, install_fluidaudio, installed_binary
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def _binary(path: Path, body: bytes = b"#!/bin/sh\n") -> Path:
@@ -55,7 +58,7 @@ def _toolchain(tmp_path: Path, *names: str) -> dict[str, str]:
 def test_setup_clones_at_the_pin_builds_and_installs(tmp_path: Path) -> None:
     calls: list[list[str]] = []
 
-    def run(args: Any, *, cwd: Path | None = None) -> None:
+    def run(args: Sequence[str | Path], *, cwd: Path | None = None) -> None:
         argv = [Path(str(args[0])).name, *(str(a) for a in args[1:])]
         calls.append(argv)
         if argv[:2] == ["git", "clone"]:
@@ -76,7 +79,7 @@ def test_setup_says_when_swift_is_missing(tmp_path: Path) -> None:
 
 
 def test_a_failing_build_is_an_error_not_a_half_install(tmp_path: Path) -> None:
-    def run(args: Any, *, cwd: Path | None = None) -> None:
+    def run(args: Sequence[str | Path], *, cwd: Path | None = None) -> None:
         raise subprocess.CalledProcessError(1, args)
 
     with pytest.raises(SetupError, match="failed"):

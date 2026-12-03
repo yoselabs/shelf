@@ -15,7 +15,7 @@ any-ttl-cache = "Intra-shelf workspace dependency (llm-cache and http-cache comp
 
 [name_collision]
 # _example_helper = "why this convergence is by design"
-_client = "anyllm: each SDK provider's lazy client-builder method (anthropic vs openai). Same intent, genuinely different bodies — a convergence of concept, not a re-implementation."
+_client = "any-llm: each SDK provider's lazy client-builder method (anthropic vs openai). Same intent, genuinely different bodies — a convergence of concept, not a re-implementation."
 _render = "any-browser: each engine's page-driving render (Playwright API vs CDP); the shared shape is the settle callback, the bodies drive different drivers."
 _git = "gate-runner (changed.py, state.py) and gate-runner-python (select.py): their git calls differ in output shape (NUL-split list vs stripped text), and gate-runner-python is stdlib only with no dependency on gate-runner."
 

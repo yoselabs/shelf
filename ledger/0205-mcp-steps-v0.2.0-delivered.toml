@@ -1,0 +1,10 @@
+seq = 205
+date = "2026-12-03"
+event = "delivery"
+software = "mcp-steps"
+release = "mcp-steps-v0.2.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `call()` `Any` ⇒ `JsonObject | None` (`dict[str, object]`); `result_of()`, `refusal_of()` `dict[str, Any]` ⇒ `dict[str, object]`; `session()` `Client[Any]` ⇒ `ClientSlice`"

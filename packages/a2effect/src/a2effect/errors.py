@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from a2effect.envelope import ErrorEnvelope
 
@@ -101,9 +101,9 @@ class AppError(Exception):
     _abstract: ClassVar[bool] = True
 
     base_kind: str
-    details: dict[str, Any]  # Any: error details are caller-defined JSON
+    details: dict[str, object]
 
-    def __init_subclass__(cls, *, abstract: bool = False, **kwargs: Any) -> None:  # Any: forwarded to super().__init_subclass__
+    def __init_subclass__(cls, *, abstract: bool = False, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
         cls._abstract = abstract
         own = cls.__dict__
@@ -138,7 +138,7 @@ class AppError(Exception):
             raise TypeError(msg)
 
     @classmethod
-    def _resolve_http_status(cls, own: Mapping[str, Any]) -> None:
+    def _resolve_http_status(cls, own: Mapping[str, object]) -> None:
         """Validate a declared `http_status`, or fill it from the kind (see :attr:`http_status`)."""
         if "http_status" in own:
             status = own["http_status"]
@@ -148,10 +148,11 @@ class AppError(Exception):
             return
         if "kind" not in own:
             return
+        own_kind = str(own["kind"])
         parent_kind = getattr(cls.__base__, "kind", None)
-        same_kind = parent_kind is not None and _resolve_base_kind(parent_kind) == _resolve_base_kind(own["kind"])
+        same_kind = parent_kind is not None and _resolve_base_kind(parent_kind) == _resolve_base_kind(own_kind)
         if cls.http_status is None or not same_kind:
-            cls.http_status = _DEFAULT_HTTP_STATUS[_resolve_base_kind(own["kind"])]
+            cls.http_status = _DEFAULT_HTTP_STATUS[_resolve_base_kind(own_kind)]
 
     @classmethod
     def is_abstract(cls) -> bool:
@@ -164,7 +165,7 @@ class AppError(Exception):
         *,
         retryable: bool | None = None,
         hint: str | None = None,
-        details: dict[str, Any] | None = None,  # Any: error details are caller-defined JSON
+        details: dict[str, object] | None = None,
         cause: BaseException | None = None,
     ) -> None:
         if type(self).is_abstract():
@@ -194,7 +195,7 @@ class AppError(Exception):
             details=self.details,
         )
 
-    def to_envelope_dict(self) -> dict[str, Any]:  # Any: error details are caller-defined JSON
+    def to_envelope_dict(self) -> dict[str, object]:
         """The wire envelope as a plain ``dict`` (``model_dump`` of :meth:`to_envelope`)."""
         return self.to_envelope().model_dump()
 

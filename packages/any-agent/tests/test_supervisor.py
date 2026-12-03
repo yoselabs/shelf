@@ -6,13 +6,12 @@ import signal
 import subprocess
 import threading
 import time
-from typing import Any
 
 import pytest
 
 from any_agent import ClaudeHarness, CodexHarness, LaunchSpec, Limits, LogWatcher, NullSink, RunHooks, run
 from any_agent import events as ev
-from any_agent.procs import Worker
+from any_agent.procs import StopReport, Worker
 from any_agent.supervisor import IntentNotRecordedError, StopIntent, Supervisor, end_status
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="fake CLIs are shell scripts")
@@ -79,14 +78,14 @@ def test_a_worker_that_answers_and_lingers_is_stopped_after_the_grace(tmp_path):
 
 
 def test_before_stop_hears_the_intent_and_after_stop_the_report(tmp_path):
-    told: list[tuple[Any, ...]] = []
-    hooks = RunHooks(before_stop=lambda i: told.append(("before", i)), after_stop=lambda i, r: told.append(("after", i, r)))
+    told: list[tuple[str, StopIntent, StopReport | None]] = []
+    hooks = RunHooks(before_stop=lambda i: told.append(("before", i, None)), after_stop=lambda i, r: told.append(("after", i, r)))
     out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT, then="sleep 60")), 30, hooks, limits=SHORT_GRACE)
     assert out.stop == "answer" and out.worker is not None
-    (kind1, intent), (kind2, intent2, rep) = told
+    (kind1, intent, _), (kind2, intent2, rep) = told
     assert (kind1, kind2, intent2) == ("before", "after", intent)
     assert (intent.reason, intent.worker, intent.first_signal, intent.trigger_signal) == ("answer", out.worker, signal.SIGTERM, None)
-    assert rep is hooks.stops[0]
+    assert rep is not None and rep is hooks.stops[0]
     assert (rep.reason, rep.term_sent, rep.term_delivered, rep.kill_sent, rep.kill_delivered) == ("answer", True, True, False, False)
 
 

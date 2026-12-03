@@ -24,12 +24,14 @@ import asyncio
 import contextlib
 import socket
 import sys
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from async_scope.cleanup import cleanup
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Awaitable, Callable
+
+    import uvicorn
 
 LOOPBACK = "127.0.0.1"
 
@@ -64,7 +66,7 @@ def bind_loopback(host: str = LOOPBACK, port: int = 0, *, backlog: int = 16) -> 
 
 @contextlib.asynccontextmanager
 async def serve_asgi(
-    app: Any,  # Any: an ASGI app or coroutine of any result type
+    app: Callable[..., Awaitable[None]],  # an ASGI 3 app, handed to uvicorn untouched
     *,
     host: str = LOOPBACK,
     port: int = 0,
@@ -89,7 +91,7 @@ async def serve_asgi(
     _reset_sse_starlette_shutdown_flag()
 
     sock = bind_loopback(host, port)
-    bound_port = int(cast("tuple[Any, ...]", sock.getsockname())[1])
+    bound_port = int(sock.getsockname()[1])
     server = uvicorn.Server(uvicorn.Config(app, log_level=log_level, lifespan="on", timeout_graceful_shutdown=int(shutdown_grace / 2)))
     task = asyncio.create_task(_serve_without_exiting(server, sock))
     try:
@@ -99,7 +101,7 @@ async def serve_asgi(
         await cleanup(lambda: _stop(server, task, grace=shutdown_grace), sock.close, within=shutdown_grace + 10.0)
 
 
-async def _serve_without_exiting(server: Any, sock: socket.socket) -> None:
+async def _serve_without_exiting(server: uvicorn.Server, sock: socket.socket) -> None:
     """Run ``server.serve`` with its ``SystemExit`` converted before asyncio sees it.
 
     uvicorn is written to be a program: an app that raises during lifespan startup
@@ -145,7 +147,7 @@ def _reset_sse_starlette_shutdown_flag() -> None:
         status.should_exit = False
 
 
-async def _await_started(server: Any, task: asyncio.Task[Any], *, within: float) -> None:
+async def _await_started(server: uvicorn.Server, task: asyncio.Task[None], *, within: float) -> None:
     """Block until the server reports started, or surface why it never will.
 
     Not yielding before ``started`` is what keeps the body from racing the bind.
@@ -165,7 +167,7 @@ async def _await_started(server: Any, task: asyncio.Task[Any], *, within: float)
         await asyncio.sleep(0.02)
 
 
-async def _stop(server: Any, task: asyncio.Task[Any], *, grace: float) -> None:
+async def _stop(server: uvicorn.Server, task: asyncio.Task[None], *, grace: float) -> None:
     """Stop the server without waiting for a response that may never end.
 
     ``should_exit`` alone asks uvicorn for a GRACEFUL shutdown, which waits for

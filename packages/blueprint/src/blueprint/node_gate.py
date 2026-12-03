@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import snippets
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
 
@@ -106,7 +107,9 @@ def plan(repo: Path) -> NodePlan | None:
             f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
             f"mod {name} '{mod_path}'\n"
         )
-        body = _MODULE_HEADER.format(name=name, folder=folder) + "\n" + body
+        declared = next(m for m in load_state(repo).modules if m.path == folder)
+        composed = snippets.text(repo, declared)
+        body = _MODULE_HEADER.format(name=name, folder=folder) + "\n" + body + (f"\n{composed}\n" if composed else "")
         steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None

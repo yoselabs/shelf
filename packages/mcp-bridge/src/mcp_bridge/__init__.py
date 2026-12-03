@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Self, override
 
 import httpx
 from fastmcp.client.transports import StreamableHttpTransport
@@ -42,7 +42,7 @@ def build_bridge(
 ) -> FastMCPProxy:
     """A FastMCP server relaying every request to ``url``; ``.run(transport="stdio")`` serves it."""
 
-    def client() -> ProxyClient[Any]:
+    def client() -> ProxyClient[StreamableHttpTransport]:
         sent = dict(headers() if callable(headers) else headers or {})
         return _waiting_client()(StreamableHttpTransport(url, headers=sent), wait=wait)
 
@@ -71,13 +71,13 @@ def refused(exc: BaseException) -> bool:
 
 
 @functools.cache
-def _waiting_client() -> type[ProxyClient[Any]]:
+def _waiting_client() -> type[ProxyClient[StreamableHttpTransport]]:
     # The base stays unsubscripted: a `ProxyClient[...]` base breaks the proxy's per-request
     # copy of the client (every call failed "Invalid request parameters").
     class WaitingClient(ProxyClient):  # pyrefly: ignore[implicit-any-type-argument]
         """A proxy client whose connect waits out a server that is restarting."""
 
-        def __init__(self, transport: Any, *, wait: float) -> None:
+        def __init__(self, transport: StreamableHttpTransport, *, wait: float) -> None:
             super().__init__(transport)
             self._wait = wait
 

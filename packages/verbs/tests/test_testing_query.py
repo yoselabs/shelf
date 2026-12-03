@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, overload
+from typing import Literal, overload
 from urllib.parse import urlencode
 
 import pytest
@@ -28,7 +28,7 @@ def _server() -> FastMCP:
         """Read."""
         return {}
 
-    def query(where: dict[str, Any]) -> dict[str, str]:  # Any: a JSON filter, so a POST
+    def query(where: dict[str, object]) -> dict[str, str]:  # an object input, so a POST
         """An object input: never a GET."""
         return {}
 

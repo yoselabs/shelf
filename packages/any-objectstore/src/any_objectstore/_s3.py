@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
-from typing import IO, TYPE_CHECKING, Any, Protocol, cast
+from typing import IO, TYPE_CHECKING, Protocol, TypedDict, cast
 
 from any_objectstore._base import ObjectInfo, ObjectMissingError, ObjectStore
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
 _MISSING = {"404", "NoSuchKey", "NotFound"}
+
+
+class _Listed(TypedDict):
+    Key: str
+    Size: int  # one entry of list_objects_v2's Contents
 
 
 class S3Client(Protocol):
     """The slice of a boto3 S3 client this store calls (so a fake, or a client set up elsewhere, can stand in)."""
 
-    def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]: ...  # noqa: N803
-    def upload_fileobj(self, Fileobj: IO[bytes], Bucket: str, Key: str, ExtraArgs: dict[str, Any] | None = None) -> None: ...  # noqa: N803
-    def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]: ...  # noqa: N803
-    def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None) -> dict[str, Any]: ...  # noqa: N803
+    def head_object(self, *, Bucket: str, Key: str) -> Mapping[str, object]: ...  # noqa: N803
+    def upload_fileobj(self, Fileobj: IO[bytes], Bucket: str, Key: str, ExtraArgs: Mapping[str, object] | None = None) -> None: ...  # noqa: N803
+    def get_object(self, *, Bucket: str, Key: str) -> Mapping[str, object]: ...  # noqa: N803
+    def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None) -> Mapping[str, object]: ...  # noqa: N803
 
 
 def _code(exc: Exception) -> str:
@@ -73,7 +78,8 @@ class S3Store(ObjectStore):
             if _code(exc) in _MISSING:
                 return None
             raise
-        return ObjectInfo(key, int(head["ContentLength"]), (head.get("Metadata") or {}).get("sha256"))
+        meta = cast("Mapping[str, str] | None", head.get("Metadata")) or {}
+        return ObjectInfo(key, cast("int", head["ContentLength"]), meta.get("sha256"))
 
     def backend_write(self, key: str, stream: IO[bytes], sha256: str) -> None:
         self._client.upload_fileobj(stream, self.bucket, self._k(key), ExtraArgs={"Metadata": {"sha256": sha256}})
@@ -90,12 +96,14 @@ class S3Store(ObjectStore):
     def backend_list(self, prefix: str) -> Iterator[ObjectInfo]:
         token: str | None = None
         while True:
-            kw: dict[str, Any] = {"Bucket": self.bucket, "Prefix": self._k(prefix)}
+            where = self._k(prefix)
             if token:
-                kw["ContinuationToken"] = token
-            page = self._client.list_objects_v2(**kw)
-            for item in page.get("Contents", []):
-                yield ObjectInfo(item["Key"][len(self._prefix) :], int(item["Size"]))
+                page = self._client.list_objects_v2(Bucket=self.bucket, Prefix=where, ContinuationToken=token)
+            else:
+                page = self._client.list_objects_v2(Bucket=self.bucket, Prefix=where)
+            listed: list[_Listed] = cast("list[_Listed]", page.get("Contents") or [])
+            for item in listed:
+                yield ObjectInfo(item["Key"][len(self._prefix) :], item["Size"])
             if not page.get("IsTruncated"):
                 return
-            token = page["NextContinuationToken"]
+            token = cast("str", page["NextContinuationToken"])

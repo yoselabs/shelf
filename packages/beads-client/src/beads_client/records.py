@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from beads_client.errors import malformed
 
@@ -57,7 +57,7 @@ class Bead:
     acceptance_criteria: str = ""
     notes: str = ""
     dependencies: tuple[Dep, ...] = ()
-    metadata: dict[str, Any] = field(default_factory=dict)  # Any: bd's JSON, foreign data
+    metadata: dict[str, object] = field(default_factory=dict)
     lease_expires_at: str = ""
     close_reason: str = ""
     created_at: str = ""
@@ -79,7 +79,7 @@ class NewBead:
     id: str = ""
 
 
-def _str(d: dict[str, Any], key: str) -> str:
+def _str(d: Mapping[str, object], key: str) -> str:
     v = d.get(key)
     return v if isinstance(v, str) else ""
 
@@ -110,7 +110,7 @@ def _dependencies(d: Mapping[str, object]) -> tuple[Dep, ...]:
     return tuple(dep_of(row) for row in rows)
 
 
-def dep_of(d: dict[str, Any]) -> Dep:  # Any: bd's JSON, foreign data
+def dep_of(d: Mapping[str, object]) -> Dep:
     # `list` prints depends_on_id/type, `show` prints id/dependency_type
     return Dep(
         id=_dependency_value(d, ("id", "depends_on_id")),
@@ -121,7 +121,7 @@ def dep_of(d: dict[str, Any]) -> Dep:  # Any: bd's JSON, foreign data
     )
 
 
-def bead_of(d: dict[str, Any]) -> Bead:  # Any: bd's JSON, foreign data
+def bead_of(d: Mapping[str, object]) -> Bead:
     prio, labels, meta = d.get("priority"), d.get("labels"), d.get("metadata")
     return Bead(
         id=str(d["id"]),

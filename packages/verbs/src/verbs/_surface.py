@@ -14,7 +14,7 @@ def surface() -> str | None:
     return _CURRENT.get()
 
 
-def shared() -> Any:  # Any: the app's own `shared` class
+def shared() -> Any:  # pyrefly: ignore[explicit-any]  # boundary: the app's own `shared` class, which the caller knows and verbs does not
     """The `shared` instance the command line built (`app.cli(shared=Cls)`), for a hook or a verb that needs it.
 
     `None` outside a CLI run.

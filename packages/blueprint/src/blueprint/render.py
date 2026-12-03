@@ -21,10 +21,10 @@ import sys
 import tomllib
 from enum import Enum
 from pathlib import Path
-from typing import Any
 
-from blueprint import adr_index, gate_graph, gate_py, images_gate, node_gate, parts_folder, workflows_gate
+from blueprint import adr_index, gate_graph, gate_py, images_gate, module_parts, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
+from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
 
 FOLDER = parts_folder.FOLDER
@@ -39,7 +39,7 @@ _HEADER = (
 
 # stack -> (part name, the gate steps it adds to `check`, in order). A stack with no row has no recipes to render.
 _STACKS = {
-    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
+    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit", "blind-spots")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
 }
@@ -140,6 +140,7 @@ def parts(repo: Path) -> dict[str, str]:
     rendered = {f"{FOLDER}/base.just": base}
     if node:
         rendered.update(node.files)
+    rendered.update(module_parts.standalone(repo))
     if images:
         rendered[f"{FOLDER}/images.just"] = images
     if workflows:
@@ -164,16 +165,16 @@ def parts(repo: Path) -> dict[str, str]:
     return rendered
 
 
-def _generated_inputs(entry: dict[str, Any]) -> list[str]:
+def _generated_inputs(entry: dict[str, object]) -> list[str]:
     """A `generated-<name>` step's default inputs: its outputs, what it reads and pyproject (the declaration); `*` if none declared."""
-    reads = [str(r) for r in entry.get("reads", [])]
+    reads = [str(r) for r in as_list(entry.get("reads"))]
     if not reads:
         return ["*"]
-    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in entry.get("outputs", [])]
+    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in as_list(entry.get("outputs"))]
     return [*outputs, *reads, "*pyproject.toml"]
 
 
-def _needs(entry: dict[str, Any]) -> str:
+def _needs(entry: dict[str, object]) -> str:
     """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
     raw = entry.get("needs", [])
     names: list[str] = (
@@ -182,10 +183,10 @@ def _needs(entry: dict[str, Any]) -> str:
     return "".join(f" {n}" for n in names)
 
 
-def _generated_part(generated: list[dict[str, Any]]) -> str:
+def _generated_part(generated: list[dict[str, object]]) -> str:
     recipes = "\n\n".join(
         f"# {g['name']}: what `{g['command']}` writes into a temp folder equals the committed "
-        f"{', '.join(map(str, g.get('outputs', [])))}.\n"
+        f"{', '.join(map(str, as_list(g.get('outputs'))))}.\n"
         f"[group('gate')]\ngenerated-{g['name']}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g['name']}"
         for g in generated
     )
@@ -227,7 +228,7 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
 def _step_inputs(
     steps: list[str],
     node_folder: str = ".",
-    generated: list[dict[str, Any]] | None = None,
+    generated: list[dict[str, object]] | None = None,
     py_folder: str = ".",
     node_keys: dict[str, str] | None = None,
 ) -> str:
@@ -349,14 +350,12 @@ def write(repo: Path) -> list[str]:
     for stale in sorted(set(_present(repo)) - set(rendered)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
-    node = node_gate.plan(repo)
-    # the module's own file: created once, then the repo's (it holds its custom recipes)
-    if (
-        node
-        and node.module
-        and _create_once(repo / node_gate.module_justfile(node.folder), f"{node_gate.module_import(node.folder)}\n") is Made.CREATED
-    ):
-        changed.append(node_gate.module_justfile(node.folder))
+    # each module's own file: created once, then the repo's (it holds its custom recipes)
+    changed.extend(
+        node_gate.module_justfile(folder)
+        for folder in module_parts.own_folders(repo)
+        if _create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n") is Made.CREATED
+    )
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
@@ -407,12 +406,12 @@ def drift(repo: Path) -> list[str]:
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
     found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
-    if (node := node_gate.plan(repo)) and node.module:
-        own = repo / node_gate.module_justfile(node.folder)
+    for folder in module_parts.own_folders(repo):
+        own = repo / node_gate.module_justfile(folder)
         if not own.is_file():
-            found.append(f"  {node_gate.module_justfile(node.folder)}: missing (`blueprint gate render` creates it)")
-        elif node_gate.module_import(node.folder) not in own.read_text():
-            found.append(f"  {node_gate.module_justfile(node.folder)}: does not `{node_gate.module_import(node.folder)}`")
+            found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
+        elif node_gate.module_import(folder) not in own.read_text():
+            found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
     if _SETTING not in text:
         found.append(f"  {justfile.name}: does not `{_SETTING}` (a recipe of its own could not replace a base one)")
     return found

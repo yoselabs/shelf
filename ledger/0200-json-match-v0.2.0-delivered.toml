@@ -1,0 +1,10 @@
+seq = 200
+date = "2026-12-03"
+event = "delivery"
+software = "json-match"
+release = "json-match-v0.2.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `dig()` `Any` ⇒ `object`; `MISSING` `Final[Any]` ⇒ `Final` (`_Missing`)"

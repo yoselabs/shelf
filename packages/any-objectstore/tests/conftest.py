@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import io
-from typing import TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, cast
 
 import pytest
 from any_objectstore import LocalStore, ObjectStore, S3Store
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from pathlib import Path
 
 
@@ -35,26 +35,26 @@ class FakeS3Client:
     def __init__(self) -> None:
         self.objects: dict[tuple[str, str], tuple[bytes, dict[str, str]]] = {}
 
-    def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803
+    def head_object(self, *, Bucket: str, Key: str) -> dict[str, object]:  # noqa: N803
         if (Bucket, Key) not in self.objects:
             raise _ClientError(_NOT_FOUND)
         data, meta = self.objects[(Bucket, Key)]
         return {"ContentLength": len(data), "Metadata": dict(meta)}
 
-    def upload_fileobj(self, Fileobj: Any, Bucket: str, Key: str, ExtraArgs: dict[str, Any] | None = None) -> None:  # noqa: N803
-        self.objects[(Bucket, Key)] = (Fileobj.read(), dict((ExtraArgs or {}).get("Metadata", {})))
+    def upload_fileobj(self, Fileobj: IO[bytes], Bucket: str, Key: str, ExtraArgs: Mapping[str, object] | None = None) -> None:  # noqa: N803
+        self.objects[(Bucket, Key)] = (Fileobj.read(), dict(cast("Mapping[str, str]", (ExtraArgs or {}).get("Metadata", {}))))
 
-    def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803
+    def get_object(self, *, Bucket: str, Key: str) -> dict[str, object]:  # noqa: N803
         if (Bucket, Key) not in self.objects:
             raise _ClientError(_NO_SUCH_KEY)
         return {"Body": _Body(self.objects[(Bucket, Key)][0])}
 
-    def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None) -> dict[str, Any]:  # noqa: N803
+    def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None) -> dict[str, object]:  # noqa: N803
         keys = sorted(k for (b, k) in self.objects if b == Bucket and k.startswith(Prefix))
         start = int(ContinuationToken or 0)
         page = keys[start : start + self.page_size]
         more = start + self.page_size < len(keys)
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "Contents": [{"Key": k, "Size": len(self.objects[(Bucket, k)][0])} for k in page],
             "IsTruncated": more,
         }

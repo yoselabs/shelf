@@ -18,7 +18,6 @@ from __future__ import annotations
 import ast
 import builtins
 from dataclasses import asdict, dataclass
-from typing import Any
 
 from content_digest import digest_text
 
@@ -60,7 +59,7 @@ class Shape:
     io: tuple[str, ...]
     src_hash: str
 
-    def asdict(self) -> dict[str, Any]:  # Any: JSON-shaped row
+    def asdict(self) -> dict[str, object]:
         return asdict(self)
 
 

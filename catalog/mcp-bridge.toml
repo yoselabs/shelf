@@ -2,7 +2,7 @@
 name = "mcp-bridge"
 kind = "any-*"
 tier = "T2"
-release = "mcp-bridge-v0.1.0"
+release = "mcp-bridge-v0.2.0"
 capability = "Stop caring how a stdio-only MCP client reaches a Streamable HTTP MCP server — one FastMCP proxy that sends per-request headers, opens a fresh server session per call, and holds a call made while the server restarts until it answers, with no Node and no extra install."
 implementation = "hybrid-adapter"
 status = "candidate"

@@ -23,6 +23,7 @@ MODULES = (
     "python.python_pin",
     "python.bdd_rows",
     "python.pytest_temp",
+    "python.verifiable",
     "stacks.cli_parse",
     "shell.shell",
     "uv.uv_tool",

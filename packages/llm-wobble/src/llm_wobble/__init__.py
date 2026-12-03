@@ -14,9 +14,9 @@ Every site that consumes such output SHOULD funnel through `parse_with_policy`
      contract being honoured rather than a wobble being repaired).
   4. Constructs the typed payload and wraps it in `Wobbled`.
 
-`Wobbled` is an opaque `NewType` whose only constructor is the funnel — code
-typed as `Wobbled` cannot accept a dict fabricated outside it, so the bypass is
-a deliberate type-ignore, not an accident.
+`Wobbled[T]` is what the funnel returns, so a `Wobbled` in a signature names a
+value that went through the policy; `unwrap` gives back the `T` that `into` or
+`item` built.
 
 **Logging is injected, never named for a consumer.** Recoveries emit on the
 `llm_wobble` logger by default; pass `logger=` to route them onto a host's own
@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, NewType, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -43,6 +43,7 @@ _DEFAULT_LOGGER = logging.getLogger("llm_wobble")
 _RAW_EXCERPT_MAX = 200
 
 T = TypeVar("T")
+T_co = TypeVar("T_co", covariant=True)
 
 
 class WobbleTolerance(StrEnum):
@@ -75,8 +76,8 @@ class WobblePolicy:
     """
 
     tolerance: WobbleTolerance
-    default: Any = None  # Any: model output is foreign JSON
-    derive: Callable[[dict[str, Any]], Any] | None = None  # Any: model output is foreign JSON
+    default: object = None
+    derive: Callable[[dict[str, object]], object] | None = None
 
 
 class WobbleSkip(Exception):  # noqa: N818 - control-flow signal, not an error; public API name
@@ -92,22 +93,19 @@ class ParseError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class _Parsed(Generic[T]):
-    """Private payload — constructed only inside this module."""
+class Wobbled(Generic[T_co]):
+    """What the funnel returns: the parsed value and the fields it had to recover. Construct it only inside this module."""
 
-    value: T
+    value: T_co
     recovered_fields: tuple[str, ...]
 
 
-Wobbled = NewType("Wobbled", _Parsed[Any])
-
-
-def unwrap(w: Wobbled) -> Any:  # Any: the caller's local annotation narrows it
-    """Extract the wrapped value. Caller's local annotation narrows the type."""
+def unwrap(w: Wobbled[T]) -> T:
+    """Extract the wrapped value, typed as the funnel's ``into`` or ``item`` callable built it."""
     return w.value
 
 
-def recovered_fields(w: Wobbled) -> tuple[str, ...]:
+def recovered_fields(w: Wobbled[object]) -> tuple[str, ...]:
     """Names of fields that fell back to DERIVE/DEFAULT/SKIP recovery."""
     return w.recovered_fields
 
@@ -255,7 +253,7 @@ def emit_wobble(
 
 
 def _apply_field(
-    parsed: dict[str, Any],
+    parsed: dict[str, object],
     field: str,
     policy: WobblePolicy,
     *,
@@ -263,7 +261,7 @@ def _apply_field(
     model: str,
     raw_excerpt: str,
     logger: logging.Logger | None,
-) -> tuple[Any, bool]:
+) -> tuple[object, bool]:
     """Resolve `parsed[field]` against `policy`.
 
     Returns `(value, recovered)`. `recovered=True` iff a wobble was emitted.
@@ -299,11 +297,11 @@ def parse_with_policy(
     raw: str,
     *,
     policies: Mapping[str, WobblePolicy],
-    into: Callable[[dict[str, Any]], T],  # Any: model output is foreign JSON
+    into: Callable[[dict[str, object]], T],
     boundary: str,
     model: str,
     logger: logging.Logger | None = None,
-) -> Wobbled:
+) -> Wobbled[T]:
     """Strip fences → `json.loads` → apply per-field policy → `into(resolved_dict)`.
 
     The only legitimate constructor of `Wobbled` for object envelopes.
@@ -331,7 +329,7 @@ def parse_with_policy(
         msg = f"{boundary}: expected JSON object, got {type(parsed).__name__}"
         raise ParseError(msg)
 
-    resolved: dict[str, Any] = {}
+    resolved: dict[str, object] = {}
     recovered: list[str] = []
     for field, policy in policies.items():
         try:
@@ -348,17 +346,17 @@ def parse_with_policy(
         resolved.setdefault(k, v)
 
     value_out = into(resolved)
-    return Wobbled(_Parsed(value=value_out, recovered_fields=tuple(recovered)))
+    return Wobbled(value=value_out, recovered_fields=tuple(recovered))
 
 
 def parse_list_with_policy(
     raw: str,
     *,
-    item: Callable[[dict[str, Any]], T | None],  # Any: model output is foreign JSON
+    item: Callable[[dict[str, object]], T | None],
     boundary: str,
     model: str,
     logger: logging.Logger | None = None,
-) -> Wobbled:
+) -> Wobbled[list[T]]:
     """Strip fences → `json.loads` → expect list → filter via `item(...)`.
 
     For envelopes where the model returns a JSON array. `item(dict) -> T | None`
@@ -399,7 +397,7 @@ def parse_list_with_policy(
             raw_excerpt=raw,
             logger=logger,
         )
-    return Wobbled(_Parsed(value=out, recovered_fields=tuple(dropped)))
+    return Wobbled(value=out, recovered_fields=tuple(dropped))
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,8 +408,8 @@ class BoundFunnel:
     `logger=` at the call site overrides the binding.
     """
 
-    parse_with_policy: Callable[..., Wobbled]
-    parse_list_with_policy: Callable[..., Wobbled]
+    parse_with_policy: Callable[..., Wobbled[object]]
+    parse_list_with_policy: Callable[..., Wobbled[object]]
     emit_wobble: Callable[..., None]
 
 

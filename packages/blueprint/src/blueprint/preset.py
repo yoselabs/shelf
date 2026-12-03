@@ -35,9 +35,8 @@ from __future__ import annotations
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
 
-from blueprint.model import python_folder
+from blueprint.model import as_strs, python_folder, toml_table
 
 REFERENCE = Path(__file__).resolve().parent / "preset.toml"
 
@@ -53,7 +52,7 @@ _AXES = (
 _LINTERS = ("ruff", "pyrefly")
 
 
-def _load(path: Path) -> dict[str, Any]:
+def _load(path: Path) -> dict[str, object]:
     with path.open("rb") as fh:
         return tomllib.load(fh)
 
@@ -62,11 +61,11 @@ def _load(path: Path) -> dict[str, Any]:
 _RUFF_FILES = (".ruff.toml", "ruff.toml")
 
 
-def _ruff(config: dict[str, Any], key: str) -> set[str]:
-    return set(config.get("tool", {}).get("ruff", {}).get("lint", {}).get(key, []))
+def _ruff(config: dict[str, object], key: str) -> set[str]:
+    return set(as_strs(toml_table(config, "tool", "ruff", "lint").get(key)))
 
 
-def _effective_ruff(repo: Path, consumer: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+def _effective_ruff(repo: Path, consumer: dict[str, object]) -> tuple[dict[str, object], str | None]:
     """The config ruff reads in `repo`, shaped as a pyproject (`tool.ruff`), and the file name when that file is not pyproject.toml."""
     for name in _RUFF_FILES:
         if (repo / name).is_file():
@@ -74,9 +73,9 @@ def _effective_ruff(repo: Path, consumer: dict[str, Any]) -> tuple[dict[str, Any
     return consumer, None
 
 
-def _pyrefly_errors(config: dict[str, Any]) -> set[str]:
+def _pyrefly_errors(config: dict[str, object]) -> set[str]:
     """Kinds raised to `error`. A kind set `false` is a recorded rejection, not a rule."""
-    errors = config.get("tool", {}).get("pyrefly", {}).get("errors", {})
+    errors = toml_table(config, "tool", "pyrefly", "errors")
     return {kind for kind, severity in errors.items() if severity == "error"}
 
 
@@ -89,7 +88,7 @@ def _locked_linters(repo: Path) -> dict[str, str]:
     return {str(p["name"]): str(p.get("version", "")) for p in packages if p.get("name") in _LINTERS}
 
 
-def snapshot(shelf: Path) -> dict[str, Any]:  # Any: TOML-bound, lists and one table
+def snapshot(shelf: Path) -> dict[str, object]:
     """What a consumer is compared against, read from the shelf's own files."""
     config = _load(shelf / "pyproject.toml")
     return {
@@ -97,11 +96,11 @@ def snapshot(shelf: Path) -> dict[str, Any]:  # Any: TOML-bound, lists and one t
         "ruff-ignore": sorted(_ruff(config, "ignore")),
         "pyrefly-errors": sorted(_pyrefly_errors(config)),
         "linters": _locked_linters(shelf),
-        "shelf-size": config.get("tool", {}).get("shelf-size", {}),
+        "shelf-size": toml_table(config, "tool", "shelf-size"),
     }
 
 
-def toml_value(item: Any) -> str:  # Any: a TOML value of any kind
+def toml_value(item: object) -> str:
     if isinstance(item, list):
         return "[" + ", ".join(toml_value(v) for v in item) + "]"
     if isinstance(item, bool):
@@ -111,7 +110,7 @@ def toml_value(item: Any) -> str:  # Any: a TOML value of any kind
     return '"' + str(item).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def render(snap: dict[str, Any]) -> str:  # Any: TOML-bound snapshot
+def render(snap: dict[str, object]) -> str:
     """The snapshot as TOML text: plain, so any reader of it (a Rust blueprint included) needs no Python."""
     lines = ["# The shelf's linter preset, derived from its own files. Never hand-edit.", ""]
     lines += [f"{key} = {toml_value(val)}" for key, val in snap.items() if not isinstance(val, dict)]
@@ -126,26 +125,26 @@ def is_shelf(repo: Path) -> bool:
     return (repo / "packages" / "blueprint" / "src" / "blueprint" / REFERENCE.name).is_file()
 
 
-def _compare(axis: str, shelf: set[str], consumer: set[str], declared: dict[str, Any]) -> list[str]:
+def _compare(axis: str, shelf: set[str], consumer: set[str], declared: dict[str, object]) -> list[str]:
     """Undeclared differences on one axis, as printable lines."""
-    omitted = shelf - consumer - set(declared.get(f"{axis}-omitted", []))
-    extra = consumer - shelf - set(declared.get(f"{axis}-extra", []))
+    omitted = shelf - consumer - set(as_strs(declared.get(f"{axis}-omitted")))
+    extra = consumer - shelf - set(as_strs(declared.get(f"{axis}-extra")))
     return [f"  {axis}: missing {item!r} (the shelf has it)" for item in sorted(omitted)] + [
         f"  {axis}: extra {item!r} (the shelf does not)" for item in sorted(extra)
     ]
 
 
-def size_drift(reference: dict[str, Any], consumer: dict[str, Any]) -> list[str]:  # Any: two parsed pyproject files
+def size_drift(reference: dict[str, object], consumer: dict[str, object]) -> list[str]:
     """Size caps are a shared contract, with no exception declarations."""
-    expected = reference.get("tool", {}).get("shelf-size", {})
-    actual = consumer.get("tool", {}).get("shelf-size", {})
+    expected = toml_table(reference, "tool", "shelf-size")
+    actual = toml_table(consumer, "tool", "shelf-size")
     return [] if expected == actual else [f"  shelf-size: expected {expected!r}, got {actual!r}"]
 
 
-def _version_drift(reference: dict[str, str], repo: Path, declared: dict[str, Any]) -> list[str]:
+def _version_drift(reference: dict[str, str], repo: Path, declared: dict[str, object]) -> list[str]:
     """Each linter both hold at different versions, unless `linter-versions-differ` names it."""
     theirs = _locked_linters(repo)
-    excused = set(declared.get("linter-versions-differ", []))
+    excused = set(as_strs(declared.get("linter-versions-differ")))
     return [
         f"  linter-versions: {name} {theirs[name]} here, {reference[name]} in the shelf (the same config, other rules)"
         for name in _LINTERS
@@ -153,9 +152,9 @@ def _version_drift(reference: dict[str, str], repo: Path, declared: dict[str, An
     ]
 
 
-def _shadow(consumer: dict[str, Any], ruff_file: str | None, declared: dict[str, Any]) -> list[str]:
+def _shadow(consumer: dict[str, object], ruff_file: str | None, declared: dict[str, object]) -> list[str]:
     """A ruff file beside a `[tool.ruff]` block: ruff reads the file, so the block is dead, unless the consumer says so on purpose."""
-    if ruff_file is None or "ruff" not in consumer.get("tool", {}) or ruff_file in declared.get("ruff-config-shadows", []):
+    if ruff_file is None or "ruff" not in toml_table(consumer, "tool") or ruff_file in as_strs(declared.get("ruff-config-shadows")):
         return []
     what = f"{ruff_file} shadows [tool.ruff] in pyproject.toml: ruff reads {ruff_file} and ignores the block"
     how = f'(compared here: {ruff_file}); delete one, or declare ruff-config-shadows = ["{ruff_file}"]'
@@ -179,7 +178,7 @@ def check(repo: Path, reference_file: Path | None = None) -> int:
         sys.stderr.write(f"preset-drift: unreadable config or reference ({exc}) -- CANNOT VERIFY, not a pass\n")
         return 2
 
-    declared = consumer.get("tool", {}).get("shelf-preset", {})
+    declared = toml_table(consumer, "tool", "shelf-preset")
     try:
         effective, ruff_file = _effective_ruff(repo, consumer)
     except (tomllib.TOMLDecodeError, OSError) as exc:
@@ -191,9 +190,9 @@ def check(repo: Path, reference_file: Path | None = None) -> int:
         "pyrefly-errors": _pyrefly_errors(consumer),
     }
     findings = _shadow(consumer, ruff_file, declared)
-    findings += [line for axis, _ in _AXES for line in _compare(axis, set(reference.get(axis, [])), values[axis], declared)]
-    findings += _version_drift(reference.get("linters", {}), repo, declared)
-    findings += size_drift({"tool": {"shelf-size": reference.get("shelf-size", {})}}, consumer)
+    findings += [line for axis, _ in _AXES for line in _compare(axis, set(as_strs(reference.get(axis))), values[axis], declared)]
+    findings += _version_drift({k: str(v) for k, v in toml_table(reference, "linters").items()}, repo, declared)
+    findings += size_drift({"tool": {"shelf-size": toml_table(reference, "shelf-size")}}, consumer)
     if not findings:
         sys.stdout.write(f"preset-drift: {repo.name} matches the shelf preset (or declares every difference)\n")
         return 0

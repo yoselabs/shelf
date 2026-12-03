@@ -1,6 +1,6 @@
 [project]
 name = "any-versioned"
-version = "0.1.0"
+version = "0.2.0"
 description = "The stored-format version check as one owner: a readable set, the current version, ordered migrations, one UnknownVersionError, and the stamp on write. Stdlib only."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

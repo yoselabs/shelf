@@ -6,7 +6,7 @@ import asyncio
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, cast, override
+from typing import TYPE_CHECKING, Protocol, cast, override
 
 from any_pipeline.frozen import is_frozen
 from any_pipeline.outcome import StageFailed, StageRecord
@@ -14,7 +14,7 @@ from any_pipeline.outcome import StageFailed, StageRecord
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Sequence
 
-type Fn[I, O] = Callable[[I], Coroutine[Any, Any, O]]  # a Coroutine, not an Awaitable: TaskGroup.create_task needs one
+type Fn[I, O] = Callable[[I], Coroutine[None, None, O]]  # a Coroutine, not an Awaitable: TaskGroup.create_task needs one
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +44,26 @@ class Run(Protocol):
     def slot(self, stage: str) -> asyncio.Semaphore: ...
 
 
+class PipelineLeaf(Protocol):
+    """What the run reads off a stage: its name and its limit. Stages of every item type live in one tree."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def limit(self) -> Limit: ...
+
+
+class GatherInput[I](Protocol):
+    """A flow with its result type erased: what `gather` needs of each branch."""
+
+    name: str
+
+    def leaves(self) -> tuple[PipelineLeaf, ...]: ...
+
+    async def execute(self, item: I, run: Run) -> object: ...
+
+
 class Store[O](Protocol):
     async def get(self, key: str) -> O | None: ...
 
@@ -67,7 +87,7 @@ class Flow[I, O](ABC):
     name: str
 
     @abstractmethod
-    def leaves(self) -> tuple[Stage[Any, Any], ...]: ...  # Any: stages of every item type live in one tree
+    def leaves(self) -> tuple[PipelineLeaf, ...]: ...
 
     @abstractmethod
     async def execute(self, item: I, run: Run) -> O: ...
@@ -90,7 +110,7 @@ class Stage[I, O](Flow[I, O]):
         self.name, self.fn, self.limit = name, fn, limit
 
     @override
-    def leaves(self) -> tuple[Stage[Any, Any], ...]:  # Any: stages of every item type live in one tree
+    def leaves(self) -> tuple[PipelineLeaf, ...]:
         return (self,)
 
     @override
@@ -141,7 +161,7 @@ class _Chain[I, M, O](Flow[I, O]):
         _unique(self.leaves())
 
     @override
-    def leaves(self) -> tuple[Stage[Any, Any], ...]:
+    def leaves(self) -> tuple[PipelineLeaf, ...]:
         return (*self._first.leaves(), *self._second.leaves())
 
     @override
@@ -155,7 +175,7 @@ class _Otherwise[I, O](Flow[I, O]):
         self.name = inner.name
 
     @override
-    def leaves(self) -> tuple[Stage[Any, Any], ...]:
+    def leaves(self) -> tuple[PipelineLeaf, ...]:
         return self._inner.leaves()
 
     @override
@@ -166,18 +186,18 @@ class _Otherwise[I, O](Flow[I, O]):
             return self._fallback(failure.why)
 
 
-class _Gather[I](Flow[I, tuple[Any, ...]]):  # the arity is erased here and restored by the typed gather() overloads
-    def __init__(self, stages: Sequence[Flow[I, Any]]) -> None:
+class _Gather[I](Flow[I, tuple[object, ...]]):  # the arity is erased here and restored by the typed gather() overloads
+    def __init__(self, stages: Sequence[GatherInput[I]]) -> None:
         self._stages = tuple(stages)
         self.name = "gather(" + ", ".join(s.name for s in stages) + ")"
         _unique(self.leaves())
 
     @override
-    def leaves(self) -> tuple[Stage[Any, Any], ...]:
+    def leaves(self) -> tuple[PipelineLeaf, ...]:
         return tuple(leaf for s in self._stages for leaf in s.leaves())
 
     @override
-    async def execute(self, item: I, run: Run) -> tuple[Any, ...]:
+    async def execute(self, item: I, run: Run) -> tuple[object, ...]:
         try:
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(s.execute(item, run)) for s in self._stages]
@@ -186,7 +206,7 @@ class _Gather[I](Flow[I, tuple[Any, ...]]):  # the arity is erased here and rest
         return tuple(t.result() for t in tasks)
 
 
-def _unique(leaves: Sequence[Stage[Any, Any]]) -> None:
+def _unique(leaves: Sequence[PipelineLeaf]) -> None:
     names = [leaf.name for leaf in leaves]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:

@@ -6,15 +6,15 @@ import ast
 import sys
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from a2effect._lint._core import LintMessage
 
 
-def discover_rules() -> dict[str, Callable[..., Any]]:  # Any: entry-point rules have any signature
+def discover_rules() -> dict[str, Callable[..., Iterable[LintMessage]]]:
     """Load every rule registered under the `a2lint.rules` entry-point group."""
     eps = entry_points(group="a2lint.rules")
     return {ep.name: ep.load() for ep in eps}

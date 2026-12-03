@@ -12,7 +12,7 @@ import subprocess
 import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -86,7 +86,7 @@ def _is_iso(text: str) -> bool:
     return True
 
 
-def declared(data: dict[str, Any]) -> list[object]:  # Any: parsed TOML, read key by key
+def declared(data: dict[str, object]) -> list[object]:
     """The raw `[[tool.blueprint.waivers]]` entries of one parsed TOML file."""
     tool = data.get("tool")
     found = tool.get("blueprint") if isinstance(tool, dict) else None
@@ -94,7 +94,7 @@ def declared(data: dict[str, Any]) -> list[object]:  # Any: parsed TOML, read ke
     return list(waivers) if isinstance(waivers, list) else []
 
 
-def load(repo: Path, blueprint_toml: dict[str, Any], today: date) -> tuple[Waiver, ...]:  # Any: parsed TOML, read key by key
+def load(repo: Path, blueprint_toml: dict[str, object], today: date) -> tuple[Waiver, ...]:
     """Every waiver the repo declares, in `blueprint.toml` and `pyproject.toml`."""
     raw = declared(blueprint_toml)
     # the stack check reports a broken pyproject; waivers there simply do not exist

@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
 
 import pytest
 from a2effect import AppError
@@ -96,10 +95,10 @@ def test_contract_tests_surface_parity_detects_drift() -> None:
         # its tool list per instance, so the fake should too.
         def __init__(self) -> None:
             self.tools = [_Tool("fetch", (_NotFoundError,))]
-            self.enrichers: list[Any] = []
+            self.enrichers: list[Callable[..., AppError | None]] = []
 
         @staticmethod
-        def render_envelope_for(surface: str, exc: AppError) -> dict[str, Any]:
+        def render_envelope_for(surface: str, exc: AppError) -> dict[str, object]:
             env = exc.to_envelope_dict()
             if surface == "http":
                 env["hint"] = "WRONG"  # introduce surface drift
@@ -117,10 +116,10 @@ def test_contract_tests_surface_parity_passes_when_aligned() -> None:
         # its tool list per instance, so the fake should too.
         def __init__(self) -> None:
             self.tools = [_Tool("fetch", (_NotFoundError,))]
-            self.enrichers: list[Any] = []
+            self.enrichers: list[Callable[..., AppError | None]] = []
 
         @staticmethod
-        def render_envelope_for(surface: str, exc: AppError) -> dict[str, Any]:
+        def render_envelope_for(surface: str, exc: AppError) -> dict[str, object]:
             return exc.to_envelope_dict()
 
     tests = contract_tests(_AppWithRenderer(), envelope_round_trip=False, dead_enricher=False)

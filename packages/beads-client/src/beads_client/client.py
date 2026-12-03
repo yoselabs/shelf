@@ -8,7 +8,7 @@ import threading
 import time
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from child_env import find
 
@@ -186,7 +186,7 @@ class Bd:
         assignee: str | None = None,
         description: str | None = None,
         notes: str | None = None,
-        metadata: Mapping[str, Any] | None = None,  # Any: bd's JSON, foreign data
+        metadata: Mapping[str, object] | None = None,
         set_metadata: Mapping[str, str] | None = None,
         unset_metadata: Sequence[str] = (),
         if_assignee: str | None = None,

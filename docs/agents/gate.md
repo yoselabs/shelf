@@ -132,6 +132,8 @@ The justfile declares the oldest just it runs on, `set minimum-version := '1.58.
 
 A code folder below the repo root is a just module named by its folder, never by its stack or framework: `.config/blueprint.toml` declares it, `[[module]]` with `path = "frontend"`, `stack = "node"` (or `python`) and optional `frameworks = ["react"]`. Render reads the declaration and nothing else: a node folder nobody declared renders no steps. `gate.module-declared` fails a detected code folder with no `[[module]]`, a declared folder that is missing, a declared module with no `<folder>/mod.just` (the repo's own file, created once by `blueprint gate render` for node, never overwritten; an agent's custom recipes go there) and a `name` that is not the folder's.
 
+A plugin ships its commands as `.just` snippets: `snippets/<name>.just` in the plugin folder, named by a `[[snippet]]` (`name`, `stack`, optional `frameworks`) in its manifest. Render composes the snippets of each declared module's stack into `.config/blueprint/modules/<folder>.just`, in `(plugin, name)` order, so the root justfile calls them ad hoc as `<folder>::<recipe>`; an agent's own command goes in `<folder>/mod.just`, never overwritten. `gate.module-snippets` fails two snippets of one module defining one recipe, a `mod.just` that redefines a snippet's recipe, and a snippet that names a module's frameworks but a stack the module lacks.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the

@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
-from typing import Any
 
 
 def assert_help_tree(parser: argparse.ArgumentParser, *, prog: str | None = None) -> None:
@@ -26,7 +25,7 @@ def assert_help_tree(parser: argparse.ArgumentParser, *, prog: str | None = None
 
 def _walk(parser: argparse.ArgumentParser, path: str, problems: list[str]) -> None:
     out = io.StringIO()
-    code: Any = None
+    code: object = None
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
             parser.parse_args(["--help"])
@@ -36,7 +35,7 @@ def _walk(parser: argparse.ArgumentParser, path: str, problems: list[str]) -> No
         problems.append(f"{path}: --help exited {code}")
     if not _has_description(out.getvalue()):
         problems.append(f"{path}: no description between the usage and the arguments")
-    actions: list[Any] = list(parser._actions)  # noqa: SLF001
+    actions: list[argparse.Action] = list(parser._actions)  # noqa: SLF001
     problems.extend(
         f"{path}: {'/'.join(a.option_strings) or a.dest} has no help"
         for a in actions

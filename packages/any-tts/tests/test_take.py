@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
-from any_stt import MemoryBudgetError, Slots
+from any_stt import Heard, MemoryBudgetError, Slots
 from any_stt.format import Word
 from any_stt.testing import FakeTranscriber
 from any_tts import Clip, Reference
@@ -17,6 +17,9 @@ from any_tts.adapters.fish_drama3 import offline
 from any_tts.slot import Gated, SynthesisSlots, auto_synthesize
 from any_tts.take import ONSET_RETRIES, SPEECH_RETRIES, PaceBook, cut_onset, onset_level, said_right, seed_of, take
 from any_tts.testing import FakeSynthesizer
+
+if TYPE_CHECKING:
+    from any_tts.adapters.whisper_mlx import WhisperResult
 
 RATE = 1000
 REF = Reference(Path("ref.wav"), "привет")
@@ -63,7 +66,7 @@ def test_take_free_seed_passes_none() -> None:
 def test_take_retries_a_cut_onset_with_moved_seeds_and_keeps_the_softest() -> None:
     clips = [_clip(onset=0.9), _clip(onset=0.5), _clip(onset=0.2), _clip(onset=0.7)]
     synth = FakeSynthesizer({"line": clips})
-    events: list[tuple[str, dict[str, Any]]] = []
+    events: list[tuple[str, dict[str, object]]] = []
     out = take(synth, "line", REF, voice="anna", free_seed=False, retry=0, on_event=lambda kind, **f: events.append((kind, f)))
     assert out is clips[2]
     assert len(synth.calls) == 1 + ONSET_RETRIES
@@ -107,7 +110,7 @@ class _Hears:
         self.identity = FakeTranscriber(()).identity
         self.calls = 0
 
-    def transcribe(self, audio: Path) -> Any:
+    def transcribe(self, audio: Path) -> Heard:
         assert audio.read_bytes()[:4] == b"RIFF"
         self.calls += 1
         return FakeTranscriber(_words(self._heard[min(self.calls, len(self._heard)) - 1])).transcribe(audio)
@@ -170,7 +173,7 @@ def test_a_repeat_is_retried_with_a_moved_seed_then_the_good_take_is_kept() -> N
     bad, good = _clip(2.0), _clip(1.0)
     synth = FakeSynthesizer({LINE: [bad, good]})
     hears = _Hears(LINE + " " + LINE, LINE)
-    events: list[tuple[str, dict[str, Any]]] = []
+    events: list[tuple[str, dict[str, object]]] = []
     out = said_right(
         synth,
         LINE,
@@ -196,12 +199,12 @@ def test_when_every_take_is_wrong_the_closest_is_kept() -> None:
     synth = FakeSynthesizer({LINE: clips})
     # word overlap with LINE: 0 (nothing), a repeat of half the line is not it; use "ramble" lines of rising match
     hears = _Hears("a b c d e f g h i j k l m n o p q r", LINE + " " + LINE, "x y z " * 12)
-    events: list[tuple[str, dict[str, Any]]] = []
+    events: list[tuple[str, dict[str, object]]] = []
     out = said_right(synth, LINE, REF, voice="anna", free_seed=False, transcriber=hears, on_event=lambda k, **f: events.append((k, f)))
     assert len(synth.calls) == 1 + SPEECH_RETRIES
     retries = [f for k, f in events if k == "speech_retry"]
     assert [f["final"] for f in retries] == [False, False, True]
-    best = max(range(3), key=lambda i: retries[i]["match"])
+    best = max(range(3), key=lambda i: cast("float", retries[i]["match"]))
     assert out is clips[best]
 
 
@@ -235,15 +238,15 @@ def test_a_synthesis_slot_is_taken_and_given_back(tmp_path: Path) -> None:
 
 
 def test_fish_drama3_prefixes_the_speaker_tag_seeds_and_reports_the_peak() -> None:
-    seen: dict[str, Any] = {}
+    seen: dict[str, object] = {}
     seeds: list[int] = []
     cap: list[int] = []
 
     class Model:
         sample_rate = 44100
 
-        def generate(self, **kw: Any) -> list[Any]:
-            seen.update(kw)
+        def generate(self, *, text: str, ref_audio: object, ref_text: str, max_tokens: int) -> list[SimpleNamespace]:
+            seen.update(text=text, ref_audio=ref_audio, ref_text=ref_text, max_tokens=max_tokens)
             return [SimpleNamespace(audio=np.ones((1, 4), dtype=np.float64)), SimpleNamespace(audio=np.zeros(2))]
 
     class Mem:
@@ -261,7 +264,7 @@ def test_fish_drama3_prefixes_the_speaker_tag_seeds_and_reports_the_peak() -> No
 
     loads: list[tuple[str, bool]] = []
 
-    def loader(model: str, *, local_only: bool) -> Any:
+    def loader(model: str, *, local_only: bool) -> Model:
         loads.append((model, local_only))
         return Model()
 
@@ -292,7 +295,7 @@ def test_offline_reads_hf_hub_offline_like_huggingface_hub() -> None:
 
 
 def test_whisper_words_share_each_segments_span() -> None:
-    def run(audio: str, model: str, language: str) -> Any:
+    def run(audio: str, model: str, language: str) -> WhisperResult:
         assert (model, language) == ("mlx-community/whisper-large-v3-turbo", "ru")
         return {"segments": [{"text": " привет мир", "start": 0.0, "end": 1.0}, {"text": " ", "start": 1.0, "end": 2.0}]}
 
@@ -316,7 +319,7 @@ def test_gated_synthesizer_holds_the_slot_only_while_it_synthesizes(tmp_path: Pa
         def __init__(self) -> None:
             self.identity = FakeSynthesizer().identity
 
-        def __call__(self) -> Any:
+        def __call__(self) -> object:
             return self
 
         def __enter__(self) -> None:

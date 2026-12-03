@@ -9,32 +9,44 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from any_stt.adapters.mlx_memory import CACHE_MB, Memory, MlxMemory
 from any_stt.format import Word
 from any_stt.ports import Heard, Identity
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
 MODEL = "mlx-community/whisper-large-v3-turbo"
 
 
-def _run_whisper(audio: str, model: str, language: str) -> Any:  # Any: mlx-whisper's untyped result dict
+class WhisperSegment(TypedDict):
+    """The three fields of mlx-whisper's segment dict that are read."""
+
+    text: str
+    start: float
+    end: float
+
+
+class WhisperResult(TypedDict):
+    segments: Sequence[WhisperSegment]
+
+
+def _run_whisper(audio: str, model: str, language: str) -> WhisperResult:
     import mlx_whisper  # noqa: PLC0415  the engine is optional
 
     return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language=language)
 
 
-def _words(segments: list[dict[str, Any]]) -> tuple[Word, ...]:  # Any: whisper's segment dicts
+def _words(segments: Sequence[WhisperSegment]) -> tuple[Word, ...]:
     out: list[Word] = []
     for segment in segments:
-        tokens = str(segment["text"]).split()
+        tokens = segment["text"].split()
         if not tokens:
             continue
-        start, end = float(segment["start"]), float(segment["end"])
+        start, end = segment["start"], segment["end"]
         step = (end - start) / len(tokens)
         out.extend(Word(token, start + i * step, start + (i + 1) * step) for i, token in enumerate(tokens))
     return tuple(out)
@@ -49,7 +61,7 @@ class WhisperMlx:
         *,
         runtime: str,
         language: str = "ru",
-        transcribe: Callable[[str, str, str], Any] = _run_whisper,  # Any: injected by tests
+        transcribe: Callable[[str, str, str], WhisperResult] = _run_whisper,
         memory: Callable[[], Memory] = MlxMemory,
     ) -> None:
         self.identity = Identity("whisper-mlx", model, runtime, {"language": language})
@@ -68,4 +80,4 @@ class WhisperMlx:
             result = self._run(str(audio), self._model_id, self._language)
             seconds, peak = time.monotonic() - started, self._memory.peak_gb()
             self._memory.clear()
-            return Heard(_words(list(result["segments"])), seconds, peak)
+            return Heard(_words(result["segments"]), seconds, peak)

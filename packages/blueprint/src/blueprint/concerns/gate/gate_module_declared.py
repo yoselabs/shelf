@@ -8,10 +8,14 @@ a detected stack folder below the root nobody declared, a declared folder that i
 from __future__ import annotations
 
 import posixpath
+from typing import TYPE_CHECKING
 
 from blueprint import node_gate
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _STACK_OF = {"node": "node", "python": "python", "python-uv": "python"}
 
@@ -33,6 +37,12 @@ def module_declared(ctx: Context) -> Finding:
         if problem := _problem(ctx, module):
             return failing(*problem)
     return passing(f"{len(declared)} declared module(s), each with its folder and mod.just: {', '.join(m.path for m in declared)}")
+
+
+def mod_just_text(repo: Path, folder: str) -> str:
+    """The text of `<folder>/mod.just` without its comment lines, or empty when there is none."""
+    path = repo / node_gate.module_justfile(folder)
+    return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")) if path.is_file() else ""
 
 
 def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:

@@ -87,6 +87,7 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     assert all(_keys(repo)[name] != before[name] for name in before)
 
 
+@pytest.mark.slow(budget=45, reason="two real gate runs, each starting pytest: 13 s alone, over 20 s when other gates share the machine")
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n")
@@ -637,3 +638,18 @@ def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
     verdict, evidence = _module_repo(repo, "lint:\n    biome check --project x\n")
     assert verdict is Verdict.PASSING
     assert "ui::lint" in evidence
+
+
+def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_path: Path) -> None:
+    _app(repo)
+    repo.write(
+        "tests/core/test_core.py",
+        "import os\nfrom pathlib import Path\n\n"
+        "def test_tmp_path_is_under_the_runs_own_root(tmp_path):\n"
+        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
+        "    assert root in tmp_path.resolve().parents\n",
+    )
+    code = gate_test.run(
+        repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
+    )
+    assert code == 0

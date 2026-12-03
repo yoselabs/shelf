@@ -1,0 +1,10 @@
+seq = 192
+date = "2026-12-03"
+event = "delivery"
+software = "any-markdown"
+release = "any-markdown-v0.7.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Markdown.tokens` `list[Any]` ⇒ `list[Token]` (markdown-it)"

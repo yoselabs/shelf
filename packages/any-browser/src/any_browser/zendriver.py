@@ -27,7 +27,7 @@ import os
 import time
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Self, cast
 
 from async_scope import cleanup
 
@@ -36,6 +36,9 @@ from .playwright import _CHALLENGE_STATUSES, _CLOSE_S, _SCROLL_STABLE_MAX_PASSES
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
+    from types import ModuleType
+
+    import zendriver as zd
 
 _SAMESITE = {"strict": "STRICT", "lax": "LAX", "none": "NONE"}
 
@@ -91,7 +94,7 @@ def _resolve_executable(env: Mapping[str, str]) -> str | None:
     return str(candidates[-1]) if candidates else None
 
 
-def _is_challenged_cdp_response(event: Any) -> bool:
+def _is_challenged_cdp_response(event: object) -> bool:
     """CDP mirror of :func:`any_browser.playwright._is_challenged_subresource`.
 
     A ``Network.responseReceived`` event carries ``type_`` (a ``ResourceType``
@@ -103,33 +106,36 @@ def _is_challenged_cdp_response(event: Any) -> bool:
     try:
         rtype = getattr(event, "type_", None)
         name = (getattr(rtype, "name", None) or str(rtype)).upper()
-        status = event.response.status
+        status = getattr(getattr(event, "response"), "status")  # noqa: B009 — the event is an untyped CDP object; a missing attribute is the shape quirk caught below
     except Exception:  # best-effort telemetry — never fail the render on a shape quirk
         return False
     else:
         return name in ("XHR", "FETCH") and status in _CHALLENGE_STATUSES
 
 
-def _cookie_to_cdp(cookie: BackendCookie, cdp: Any) -> Any:
+def _cookie_to_cdp(cookie: BackendCookie, cdp: ModuleType) -> zd.cdp.network.CookieParam:
     """Engine-neutral :class:`BackendCookie` → CDP ``Network.CookieParam``."""
     same_site = None
     if cookie.samesite is not None:
         enum_name = _SAMESITE.get(cookie.samesite.lower())
         if enum_name is not None:
             same_site = getattr(cdp.network.CookieSameSite, enum_name)
-    return cdp.network.CookieParam(
-        name=cookie.name,
-        value=cookie.value,
-        domain=cookie.domain,
-        path=cookie.path,
-        expires=cookie.expires,
-        secure=cookie.secure,
-        http_only=cookie.http_only,
-        same_site=same_site,
+    return cast(  # boundary: zendriver is imported lazily, so `cdp` is a bare module
+        "zd.cdp.network.CookieParam",
+        cdp.network.CookieParam(
+            name=cookie.name,
+            value=cookie.value,
+            domain=cookie.domain,
+            path=cookie.path,
+            expires=cookie.expires,
+            secure=cookie.secure,
+            http_only=cookie.http_only,
+            same_site=same_site,
+        ),
     )
 
 
-async def _scroll_and_retry_cdp(tab: Any, original_html: str) -> str:
+async def _scroll_and_retry_cdp(tab: zd.Tab, original_html: str) -> str:
     """Scroll-to-bottom + brief settle + re-snapshot; keep the larger capture.
 
     The CDP-side mirror of :func:`any_browser.scroll.scroll_and_retry` —
@@ -147,7 +153,7 @@ async def _scroll_and_retry_cdp(tab: Any, original_html: str) -> str:
     return larger
 
 
-async def _scroll_to_stable_cdp(tab: Any, original_html: str, *, max_passes: int = _SCROLL_STABLE_MAX_PASSES) -> str:
+async def _scroll_to_stable_cdp(tab: zd.Tab, original_html: str, *, max_passes: int = _SCROLL_STABLE_MAX_PASSES) -> str:
     """CDP mirror of :func:`any_browser.playwright._scroll_to_stable`.
 
     Scroll → settle → re-snapshot, keeping the largest capture, until a pass adds
@@ -228,7 +234,7 @@ class ZendriverBackend:
     async def render_listing(self, url: str, *, cookies: list[BackendCookie], budget_s: float, js_heavy: bool) -> RenderedPage:
         """:meth:`render` that scrolls an infinite-scroll listing until the captured HTML stops growing."""
 
-        async def settle(tab: Any, html: str) -> str:
+        async def settle(tab: zd.Tab, html: str) -> str:
             return await _scroll_to_stable_cdp(tab, html)
 
         return await self._render(url, cookies=cookies, budget_s=budget_s, js_heavy=js_heavy, settle=settle)
@@ -240,7 +246,7 @@ class ZendriverBackend:
         cookies: list[BackendCookie],
         budget_s: float,
         js_heavy: bool,
-        settle: Callable[[Any, str], Awaitable[str]],
+        settle: Callable[[zd.Tab, str], Awaitable[str]],
     ) -> RenderedPage:
         try:
             import zendriver as zd  # noqa: PLC0415 — lazy: zendriver is the optional [zendriver] extra
@@ -248,7 +254,7 @@ class ZendriverBackend:
             return RenderedPage(outcome=RenderOutcome.unavailable, final_url=url, detail=f"engine not installed: {exc}")
 
         wall_start = time.perf_counter()
-        browser: Any | None = None
+        browser: zd.Browser | None = None
         # Challenged-subresource counter, populated by a CDP handler registered
         # in `_navigate` before navigation. Defined here so every return path
         # (ok / timeout / error) can report it — the fast rung already does, and
@@ -337,11 +343,11 @@ class ZendriverBackend:
 
     async def _navigate(
         self,
-        browser: Any,
+        browser: zd.Browser,
         url: str,
         *,
         js_heavy: bool,
-        settle: Callable[[Any, str], Awaitable[str]],
+        settle: Callable[[zd.Tab, str], Awaitable[str]],
         blocked: list[int] | None = None,
     ) -> tuple[str, str]:
         import zendriver as zd  # noqa: PLC0415 — lazy: zendriver is the optional [zendriver] extra
@@ -355,7 +361,7 @@ class ZendriverBackend:
         tab = await browser.get("about:blank")
         if blocked is not None and hasattr(zd.cdp.network, "ResponseReceived"):  # an older driver without the CDP surface counts 0
 
-            def _on_cdp_response(event: Any) -> None:
+            def _on_cdp_response(event: object) -> None:
                 if _is_challenged_cdp_response(event):
                     blocked.append(1)
 

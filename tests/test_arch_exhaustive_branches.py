@@ -59,7 +59,7 @@ _ROWS = {
     ),
     **rows(
         "debt: one branch per provider that ends in raise; a new ProviderName fails at run time, not at type check",
-        f"{_P}/anyllm/src/anyllm/select.py:build_adapter:ProviderName",
+        f"{_P}/any-llm/src/any_llm/select.py:build_adapter:ProviderName",
     ),
     **rows(
         "debt: one branch per tolerance that ends in raise; a new WobbleTolerance fails at run time, not at type check",
@@ -67,7 +67,7 @@ _ROWS = {
     ),
     **rows(
         "outcome: the list is an order (a priority, a rendering order), not a branch; a new member is placed in it on purpose",
-        f"{_P}/anyllm/src/anyllm/select.py:<module>:ProviderName",
+        f"{_P}/any-llm/src/any_llm/select.py:<module>:ProviderName",
         (f"{_P}/blueprint/src/blueprint/plan.py:<module>:FixedBy", 2),
     ),
     **rows(
