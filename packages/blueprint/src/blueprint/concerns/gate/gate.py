@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from blueprint.concerns.gate import (
+    gate_arg,
     gate_audit_leftovers,
     gate_clone,
     gate_command,
@@ -83,3 +84,6 @@ check("gate.just-minimum-version", "the just text declares `set minimum-version`
 check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
     gate_script.script
 )
+check(
+    "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
+)(gate_arg.arg)

@@ -6,6 +6,7 @@
 - The gate graph reads `mod` recipes as `folder::recipe` (shelf-zc4m.1): a dependency written inside a module is relative to it, and `gate.recipe-shadowing` sees module names and fails a repo's `<folder>/mod.just` that redefines a recipe of the rendered module body (override scope `<folder>::<recipe>`).
 - New row `gate.just-minimum-version` (shelf-zc4m.3): the gate's just text must declare `set minimum-version`, so an older just says which version it needs instead of a parse error. Rendered `base.just` carries `set minimum-version := '1.58.0'` and drops it when the repo's own justfile declares one (just rejects a second). A consumer re-runs `blueprint gate render` once; `just render` fails until it does.
 - New row `gate.just-script` (shelf-zc4m.4): a bash recipe is `[script]`, not a shebang. Rendered recipes (beads-lint, doctor, deps, scripts, images, workflows, the node install) are bare `[script]` under `set script-interpreter := ['bash', '-euo', 'pipefail']`, rendered once in `base.just` and in each node module body (a repo's own setting replaces it). The row fails a bash shebang recipe and a `[script('bash')]` with no interpreter setting (pipefail off). A consumer re-runs `blueprint gate render` once.
+- New row `gate.just-arg` (shelf-zc4m.5): a recipe parameter its body compares against fixed words (`[ "{{ scope }}" = all ]`, `case`) carries `[arg('<param>', pattern='a|b')]`. Rendered `scripts` and `deps` take `[arg('scope', pattern='changed|all')]`, so a bad scope fails at parse time. A consumer re-runs `blueprint gate render` once.
 
 ## 0.33.0
 

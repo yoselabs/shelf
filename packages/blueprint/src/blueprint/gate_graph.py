@@ -50,6 +50,11 @@ class Recipe:
     parameters: tuple[object, ...] = ()
 
     @property
+    def patterns(self) -> dict[str, object]:
+        """The parameters that carry an `[arg(pattern=...)]`, by name."""
+        return {p["name"]: p["pattern"] for p in self.parameters if isinstance(p, dict) and p.get("pattern")}
+
+    @property
     def script(self) -> object:
         """The `[script]` attribute's value (None for bare `[script]`, a dict for `[script('bash')]`), or `False` when there is none."""
         for attribute in self.attributes:

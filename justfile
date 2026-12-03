@@ -29,6 +29,7 @@ adr-check:
 # Every tracked shell script passes shellcheck (pinned in .config/mise.toml), at its default severity. The name is the
 # blueprint's for this step in every repo (stack/shell).
 [group('gate')]
+[arg('scope', pattern='changed|all')]
 [script]
 scripts scope="changed":
     command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }

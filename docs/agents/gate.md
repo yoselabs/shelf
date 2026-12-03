@@ -131,6 +131,8 @@ The justfile declares the oldest just it runs on, `set minimum-version := '1.58.
 
 A bash recipe is `[script]`, not a shebang header (`gate.just-script`): the rendered `base.just` (and each node module's body) declares `set script-interpreter := ['bash', '-euo', 'pipefail']` once, so a bare `[script]` body runs strict with no `#!` and no `set -euo pipefail` line. A repo that writes its own interpreter setting keeps it (just rejects a second). The row fails a bash shebang recipe, and a `[script('bash')]` where no setting exists: naming the interpreter there drops pipefail.
 
+A parameter with a fixed set of words carries `[arg('scope', pattern='changed|all')]` (`gate.just-arg`): a value outside the set fails at parse time, naming the pattern, before the body runs. The rendered `scripts` and `deps` do; the row fails a recipe whose body compares a parameter against a word (`[ "{{ scope }}" = all ]`, `case`) with no pattern, and names the recipe and parameter. An `[arg]` naming a missing parameter is a just parse error, so the row reads not checked.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the

@@ -43,6 +43,7 @@ spell-changed:
 # deptry calls missing or transitive), or the lock read per package (`gate_runner_python packages`); where that adapter is absent, every package.
 [working-directory('@PY@')]
 [group('gate')]
+[arg('scope', pattern='changed|all')]
 [script]
 deps scope="changed":
     env -u UV_FROZEN uv lock --check
