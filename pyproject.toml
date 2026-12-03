@@ -1152,12 +1152,6 @@ matches = "packages/http-fetch/src/**"
 explicit-any = false  # 2 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/json-in-html/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 30 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/json-match/src/**"
 
 [tool.pyrefly.sub-config.errors]
