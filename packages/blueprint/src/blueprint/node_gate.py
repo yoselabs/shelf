@@ -110,15 +110,19 @@ def plan(repo: Path) -> NodePlan | None:
         # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
         declared = next(m for m in load_state(repo).modules if m.path == folder)
         composed = snippets.text(repo, declared)
-        body = (
-            _MODULE_HEADER.format(name=name, folder=folder)
-            + f"\n{gate_graph.SCRIPT_INTERPRETER}\n\n"
-            + body
-            + (f"\n{composed}\n" if composed else "")
-        )
+        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
+        mine = repo / module_justfile(folder)
+        own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
+        setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"  # just rejects a second one in the module
+        body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{setting}" + body
+        body += f"\n{composed}\n" if composed else ""
         steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
+
+
+def _without_comments(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
 def inputs_folder(folder: str) -> str:

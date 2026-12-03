@@ -8,9 +8,11 @@ A Makefile is not read (ADR 0023, ADR 0028: no backward compatibility); a repo w
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, as_tables, toml_table
@@ -32,6 +34,8 @@ MINIMUM_VERSION = re.compile(r"^set\s+minimum-version\s*:=\s*['\"]([^'\"]+)['\"]
 # A bare `[script('bash')]` names its own interpreter and drops the setting, so pipefail is off.
 SCRIPT_INTERPRETER = "set script-interpreter := ['bash', '-euo', 'pipefail']"
 SCRIPT_INTERPRETER_DECLARED = re.compile(r"^set\s+script-interpreter\s*:=", re.MULTILINE)
+# A `#!` line of a bash, sh, dash or ksh recipe: the shells a bare `[script]` runs as bash (zsh and the rest are not converted).
+SHELL_SHEBANG = re.compile(r"^#!.*\b(?:ba|da|k)?sh\b")
 
 # A gate that runs the hook config (`pre-commit run --all-files`, `prek run`): every hook in it is part of the gate.
 HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+(?:(?:-c|--config)[= ]\S+\s+)?run\b")
@@ -65,6 +69,8 @@ class Recipe:
     shebang: bool = False
     # just's own JSON for the recipe's `[attributes]` (untyped).
     attributes: tuple[object, ...] = ()
+    # The `# comment` above the recipe, as just reports it.
+    doc: str = ""
 
     @property
     def patterns(self) -> dict[str, str]:
@@ -96,6 +102,8 @@ class Gate:
     unread: str = ""
     # The names handed to the `steps` recipe by `check`: the gate's steps, the ones gate-runner can skip.
     stepped: tuple[str, ...] = ()
+    # The text of each `mod` module (its file and what it imports) by name, `outer::inner` when nested: a module has its own settings.
+    modules: dict[str, str] = field(default_factory=dict)
 
     def has_recipe(self, name: str) -> bool:
         return name in self.recipes if self.recipes else bool(re.search(rf"^{re.escape(name)}\s*:(?!=)", self.text, re.MULTILINE))
@@ -159,7 +167,7 @@ def load(ctx: Context) -> Gate | None:
 def _read_gate(ctx: Context) -> Gate | None:
     for name in JUSTFILES:
         if (text := ctx.read(name)) is not None:
-            return _just(ctx, name, _with_imports(ctx, text))
+            return _just(ctx, name, _with_imports(ctx, text), _modules(ctx, name, text))
     return None
 
 
@@ -169,6 +177,41 @@ _IMPORT = re.compile(r"^import\??\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 def _with_imports(ctx: Context, text: str) -> str:
     """The justfile's text followed by the text of each file it imports (just flattens them: `.config/blueprint/*.just`, ADR 0029)."""
     return "\n".join([text, *(part for path in _IMPORT.findall(text) if (part := ctx.read(path)) is not None)])
+
+
+_MOD = re.compile(r"^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?", re.MULTILINE)
+
+
+def _modules(ctx: Context, path: str, text: str) -> dict[str, str]:
+    """The text of each `mod` module declared in the justfile or a file it imports, with what the module file imports.
+
+    A `mod` path is relative to the file that declares it; without one the module is `<name>.just` or `<name>/mod.just` beside it.
+    """
+    found: dict[str, str] = {}
+    declaring = [(path, text), *((p, part) for p in _IMPORT.findall(text) if (part := ctx.read(p)) is not None)]
+    for file, body in declaring:
+        _module_texts(ctx, file, body, "", found)
+    return found
+
+
+def _module_texts(ctx: Context, file: str, body: str, prefix: str, found: dict[str, str]) -> None:
+    here = PurePosixPath(file).parent
+    for name, rel in _MOD.findall(body):
+        candidates = [rel] if rel else [f"{name}.just", f"{name}/mod.just"]
+        for candidate in candidates:
+            module = os.path.normpath(str(here / candidate))
+            if (module_text := ctx.read(module)) is not None:
+                parts = [
+                    module_text,
+                    *(
+                        p
+                        for i in _IMPORT.findall(module_text)
+                        if (p := ctx.read(os.path.normpath(str(PurePosixPath(module).parent / i)))) is not None
+                    ),
+                ]
+                found[f"{prefix}{name}"] = "\n".join(parts)
+                _module_texts(ctx, module, module_text, f"{prefix}{name}::", found)
+                break
 
 
 def has_makefile_only(ctx: Context) -> bool:
@@ -187,16 +230,16 @@ def dump(ctx: Context, name: str) -> subprocess.CompletedProcess[str] | None:
     return cached if isinstance(cached, subprocess.CompletedProcess) else None
 
 
-def _just(ctx: Context, name: str, text: str) -> Gate:
+def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
     done = dump(ctx, name)
     if done is None:
-        return Gate(name, text, unread="`just` is not installed or timed out")
+        return Gate(name, text, unread="`just` is not installed or timed out", modules=modules)
     if done.returncode != 0:
-        return Gate(name, text, unread=_last_line(done))
+        return Gate(name, text, unread=_last_line(done), modules=modules)
     try:
         graph = toml_table(json.loads(done.stdout))
     except json.JSONDecodeError:
-        return Gate(name, text, unread="`just --dump` printed no JSON")
+        return Gate(name, text, unread="`just --dump` printed no JSON", modules=modules)
     flat = dict(flatten(graph, ""))
     known = set(flat)
     recipes: dict[str, Recipe] = {}
@@ -219,6 +262,7 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
             *_shape(recipe, assignments),
             shebang=bool(recipe.get("shebang")),
             attributes=tuple(as_tables(recipe.get("attributes"))),
+            doc=str(recipe.get("doc") or ""),
         )
     check = toml_table(toml_table(graph.get("recipes")).get("check"))
     stepped = tuple(
@@ -230,7 +274,7 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
             if isinstance(arg, str)
         )
     )
-    return Gate(name, text, recipes, stepped=stepped)
+    return Gate(name, text, recipes, stepped=stepped, modules=modules)
 
 
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})

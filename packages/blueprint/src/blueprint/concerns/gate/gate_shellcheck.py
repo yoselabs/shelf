@@ -13,7 +13,6 @@ from blueprint.model import Context, Finding, failing, not_applicable, not_check
 # What just interpolates at run time (`{{ scope }}`, `{{invocation_directory()}}`) is one safe word to shellcheck.
 _INTERPOLATION = re.compile(r"\{\{[^}]*\}\}")
 _PLACEHOLDER = "placeholder"
-_SHEBANG_SHELL = re.compile(r"^#!.*\b(?:ba|da|k)?sh\b")
 _SHELLS = frozenset({"bash", "sh", "dash", "ksh"})
 # `[ "{{ scope }}" = all ]` becomes `[ "placeholder" = all ]`: a constant to shellcheck (SC2050), the placeholder's doing, not the body's.
 _IGNORED = "SC2050"
@@ -26,7 +25,7 @@ def _shell_body(recipe: gate_graph.Recipe) -> str | None:
     script = recipe.script
     first = recipe.body.lstrip().split("\n", 1)[0]
     if recipe.is_shebang:
-        if not _SHEBANG_SHELL.match(first):
+        if not gate_graph.SHELL_SHEBANG.match(first):
             return None
         text = recipe.body
     elif script is False:

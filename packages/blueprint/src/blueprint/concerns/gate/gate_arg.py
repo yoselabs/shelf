@@ -10,9 +10,15 @@ from blueprint.model import Context, Finding, failing, not_applicable, passing
 
 
 def _compared(name: str, body: str) -> bool:
-    """The body tests parameter `name` against a fixed word: `[ "{{ name }}" = all ]`, `if ... == x`, `case "{{ name }}" in`."""
+    """The body tests `name` against a fixed word: `[ "{{ name }}" = all ]`, `[[ all == {{ name }} ]]`, `=~`, `case "{{ name }}" in`."""
     ref = rf"\{{\{{\s*{re.escape(name)}\s*\}}\}}"
-    return bool(re.search(rf"{ref}[\"']?\s*(?:==|!=|=)\s*\S|\bcase\s+[\"']?{ref}", body))
+    op = r"(?:==|!=|=~|=)"
+    return bool(re.search(rf"{ref}[\"']?\s*{op}\s*\S|{op}\s*[\"']?{ref}|\bcase\s+[\"']?{ref}", body))
+
+
+def _documented_enum(name: str, doc: str) -> bool:
+    """The recipe's comment lists the parameter's words: `scope=changed|all`, `scope: changed|all`, `scope (changed|all)`."""
+    return bool(re.search(rf"\b{re.escape(name)}\b\s*[=:(]\s*\w[\w-]*(?:\|\w[\w-]*)+", doc))
 
 
 def arg(ctx: Context) -> Finding:
@@ -22,12 +28,15 @@ def arg(ctx: Context) -> Finding:
     gate = gate_graph.load(ctx)
     if gate is None or not gate.recipes:
         return not_applicable("no gate recipes to read")
-    problems = [
-        f"{name} parameter {param.name} is compared against fixed words but has no `[arg]` pattern"
-        for name, recipe in sorted(gate.recipes.items())
-        for param in recipe.parameters
-        if param.name not in recipe.patterns and _compared(param.name, recipe.body)
-    ]
+    problems = []
+    for name, recipe in sorted(gate.recipes.items()):
+        for param in recipe.parameters:
+            if param.name in recipe.patterns:
+                continue
+            if _compared(param.name, recipe.body):
+                problems.append(f"{name} parameter {param.name} is compared against fixed words but has no `[arg]` pattern")
+            elif _documented_enum(param.name, recipe.doc):
+                problems.append(f"{name} parameter {param.name} is documented as a set of words but has no `[arg]` pattern")
     if problems:
         return failing(
             "; ".join(problems),

@@ -80,3 +80,36 @@ def test_just_rejects_a_value_outside_the_pattern_and_accepts_one_inside(repo: R
     assert "does not match pattern" in bad.stderr
     assert subprocess.run(["just", "lint", "all"], cwd=repo.root, capture_output=True, text=True, check=False).returncode == 0
     assert subprocess.run(["just", "lint", "xalls"], cwd=repo.root, capture_output=True, text=True, check=False).returncode != 0
+
+
+@needs_just
+@pytest.mark.parametrize(
+    "line",
+    [
+        '[[ "{{ scope }}" == all ]] && echo whole',
+        '[[ all == "{{ scope }}" ]] && echo whole',
+        '[ all = "{{ scope }}" ] && echo whole',
+        'test "{{ scope }}" = all && echo whole',
+        '[[ "{{ scope }}" =~ ^(all|changed)$ ]] && echo ok',
+    ],
+)
+def test_every_form_of_comparing_a_parameter_to_a_word_counts(repo: Repo, line: str) -> None:
+    repo.write("justfile", f'check: (lint "all")\n\nlint scope="changed":\n    {line}\n')
+    assert _row(repo)[0] is Verdict.FAILING
+
+
+@needs_just
+def test_a_parameter_the_doc_lists_as_an_enum_needs_a_pattern(repo: Repo) -> None:
+    repo.write("justfile", '# Lint: scope=changed|all.\nlint scope="changed":\n    echo {{ scope }}\n')
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "lint parameter scope" in evidence
+    assert "documented" in evidence
+
+
+@needs_just
+def test_a_documented_enum_with_its_pattern_passes(repo: Repo) -> None:
+    repo.write(
+        "justfile", "# Lint: scope=changed|all.\n[arg('scope', pattern='changed|all')]\nlint scope=\"changed\":\n    echo {{ scope }}\n"
+    )
+    assert _row(repo)[0] is Verdict.PASSING

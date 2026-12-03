@@ -35,8 +35,8 @@ def test_a_gate_with_shebang_recipes_fails_naming_each(repo: Repo) -> None:
     repo.write("justfile", _SHEBANG)
     verdict, evidence = _row(repo)
     assert verdict is Verdict.FAILING
-    assert "lint is a bash shebang" in evidence
-    assert "build is a bash shebang" in evidence
+    assert "lint is a shell shebang" in evidence
+    assert "build is a shell shebang" in evidence
 
 
 @needs_just
@@ -97,3 +97,88 @@ def test_a_script_recipe_fails_a_pipe_that_script_bash_would_let_through(repo: R
     done = subprocess.run(["just", "strict"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert done.returncode != 0
     assert "after" not in done.stdout
+
+
+_MODULE_ROOT = "set script-interpreter := ['bash', '-euo', 'pipefail']\n\nmod frontend 'frontend/mod.just'\n\ncheck:\n    true\n"
+
+
+@needs_just
+def test_a_module_is_judged_by_its_own_setting_not_the_roots(repo: Repo) -> None:
+    repo.write("justfile", _MODULE_ROOT)
+    repo.write("frontend/mod.just", "[script('bash')]\nlint:\n    echo lint\n")
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "frontend::lint" in evidence
+    assert "module frontend" in evidence
+
+
+@needs_just
+def test_a_module_with_its_own_setting_passes(repo: Repo) -> None:
+    repo.write("justfile", _MODULE_ROOT)
+    repo.write("frontend/mod.just", f"{SETTING}\n\n[script('bash')]\nlint:\n    echo lint\n")
+    assert _row(repo)[0] is Verdict.PASSING
+
+
+@needs_just
+def test_a_module_declared_in_an_imported_part_reads_its_path_from_that_part(repo: Repo) -> None:
+    repo.write("justfile", f"{SETTING}\n\nimport '.config/blueprint/node.just'\n\ncheck:\n    true\n")
+    repo.write(".config/blueprint/node.just", "mod frontend '../../frontend/mod.just'\n")
+    repo.write("frontend/mod.just", "import '../.config/blueprint/modules/frontend.just'\n")
+    repo.write(".config/blueprint/modules/frontend.just", "[script]\nlint:\n    echo lint\n")
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "frontend::lint is `[script]`" in evidence
+
+
+@needs_just
+def test_a_bare_script_with_no_setting_runs_justs_default_sh_and_fails(repo: Repo) -> None:
+    repo.write("justfile", "check: lint\n\n[script]\nlint:\n    echo lint\n")
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "lint is `[script]`" in evidence
+
+
+@needs_just
+def test_a_python_script_needs_no_shell_setting(repo: Repo) -> None:
+    repo.write("justfile", "check: lint\n\n[script('python3')]\nlint:\n    print('x')\n")
+    assert _row(repo)[0] is Verdict.PASSING
+
+
+@needs_just
+def test_an_sh_shebang_recipe_is_flagged_and_a_zsh_one_is_not(repo: Repo) -> None:
+    repo.write("justfile", "check: a\n\na:\n    #!/bin/sh\n    echo a\n\nb:\n    #!/usr/bin/env zsh\n    echo b\n")
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "a is a shell shebang" in evidence
+    assert "b is" not in evidence
+
+
+def _node_module(repo: Repo, mod_just: str | None) -> None:
+    repo.write("ui/package.json", '{"devDependencies":{"vitest":"1"}}')
+    repo.write("ui/pnpm-lock.yaml", "")
+    repo.write("ui/biome.json", "{}")
+    repo.declare_module("ui")
+    if mod_just is not None:
+        repo.write("ui/mod.just", mod_just)
+    repo.write("justfile", "import '.config/blueprint/base.just'\nimport '.config/blueprint/node.just'\n")
+
+
+def test_a_module_body_declares_the_interpreter_when_its_mod_just_sets_none(repo: Repo) -> None:
+    _node_module(repo, "import '../.config/blueprint/modules/ui.just'\n")
+    assert SETTING in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
+
+
+@needs_just
+def test_a_module_whose_mod_just_sets_its_own_interpreter_gets_none_rendered_and_just_accepts_it(repo: Repo) -> None:
+    own = "set script-interpreter := ['bash', '-eu']\nimport '../.config/blueprint/modules/ui.just'\n"
+    _node_module(repo, own)
+    assert "set script-interpreter" not in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
+    render.write(repo.root)
+    done = subprocess.run(["just", "--dump"], cwd=repo.root, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+@needs_just
+def test_the_comment_that_mentions_the_setting_is_not_a_declaration(repo: Repo) -> None:
+    _node_module(repo, "# set script-interpreter := ['sh']\nimport '../.config/blueprint/modules/ui.just'\n")
+    assert SETTING in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
