@@ -283,7 +283,8 @@ def test_waiting_for_a_child_starts_short_and_doubles_up_to_20_ms(monkeypatch: p
 
 
 def test_a_short_child_is_seen_to_end_well_inside_20_ms() -> None:
-    """The doubling nap on a real child: the fastest of 30 runs costs under 15 ms more than the fastest bare subprocess.run.
+    """The doubling nap on a real child: the fastest of 30 runs costs under 15 ms more than the fastest bare subprocess.run,
+    in at least one of 4 rounds.
 
     The old fixed 20 ms sleep added 20 ms to every run, so even the fastest paid it; a minimum against a same-moment
     baseline is blind to load spikes, which a wall-clock total over all runs was not."""
@@ -296,9 +297,12 @@ def test_a_short_child_is_seen_to_end_well_inside_20_ms() -> None:
             best = min(best, time.monotonic() - started)
         return best
 
-    bare = fastest(lambda: subprocess.run(py("pass"), check=True))
-    ours = fastest(lambda: run(py("pass")).returncode == 0 or pytest.fail("child failed"))
-    assert ours - bare < 0.015
+    def extra() -> float:
+        bare = fastest(lambda: subprocess.run(py("pass"), check=True))
+        return fastest(lambda: run(py("pass")).returncode == 0 or pytest.fail("child failed")) - bare
+
+    # a fixed nap adds its whole length to every round; a load spike hits one round and not the next
+    assert min(extra() for _ in range(4)) < 0.015
 
 
 def test_a_newline_less_stream_is_emitted_in_capped_pieces() -> None:
