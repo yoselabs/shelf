@@ -1081,12 +1081,6 @@ matches = "packages/any-markdown/src/**"
 explicit-any = false  # 4 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/any-pipeline/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 17 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/any-plan/src/**"
 
 [tool.pyrefly.sub-config.errors]
