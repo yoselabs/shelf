@@ -131,6 +131,8 @@ The justfile declares the oldest just it runs on, `set minimum-version := '1.58.
 
 A parameter in a shell body is quoted (`gate.just-quoting`): `--scope '{{ scope }}'` or `{{ quote(scope) }}`, never bare `{{ scope }}`, which splits on spaces and expands globs. A variadic parameter (`+names`) is a list and stays bare; a parameter under `[arg('x', pattern='[a-z]+')]` is one word and may too. Python and node bodies are not judged.
 
+A path named in a recipe comment exists (`gate.just-comment-paths`): comment drift (a `ui-test` comment named `ui/vite.config.ts` while the thresholds lived in `ui/vitest.config.ts`) is a finding. What counts as a path: one single-backtick word (`[\w.@/-]`) with a `/` in it that ends in a known file extension (`.ts`, `.toml`, `.just` ...) or in `/`. It resolves from the repo root, then from the folder of the module the comment sits in (`frontend/mod.just` and the parts it imports). Never judged: globs, URLs, `--flags`, `<placeholders>`, `$VARS`, commands (they have spaces), absolute and `~` paths, a bare `pass/fail`, a bare file name (`queue.py` is an example, not a reference), and a path git ignores (a build output a clean clone lacks). Unbackticked text is never read: write a path in backticks only when it is one. Widening (a word after the path must be inside the file) waits for a proof on more repos.
+
 ## No CI
 
 No repository has GitHub Actions CI (shelf ADR 0027). The gate runs locally: the pre-push hook and `just check` on the
