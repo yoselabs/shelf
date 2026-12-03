@@ -6,13 +6,18 @@ import shutil
 import tomllib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import init
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
+
+pytestmark = pytest.mark.slow(
+    budget=60,
+    reason="each run audits with about 30 real tool probes (0.4 s each): 12 s alone, 20 s beside a gate; a fake probe proves nothing",
+)
 
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
