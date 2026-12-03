@@ -1,6 +1,6 @@
 # Changelog
 
-- unreleased: breaking (types only)  ⇒  `Stage.leaves()` `tuple[Stage[Any, Any], ...]` ⇒ `tuple[PipelineLeaf, ...]`; `Fn[I, O]` `Callable[[I], Coroutine[Any, Any, O]]` ⇒ `Callable[[I], Coroutine[None, None, O]]`
+- 0.4.0: breaking (types only)  ⇒  `Stage.leaves()` `tuple[Stage[Any, Any], ...]` ⇒ `tuple[PipelineLeaf, ...]`; `Fn[I, O]` `Callable[[I], Coroutine[Any, Any, O]]` ⇒ `Callable[[I], Coroutine[None, None, O]]`
 
 ## 0.3.0
 

@@ -2,7 +2,7 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
-- unreleased: breaking (types only)  ⇒  `Rendered.structured` `Any` ⇒ `object`
+- 0.6.0: breaking (types only)  ⇒  `Rendered.structured` `Any` ⇒ `object`
 
 ## page-tsv-v0.4.0 (breaking)
 

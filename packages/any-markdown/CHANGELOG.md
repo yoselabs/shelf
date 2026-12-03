@@ -1,6 +1,6 @@
 # Changelog
 
-- unreleased: breaking (types only)  ⇒  `Markdown.tokens` `list[Any]` ⇒ `list[Token]` (markdown-it)
+- 0.7.0: breaking (types only)  ⇒  `Markdown.tokens` `list[Any]` ⇒ `list[Token]` (markdown-it)
 
 ## 0.6.0
 

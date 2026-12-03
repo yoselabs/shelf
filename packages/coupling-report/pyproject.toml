@@ -1,6 +1,6 @@
 [project]
 name = "coupling-report"
-version = "0.1.0"
+version = "0.2.0"
 description = "Find the structure clots of a Python code base without opinions: import cycles between modules and folders, fan-in hubs, flat prefix groups, composition roots, and the imports a drafted import-linter contract would flag, as a versioned JSON report on grimp."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

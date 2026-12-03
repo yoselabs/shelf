@@ -1,6 +1,6 @@
 [project]
 name = "settings-base"
-version = "0.3.0"
+version = "0.4.0"
 description = "Generic env/YAML machinery for pydantic-settings config — ${VAR} interpolation, optional-config-path resolution, a secret-stripping YAML source, and a 0600-only secrets-file source."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

@@ -2,7 +2,7 @@
 name = "any-pipeline"
 kind = "any-lib"
 tier = "T1"
-release = "any-pipeline-v0.3.0"
+release = "any-pipeline-v0.4.0"
 capability = "Stop hand-writing pipelines: async stages as typed values composed with >> and gather, each bounded by a required Limit (calls, seconds, tries), failures recorded per item and never swallowed, a record per stage run, and a ruff preset that bans the raw threads, sleeps and orphan tasks it replaces. A wrong edge, a missing limit, a sync function or an unhandled failure case is a type error."
 implementation = "ours"
 status = "candidate"

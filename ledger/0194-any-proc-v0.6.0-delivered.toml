@@ -1,0 +1,10 @@
+seq = 194
+date = "2026-12-03"
+event = "delivery"
+software = "any-proc"
+release = "any-proc-v0.6.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Result.result`, `parse_result()`, `read_args()` `dict[str, Any] | None` ⇒ `dict[str, object] | None`"

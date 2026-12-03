@@ -1,0 +1,10 @@
+seq = 190
+date = "2026-12-03"
+event = "delivery"
+software = "any-browser"
+release = "any-browser-v0.5.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `patchright_launcher()`, `camoufox_launcher()` `Any` ⇒ `BrowserLauncher`; `PlaywrightBackend.acquire` yields `Any` ⇒ `DriverPage`"

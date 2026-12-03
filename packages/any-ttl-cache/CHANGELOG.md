@@ -1,6 +1,6 @@
 # Changelog
 
-- unreleased: breaking (types only)  ⇒  row `values` `tuple[Any, ...]` ⇒ `tuple[object, ...]`
+- 0.2.0: breaking (types only)  ⇒  row `values` `tuple[Any, ...]` ⇒ `tuple[object, ...]`
 
 ## 0.1.0
 

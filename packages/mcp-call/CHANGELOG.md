@@ -1,6 +1,6 @@
 # mcp-call CHANGELOG
 
-- unreleased: breaking (types only)  ⇒  `ToolResult.content` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`; `ToolResult.structured` `dict[str, Any] | None` ⇒ `dict[str, object] | None`; `tools()` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`
+- 0.4.0: breaking (types only)  ⇒  `ToolResult.content` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`; `ToolResult.structured` `dict[str, Any] | None` ⇒ `dict[str, object] | None`; `tools()` `list[dict[str, Any]]` ⇒ `list[dict[str, object]]`
 
 ## mcp-call-v0.2.0
 

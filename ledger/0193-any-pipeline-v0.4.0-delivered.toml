@@ -1,0 +1,10 @@
+seq = 193
+date = "2026-12-03"
+event = "delivery"
+software = "any-pipeline"
+release = "any-pipeline-v0.4.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Stage.leaves()` `tuple[Stage[Any, Any], ...]` ⇒ `tuple[PipelineLeaf, ...]`; `Fn[I, O]` `Callable[[I], Coroutine[Any, Any, O]]` ⇒ `Callable[[I], Coroutine[None, None, O]]`"

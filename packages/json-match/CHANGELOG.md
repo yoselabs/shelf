@@ -2,4 +2,4 @@
 
 AI-facing only: one line per contract-shape change (old ⇒ new).
 
-- unreleased: breaking (types only)  ⇒  `dig()` `Any` ⇒ `object`; `MISSING` `Final[Any]` ⇒ `Final` (`_Missing`)
+- 0.2.0: breaking (types only)  ⇒  `dig()` `Any` ⇒ `object`; `MISSING` `Final[Any]` ⇒ `Final` (`_Missing`)

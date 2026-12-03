@@ -1,0 +1,10 @@
+seq = 197
+date = "2026-12-03"
+event = "delivery"
+software = "beads-client"
+release = "beads-client-v0.7.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `Bead.metadata` `dict[str, Any]` ⇒ `dict[str, object]`"

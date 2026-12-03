@@ -2,4 +2,4 @@
 
 AI-facing only: one line per contract-shape change (old ⇒ new).
 
-- unreleased: breaking (types only)  ⇒  `client()` `ProxyClient[Any]` ⇒ `ProxyClient[StreamableHttpTransport]`
+- 0.2.0: breaking (types only)  ⇒  `client()` `ProxyClient[Any]` ⇒ `ProxyClient[StreamableHttpTransport]`
