@@ -188,6 +188,6 @@ def test_a_waiver_on_a_passing_row_is_reported_unused(repo: Repo) -> None:
 
 
 def test_a_waiver_in_a_toml_the_audit_does_not_read_is_named(repo: Repo, red_check: None) -> None:
-    repo.write("sub/pyproject.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\n')
+    repo.write("notes/waivers.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\n')
     result = run(repo.root, env=repo.env, today=TODAY)
-    assert any("sub/pyproject.toml" in n and "not read" in n for n in result.notices)
+    assert any("notes/waivers.toml" in n and "not read" in n for n in result.notices)

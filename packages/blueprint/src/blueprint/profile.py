@@ -10,18 +10,31 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
+# The repo-level config (waivers, overrides, `[[edge]]`, classification) lives in `.config/` (ADR 0035); each stack's `[tool.*]` stays in
+# its manifest (ADR 0034). The two older places, `docs/blueprint/` and the root, are still read until the repo moves
+# (row `layout.blueprint-toml-in-config`).
+from blueprint.config import (
+    LEGACY_STATE_FILE,
+    ROOT_STATE_FILE,
+    STATE_FILE,
+    EdgeEntry,
+    IgnoreEntry,
+    JudgementEntry,
+    OverrideEntry,
+    ProfileConfig,
+    SettingsConfig,
+    parse_state,
+    state_files,
+)
 from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json
 from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
-    as_strs,
-    as_tables,
     dockerfiles,
     is_skipped,
     override_toml,
     python_folder,
-    toml_table,
     walk,
 )
 from blueprint.module_decl import Module, load_modules
@@ -29,13 +42,7 @@ from blueprint.names import canonical_name
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
 
-# The repo-level config (waivers, overrides, `[[edge]]`, classification) lives in `.config/` (ADR 0035); each stack's `[tool.*]` stays in
-# its manifest (ADR 0034). The two older places, `docs/blueprint/` and the root, are still read until the repo moves
-# (row `layout.blueprint-toml-in-config`).
-STATE_FILE = ".config/blueprint.toml"
-LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
-ROOT_STATE_FILE = "blueprint.toml"
-STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
+__all__ = ["LEGACY_STATE_FILE", "ROOT_STATE_FILE", "STATE_FILE"]
 OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", "not-detected")
 
 
@@ -131,9 +138,9 @@ class Override:
 class State:
     """What `blueprint.toml` holds: the profile as declared, overrides, settings per check."""
 
-    declared: dict[str, object]
+    declared: ProfileConfig
     overrides: tuple[Override, ...]
-    settings: dict[str, object]
+    settings: SettingsConfig
     problems: tuple[str, ...]
     # Paths detection and role globs skip: the justified `detection` overrides and the old `[[profile.ignore]]` entries.
     skip: tuple[str, ...] = ()
@@ -152,12 +159,12 @@ class State:
     modules: tuple[Module, ...] = ()
 
 
-def _load_plugin_switches(data: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
+def _load_plugin_switches(declared: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
     from blueprint.plugins import load_plugins  # noqa: PLC0415 -- plugins.py must not import profile.py back
 
     known = load_plugins()
     switches: list[tuple[str, bool]] = []
-    for name, value in toml_table(data, "plugins").items():
+    for name, value in declared.items():
         if name not in known:
             problems.append(f"[plugins] {name!r} is not a plugin (known: {', '.join(sorted(known))})")
         elif not isinstance(value, bool):
@@ -167,22 +174,23 @@ def _load_plugin_switches(data: dict[str, object], problems: list[str]) -> tuple
     return tuple(switches)
 
 
-def _load_edges(data: dict[str, object], problems: list[str]) -> tuple[tuple[str, str, str], ...]:
+def _load_edges(declared: tuple[EdgeEntry, ...], problems: list[str]) -> tuple[tuple[str, str, str], ...]:
     edges: list[tuple[str, str, str]] = []
-    for raw in as_tables(data.get("edge")):
-        parts = tuple(str(raw.get(k, "")).strip() for k in ("from", "to", "via"))
-        if not all(parts) or not str(raw.get("reason", "")).strip():
-            problems.append(f"edge {dict(raw)!r} needs from, to (stacks), via (the contract file) and a reason")
+    for raw in declared:
+        parts = (raw.source.strip(), raw.target.strip(), raw.via.strip())
+        if not all(parts) or not raw.reason.strip():
+            problems.append(f"edge {raw!r} needs from, to (stacks), via (the contract file) and a reason")
         else:
             edges.append((parts[0], parts[1], parts[2]))
     return tuple(edges)
 
 
-def _load_judgements(declared: dict[str, object], problems: list[str]) -> tuple[tuple[Judgement, ...], tuple[Judgement, ...]]:
+def _load_judgements(declared: ProfileConfig, problems: list[str]) -> tuple[tuple[Judgement, ...], tuple[Judgement, ...]]:
     loaded: dict[str, list[Judgement]] = {"classified": [], "rejected": []}
+    given: dict[str, tuple[JudgementEntry, ...]] = {"classified": declared.classified, "rejected": declared.rejected}
     for kind, found in loaded.items():
-        for raw in as_tables(declared.get(kind)):
-            judgement, problem = judgement_problem(kind, raw)
+        for raw in given[kind]:
+            judgement, problem = judgement_problem(kind, raw.claim, raw.reason, raw.where, raw.decided_by or "agent")
             if problem:
                 problems.append(problem)
             elif judgement is not None:
@@ -190,17 +198,17 @@ def _load_judgements(declared: dict[str, object], problems: list[str]) -> tuple[
     return tuple(loaded["classified"]), tuple(loaded["rejected"])
 
 
-def _load_override(raw: dict[str, object], problems: list[str]) -> Override | None:
-    oid = str(raw.get("id", ""))
+def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
+    oid = raw.id
     if not oid:
         problems.append("an override has no id")
         return None
-    scope = str(raw.get("scope", "")).strip()
-    reason = str(raw.get("reason", ""))
-    expires = _date_or_none(raw.get("expires"))
-    adr_number = str(raw.get("adr", ""))
+    scope = raw.scope.strip()
+    reason = raw.reason
+    expires = _date_or_none(raw.expires)
+    adr_number = raw.adr
     # Missing means nobody recorded who decided; "agent" would claim it (a2kay 2026-10-12: an owner's yes read as agent).
-    decided_by = str(raw.get("decided_by", "unknown"))
+    decided_by = raw.decided_by or "unknown"
     what = f"override {oid!r}" + (f" ({scope})" if scope else "")
     unjustified = justification_problem(what, reason, expires, adr_number)
     if unjustified is None and decided_by not in (*DECIDERS, "unknown"):
@@ -209,16 +217,15 @@ def _load_override(raw: dict[str, object], problems: list[str]) -> Override | No
         unjustified = f"{what} needs a scope: the path glob detection skips"
     if unjustified:
         problems.append(unjustified)
-    project = str(raw.get("project", "")).strip()
-    return Override(oid, reason, scope, str(raw.get("code", "")), decided_by, expires, adr_number, unjustified, project)
+    return Override(oid, reason, scope, raw.code, decided_by, expires, adr_number, unjustified, raw.project.strip())
 
 
-def _legacy_ignore(raw: dict[str, object], today: date, problems: list[str]) -> tuple[Override | None, str]:
+def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[Override | None, str]:
     """An old `[[profile.ignore]]` entry as the detection override it becomes, and the notice to move it."""
-    path = str(raw.get("path", "")).strip()
-    expires = _date_or_none(raw.get("expires"))
-    adr_number = str(raw.get("adr", ""))
-    why = str(raw.get("reason", ""))
+    path = raw.path.strip()
+    expires = _date_or_none(raw.expires)
+    adr_number = raw.adr
+    why = raw.reason
     problem = (
         f"ignore entry has no path (reason: {why!r})" if not path else justification_problem(f"ignore {path!r}", why, expires, adr_number)
     )
@@ -238,7 +245,7 @@ def _legacy_ignore(raw: dict[str, object], today: date, problems: list[str]) -> 
 
 def load_state(repo: Path, today: date | None = None) -> State:
     """Read the repo's `blueprint.toml` (`.config/`, else `docs/blueprint/`, else the root); an absent file is an empty state."""
-    present = [name for name in STATE_FILES if (repo / name).is_file()]
+    present = state_files(repo)
     path = repo / (present[0] if present else STATE_FILE)
     today = today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
     if len(present) > 1:
@@ -247,21 +254,21 @@ def load_state(repo: Path, today: date | None = None) -> State:
             fix = f"merge {' and '.join(others)} into {STATE_FILE}, then `git rm` {'it' if len(others) == 1 else 'them'}"
         else:
             fix = f"git mv {others[0]} {STATE_FILE}, merge {others[1]} into it, then `git rm` {others[1]}"
-        return State({}, (), {}, (f"{' and '.join(present)} both exist: keep one, in {STATE_FILE} ({fix})",))
+        return State(ProfileConfig(), (), SettingsConfig(), (f"{' and '.join(present)} both exist: keep one, in {STATE_FILE} ({fix})",))
     if not path.is_file():
-        waivers = load_waivers(repo, {}, today)
-        return State({}, (), {}, tuple(w.problem for w in waivers if w.problem), waivers=waivers)
+        waivers = load_waivers(repo, (), today)
+        return State(ProfileConfig(), (), SettingsConfig(), tuple(w.problem for w in waivers if w.problem), waivers=waivers)
     try:
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
-        return State({}, (), {}, (f"{path.relative_to(repo).as_posix()} is not valid TOML: {exc}",))
-    waivers = load_waivers(repo, data, today)
-    problems_w = [w.problem for w in waivers if w.problem]
-    problems: list[str] = list(problems_w)
-    overrides = [o for raw in data.get("override", []) if (o := _load_override(raw, problems)) is not None]
-    declared = data.get("profile", {})
+        return State(ProfileConfig(), (), SettingsConfig(), (f"{path.relative_to(repo).as_posix()} is not valid TOML: {exc}",))
+    state, _ = parse_state(data)  # its unknown keys are `config.problems`, reported once by the audit
+    waivers = load_waivers(repo, state.waivers, today)
+    problems: list[str] = [w.problem for w in waivers if w.problem]
+    overrides = [o for raw in state.overrides if (o := _load_override(raw, problems)) is not None]
+    declared = state.profile
     notices: list[str] = []
-    for raw in declared.get("ignore", []):
+    for raw in declared.ignore:
         legacy, notice = _legacy_ignore(raw, today, problems)
         if legacy is not None:
             overrides.append(legacy)
@@ -273,13 +280,13 @@ def load_state(repo: Path, today: date | None = None) -> State:
         if o.id == DETECTION and o.scope and o.unjustified is None and o.problem(today)
     ]
     classified, rejected = _load_judgements(declared, problems)
-    edges = _load_edges(data, problems)
-    switches = _load_plugin_switches(data, problems)
-    modules = load_modules(data, problems)
+    edges = _load_edges(state.edges, problems)
+    switches = _load_plugin_switches(state.plugins, problems)
+    modules = load_modules(state.modules, problems)
     return State(
         declared,
         tuple(overrides),
-        data.get("settings", {}),
+        state.settings,
         tuple(problems),
         skip,
         tuple(notices),
@@ -471,29 +478,25 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
     return "application"
 
 
-def _optional_str(value: object) -> str | None:
-    return value if isinstance(value, str) else None
-
-
 def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:
     """The profile: what the state declares, else what the files say."""
     declared = state.declared
     skip = state.skip
-    declared_stacks = tuple(as_strs(declared.get("stacks")))
+    declared_stacks = declared.stacks
     found: dict[str, list[str]] = {} if declared_stacks else _stack_files(repo, skip)
     stack_files = (
         tuple((s, f"declared in {STATE_FILE}") for s in declared_stacks)
         if declared_stacks
         else tuple((s, _evidence_files(files)) for s, files in found.items())
     )
-    kind = str(declared.get("kind") or _detect_kind(repo, skip))
+    kind = declared.kind or _detect_kind(repo, skip)
     profile = Profile(
         kind=kind,
-        surfaces=tuple(as_strs(declared.get("surfaces"))),
-        traits=tuple(as_strs(declared.get("traits"))),
+        surfaces=declared.surfaces,
+        traits=declared.traits,
         stacks=declared_stacks or tuple(found),
-        tracker="beads" if (repo / ".beads").is_dir() else _optional_str(declared.get("tracker")),
-        frameworks=tuple((f, str(r)) for f, r in toml_table(declared, "frameworks").items()) or detect_frameworks(repo, skip, kind=kind),
+        tracker="beads" if (repo / ".beads").is_dir() else (declared.tracker or None),
+        frameworks=tuple(declared.frameworks.items()) or detect_frameworks(repo, skip, kind=kind),
         stack_files=stack_files,
         stack_roots=_stack_roots(found),
         edges=state.edges,
@@ -504,7 +507,7 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
     claims = (*(f.claim for f in facts), *(j.claim for j in state.classified))
     return replace(
         profile,
-        kind=profile.kind if declared.get("kind") else next((j.claim for j in state.classified if j.claim in KINDS), profile.kind),
+        kind=profile.kind if declared.kind else next((j.claim for j in state.classified if j.claim in KINDS), profile.kind),
         surfaces=_joined(profile.surfaces, claims, SURFACES),
         traits=_joined(profile.traits, claims, TRAITS),
         facts=facts,

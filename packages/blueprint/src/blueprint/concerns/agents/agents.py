@@ -148,7 +148,7 @@ def _merge_base_ref(ctx: Context) -> str:
 
 def _aged(ctx: Context, branches: list[str], span: str, what: str) -> list[str]:
     """Each branch whose oldest commit in `span` (`{b}` is the branch, `{base}` main) is past the limit, as a line saying how long."""
-    limit = time.time() - float(str(ctx.settings.get("worktree-sync-hours", _SYNC_HOURS))) * 3600
+    limit = time.time() - (ctx.settings.worktree_sync_hours or _SYNC_HOURS) * 3600
     base = _merge_base_ref(ctx)
     lines = []
     for branch in branches:
