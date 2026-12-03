@@ -130,7 +130,8 @@ def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
     assert "[working-directory('backend')]" in python
     assert "@PY@" not in python
     assert python.count("[working-directory('backend')]") == 13  # every recipe but `deps-all` (no body) and `test-all` (release gate)
-    assert "cd frontend &&" in parts[".config/blueprint/node.just"]
+    assert "mod frontend '../../frontend/mod.just'" in parts[".config/blueprint/node.just"]
+    assert "cd " not in parts[".config/blueprint/modules/frontend.just"].replace("( cd", "")  # the module runs in its folder
     base = parts[".config/blueprint/base.just"]
     assert "uv run --project backend python -m gate_runner steps" in base
     assert "uv run --project backend blueprint gate blueprint --repo ." in base
@@ -173,7 +174,7 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     repo.git("remote", "add", "origin", str(remote))
     repo.git("push", "-q", "-u", "origin", "main")
     python_steps = {"typecheck", "deps", "test"}
-    node_steps = {"ui-lint", "ui-test"}
+    node_steps = {"frontend::lint", "frontend::test"}
     names = sorted(python_steps | node_steps)
     store = pytest.importorskip("gate_runner").Receipts(tmp_path / "receipts.json")
 

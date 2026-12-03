@@ -19,9 +19,10 @@ import re
 import shlex
 import sys
 import tomllib
+from enum import Enum
 from pathlib import Path
 
-from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder, workflows_gate
+from blueprint import adr_index, gate_graph, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
 from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
@@ -127,6 +128,9 @@ def parts(repo: Path) -> dict[str, str]:
     owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
+    # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
+    own = gate_graph.MINIMUM_VERSION.search(own_recipe_text(repo))
+    base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
     installs = []
     for stack, folder in sorted(detected_stack_roots(repo)):
         if stack not in {"node", "node-tooling"}:
@@ -136,7 +140,7 @@ def parts(repo: Path) -> dict[str, str]:
     base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
     rendered = {f"{FOLDER}/base.just": base}
     if node:
-        rendered[f"{FOLDER}/node.just"] = node.text
+        rendered.update(node.files)
     if images:
         rendered[f"{FOLDER}/images.just"] = images
     if workflows:
@@ -144,7 +148,9 @@ def parts(repo: Path) -> dict[str, str]:
     if generated:
         rendered[f"{FOLDER}/generated.just"] = _generated_part(generated)
     py_folder = _python_folder(repo)
-    if inputs := _step_inputs(steps, node.folder if node else ".", generated, py_folder):
+    if inputs := _step_inputs(
+        steps, node.folder if node else ".", generated, py_folder, node.inputs_keys if node and node.module else None
+    ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stack_parts:
         text = (_TEMPLATES / f"{name}.just").read_text()
@@ -171,7 +177,9 @@ def _generated_inputs(entry: dict[str, object]) -> list[str]:
 def _needs(entry: dict[str, object]) -> str:
     """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
     raw = entry.get("needs", [])
-    names: list[str] = [n for n in raw if isinstance(n, str) and re.fullmatch(r"[A-Za-z_][\w-]*", n)] if isinstance(raw, list) else []
+    names: list[str] = (
+        [n for n in raw if isinstance(n, str) and re.fullmatch(r"[A-Za-z_][\w-]*(::[A-Za-z_][\w-]*)*", n)] if isinstance(raw, list) else []
+    )
     return "".join(f" {n}" for n in names)
 
 
@@ -217,10 +225,18 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
     return [f"{py_folder}/{g}" for g in globs]
 
 
-def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[str, object]] | None = None, py_folder: str = ".") -> str:
+def _step_inputs(
+    steps: list[str],
+    node_folder: str = ".",
+    generated: list[dict[str, object]] | None = None,
+    py_folder: str = ".",
+    node_keys: dict[str, str] | None = None,
+) -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
     table = tomllib.loads(_STEP_DEFAULTS.read_text())
     wide = table.pop("wide", {})
+    for default, step in (node_keys or {}).items():  # a module's steps (`ui::lint`) read what the flat default (`ui-lint`) does
+        table[step] = table.pop(default)
     for g in generated or []:
         table[f"generated-{g['name']}"] = _generated_inputs(g)
     known = [s for s in dict.fromkeys(steps) if isinstance(table.get(s), list)]
@@ -235,7 +251,7 @@ def _step_inputs(steps: list[str], node_folder: str = ".", generated: list[dict[
     scoped = {s: _scoped(s, list(dict.fromkeys(glob if g == "@NODE@/*" else g for g in table[s])), py_folder) for s in known}
     for s in known:
         globs = scoped[s]
-        lines.append(f"{s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
+        lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
     reasons = [s for s in known if s in wide and "*" in scoped[s]]
     if reasons:
         lines += ["", "[wide]", *(f"{s} = {_quote(wide[s])}" for s in reasons)]
@@ -297,6 +313,29 @@ def _imports(name: str) -> str:
     return f"import '{name}'"
 
 
+class Made(Enum):
+    """What `_create_once` found: it wrote the file, or the repo's own file was already there."""
+
+    CREATED = "created"
+    KEPT = "kept"
+
+
+def _create_once(path: Path, text: str) -> Made:
+    """Write `text` to `path` only if nothing is there (exclusive create, so no check precedes the write)."""
+    try:
+        handle = path.open("x", encoding="utf-8")
+    except FileExistsError:
+        return Made.KEPT
+    with handle:
+        handle.write(text)
+    return Made.CREATED
+
+
+def _root_parts(rendered: dict[str, str]) -> list[str]:
+    """The rendered parts the root imports: those directly in the folder, not a module body (`modules/`, its module imports it)."""
+    return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
+
+
 def write(repo: Path) -> list[str]:
     """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest)."""
     rendered = parts(repo)
@@ -305,11 +344,20 @@ def write(repo: Path) -> list[str]:
     for name, text in rendered.items():
         path = repo / name
         if not path.is_file() or path.read_text() != text:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             changed.append(name)
     for stale in sorted(set(_present(repo)) - set(rendered)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
+    node = node_gate.plan(repo)
+    # the module's own file: created once, then the repo's (it holds its custom recipes)
+    if (
+        node
+        and node.module
+        and _create_once(repo / node_gate.module_justfile(node.folder), f"{node_gate.module_import(node.folder)}\n") is Made.CREATED
+    ):
+        changed.append(node_gate.module_justfile(node.folder))
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
@@ -320,7 +368,7 @@ def write(repo: Path) -> list[str]:
     lines = [] if existing else [_HEADER]
     if _SETTING not in existing:
         lines.append(_SETTING)
-    lines += [_imports(name) for name in rendered if name.endswith(".just") and _imports(name) not in existing]
+    lines += [_imports(name) for name in _root_parts(rendered) if _imports(name) not in existing]
     if lines:
         head = "\n".join(lines).rstrip("\n") + "\n"
         justfile.write_text(head + ("\n" + existing if existing else ""))
@@ -336,10 +384,10 @@ def _legacy_imports(text: str) -> str:
 def _present(repo: Path) -> list[str]:
     """The parts on disk, in the new folder and in the old one (the old ones are stale: `write` removes them, `drift` names them)."""
     return sorted(
-        f"{folder}/{p.name}"
+        p.relative_to(repo).as_posix()
         for folder in (FOLDER, parts_folder.LEGACY)
         if (repo / folder).is_dir()
-        for pattern in ("*.just", parts_folder.STEP_INPUTS)
+        for pattern in ("*.just", "modules/*.just", parts_folder.STEP_INPUTS)
         for p in (repo / folder).glob(pattern)
     )
 
@@ -359,7 +407,13 @@ def drift(repo: Path) -> list[str]:
     found += [f"  {name}: no stack of this repo renders it" for name in sorted(set(_present(repo)) - set(rendered))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
-    found += [f"  {justfile.name}: does not {_imports(name)}" for name in rendered if name.endswith(".just") and _imports(name) not in text]
+    found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
+    if (node := node_gate.plan(repo)) and node.module:
+        own = repo / node_gate.module_justfile(node.folder)
+        if not own.is_file():
+            found.append(f"  {node_gate.module_justfile(node.folder)}: missing (`blueprint gate render` creates it)")
+        elif node_gate.module_import(node.folder) not in own.read_text():
+            found.append(f"  {node_gate.module_justfile(node.folder)}: does not `{node_gate.module_import(node.folder)}`")
     if _SETTING not in text:
         found.append(f"  {justfile.name}: does not `{_SETTING}` (a recipe of its own could not replace a base one)")
     return found
