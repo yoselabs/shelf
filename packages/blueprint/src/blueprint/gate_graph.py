@@ -21,6 +21,11 @@ if TYPE_CHECKING:
 JUSTFILES = ("justfile", "Justfile", ".justfile")
 MAKEFILE = "Makefile"
 
+# The oldest just the rendered gate runs on: modules (`folder::recipe`), `[script]`, `[arg]`.
+MINIMUM_JUST = "1.58.0"
+# `set minimum-version := '1.58.0'` at the start of a line (a commented one is not a declaration).
+MINIMUM_VERSION = re.compile(r"^set\s+minimum-version\s*:=\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
+
 # A gate that runs the hook config (`pre-commit run --all-files`, `prek run`): every hook in it is part of the gate.
 HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+(?:(?:-c|--config)[= ]\S+\s+)?run\b")
 # `just container check`, `uv run just check`, `{{just_executable()}} test`: a body that runs another recipe.

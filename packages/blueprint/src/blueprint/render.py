@@ -23,7 +23,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from blueprint import adr_index, gate_py, images_gate, node_gate, parts_folder, workflows_gate
+from blueprint import adr_index, gate_graph, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
 from blueprint.profile import detect_stacks, detected_stack_roots
 
@@ -128,6 +128,9 @@ def parts(repo: Path) -> dict[str, str]:
     owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
+    # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
+    own = gate_graph.MINIMUM_VERSION.search(own_recipe_text(repo))
+    base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
     installs = []
     for stack, folder in sorted(detected_stack_roots(repo)):
         if stack not in {"node", "node-tooling"}:

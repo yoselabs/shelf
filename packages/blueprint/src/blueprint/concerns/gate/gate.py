@@ -11,6 +11,7 @@ from blueprint.concerns.gate import (
     gate_inputs,
     gate_lfs,
     gate_lint_paths,
+    gate_minimum_version,
     gate_no_ci,
     gate_recipes,
 )
@@ -74,4 +75,7 @@ check(
 )(gate_recipes.shadowing)
 check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], when set, covers every tracked .py file")(
     gate_lint_paths.lint_paths_cover
+)
+check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
+    gate_minimum_version.minimum_version
 )

@@ -249,6 +249,7 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
         ("gate.recipe-calls", 1, False),
         ("gate.recipe-shadowing", 1, False),
         ("gate.lint-paths-cover-python", 1, False),
+        ("gate.just-minimum-version", 1, False),
     )
     audited = run_audit(repo.root, concern="gate", env=repo.env)
     gated = run(repo.root, concern="gate", env=repo.env)
