@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- `framework.mcp` text pins `verbs>=0.3`, names the policy parameters (`ErrorWire`, `CliHooks`, `App.api`) and the `# verbs: raw <reason>` waiver, and says `verbs.lint` flags `.registry` access.
+
 ## 0.32.0
 
 - A library workspace (a uv workspace root with no `[project.scripts]`) no longer detects frameworks from dependencies: a member that builds a `FastMCP` is a library for servers, not a server (shelf-siac.3). A marker file or a declared `[profile.frameworks]` still counts.
