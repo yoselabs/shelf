@@ -22,7 +22,7 @@ def _dump_recipe_names(ctx: Context, path: str) -> set[str] | None:
     done = gate_graph.dump(ctx, path)
     if done is None or done.returncode != 0:
         return None
-    return set(json.loads(done.stdout)["recipes"])
+    return {name for name, _ in gate_graph.flatten(json.loads(done.stdout), "")}
 
 
 def _dump_parts(ctx: Context, parts: list[Path]) -> set[str] | None:
@@ -35,7 +35,7 @@ def _dump_parts(ctx: Context, parts: list[Path]) -> set[str] | None:
         done = ctx.run(gate_graph.just_command(ctx), "--justfile", str(joined), "--dump", "--dump-format", "json", timeout=60)
     if done is None or done.returncode != 0:
         return None
-    return set(json.loads(done.stdout)["recipes"])
+    return {name for name, _ in gate_graph.flatten(json.loads(done.stdout), "")}
 
 
 def shadowing(ctx: Context) -> Finding:

@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from blueprint.model import Context
 
 JUSTFILES = ("justfile", "Justfile", ".justfile")
@@ -145,16 +147,22 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
         graph = json.loads(done.stdout)
     except json.JSONDecodeError:
         return Gate(name, text, unread="`just --dump` printed no JSON")
-    assignments = {n: a.get("value") for n, a in graph.get("assignments", {}).items()}
-    known = set(graph["recipes"])
+    flat = dict(flatten(graph, ""))
+    known = set(flat)
     recipes: dict[str, Recipe] = {}
-    for recipe_name, recipe in graph["recipes"].items():
+    for full, (prefix, recipe, assignments) in flat.items():
         body = "\n".join("".join(_fragment(part, assignments, 0) for part in line) for line in recipe["body"])
-        names = [dep["recipe"] for dep in recipe["dependencies"]]
+        # A name written inside a module is relative to it: `lint: prepare` in `ui` reaches `ui::prepare`.
+        names = [prefix + dep["recipe"] for dep in recipe["dependencies"]]
         # An argument that is a recipe's name is an edge: check -> steps("lint") reaches lint.
-        names += [arg for dep in recipe["dependencies"] for arg in dep["arguments"] if isinstance(arg, str) and arg in known]
-        names += [m for m in _JUST_CALL.findall(body) if m in known]
-        recipes[recipe_name] = Recipe(tuple(dict.fromkeys(names)), body)
+        names += [
+            found
+            for dep in recipe["dependencies"]
+            for arg in dep["arguments"]
+            if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
+        ]
+        names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
+        recipes[full] = Recipe(tuple(dict.fromkeys(names)), body)
     stepped = tuple(
         dict.fromkeys(
             arg
@@ -165,6 +173,19 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
         )
     )
     return Gate(name, text, recipes, stepped=stepped)
+
+
+# A recipe of the dump with its module's `folder::` prefix and assignments.
+Flat = tuple[str, dict[str, Any], dict[str, Any]]  # Any: just's untyped JSON
+
+
+def flatten(graph: dict[str, Any], prefix: str) -> Iterator[tuple[str, Flat]]:  # Any: just's untyped JSON
+    """Every recipe of the dump and of its `mod` modules, recursively, as `folder::recipe` -> (its module's prefix, recipe, assignments)."""
+    assignments = {n: a.get("value") for n, a in graph.get("assignments", {}).items()}
+    for name, recipe in graph["recipes"].items():
+        yield prefix + name, (prefix, recipe, assignments)
+    for module, sub in graph.get("modules", {}).items():
+        yield from flatten(sub, f"{prefix}{module}::")
 
 
 def _fragment(part: Any, assignments: dict[str, Any], depth: int) -> str:
