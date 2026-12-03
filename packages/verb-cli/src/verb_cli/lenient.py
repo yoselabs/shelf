@@ -13,7 +13,7 @@ import types
 import typing
 from collections import deque
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import verb_cli as vc
 
@@ -38,7 +38,7 @@ def rewrite(words: list[str], specs: list[vc.FlagSpec], lenient: Lenient) -> lis
     return forgive(words, specs, first=lenient.first, literal=lenient.literal)
 
 
-def _members(base: Any) -> tuple[Any, ...]:  # Any: an annotation
+def _members(base: object) -> tuple[object, ...]:
     return typing.get_args(base) if isinstance(base, types.UnionType) or typing.get_origin(base) is typing.Union else (base,)
 
 
@@ -120,7 +120,7 @@ def forgive(words: list[str], specs: list[vc.FlagSpec], *, first: str | None = N
     return [*out, *bare]
 
 
-def _is_text(text: str, members: tuple[Any, ...]) -> bool:  # Any: annotations
+def _is_text(text: str, members: tuple[object, ...]) -> bool:
     """Whether ``text`` is the word it looks like: not JSON, or JSON of a kind the type does not take (``2024`` for ``str | list``)."""
     try:
         decoded = json.loads(text)
@@ -131,7 +131,7 @@ def _is_text(text: str, members: tuple[Any, ...]) -> bool:  # Any: annotations
     return type(decoded) not in set(members)
 
 
-def lenient_kwargs_of(ns: argparse.Namespace, specs: list[vc.FlagSpec]) -> dict[str, Any]:  # Any: a verb's arguments
+def lenient_kwargs_of(ns: argparse.Namespace, specs: list[vc.FlagSpec]) -> dict[str, object]:
     """``kwargs_of`` where a plain word stands for a JSON flag whose type also takes text (``str | list[str]``).
 
     Only a union with ``str`` forgives: for ``dict`` or ``list`` alone a word is still an error. A word that happens to be

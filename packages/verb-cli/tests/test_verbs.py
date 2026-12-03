@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 import pytest
 from pydantic import Field
-from verb_cli import POSITIONAL, GroupedCli, VerbCli, VerbCliError, choice_flags_of, flags_of
+from verb_cli import POSITIONAL, GroupedCli, Invocation, VerbCli, VerbCliError, choice_flags_of, flags_of
 from verb_cli.testing import assert_help_tree
 
 
@@ -60,8 +60,12 @@ def test_a_verb_is_a_subcommand_and_shared_flags_are_folded_into_it() -> None:
     assert inv.shared == Target(repo="/r", rev="abc")
 
 
+def _called(inv: Invocation) -> dict[str, str]:
+    return cast("dict[str, str]", inv.call())
+
+
 def test_a_literal_is_a_choice_not_a_json_flag() -> None:
-    assert _cli().parse(["show", "x", "--mode", "full"]).call()["mode"] == "full"
+    assert _called(_cli().parse(["show", "x", "--mode", "full"]))["mode"] == "full"
     with pytest.raises(SystemExit):
         _cli().parse(["show", "x", "--mode", "nope"])
 
@@ -187,8 +191,8 @@ def test_a_list_of_scalars_is_a_repeatable_flag_and_json_still_works() -> None:
 
 def test_a_grouped_cli_folds_shared_flags_and_shows_group_descriptions_and_root_texts(capsys: pytest.CaptureFixture[str]) -> None:
     cli = GroupedCli({"show": (None, show), "thing_show": ("thing", show)}, shared=Target, descriptions={"thing": "Things of the repo."})
-    assert cli.parse(["thing", "show", "x", "--repo", "/r"]).call()["repo"] == "/r"
-    assert cli.parse(["show", "x", "--rev", "abc"]).call()["rev"] == "abc"
+    assert _called(cli.parse(["thing", "show", "x", "--repo", "/r"]))["repo"] == "/r"
+    assert _called(cli.parse(["show", "x", "--rev", "abc"]))["rev"] == "abc"
     parser = cli.parser(prog="app", description="The app.", epilog="More: app group -h.")
     with pytest.raises(SystemExit):
         parser.parse_args(["-h"])

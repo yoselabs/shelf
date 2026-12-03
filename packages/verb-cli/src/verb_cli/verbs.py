@@ -13,12 +13,12 @@ import inspect
 import sys
 import typing
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, cast, override
 
 import verb_cli as vc
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from verb_cli.lenient import Lenient
 
@@ -28,14 +28,18 @@ class Invocation:
     """A parsed command line: which verb, and the exact arguments to call it with."""
 
     name: str
-    fn: Callable[..., Any]  # Any: a verb's parameters and defaults are of any type
-    args: tuple[Any, ...]  # Any: a verb's parameters and defaults are of any type
-    kwargs: dict[str, Any]  # Any: a verb's parameters and defaults are of any type
-    shared: Any = None  # Any: a verb's parameters and defaults are of any type
+    fn: Callable[..., object]
+    args: tuple[object, ...]
+    kwargs: dict[str, object]
+    shared: object = None
 
-    def call(self) -> Any:  # Any: a verb's parameters and defaults are of any type
+    def call(self) -> object:
         """Call the verb. A coroutine function returns its coroutine, for the caller to await."""
         return self.fn(*self.args, **self.kwargs)
+
+    def exit_code(self) -> int:
+        """`call()` for a verb that answers with its process exit code."""
+        return cast("int", self.call())
 
 
 class _Parser(argparse.ArgumentParser):
@@ -50,7 +54,7 @@ class _Parser(argparse.ArgumentParser):
     @override
     def parse_known_args(  # type: ignore[override]
         self, args: Sequence[str] | None = None, namespace: argparse.Namespace | None = None
-    ) -> Any:  # Any: argparse's
+    ) -> object:
         variadic = any(a.nargs in ("*", "+") and not a.option_strings for a in self._actions)
         if variadic and self._subparsers is None and not self._mixing:
             self._mixing = True
@@ -69,9 +73,7 @@ def _first_line(text: str | None) -> str | None:
 class VerbCli:
     """One parser from ``{name: fn}``; ``shared`` is folded into every verb."""
 
-    def __init__(
-        self, verbs: Mapping[str, Callable[..., Any]], *, shared: type | None = None
-    ) -> None:  # Any: a verb's parameters and defaults are of any type
+    def __init__(self, verbs: Mapping[str, Callable[..., object]], *, shared: type | None = None) -> None:
         self.verbs = dict(verbs)
         self.shared = shared
         self._shared_specs = vc.choice_flags_of(shared) if shared is not None else []
@@ -138,7 +140,7 @@ class GroupedCli:
 
     def __init__(
         self,
-        verbs: Mapping[str, tuple[str | None, Callable[..., Any]]],  # Any: a verb takes and returns any type
+        verbs: Mapping[str, tuple[str | None, Callable[..., object]]],
         *,
         shared: type | None = None,
         descriptions: Mapping[str, str] | None = None,
@@ -146,7 +148,7 @@ class GroupedCli:
         """``shared`` is folded into every verb of every group; ``descriptions`` is a line of help per group."""
         self.descriptions = dict(descriptions or {})
         self.flat = VerbCli({n: fn for n, (g, fn) in verbs.items() if g is None}, shared=shared)
-        grouped: dict[str, dict[str, Callable[..., Any]]] = {}  # Any: a verb takes and returns any type
+        grouped: dict[str, dict[str, Callable[..., object]]] = {}
         for name, (group, fn) in verbs.items():
             if group is None:
                 continue
@@ -188,7 +190,13 @@ class GroupedCli:
         return parser
 
     @staticmethod
-    def _leaf(sub: Any, cli: VerbCli, name: str, fn: Callable[..., Any], help_line: str) -> argparse.ArgumentParser:  # Any: argparse's type
+    def _leaf(
+        sub: argparse._SubParsersAction[_Parser],
+        cli: VerbCli,
+        name: str,
+        fn: Callable[..., object],
+        help_line: str,
+    ) -> argparse.ArgumentParser:
         doc = inspect.getdoc(fn)
         child: argparse.ArgumentParser = sub.add_parser(
             name, help=vc.help_text(help_line), description=doc or name, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -227,16 +235,16 @@ class GroupedCli:
         return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient is not None)
 
 
-def _positional_args(fn: Callable[..., Any], kwargs: dict[str, Any]) -> tuple[Any, ...]:
+def _positional_args(fn: Callable[..., object], kwargs: dict[str, object]) -> tuple[object, ...]:
     """Move arguments into positions when the verb takes ``*args`` or positional-only ones; else all stay keywords."""
     params = inspect.signature(fn).parameters
     var = next((n for n, p in params.items() if p.kind is p.VAR_POSITIONAL), None)
     if var is None and not any(p.kind is p.POSITIONAL_ONLY for p in params.values()):
         return ()
-    args: list[Any] = []
+    args: list[object] = []
     for pname, param in params.items():
         if var is not None and pname == var:
-            args.extend(kwargs.pop(pname, None) or [])
+            args.extend(cast("Iterable[object]", kwargs.pop(pname, None) or []))
             break
         if param.kind is param.POSITIONAL_ONLY or (var is not None and param.kind is param.POSITIONAL_OR_KEYWORD):
             args.append(kwargs.pop(pname, param.default))

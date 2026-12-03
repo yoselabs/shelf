@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 import pytest
 import verbs
@@ -12,6 +12,9 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from httpx import ASGITransport, AsyncClient
 from mcp.types import ToolAnnotations
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
 
 
 class Notes:
@@ -41,7 +44,7 @@ async def test_cli_tree_is_group_then_verb_for_the_verbs_on_the_cli_surface() ->
     cli = await _app().cli()
     call = cli.parse(["note", "get", "--note-id", "7"])
     assert (call.name, call.kwargs) == ("get", {"note_id": "7"})
-    assert await call.call() == "7"
+    assert await cast("Awaitable[object]", call.call()) == "7"
     assert cli.parse(["note", "add_note", "--text", "hi"]).name == "add_note"
 
 

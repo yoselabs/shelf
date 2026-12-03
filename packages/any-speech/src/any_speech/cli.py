@@ -160,7 +160,7 @@ def main(
     leases_root: Callable[[], Path] = lambda: app_dirs.state_dir(APP) / "leases",
 ) -> int:
     cli = VerbCli(_verbs(build, embedder, leases_root), shared=Settings)
-    return int(cli.parse(argv, prog=APP).call())
+    return cli.parse(argv, prog=APP).exit_code()
 
 
 def run() -> None:

@@ -61,7 +61,7 @@ def build_cli() -> VerbCli:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return int(build_cli().parse(argv, prog="coupling-report").call())
+    return build_cli().parse(argv, prog="coupling-report").exit_code()
 
 
 def run() -> None:

@@ -51,7 +51,7 @@ def test_a_bare_word_for_a_json_flag_is_taken_as_the_string() -> None:
 
 def test_a_grouped_cli_parses_with_the_forgiving_reader() -> None:
     cli = GroupedCli({"find": (None, find), "x_find": ("x", find)})
-    assert cli.parse(["find", "slow"], lenient=Lenient(first="--ref")).call()["ref"] == "slow"
+    assert cli.parse(["find", "slow"], lenient=Lenient(first="--ref")).kwargs["ref"] == "slow"
     assert cli.parse(["x", "find", "ref=a", "fresh=true"], lenient=Lenient(first="--ref")).call() == {
         "ref": "a",
         "text": None,
