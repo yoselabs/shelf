@@ -5,7 +5,18 @@ Each unit is one :mod:`process_lock` flock (``<root>/<name>-<slot>.lock``), so t
 on a key across processes and holds a shared "blocked until" for it. Waiting is a poll; ``cancel`` and ``timeout`` end it with nothing held.
 """
 
-from any_lease.leases import Held, HeldAll, LeaseCancelledError, Leases, LeaseTimeoutError, Occupant, Waiting
+from any_lease.leases import Held, HeldAll, LeaseCancelledError, Leases, LeaseTimeoutError, Occupant, OwnLimit, Waiting
 from any_lease.pace import Pacer, PaceStatus
 
-__all__ = ["Held", "HeldAll", "LeaseCancelledError", "LeaseTimeoutError", "Leases", "Occupant", "PaceStatus", "Pacer", "Waiting"]
+__all__ = [
+    "Held",
+    "HeldAll",
+    "LeaseCancelledError",
+    "LeaseTimeoutError",
+    "Leases",
+    "Occupant",
+    "OwnLimit",
+    "PaceStatus",
+    "Pacer",
+    "Waiting",
+]

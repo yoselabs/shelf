@@ -86,6 +86,9 @@ The block is `<root>/<slug>-<hash>.block` (JSON), read and written under the key
   callers agree on one winner). After that `limit` may be omitted, and a different one raises `ValueError`, in
   `acquire`, `acquire_all` and `holders` alike. An omitted limit on a never-declared name is a `ValueError`. To change a limit, delete the
   file while nothing holds the name.
+- **An own limit.** `acquire(name, OwnLimit(n))` and `holders(name, OwnLimit(n))` use units `0..n-1` and never read or write
+  `<name>.limit`. Callers on a declared limit share those units, so a newer caller can use more units than older callers
+  that still declare fewer, without making them raise (gate-runner's gate slot: older gates declare 1).
 - **`python -m any_lease run NAME LIMIT LABEL -- cmd...`** holds a unit for the command's lifetime (`--root` or
   `$ANY_LEASE_ROOT`). SIGINT and SIGTERM go to the command; its exit code is returned (128+n when a signal ended it).
   The command sees `ANY_LEASE_HELD=<names>`: a nested `run` of a name already held by an ancestor runs without taking a

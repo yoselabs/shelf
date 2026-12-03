@@ -25,6 +25,17 @@ _POLL = 0.5
 
 
 @dataclass(frozen=True)
+class OwnLimit:
+    """A limit this caller keeps to itself: the first ``units`` units of a name, whatever limit others declared.
+
+    No ``<name>.limit`` file is read or written. Callers on a declared limit and callers with an own limit share the same
+    unit files, so a newer caller may use more units than older ones that still declare fewer.
+    """
+
+    units: int
+
+
+@dataclass(frozen=True)
 class Occupant:
     """One unit of a resource that looks taken: its slot and the record its holder wrote."""
 
@@ -106,7 +117,7 @@ class Leases:
     def acquire(
         self,
         name: str,
-        limit: int | None = None,
+        limit: int | OwnLimit | None = None,
         *,
         timeout: float | None = None,
         cancel: threading.Event | None = None,
@@ -115,29 +126,30 @@ class Leases:
         on_wait: Callable[[Waiting], None] | None = None,
         poll: float = _POLL,
     ) -> Held:
-        """Win one of the ``limit`` units of ``name``, queuing for it. ``limit`` may be omitted once the name is declared.
+        """Win one of the ``limit`` units of ``name``, queuing for it. ``limit`` may be omitted once the name is declared;
+        an :class:`OwnLimit` is used as given and declares nothing.
 
         ``timeout`` seconds to queue (0: try once, None: forever), then :class:`LeaseTimeoutError`. ``cancel`` set while queuing
         raises :class:`LeaseCancelledError`. ``label`` and ``meta`` (JSON-able) are the holder record waiters read.
         ``on_wait`` runs on every poll while all units are taken; an exception from it ends the wait.
         Nothing is held when any of these raises.
         """
-        limit = self.declare(name, limit)
+        units = self._units(name, limit)
         began, queued = time.monotonic(), False
         while True:
             if cancel is not None and cancel.is_set():
                 raise LeaseCancelledError(name)
-            for slot in range(limit):
+            for slot in range(units):
                 lock = self._take(name, slot, label, meta)
                 if lock is not None:
                     return Held(name, slot, time.monotonic() - began if queued else 0.0, lock)
             queued = True
             elapsed = time.monotonic() - began
-            occupants = self.holders(name, limit)
+            occupants = self.holders(name, OwnLimit(units))
             if timeout is not None and elapsed >= timeout:
-                raise LeaseTimeoutError(name, limit, occupants)
+                raise LeaseTimeoutError(name, units, occupants)
             if on_wait is not None:
-                on_wait(Waiting(name, limit, elapsed, occupants))
+                on_wait(Waiting(name, units, elapsed, occupants))
             pause = poll if timeout is None else max(0.0, min(poll, timeout - elapsed))
             (threading.Event() if cancel is None else cancel).wait(pause)  # flock has no timed wait: poll, and wake early on cancel
 
@@ -202,19 +214,24 @@ class Leases:
             raise ValueError(msg)
         return known
 
-    def holders(self, name: str, limit: int | None = None) -> tuple[Occupant, ...]:
+    def holders(self, name: str, limit: int | OwnLimit | None = None) -> tuple[Occupant, ...]:
         """The units of ``name`` that are taken now, with the record each holder wrote (None when it wrote none yet).
 
         A unit counts only while its flock is held, found by a shared probe on a separate descriptor, dropped at once. The
         probe can make a ``timeout=0`` acquirer miss that unit in the same instant; waiters retry on their next poll.
         """
-        limit = self.declare(name, limit)
         out: list[Occupant] = []
-        for slot in range(limit):
+        for slot in range(self._units(name, limit)):
             path = self._path(name, slot)
             if _is_held(path):
                 out.append(Occupant(slot, process_lock.holder(path)))
         return tuple(out)
+
+    def _units(self, name: str, limit: int | OwnLimit | None) -> int:
+        if isinstance(limit, OwnLimit):
+            _check(name, limit.units)
+            return limit.units
+        return self.declare(name, limit)
 
     def _path(self, name: str, slot: int) -> Path:
         return self.root / f"{name}-{slot}.lock"
