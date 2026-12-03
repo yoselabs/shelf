@@ -7,7 +7,6 @@
 
 set minimum-version := '1.58.0'
 
-
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]

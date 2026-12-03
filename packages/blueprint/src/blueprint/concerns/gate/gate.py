@@ -10,6 +10,7 @@ from blueprint.concerns.gate import (
     gate_guards,
     gate_inputs,
     gate_just_comment_paths,
+    gate_just_fmt,
     gate_just_quoting,
     gate_lfs,
     gate_lint_paths,
@@ -87,3 +88,4 @@ check("gate.just-quoting", "no recipe parameter stands outside quotes in a shell
 check("gate.just-comment-paths", "a backticked path in a justfile comment exists (from the repo root or the comment's module folder)")(
     gate_just_comment_paths.comment_paths
 )
+check("gate.just-fmt", "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes")(gate_just_fmt.just_fmt)
