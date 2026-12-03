@@ -25,12 +25,15 @@ changes: values the model changed, keys it added (appended), keys it no longer h
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast, overload
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, cast, overload
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Hashable, Sequence
+
+    from ruamel.yaml.tokens import CommentToken
 
 #: Keys tried, in order, to pair up entries when merging a list of mappings. A
 #: list is the one place where "same position" is a bad proxy for "same thing":
@@ -41,10 +44,10 @@ IDENTITY_KEYS: tuple[str, ...] = ("name", "id", "key")
 
 
 @overload
-def merge_into(existing: object, payload: Mapping[str, Any]) -> Mapping[str, Any]: ...  # Any: parsed YAML, foreign data
+def merge_into(existing: object, payload: Mapping[str, object]) -> Mapping[str, object]: ...
 @overload
-def merge_into(existing: object, payload: list[Any]) -> list[Any]: ...  # Any: parsed YAML, foreign data
-def merge_into(existing: object, payload: Mapping[str, Any] | list[Any]) -> Mapping[str, Any] | list[Any]:  # Any: parsed YAML, foreign data
+def merge_into(existing: object, payload: Sequence[object]) -> Sequence[object]: ...
+def merge_into(existing: object, payload: Mapping[str, object] | Sequence[object]) -> Mapping[str, object] | Sequence[object]:
     """``payload``'s values, carried into ``existing``'s document. Never mutates ``payload``.
 
     ``existing`` is whatever was parsed from the file — a ``CommentedMap`` or
@@ -54,7 +57,7 @@ def merge_into(existing: object, payload: Mapping[str, Any] | list[Any]) -> Mapp
     returned as-is: there is no document to preserve, so there is nothing to merge
     into. A top-level sequence pairs its entries as any nested list does.
     """
-    if isinstance(payload, list):
+    if not isinstance(payload, Mapping):
         return _merged_list(existing, payload) if isinstance(existing, CommentedSeq) else payload
     if not isinstance(existing, CommentedMap):
         return payload
@@ -62,9 +65,9 @@ def merge_into(existing: object, payload: Mapping[str, Any] | list[Any]) -> Mapp
     return existing
 
 
-def _merge_mapping(target: CommentedMap, payload: Mapping[str, Any]) -> None:
+def _merge_mapping(target: CommentedMap, payload: Mapping[str, object]) -> None:
     # ruamel ships no type parameters, so every key and entry read out of one of its
-    # containers arrives as an implicit `Any`. `_keys`/`_entries` state the shape in
+    # containers arrives as an implicit `object`. `_keys`/`_entries` state the shape in
     # one place instead of letting it leak into every call below.
     for key in [k for k in _keys(target) if k not in payload]:
         # A comment explaining a field that no longer exists is worse than no
@@ -98,7 +101,7 @@ def _drop_leading_comment(target: CommentedMap, key: str) -> None:
         if target.ca.comment:
             target.ca.comment[1] = None
         return
-    token: Any = target.ca.items.get(keys[index - 1], [None, None, None, None])[2]
+    token = cast("CommentToken | None", target.ca.items.get(keys[index - 1], [None, None, None, None])[2])
     if token is None:
         return
     own_line, _, _rest = token.value.partition("\n")
@@ -109,7 +112,7 @@ def _drop_leading_comment(target: CommentedMap, key: str) -> None:
         del target.ca.items[keys[index - 1]]
 
 
-def _merged_value(current: object, incoming: Any) -> Any:
+def _merged_value(current: object, incoming: object) -> object:
     if isinstance(current, CommentedMap) and isinstance(incoming, dict):
         _merge_mapping(current, incoming)
         return current
@@ -118,7 +121,7 @@ def _merged_value(current: object, incoming: Any) -> Any:
     return incoming
 
 
-def _merged_list(current: CommentedSeq, incoming: Sequence[Any]) -> CommentedSeq:
+def _merged_list(current: CommentedSeq, incoming: Sequence[object]) -> CommentedSeq:
     """Pair entries by identity where one exists, else by position.
 
     The result is built in ``incoming``'s order — the model decides what the list
@@ -126,48 +129,54 @@ def _merged_list(current: CommentedSeq, incoming: Sequence[Any]) -> CommentedSeq
     so its comments travel with it rather than staying at the index it used to sit at.
     """
     sources = _sources(current, incoming)
-    merged: list[Any] = [
+    merged: list[object] = [
         item if source is None else _merged_value(current[source], item) for item, source in zip(incoming, sources, strict=True)
     ]
     # Slice assignment on a `CommentedSeq` clears `ca.items` wholesale, and those
     # comments are keyed by INDEX — so an entry that moved would lose its comment, or
     # worse, inherit the one belonging to whatever now sits at its old position. Copy
     # the map across by hand, following each entry to where it ended up.
-    was: dict[int, Any] = dict(cast("dict[int, Any]", current.ca.items))
+    was: dict[int, object] = dict(cast("dict[int, object]", current.ca.items))
     current[:] = merged
     current.ca.items.clear()
     current.ca.items.update({i: was[source] for i, source in enumerate(sources) if source in was})
     return current
 
 
-def _sources(current: CommentedSeq, incoming: Sequence[Any]) -> list[int | None]:
+def _sources(current: CommentedSeq, incoming: Sequence[object]) -> list[int | None]:
     """For each incoming entry, the index in ``current`` it continues — or ``None``, a new one."""
     key = _identity_key(current, incoming)
     if key is None:
         return [i if i < len(current) else None for i in range(len(incoming))]
-    by_identity: dict[Any, int] = {entry[key]: i for i, entry in enumerate(_entries(current))}
-    return [by_identity.get(cast("Mapping[str, Any]", item)[key]) for item in incoming]
+    by_identity: dict[Hashable, int] = {entry[key]: i for i, entry in enumerate(_maps(_entries(current)))}
+    return [by_identity.get(cast("Mapping[str, object]", item)[key]) for item in incoming]
 
 
-def _identity_key(current: CommentedSeq, incoming: Sequence[Any]) -> str | None:
+def _identity_key(current: CommentedSeq, incoming: Sequence[object]) -> str | None:
     """The first candidate key present on EVERY entry of both lists, or ``None``.
 
     "Every entry" is not fussiness: a key that identifies only some entries would
     merge those by identity and the rest by nothing, which is a third behaviour
     neither caller asked for.
     """
-    entries: list[Any] = [*_entries(current), *incoming]
+    entries: list[object] = [*_entries(current), *incoming]
     if not entries or not all(isinstance(entry, dict) for entry in entries):
         return None
-    return next((key for key in IDENTITY_KEYS if all(key in entry for entry in entries)), None)
+    maps = _maps(entries)
+    return next((key for key in IDENTITY_KEYS if all(key in entry for entry in maps)), None)
 
 
 def _keys(mapping: CommentedMap) -> list[str]:
     return cast("list[str]", list(mapping))
 
 
-def _entries(sequence: CommentedSeq) -> list[Any]:
-    return cast("list[Any]", list(sequence))
+def _maps(entries: Sequence[object]) -> list[dict[Hashable, Hashable]]:
+    """`entries` as dicts, once a caller has checked that each is one."""
+    return cast("list[dict[Hashable, Hashable]]", list(entries))
+
+
+def _entries(sequence: CommentedSeq) -> list[object]:
+    return cast("list[object]", list(sequence))
 
 
 __all__ = ["IDENTITY_KEYS", "merge_into"]

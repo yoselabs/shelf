@@ -1250,12 +1250,6 @@ matches = "packages/test-lineage/src/**"
 explicit-any = false  # 1 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/yaml-merge/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 52 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/convert-md/bench/run_bench.py"
 
 [tool.pyrefly.sub-config.errors]
