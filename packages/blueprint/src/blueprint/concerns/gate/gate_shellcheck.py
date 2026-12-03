@@ -15,8 +15,9 @@ _INTERPOLATION = re.compile(r"\{\{[^}]*\}\}")
 _PLACEHOLDER = "placeholder"
 _SHEBANG_SHELL = re.compile(r"^#!.*\b(?:ba|da|k)?sh\b")
 _SHELLS = frozenset({"bash", "sh", "dash", "ksh"})
-# `[ "{{ scope }}" = all ]` becomes `[ "placeholder" = all ]`: a constant to shellcheck (SC2050), the placeholder's doing, not the body's.
-_IGNORED = "SC2050"
+# `[ "{{ scope }}" = all ]` becomes `[ "placeholder" = all ]`: a constant to shellcheck (SC2050), the placeholder's doing, not the body's;
+# `for w in {{ names }}` becomes `for w in placeholder`, a loop that runs once (SC2043), a variadic parameter's list read as one word.
+_IGNORED = "SC2050,SC2043"
 # shellcheck -f gcc: `<file>:<line>:<col>: <severity>: <message> [SC2086]`
 _FINDING = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\d+: \w+: .*\[(?P<code>SC\d+)\]$")
 

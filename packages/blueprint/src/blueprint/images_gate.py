@@ -96,6 +96,8 @@ def _compose_lines(repo: Path) -> list[str]:
     pins = []
     if gate.image_pins:
         flags = "".join(f" --exempt {shlex.quote(e)}" for e in gate.image_pin_exempt)
+        if "$" in flags:  # an exempt prefix such as `ghcr.io/org/app:${IMAGE_TAG:?` is a literal: shellcheck's SC2016 is wrong about it
+            pins.append("# shellcheck disable=SC2016")
         pins.append(f"uv run python -I -m blueprint.compose_pins{flags} || rc=1")
     return [
         *pins,
