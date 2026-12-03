@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, ClassVar, Self
+from typing import ClassVar, Self, cast
 
 import pytest
 from curl_cffi import CurlInfo, CurlOpt
@@ -117,14 +117,14 @@ async def test_rebinding_uses_validated_ip_and_refuses_private_peer() -> None:
 
 @pytest.mark.asyncio
 async def test_transport_pins_ip_disables_proxy_and_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Any models curl_cffi's heterogeneous session keyword arguments at its boundary.
     class Session:
-        def __init__(self, **options: Any) -> None:
+        def __init__(self, **options: object) -> None:
             assert options["trust_env"] is False
-            assert options["curl_options"][CurlOpt.RESOLVE] == [b"site.org:443:93.184.216.34"]
-            assert options["curl_options"][CurlOpt.PROXY] == b""
-            assert options["curl_options"][CurlOpt.NOBODY] == 1
-            self.method = options["curl_options"][CurlOpt.CUSTOMREQUEST]
+            curl_options = cast("dict[CurlOpt, object]", options["curl_options"])
+            assert curl_options[CurlOpt.RESOLVE] == [b"site.org:443:93.184.216.34"]
+            assert curl_options[CurlOpt.PROXY] == b""
+            assert curl_options[CurlOpt.NOBODY] == 1
+            self.method = curl_options[CurlOpt.CUSTOMREQUEST]
 
         async def __aenter__(self) -> Self:
             return self
@@ -132,7 +132,7 @@ async def test_transport_pins_ip_disables_proxy_and_redirects(monkeypatch: pytes
         async def __aexit__(self, *args: object) -> None:
             pass
 
-        async def request(self, method: str, url: str, **options: Any) -> object:
+        async def request(self, method: str, url: str, **options: object) -> object:
             assert options["allow_redirects"] is False
             assert options["timeout"] == 15
             assert self.method == method.encode()

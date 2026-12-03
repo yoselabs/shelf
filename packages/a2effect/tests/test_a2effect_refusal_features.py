@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any
+from typing import cast
 
 import pytest
 from a2effect.testing import assert_refused, envelope_of
@@ -18,12 +18,12 @@ scenarios("features")
 
 @dataclass
 class World:
-    received: Any = None
-    envelope: dict[str, Any] | None = None
+    received: object = None
+    envelope: dict[str, object] | None = None
     failure: AssertionError | None = None
-    last: Any = None
-    error: dict[str, Any] | None = None
-    seen: list[Any] = field(default_factory=list)
+    last: object = None
+    error: dict[str, object] | None = None
+    seen: list[object] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -36,11 +36,11 @@ def outcome(world: World) -> World:
     return world
 
 
-def _envelope(code: str) -> dict[str, Any]:
+def _envelope(code: str) -> dict[str, object]:
     return {"code": code, "message": "nothing there", "hint": None, "retryable": False, "details": {"ref": "note/7"}}
 
 
-def _as(code: str, form: str) -> Any:
+def _as(code: str, form: str) -> object:
     body = {"error": _envelope(code)}
     return {
         "an MCP result's structure": SimpleNamespace(structured_content=body, content=[SimpleNamespace(text="Not found")]),
@@ -108,7 +108,7 @@ def _code_is(world: World, code: str) -> None:
 @then(parsers.parse('the envelope\'s details hold "{key}" = "{value}"'))
 def _details(world: World, key: str, value: str) -> None:
     assert world.envelope is not None
-    assert world.envelope["details"][key] == value
+    assert cast("dict[str, object]", world.envelope["details"])[key] == value
 
 
 @then(parsers.parse('reading fails with "{text}"'))

@@ -16,7 +16,6 @@ the wire-format version, and the same reasoning applies one level up here.
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from page_tsv import Page, encode_envelope, encode_page_tsv, encode_page_tsv_dict
 from pydantic import BaseModel
@@ -167,7 +166,7 @@ def test_the_page_type_fallback_unions_its_columns_too() -> None:
     safe. It falls back to reading the items themselves for `Page[Any]` and bare
     `Page`, and that fallback had the identical first-row deletion bug.
     """
-    page: Page[Any] = Page(items=[{"code": "quiet"}, {"code": "loud", "severity": "critical"}])
+    page: Page[dict[str, str]] = Page(items=[{"code": "quiet"}, {"code": "loud", "severity": "critical"}])
     out = json.loads(encode_page_tsv(page))
 
     assert out["items"].split("\n")[0] == "code\tseverity"

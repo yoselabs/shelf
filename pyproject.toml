@@ -999,7 +999,6 @@ matches = "packages/any-browser/tests/*.py"
 # lighter test bar below rather than inherit it.
 [tool.pyrefly.sub-config.errors]
 missing-import = false
-explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false
@@ -1014,7 +1013,6 @@ matches = "packages/plugin-surface/tests/**/*.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
-explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false
@@ -1031,7 +1029,6 @@ unannotated-return = false
 matches = "packages/*/tests/**"
 
 [tool.pyrefly.sub-config.errors]
-explicit-any = false
 implicit-any-parameter = false
 implicit-any-type-argument = false
 implicit-any-lambda = false

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
 
 import pytest
 from json_match import MISSING, compare, dig, matches
@@ -15,8 +14,8 @@ scenarios("features")
 
 @dataclass
 class Held:
-    value: Any = None
-    read: Any = None
+    value: object = None
+    read: object = None
     failure: Exception | None = field(default=None)
 
 

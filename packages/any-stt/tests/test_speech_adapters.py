@@ -8,13 +8,18 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from any_stt import MemoryBudgetError, Piece, Voice
 from any_stt.adapters import FluidAudioCli, FluidAudioDiarizer, ParakeetMlx, SherpaEmbedder
 from any_stt.adapters._child import ChildResult, run_child
 from any_stt.adapters.fluidaudio import FluidAudioError, parse_rttm
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from any_stt.adapters.parakeet_mlx import ParakeetResult
 
 # fluidaudiocli 0b1f4628, `transcribe --word-timestamps --output-json`, Solek xb3dwP46ZPk (first words; Ultra added <unk>).
 _FLUID_JSON = {
@@ -32,18 +37,25 @@ SPEAKER Th2O-5min 1 90.960 63.120 <NA> <NA> speaker_0 <NA> <NA>
 """
 
 
-def _runner(write: dict[str, str], *, code: int = 0, peak: float = 0.5) -> Any:
-    seen: list[list[str]] = []
+class _SpyRunner:
+    """A `Runner` that writes the files the fake binary would and keeps each argv it was asked to run."""
 
-    def run(args: Any, *, timeout: float | None, budget_gb: float | None = None) -> ChildResult:
+    def __init__(self, write: dict[str, str], code: int, peak: float) -> None:
+        self.seen: list[list[str]] = []
+        self._write = write
+        self._code = code
+        self._peak = peak
+
+    def __call__(self, args: Sequence[str | Path], *, timeout: float | None, budget_gb: float | None = None) -> ChildResult:
         argv = [str(a) for a in args]
-        seen.append(argv)
-        for flag, body in write.items():
+        self.seen.append(argv)
+        for flag, body in self._write.items():
             Path(argv[argv.index(flag) + 1]).write_text(body, encoding="utf-8")
-        return ChildResult(code, 2.0, peak, "boom on stderr" if code else "")
+        return ChildResult(self._code, 2.0, self._peak, "boom on stderr" if self._code else "")
 
-    run.seen = seen  # type: ignore[attr-defined]  # test spy
-    return run
+
+def _runner(write: dict[str, str], *, code: int = 0, peak: float = 0.5) -> _SpyRunner:
+    return _SpyRunner(write, code, peak)
 
 
 def test_fluidaudio_words_drop_the_unk_placeholder_and_keep_confidence(tmp_path: Path) -> None:
@@ -126,7 +138,7 @@ def test_run_child_counts_the_children_of_the_child() -> None:
 def test_fluidaudio_passes_its_budget_to_the_runner(tmp_path: Path) -> None:
     seen: list[float | None] = []
 
-    def spy(args: Any, *, timeout: float | None, budget_gb: float | None) -> ChildResult:
+    def spy(args: Sequence[str | Path], *, timeout: float | None, budget_gb: float | None) -> ChildResult:
         seen.append(budget_gb)
         argv = [str(a) for a in args]
         Path(argv[argv.index("--output-json") + 1]).write_text(json.dumps(_FLUID_JSON), encoding="utf-8")
@@ -156,11 +168,11 @@ class _Mem:
 def test_parakeet_joins_subword_tokens_chunks_and_caps_the_cache(tmp_path: Path) -> None:
     token = lambda text, start, end: SimpleNamespace(text=text, start=start, end=end)  # noqa: E731
     sentence = SimpleNamespace(tokens=[token(" Про", 1.0, 1.2), token("сто", 1.2, 1.5), token(".", 1.5, 1.6), token(" Да", 1.7, 1.9)])
-    asked: dict[str, Any] = {}
+    asked: dict[str, object] = {}
 
     class Model:
-        def transcribe(self, path: str, **kw: float) -> Any:
-            asked.update(kw)
+        def transcribe(self, path: str, *, chunk_duration: float, overlap_duration: float) -> ParakeetResult:
+            asked.update(chunk_duration=chunk_duration, overlap_duration=overlap_duration)
             return SimpleNamespace(sentences=[sentence])
 
     mem = _Mem()
@@ -178,7 +190,7 @@ def test_parakeet_never_runs_two_calls_at_once_on_its_shared_model(tmp_path: Pat
     most = 0
 
     class Model:
-        def transcribe(self, path: str, **kw: float) -> Any:
+        def transcribe(self, path: str, *, chunk_duration: float, overlap_duration: float) -> ParakeetResult:
             nonlocal inside, most
             inside += 1
             most = max(most, inside)

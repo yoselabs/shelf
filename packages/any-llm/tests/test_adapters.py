@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import types
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import anthropic
 import any_llm.providers.claude_code_sdk as _cc
@@ -53,7 +53,7 @@ class _FakeAnthropicClient:
         self._raises = raises
         self.messages = self
 
-    async def create(self, **_k: Any) -> _AnthropicResp:
+    async def create(self, **_k: object) -> _AnthropicResp:
         if self._raises is not None:
             raise self._raises
         return _AnthropicResp()
@@ -135,7 +135,7 @@ class _FakeOaiClient:
         self.chat = self
         self.completions = self
 
-    async def create(self, **_k: Any) -> _OaiResp:
+    async def create(self, **_k: object) -> _OaiResp:
         if self._raises is not None:
             raise self._raises
         return _OaiResp()
@@ -232,7 +232,7 @@ def test_sdk_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
         session_id = "s"
         num_turns = 1
 
-    async def fake_query(*, prompt: str, options: Any):
+    async def fake_query(*, prompt: str, options: object):
         yield FakeAssistant()
         yield FakeResult()
 

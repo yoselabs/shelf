@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 import verbs
@@ -16,6 +16,9 @@ from mcp.types import TextContent, ToolAnnotations
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
+
+    from fastmcp.server.middleware import CallNext, MiddlewareContext
+    from mcp.types import CallToolRequestParams
 
 
 class Notes:
@@ -112,7 +115,9 @@ class _Tsv(Middleware):
     """Stand-in for a reply-shaping middleware (a2kay's TSV): whatever an app adds to the MCP server."""
 
     @override
-    async def on_call_tool(self, context: Any, call_next: Any) -> ToolResult:  # Any: fastmcp middleware types
+    async def on_call_tool(
+        self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
         await call_next(context)
         return ToolResult(content="id\tname\n1\tx")
 

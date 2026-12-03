@@ -7,7 +7,7 @@ import asyncio
 import socket
 import subprocess
 import sys
-from typing import Any
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -138,16 +138,11 @@ def test_importing_it_loads_neither_the_mcp_sdk_nor_fastmcp() -> None:
 
 def test_the_client_states_its_timeout_and_redirect_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     """A 307 from `/mcp/` to `/mcp` must be followed, but boundedly, and the timeout is the caller's."""
-    seen: dict[str, object] = {}
-    real = httpx.Client
-
-    def spy(**kwargs: Any) -> httpx.Client:
-        seen.update(kwargs)
-        return real(**kwargs)
-
+    spy = Mock(wraps=httpx.Client)
     monkeypatch.setattr(httpx, "Client", spy)
     with pytest.raises(EndpointRefused), McpEndpoint(f"http://127.0.0.1:{_free_port()}/mcp/", timeout=7.0):
         pass
+    seen = spy.call_args.kwargs
     assert seen["timeout"] == 7.0
     assert seen["follow_redirects"] is True
     assert seen["max_redirects"] == 3

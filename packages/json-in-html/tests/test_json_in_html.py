@@ -7,7 +7,7 @@ JSON, ranking, window-var scanning, microdata + OpenGraph).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import cast, override
 
 from json_in_html import (
     JsonPayload,
@@ -22,8 +22,24 @@ from json_in_html import (
 )
 
 
-def _j(value: object) -> Any:  # a test reads nested extracted JSON by index; narrowing every level would bury the assertion
-    return value
+class Nav:
+    """Extracted JSON read by index: a test walks nested levels without narrowing each one."""
+
+    def __init__(self, raw: object) -> None:
+        self.raw = raw
+
+    def __getitem__(self, key: str | int) -> Nav:
+        return Nav(cast("dict[str | int, object]", self.raw)[key])
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return self.raw == other
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+def _j(value: object) -> Nav:
+    return Nav(value)
 
 
 _FIX = Path(__file__).parent / "fixtures"
@@ -467,17 +483,17 @@ def test_microdata_product_is_extracted() -> None:
     payloads = extract_json_payloads(_MICRODATA_PRODUCT_HTML)
     micro = [p for p in payloads if p.source == "microdata"]
     assert len(micro) == 1
-    items = _j(micro[0].data)
+    items = micro[0].data
     assert isinstance(items, list)
     assert len(items) == 1
-    item = items[0]
+    item = _j(items)[0]
     assert item["type"] == ["https://schema.org/Product"]
     props = item["properties"]
     assert props["name"] == "Stratos Hiking Boot"
     assert props["sku"] == "SK-2117"
     assert props["image"] == "https://example.com/boot.jpg"
     # nested itemscope -> nested dict
-    assert isinstance(props["offers"], dict)
+    assert isinstance(props["offers"].raw, dict)
     assert props["offers"]["properties"]["price"] == "189.00"
     assert props["offers"]["properties"]["priceCurrency"] == "USD"
     assert props["aggregateRating"]["properties"]["ratingValue"] == "4.7"

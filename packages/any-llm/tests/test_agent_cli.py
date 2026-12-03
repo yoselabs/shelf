@@ -8,7 +8,7 @@ import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
@@ -94,7 +94,7 @@ def test_success_and_launch_safeguards(backend, monkeypatch):
 def test_pure_completion_closes_the_same_doors_on_every_cli(backend, monkeypatch):
     """The final LaunchSpec of each CLI provider names what it shuts: user config, rules, tools, hooks, session file."""
     provider, adapter, binary = backend
-    seen: dict[str, Any] = {}
+    seen: dict[str, object] = {}
 
     def run(harness, spec, timeout, hooks=None):
         seen["argv"], seen["cwd"] = spec.argv, spec.cwd
@@ -104,7 +104,7 @@ def test_pure_completion_closes_the_same_doors_on_every_cli(backend, monkeypatch
     monkeypatch.setattr(provider.any_agent, "run", run)
     with pytest.raises(AnyLLMError):
         asyncio.run(adapter.complete(user="question", system=""))
-    argv = seen["argv"]
+    argv = cast("list[str]", seen["argv"])
     shut = {
         "claude": ["--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"],
         "codex": ["--ignore-user-config", "--ignore-rules", "--ephemeral"],

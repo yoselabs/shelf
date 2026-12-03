@@ -8,7 +8,7 @@ import signal
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import pytest
 from any_llm import (
@@ -60,8 +60,20 @@ def codex(tmp_path, monkeypatch) -> Path:
     return Path(record)
 
 
-def recorded(path: Path) -> dict[str, Any]:
-    seen: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+class Record(TypedDict):
+    """What the fake codex wrote about its own launch."""
+
+    argv: list[str]
+    cwd: str
+    cwd_files: list[str]
+    stdin: str
+    env: dict[str, str | None]
+    pid: int
+    schema: str | None
+
+
+def recorded(path: Path) -> Record:
+    seen: Record = json.loads(path.read_text(encoding="utf-8"))
     return seen
 
 
@@ -82,7 +94,7 @@ def test_schema_reaches_codex_as_a_file_and_usage_comes_back(codex):
     seen = recorded(codex)
     assert json.loads(result.text) == {"title": "x"}
     assert (result.prompt_tokens, result.completion_tokens, result.model) == (12, 5, "m1")
-    assert json.loads(seen["schema"]) == SCHEMA
+    assert json.loads(str(seen["schema"])) == SCHEMA
     assert not Path(flag(seen["argv"], "--output-schema")).exists()  # the temp file is gone once the call ends
     assert seen["stdin"] == "rules\n\nq"
 
@@ -146,7 +158,7 @@ def test_cancel_kills_the_child_and_reraises(codex):
     async def scenario() -> tuple[bool, bool]:
         task = asyncio.ensure_future(CodexCliAdapter(env=os.environ).complete(user="q"))
         await asyncio.to_thread(wait_for_file, codex)
-        pid = int(recorded(codex)["pid"])
+        pid = recorded(codex)["pid"]
         try:
             task.cancel()
             done, _ = await asyncio.wait({task}, timeout=30)

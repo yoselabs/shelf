@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from jsonl_log import Jsonl, JsonlLog
@@ -35,7 +35,7 @@ class World:
     path: Path
     log: Jsonl = field(init=False)
     cursor: int = 0
-    got: list[dict[str, Any]] = field(default_factory=list)
+    got: list[dict[str, object]] = field(default_factory=list)
     offset: int = 0
     size_before: int = 0
 
@@ -49,7 +49,7 @@ def world(tmp_path: Path) -> World:
 
 
 def _numbers(world: World) -> list[int]:
-    return [row["n"] for row in world.got]
+    return [cast("int", row["n"]) for row in world.got]
 
 
 @given(parsers.parse("a log holding the lines {first} and {second}"))
@@ -87,7 +87,7 @@ def _from_cursor(world: World) -> None:
     world.got, world.cursor = _read(world, world.cursor)
 
 
-def _read(world: World, offset: int) -> tuple[list[dict[str, Any]], int]:
+def _read(world: World, offset: int) -> tuple[list[dict[str, object]], int]:
     entries, cursor = world.log.read_from(offset)
     return [e.data for e in entries], cursor
 

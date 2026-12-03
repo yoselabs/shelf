@@ -11,7 +11,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from process_lock import LockHeldError, ProcessLock
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 WANT = 2
 
 
-def _load(data: Any) -> dict[str, Any]:
+def _load(data: object) -> dict[str, object]:
     if not isinstance(data, dict) or "n" not in data:
         msg = "not a record"
         raise ValueError(msg)
@@ -33,7 +33,7 @@ def _load(data: Any) -> dict[str, Any]:
     return data
 
 
-def _doc(tmp_path: Path) -> Doc[dict[str, Any]]:
+def _doc(tmp_path: Path) -> Doc[dict[str, object]]:
     return Doc(tmp_path / "d.json", _load)
 
 
@@ -55,7 +55,7 @@ def test_present_after_write_then_absent_after_delete(tmp_path: Path) -> None:
 
 
 def test_default_codec_is_raw_json(tmp_path: Path) -> None:
-    doc: Doc[Any] = Doc(tmp_path / "raw.json")
+    doc: Doc[object] = Doc(tmp_path / "raw.json")
     doc.write([1, "é"])
     assert doc.get() == [1, "é"]
 

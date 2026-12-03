@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from coupling_report import SCHEMA_VERSION, build_report, render_markdown
@@ -20,9 +20,9 @@ def report(shop_root: Path) -> Report:
     return build_report([shop_root / "src"], ["shop"], [shop_root / "tests"])
 
 
-def _section_items(report: Report, section: str) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = cast("Mapping[str, Any]", report)[section]["items"]
-    return items
+def _section_items(report: Report, section: str) -> list[dict[str, object]]:
+    body = cast("Mapping[str, Mapping[str, list[dict[str, object]]]]", report)[section]
+    return body["items"]
 
 
 def test_header_is_versioned_and_static(report: Report) -> None:
@@ -36,7 +36,7 @@ def test_header_is_versioned_and_static(report: Report) -> None:
 
 
 def test_module_cycles_find_the_planted_pairs(report: Report) -> None:
-    cycles = sorted(c["modules"] for c in _section_items(report, "module_cycles"))
+    cycles = sorted(cast("list[str]", c["modules"]) for c in _section_items(report, "module_cycles"))
     assert cycles == [["shop.services.ping", "shop.services.pong"], ["shop.store.x", "shop.store.y"]]
 
 
@@ -92,7 +92,7 @@ def test_contract_offenders_are_the_import_lines_a_draft_would_flag(report: Repo
     services = independence["shop.services"]
     assert services["count"] == 7
     assert services["blocked_by_flat_prefix_groups"] == ["shop.services.report_*"]
-    first = services["offenders"][0]
+    first = cast("list[dict[str, object]]", services["offenders"])[0]
     assert set(first) == {"importer", "imported", "line", "text"}
     assert first["importer"] == "shop.services.m1"
     assert first["imported"] == "shop.services.base"
