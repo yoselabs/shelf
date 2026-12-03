@@ -102,6 +102,7 @@ failed, 75 busy.
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
+| `just check` piped or filtered (`\| tail`, `\| head`, `\| grep`, `2>&1 \| tail`) | Run it bare: `uv run just check`. A pipe holds every line until the gate exits, so progress is invisible. The gate already caps its own output (a failed step: first 10 + last 10 lines, then the path to the full log); read that log, never re-run to see more. A gate too long for one call: run it in the background and `tail -f` the log folder |
 
 Why: a gate that can be waved through is not a gate. Only the owner may bypass.
 ## Hooks
