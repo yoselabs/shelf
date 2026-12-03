@@ -119,9 +119,12 @@ error there (PR). Claude Code ignores unknown keys.
 
 ## 5. Writing instructions
 
+The shelf's method for any text an agent reads is [docs/agents/writing-for-agents.md](agents/writing-for-agents.md); where a
+finding below differs, that file wins.
+
 | finding | source |
 |---|---|
-| Explain *why*; ALL-CAPS MUST is a yellow flag | SC, AS |
+| Explain *why*; ALL-CAPS MUST is a yellow flag. The shelf keeps a reason only where an agent would argue the rule away without it | SC, AS |
 | **Shape output with a positive recipe, not a prohibition.** "Don't restate the brief" scored 4.4 re-typed values — worse than no guidance (3.6); a positive recipe scored 3.0 with zero variance; adding a nuance clause pushed it to 3.8 and noisy (opus, 5 reps) | SP |
 | Prohibitions that do work: tripwires on concrete tokens, red-flag tables, discrete policy gates ("do not commit") | SP |
 | Match the form to the failure: skipped under pressure → red-flag table; wrong shape → recipe; missing element → required template field | SP |

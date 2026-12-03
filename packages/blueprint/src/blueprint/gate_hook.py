@@ -22,7 +22,6 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import gate_py, guard, preset, secret_scan
-from blueprint.model import as_strs, toml_table
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,7 +93,7 @@ def run(repo: Path) -> int:
     prefix = "" if base == "." else f"{base}/"
     if f"{prefix}pyproject.toml" in staged:
         codes.append(preset.check(repo))
-    roots = as_strs(toml_table(gate_py.settings(repo), "gate").get("lint-paths"))
+    roots = gate_py.lint_paths(repo)
     python = [
         p for p in staged if p.endswith(".py") and _under(p, [f"{prefix}{r}" for r in roots] or ([prefix.rstrip("/")] if prefix else []))
     ]

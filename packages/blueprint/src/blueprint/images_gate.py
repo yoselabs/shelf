@@ -77,11 +77,10 @@ def _flag(repo: Path, tool: str, flag: str, rel: str) -> str:
 
 def _dockerfile_lines(repo: Path) -> list[str]:
     files = f"git ls-files -z {_DOCKERFILES} | {{ grep -zv '\\.dockerignore$' || true; }}"
-    gate = gate_py.settings(repo).get("gate", {})
+    gate = gate_py.gate(repo)
     lines = []
-    if isinstance(gate, dict) and gate.get("image-pins") is True:
-        contexts = gate.get("image-pin-contexts", [])
-        flags = "".join(f" --context {shlex.quote(str(c))}" for c in contexts) if isinstance(contexts, list) else ""
+    if gate.image_pins:
+        flags = "".join(f" --context {shlex.quote(c)}" for c in gate.image_pin_contexts)
         lines.append(f"uv run python -I -m blueprint.recipes.check_dockerfile_pins{flags} || rc=1")
     lines += [
         f"{files} | xargs -0 -r {_flag(repo, 'hadolint', '-c', '.config/hadolint.yaml')} || rc=1",
@@ -94,11 +93,10 @@ def _dockerfile_lines(repo: Path) -> list[str]:
 
 def _compose_lines(repo: Path) -> list[str]:
     files = f"git ls-files -z {_COMPOSES}"
-    gate = gate_py.settings(repo).get("gate", {})
+    gate = gate_py.gate(repo)
     pins = []
-    if isinstance(gate, dict) and gate.get("image-pins") is True:
-        exempt = gate.get("image-pin-exempt", [])
-        flags = "".join(f" --exempt {shlex.quote(str(e))}" for e in exempt) if isinstance(exempt, list) else ""
+    if gate.image_pins:
+        flags = "".join(f" --exempt {shlex.quote(e)}" for e in gate.image_pin_exempt)
         pins.append(f"uv run python -I -m blueprint.compose_pins{flags} || rc=1")
     return [
         *pins,

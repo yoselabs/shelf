@@ -1,0 +1,86 @@
+"""The AGENTS.md managed block: rendered by `blueprint gate render` between its markers, compared by `render --check` (shelf-m9xf.1).
+
+On when AGENTS.md has the markers or the repo has docs/agents/. The text is the any-knowledge template `agents-md-block.md`, found
+through `template.templates_dir` (no import, ADR 0017), with one row per stack or framework doc the templates have. Outside the
+markers AGENTS.md is the repo's own and never touched.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from blueprint import template
+from blueprint.profile import detect, load_state
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+FILE = "AGENTS.md"
+BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
+NO_TEMPLATES = "the agent-doc templates (the any-knowledge package) are not installed: `uv add --dev any-knowledge`"
+NO_MARKERS = "no managed block (blueprint:begin/end markers)"
+_TEMPLATE = "agents-md-block.md"
+_ROW = "| [docs/agents/{n}.md](docs/agents/{n}.md) | before writing or changing {n} code |"
+
+
+def on(repo: Path) -> bool:
+    """Whether the repo carries the block: AGENTS.md has the markers, or the repo has docs/agents/."""
+    path = repo / FILE
+    return (path.is_file() and BEGIN in path.read_text(encoding="utf-8")) or (repo / template.FOLDER).is_dir()
+
+
+def _doc_names(repo: Path, folder: Path) -> list[str]:
+    """The stack and framework docs this repo needs: a detected one whose name, or name before `-` (python-uv), has a template."""
+    profile = detect(repo, load_state(repo))
+    names: list[str] = []
+    for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
+        name = next((n for n in (found, found.split("-")[0]) if (folder / "agents" / f"{n}.md").is_file()), None)
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def block(repo: Path) -> str | None:
+    """The block as the templates render it for this repo, markers included; None when the templates are not installed."""
+    folder = template.templates_dir()
+    if folder is None:
+        return None
+    rows = "\n".join(_ROW.format(n=n) for n in _doc_names(repo, folder))
+    return (folder / _TEMPLATE).read_text(encoding="utf-8").replace("{{stack_rows}}", rows).strip()
+
+
+def _current(text: str) -> str | None:
+    """The block in `text`, markers included, or None without both markers."""
+    if BEGIN not in text or END not in text:
+        return None
+    return text[text.index(BEGIN) : text.index(END) + len(END)]
+
+
+def drift(repo: Path) -> list[str]:
+    """One line per difference between AGENTS.md and the rendered block; nothing when the repo does not carry it."""
+    if not on(repo):
+        return []
+    rendered = block(repo)
+    if rendered is None:
+        return [f"{FILE}: {NO_TEMPLATES}"]
+    path = repo / FILE
+    current = _current(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if current is None:
+        return [f"{FILE}: {NO_MARKERS}"]
+    if current == rendered:
+        return []
+    return [f"{FILE}: the managed block differs from what the blueprint renders (never edit between the markers)"]
+
+
+def write(repo: Path) -> list[str]:
+    """Write the block between the markers, or append it; return what changed."""
+    if not on(repo) or (rendered := block(repo)) is None:
+        return []
+    path = repo / FILE
+    text = path.read_text(encoding="utf-8") if path.is_file() else "# AGENTS.md\n"
+    current = _current(text)
+    updated = text.replace(current, rendered, 1) if current is not None else text.rstrip("\n") + "\n\n" + rendered + "\n"
+    if updated == text:
+        return []
+    path.write_text(updated, encoding="utf-8")
+    return [f"{FILE} (managed block)"]

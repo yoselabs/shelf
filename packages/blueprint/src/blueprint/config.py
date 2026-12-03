@@ -1,0 +1,398 @@
+"""Blueprint's config, typed: the one reader of `.config/blueprint.toml` and `[tool.blueprint]` (shelf-m9xf.3).
+
+Each table is a frozen dataclass, parsed by one function that takes its keys through `Table`; a key no parse function takes is unknown, and
+the audit names it (renamed, removed, mistyped, or newer than this blueprint). The dataclass fields are the schema: there is no second list.
+Values keep today's coercion: a value of the wrong type reads as the default, never as a problem (a stricter read is a separate decision).
+Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file readers below them only read.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from dataclasses import dataclass, field
+from datetime import date
+from typing import TYPE_CHECKING
+
+from blueprint import template
+from blueprint.model import python_folder
+from blueprint.profile import STATE_FILES
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+UNKNOWN = "is not in blueprint's schema (renamed, removed, mistyped, or newer than this blueprint): fix or delete it"
+_SLOT = re.compile(r"\{\{([a-z_]+)\}\}")
+
+
+class Table:
+    """A parsed TOML table read key by key; `unknown()` is every key, at any depth, that no reader took."""
+
+    def __init__(self, data: object, at: str) -> None:
+        self._data: dict[str, object] = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
+        self._at = at
+        self._taken: set[str] = set()
+        self._children: list[Table] = []
+
+    def _take(self, key: str) -> object:
+        self._taken.add(key)
+        return self._data.get(key)
+
+    def _path(self, key: str) -> str:
+        return f"{self._at}.{key}" if self._at else key
+
+    def text(self, key: str) -> str:
+        value = self._take(key)
+        return value if isinstance(value, str) else ""
+
+    def texts(self, key: str) -> tuple[str, ...]:
+        value = self._take(key)
+        return tuple(v for v in value if isinstance(v, str)) if isinstance(value, list) else ()
+
+    def flag(self, key: str) -> bool:
+        """True only for an explicit TOML `true`."""
+        return self._take(key) is True
+
+    def number(self, key: str) -> float | None:
+        value = self._take(key)
+        return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+    def day(self, key: str) -> date | None:
+        value = self._take(key)
+        return value if isinstance(value, date) else None
+
+    def raw(self, key: str) -> object:
+        """The value as parsed, for a reader that judges it itself (a date or an ISO string, a bool switch)."""
+        return self._take(key)
+
+    def table(self, key: str) -> Table:
+        child = Table(self._take(key), self._path(key))
+        self._children.append(child)
+        return child
+
+    def tables(self, key: str) -> tuple[Table, ...]:
+        value = self._take(key)
+        items: list[object] = value if isinstance(value, list) else []
+        found = tuple(Table(v, f"{self._path(key)}[{i}]") for i, v in enumerate(items, 1) if isinstance(v, dict))
+        self._children += found
+        return found
+
+    def names(self) -> tuple[str, ...]:
+        """An open table (any key is a name): every key, each taken."""
+        self._taken |= set(self._data)
+        return tuple(self._data)
+
+    def texts_map(self, key: str) -> dict[str, str]:
+        """An open table of strings, `env = {NAME = "value"}`; a non-string value is dropped."""
+        child = self.table(key)
+        return {k: v for k in child.names() if isinstance(v := child.raw(k), str)}
+
+    def unknown(self) -> list[str]:
+        return [self._path(k) for k in self._data if k not in self._taken] + [p for c in self._children for p in c.unknown()]
+
+
+@dataclass(frozen=True)
+class Generated:
+    """One `[[tool.blueprint.gate.generated]]`: a command that writes committed files."""
+
+    name: str
+    command: str
+    outputs: tuple[str, ...]
+    reads: tuple[str, ...]
+    needs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GateConfig:
+    """`[tool.blueprint.gate]`."""
+
+    adr_index: bool = False
+    release_gate: bool = False
+    lint_paths: tuple[str, ...] = ()
+    spell_paths: tuple[str, ...] = ()
+    steps: tuple[str, ...] = ()
+    image_pins: bool = False
+    image_pin_contexts: tuple[str, ...] = ()
+    image_pin_exempt: tuple[str, ...] = ()
+    generated: tuple[Generated, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnitConfig:
+    """One `[tool.blueprint.test.units.<name>]`."""
+
+    paths: tuple[str, ...] = ()
+    rest: bool = False
+    reads: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TestConfig:
+    """`[tool.blueprint.test]`."""
+
+    coverage: str = ""
+    floor: float | None = None
+    pytest_args: tuple[str, ...] = ()
+    env: dict[str, str] = field(default_factory=dict[str, str])
+    marks: str = ""
+    randomize: bool = False
+    units: dict[str, UnitConfig] = field(default_factory=dict[str, UnitConfig])
+
+
+@dataclass(frozen=True)
+class VerifyConfig:
+    """`[tool.blueprint.verify]`."""
+
+    pure_core: tuple[str, ...] = ()
+    platforms: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class WaiverEntry:
+    """One `[[tool.blueprint.waivers]]` as written; `blueprint.waivers` judges it."""
+
+    id: str
+    reason: str
+    since: object
+    until: object
+    project: str
+
+
+@dataclass(frozen=True)
+class ToolConfig:
+    """`[tool.blueprint]` of the Python stack's pyproject.toml."""
+
+    gate: GateConfig = GateConfig()
+    test: TestConfig = TestConfig()
+    verify: VerifyConfig = VerifyConfig()
+    waivers: tuple[WaiverEntry, ...] = ()
+
+
+@dataclass(frozen=True)
+class OverrideEntry:
+    """One `[[override]]` as written; `blueprint.profile` judges it."""
+
+    id: str
+    scope: str
+    reason: str
+    expires: object
+    adr: str
+    decided_by: str
+    project: str
+    code: str
+
+
+@dataclass(frozen=True)
+class IgnoreEntry:
+    """One old-shape `[[profile.ignore]]`, read until it moves to an override."""
+
+    path: str
+    reason: str
+    expires: object
+    adr: str
+
+
+@dataclass(frozen=True)
+class JudgementEntry:
+    """One `[[profile.classified]]` or `[[profile.rejected]]`."""
+
+    claim: str
+    where: str
+    reason: str
+    decided_by: str
+
+
+@dataclass(frozen=True)
+class EdgeEntry:
+    """One `[[edge]]`: contact between two stacks through a contract file."""
+
+    source: str
+    target: str
+    via: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class ProfileConfig:
+    """`[profile]`: the profile as declared."""
+
+    kind: str = ""
+    surfaces: tuple[str, ...] = ()
+    traits: tuple[str, ...] = ()
+    stacks: tuple[str, ...] = ()
+    tracker: str = ""
+    frameworks: dict[str, str] = field(default_factory=dict[str, str])
+    packages: tuple[str, ...] = ()
+    ignore: tuple[IgnoreEntry, ...] = ()
+    classified: tuple[JudgementEntry, ...] = ()
+    rejected: tuple[JudgementEntry, ...] = ()
+
+
+@dataclass(frozen=True)
+class SettingsConfig:
+    """`[settings]`: per-check knobs."""
+
+    worktree_sync_hours: float | None = None
+    clean_clone_seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class StateConfig:
+    """The repo's blueprint.toml."""
+
+    profile: ProfileConfig = ProfileConfig()
+    overrides: tuple[OverrideEntry, ...] = ()
+    settings: SettingsConfig = SettingsConfig()
+    plugins: dict[str, object] = field(default_factory=dict[str, object])
+    edges: tuple[EdgeEntry, ...] = ()
+    agents: dict[str, str] = field(default_factory=dict[str, str])
+    waivers: tuple[WaiverEntry, ...] = ()
+
+
+def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
+    return tuple(
+        WaiverEntry(w.text("id"), w.text("reason"), w.raw("since"), w.raw("until"), w.text("project")) for w in t.tables("waivers")
+    )
+
+
+def _judgements(t: Table, key: str) -> tuple[JudgementEntry, ...]:
+    return tuple(JudgementEntry(j.text("claim"), j.text("where"), j.text("reason"), j.text("decided_by")) for j in t.tables(key))
+
+
+def _profile(t: Table) -> ProfileConfig:
+    frameworks = t.table("frameworks")
+    return ProfileConfig(
+        t.text("kind"),
+        t.texts("surfaces"),
+        t.texts("traits"),
+        t.texts("stacks"),
+        t.text("tracker"),
+        {k: str(frameworks.raw(k)) for k in frameworks.names()},
+        t.texts("packages"),
+        tuple(IgnoreEntry(i.text("path"), i.text("reason"), i.raw("expires"), i.text("adr")) for i in t.tables("ignore")),
+        _judgements(t, "classified"),
+        _judgements(t, "rejected"),
+    )
+
+
+def parse_state(data: object) -> tuple[StateConfig, list[str]]:
+    """The typed blueprint.toml and the dotted paths of its unknown keys."""
+    t = Table(data, "")
+    settings = t.table("settings")
+    plugins = t.table("plugins")
+    agents = t.table("agents")
+    state = StateConfig(
+        _profile(t.table("profile")),
+        tuple(
+            OverrideEntry(
+                o.text("id"),
+                o.text("scope"),
+                o.text("reason"),
+                o.raw("expires"),
+                o.text("adr"),
+                o.text("decided_by"),
+                o.text("project"),
+                o.text("code"),
+            )
+            for o in t.tables("override")
+        ),
+        SettingsConfig(settings.number("worktree-sync-hours"), settings.number("clean-clone-seconds")),
+        {k: plugins.raw(k) for k in plugins.names()},
+        tuple(EdgeEntry(e.text("from"), e.text("to"), e.text("via"), e.text("reason")) for e in t.tables("edge")),
+        {k: str(agents.raw(k)) for k in agents.names()},
+        _waivers(t.table("tool").table("blueprint")),
+    )
+    return state, t.unknown()
+
+
+def _gate(t: Table) -> GateConfig:
+    return GateConfig(
+        t.flag("adr-index"),
+        t.flag("release-gate"),
+        t.texts("lint-paths"),
+        t.texts("spell-paths"),
+        t.texts("steps"),
+        t.flag("image-pins"),
+        t.texts("image-pin-contexts"),
+        t.texts("image-pin-exempt"),
+        tuple(
+            Generated(g.text("name"), g.text("command"), g.texts("outputs"), g.texts("reads"), g.texts("needs"))
+            for g in t.tables("generated")
+        ),
+    )
+
+
+def _unit(t: Table) -> UnitConfig:
+    return UnitConfig(t.texts("paths"), t.flag("rest"), t.texts("reads"))
+
+
+def _test_table(t: Table) -> TestConfig:
+    units = t.table("units")
+    return TestConfig(
+        t.text("coverage"),
+        t.number("floor"),
+        t.texts("pytest-args"),
+        t.texts_map("env"),
+        t.text("marks"),
+        t.flag("randomize"),
+        {name: _unit(units.table(name)) for name in units.names()},
+    )
+
+
+def parse_tool(pyproject: object) -> tuple[ToolConfig, list[str]]:
+    """The typed `[tool.blueprint]` of one parsed pyproject.toml and the dotted paths of its unknown keys."""
+    t = Table(pyproject, "").table("tool").table("blueprint")
+    tool = ToolConfig(_gate(t.table("gate")), _test_table(t.table("test")), _verify(t.table("verify")), _waivers(t))
+    return tool, t.unknown()
+
+
+def _verify(t: Table) -> VerifyConfig:
+    return VerifyConfig(t.texts("pure-core"), t.texts("platforms"))
+
+
+def manifest(repo: Path) -> Path:
+    """The Python stack's `pyproject.toml`: the repo's own at the root, else the one in the folder below it (ADR 0034)."""
+    return repo / (python_folder(repo) or ".") / "pyproject.toml"
+
+
+def _read(path: Path) -> dict[str, object] | Exception:
+    """The parsed file, or the error that stopped it (a missing or broken file is another check's problem)."""
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return exc
+
+
+def tool(repo: Path) -> tuple[ToolConfig, list[str]]:
+    """`[tool.blueprint]` of the Python stack's pyproject.toml (its folder's, ADR 0034) and its unknown keys; defaults when unreadable."""
+    data = _read(manifest(repo))
+    return parse_tool(data) if isinstance(data, dict) else (ToolConfig(), [])
+
+
+def state(repo: Path) -> tuple[StateConfig, list[str], str | None]:
+    """The repo's blueprint.toml, its unknown keys and its repo-relative name; defaults when absent or unreadable."""
+    name = next((n for n in STATE_FILES if (repo / n).is_file()), None)
+    data = _read(repo / name) if name else None
+    if not isinstance(data, dict):
+        return StateConfig(), [], name
+    parsed, unknown = parse_state(data)
+    return parsed, unknown, name
+
+
+def _slots() -> set[str] | None:
+    """Every `{{name}}` of the installed agent-doc templates; None when they are not installed."""
+    folder = template.templates_dir()
+    if folder is None:
+        return None
+    return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows"}
+
+
+def problems(repo: Path) -> list[str]:
+    """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
+    parsed, unknown, name = state(repo)
+    if name and (slots := _slots()) is not None:
+        unknown += [f"agents.{k}" for k in parsed.agents if k not in slots]
+    found = [f"{name}: `{p}` {UNKNOWN}" for p in unknown]
+    _, tool_unknown = tool(repo)
+    label = manifest(repo).relative_to(repo).as_posix()
+    return found + [f"{label}: `{p}` {UNKNOWN}" for p in tool_unknown]

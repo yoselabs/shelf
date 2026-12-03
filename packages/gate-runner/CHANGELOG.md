@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Gate slots beside older gates (shelf-j0sl.1): `hold()` takes `any_lease.OwnLimit(slots)` and never reads or writes `<root>/gate.limit` (gates on older code declare 1 there and raise on any other number); the mismatch fallback line is gone; needs any-lease 0.5 (`OwnLimit`), dependency floor `any-lease>=0.5,<1`
 - Gate slots by box (shelf-zmdm): `--gate-slots` default `1`  ⇒  `default_gate_slots(env)`: `$GATE_SLOTS`, else `2` where Defender's `mdatp` is on `PATH`, else `5`; `hold()` asked for a number other than `<root>/gate.limit` raised `ValueError`  ⇒  runs under the declared number and says so once
 - Gate holder named by its agent session (shelf-ulio): `hold(..., holder=)` and `heavy_slot(..., holder=)` write `meta={"holder": ...}` into the lease record; `wait_message` prints it before the label, `tick_message(waited, label, session="")` prints it instead of the repo and branch; new `gate_holder(env, *, home, user, host, cwd) -> str` (`$GATE_HOLDER`, else `any_agent_session.current(...).label()`); new dependency `any-agent-session>=0.1,<1`; a record an older gate wrote reads as before
 - `plan.RAM_PER_WORKER_GB` 2.0 -> 0.5 (shelf-nj4y): the pool is sized by free RAM / 0.5 GB, not / 2.0; same signatures. Measured: heaviest suite peaks 0.21 GB a process; a busy box got 3 workers (576 s) where 5 took 285 s.
