@@ -1128,12 +1128,6 @@ matches = "packages/jsonl-log/src/**"
 explicit-any = false  # 5 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/lean-wire/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 10 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/llm-wobble/src/**"
 
 [tool.pyrefly.sub-config.errors]
