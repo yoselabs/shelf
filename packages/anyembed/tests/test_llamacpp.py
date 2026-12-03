@@ -6,7 +6,7 @@ import math
 import subprocess
 import sys
 import threading
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pytest
 from anyembed import AnyEmbedError, Embedder, LlamaCppEmbedder
@@ -25,11 +25,11 @@ class _FakeLlama:
         self.seen: list[list[str]] = []
         self.busy = False
 
-    def tokenize(self, text: bytes, add_bos: bool = True) -> list[bytes]:
+    def tokenize(self, text: bytes, add_bos: bool = True) -> list[Any]:  # bytes stand in for token ids
         assert add_bos
         return [b"<s>", *text.split(), b"</s>"]
 
-    def detokenize(self, tokens: list[bytes]) -> bytes:
+    def detokenize(self, tokens: list[Any]) -> bytes:
         return b" ".join(tokens)
 
     def embed(self, texts: list[str], normalize: bool = False) -> list[list[float]]:
@@ -75,7 +75,7 @@ def test_documents_and_queries_share_one_encoding_with_their_own_prefix(tmp_path
     emb = _embedder(tmp_path, query_prefix="q: ", document_prefix="d: ")
     emb.embed_documents(["one two"])
     emb.embed_query("one two")
-    llm = emb._llm
+    llm = cast("_FakeLlama", emb._llm)
     assert llm.seen == [["d: one two"], ["q: one two"]]
 
 
@@ -83,7 +83,7 @@ def test_a_long_text_keeps_its_first_tokens(tmp_path: Path) -> None:
     emb = _embedder(tmp_path, max_tokens=5)
     emb.embed_documents(["w1 w2 w3", "w1 w2 w3 w4 w5 w6"])
     # 5 tokens = <s> + 3 content + </s>
-    assert emb._llm.seen == [["w1 w2 w3", "w1 w2 w3"]]
+    assert cast("_FakeLlama", emb._llm).seen == [["w1 w2 w3", "w1 w2 w3"]]
 
 
 def test_no_texts_loads_nothing(tmp_path: Path) -> None:
