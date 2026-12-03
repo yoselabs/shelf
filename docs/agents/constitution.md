@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Constitution
 
 Rules for this repo. Extends the shelf constitution (https://github.com/yoselabs/shelf/blob/main/docs/constitution.md), never

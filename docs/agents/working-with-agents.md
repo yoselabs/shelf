@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Working with agents
 
 Session start → handoff, for agents and people.

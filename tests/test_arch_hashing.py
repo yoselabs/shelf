@@ -27,7 +27,6 @@ _HASHLIB_IMPORTERS = {
         "blueprint/src/blueprint/report.py": "legitimate: sha256[:12] fingerprints stored in written reports; stdlib-only engine",
         "blueprint/src/blueprint/gate_units.py": "legitimate: sha256[:32] test-unit key; stdlib-only engine",
         "blueprint/src/blueprint/runner.py": "legitimate: sha256[:12] checkpoint-set hash stored in reports; stdlib-only engine",
-        "blueprint/src/blueprint/template.py": "legitimate: sha256[:12] template version marker in consumer files; stdlib-only engine",
         "dir-trust/src/dir_trust/__init__.py": (
             "legitimate: incremental hash with NUL framing, kept in trust grants; no content-digest door"
         ),

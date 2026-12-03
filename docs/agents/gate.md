@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # The gate
 
 One command decides done; humans, agents and hooks call the same one.
@@ -84,10 +85,19 @@ Agents share one machine; a test run takes every core, so parallel gates slow ea
 - Only the expensive step takes the slot; parallel steps never wait on each other.
 - `gate-runner steps` (the `steps` recipe: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD`
   at the terminal (the "waiting" line shows; step output goes to its log). Prints one timing line, marks a step over
-  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (180 s), prints each failed step's log.
+  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (default: p90 of the last 20 same-step runs + 25%; none under 5 runs), prints each failed step's log.
 - The record keys on the tree + the upstream merge-base, in the git dir all worktrees share; a rebase changes the key → the
   gate runs again.
 - No python in the repo → the hook runs `just check` directly, no skip.
+
+## Watching a running gate
+
+`gate-runner steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
 
 ## Never bypass
 
@@ -132,18 +142,6 @@ LFS repo: `git lfs install --skip-repo` once per user. After a pin bump: `just t
 - Agent CLIs (codex, claude code, opencode, gemini) → never pinned. Machine-owned tools (git) → a minimum (`git = ">=2.40"`).
 - Bump = one commit: edit the version, `mise lock`, commit both.
 - `.python-version` (uv) and `global.json` (.NET) keep their own pins; mise does not repeat them.
-
-The justfile declares the oldest just it runs on, `set minimum-version := '1.58.0'` (`gate.just-minimum-version`): the rendered `base.just` carries it, and a repo that writes its own keeps it (just rejects a second). An older just then says which version it needs, not a parse error.
-
-A code folder below the repo root is a just module named by its folder, never by its stack or framework: `.config/blueprint.toml` declares it, `[[module]]` with `path = "frontend"`, `stack = "node"` (or `python`) and optional `frameworks = ["react"]`. Render reads the declaration and nothing else: a node folder nobody declared renders no steps. `gate.module-declared` fails a detected code folder with no `[[module]]`, a declared folder that is missing, a declared module with no `<folder>/mod.just` (the repo's own file, created once by `blueprint gate render` for node, never overwritten; an agent's custom recipes go there) and a `name` that is not the folder's.
-
-A plugin ships its commands as `.just` snippets: `snippets/<name>.just` in the plugin folder, named by a `[[snippet]]` (`name`, `stack`, optional `frameworks`) in its manifest. Render composes the snippets of each declared module's stack into `.config/blueprint/modules/<folder>.just`, in `(plugin, name)` order, so the root justfile calls them ad hoc as `<folder>::<recipe>`; an agent's own command goes in `<folder>/mod.just`, never overwritten. `gate.module-snippets` fails two snippets of one module defining one recipe, a `mod.just` that redefines a snippet's recipe, and a snippet that names a module's frameworks but a stack the module lacks.
-
-A bash recipe is `[script]`, not a shebang header (`gate.just-script`): the rendered `base.just` (and each node module's body) declares `set script-interpreter := ['bash', '-euo', 'pipefail']` once, so a bare `[script]` body runs strict with no `#!` and no `set -euo pipefail` line. A repo that writes its own interpreter setting keeps it (just rejects a second). The row fails a bash shebang recipe, and a `[script('bash')]` where no setting exists: naming the interpreter there drops pipefail.
-
-A parameter with a fixed set of words carries `[arg('scope', pattern='changed|all')]` (`gate.just-arg`): a value outside the set fails at parse time, naming the pattern, before the body runs. The rendered `scripts` and `deps` do; the row fails a recipe whose body compares a parameter against a word (`[ "{{ scope }}" = all ]`, `case`) with no pattern, and names the recipe and parameter. An `[arg]` naming a missing parameter is a just parse error, so the row reads not checked.
-
-Recipe bodies are shellchecked (`gate.just-shellcheck`): the `scripts` step lints `*.sh` files, so a shebang-bash or `[script]` body was never reached. The row reads every such body from `just --dump`, replaces each `{{ expr }}` with one safe word (so a path or flag interpolation raises no finding, and SC2050 is ignored: `[ "{{ scope }}" = all ]` is a constant only because of the word), runs shellcheck once, and names each finding as `recipe:line SCxxxx`. A body that needs a word split carries `# shellcheck disable=SCxxxx` on the line above, with its reason on its own comment line. Python or other non-shell `[script(...)]` bodies are skipped. Not checked when shellcheck is absent (`just tools`); a repo's `.shellcheckrc` is passed through.
 
 ## No CI
 

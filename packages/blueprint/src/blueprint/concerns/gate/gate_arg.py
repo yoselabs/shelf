@@ -23,10 +23,10 @@ def arg(ctx: Context) -> Finding:
     if gate is None or not gate.recipes:
         return not_applicable("no gate recipes to read")
     problems = [
-        f"{name} parameter {param['name']} is compared against fixed words but has no `[arg]` pattern"
+        f"{name} parameter {param.name} is compared against fixed words but has no `[arg]` pattern"
         for name, recipe in sorted(gate.recipes.items())
         for param in recipe.parameters
-        if isinstance(param, dict) and param["name"] not in recipe.patterns and _compared(param["name"], recipe.body)
+        if param.name not in recipe.patterns and _compared(param.name, recipe.body)
     ]
     if problems:
         return failing(

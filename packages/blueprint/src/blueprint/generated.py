@@ -22,19 +22,16 @@ import argparse
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 
-from blueprint.gate_py import manifest
+from blueprint import config
 
 _TIMEOUT = 3600.0  # seconds a generator may take
 
 
-def entries(repo: Path) -> dict[str, dict[str, object]]:  # object: parsed TOML values
+def entries(repo: Path) -> dict[str, config.Generated]:
     """The declared generators by name."""
-    data = tomllib.loads(manifest(repo).read_text(encoding="utf-8"))
-    declared = data.get("tool", {}).get("blueprint", {}).get("gate", {}).get("generated", [])
-    return {str(e["name"]): e for e in declared if isinstance(e, dict) and "name" in e}
+    return {g.name: g for g in config.tool(repo)[0].gate.generated if g.name}
 
 
 def _output_files(root: Path, output: str) -> list[str]:
@@ -69,7 +66,7 @@ def check(repo: Path, name: str) -> int:
         sys.stderr.write(f"generated: no [[tool.blueprint.gate.generated]] named {name!r} (declared: {', '.join(declared) or 'none'})\n")
         return 2
     entry = declared[name]
-    command, outputs = str(entry["command"]), [str(o) for o in entry.get("outputs", [])]  # type: ignore[attr-defined]
+    command, outputs = entry.command, list(entry.outputs)
     with tempfile.TemporaryDirectory(prefix="generated-") as tmp:
         built = Path(tmp)
         done = subprocess.run(command.replace("{out}", str(built)), shell=True, cwd=repo, check=False, timeout=_TIMEOUT)  # noqa: S602 -- the repo's own declared command

@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import concerns, waivers
+from blueprint import concerns, config, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -315,7 +315,12 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
         profile=profile,
         set_hash=set_hash(active(profile, None, not_asked)),
         rows=rows,
-        problems=(*state.problems, *waivers.unknown(state.waivers, known_ids()), *project_problems(state, rows, folders)),
+        problems=(
+            *state.problems,
+            *waivers.unknown(state.waivers, known_ids()),
+            *project_problems(state, rows, folders),
+            *config.problems(repo),
+        ),
         skipped_audit=skipped,
         overrides=state.overrides,
         notices=(

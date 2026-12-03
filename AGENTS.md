@@ -240,7 +240,7 @@ bd prime                # Refresh Beads context
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
-Gate: `just check`, bare (no `|`, `>`). Slow → background. Red → read its log, don't re-run. Never run parts alone.
+Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
 Read a file below when its trigger applies, not before.
 
 | file | read when |

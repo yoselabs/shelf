@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import process_lock
 import pytest
 
-from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, Occupant, Waiting
+from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, Occupant, OwnLimit, Waiting
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -236,6 +236,25 @@ def test_a_different_limit_than_the_declared_one_is_refused(leases: Leases) -> N
         leases.acquire("unity", 3)
     with pytest.raises(ValueError, match="declared with limit 2, not 1"):
         leases.holders("unity", 1)
+
+
+def test_an_own_limit_shares_the_units_and_never_touches_the_declared_one(leases: Leases) -> None:
+    """Callers on an older declared limit keep it; a caller with its own larger limit also uses the units past it."""
+    old = leases.acquire("unity", 1)
+    with leases.acquire("unity", OwnLimit(2), timeout=0) as mine:
+        assert (old.slot, mine.slot) == (0, 1)
+        assert [o.slot for o in leases.holders("unity", OwnLimit(2))] == [0, 1]
+        with pytest.raises(LeaseTimeoutError):
+            leases.acquire("unity", OwnLimit(2), timeout=0)
+        with pytest.raises(LeaseTimeoutError):
+            leases.acquire("unity", 1, timeout=0)
+    old.release()
+    assert (leases.root / "unity.limit").read_text(encoding="utf-8") == "1"
+
+
+def test_an_own_limit_writes_no_declared_limit(leases: Leases) -> None:
+    leases.acquire("unity", OwnLimit(3)).release()
+    assert not (leases.root / "unity.limit").exists()
 
 
 def test_an_undeclared_name_cannot_omit_the_limit(leases: Leases) -> None:

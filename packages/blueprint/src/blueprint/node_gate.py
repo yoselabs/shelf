@@ -107,11 +107,15 @@ def plan(repo: Path) -> NodePlan | None:
             f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
             f"mod {name} '{mod_path}'\n"
         )
+        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
         declared = next(m for m in load_state(repo).modules if m.path == folder)
         composed = snippets.text(repo, declared)
-        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
-        body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{gate_graph.SCRIPT_INTERPRETER}\n\n" + body
-        body += f"\n{composed}\n" if composed else ""
+        body = (
+            _MODULE_HEADER.format(name=name, folder=folder)
+            + f"\n{gate_graph.SCRIPT_INTERPRETER}\n\n"
+            + body
+            + (f"\n{composed}\n" if composed else "")
+        )
         steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
