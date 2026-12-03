@@ -1098,12 +1098,6 @@ matches = "packages/anyembed/src/**"
 explicit-any = false  # 8 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/beads-client/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 7 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/content-extract/src/**"
 
 [tool.pyrefly.sub-config.errors]
