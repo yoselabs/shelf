@@ -17,6 +17,17 @@ DEFAULTS = ("detected", "on", "off")
 
 
 @dataclass(frozen=True)
+class Snippet:
+    """A `[[snippet]]` of a plugin manifest: `snippets/<name>.just` in the plugin folder, composed into every module that has `stack`
+    and declares every one of `frameworks` (shelf-zc4m.7)."""
+
+    name: str
+    stack: str
+    frameworks: tuple[str, ...] = ()
+    plugin: str = ""
+
+
+@dataclass(frozen=True)
 class Plugin:
     """One plugin: `rows` are row ids or `*` globs; `default` says whether a repo is asked without choosing."""
 
@@ -27,6 +38,7 @@ class Plugin:
     rows: tuple[str, ...]
     # The `concerns/<plugin>/*.py` modules this plugin owns, as dotted paths below `blueprint.concerns` (`git_hooks.hooks`).
     modules: tuple[str, ...] = ()
+    snippets: tuple[Snippet, ...] = ()
 
     def owns(self, row_id: str) -> bool:
         return any(fnmatchcase(row_id, pattern) for pattern in self.rows)
@@ -54,6 +66,10 @@ def _parse(directory: Path) -> dict[str, Plugin]:
             requires=tuple(data.get("requires", ())),
             rows=tuple(data["rows"]),
             modules=tuple(data.get("modules", ())),
+            snippets=tuple(
+                Snippet(str(raw["name"]), str(raw["stack"]), tuple(raw.get("frameworks", ())), str(data["id"]))
+                for raw in data.get("snippet", ())
+            ),
         )
         found[plugin.id] = plugin
     return found

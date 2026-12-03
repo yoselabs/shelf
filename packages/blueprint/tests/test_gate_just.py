@@ -256,6 +256,8 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
         ("gate.just-script", 1, False),
         ("gate.just-arg", 1, False),
         ("gate.just-shellcheck", 1, False),
+        ("gate.module-declared", 1, False),
+        ("gate.module-snippets", 1, False),
     )
     audited = run_audit(repo.root, concern="gate", env=repo.env)
     gated = run(repo.root, concern="gate", env=repo.env)

@@ -22,7 +22,7 @@ import tomllib
 from enum import Enum
 from pathlib import Path
 
-from blueprint import adr_index, gate_graph, gate_py, images_gate, node_gate, parts_folder, workflows_gate
+from blueprint import adr_index, gate_graph, gate_py, images_gate, module_parts, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
 from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
@@ -133,16 +133,16 @@ def parts(repo: Path) -> dict[str, str]:
     base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
     own_script = gate_graph.SCRIPT_INTERPRETER_DECLARED.search(own_recipe_text(repo))
     base = base.replace("@SCRIPT_INTERPRETER@", "" if own_script else f"{gate_graph.SCRIPT_INTERPRETER}\n\n")
-    installs = []
-    for stack, folder in sorted(detected_stack_roots(repo)):
-        if stack not in {"node", "node-tooling"}:
-            continue
-        if (repo / folder / node_gate.LOCKFILE).is_file():
-            installs.append(f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL)
+    installs = [
+        f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
+        for folder in node_gate.node_folders(repo)
+        if (repo / folder / node_gate.LOCKFILE).is_file()
+    ]
     base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
     rendered = {f"{FOLDER}/base.just": base}
     if node:
         rendered.update(node.files)
+    rendered.update(module_parts.standalone(repo))
     if images:
         rendered[f"{FOLDER}/images.just"] = images
     if workflows:
@@ -352,14 +352,12 @@ def write(repo: Path) -> list[str]:
     for stale in sorted(set(_present(repo)) - set(rendered)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
-    node = node_gate.plan(repo)
-    # the module's own file: created once, then the repo's (it holds its custom recipes)
-    if (
-        node
-        and node.module
-        and _create_once(repo / node_gate.module_justfile(node.folder), f"{node_gate.module_import(node.folder)}\n") is Made.CREATED
-    ):
-        changed.append(node_gate.module_justfile(node.folder))
+    # each module's own file: created once, then the repo's (it holds its custom recipes)
+    changed.extend(
+        node_gate.module_justfile(folder)
+        for folder in module_parts.own_folders(repo)
+        if _create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n") is Made.CREATED
+    )
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
@@ -410,12 +408,12 @@ def drift(repo: Path) -> list[str]:
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
     found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
-    if (node := node_gate.plan(repo)) and node.module:
-        own = repo / node_gate.module_justfile(node.folder)
+    for folder in module_parts.own_folders(repo):
+        own = repo / node_gate.module_justfile(folder)
         if not own.is_file():
-            found.append(f"  {node_gate.module_justfile(node.folder)}: missing (`blueprint gate render` creates it)")
-        elif node_gate.module_import(node.folder) not in own.read_text():
-            found.append(f"  {node_gate.module_justfile(node.folder)}: does not `{node_gate.module_import(node.folder)}`")
+            found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
+        elif node_gate.module_import(folder) not in own.read_text():
+            found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
     if _SETTING not in text:
         found.append(f"  {justfile.name}: does not `{_SETTING}` (a recipe of its own could not replace a base one)")
     return found

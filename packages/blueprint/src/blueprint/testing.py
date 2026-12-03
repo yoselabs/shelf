@@ -86,6 +86,13 @@ class Repo:
         path.write_text(text, encoding="utf-8")
         return path
 
+    def declare_module(self, folder: str, stack: str = "node") -> None:
+        """Append a `[[module]]` for `folder` to .config/blueprint.toml: render reads declared modules only (shelf-zc4m.6)."""
+        path = self.root / ".config" / "blueprint.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        before = path.read_text(encoding="utf-8") if path.is_file() else ""
+        path.write_text(f'{before}\n[[module]]\npath = "{folder.rstrip("/") or "."}"\nstack = "{stack}"\n', encoding="utf-8")
+
     def write_executable(self, rel: str, text: str) -> Path:
         path = self.write(rel, text)
         path.chmod(0o755)

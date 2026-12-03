@@ -16,6 +16,8 @@ from blueprint.concerns.gate import (
     gate_lfs,
     gate_lint_paths,
     gate_minimum_version,
+    gate_module_declared,
+    gate_module_snippets,
     gate_no_ci,
     gate_recipes,
     gate_script,
@@ -101,3 +103,11 @@ check(
 check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
     gate_shellcheck.shellcheck
 )
+check(
+    "gate.module-declared",
+    "every code folder below the root is a declared [[module]] named by its folder, with its folder and its own mod.just",
+)(gate_module_declared.module_declared)
+check(
+    "gate.module-snippets",
+    "the plugin snippets composed into a module do not collide with each other or with its mod.just, and fit its stacks",
+)(gate_module_snippets.module_snippets)
