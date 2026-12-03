@@ -87,6 +87,26 @@ def _talk(v: Speaker) -> str:
     return f"{spoken}, {v.words} words"
 
 
+def _clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+def _blocks(words: tuple[Word, ...], minute: float) -> list[list[Word]]:
+    out: list[list[Word]] = []
+    for word in words:
+        if out and out[-1][-1].speaker == word.speaker and int(out[-1][0].start // minute) == int(word.start // minute):
+            out[-1].append(word)
+        else:
+            out.append([word])
+    return out
+
+
+def _agent_line(block: list[Word]) -> str:
+    who = f"{block[0].speaker}: " if block[0].speaker else ""
+    return f"[{_clock(block[0].start)}] {who}{' '.join(w.text for w in block)}"
+
+
 def speakers_of(words: tuple[Word, ...], names: Mapping[str, str]) -> dict[str, Speaker]:
     spoken: dict[str, list[Word]] = {label: [] for label in names}
     for word in words:
@@ -153,6 +173,23 @@ class Transcript:
             who = f"{seg.speaker}: " if seg.speaker else ""
             lines.append(f"[{clock}] {who}{seg.text}\n")
         return "".join(lines)
+
+    def to_agent_text(self, *, minute: float = 60.0) -> str:
+        """The compact view for a language model: a four-key header, then `[MM:SS] S1: text` lines.
+
+        A speaker's consecutive words join into one line; a line is cut where the speaker changes or the `minute`-second
+        clock turns, so every line starts with a time at most a minute from the next. Words only (no diarization): no label.
+        """
+        p = self.provenance
+        diarized = p.diarizer.get("status") == "ok"
+        head = [
+            "---",
+            f"audio_seconds: {round(p.audio_seconds, 1)}",
+            f"speakers: {len(self.speakers)}" if diarized else "speakers: not_run",
+            f"transcriber: {p.model}",
+            "---",
+        ]
+        return "\n".join([*head, *(_agent_line(block) for block in _blocks(self.words, minute))]) + "\n"
 
     def to_markdown(self) -> Document:
         """The readable view as a Markdown document: a front-matter mapping, then one `[MM:SS] S1: text` turn per paragraph.

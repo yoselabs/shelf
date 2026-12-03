@@ -57,6 +57,7 @@ any-supervise = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
 content-digest = { workspace = true }
+any-objectstore = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
 # dir-trust, jsonl-log and any-stt compose any-file.
@@ -324,6 +325,7 @@ testpaths = [
     "packages/gate-runner-python/tests",
     "packages/any-knowledge/tests",
     "packages/content-digest/tests",
+    "packages/any-objectstore/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -443,6 +445,7 @@ root_packages = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -548,6 +551,7 @@ source_modules = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -655,6 +659,7 @@ modules = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -776,6 +781,9 @@ ignore_imports = [
     "any_browser.playwright -> async_scope",
     "any_browser.zendriver -> async_scope.cleanup",
     "any_lease._keyfile -> content_digest",
+    "any_objectstore._base -> atomic_io",
+    "any_objectstore._base -> content_digest",
+    "any_objectstore._local -> atomic_io",
     "any_pipeline.filestore -> content_digest",
     "launchd_agent -> child_env",
     "mcp_clients -> child_env",
@@ -1156,6 +1164,7 @@ packages = [
     "browser-cookies",
     "child-env",
     "content-digest",
+    "any-objectstore",
     "content-extract",
     "convert-md",
     "dir-trust",

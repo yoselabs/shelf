@@ -14,6 +14,10 @@ schema (which fields, which defaults, which are secret) belongs to the app; the
   caller-named secret fields from the loaded document, forcing those to come from
   the environment only.
 
+- :class:`SecretsFileSource` — a pydantic-settings source over a TOML file of
+  secrets that must be private to its owner (mode ``0600``): a file open to group
+  or others is refused, a missing one is simply empty.
+
 Domain-free: the field names, the secret set, and the path defaults are all
 caller-supplied. This package knows *how* to plumb, never *what* is being
 configured.
@@ -26,20 +30,36 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pydantic_settings import YamlConfigSettingsSource
+from pydantic_settings import TomlConfigSettingsSource, YamlConfigSettingsSource
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
     from pydantic_settings import BaseSettings
 
-__all__ = ("ConfigOverrideError", "SecretStrippingYamlSource", "resolve_config_path", "resolve_env_refs")
+__all__ = (
+    "ConfigOverrideError",
+    "SecretStrippingYamlSource",
+    "SecretsFileModeError",
+    "SecretsFileSource",
+    "SettingsBaseError",
+    "resolve_config_path",
+    "resolve_env_refs",
+)
 
 _ENV_REF_RE = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)\}")
 
 
-class ConfigOverrideError(ValueError):
+class SettingsBaseError(ValueError):
+    """Root of every error this package raises; still a ``ValueError``, so existing handlers keep working."""
+
+
+class ConfigOverrideError(SettingsBaseError):
     """An environment override names a config file that is not there (a typo must not switch the config off)."""
+
+
+class SecretsFileModeError(SettingsBaseError):
+    """A secrets file is readable or writable by group or others (a secret must stay private to its owner)."""
 
 
 def resolve_env_refs(value: str, *, env: Mapping[str, str] | None = None) -> str:
@@ -121,3 +141,28 @@ class SecretStrippingYamlSource(YamlConfigSettingsSource):
         for key in self._exclude:
             data.pop(key, None)
         return data
+
+
+class SecretsFileSource(TomlConfigSettingsSource):
+    """A settings source over a TOML file of secrets, refused unless only its owner can reach it.
+
+    Put it after the environment source in ``settings_customise_sources`` so an environment
+    variable still wins; a file that does not exist contributes nothing.
+    """
+
+    def __init__(self, settings_cls: type[BaseSettings], *, path: Path | str) -> None:
+        """Initialize the source.
+
+        Args:
+            settings_cls: The ``BaseSettings`` subclass being loaded.
+            path: The TOML secrets file; it may be absent.
+
+        Raises:
+            SecretsFileModeError: the file exists and its mode has any group or other bit set.
+        """
+        file = Path(path)
+        if file.is_file() and file.stat().st_mode & 0o077:
+            mode = file.stat().st_mode & 0o777
+            msg = f"{file} has mode {mode:04o}; a secrets file must be private to its owner (chmod 600)"
+            raise SecretsFileModeError(msg)
+        super().__init__(settings_cls, toml_file=file)

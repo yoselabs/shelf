@@ -250,3 +250,27 @@ def test_markdown_says_what_the_diarizer_did_when_words_have_no_speakers() -> No
 
 def test_no_consumer_specific_field_names_are_in_the_header() -> None:
     assert not {"transcript_version", "kind", "status"} & set(_engine_like().to_markdown().frontmatter)
+
+
+def _spoken(*rows: tuple[str, float, str | None]) -> Transcript:
+    words = tuple(Word(text, at, at + 0.5, None, who) for text, at, who in rows)
+    return Transcript(words=words, segments=(), speakers={}, provenance=_provenance(audio_seconds=130.0))
+
+
+def test_agent_text_cuts_each_minute_and_joins_words_without_speakers() -> None:
+    text = _spoken(("a", 0.0, None), ("b", 20.0, None), ("c", 59.0, None), ("d", 61.0, None)).to_agent_text()
+    assert text == "---\naudio_seconds: 130.0\nspeakers: not_run\ntranscriber: m1\n---\n[00:00] a b c\n[01:01] d\n"
+
+
+def test_agent_text_joins_a_speaker_and_cuts_where_it_changes() -> None:
+    transcript = _spoken(("a", 0.0, "S1"), ("b", 5.0, "S1"), ("c", 10.0, "S2"), ("d", 70.0, "S2"))
+    transcript = replace(
+        transcript,
+        provenance=_provenance(diarizer={"status": "ok", "model": "d"}),
+        speakers={"S1": Speaker("1", 1, 2), "S2": Speaker("2", 1, 2)},
+    )
+    assert transcript.to_agent_text().endswith("speakers: 2\ntranscriber: m1\n---\n[00:00] S1: a b\n[00:10] S2: c\n[01:10] S2: d\n")
+
+
+def test_agent_text_runs_past_an_hour() -> None:
+    assert _spoken(("late", 3725.0, None)).to_agent_text().endswith("[01:02:05] late\n")

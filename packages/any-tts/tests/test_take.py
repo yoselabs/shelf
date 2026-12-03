@@ -14,7 +14,7 @@ from any_stt.testing import FakeTranscriber
 from any_tts import Clip, Reference
 from any_tts.adapters import FishDrama3, WhisperMlx
 from any_tts.adapters.fish_drama3 import offline
-from any_tts.slot import SynthesisSlots, auto_synthesize
+from any_tts.slot import Gated, SynthesisSlots, auto_synthesize
 from any_tts.take import ONSET_RETRIES, SPEECH_RETRIES, PaceBook, cut_onset, onset_level, said_right, seed_of, take
 from any_tts.testing import FakeSynthesizer
 
@@ -310,3 +310,28 @@ def test_whisper_words_share_each_segments_span() -> None:
     heard = WhisperMlx(runtime="r", transcribe=run, memory=Mem).transcribe(Path("a.wav"))
     assert [(w.text, w.start, w.end) for w in heard.words] == [("привет", 0.0, 0.5), ("мир", 0.5, 1.0)]
     assert heard.peak_memory_gb == 0.8
+
+
+def test_gated_synthesizer_holds_the_slot_only_while_it_synthesizes(tmp_path: Path) -> None:
+    held: list[str] = []
+
+    class Spy:
+        def __init__(self) -> None:
+            self.identity = FakeSynthesizer().identity
+
+        def __call__(self) -> object:
+            return self
+
+        def __enter__(self) -> None:
+            held.append("in")
+
+        def __exit__(self, *_: object) -> None:
+            held.append("out")
+
+    inner = FakeSynthesizer(default=_clip())
+    gated = Gated(inner, Spy())  # type: ignore[arg-type]  # a spy slot
+    assert gated.identity == inner.identity
+    assert held == []
+    assert gated.synthesize("привет", REF, seed=3).sample_rate == RATE
+    assert held == ["in", "out"]
+    assert inner.calls == [("привет", 3)]

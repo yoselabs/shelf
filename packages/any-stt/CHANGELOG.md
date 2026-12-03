@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- `Transcript.to_agent_text(minute=60)`: a four-key header, then `[MM:SS] S1: text` lines; a speaker's words join into one line, cut at a speaker change or each clock minute. Opt-in: `any-stt text FILE --agent` and `any-stt transcribe AUDIO --agent` (prints the text instead of the JSON's path). The stored JSON and `to_markdown()` are unchanged.
+
 ## 0.11.0 (breaking)
 
 - **Renamed**: the package, module (`any_stt`), command (`any-stt`), lease pools and state folder (`any-stt-*`, `~/.local/state/any-stt`), environment variables (`ANY_STT_*`) and the stored file name (`<stem>.stt.json`, drain default `stt.json`). Existing files need renaming (`for f in **/*.speech.json; do mv $f ${f%.speech.json}.stt.json; done`) or they are transcribed again.
