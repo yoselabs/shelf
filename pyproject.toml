@@ -1020,12 +1020,6 @@ unannotated-return = false
 # package's src until that package is cleaned; delete the block with the last site. The tests blocks above carry the same switch (stage 2).
 # Only the FIRST matching sub-config applies, so a package block sits where no earlier block matches its src.
 [[tool.pyrefly.sub-config]]
-matches = "packages/a2effect/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 22 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/any-breaker/src/**"
 
 [tool.pyrefly.sub-config.errors]
