@@ -31,7 +31,21 @@ def _no_agents_md(claude_text: str | None) -> Finding:
     return not_set_up("no AGENTS.md", "write AGENTS.md (the map and the working agreement)")
 
 
-@check("agents.instructions", "AGENTS.md is the only instructions file; there is no CLAUDE.md", layer="agent", version=3)
+# Claude Code reads AGENTS.md only when none of these exists (code.claude.com/docs/en/memory.md, 2026-12-04).
+_HIDERS = (".claude/CLAUDE.md", "CLAUDE.local.md")
+
+
+def _hiders(ctx: Context) -> list[str]:
+    """The files besides CLAUDE.md that stop Claude Code from loading AGENTS.md; a git-ignored CLAUDE.local.md is a personal file."""
+    found = [rel for rel in _HIDERS if ctx.path(rel).exists() or ctx.path(rel).is_symlink()]
+    if "CLAUDE.local.md" in found:
+        shared = ctx.git("ls-files", "--cached", "--others", "--exclude-standard", "--", "CLAUDE.local.md")
+        if shared is not None and not shared.strip():
+            found.remove("CLAUDE.local.md")
+    return found
+
+
+@check("agents.instructions", "AGENTS.md is the only instructions file; there is no CLAUDE.md", layer="agent", version=4)
 def instructions(ctx: Context) -> Finding:
     """AGENTS.md exists and CLAUDE.md does not (owner, 2026-11-20): a CLAUDE.md in any form, file, copy or symlink, is a second home."""
     agents = ctx.read("AGENTS.md")
@@ -40,7 +54,13 @@ def instructions(ctx: Context) -> Finding:
         return _no_agents_md(claude_text)
     claude = ctx.path("CLAUDE.md")
     if not claude.exists() and not claude.is_symlink():
-        return passing("AGENTS.md is the only instructions file (no CLAUDE.md)")
+        if hiders := _hiders(ctx):
+            names = ", ".join(hiders)
+            return failing(
+                f"{names}: while it exists Claude Code never loads AGENTS.md, so its agents miss the repo's rules",
+                f"move what {names} holds into AGENTS.md, then `git rm {' '.join(hiders)}`",
+            )
+        return passing("AGENTS.md is the only instructions file (no CLAUDE.md, .claude/CLAUDE.md or shared CLAUDE.local.md)")
     if claude.is_symlink():
         return failing("CLAUDE.md is a symlink to AGENTS.md: the repo has one instructions file", "git rm CLAUDE.md", FixedBy.AUTO)
     theirs, ours = _only_in(claude_text or "", agents), _only_in(agents, claude_text or "")
