@@ -141,12 +141,14 @@ def _verbs(
         audio: Annotated[Path, POSITIONAL, Help("the audio file")],
         settings: Settings,
         out: Annotated[Path | None, Help("where to write the JSON (default: beside the audio, `<stem>.stt.json`)")] = None,
+        *,
+        agent: Annotated[bool, Help("print the agent text (`[MM:SS] S1: text` per speaker per minute) instead of the JSON's path")] = False,
     ) -> int:
         """Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.stt.json`); --diarize adds speakers."""
         transcript = asyncio.run(_speech(build, leases_root, settings).transcribe(audio, out))
         if settings.diarize:
             _warn_if_diarizer_failed(transcript)
-        sys.stdout.write(f"{out or default_out(audio)}\n")
+        sys.stdout.write(transcript.to_agent_text() if agent else f"{out or default_out(audio)}\n")
         return 0
 
     def drain(root: Annotated[Path, POSITIONAL], settings: Settings, pattern: str = "**/audio.*", out_name: str = "stt.json") -> int:
@@ -176,9 +178,14 @@ def _verbs(
         sys.stdout.write(f"{embedder(settings).embed(audio, start=start, end=end).similarity(known):.4f}\n")
         return 0
 
-    def text(file: Annotated[Path, POSITIONAL]) -> int:
+    def text(
+        file: Annotated[Path, POSITIONAL],
+        *,
+        agent: Annotated[bool, Help("the compact agent text: speaker lines joined, a new line every minute")] = False,
+    ) -> int:
         """Print a stored transcript as markdown: a front-matter header, then one `[MM:SS] S1: text` turn per paragraph."""
-        sys.stdout.write(str(Transcript.load(file).to_markdown()))
+        transcript = Transcript.load(file)
+        sys.stdout.write(transcript.to_agent_text() if agent else str(transcript.to_markdown()))
         return 0
 
     def setup(what: Annotated[Literal["fluidaudio"], POSITIONAL]) -> int:

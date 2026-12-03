@@ -953,7 +953,7 @@ dev = [
 
 [[package]]
 name = "any-stt"
-version = "0.11.0"
+version = "0.12.0"
 source = { editable = "packages/any-stt" }
 dependencies = [
     { name = "any-clock" },
@@ -1075,7 +1075,7 @@ dev = [
 
 [[package]]
 name = "any-tts"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/any-tts" }
 dependencies = [
     { name = "any-lease" },

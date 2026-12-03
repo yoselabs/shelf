@@ -107,3 +107,12 @@ def test_a_failed_diarizer_says_why_and_the_fix_on_stderr_and_keeps_exit_code_ze
     err = capsys.readouterr().err
     assert "diarizer failed: 5.10 GB used, budget 4.00 GB" in err
     assert "--budget-gb 7" in err
+
+
+def test_agent_flag_prints_the_agent_text_instead_of_the_path(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    audio = tmp_path / "a.m4a"
+    audio.write_bytes(b"x")
+    assert main(["transcribe", str(audio), "--engine", "fluidaudio", "--agent"], build=_build, leases_root=_lock(tmp_path)) == 0
+    assert capsys.readouterr().out.endswith("---\n[00:00] да\n")
+    assert main(["text", str(tmp_path / "a.stt.json"), "--agent"], build=_build, leases_root=_lock(tmp_path)) == 0
+    assert capsys.readouterr().out.endswith("---\n[00:00] да\n")
