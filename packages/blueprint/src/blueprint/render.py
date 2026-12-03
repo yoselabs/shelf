@@ -19,6 +19,7 @@ import re
 import shlex
 import sys
 import tomllib
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -309,6 +310,24 @@ def _imports(name: str) -> str:
     return f"import '{name}'"
 
 
+class Made(Enum):
+    """What `_create_once` found: it wrote the file, or the repo's own file was already there."""
+
+    CREATED = "created"
+    KEPT = "kept"
+
+
+def _create_once(path: Path, text: str) -> Made:
+    """Write `text` to `path` only if nothing is there (exclusive create, so no check precedes the write)."""
+    try:
+        handle = path.open("x", encoding="utf-8")
+    except FileExistsError:
+        return Made.KEPT
+    with handle:
+        handle.write(text)
+    return Made.CREATED
+
+
 def _root_parts(rendered: dict[str, str]) -> list[str]:
     """The rendered parts the root imports: those directly in the folder, not a module body (`modules/`, its module imports it)."""
     return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
@@ -328,11 +347,14 @@ def write(repo: Path) -> list[str]:
     for stale in sorted(set(_present(repo)) - set(rendered)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
-    if (node := node_gate.plan(repo)) and node.module:  # the module's own file: created once, then the repo's (it holds its custom recipes)
-        own = repo / node_gate.module_justfile(node.folder)
-        if not own.is_file():
-            own.write_text(f"{node_gate.module_import(node.folder)}\n")
-            changed.append(node_gate.module_justfile(node.folder))
+    node = node_gate.plan(repo)
+    # the module's own file: created once, then the repo's (it holds its custom recipes)
+    if (
+        node
+        and node.module
+        and _create_once(repo / node_gate.module_justfile(node.folder), f"{node_gate.module_import(node.folder)}\n") is Made.CREATED
+    ):
+        changed.append(node_gate.module_justfile(node.folder))
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)

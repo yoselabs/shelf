@@ -602,3 +602,38 @@ def test_a_reads_glob_ending_in_double_star_keys_every_file_below_it(repo: Repo)
     repo.write("fixtures/deep/sample.json", '{"a": 1}\n')
     assert _keys(repo)["ui"] != before["ui"]
     assert _keys(repo)["core"] == before["core"]
+
+
+# --- gate.recipe-shadowing in a node module (shelf-zc4m.2) ---------------------------------------
+
+
+def _module_repo(repo: Repo, own: str) -> tuple[Verdict, str]:
+    """A repo whose `ui` module body is rendered and whose own `ui/mod.just` imports it, then adds `own`."""
+    repo.write(".config/blueprint/base.just", "check: ui::lint\n\n[private]\ncheck-extra:\n    @:\n")
+    repo.write(".config/blueprint/node.just", "mod ui '../../ui/mod.just'\n")
+    repo.write(".config/blueprint/modules/ui.just", "[group('gate')]\nlint:\n    true\n\n[private]\ninstall:\n    true\n")
+    repo.write("ui/mod.just", "set allow-duplicate-recipes\nimport '../.config/blueprint/modules/ui.just'\n\n" + own)
+    repo.write("justfile", "import '.config/blueprint/base.just'\nimport '.config/blueprint/node.just'\n")
+    rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
+    return rows["gate.recipe-shadowing"].verdict, rows["gate.recipe-shadowing"].evidence
+
+
+def test_a_module_that_redefines_a_rendered_module_recipe_fails_naming_it(repo: Repo) -> None:
+    verdict, evidence = _module_repo(repo, "lint:\n    biome check\n")
+    assert verdict is Verdict.FAILING
+    assert "ui::lint" in evidence
+
+
+def test_a_module_may_add_its_own_recipes(repo: Repo) -> None:
+    verdict, _ = _module_repo(repo, "storybook:\n    pnpm exec storybook dev\n")
+    assert verdict is Verdict.PASSING
+
+
+def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
+    repo.write(
+        "docs/blueprint/blueprint.toml",
+        '[[override]]\nid = "gate.recipe-shadowing"\nscope = "ui::lint"\nreason = "Biome needs the project flag"\nexpires = 2099-01-01\n',
+    )
+    verdict, evidence = _module_repo(repo, "lint:\n    biome check --project x\n")
+    assert verdict is Verdict.PASSING
+    assert "ui::lint" in evidence

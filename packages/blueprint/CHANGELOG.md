@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Breaking for node consumers (shelf-zc4m.2): a node folder below the repo root renders as a just module named after the folder. Steps are `frontend::lint`, `::types`, `::deps`, `::arch`, `::test` (were `ui-lint` ...), the private install is `frontend::install` (was `ui-install`; a `[[tool.blueprint.gate.generated]]` `needs` names it so), and the recipes no longer `cd` into the folder. `blueprint gate render` writes `.config/blueprint/modules/<folder>.just` (the body), declares `mod <folder>` in `.config/blueprint/node.just`, and creates `<folder>/mod.just` once: the repo's own file, which imports the body and holds its custom recipes. Step-input keys are `<folder>::<slot>`. A node folder at the repo root stays flat (`ui-lint` ...).
-- The gate graph reads `mod` recipes as `folder::recipe` (shelf-zc4m.1): a dependency written inside a module is relative to it, and `gate.recipe-shadowing` sees module names.
+- The gate graph reads `mod` recipes as `folder::recipe` (shelf-zc4m.1): a dependency written inside a module is relative to it, and `gate.recipe-shadowing` sees module names and fails a repo's `<folder>/mod.just` that redefines a recipe of the rendered module body (override scope `<folder>::<recipe>`).
 
 ## 0.33.0
 

@@ -38,6 +38,36 @@ def _dump_parts(ctx: Context, parts: list[Path]) -> set[str] | None:
     return {name for name, _ in gate_graph.flatten(json.loads(done.stdout), "")}
 
 
+def _declared_names(text: str) -> set[str]:
+    """The recipe names a just source declares at the top level (a line that starts in column 0 and is not an assignment)."""
+    names: set[str] = set()
+    for line in text.splitlines():
+        if line and not line[0].isspace():
+            words = line.split(maxsplit=1)
+            if not (":=" in words[0] or (len(words) > 1 and words[1].startswith(":="))):
+                names.add(words[0].removeprefix("@").split(":", 1)[0])
+    return names
+
+
+_MOD = re.compile(r"^mod\s+(\w[\w-]*)\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
+
+
+def _module_clashes(parts: list[Path], definitions: set[str]) -> list[str]:
+    """`module::recipe` of each recipe the repo's own module file redefines from the module body blueprint rendered for it.
+
+    A rendered part declares `mod <name> '<path to the repo's mod.just>'`; the body is `<parts folder>/modules/<name>.just`.
+    """
+    clashes: list[str] = []
+    for part in parts:
+        for name, path in _MOD.findall(part.read_text(encoding="utf-8")):
+            body, own = part.parent / "modules" / f"{name}.just", (part.parent / path).resolve()
+            if not (body.is_file() and own.is_file()):
+                continue
+            both = _declared_names(own.read_text(encoding="utf-8")) & _declared_names(body.read_text(encoding="utf-8"))
+            clashes += [f"{name}::{recipe}" for recipe in sorted(both) if f"{name}::{recipe}" in definitions]
+    return clashes
+
+
 def shadowing(ctx: Context) -> Finding:
     """The justfile imports blueprint's rendered parts and defines a recipe of the same name."""
     own = next((n for n in gate_graph.JUSTFILES if ctx.path(n).is_file()), None)
@@ -56,13 +86,9 @@ def shadowing(ctx: Context) -> Finding:
         )
     # The dump flattens imports and loses source locations. Attribute its validated names to consumer declarations; do not interpret
     # parameter/default syntax. Assignments have a separate := token and indented lines belong to recipe bodies.
-    consumer: set[str] = set()
-    for line in render.own_recipe_text(ctx.repo).splitlines():
-        if line and not line[0].isspace():
-            words = line.split(maxsplit=1)
-            if not (":=" in words[0] or (len(words) > 1 and words[1].startswith(":="))):
-                consumer.add(words[0].removeprefix("@").split(":", 1)[0])
+    consumer = _declared_names(render.own_recipe_text(ctx.repo))
     clashes = sorted(consumer & definitions & owned - EXTENSION_POINTS)
+    clashes += _module_clashes(parts, definitions)
     excused = {name: o for name in clashes if (o := ctx.excused(ID, name)) is not None}
     open_ = [name for name in clashes if name not in excused]
     if open_:
