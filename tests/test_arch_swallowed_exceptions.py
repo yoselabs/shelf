@@ -88,6 +88,7 @@ _ALLOWED = {
     **_rows(
         "outcome: an absent, unreadable or vanished file or process is the normal answer of a probe, a scan or a race "
         "(the next candidate is tried, the slot is empty)",
+        ("blueprint/src/blueprint/concerns/python/pytest_temp.py", 1),
         ("a2effect/src/a2effect/lint.py", 1),
         ("any-agent/src/any_agent/supervisor.py", 2),
         ("gate-runner/src/gate_runner/cli.py", 1),
