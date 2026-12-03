@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING
 
 from stream_proc.hold import popen_held
 from stream_proc.pump import Pump
@@ -58,7 +58,7 @@ def capture(
     env: Mapping[str, str] | None = None,
     timeout: float,
     input: bytes | None = None,  # noqa: A002 - subprocess.run's name
-    stdin: int | IO[Any] | None = subprocess.DEVNULL,  # Any: passed through to subprocess unchanged
+    stdin: int | IO[bytes] | IO[str] | None = subprocess.DEVNULL,
     grace: float = 5.0,
     drain: float = 2.0,
 ) -> Captured:
@@ -86,7 +86,7 @@ def run_inherited(
     cwd: str | os.PathLike[str] | None = None,
     env: Mapping[str, str] | None = None,
     timeout: float,
-    stdin: int | IO[Any] | None = subprocess.DEVNULL,  # Any: passed through to subprocess unchanged
+    stdin: int | IO[bytes] | IO[str] | None = subprocess.DEVNULL,
     grace: float = 5.0,
 ) -> int:
     """:func:`capture` for a child that writes to OUR stdout and stderr (a build someone watches): returns its exit code.
@@ -104,7 +104,7 @@ def _run(
     env: Mapping[str, str] | None,
     timeout: float,
     input: bytes | None,  # noqa: A002 - subprocess.run's name
-    stdin: int | IO[Any] | None,
+    stdin: int | IO[bytes] | IO[str] | None,
     grace: float,
     drain: float,
     pipe: int | None,

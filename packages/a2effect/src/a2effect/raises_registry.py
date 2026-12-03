@@ -12,7 +12,7 @@ import json
 import tokenize
 from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -72,7 +72,7 @@ def reset_for_testing() -> None:
     _extensions.clear()
 
 
-def read_inline_annotation(fn: Callable[..., Any]) -> frozenset[str]:  # Any: any callable is inspected
+def read_inline_annotation(fn: Callable[..., object]) -> frozenset[str]:
     """Parse `fn`'s source for inline `# a2effect: may-raise A, B` comment closures."""
     try:
         source = inspect.getsource(fn)

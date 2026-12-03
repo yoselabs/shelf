@@ -8,12 +8,15 @@ an optional extra (the baked Chromium dominates image size).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from .playwright import chromium_launch
 
+if TYPE_CHECKING:
+    from ._driver import BrowserLauncher
 
-def patchright_launcher() -> Any:  # Any: a Playwright object, an optional dependency typed only at runtime
+
+def patchright_launcher() -> BrowserLauncher:
     """Yield an async-CM launching headless Chromium via Patchright.
 
     ``ImportError`` (the ``patchright`` engine is not installed) propagates →

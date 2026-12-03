@@ -11,19 +11,23 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 from async_scope.asgi import LOOPBACK, ServeError, bind_loopback, serve_asgi
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
 pytestmark = pytest.mark.net
 
+Message = dict[str, object]
 
-async def _ok_app(scope: dict[str, Any], receive: Callable[[], Awaitable[Any]], send: Callable[[Any], Awaitable[None]]) -> None:
+
+async def _ok_app(
+    scope: Mapping[str, object], receive: Callable[[], Awaitable[Message]], send: Callable[[Message], Awaitable[None]]
+) -> None:
     """A minimal ASGI app that answers every request with 200 `pong`."""
     if scope["type"] == "lifespan":
         await _drain_lifespan(receive, send)
@@ -33,7 +37,7 @@ async def _ok_app(scope: dict[str, Any], receive: Callable[[], Awaitable[Any]], 
 
 
 async def _never_finishing_app(
-    scope: dict[str, Any], receive: Callable[[], Awaitable[Any]], send: Callable[[Any], Awaitable[None]]
+    scope: Mapping[str, object], receive: Callable[[], Awaitable[Message]], send: Callable[[Message], Awaitable[None]]
 ) -> None:
     """Starts a response and then holds the connection open forever.
 
@@ -48,7 +52,7 @@ async def _never_finishing_app(
     await asyncio.sleep(3600)
 
 
-async def _drain_lifespan(receive: Callable[[], Awaitable[Any]], send: Callable[[Any], Awaitable[None]]) -> None:
+async def _drain_lifespan(receive: Callable[[], Awaitable[Message]], send: Callable[[Message], Awaitable[None]]) -> None:
     while True:
         message = await receive()
         if message["type"] == "lifespan.startup":
@@ -130,7 +134,7 @@ async def test_a_failed_startup_raises_instead_of_exiting_the_process() -> None:
     `BaseException` means no ordinary `except` between here and the top will stop
     it — one bad app would end the whole run instead of this one serve."""
 
-    async def exploding_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+    async def exploding_app(scope: Mapping[str, object], receive: object, send: object) -> None:
         msg = "lifespan refused"
         raise RuntimeError(msg)
 
@@ -140,7 +144,7 @@ async def test_a_failed_startup_raises_instead_of_exiting_the_process() -> None:
 
 
 async def test_a_server_that_never_starts_gives_up_instead_of_spinning() -> None:
-    async def silent_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+    async def silent_app(scope: Mapping[str, object], receive: object, send: object) -> None:
         await asyncio.sleep(3600)  # never completes lifespan startup
 
     with pytest.raises(ServeError, match="did not start within"):

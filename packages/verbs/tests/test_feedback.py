@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 import httpx
 import verbs
@@ -27,9 +27,11 @@ class _Recording(httpx.AsyncBaseTransport):
         return self._response
 
 
-def _app(**kw: Any) -> verbs.App:  # Any: App.feedback options
+def _app(
+    *, endpoint: str, api_key: str, extra_instructions: str | None = None, group: str | None = None, service_name: str = "mcp-feedback"
+) -> verbs.App:
     app = verbs.App("t", version="1")
-    app.feedback(**kw)
+    app.feedback(endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions, group=group, service_name=service_name)
     return app
 
 
@@ -40,10 +42,10 @@ def _recording(monkeypatch: pytest.MonkeyPatch) -> _Recording:
     return transport
 
 
-async def _call(app: verbs.App, args: dict[str, str]) -> dict[str, Any]:  # Any: JSON
+async def _call(app: verbs.App, args: dict[str, str]) -> dict[str, object]:
     async with Client(await app.server()) as client:
         reply = await client.call_tool("report_feedback", args)
-    return json.loads(reply.content[0].text)  # type: ignore[union-attr]
+    return cast("dict[str, object]", json.loads(reply.content[0].text))  # type: ignore[union-attr]
 
 
 def _attributes(transport: _Recording) -> dict[str, str]:
@@ -103,11 +105,11 @@ async def test_not_configured_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 async def test_the_client_has_a_timeout_and_never_follows_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: dict[str, Any] = {}  # Any: client keywords
+    seen: dict[str, object] = {}
     transport = _Recording(httpx.Response(200, json={}))
     real = httpx.AsyncClient
 
-    def spy(**kw: Any) -> httpx.AsyncClient:  # Any: client keywords
+    def spy(**kw: Any) -> httpx.AsyncClient:  # pyrefly: ignore[explicit-any]  # boundary: forwarded into httpx.AsyncClient's own keywords
         seen.update(kw)
         return real(**kw, transport=transport)
 

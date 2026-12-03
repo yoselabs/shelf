@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 # Built at run time: no source line holds a token-shaped string for the scanner to flag.
 _LEAK = 'aws_key = "' + "AKIA" + "Z7VRSQ2WKNBTXPLM" + '"\n'
 _LOCAL_SOURCE = (
-    '[project]\nname = "c"\nversion = "0.1.0"\n\n[tool.uv.sources]\nanyllm = { path = "../shelf/packages/anyllm", editable = true }\n'
+    '[project]\nname = "c"\nversion = "0.1.0"\n\n[tool.uv.sources]\nany-llm = { path = "../shelf/packages/any-llm", editable = true }\n'
 )
 _PYPROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n'
 
@@ -46,7 +46,7 @@ def test_a_staged_local_shelf_source_is_refused(repo: Repo) -> None:
     _stage(repo, "pyproject.toml", _LOCAL_SOURCE)
     result = _hook(repo)
     assert result.returncode == 1
-    assert "anyllm" in result.stderr
+    assert "any-llm" in result.stderr
 
 
 def test_a_staged_ruff_violation_is_refused(repo: Repo) -> None:
@@ -84,7 +84,7 @@ def test_the_worst_exit_code_wins_and_every_check_still_reports(repo: Repo) -> N
     _stage(repo, "a.py", "import os\n")
     result = _hook(repo)
     assert result.returncode == 1
-    assert "anyllm" in result.stderr
+    assert "any-llm" in result.stderr
     assert "F401" in result.stdout + result.stderr
 
 

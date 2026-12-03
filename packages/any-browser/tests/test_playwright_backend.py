@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, NoReturn, TypedDict, Unpack, cast
 
 import pytest
 from any_browser import PlaywrightBackend, RenderOutcome
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine
+
+    from any_browser._driver import BrowserLauncher
 
 
 class _Resp:
@@ -31,30 +36,29 @@ class _FakeSubresource:
         self.request = _FakeReq(resource_type)
 
 
+class _PageKw(TypedDict, total=False):
+    goto_exc: Exception | None
+    goto_sleep: float
+    content_sleep: float
+    subresources: list[_FakeSubresource] | None
+
+
 class _FakePage:
-    def __init__(
-        self,
-        html: str,
-        *,
-        goto_exc: Exception | None = None,
-        goto_sleep: float = 0.0,
-        content_sleep: float = 0.0,
-        subresources: list[_FakeSubresource] | None = None,
-    ) -> None:
+    def __init__(self, html: str, **kw: Unpack[_PageKw]) -> None:
         self.closed = False
         self._html = html
-        self._goto_exc = goto_exc
-        self._goto_sleep = goto_sleep
-        self._content_sleep = content_sleep
-        self._subresources = subresources or []
-        self._listeners: dict[str, list[Any]] = {}
+        self._goto_exc = kw.get("goto_exc")
+        self._goto_sleep = kw.get("goto_sleep", 0.0)
+        self._content_sleep = kw.get("content_sleep", 0.0)
+        self._subresources = kw.get("subresources") or []
+        self._listeners: dict[str, list[Callable[..., object]]] = {}
         self.url = "https://example.com/final"
-        self.context: Any = None
+        self.context: object = None
 
-    def on(self, event: str, cb: Any) -> None:
+    def on(self, event: str, cb: Callable[..., object]) -> None:
         self._listeners.setdefault(event, []).append(cb)
 
-    async def goto(self, url: str, **kwargs: Any) -> _Resp:
+    async def goto(self, url: str, **kwargs: object) -> _Resp:
         if self._goto_sleep:
             await asyncio.sleep(self._goto_sleep)
         if self._goto_exc is not None:
@@ -76,14 +80,14 @@ class _FakePage:
 
 
 class _FakeContext:
-    def __init__(self, html: str, **page_kw: Any) -> None:
+    def __init__(self, html: str, **page_kw: Unpack[_PageKw]) -> None:
         self.closed = False
         self.pages: list[_FakePage] = []
         self._html = html
-        self._page_kw = page_kw
-        self.cookies: list[dict[str, Any]] = []
+        self._page_kw: _PageKw = page_kw
+        self.cookies: list[dict[str, object]] = []
 
-    async def add_cookies(self, cookies: list[dict[str, Any]]) -> None:
+    async def add_cookies(self, cookies: list[dict[str, object]]) -> None:
         self.cookies.extend(cookies)
 
     async def new_page(self) -> _FakePage:
@@ -97,10 +101,10 @@ class _FakeContext:
 
 
 class _FakeBrowser:
-    def __init__(self, html: str, **page_kw: Any) -> None:
+    def __init__(self, html: str, **page_kw: Unpack[_PageKw]) -> None:
         self.contexts: list[_FakeContext] = []
         self._html = html
-        self._page_kw = page_kw
+        self._page_kw: _PageKw = page_kw
 
     async def new_context(self) -> _FakeContext:
         ctx = _FakeContext(self._html, **self._page_kw)
@@ -131,8 +135,8 @@ def _make_backend(
     launch_budget_s: float = 30.0,
     reaper_interval_s: float = 30.0,
     launch_enter_sleep: float = 0.0,
-    stderr_sink: Any = None,
-    **page_kw: Any,
+    stderr_sink: Callable[[str], Coroutine[object, object, None]] | None = None,
+    **page_kw: Unpack[_PageKw],
 ) -> tuple[PlaywrightBackend, _FakeBrowser, dict[str, _FakeLaunchCM]]:
     browser = _FakeBrowser(html, **page_kw)
     holder: dict[str, _FakeLaunchCM] = {}
@@ -143,7 +147,7 @@ def _make_backend(
         return cm
 
     backend = PlaywrightBackend(
-        _launch,
+        cast("Callable[[], BrowserLauncher]", _launch),  # the fake implements only the slice of the driver the backend touches
         max_pool=max_pool,
         idle_timeout_s=idle_timeout_s,
         launch_budget_s=launch_budget_s,
@@ -345,7 +349,7 @@ async def test_render_timeout_on_hung_content() -> None:
 
 @pytest.mark.asyncio
 async def test_render_unavailable_on_launch_import_error() -> None:
-    def _boom_launch() -> Any:
+    def _boom_launch() -> NoReturn:
         raise ImportError("No module named 'camoufox'")  # noqa: EM101 — test fixture simulating an optional-engine import failure
 
     backend = PlaywrightBackend(_boom_launch, name="camoufox")
@@ -436,7 +440,7 @@ def test_is_challenged_subresource_predicate() -> None:
     assert _is_challenged_subresource(_FakeSubresource(200, "xhr")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "document")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "image")) is False
-    assert _is_challenged_subresource(object()) is False  # no .request → False, never raises
+    assert _is_challenged_subresource(object()) is False  # type: ignore[arg-type]  # no .request → False, never raises
 
 
 @pytest.mark.asyncio
@@ -471,7 +475,7 @@ async def test_render_listing_scrolls_to_stable_and_render_does_not(monkeypatch:
 
     calls: list[str] = []
 
-    async def fake_scroll(page: Any, html: str, *, log: Any, max_passes: int = 0) -> str:
+    async def fake_scroll(page: object, html: str, *, log: object, max_passes: int = 0) -> str:
         calls.append("scroll")
         return html + "<!-- more -->"
 

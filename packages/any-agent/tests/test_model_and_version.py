@@ -1,8 +1,9 @@
 """Every harness reports, on the Summary, the model that actually answered and the CLI's own version ("" when unknown)."""
 
+import dataclasses
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 from any_agent.harnesses import opencode_sandbox as box
@@ -10,6 +11,8 @@ from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness
 from any_agent.protocol import LaunchInputs
+
+replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
 
 GOLDEN = Path(__file__).parent / "golden"
 REF = "01a1891e-1155-77b1-af0a-f0d2b004bf08"
@@ -83,9 +86,9 @@ def test_opencode_says_empty_because_its_json_stream_names_neither():
     assert (got.model, got.harness_version) == ("", "")
 
 
-def launched(h, **kw):
-    base: dict[str, Any] = {"exe": "/bin/x", "cwd": "/w", "model": "m", "effort": "high", "prompt": "p", "env": {}, "session": "rid"}
-    return h.launch_spec(LaunchInputs(**(base | kw)))
+def launched(h, **kw: object):
+    base = LaunchInputs(exe="/bin/x", cwd="/w", model="m", effort="high", prompt="p", env={}, session="rid")
+    return h.launch_spec(replace_inputs(base, **kw))
 
 
 def test_each_summary_names_its_harness():

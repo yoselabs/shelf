@@ -13,7 +13,7 @@ required-version = ">=0.10.12"
 [tool.uv.workspace]
 members = ["packages/*"]
 
-# The dev group references convert-md's [documents] and anyllm's SDK extras (so
+# The dev group references convert-md's [documents] and any-llm's SDK extras (so
 # their engine/provider tests resolve); resolve both from the workspace, not PyPI.
 [tool.uv.sources]
 asgi-token-gate = { workspace = true }
@@ -22,7 +22,7 @@ convert-md = { workspace = true }
 # Named here only because the dev group installs `async-scope[asgi]` to exercise
 # the real-socket lane; the package itself depends on no sibling.
 async-scope = { workspace = true }
-anyllm = { workspace = true }
+any-llm = { workspace = true }
 # page-tsv composes lean-wire. Resolve the sibling from the workspace, not PyPI.
 lean-wire = { workspace = true }
 # any-frontmatter's `merge` extra is yaml-merge; the dev group installs it.
@@ -98,7 +98,7 @@ dev = [
     "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
     "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
     "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
-    "anyllm[agent,anthropic,openai,claude-code-sdk]",  # anyllm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base anyllm stays SDK-free; each backend is opt-in)
+    "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
     "zendriver>=0.15,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
     "pyrefly>=1.3,<2",
     "types-openpyxl>=3.1.5.20260827",
@@ -309,7 +309,7 @@ testpaths = [
     "packages/any-markdown/tests",
     "packages/anyembed/tests",
     "packages/any-frontmatter/tests",
-    "packages/anyllm/tests",
+    "packages/any-llm/tests",
     "packages/app-dirs/tests",
     "packages/asgi-token-gate/tests",
     "packages/any-local-service/tests",
@@ -431,7 +431,7 @@ root_packages = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -537,7 +537,7 @@ source_modules = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -645,7 +645,7 @@ modules = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -769,9 +769,9 @@ ignore_imports = [
     "http_cache -> sqlite_resource",
     "http_cache -> any_ttl_cache",
     "llm_cache -> any_ttl_cache",
-    "llm_cache -> anyllm",
-    "anyllm.providers.* -> any_agent",
-    "anyllm.providers.* -> child_env",
+    "llm_cache -> any_llm",
+    "any_llm.providers.* -> any_agent",
+    "any_llm.providers.* -> child_env",
     "page_tsv.page -> lean_wire",
     "page_tsv.render -> lean_wire",
     "any_lease.leases -> process_lock",
@@ -943,6 +943,8 @@ deprecated = "error"
 untyped-import = "error"
 unnecessary-type-conversion = "error"
 unannotated-return = "error"
+unused-coroutine = "error"
+explicit-any = "error"
 no-any-return-explicit = "error"
 no-any-return-implicit = "error"
 unused-ignore = "error"
@@ -1042,6 +1044,10 @@ implicit-any-attribute = false
 implicit-any-empty-container = false
 unannotated-return = false
 
+
+# explicit-any is an error (owner, 2026-12-03: no written Any). Debt ledger, bead shelf-BEAD: each block below switches it off for one
+# package's src until that package is cleaned; delete the block with the last site. The tests blocks above carry the same switch (stage 2).
+# Only the FIRST matching sub-config applies, so a package block sits where no earlier block matches its src.
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]
 # bench/corpus (source PDFs, binary) + bench/outputs (raw engine output, incl.
@@ -1147,7 +1153,7 @@ packages = [
     "any-work",
     "any-yaml",
     "anyembed",
-    "anyllm",
+    "any-llm",
     "app-dirs",
     "asgi-token-gate",
     "async-scope",

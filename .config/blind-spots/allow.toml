@@ -1,0 +1,8 @@
+# Files the type checker or the linter is blind to on purpose (blueprint.blind_spots): each key is a path or an fnmatch pattern, each with its reason.
+# An entry that no longer matches a blind file fails, so this list only shrinks.
+[allow]
+"conftest.py" = "root test support: outside pyrefly project-includes (packages, tools); including tests/ and conftest.py reports 112 strict errors (2026-12-02), a decision for the owner"
+"tests/*" = "root architecture tests: outside pyrefly project-includes; the same 112 strict errors as conftest.py"
+"evals/*" = "eval fixtures are sample repos fed to blueprint, never the shelf's own code: ruff excludes them and pyrefly does not include them"
+"packages/convert-md/bench/engines/run_*.py" = "bench probes whose engines are never installed in the shared venv (pyproject [tool.pyrefly] project-excludes)"
+"packages/convert-md/bench/corpus/docx/_generate.py" = "fixture generator doing low-level oxml surgery, run isolated (pyproject [tool.pyrefly] project-excludes)"

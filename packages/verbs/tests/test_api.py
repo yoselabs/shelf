@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload, override
+from typing import TYPE_CHECKING, Literal, overload, override
 
 import httpx
 import pytest
@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from a2effect import AppError
+    from mcp.types import CallToolRequestParams
+    from starlette.applications import Starlette
+    from starlette.types import ASGIApp
 
 CHANGES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
@@ -74,7 +77,7 @@ def server(calls: Calls) -> FastMCP:
         calls.names.append("find")
         return NoteBatch(notes=[Note(id=str(limit), text=text)])
 
-    def query(where: dict[str, Any]) -> NoteBatch:  # Any: a JSON filter
+    def query(where: dict[str, object]) -> NoteBatch:  # a JSON filter
         """A read whose input is an object."""
         return NoteBatch(notes=[])
 
@@ -111,17 +114,17 @@ GOLDEN = Path(__file__).parent / "golden" / "openapi.json"
 BASE = "http://app.test"
 
 
-async def _client(app: Any) -> httpx.AsyncClient:  # Any: an ASGI app
+async def _client(app: ASGIApp) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE)
 
 
 @pytest.fixture
-async def app(server: FastMCP) -> Any:  # Any: an ASGI app
+async def app(server: FastMCP) -> Starlette:
     return await verbs.mount(server, etag=lambda: "r1", errors=errors())
 
 
 @pytest.fixture
-async def http(app: Any) -> AsyncIterator[httpx.AsyncClient]:  # Any: an ASGI app
+async def http(app: ASGIApp) -> AsyncIterator[httpx.AsyncClient]:
     async with await _client(app) as client:
         yield client
 
@@ -225,7 +228,7 @@ async def test_a_write_and_a_big_read_are_json_posts(http: httpx.AsyncClient) ->
     ],
 )
 async def test_a_failure_is_problem_json_with_the_status_of_its_class(
-    http: httpx.AsyncClient, request_: tuple[str, str, dict[str, Any]], status: int, code: str | None
+    http: httpx.AsyncClient, request_: tuple[str, str, dict[str, object]], status: int, code: str | None
 ) -> None:
     method, path, body = request_
     reply = await http.request(method, path, json=body or None)
@@ -253,8 +256,8 @@ class _Guard(Middleware):
 
     @override
     async def on_call_tool(
-        self, context: MiddlewareContext[Any], call_next: CallNext[Any, ToolResult]
-    ) -> ToolResult:  # Any: fastmcp's generics
+        self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
         try:
             return await call_next(context)
         except ToolError as exc:
@@ -278,7 +281,7 @@ async def test_a_write_from_another_origin_is_refused_and_a_same_origin_one_is_n
     assert (await http.post("/v1/write", json={"note": "n", "text": "t"}, headers={"Origin": BASE})).status_code == 200
 
 
-async def test_every_route_answers_401_behind_the_token_gate(app: Any) -> None:  # Any: an ASGI app
+async def test_every_route_answers_401_behind_the_token_gate(app: Starlette) -> None:
     gated = StaticTokenGate(app, "secret", header="X-Token")
     routes = [r for r in app.routes if isinstance(r, Route)]
     assert len(routes) == 9

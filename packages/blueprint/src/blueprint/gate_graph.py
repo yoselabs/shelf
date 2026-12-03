@@ -11,7 +11,9 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from blueprint.model import as_list
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -167,19 +169,19 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
     return Gate(name, text, recipes, stepped=stepped)
 
 
-def _fragment(part: Any, assignments: dict[str, Any], depth: int) -> str:
+def _fragment(part: object, assignments: dict[str, object], depth: int) -> str:
     """A body line's piece: literal text, or a list of expressions interpolated from `{{ }}`."""
     if isinstance(part, str):
         return part
-    return "".join(_expression(e, assignments, depth) for e in part)
+    return "".join(_expression(e, assignments, depth) for e in as_list(part))
 
 
-def _expression(expr: Any, assignments: dict[str, Any], depth: int) -> str:
+def _expression(expr: object, assignments: dict[str, object], depth: int) -> str:
     if isinstance(expr, str):
         return expr
-    kind, *rest = expr
+    kind, *rest = as_list(expr)
     if kind == "variable":
-        value = assignments.get(rest[0])
+        value = assignments.get(str(rest[0]))
         # A recipe parameter is not an assignment: it stays `{{name}}`. Depth guards a self-referencing assignment.
         return _expression(value, assignments, depth + 1) if value is not None and depth < 8 else "{{" + str(rest[0]) + "}}"
     if kind == "call":

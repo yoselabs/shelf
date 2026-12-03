@@ -1,14 +1,14 @@
 [project]
 name = "llm-cache"
 version = "0.2.0"
-description = "A sqlite-backed TTL cache for LLM completions, keyed on (key, model) and speaking anyllm.Completion."
+description = "A sqlite-backed TTL cache for LLM completions, keyed on (key, model) and speaking any_llm.Completion."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
     "aiosqlite>=0.20,<1",
-    "anyllm>=0.5,<1",
+    "any-llm>=0.5,<1",
     "any-ttl-cache",
     "content-digest>=0.2,<1",
 ]

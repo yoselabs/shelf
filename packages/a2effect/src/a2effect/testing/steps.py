@@ -12,7 +12,7 @@ value.
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Protocol
 
 from pytest_bdd import parsers, then
 
@@ -23,9 +23,9 @@ class Outcome(Protocol):
     """What the suite's ``outcome`` fixture returns: the last call's result or refusal."""
 
     @property
-    def last(self) -> Any: ...  # Any: the last result of any tool call
+    def last(self) -> object: ...
     @property
-    def error(self) -> dict[str, Any] | None: ...  # Any: error details are caller-defined JSON
+    def error(self) -> dict[str, object] | None: ...
 
 
 @then(parsers.parse('the call is refused with "{code}"'))

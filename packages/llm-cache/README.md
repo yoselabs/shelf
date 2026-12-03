@@ -2,12 +2,12 @@
 
 A sqlite-backed TTL cache for LLM completions, keyed on `(key, model)`. Stop
 caring about the sqlite plumbing of *"have I already asked this exact thing of
-this exact model?"* — the cache stores and returns `anyllm.Completion`, the same
+this exact model?"* — the cache stores and returns `any_llm.Completion`, the same
 currency the provider returns, so a hit is a drop-in for a call.
 
 ```python
 import aiosqlite
-from anyllm import build_adapter
+from any_llm import build_adapter
 from llm_cache import LlmCache, make_key
 
 conn = await aiosqlite.connect("app.db")

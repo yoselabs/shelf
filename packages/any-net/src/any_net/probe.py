@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 from any_versioned import Versioned
 from atomic_io import atomic_write_text
@@ -128,11 +129,24 @@ def record(path: str | Path, result: Probe) -> Probe:
     return stored
 
 
+class _StoredProbe(TypedDict):
+    """The stored row as ``record`` writes it (``ms`` and ``since`` arrived in later writes)."""
+
+    up: bool
+    ip_up: bool
+    why: str
+    hosts: dict[str, str]
+    at: float
+    ms: NotRequired[int]
+    since: NotRequired[float | None]
+
+
 def last(path: str | Path) -> Probe | None:
     """The stored probe whatever its age; None when absent, unreadable, malformed or of a format version this reader does not know."""
     try:
-        d = _STORED.read(json.loads(Path(path).read_text(encoding="utf-8")))  # UnknownVersionError is a ValueError
-        return Probe(bool(d["up"]), bool(d["ip_up"]), str(d["why"]), dict(d["hosts"]), float(d["at"]), int(d.get("ms", 0)), d.get("since"))
+        # UnknownVersionError is a ValueError
+        d = cast("_StoredProbe", _STORED.read(json.loads(Path(path).read_text(encoding="utf-8"))))
+        return Probe(d["up"], d["ip_up"], d["why"], dict(d["hosts"]), float(d["at"]), d.get("ms", 0), d.get("since"))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

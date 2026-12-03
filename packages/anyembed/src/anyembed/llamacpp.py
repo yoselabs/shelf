@@ -29,14 +29,25 @@ import atexit
 import threading
 import weakref
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from anyembed.errors import AnyEmbedError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 Pooling = Literal["cls", "mean", "last"]
+
+
+class LlamaModel(Protocol):
+    """The slice of ``llama_cpp.Llama`` used here: tokenizing, detokenizing and embedding."""
+
+    def tokenize(self, text: bytes, /, *, add_bos: bool) -> list[int]: ...
+
+    def detokenize(self, tokens: list[int], /) -> bytes: ...
+
+    def embed(self, texts: list[str], /, *, normalize: bool) -> Sequence[Sequence[float]]: ...
+
 
 #: ``llama_pooling_type`` values (llama.h).
 _POOLING: dict[str, int] = {"mean": 1, "cls": 2, "last": 3}
@@ -59,7 +70,7 @@ class LlamaCppEmbedder:
         max_tokens: int = 512,
         gpu: bool = True,
         offline: bool = True,
-        loader: Callable[..., Any] | None = None,  # Any: llama_cpp.Llama's untyped constructor, injected by tests
+        loader: Callable[..., LlamaModel] | None = None,
     ) -> None:
         """``path`` names the GGUF file; or ``repo_id`` + ``filename`` find it in the Hugging Face cache.
 
@@ -85,8 +96,8 @@ class LlamaCppEmbedder:
         self._offline = offline
         self._loader = loader
         self._lock = threading.Lock()
-        self._llm: Any = None
-        self._vocab: Any = None
+        self._llm: LlamaModel | None = None
+        self._vocab: LlamaModel | None = None
 
     @property
     def max_tokens(self) -> int:
@@ -109,7 +120,7 @@ class LlamaCppEmbedder:
             msg = f"GGUF model {self.model_id!r} ({repo_id}/{filename}) could not be found (offline={self._offline}): {exc}"
             raise AnyEmbedError(msg) from exc
 
-    def _ensure(self) -> Any:
+    def _ensure(self) -> LlamaModel:
         """Load the model once. Call with the lock held."""
         if self._llm is not None:
             return self._llm
@@ -122,7 +133,7 @@ class LlamaCppEmbedder:
                 loader = Llama
             # One sequence of at most `max_tokens` per decode: on Metal a bigger batch packs
             # several sequences into one KV cache and runs slower, not faster.
-            self._llm = loader(
+            llm = loader(
                 model_path=str(path),
                 embedding=True,
                 pooling_type=_POOLING[self._pooling],
@@ -135,10 +146,11 @@ class LlamaCppEmbedder:
         except Exception as exc:
             msg = f"GGUF model {self.model_id!r} could not be loaded from {path}: {exc}"
             raise AnyEmbedError(msg) from exc
+        self._llm = llm
         atexit.register(_close_at_exit, weakref.ref(self))
-        return self._llm
+        return llm
 
-    def _tokenizer(self) -> Any:
+    def _tokenizer(self) -> LlamaModel:
         """The loaded model, or else a vocabulary-only load of the same file: counting
         tokens needs no weights and no GPU. Call with the lock held."""
         if self._llm is not None:
@@ -151,10 +163,11 @@ class LlamaCppEmbedder:
                     from llama_cpp import Llama  # noqa: PLC0415 — heavy, lazy
 
                     loader = Llama
-                self._vocab = loader(model_path=str(path), vocab_only=True, verbose=False)
+                vocab = loader(model_path=str(path), vocab_only=True, verbose=False)
             except Exception as exc:
                 msg = f"GGUF model {self.model_id!r} vocabulary could not be loaded from {path}: {exc}"
                 raise AnyEmbedError(msg) from exc
+            self._vocab = vocab
             # Freed at exit like the model: left to module teardown, `Llama.__del__` raises.
             atexit.register(_close_at_exit, weakref.ref(self))
         return self._vocab
@@ -175,10 +188,11 @@ class LlamaCppEmbedder:
             llm, self._llm = self._llm, None
             vocab, self._vocab = self._vocab, None
         for handle in (llm, vocab):
-            if handle is not None and hasattr(handle, "close"):
-                handle.close()
+            closer = getattr(handle, "close", None)
+            if callable(closer):
+                closer()
 
-    def _truncate(self, llm: Any, text: str) -> str:
+    def _truncate(self, llm: LlamaModel, text: str) -> str:
         tokens: list[int] = llm.tokenize(text.encode("utf-8"), add_bos=True)
         if len(tokens) <= self._max_tokens:
             return text
@@ -192,7 +206,7 @@ class LlamaCppEmbedder:
         with self._lock:
             llm = self._ensure()
             try:
-                vectors: list[list[float]] = llm.embed([self._truncate(llm, t) for t in texts], normalize=True)
+                vectors = llm.embed([self._truncate(llm, t) for t in texts], normalize=True)
             except Exception as exc:
                 msg = f"GGUF model {self.model_id!r} failed to embed: {exc}"
                 raise AnyEmbedError(msg) from exc

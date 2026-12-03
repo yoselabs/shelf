@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 if TYPE_CHECKING:
     import resource
+    from collections.abc import Callable
     from types import FrameType, TracebackType
 
 HELD = (signal.SIGTERM, signal.SIGINT)
@@ -33,7 +34,7 @@ class TermHold:
     """
 
     def __init__(self) -> None:
-        self.old: dict[int, Any] = {}
+        self.old: dict[int, Callable[[int, FrameType | None], object]] = {}
         self.held: list[int] = []
 
     def __enter__(self) -> Self:
@@ -112,7 +113,7 @@ class MeasuredPopen(subprocess.Popen[bytes]):
         return self.returncode
 
 
-def popen_held(*args: Any, **kwargs: Any) -> tuple[MeasuredPopen, TermHold]:  # Any: passed through to subprocess.Popen unchanged
+def popen_held(*args: Any, **kwargs: Any) -> tuple[MeasuredPopen, TermHold]:  # pyrefly: ignore[explicit-any]  # Any: boundary: passed through to subprocess.Popen unchanged
     """``(MeasuredPopen(*args, **kwargs), hold)``; the caller calls ``hold.replay()`` inside the ``try`` that stops the child."""
     with TermHold() as hold:
         return MeasuredPopen(*args, **kwargs), hold

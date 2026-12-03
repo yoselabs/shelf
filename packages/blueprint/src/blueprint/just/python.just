@@ -70,6 +70,14 @@ deps-all: (deps "all")
 stdlib-shadow:
     uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}
 
+# Every tracked Python file is one the type checker and the linter both report on: a planted defect appended to a temp copy of each file
+# must be reported by pyrefly and ruff (a too-wide exclude, an `ignore-errors` header or a rule ignored per file makes a file the gate
+# passes unread). The repo's reasoned exceptions: .config/blind-spots/allow.toml. The repo itself is never written to.
+[working-directory('@PY@')]
+[group('gate')]
+blind-spots:
+    uv run python -I -m blueprint.blind_spots --repo {{ justfile_directory() }}
+
 # No locked dependency has a known vulnerability, except those .config/dep-audit/exceptions.toml allows until a date (each with a reason
 # and an `until`; one no longer reported fails too). `check` runs it when uv.lock or a pyproject.toml changed; `check-all` always. Needs
 # the network: offline it says so and passes without recording the tree. pip-audit is a dev dependency (`uv add --dev pip-audit`).

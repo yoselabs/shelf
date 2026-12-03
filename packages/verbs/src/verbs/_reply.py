@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -16,6 +16,6 @@ class Reply(Generic[T]):
     exit_code: int | None = None
 
 
-def unwrap(value: Any) -> Any:  # Any: any verb's value
+def unwrap(value: object) -> object:
     """The value a surface without exit codes sends: a `Reply`'s own, else the value."""
     return value.value if isinstance(value, Reply) else value

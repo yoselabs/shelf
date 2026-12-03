@@ -14,7 +14,7 @@ loop don't compose cleanly — this sidesteps that entirely.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Self
+from typing import Self
 
 import pytest
 from async_scope import Lazy, ResourceScope, memoized
@@ -111,7 +111,7 @@ def test_property_memoized_builds_exactly_once_for_any_concurrency(n: int) -> No
     fixed N=20 in the example suite.
     """
 
-    async def run() -> tuple[int, list[Any]]:
+    async def run() -> tuple[int, list[object]]:
         builds = 0
 
         async def _factory() -> object:

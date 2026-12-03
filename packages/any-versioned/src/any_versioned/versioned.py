@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
-Migration = Callable[[dict[str, Any]], dict[str, Any]]  # Any: a stored JSON document
+Migration = Callable[[dict[str, object]], dict[str, object]]
 """One step: the body at version N -> the body at version N + 1. It returns a new dict and must not change its argument's nested values."""
 
 
@@ -39,11 +38,11 @@ class Versioned:
     def readable(self) -> tuple[int, ...]:
         return (*sorted(self.migrations), self.current)
 
-    def stamp(self, body: Mapping[str, Any]) -> dict[str, Any]:  # Any: a stored JSON document
+    def stamp(self, body: Mapping[str, object]) -> dict[str, object]:
         """`body` with the current version first."""
         return {self.key: self.current, **body}
 
-    def read(self, raw: Mapping[str, Any]) -> dict[str, Any]:  # Any: a stored JSON document, as parsed
+    def read(self, raw: Mapping[str, object]) -> dict[str, object]:
         """The body of `raw` at the current version, the version key removed. `raw` is not changed.
 
         Raises UnknownVersionError when the key is absent or its value is not a readable version.

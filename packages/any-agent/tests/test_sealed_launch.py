@@ -4,12 +4,15 @@ Asserted on the final LaunchSpec each harness returns, with a hostile fictional 
 No child process, no model.
 """
 
+import dataclasses
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from any_agent import ClaudeHarness, CodexHarness, LaunchInputs, OpenCodeHarness
+
+replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
 
 SEALED_CLAUDE = (
     "-p",
@@ -40,18 +43,18 @@ def hostile(tmp_path: Path) -> tuple[Path, Path, Path]:
     return home, project, mark
 
 
-def claude_inputs(project: Path, **kw: Any) -> LaunchInputs:
-    base: dict[str, Any] = {
-        "exe": "/bin/claude",
-        "cwd": str(project),
-        "model": "",
-        "effort": "low",
-        "prompt": "question",
-        "env": {"ANTHROPIC_API_KEY": "must-not-bill", "PATH": "/bin"},
-        "system": "rules",
-        "sealed": True,
-    }
-    return LaunchInputs(**(base | kw))
+def claude_inputs(project: Path, **kw: object) -> LaunchInputs:
+    base = LaunchInputs(
+        exe="/bin/claude",
+        cwd=str(project),
+        model="",
+        effort="low",
+        prompt="question",
+        env={"ANTHROPIC_API_KEY": "must-not-bill", "PATH": "/bin"},
+        system="rules",
+        sealed=True,
+    )
+    return replace_inputs(base, **kw)
 
 
 def test_claude_sealed_argv_names_every_closed_door(tmp_path):
@@ -117,17 +120,17 @@ def test_claude_unsealed_launch_is_unchanged(tmp_path):
     assert "--append-system-prompt" in spec.argv
 
 
-def codex_inputs(project: Path, **kw: Any) -> LaunchInputs:
-    base: dict[str, Any] = {
-        "exe": "/bin/codex",
-        "cwd": str(project),
-        "model": "",
-        "effort": "low",
-        "prompt": "rules\n\nquestion",
-        "env": {"PATH": "/bin"},
-        "sealed": True,
-    }
-    return LaunchInputs(**(base | kw))
+def codex_inputs(project: Path, **kw: object) -> LaunchInputs:
+    base = LaunchInputs(
+        exe="/bin/codex",
+        cwd=str(project),
+        model="",
+        effort="low",
+        prompt="rules\n\nquestion",
+        env={"PATH": "/bin"},
+        sealed=True,
+    )
+    return replace_inputs(base, **kw)
 
 
 def test_codex_sealed_argv_ignores_user_config_and_rules(tmp_path):

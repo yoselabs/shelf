@@ -20,9 +20,12 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
-from selectolax.parser import HTMLParser
+from selectolax.parser import HTMLParser, Node
+
+from ._ld import ld_entries, microdata_to_ld
+from ._shapes import JsonContainer, JsonInput, JsonObject
 
 JsonSource = Literal[
     "next_data",
@@ -51,7 +54,7 @@ class JsonPayload:
     """
 
     source: JsonSource
-    data: dict[str, Any] | list[Any]  # Any: extracted JSON, foreign data
+    data: JsonContainer
     script_id: str | None
     byte_size: int
 
@@ -248,7 +251,7 @@ def rank_payloads(payloads: list[JsonPayload]) -> list[JsonPayload]:
     return sorted(payloads, key=lambda p: (bucket(p), -p.byte_size))
 
 
-def _ld_json_strong(data: dict[str, Any] | list[Any]) -> bool:
+def _ld_json_strong(data: JsonInput) -> bool:
     """Report whether an LD-JSON payload carries a strong (answer-bearing) schema.
 
     A payload is strong if it (or a top-level ``@graph`` entry) is one of the
@@ -261,7 +264,7 @@ def _ld_json_strong(data: dict[str, Any] | list[Any]) -> bool:
     Returns:
         True when a preferred, sufficiently-populated type is present.
     """
-    candidates: list[dict[str, Any]] = []
+    candidates: list[JsonObject] = []
     if isinstance(data, dict):
         graph = data.get("@graph")
         if isinstance(graph, list):
@@ -370,7 +373,7 @@ def _balanced_json_expr(js: str, start: int) -> str | None:
     return None
 
 
-def _try_parse(body: str) -> dict[str, Any] | list[Any] | None:
+def _try_parse(body: str) -> JsonContainer | None:
     """Parse ``body`` as JSON, returning the container value or ``None``.
 
     Args:
@@ -418,7 +421,7 @@ def _extract_microdata_and_og(tree: HTMLParser) -> list[JsonPayload]:
             byte_size = len(json.dumps(items))
         except (TypeError, ValueError):
             byte_size = 0
-        out.append(JsonPayload(source="microdata", data=items, script_id=None, byte_size=byte_size))
+        out.append(JsonPayload(source="microdata", data=[*items], script_id=None, byte_size=byte_size))
 
     og = _collect_opengraph(tree)
     if og:
@@ -426,7 +429,7 @@ def _extract_microdata_and_og(tree: HTMLParser) -> list[JsonPayload]:
             byte_size = len(json.dumps(og))
         except (TypeError, ValueError):
             byte_size = 0
-        out.append(JsonPayload(source="opengraph", data=og, script_id=None, byte_size=byte_size))
+        out.append(JsonPayload(source="opengraph", data={**og}, script_id=None, byte_size=byte_size))
 
     return out
 
@@ -452,7 +455,7 @@ _MICRODATA_VALUE_ATTR: dict[str, str] = {
 }
 
 
-def _walk_microdata(tree: HTMLParser) -> list[dict[str, Any]]:
+def _walk_microdata(tree: HTMLParser) -> list[JsonObject]:
     """Walk every top-level ``[itemscope]`` node and collect its properties.
 
     Top-level = scope nodes whose nearest ``[itemscope]`` ancestor is themselves.
@@ -467,7 +470,7 @@ def _walk_microdata(tree: HTMLParser) -> list[dict[str, Any]]:
     scopes = tree.css("[itemscope]")
     if not scopes:
         return []
-    out: list[dict[str, Any]] = []
+    out: list[JsonObject] = []
     for node in scopes:
         # Skip if a parent is also itemscope (we only want top-level entries).
         parent = node.parent
@@ -484,7 +487,7 @@ def _walk_microdata(tree: HTMLParser) -> list[dict[str, Any]]:
     return out
 
 
-def _extract_microdata_item(scope_node: Any) -> dict[str, Any]:
+def _extract_microdata_item(scope_node: Node) -> JsonObject:
     """Collect a single microdata item's type and properties.
 
     Args:
@@ -495,7 +498,7 @@ def _extract_microdata_item(scope_node: Any) -> dict[str, Any]:
     """
     itemtype = (scope_node.attributes.get("itemtype") or "").strip()
     types = [t for t in itemtype.split() if t]
-    properties: dict[str, Any] = {}
+    properties: JsonObject = {}
 
     # Collect [itemprop] descendants that do not belong to a deeper itemscope.
     for prop in scope_node.css("[itemprop]"):
@@ -503,7 +506,7 @@ def _extract_microdata_item(scope_node: Any) -> dict[str, Any]:
             continue
         # Walk up to confirm `prop` is owned by `scope_node` (not a nested scope).
         parent = prop.parent
-        owner: Any = None
+        owner: Node | None = None
         while parent is not None:
             attrs = parent.attributes
             if attrs is not None and "itemscope" in attrs:
@@ -519,7 +522,7 @@ def _extract_microdata_item(scope_node: Any) -> dict[str, Any]:
 
         prop_attrs = prop.attributes
         if prop_attrs is not None and "itemscope" in prop_attrs:
-            value: Any = _extract_microdata_item(prop)
+            value: JsonObject | str = _extract_microdata_item(prop)
         else:
             value = _microdata_value_of(prop)
 
@@ -535,7 +538,7 @@ def _extract_microdata_item(scope_node: Any) -> dict[str, Any]:
     return {"type": types, "properties": properties}
 
 
-def _microdata_value_of(node: Any) -> str:
+def _microdata_value_of(node: Node) -> str:
     """Return a microdata property node's value per the WHATWG value table.
 
     Args:
@@ -579,7 +582,7 @@ def _collect_opengraph(tree: HTMLParser) -> dict[str, str]:
     return out
 
 
-def _microdata_strong(data: dict[str, Any] | list[Any]) -> bool:
+def _microdata_strong(data: JsonInput) -> bool:
     """Report whether microdata output carries a strong (answer-bearing) type.
 
     Microdata items come through as ``{"type": ["https://schema.org/Product"],
@@ -592,7 +595,7 @@ def _microdata_strong(data: dict[str, Any] | list[Any]) -> bool:
     Returns:
         True when a preferred, sufficiently-populated type is present.
     """
-    items: list[dict[str, Any]] = []
+    items: list[JsonObject] = []
     if isinstance(data, list):
         items = [it for it in data if isinstance(it, dict)]
     elif isinstance(data, dict):
@@ -610,7 +613,7 @@ def _microdata_strong(data: dict[str, Any] | list[Any]) -> bool:
         if not types & _PREFERRED_LD_TYPES:
             continue
         raw_props = entry.get("properties")
-        props: dict[str, Any] = raw_props if isinstance(raw_props, dict) else entry
+        props: JsonObject = raw_props if isinstance(raw_props, dict) else entry
         populated = sum(1 for k, v in props.items() if not k.startswith("@") and v not in (None, "", [], {}))
         if populated >= _MIN_LD_FIELDS:
             return True
@@ -711,86 +714,10 @@ def is_answer_bearing(payload: JsonPayload) -> bool:
     return False
 
 
-def microdata_to_ld(data: dict[str, Any] | list[Any]) -> list[dict[str, Any]]:  # Any: extracted JSON, foreign data
-    """Flatten a ``microdata`` payload into LD-JSON shape.
-
-    Microdata comes out of the extractor as
-    ``{"type": ["https://schema.org/Product"], "properties": {"name": ...}}``,
-    which is not the shape anything else in the schema.org world speaks. This
-    maps ``type`` to ``@type`` (last URL segment, so ``Product``) and promotes
-    ``properties`` to direct keys, so ONE walker can consume `ld_json` and
-    `microdata` alike.
-
-    **Why this lives here rather than in each consumer.** The package already
-    decodes this shape internally — `rank_payloads` reaches into
-    ``{"type", "properties"}`` to score a microdata payload — so emitting it
-    raw meant shipping a source every consumer had to write a private adapter
-    for before it was usable. A detector that emits a shape only it can read is
-    emitting half a capability.
-
-    Args:
-        data: The value of a ``source="microdata"`` payload — a list of items or
-            a single item dict.
-
-    Returns:
-        LD-JSON-shaped entries. An item with no recognizable ``type`` still
-        yields its properties, so a partially-marked-up page is not dropped.
-    """
-    items: list[dict[str, Any]] = []
-    if isinstance(data, list):
-        items = [it for it in data if isinstance(it, dict)]
-    elif isinstance(data, dict):
-        items = [data]
-
-    out: list[dict[str, Any]] = []
-    for item in items:
-        raw_types = item.get("type") or item.get("@type")
-        type_value: str | list[str] | None = None
-        if isinstance(raw_types, str):
-            type_value = raw_types.rsplit("/", 1)[-1]
-        elif isinstance(raw_types, list):
-            type_value = [t.rsplit("/", 1)[-1] for t in raw_types if isinstance(t, str)]
-        raw_props = item.get("properties")
-        props: dict[str, Any] = raw_props if isinstance(raw_props, dict) else {}
-        entry: dict[str, Any] = {"@type": type_value} if type_value is not None else {}
-        entry.update(props)
-        out.append(entry)
-    return out
-
-
-def ld_entries(data: dict[str, Any] | list[Any]) -> list[dict[str, Any]]:  # Any: extracted JSON, foreign data
-    """The entity entries in an LD-JSON payload, whatever container it arrived in.
-
-    LD-JSON reaches a consumer as one of three things and a walker that handles
-    only the obvious one silently sees nothing on the other two: a bare entity
-    object, a list of them, or a single object whose real content is under
-    ``@graph`` (which is what a page emitting several linked entities produces,
-    and therefore what the richest pages emit).
-
-    ``@graph`` is the one that bites: the outer object looks like a valid entity
-    — it has keys, it is a dict — so a consumer that does not know to descend
-    finds one contentless entry rather than none, which reads as "this page has
-    little structured data" rather than as a bug.
-
-    Args:
-        data: A parsed LD-JSON payload value.
-
-    Returns:
-        The dict entries, in document order. Non-dict members are dropped.
-    """
-    out: list[dict[str, Any]] = []
-    if isinstance(data, dict):
-        graph = data.get("@graph")
-        if isinstance(graph, list):
-            out.extend(item for item in graph if isinstance(item, dict))
-        else:
-            out.append(data)
-    elif isinstance(data, list):
-        out.extend(item for item in data if isinstance(item, dict))
-    return out
-
-
 __all__ = [
+    "JsonContainer",
+    "JsonInput",
+    "JsonObject",
     "JsonPayload",
     "JsonSource",
     "extract_json_payloads",

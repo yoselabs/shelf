@@ -2,7 +2,7 @@
 
 Stop caring about the sqlite plumbing of "have I already asked this exact thing
 of this exact model?". :class:`LlmCache` stores and returns
-:class:`anyllm.Completion` — the same currency the provider hands back — so a hit
+:class:`any_llm.Completion` — the same currency the provider hands back — so a hit
 is a drop-in for a call: the token counts, cost, and latency of the original
 completion ride along, and the caller decides how to account for the (free) hit.
 
@@ -12,7 +12,7 @@ determines answer identity — content, question, template, system prompt. Diffe
 ``model`` is always a distinct slot, so a model swap never reads a stale answer.
 Entries self-expire after ``ttl_s`` and are evicted lazily on the read that
 surfaces them (plus a manual :meth:`evict_expired`); the table, expiry and clock are
-:class:`any_ttl_cache.TtlTable`'s, the key and the :class:`~anyllm.Completion` shape are this module's.
+:class:`any_ttl_cache.TtlTable`'s, the key and the :class:`~any_llm.Completion` shape are this module's.
 
 Connection-agnostic: the caller injects an open :class:`aiosqlite.Connection`
 (e.g. from ``sqlite-resource``) — the cache owns its table, never the connection
@@ -22,10 +22,10 @@ lifecycle, so it can share one sqlite file with other tables.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
+from any_llm import Completion
 from any_ttl_cache import TtlTable
-from anyllm import Completion
 from content_digest import digest_text
 
 if TYPE_CHECKING:
@@ -109,7 +109,7 @@ class LlmCache:
         """Return the cached completion for ``(key, model)`` if fresh, else ``None``.
 
         An expired row is deleted lazily on the read that surfaces it (along with
-        any other expired rows). The returned :class:`~anyllm.Completion` carries
+        any other expired rows). The returned :class:`~any_llm.Completion` carries
         the *original* cost/tokens/latency — the caller decides how to account for
         a hit (e.g. zero the cost, stash the original).
         """
@@ -117,14 +117,14 @@ class LlmCache:
         entry = await self._table.get(self._conn, (key, model))
         if entry is None:
             return None
-        text, prompt_tokens, completion_tokens, cost_usd, latency_ms = entry.values
+        text, prompt_tokens, completion_tokens, cost_usd, latency_ms = cast("tuple[str, int, int, float, int]", entry.values)
         return Completion(
-            text=str(text),
+            text=text,
             model=model,
-            prompt_tokens=int(prompt_tokens),
-            completion_tokens=int(completion_tokens),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             cost_usd=float(cost_usd),
-            latency_ms=int(latency_ms),
+            latency_ms=latency_ms,
         )
 
     async def put(self, *, key: str, model: str, completion: Completion) -> None:

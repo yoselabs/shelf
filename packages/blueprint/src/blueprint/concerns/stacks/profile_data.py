@@ -5,7 +5,8 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+
+from blueprint.model import as_tables
 
 PROFILE_DIR = Path(__file__).resolve().parent.parent.parent / "profiles"
 
@@ -17,11 +18,11 @@ class Role:
     role: str
     tool: str = ""
     install: str = ""
-    config: tuple[dict[str, Any], ...] = ()  # Any: parsed TOML rows, keys read by the checks
+    config: tuple[dict[str, object], ...] = ()
     gate: str = ""
     # Other ways to prove the role runs: each is a `label`, a `gate` regex over the gate text, and
     # optionally a `path`/`contains` the repo's config must also hold.
-    alternatives: tuple[dict[str, Any], ...] = ()  # Any: parsed TOML rows
+    alternatives: tuple[dict[str, object], ...] = ()
     untested: str = ""
     na: str = ""
     # An outcome contract (instead of `gate`): the role is judged by what the gate does, whatever tool does it.
@@ -29,7 +30,7 @@ class Role:
     # where each `floors` entry is a `label`, a `gate` regex over the gate text and optionally a `path`/`contains` the repo must hold.
     outcome: str = ""
     runs: tuple[str, ...] = ()
-    floors: tuple[dict[str, Any], ...] = ()  # Any: parsed TOML rows
+    floors: tuple[dict[str, object], ...] = ()
     # Where the role's executable may live, besides PATH: `$PATH`, `$DOTNET_ROOT` or an absolute folder. A
     # toolchain role names them when a second install can be the one a tool resolves (Godot's dotnet).
     installs: tuple[str, ...] = ()
@@ -73,10 +74,10 @@ def load_profiles(directory: Path = PROFILE_DIR) -> dict[str, StackProfile]:
     by_stack = {data["stack"]: data for data in raw}
     profiles: dict[str, StackProfile] = {}
     for data in raw:
-        base: dict[str, Any] = by_stack[data["extends"]] if "extends" in data else {}
+        base: dict[str, object] = by_stack[data["extends"]] if "extends" in data else {}
         # `extends = "<stack>"`: the base's roles, with this file's own `[[role]]` rows replacing the ones of the same name.
         mine = {r["role"]: r for r in data.get("role", [])}
-        rows = [mine.pop(r["role"], r) for r in base.get("role", [])] + list(mine.values())
+        rows = [mine.pop(r["role"], r) for r in as_tables(base.get("role"))] + list(mine.values())
         roles = {
             r["role"]: Role(
                 role=r["role"],

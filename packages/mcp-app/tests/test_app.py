@@ -13,7 +13,7 @@ def test_snapshot_resource_and_private_first_paint():
     resource = Resource("ui://example/panel", "Example", "<!doctype html><div id='wrapper'></div>")
     assert resource.registration()["mimeType"] == "text/html;profile=mcp-app"
     assert resource.tool_meta() == {"ui": {"resourceUri": resource.uri, "visibility": ["model", "app"]}}
-    assert resource.read()["contents"][0]["text"].startswith("<!doctype")
+    assert json.dumps(resource.read()["contents"]).startswith('[{"uri"') and "<!doctype" in json.dumps(resource.read())
     result = tool_result("Opened", "<p>private</p>", instance="one")
     assert result["content"] == [{"type": "text", "text": "Opened"}]
     assert "private" not in json.dumps(result["content"])

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
@@ -14,6 +14,9 @@ from verbs._problem import classify
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+    from fastmcp.client.transports import FastMCPTransport
+
+    from verbs._jsondoc import JsonObject
 
 __all__ = ["Outcome", "Surface"]
 
@@ -24,7 +27,7 @@ class Outcome:
     code: str | None  # the wire `code` of a typed failure (HTTP only; an MCP error result carries text)
 
 
-async def _accept(*_: Any) -> dict[str, str]:  # Any: fastmcp's handler signature
+async def _accept(*_: object) -> dict[str, str]:  # fastmcp's handler signature
     return {"value": "yes"}
 
 
@@ -43,7 +46,7 @@ class Surface(StrEnum):
         async with self._client(server) as client:
             return {t.name for t in await client.list_tools()} == names
 
-    async def call(self, server: FastMCP, verb: str, arguments: dict[str, Any] | None = None) -> Outcome:  # Any: JSON
+    async def call(self, server: FastMCP, verb: str, arguments: JsonObject | None = None) -> Outcome:
         """One call; a failure is an `Outcome`, never an exception. HTTP is `server.call_tool` with no MCP session, as the routes do."""
         if self is Surface.HTTP:
             try:
@@ -55,5 +58,5 @@ class Surface(StrEnum):
             result = await client.call_tool(verb, arguments or {}, raise_on_error=False)
         return Outcome(ok=not result.is_error, code=None)
 
-    def _client(self, server: FastMCP) -> Client[Any]:  # Any: fastmcp's transport generic
+    def _client(self, server: FastMCP) -> Client[FastMCPTransport]:
         return Client(server, elicitation_handler=_accept if self is Surface.MCP_ELICITING else None)

@@ -6,7 +6,7 @@ import json
 import typing
 from collections import abc
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from content_digest import digest_text
@@ -27,12 +27,13 @@ from verbs._problem import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Awaitable, Callable, Iterable, Mapping
 
     from a2effect import AppError
     from fastmcp import FastMCP
     from starlette.requests import Request
 
+    from verbs._jsondoc import JsonObject
     from verbs._ops import Operation
 
 MAX_QUERY = 2048
@@ -84,13 +85,13 @@ def _handler(
     return handle
 
 
-async def _call(server: FastMCP, op: Operation, arguments: dict[str, Any], errors: Mapping[str, type[AppError]]) -> Response:  # Any: JSON
+async def _call(server: FastMCP, op: Operation, arguments: JsonObject, errors: Mapping[str, type[AppError]]) -> Response:
     try:
         result = await server.call_tool(op.tool, arguments)
     except Exception as exc:  # noqa: BLE001 - every failure of a tool call becomes a typed problem
         fault = argument_fault(exc, op.tool)
         if fault is not None:
-            return problem(render_fault(replace(fault, takes=tuple(op.args.get("properties", {})))))
+            return problem(render_fault(replace(fault, takes=tuple(cast("Iterable[str]", op.args.get("properties", {}))))))
         return problem(classify(exc))
     if not isinstance(result, ToolResult):
         return problem(InvalidArgumentError("the tool started a task; HTTP has no task protocol"))
@@ -104,14 +105,14 @@ async def _call(server: FastMCP, op: Operation, arguments: dict[str, Any], error
     return JSONResponse(payload)
 
 
-def _payload(op: Operation, text: list[str]) -> Any:  # Any: whatever the tool said
+def _payload(op: Operation, text: list[str]) -> object:
     """The JSON of a reply that came as text: a verb typed `str` answers that string, whatever it looks like."""
     if len(text) == 1:
         return text[0] if op.returns is str else _json(text[0])
     return _empty(op) if not text else {"text": text}
 
 
-def _query(request: Request) -> dict[str, str] | Response:
+def _query(request: Request) -> JsonObject | Response:
     if len(request.url.query) > MAX_QUERY:
         return problem(QueryTooLongError(f"a query over {MAX_QUERY} characters is refused; POST the same arguments as JSON"))
     items = request.query_params.multi_items()
@@ -120,7 +121,7 @@ def _query(request: Request) -> dict[str, str] | Response:
     return dict(items)
 
 
-async def _body(request: Request) -> dict[str, Any] | Response:  # Any: JSON
+async def _body(request: Request) -> JsonObject | Response:
     try:
         arguments = json.loads(await request.body() or b"{}")
     except ValueError:
@@ -150,12 +151,12 @@ def _etag(revision: str, request: Request) -> str:
     return f'"{digest_text(f"{revision}|{key}", length=32)}"'
 
 
-def _empty(op: Operation) -> list[Any] | None:  # Any: whatever the tool listed
+def _empty(op: Operation) -> list[object] | None:
     """A tool that said nothing: an empty list when it lists, else null (never `{"text": []}`)."""
     return [] if typing.get_origin(op.returns) in (list, abc.Sequence) or op.returns is list else None
 
 
-def _json(text: str) -> Any:  # Any: whatever the tool said
+def _json(text: str) -> object:
     try:
         return json.loads(text)
     except ValueError:

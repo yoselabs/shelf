@@ -6,31 +6,34 @@ import math
 import subprocess
 import sys
 import threading
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar, NoReturn, cast
 
 import pytest
 from anyembed import AnyEmbedError, Embedder, LlamaCppEmbedder
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from anyembed.llamacpp import Pooling
 
 
 class _FakeLlama:
     """Stands in for ``llama_cpp.Llama``: one token per word, wrapped in two special tokens."""
 
-    made: ClassVar[list[dict[str, Any]]] = []
+    made: ClassVar[list[dict[str, object]]] = []
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: object) -> None:
         _FakeLlama.made.append(kwargs)
         self.seen: list[list[str]] = []
         self.busy = False
 
-    def tokenize(self, text: bytes, add_bos: bool = True) -> list[bytes]:
+    def tokenize(self, text: bytes, add_bos: bool = True) -> list[int]:
         assert add_bos
-        return [b"<s>", *text.split(), b"</s>"]
+        return cast("list[int]", [b"<s>", *text.split(), b"</s>"])  # bytes stand in for token ids
 
-    def detokenize(self, tokens: list[bytes]) -> bytes:
-        return b" ".join(tokens)
+    def detokenize(self, tokens: list[int]) -> bytes:
+        return b" ".join(cast("list[bytes]", tokens))
 
     def embed(self, texts: list[str], normalize: bool = False) -> list[list[float]]:
         assert normalize
@@ -48,8 +51,19 @@ def _gguf(tmp_path: Path) -> Path:
     return path
 
 
-def _embedder(tmp_path: Path, **kwargs: Any) -> LlamaCppEmbedder:
-    return LlamaCppEmbedder(model_id="acme/m-q8_0", dim=3, path=_gguf(tmp_path), loader=_FakeLlama, **kwargs)
+def _embedder(
+    tmp_path: Path, *, pooling: Pooling = "cls", query_prefix: str = "", document_prefix: str = "", max_tokens: int = 512
+) -> LlamaCppEmbedder:
+    return LlamaCppEmbedder(
+        model_id="acme/m-q8_0",
+        dim=3,
+        path=_gguf(tmp_path),
+        loader=_FakeLlama,
+        pooling=pooling,
+        query_prefix=query_prefix,
+        document_prefix=document_prefix,
+        max_tokens=max_tokens,
+    )
 
 
 def test_surfaces_model_id_and_dim(tmp_path: Path) -> None:
@@ -75,7 +89,7 @@ def test_documents_and_queries_share_one_encoding_with_their_own_prefix(tmp_path
     emb = _embedder(tmp_path, query_prefix="q: ", document_prefix="d: ")
     emb.embed_documents(["one two"])
     emb.embed_query("one two")
-    llm = emb._llm
+    llm = cast("_FakeLlama", emb._llm)
     assert llm.seen == [["d: one two"], ["q: one two"]]
 
 
@@ -83,7 +97,7 @@ def test_a_long_text_keeps_its_first_tokens(tmp_path: Path) -> None:
     emb = _embedder(tmp_path, max_tokens=5)
     emb.embed_documents(["w1 w2 w3", "w1 w2 w3 w4 w5 w6"])
     # 5 tokens = <s> + 3 content + </s>
-    assert emb._llm.seen == [["w1 w2 w3", "w1 w2 w3"]]
+    assert cast("_FakeLlama", emb._llm).seen == [["w1 w2 w3", "w1 w2 w3"]]
 
 
 def test_no_texts_loads_nothing(tmp_path: Path) -> None:
@@ -130,7 +144,7 @@ def test_a_missing_repo_file_fails_loud_offline() -> None:
 
 
 def test_a_loader_failure_fails_loud(tmp_path: Path) -> None:
-    def broken(**_kwargs: Any) -> Any:
+    def broken(**_kwargs: object) -> NoReturn:
         msg = "bad magic"
         raise RuntimeError(msg)
 
@@ -236,7 +250,7 @@ def test_a_process_that_only_counted_tokens_exits_cleanly(tmp_path: Path) -> Non
 
 
 def test_a_vocabulary_load_is_closed_at_exit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    registered: list[Any] = []
+    registered: list[Callable[[], object]] = []
     monkeypatch.setattr("anyembed.llamacpp.atexit.register", lambda fn, ref: registered.append(ref))
     emb = _embedder(tmp_path)
     emb.count_tokens(["a"])

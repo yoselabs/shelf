@@ -20,7 +20,7 @@ to be available on the app; if missing, surface-parity tests are skipped, never 
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, Protocol, get_args, get_type_hints, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, get_args, get_type_hints, runtime_checkable
 
 import pytest
 
@@ -127,7 +127,7 @@ def contract_tests(  # noqa: C901 — three independent check categories share o
             tests["test_dead_enricher"] = test_dead_enricher
 
     if surface_parity and hasattr(app, "render_envelope_for"):
-        renderer: Callable[[str, AppError], dict[str, Any]] = getattr(app, "render_envelope_for")  # noqa: B009 - dynamic optional protocol member
+        renderer: Callable[[str, AppError], dict[str, object]] = getattr(app, "render_envelope_for")  # noqa: B009 - dynamic optional protocol member
         cases = [(tool.name, exc_type) for tool in tools for exc_type in tool.raises]
         if cases:
 
@@ -151,13 +151,13 @@ def contract_tests(  # noqa: C901 — three independent check categories share o
     return tests
 
 
-def _body(received: Any) -> dict[str, Any]:
+def _body(received: object) -> dict[str, object]:
     """The JSON body a caller received: an MCP result's structured content or first text block,
     a mapping as is, or JSON text parsed."""
     if isinstance(received, dict):
         return received
     if isinstance(received, str | bytes):
-        parsed: Any = json.loads(received)
+        parsed: object = json.loads(received)
         if not isinstance(parsed, dict):
             msg = f"the body is not a JSON object: {received!r}"
             raise AssertionError(msg)  # noqa: TRY004 — a test helper fails as an assertion, whatever the cause
@@ -173,7 +173,7 @@ def _body(received: Any) -> dict[str, Any]:
     return _body(text)
 
 
-def envelope_of(received: Any) -> dict[str, Any]:  # Any: whatever an MCP client returned
+def envelope_of(received: object) -> dict[str, object]:
     """The error envelope (``code``, ``message``, ``hint``, ``details``…) in what a caller received.
 
     ``received`` is an MCP tool result (``structured_content`` or its first text block holds
@@ -188,7 +188,7 @@ def envelope_of(received: Any) -> dict[str, Any]:  # Any: whatever an MCP client
     return error
 
 
-def assert_refused(received: Any, code: str) -> dict[str, Any]:  # Any: whatever an MCP client returned
+def assert_refused(received: object, code: str) -> dict[str, object]:
     """Assert ``received`` carries an envelope with ``code``; return the envelope.
 
     ``None`` means the call succeeded, which fails with that said."""

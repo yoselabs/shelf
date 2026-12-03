@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import Verdict
@@ -13,10 +13,11 @@ from blueprint.runner import run
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-_BUILD: dict[str, Any] = {"scripts": {"ui-css": "tailwindcss -i in.css -o out.css"}, "devDependencies": {"tailwindcss": "4.0.0"}}
+_BUILD_SCRIPTS = {"ui-css": "tailwindcss -i in.css -o out.css"}
+_BUILD: dict[str, object] = {"scripts": _BUILD_SCRIPTS, "devDependencies": {"tailwindcss": "4.0.0"}}
 
 
-def _stack(repo: Repo, manifest: dict[str, Any]) -> str:
+def _stack(repo: Repo, manifest: dict[str, object]) -> str:
     repo.write("package.json", json.dumps(manifest))
     stacks = {s for s in detect_stacks(repo.root) if s.startswith("node")}
     assert len(stacks) == 1
@@ -32,14 +33,14 @@ def test_a_manifest_that_only_builds_is_node_tooling(repo: Repo) -> None:
     [
         {},
         {"scripts": {}},
-        {**_BUILD, "scripts": {**_BUILD["scripts"], "test": "vitest run"}},
+        {**_BUILD, "scripts": {**_BUILD_SCRIPTS, "test": "vitest run"}},
         {**_BUILD, "scripts": {"typecheck": "tsc --noEmit"}},
         {**_BUILD, "devDependencies": {"typescript": "5.0.0"}},
         {**_BUILD, "devDependencies": {"vitest": "3.0.0"}},
     ],
     ids=["no-fields", "no-scripts", "test-script", "tsc-script", "typescript-dep", "vitest-dep"],
 )
-def test_anything_that_tests_or_type_checks_stays_node(repo: Repo, manifest: dict[str, Any]) -> None:
+def test_anything_that_tests_or_type_checks_stays_node(repo: Repo, manifest: dict[str, object]) -> None:
     assert _stack(repo, manifest) == "node"
 
 

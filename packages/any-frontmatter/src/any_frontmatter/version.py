@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from content_digest import digest_text
 
@@ -50,7 +50,7 @@ def canonicalize(doc: Document) -> str:
     return _canonical(doc.frontmatter, doc.body)
 
 
-def version_of(frontmatter: Mapping[str, Any], body: str) -> str:  # Any: parsed YAML, foreign data
+def version_of(frontmatter: Mapping[str, object], body: str) -> str:
     """The version of a frontmatter mapping plus a body, with no file or document needed."""
     return digest_text(_canonical(frontmatter, body), length=64)
 
@@ -117,7 +117,7 @@ def write_checked(
     raise StaleVersionError(path, expected, base_version)
 
 
-def _canonical(frontmatter: Mapping[str, Any], body: str) -> str:
+def _canonical(frontmatter: Mapping[str, object], body: str) -> str:
     # `default=str` covers YAML dates and any other non-JSON scalar.
     fm = json.dumps(dict(frontmatter), sort_keys=True, ensure_ascii=False, default=str)
     normalized = body.replace("\r\n", "\n").replace("\r", "\n")

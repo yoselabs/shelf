@@ -20,12 +20,15 @@ fields as optional regardless. The wire payload is the only thing affected.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
-def is_empty(value: Any) -> bool:
+
+def is_empty(value: object) -> bool:
     """Empty per the marker spec: ``None`` / ``""`` / ``[]`` / ``{}``.
 
     Non-empty: ``0``, ``False``, ``Decimal(0)``, empty ``frozenset``, etc. Only
@@ -48,7 +51,7 @@ def is_empty(value: Any) -> bool:
     return isinstance(value, (str, list, dict)) and len(value) == 0
 
 
-def prune_dict(payload: dict[str, Any]) -> dict[str, Any]:
+def prune_dict(payload: Mapping[str, object]) -> dict[str, object]:
     """Drop empty values from the top level of ``payload``. Non-recursive by design."""
     return {k: v for k, v in payload.items() if not is_empty(v)}
 
@@ -75,11 +78,11 @@ class PruneEmpty(BaseModel):
     """
 
     @model_serializer(mode="wrap")
-    def _prune(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _prune(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         return prune_dict(handler(self))
 
 
-def dump_model_for_wire(model: BaseModel) -> dict[str, Any]:
+def dump_model_for_wire(model: BaseModel) -> dict[str, object]:
     """``model.model_dump(mode="json")`` — the single substrate helper for wire dumps.
 
     With ``PruneEmpty`` doing the work via pydantic's native serializer cascade,

@@ -60,7 +60,7 @@ promote-in-the-moment and a RECONCILE step; the onboarding sweep (`runbooks/onbo
 drops from primary mechanism to a post-facto catch-up for codebases that predate the shelf, with
 per-candidate logic flipped to "promote every generic helper the catalog lacks".
 
-Live cases: a2web's `llm_extract.Provider` is promoted (born `candidate`, a2kay keeps thin `anyllm`
+Live cases: a2web's `llm_extract.Provider` is promoted (born `candidate`, a2kay keeps thin `any-llm`
 and upgrades opt-in); a2web's generic utilities (settings loader, sqlite conditional-GET cache,
 cookie-store matrix, collection/JSON helpers) are promoted while the fetcher's moat (block detection,
 proxy routing, browser backends) stays; `convert-md` grows `convert_html(str, *, url)`.
@@ -69,7 +69,7 @@ proxy routing, browser backends) stays; `convert-md` grows `convert_html(str, *,
 
 - **Conservative gate: promote only when a second consumer pulls (rule of three), success measured by
   consumers shrinking.** The a2web sweep exposed it as the wrong objective: it concluded "adopt 0,
-  promote 0, net delta ~0 = success" because promoting a2web's rich LLM Provider would grow `anyllm`
+  promote 0, net delta ~0 = success" because promoting a2web's rich LLM Provider would grow `any-llm`
   and not shrink `a2kay`.
 
 ## Risk, accepted
