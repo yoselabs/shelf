@@ -93,3 +93,12 @@ def test_without_shellcheck_the_row_is_not_checked(repo: Repo) -> None:
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
     assert _row(repo)[0] is not Verdict.FAILING
+
+
+@needs_just
+@needs_shellcheck
+def test_a_loop_over_a_variadic_parameter_is_not_a_single_iteration_loop(repo: Repo) -> None:
+    """a2kay's `eval` recipe (2026-12-04): `for w in {{ names }}` read `for w in placeholder`, SC2043 the placeholder's doing."""
+    repo.write("justfile", 'check: lint\n\nlint *names:\n    #!/usr/bin/env bash\n    for w in {{ names }}; do echo "$w"; done\n')
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.PASSING, evidence

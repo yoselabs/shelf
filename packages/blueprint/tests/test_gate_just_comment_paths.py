@@ -120,6 +120,20 @@ def test_a_part_a_module_imports_from_another_folder_keeps_the_module_folder(rep
     assert _row(repo)[0] is Verdict.PASSING
 
 
+def test_a_comment_above_a_recipe_with_a_working_directory_names_paths_inside_it(repo: Repo) -> None:
+    """a2kay's justfile (2026-12-04): `evals/` above a recipe that runs in `backend` is `backend/evals/`, a false finding before."""
+    repo.write("backend/evals/README.md", "x\n")
+    repo.write("backend/tests/conftest.py", "x\n")
+    repo.write(
+        "justfile",
+        "# the evals (`evals/`), the fakes in `tests/conftest.py`\n[group('gate')]\n[working-directory('backend')]\ntest:\n"
+        "    # and `tests/conftest.py` again\n    true\n",
+    )
+    assert _row(repo)[0] is Verdict.PASSING
+    repo.write("justfile", "# the evals (`evals/`)\ncheck:\n    true\n")
+    assert _row(repo)[0] is Verdict.FAILING
+
+
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
     assert _row(repo)[0] is not Verdict.FAILING
 

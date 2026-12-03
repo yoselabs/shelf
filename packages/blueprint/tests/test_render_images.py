@@ -199,6 +199,15 @@ def _pin_repo(repo: Repo, *, exempt: str = "") -> None:
     repo.commit()
 
 
+def test_an_exemption_with_a_dollar_carries_the_shellcheck_waiver_for_its_single_quotes(repo: Repo) -> None:
+    """a2kay's `images` step (2026-12-04): `'ghcr.io/org/app:${IMAGE_TAG:?'` is a literal prefix; SC2016 flagged it, the row was right."""
+    repo.write("compose.yml", COMPOSE)
+    _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
+    lines = _images(repo).splitlines()
+    pin = next(i for i, line in enumerate(lines) if "blueprint.compose_pins" in line)
+    assert lines[pin - 1].strip() == "# shellcheck disable=SC2016"
+
+
 def test_image_pins_true_renders_one_compose_pin_pass_with_the_exemptions(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
