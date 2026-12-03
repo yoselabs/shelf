@@ -172,7 +172,7 @@ _ALLOWED = {
     ),
     **rows(
         "debt: the README opens with a code block, not a sentence of value, and has no `Default view:` or `Opt-ins:` line yet",
-        ("any-speech", 3),
+        ("any-stt", 3),
     ),
 }
 

@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "iorlas-perform"
+software = "any-tts"
+why = "iorlas-perform's voicebox renders Russian lines with Fish Drama 3 and keeps its own take logic (onset cut, retry when a line is read twice); any-tts is that code extracted, so the voicebox and a second show stop carrying two copies. Not yet adopted: the repoint is a change in iorlas-perform."
+needs = "FishDrama3 behind the Synthesizer port, take and said_right with a PaceBook, and FakeSynthesizer for its tests; the machine-wide synthesis slot from any-stt."
+sponsor = "yoselabs"
+requester = "iorlas-perform"
+status = "active" # active | retired

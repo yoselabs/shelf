@@ -7,4 +7,4 @@ capability = "Stop hand-writing the stored-version check: one Versioned type kno
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from any-speech format.py (readable set, error, v1 branch) and any-net probe.py (a written 'v' never read). Not here: SQL schema migration (sqlite-store migrate.py owns ordered user_version steps), derived-store drop-and-rebuild (sqlite-sidecar), content hashes. Born candidate; any-speech and any-net are its first consumers."
+notes = "Extracted from any-stt format.py (readable set, error, v1 branch) and any-net probe.py (a written 'v' never read). Not here: SQL schema migration (sqlite-store migrate.py owns ordered user_version steps), derived-store drop-and-rebuild (sqlite-sidecar), content hashes. Born candidate; any-stt and any-net are its first consumers."

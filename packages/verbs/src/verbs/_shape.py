@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import functools
 import inspect
 import typing
@@ -55,8 +56,6 @@ def drop_params(tool: Tool, *names: str) -> Tool:
     """
     from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
-    from verbs._schema import lean  # noqa: PLC0415
-
     if not isinstance(tool, FunctionTool):
         msg = f"{tool.name}: only a function tool has parameters to drop"
         raise TypeError(msg)
@@ -70,4 +69,10 @@ def drop_params(tool: Tool, *names: str) -> Tool:
         meta=tool.meta,
         output_schema=None,
     )
-    return rebuilt.model_copy(update={"parameters": lean(rebuilt.parameters)})
+    # The schema is the tool's own, minus the names: a lean tool stays lean, a full one stays full.
+    schema = copy.deepcopy(tool.parameters)
+    for name in names:
+        schema.get("properties", {}).pop(name, None)
+    if "required" in schema:
+        schema["required"] = [r for r in schema["required"] if r not in names]
+    return rebuilt.model_copy(update={"parameters": schema})

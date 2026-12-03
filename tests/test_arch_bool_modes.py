@@ -56,11 +56,6 @@ _ALLOWED = {
         "verbs:api_server:read_only",
     ),
     **rows(
-        "fact: lenient flag decoding (`lenient=True`) is a CLI input policy the app picks once; the parser has one path and the "
-        "option only widens what it accepts",
-        "verb-cli:invocation:lenient",
-    ),
-    **rows(
         "fact: the CLI's --full switch, passed through: the census run over every covered line, a mode the owner names on the command line",
         "mutation-prune:prune:full",
     ),
@@ -260,7 +255,7 @@ _POLICY_ALLOWED = {
     ),
     **rows(
         "fact: a one-member Literal naming the single setup target, a CLI positional, not a switch",
-        "any-speech:setup:what",
+        "any-stt:setup:what",
     ),
     **rows(
         "fact: a tag naming the kind or outcome of one value or error; no code path branches on a caller's choice",
@@ -276,8 +271,8 @@ _POLICY_ALLOWED = {
     ),
     **rows(
         "fact: a lookup key or backend setting forwarded as data (which model, store, directory kind or request level)",
-        "any-speech:__init__:model_version",
-        "any-speech:default_card:role",
+        "any-stt:__init__:model_version",
+        "any-stt:default_card:role",
         "anyembed:__init__:pooling",
         "any-llm:complete:effort",
         "app-dirs:plugin_dir:kind",

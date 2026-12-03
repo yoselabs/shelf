@@ -38,4 +38,4 @@ To add a fact: write the owner, list it with the reason it cannot be a capabilit
 | stream-proc `owned` read the OS twice | `proctable` exposes `boot_id` and `inspect`; `owned` reads no OS; its row left the table |
 | any-agent opencode `supported()` read the OS | asks `find("sandbox-exec", env, ["/usr/bin"])`; now an instance method (needs `env`) |
 | any-llm `claude.exe` Windows name | deleted: no consumer, no Windows path |
-| any-speech `_child` duplicated the rusage unit | stream-proc `peak_bytes(usage)` is the one owner; the row left the table |
+| any-stt `_child` duplicated the rusage unit | stream-proc `peak_bytes(usage)` is the one owner; the row left the table |

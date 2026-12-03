@@ -22,6 +22,7 @@ def test_missing_model_fails_loud_offline() -> None:
         emb.embed_query("hello")
 
 
+@pytest.mark.slow(budget=170, reason="imports transformers: 3 s warm, over 80 s beside other gates")
 def test_offline_loading_leaves_the_process_environment_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     # offline is an explicit local_files_only argument, never a mutation of os.environ.
     import os  # noqa: PLC0415

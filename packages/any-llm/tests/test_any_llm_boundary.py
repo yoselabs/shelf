@@ -8,7 +8,7 @@ from pathlib import Path
 _SRC = Path(__file__).resolve().parents[1] / "src" / "any_llm"
 
 
-def test_anyllm_imports_no_a2kay() -> None:
+def test_any_llm_imports_no_a2kay() -> None:
     offenders: list[str] = []
     for py in _SRC.rglob("*.py"):
         tree = ast.parse(py.read_text(encoding="utf-8"))

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fastmcp.tools import Tool
     from mcp.types import ToolAnnotations
 
 Surface = str
@@ -141,3 +142,8 @@ def is_read(verb: object) -> bool:  # a declared function, a bound method, or a 
     if declared is not None:
         return bool(declared.read_only)
     return bool(getattr(getattr(verb, "annotations", None), "readOnlyHint", False))
+
+
+def group_of(tool: Tool) -> str | None:
+    """The group a tool was added under (`App.add(group=)`), or `None` when it is flat."""
+    return next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)

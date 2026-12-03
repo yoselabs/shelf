@@ -2,8 +2,8 @@
 
 Two packages that each define `Embedder` or `Run` make `from x import Run` a guess and an
 IDE jump a coin toss, and invite a merge of two different contracts. Found by AST scan on
-2026-11-20: any-speech `Embedder` (a voice) beside anyembed `Embedder` (text), and any-speech
-`Run` (a command runner) beside any-pipeline `Run` (a stage's run); both renamed in any-speech.
+2026-11-20: any-stt `Embedder` (a voice) beside anyembed `Embedder` (text), and any-stt
+`Run` (a command runner) beside any-pipeline `Run` (a stage's run); both renamed in any-stt.
 
 What it checks: a public (no leading underscore) class in `packages/*/src` that is a Protocol
 must not share its name with a class of any kind in another package. What it does not check:

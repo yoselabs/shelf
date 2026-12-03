@@ -6,6 +6,10 @@
 - New gate step and row `blind-spots` (`stack.python-uv.blind-spots`): a defect planted in a temp copy of every tracked `.py` must be reported by pyrefly and ruff; reasoned exceptions in `.config/blind-spots/allow.toml`.
 - Fix: a ruff select entry covers a rule only within its own linter (`A` no longer covers `ASYNC`).
 
+## 0.33.0
+
+- `framework.mcp` text pins `verbs>=0.3`, names the policy parameters (`ErrorWire`, `CliHooks`, `App.api`) and the `# verbs: raw <reason>` waiver, and says `verbs.lint` flags `.registry` access.
+
 ## 0.32.0
 
 - A library workspace (a uv workspace root with no `[project.scripts]`) no longer detects frameworks from dependencies: a member that builds a `FastMCP` is a library for servers, not a server (shelf-siac.3). A marker file or a declared `[profile.frameworks]` still counts.
@@ -85,7 +89,7 @@
 
 ## 0.22.0
 
-- No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-speech 0.10.0 (text to speech); consumers pin one tag for every shelf source.
+- No engine change. The tag is the shelf snapshot that carries any-work 0.3.0 (cancellation, RetryPolicy, live state, serving drain) and any-stt 0.10.0 (text to speech); consumers pin one tag for every shelf source.
 
 ## 0.21.0
 

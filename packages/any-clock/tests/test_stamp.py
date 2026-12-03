@@ -1,4 +1,4 @@
-"""The stored UTC stamp: byte-identical to the format any-speech has written since 0.1."""
+"""The stored UTC stamp: byte-identical to the format any-stt has written since 0.1."""
 
 from __future__ import annotations
 

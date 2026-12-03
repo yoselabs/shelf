@@ -190,6 +190,56 @@ async def test_shared_flags_go_before_or_after_the_command(capsys: pytest.Captur
     assert "/b:w" in out
 
 
+async def test_a_hook_reads_the_shared_flags_of_a_class_bound_cli(capsys: pytest.CaptureFixture[str]) -> None:
+    """A CLI built from a class has no verb that takes the shared flags; the hooks get them from `verbs.shared()`."""
+
+    class Flags:
+        def __init__(self, home: str = ".") -> None:
+            self.home = home
+
+    class Cmds:
+        @verbs.read(open_world=False)
+        async def go(self) -> str:
+            """Go."""
+            return "x"
+
+    app = verbs.App("c", version="1")
+    app.include(Cmds, group="c")
+    seen: list[Any] = []  # Any: the app's shared object
+
+    async def call(name: str, kwargs: dict[str, Any]) -> Any:  # Any: a verb's value
+        seen.append(verbs.shared())
+        return {"name": name}
+
+    hooks = verbs.CliHooks(call=call, render=lambda _name, _value: f"home={verbs.shared().home}")
+    assert await _run(app, ["--home", "/s", "c", "go"], hooks=hooks, shared=Flags) == 0
+    assert [f.home for f in seen] == ["/s"]
+    assert capsys.readouterr().out == "home=/s\n"
+    assert verbs.shared() is None
+
+
+async def test_a_shortcut_is_a_second_spelling_at_the_root_and_under_any_group() -> None:
+    class Cmds:
+        @verbs.read(open_world=False)
+        async def go(self, x: str = "a") -> str:
+            """Go."""
+            return x
+
+    class Other:
+        @verbs.read(open_world=False)
+        async def stay(self) -> str:
+            """Stay."""
+            return "s"
+
+    app = verbs.App("c", version="1")
+    app.include(Cmds(), group="c")
+    app.include(Other(), group="o")
+    cli = await app.cli(shortcuts={"run": ("c", "go")})
+    for words in (["run", "--x", "z"], ["c", "go", "--x", "z"], ["o", "run", "--x", "z"]):
+        assert cli.resolve(words) == ("go", {"x": "z"})
+    assert cli.parse(["o", "stay"]).name == "stay"
+
+
 async def test_root_texts_group_description_aliases_and_commands(capsys: pytest.CaptureFixture[str]) -> None:
     seen: list[str] = []
 
@@ -228,6 +278,26 @@ async def test_a_list_of_words_is_a_variadic_positional_and_the_lenient_reader_f
     assert '"words":["a","b"]' in capsys.readouterr().out
     assert await _run(app, ["task", "list", "repo=/z"], lenient=Lenient()) == 0
     assert '"repo":"/z"' in capsys.readouterr().out
+
+
+async def test_an_app_refusal_of_a_word_for_an_object_flag_is_a_typed_error_with_the_apps_exit_code(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class Meta:
+        @verbs.write(destructive=False, idempotent=True, open_world=False)
+        async def tag(self, meta: dict[str, str] | None = None) -> dict[str, str] | None:
+            """Tag."""
+            return meta
+
+    def refuse(spec: Any, text: str) -> Exception | None:  # Any: a verb_cli FlagSpec
+        return BadError(f"{spec.flag} takes an object, not {text!r}")
+
+    app = verbs.App("t", version="1")
+    app.include(Meta(), group="meta")
+    cli = await app.cli(lenient=Lenient(refuse=refuse), hooks=verbs.CliHooks(exit_codes={"input": 9}))
+    assert await cli.run(["meta", "tag", "meta=oops"], prog="t") == 9
+    assert "--meta takes an object" in capsys.readouterr().err
+    assert await cli.run(["meta", "tag", "--meta", '{"a": "b"}'], prog="t") == 0
 
 
 async def test_a_sync_verb_runs_on_every_surface() -> None:

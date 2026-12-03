@@ -70,6 +70,15 @@ async def test_an_untyped_failure_is_a_500_with_a_trace_id_and_no_text_never_a_5
     assert "secret path" not in reply.text
 
 
+async def test_an_unknown_argument_is_unknown_argument_on_the_api_as_on_mcp() -> None:
+    async with _client(await _app().api(auth=_auth, etag=lambda: "r")) as http:
+        reply = await http.post("/v1/get", json={"key": "k", "bogus": 1}, headers=H)
+    body = reply.json()
+    assert (reply.status_code, body["code"]) == (400, "unknown_argument")
+    assert body["details"]["argument"] == "bogus"
+    assert "key" in body["details"]["takes"]
+
+
 async def test_a_verb_that_elicits_is_still_unavailable_on_the_api() -> None:
     async with _client(await _app().api(auth=_auth)) as http:
         reply = await http.get("/v1/ask", headers=H)

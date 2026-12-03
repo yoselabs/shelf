@@ -139,7 +139,7 @@ _ALLOWED = {
         ("packages/gate-runner/src/gate_runner/state.py:GateState.passed", 1),
         ("packages/any-json-doc/src/any_json_doc/__init__.py:DocSet.keys", 1),
         ("packages/any-lease/src/any_lease/pace.py:_read", 1),
-        ("packages/any-speech/src/any_speech/speech.py:Speech._tries_so_far", 1),
+        ("packages/any-stt/src/any_stt/speech.py:Speech._tries_so_far", 1),
         ("packages/beads-client/src/beads_client/classify.py:loads", 1),
         ("packages/blueprint/src/blueprint/facts.py:package_json", 1),
         ("packages/blueprint/src/blueprint/profile.py:_runtime_dependencies", 1),
@@ -194,8 +194,8 @@ _ALLOWED = {
     **rows(
         _OUTCOME_PROBE,
         ("packages/any-lease/src/any_lease/leases.py:_is_held", 1),
-        ("packages/any-speech/src/any_speech/failures.py:is_known_failure", 1),
-        ("packages/any-speech/src/any_speech/speech.py:is_current", 1),
+        ("packages/any-stt/src/any_stt/failures.py:is_known_failure", 1),
+        ("packages/any-stt/src/any_stt/speech.py:is_current", 1),
         ("packages/any-llm/src/any_llm/providers/claude_code_sdk.py:_session_credentials_present", 1),
         ("packages/blueprint/src/blueprint/report.py:_unchanged", 1),
         ("packages/convert-md/src/convert_md/dispatch.py:_installed", 1),
@@ -206,7 +206,7 @@ _ALLOWED = {
         ("packages/stream-proc/src/stream_proc/proctable.py:group_alive", 1),
         ("packages/stream-proc/src/stream_proc/tree.py:_Sent.call", 1),
     ),
-    # --- outcome-absent: 21 rows, 22 hits ---
+    # --- outcome-absent: 22 rows, 23 hits ---
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
@@ -233,6 +233,7 @@ _ALLOWED = {
         ("packages/page-tsv/src/page_tsv/render.py:_tsv_or_none", 1),
         ("packages/process-lock/src/process_lock/__init__.py:holder", 1),
         ("packages/stream-proc/src/stream_proc/procfs.py:boot_id", 1),
+        ("packages/verb-cli/src/verb_cli/lenient.py:_is_json", 1),
     ),
 }
 

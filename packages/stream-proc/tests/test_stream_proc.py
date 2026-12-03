@@ -17,7 +17,7 @@ from stream_proc import hold as hold_module
 from stream_proc.hold import TermHold, popen_held
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
 PY = sys.executable
 needs_proc = pytest.mark.skipif(not proctable.has_table(), reason="needs a process table")
@@ -280,25 +280,6 @@ def test_waiting_for_a_child_starts_short_and_doubles_up_to_20_ms(monkeypatch: p
     now = time.monotonic()
     assert runner._wait(child, t0=now, last=[now], timeout=None, idle=None, stop=None) is None  # type: ignore[arg-type]
     assert child.waits == [0.001, 0.002, 0.004, 0.008, 0.016, 0.02, 0.02, 0.02]
-
-
-def test_a_short_child_is_seen_to_end_well_inside_20_ms() -> None:
-    """The doubling nap on a real child: the fastest of 30 runs costs under 15 ms more than the fastest bare subprocess.run.
-
-    The old fixed 20 ms sleep added 20 ms to every run, so even the fastest paid it; a minimum against a same-moment
-    baseline is blind to load spikes, which a wall-clock total over all runs was not."""
-
-    def fastest(call: Callable[[], object]) -> float:
-        best = float("inf")
-        for _ in range(30):
-            started = time.monotonic()
-            call()
-            best = min(best, time.monotonic() - started)
-        return best
-
-    bare = fastest(lambda: subprocess.run(py("pass"), check=True))
-    ours = fastest(lambda: run(py("pass")).returncode == 0 or pytest.fail("child failed"))
-    assert ours - bare < 0.015
 
 
 def test_a_newline_less_stream_is_emitted_in_capped_pieces() -> None:

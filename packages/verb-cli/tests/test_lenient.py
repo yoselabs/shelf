@@ -71,6 +71,27 @@ def test_a_bare_word_for_a_dict_flag_is_still_an_error() -> None:
         lenient_kwargs_of(ns, cli.specs("tagged"))
 
 
+def test_the_app_names_its_own_refusal_for_a_word_that_is_not_json_for_a_dict_flag() -> None:
+    class WordRefusedError(Exception):
+        pass
+
+    def tagged(*, meta: dict[str, str] | None = None) -> None:
+        """Tagged."""
+
+    def refuse(spec: vc.FlagSpec, text: str) -> Exception | None:
+        return WordRefusedError(f"{spec.flag} takes an object, not {text!r}")
+
+    cli = VerbCli({"tagged": tagged})
+    ns = cli.parser().parse_args(["tagged", "--meta", "hello"])
+    with pytest.raises(WordRefusedError, match="--meta takes an object"):
+        lenient_kwargs_of(ns, cli.specs("tagged"), Lenient(refuse=refuse))
+    ok = cli.parser().parse_args(["tagged", "--meta", '{"a": "b"}'])
+    assert lenient_kwargs_of(ok, cli.specs("tagged"), Lenient(refuse=refuse)) == {"meta": {"a": "b"}}
+    declined = Lenient(refuse=lambda _spec, _text: None)
+    with pytest.raises(FlagJsonError):
+        lenient_kwargs_of(cli.parser().parse_args(["tagged", "--meta", "hello"]), cli.specs("tagged"), declined)
+
+
 def test_a_number_for_a_str_or_list_flag_stays_the_word() -> None:
     def pick(*, version: str | list[str] | None = None) -> None:
         """Pick."""
@@ -121,3 +142,29 @@ def test_forgive_and_rewrite_answer_a_list_of_words_for_any_words(words: list[st
     for out in (forgive(words, SPECS, first="--ref"), rewrite(words, SPECS, Lenient(first="--ref"))):
         assert all(isinstance(word, str) for word in out)
         assert len(out) >= len([w for w in words if not w.startswith("-") and "=" not in w]) - 1
+
+
+def _spec(flag: str, *, required: bool = False) -> vc.FlagSpec:
+    return vc.FlagSpec(dest=flag.removeprefix("--"), flag=flag, base=str, needs_json=False, required=required, default=None, help="x")
+
+
+def test_a_bare_word_goes_to_the_first_flag_the_verb_has_unless_it_asks_for_another() -> None:
+    first = ("--ref", "--text")
+    assert forgive(["w"], [_spec("--text")], first=first) == ["--text=w"]
+    assert forgive(["w"], [_spec("--ref", required=True), _spec("--text")], first=first) == ["--ref=w"]
+    assert forgive(["w"], [_spec("--text"), _spec("--limit", required=True)], first=first) == ["w"]
+    assert forgive(["w"], [_spec("--note")], first=first) == ["w"]
+
+
+@dataclass
+class _Home:
+    home: str = "."
+
+
+def test_a_shared_flag_and_its_value_are_not_bare_words_to_a_lenient_parse() -> None:
+    def show(what: str = "w") -> str:
+        return what
+
+    cli = GroupedCli({"show": ("g", show)}, shared=_Home)
+    call = cli.parse(["g", "show", "what=x", "--home", "/h"], lenient=Lenient(first="--what"))
+    assert (call.kwargs, call.shared) == ({"what": "x"}, _Home(home="/h"))

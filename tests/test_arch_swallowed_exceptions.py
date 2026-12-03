@@ -124,7 +124,7 @@ _ALLOWED = {
     **_rows(
         "outcome: an optional lookup finds nothing, or a candidate fails to build, and the loop moves to the next one",
         ("gate-runner-python/src/gate_runner_python/select.py", 1),
-        ("any-speech/src/any_speech/defaults.py", 1),
+        ("any-stt/src/any_stt/defaults.py", 1),
         ("any-llm/src/any_llm/select.py", 1),
         ("blueprint/src/blueprint/concerns/stacks/cli_parse.py", 1),
         ("blueprint/src/blueprint/ruff_rules.py", 2),
@@ -137,7 +137,7 @@ _ALLOWED = {
         "there, timeout slice elapsed, subscriber already gone, pipe closed by the exited child, process already dead",
         ("any-lease/src/any_lease/__main__.py", 1),
         ("any-lease/src/any_lease/leases.py", 1),
-        ("any-speech/src/any_speech/drain.py", 1),
+        ("any-stt/src/any_stt/drain.py", 1),
         ("any-llm/src/any_llm/providers/_agent.py", 1),
         ("event-bus/src/event_bus/__init__.py", 1),
         ("http-fetch/src/http_fetch/links.py", 1),

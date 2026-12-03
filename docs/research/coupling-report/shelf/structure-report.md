@@ -2,7 +2,7 @@
 
 > **Static, an upper bound.** Every number here comes from static import statements (lazy and TYPE_CHECKING imports included; importlib, string plugin names and files loaded by path are invisible). Static closure is an upper bound on what runs, never a test-selection key: measure reach by coverage before using any of it to choose tests. Slice names and layers are the folder structure, not a judgement.
 
-Packages: a2effect, any_agent, any_arch, any_breaker, any_browser, any_clock, any_contract, any_disk, any_failure_fp, any_file, any_frontmatter, any_gate, any_gate_python, any_json_doc, any_knowledge, any_lease, any_local_service, any_mailbox, any_markdown, any_net, any_path_glob, any_pipeline, any_plugin_cache, any_proc, any_recorded_fixture, any_shell_policy, any_speech, coupling_report, any_supervise, any_ttl_cache, any_versioned, any_work, any_yaml, anyembed, anyllm, app_dirs, argparse_mcp, asgi_token_gate, async_scope, atomic_io, bdd_tags, beads_client, blueprint, browser_cookies, child_env, content_digest, content_extract, convert_md, dir_trust, dom_schema, duckdb_sidecar, due_schedule, event_bus, fts_query, git_porcelain, html_fragment, http_cache, http_fetch, json_in_html, json_match, jsonl_log, launchd_agent, lean_wire, llm_cache, llm_wobble, managed_region, mcp_app, mcp_arg_errors, mcp_bridge, mcp_call, mcp_clients, mcp_feedback, mcp_result_wire, mcp_steps, page_tsv, partial_time, path_pattern, plugin_surface, process_lock, py_symbols, record_mine, settings_base, shelf_vendor, sqlite_resource, sqlite_sidecar, sqlite_store, static_page_check, stream_proc, task_spec, test_reach, timefmt, verb_cli, yaml_merge · schema 1 · 537 modules · 1216 import statements · 482 test files scanned (basis: static)
+Packages: a2effect, any_agent, any_arch, any_breaker, any_browser, any_clock, any_contract, any_disk, any_failure_fp, any_file, any_frontmatter, any_gate, any_gate_python, any_json_doc, any_knowledge, any_lease, any_local_service, any_mailbox, any_markdown, any_net, any_path_glob, any_pipeline, any_plugin_cache, any_proc, any_recorded_fixture, any_shell_policy, any_stt, coupling_report, any_supervise, any_ttl_cache, any_versioned, any_work, any_yaml, anyembed, anyllm, app_dirs, argparse_mcp, asgi_token_gate, async_scope, atomic_io, bdd_tags, beads_client, blueprint, browser_cookies, child_env, content_digest, content_extract, convert_md, dir_trust, dom_schema, duckdb_sidecar, due_schedule, event_bus, fts_query, git_porcelain, html_fragment, http_cache, http_fetch, json_in_html, json_match, jsonl_log, launchd_agent, lean_wire, llm_cache, llm_wobble, managed_region, mcp_app, mcp_arg_errors, mcp_bridge, mcp_call, mcp_clients, mcp_feedback, mcp_result_wire, mcp_steps, page_tsv, partial_time, path_pattern, plugin_surface, process_lock, py_symbols, record_mine, settings_base, shelf_vendor, sqlite_resource, sqlite_sidecar, sqlite_store, static_page_check, stream_proc, task_spec, test_reach, timefmt, verb_cli, yaml_merge · schema 1 · 537 modules · 1216 import statements · 482 test files scanned (basis: static)
 
 | clot | found |
 |---|---|
@@ -36,7 +36,7 @@ Packages: a2effect, any_agent, any_arch, any_breaker, any_browser, any_clock, an
 - `content_digest`: imported by 12 sibling units (imports 0)
 - `any_agent._json`: imported by 11 sibling units (imports 0)
 - `child_env`: imported by 10 sibling units (imports 0)
-- `any_speech.format`: imported by 8 sibling units (imports 0)
+- `any_stt.format`: imported by 8 sibling units (imports 0)
 - `blueprint.profile`: imported by 8 sibling units (imports 5)
 - `stream_proc`: imported by 8 sibling units (imports 1)
 - `git_porcelain.api`: imported by 7 sibling units (imports 2)
@@ -56,7 +56,7 @@ Packages: a2effect, any_agent, any_arch, any_breaker, any_browser, any_clock, an
 - `independence` over `blueprint`: 196 imports flagged
 - `independence` over `(roots)`: 140 imports flagged
 - `independence` over `git_porcelain`: 129 imports flagged
-- `independence` over `any_speech`: 51 imports flagged
+- `independence` over `any_stt`: 51 imports flagged
 - `independence` over `any_agent`: 46 imports flagged
 - `independence` over `any_gate`: 39 imports flagged
 - `independence` over `anyllm`: 30 imports flagged

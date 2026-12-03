@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING, Any, Protocol
 from a2effect import UnexpectedDefect
 
 from verbs._declare import GROUP_TAG, INTERNAL_PREFIXES, STAMP, TAG, Declared, Surface, is_read
-from verbs._registry import DeclarationError, ForeignToolError, require_declared, require_grouped, require_known_surfaces
+from verbs._registry import (
+    DeclarationError,
+    ForeignToolError,
+    require_declared,
+    require_grouped,
+    require_known_surfaces,
+    require_unique,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -174,11 +181,12 @@ class App:
             self._wire = ErrorWire(UnexpectedDefect)
         return self._wire
 
-    def _register(self, entry: _Entry) -> None:
+    @staticmethod
+    def _tool_of(entry: _Entry) -> Tool:
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         declared = entry.declared
-        tool = FunctionTool.from_function(
+        return FunctionTool.from_function(
             entry.fn,
             name=declared.name,
             title=declared.title,
@@ -186,8 +194,10 @@ class App:
             tags=entry.tags,
             annotations=declared.annotations(),
         )
+
+    def _register(self, entry: _Entry) -> None:
         assert self._registry is not None  # noqa: S101 - set before any entry is registered
-        self._registry.add_tool(tool)
+        self._registry.add_tool(self._tool_of(entry))
 
     def add(self, verb: Callable[..., object], *, group: str | None) -> None:
         """Register a function or bound method declared with `verbs.read` or `verbs.write`; `group=None` says it is flat, on purpose."""
@@ -224,9 +234,11 @@ class App:
         return every
 
     async def _surface_tools(self, surface: Surface | None) -> list[Tool]:
+        return self._on_surface(await self._declared_tools(), surface)
+
+    def _on_surface(self, every: list[Tool], surface: Surface | None) -> list[Tool]:
         from verbs._shape import drop_params, only_names  # noqa: PLC0415
 
-        every = await self._declared_tools()
         require_known_surfaces(every, self.extra_surfaces)
         require_grouped(every)
         on = [t for t in every if surface is None or _on(t, surface)]
@@ -242,13 +254,39 @@ class App:
         """The registry's tools, checked; those on `surface` when given (a parameter marked `verbs.Only` for another surface is gone)."""
         return await self._surface_tools(surface)
 
-    async def server(self, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords (`lifespan`, `auth`, ...), passed through (`lifespan`, `auth`, ...)
-        """A FastMCP server of the verbs on the MCP surface; `fastmcp` keywords go to `FastMCP(...)` (`lifespan=`, `auth=`).
+    async def server(self, *, surface: Surface = "mcp", name: str | None = None, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords (`lifespan`, `auth`, ...), passed through
+        """A FastMCP server of the verbs on `surface` (the MCP surface unless asked).
+
+        `fastmcp` keywords go to `FastMCP(...)` (`lifespan=`, `auth=`).
+
+        `surface` names any surface the app knows (an app's own `spoke`, say) and `name` the server's own name: the verbs keep their
+        registry names there, and `shape` (the agent's) applies to the MCP surface only.
 
         Each tool is guarded by `self.wire`, its schema made lean, its description one line, its internal tags removed; `shape`
         may change it or return `None` to leave it out. Middleware (`middleware=` here, or `add_middleware` on the result)
-        runs inside the error middleware, so a typed error it raises is rendered, not masked.
+        runs inside the error middleware, so a typed error it raises is rendered, not masked. The registry is checked first, so a
+        raw tool in it is refused (`ForeignToolError`).
         """
+        from verbs._registry import require_declared as check  # noqa: PLC0415
+
+        tools = await self.tools(surface=surface)
+        server = self._server_of(tools, surface, name, fastmcp)
+        await check(server)
+        return server
+
+    def build_tools(self, *, surface: Surface | None = None) -> list[Tool]:
+        """`tools()` for a caller that is not async: the verbs on `surface` (all when none), built from the declarations alone."""
+        return self._on_surface([self._tool_of(entry) for entry in self._entries], surface)
+
+    def build_server(self, *, surface: Surface = "mcp", name: str | None = None, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+        """`server()` for a caller that is not async (a composition root, a test): built from the declarations alone.
+
+        The registry is not read, so a raw tool in it is not seen here (`verbs.lint` bans adding one); every verb declares its
+        four hints by construction, so nothing is left to check.
+        """
+        return self._server_of(self.build_tools(surface=surface), surface, name, fastmcp)
+
+    def _server_of(self, tools: list[Tool], surface: Surface, name: str | None, fastmcp: dict[str, Any]) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
         from fastmcp import FastMCP  # noqa: PLC0415
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
@@ -259,20 +297,24 @@ class App:
 
         wire = self.wire
         own = tuple(fastmcp.pop("middleware", ()))
-        server = FastMCP(self.name, version=self.version, instructions=self.instructions, **fastmcp)
-        for tool in await self.tools(surface="mcp"):
-            if isinstance(tool, FunctionTool):
-                guarded = wire.guard(_tagged(tool.fn, "mcp"))
-                tool = tool.model_copy(update={"fn": guarded, "parameters": lean(tool.parameters), "output_schema": None})  # noqa: PLW2901
-            shaped = self.shape(tool) if self.shape is not None else tool
-            if shaped is not None:
-                server.add_tool(_advertised(shaped))
+        server = FastMCP(name or self.name, version=self.version, instructions=self.instructions, **fastmcp)
+        seen: set[str] = set()
+        for tool in tools:
+            # `shape` sees the declared tool and the guard goes around what it returns: a refusal raised by a function `shape`
+            # wrapped is then a typed error on the wire, not FastMCP's text.
+            shaped = self.shape(tool) if self.shape is not None and surface == "mcp" else tool
+            if shaped is None:
+                continue
+            if isinstance(shaped, FunctionTool):
+                guarded = wire.guard(_tagged(shaped.fn, surface))
+                shaped = shaped.model_copy(update={"fn": guarded, "parameters": lean(shaped.parameters), "output_schema": None})
+            require_unique(seen, shaped.name, surface)
+            server.add_tool(_advertised(shaped))
         server.add_middleware(ErrorMiddleware(wire))
         server.add_middleware(UnknownToolMiddleware(wire))
         server.add_middleware(ArgumentErrorMiddleware(lambda fault: wire.result(render_fault(fault, self.hint_for))))
         for each in own:
             server.add_middleware(each)
-        await require_declared(server)
         return server
 
     def _cli_verbs(
@@ -303,6 +345,7 @@ class App:
         description: str | None = None,
         epilog: str | None = None,
         aliases: Mapping[str, tuple[str | None, str]] | None = None,
+        shortcuts: Mapping[str, tuple[str, str]] | None = None,
         commands: Mapping[str, Callable[..., object]] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
@@ -311,8 +354,10 @@ class App:
 
         Built from the declarations: the CLI starts without importing FastMCP unless a registry was already asked for.
         `shared` is a class whose parameters are flags of every verb, before or after the command. `aliases` renames a verb's
-        spelling (`{"entity_read": ("entity", "read")}`); `commands` are the app's own non-verb commands (`serve`, `health`);
-        `hooks` is how the app runs, prints and exits (`CliHooks`); `lenient` forgives an agent's spellings.
+        spelling (`{"entity_read": ("entity", "read")}`); `shortcuts` add a second one, `{"find": ("graph", "query")}` typed at
+        the root or under any group that has no verb of that name (the first spelling keeps working); `commands` are the app's own
+        non-verb commands (`serve`, `health`); `hooks` is how the app runs,
+        prints and exits (`CliHooks`); `lenient` forgives an agent's spellings.
         """
         from verbs._cli import Cli  # noqa: PLC0415
 
@@ -327,6 +372,7 @@ class App:
             hooks=hooks,
             lenient=lenient,
             names=names,
+            shortcuts=shortcuts,
             description=description,
             epilog=epilog,
             wire=self._wire,
@@ -349,6 +395,7 @@ class App:
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         server = FastMCP(self.name, version=self.version, instructions=self.instructions)
+        seen: set[str] = set()
         for tool in await self.tools(surface="api"):
             if read_only and not is_read(tool):
                 continue
@@ -358,6 +405,7 @@ class App:
                 tool = tool.model_copy(update={"fn": self._api_guard(tool.fn)})  # noqa: PLW2901
             shaped = shape(tool) if shape is not None else tool
             if shaped is not None:
+                require_unique(seen, shaped.name, "api")
                 server.add_tool(shaped)
         for each in middleware:
             server.add_middleware(each)

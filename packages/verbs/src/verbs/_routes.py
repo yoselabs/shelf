@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import typing
 from collections import abc
-from typing import TYPE_CHECKING
+from dataclasses import replace
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from content_digest import digest_text
@@ -14,10 +15,19 @@ from mcp.types import TextContent
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from verbs._problem import CrossOriginError, InvalidArgumentError, QueryTooLongError, classify, from_envelope, problem
+from verbs._arg_errors import argument_fault
+from verbs._problem import (
+    CrossOriginError,
+    InvalidArgumentError,
+    QueryTooLongError,
+    classify,
+    from_envelope,
+    problem,
+    render_fault,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Awaitable, Callable, Iterable, Mapping
 
     from a2effect import AppError
     from fastmcp import FastMCP
@@ -79,6 +89,9 @@ async def _call(server: FastMCP, op: Operation, arguments: JsonObject, errors: M
     try:
         result = await server.call_tool(op.tool, arguments)
     except Exception as exc:  # noqa: BLE001 - every failure of a tool call becomes a typed problem
+        fault = argument_fault(exc, op.tool)
+        if fault is not None:
+            return problem(render_fault(replace(fault, takes=tuple(cast("Iterable[str]", op.args.get("properties", {}))))))
         return problem(classify(exc))
     if not isinstance(result, ToolResult):
         return problem(InvalidArgumentError("the tool started a task; HTTP has no task protocol"))

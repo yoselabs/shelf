@@ -29,13 +29,15 @@ _NUMBERS = re.compile(r"\d+(?:\.\d+)*")
 _SAID = re.compile(r"\d+\.\d+\.\d+")
 _FLOOR = re.compile(r">=\s*(\d+(?:\.\d+)*)")
 # A tool's mise key names its source (`github:gastownhall/beads`); these sources ship the tool under another name.
-_ALIASES = {"beads": "bd"}
+_ALIASES = {"beads": "bd", "ripgrep": "rg"}
 # How each tool says its version, for the audit; a tool not listed here is not asked.
 VERSION_ARGV = {
     "uv": ("uv", "--version"),
     "just": ("just", "--version"),
     "prek": ("prek", "--version"),
     "bd": ("bd", "--version"),
+    "rg": ("rg", "--version"),
+    "ast-grep": ("ast-grep", "--version"),
     "git-lfs": ("git", "lfs", "version"),
     "godot": ("godot", "--version"),
     "git": ("git", "--version"),
@@ -60,6 +62,10 @@ def needed(ctx: Context) -> dict[str, str]:
     for stack in ctx.profile.stacks:
         if profile := profiles.get(stack):
             needed.update(profile.pins)
+    if ctx.profile.stacks:
+        # Agents search with rg and bulk-edit with ast-grep (docs/agents/editing.md); unpinned, each hunts for a binary on disk.
+        needed["rg"] = "agent search and counts"
+        needed["ast-grep"] = "agent bulk edits"
     if hook_config.read(ctx) is not None:
         needed["prek"] = hook_config.locate(ctx.repo)
     if uses_beads(ctx.profile):
@@ -154,7 +160,7 @@ def tool_pins(ctx: Context) -> Finding:
     """Read mise.toml and mise.lock against the tools the repo's files say it runs; no network."""
     wanted_tools = needed(ctx)
     if not wanted_tools:
-        return not_applicable("the repo runs no tool blueprint pins (uv, just, prek, bd, godot)")
+        return not_applicable("the repo runs no tool blueprint pins (uv, just, prek, bd, rg, ast-grep, godot)")
     wanted = ", ".join(f"{tool} ({why})" for tool, why in wanted_tools.items())
     if ctx.read(_MISE) is None:
         return not_set_up(
