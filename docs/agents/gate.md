@@ -139,6 +139,8 @@ A bash recipe is `[script]`, not a shebang header (`gate.just-script`): the rend
 
 A parameter with a fixed set of words carries `[arg('scope', pattern='changed|all')]` (`gate.just-arg`): a value outside the set fails at parse time, naming the pattern, before the body runs. The rendered `scripts` and `deps` do; the row fails a recipe whose body compares a parameter against a word (`[ "{{ scope }}" = all ]`, `case`) with no pattern, and names the recipe and parameter. An `[arg]` naming a missing parameter is a just parse error, so the row reads not checked.
 
+Recipe bodies are shellchecked (`gate.just-shellcheck`): the `scripts` step lints `*.sh` files, so a shebang-bash or `[script]` body was never reached. The row reads every such body from `just --dump`, replaces each `{{ expr }}` with one safe word (so a path or flag interpolation raises no finding, and SC2050 is ignored: `[ "{{ scope }}" = all ]` is a constant only because of the word), runs shellcheck once, and names each finding as `recipe:line SCxxxx`. A body that needs a word split carries `# shellcheck disable=SCxxxx` on the line above, with its reason on its own comment line. Python or other non-shell `[script(...)]` bodies are skipped. Not checked when shellcheck is absent (`just tools`); a repo's `.shellcheckrc` is passed through.
+
 ## No CI
 
 No GitHub Actions CI (shelf ADR 0027). The pre-push hook and `just check` on the pushing machine are the only enforcement →

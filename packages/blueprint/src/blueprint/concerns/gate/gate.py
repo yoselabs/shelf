@@ -16,6 +16,7 @@ from blueprint.concerns.gate import (
     gate_no_ci,
     gate_recipes,
     gate_script,
+    gate_shellcheck,
 )
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
@@ -87,3 +88,6 @@ check("gate.just-script", "a bash recipe is `[script]` under one strict `set scr
 check(
     "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
 )(gate_arg.arg)
+check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
+    gate_shellcheck.shellcheck
+)
