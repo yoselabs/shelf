@@ -62,7 +62,7 @@ async def test_a_call_returns_the_tools_structured_and_text_result(json_response
         def run() -> tuple[ServerInfo, ToolResult, ToolResult, list[str]]:
             with McpEndpoint(f"{base}/mcp/", headers={"X-Token": "t1"}) as server:
                 result = server.call("berth", {"pier": 4})
-                return server.server, result, server.call("headers"), [t["name"] for t in server.tools()]
+                return server.server, result, server.call("headers"), [str(t["name"]) for t in server.tools()]
 
         info, result, headers, tools = await asyncio.to_thread(run)
 
