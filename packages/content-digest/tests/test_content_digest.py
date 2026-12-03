@@ -72,7 +72,7 @@ def test_digest_file_matches_hashlib_on_a_file_larger_than_one_chunk(tmp_path: P
     audio = tmp_path / "audio.wav"
     audio.write_bytes(bytes(range(256)) * 20_000)  # 5 MB: several chunks
     golden = hashlib.sha256(audio.read_bytes()).hexdigest()
-    assert digest_file(audio, length=64) == golden  # the full sha256 any-speech stores as audio_sha256
+    assert digest_file(audio, length=64) == golden  # the full sha256 any-stt stores as audio_sha256
     assert digest_file(audio) == golden[:12]
 
 

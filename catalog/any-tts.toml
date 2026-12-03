@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-tts"
+kind = "composite"
+tier = "T2"
+release = "any-tts-v0.1.0"
+capability = "Stop caring which engine turns text into a cloned voice's speech — one Synthesizer port (text, a reference clip with its words and a seed in; mono float32 samples out), the Fish Drama 3 engine on MLX behind it, take logic that generates again when a take starts mid-sound or reads the line twice, and a scripted fake for a consumer's own tests."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Split from any-stt 0.10.x on the owner's instruction (2026-12-03): text to speech was half of the package's code and none of its purpose, and the tts extra pulled mlx-audio and numpy toward every transcription install. Born candidate; not tagged. The machine-wide synthesis slot stays in any-stt (it owns the lease pools); said_right checks a take with an any-stt Transcriber. Take logic ported from the iorlas-perform voicebox."

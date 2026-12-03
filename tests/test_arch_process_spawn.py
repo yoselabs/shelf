@@ -40,7 +40,7 @@ _KILL_ALLOWED = {
         "stream_proc.run owns the pipes and wants callbacks, it hands back no raw Popen for a test to hold",
         "packages/any-proc/src/any_proc/testing.py",
     ),
-    **rows("debt: session spawn only: wait4 alone gives ru_maxrss", "packages/any-speech/src/any_speech/adapters/_child.py"),
+    **rows("debt: session spawn only: wait4 alone gives ru_maxrss", "packages/any-stt/src/any_stt/adapters/_child.py"),
     **rows(
         "debt: SIGKILL of a worker group by pgid, no Popen in hand (stop_tree needs one)",
         "packages/anyllm/src/anyllm/providers/_agent.py",

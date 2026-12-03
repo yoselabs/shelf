@@ -8,5 +8,5 @@ conftest = "0.71.1"
 shellcheck = "0.11.0"
 gitleaks = "8.30.1"
 "github:gastownhall/beads" = { version = "1.3.1", bin = "bd" }
-# any-speech reads and cuts audio with ffprobe and ffmpeg (conda-forge build pinned for linux only: it has no macOS arm64 lock entry, so `mise install --locked` failed there. On macOS the system ffmpeg is used, unpinned: `brew install ffmpeg`).
+# any-stt reads and cuts audio with ffprobe and ffmpeg (conda-forge build pinned for linux only: it has no macOS arm64 lock entry, so `mise install --locked` failed there. On macOS the system ffmpeg is used, unpinned: `brew install ffmpeg`).
 "conda:ffmpeg" = { version = "8.0.1", os = ["linux"] }

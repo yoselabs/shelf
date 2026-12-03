@@ -32,7 +32,7 @@ Rule: callee outside the caller's package, public, raises a shelf typed exceptio
 
 Judged by reading all 9 call sites of the widened-transitive set (fewer than 15 exist):
 - **Documented pass-through, 4 sites:** `opencode.find_exe` ("NotFound on a miss"), `Bd.__init__` (comment), `merge3_text` (`Raises` section), `any_json_doc.update` (docstring). Rule hits, no defect.
-- **Undocumented pass-through, 5 sites:** `any_agent.procs.spawn`, `any_mailbox._locked`, `any_speech._slot` (2 exceptions), `jsonl_log.locked`, `Transcript.from_json` (a `ValueError` subclass). The remedy is a docstring line, not a handler.
+- **Undocumented pass-through, 5 sites:** `any_agent.procs.spawn`, `any_mailbox._locked`, `any_stt._slot` (2 exceptions), `jsonl_log.locked`, `Transcript.from_json` (a `ValueError` subclass). The remedy is a docstring line, not a handler.
 - **Clear bug: 0.** False-positive rate on "caller forgot to handle": 9/9 if the bar is a missing handler; 4/9 (44%) if the bar is "undocumented". Read by me, one reviewer.
 
 The wide count (286) repeats the earlier finding: the hits are deliberate re-raises, about 90 to 300 docstring edits.

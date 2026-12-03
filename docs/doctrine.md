@@ -62,8 +62,8 @@ thing for that common use, and everything else must stay reachable by calling so
    different thing. A common library (stream-proc for processes, atomic-io for files) is the soul of the shelf: one owner,
    one small, consistent API that every app reaches for first.
 
-*Worked example:* any-speech stores one `<name>.speech.json` holding words, times, probabilities, speakers and
-provenance. `to_markdown()` and `any-speech text` give the compact, token-cheap turn lines an AI should read.
+*Worked example:* any-stt stores one `<name>.stt.json` holding words, times, probabilities, speakers and
+provenance. `to_markdown()` and `any-stt text` give the compact, token-cheap turn lines an AI should read.
 
 ## The load-bearing ideas
 

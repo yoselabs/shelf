@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import argparse
 import enum
+import functools
 import inspect
 import json
+import operator
 import types
 import typing
 from dataclasses import dataclass
@@ -29,7 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 
 class _Positional:
@@ -102,7 +104,10 @@ def _type_label(base: Any) -> str:
     for kind, label in _LABELS:  # bool before int: bool is an int
         if issubclass(origin, kind):
             return label
-    return "JSON object" if hasattr(origin, "model_validate") else "JSON value"
+    if hasattr(origin, "model_validate"):
+        fields = getattr(origin, "model_fields", None)
+        return "JSON object {" + ", ".join(f'"{name}": …' for name in fields) + "}" if fields else "JSON object"
+    return "JSON value"
 
 
 def _choices_of(base: Any) -> tuple[tuple[Any, ...] | None, Any]:
@@ -332,6 +337,69 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]: 
 from verb_cli.lenient import Lenient  # noqa: E402
 from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
 
+_KINDS: dict[str, Any] = {"int": int, "float": float, "path": Path, "bool": bool, "str": str}  # Any: scalar types
+_KIND_OF = {t: k for k, t in _KINDS.items()}
+
+
+def spec_to_json(spec: FlagSpec) -> dict[str, Any]:  # Any: JSON
+    """``spec`` as plain JSON data, enough to rebuild its argparse flag later (:func:`spec_from_json`) without the verb.
+
+    A flag's type is kept as the converter argparse applies (``int``, ``float``, ``path``, ``bool``, ``str``) or ``json``; a JSON
+    flag keeps whether its type also takes a string (``text``) or a list of words (``words``), which is what a lenient parse needs.
+    ``default`` and ``choices`` must be JSON values themselves (``json.dumps`` says if not). An ``Enum`` is kept as its values
+    (``enum`` is not rebuilt).
+    """
+    members = (
+        typing.get_args(spec.base)
+        if isinstance(spec.base, types.UnionType) or typing.get_origin(spec.base) is typing.Union
+        else (spec.base,)
+    )
+    return {
+        "dest": spec.dest,
+        "flag": spec.flag,
+        "kind": "json" if spec.needs_json else _KIND_OF.get(spec.base, "str"),
+        "text": spec.needs_json and str in members,
+        "words": any(typing.get_origin(m) is list and typing.get_args(m) == (str,) for m in members),
+        "required": spec.required,
+        "default": spec.default,
+        "help": spec.help,
+        "positional": spec.positional,
+        "variadic": spec.variadic,
+        "choices": list(spec.choices) if spec.choices is not None else None,
+        "repeat": _KIND_OF.get(spec.repeat) if spec.repeat is not None else None,
+    }
+
+
+def spec_from_json(row: Mapping[str, Any]) -> FlagSpec:  # Any: JSON
+    """The :class:`FlagSpec` a row of :func:`spec_to_json` stands for: what argparse and ``kwargs_of`` need, no more."""
+    kind = row["kind"]
+    repeat = _KINDS[row["repeat"]] if row.get("repeat") else None
+    choices = tuple(row["choices"]) if row.get("choices") is not None else None
+    if choices is not None:
+        base: Any = typing.Literal[choices]  # pyrefly: ignore[not-a-type]  # Any: a type, built from the cached choices
+    elif repeat is not None:
+        base = list[repeat]
+    elif kind == "json":
+        parts: list[Any] = [str] if row.get("text") else []  # Any: types
+        parts += [list[str]] if row.get("words") else []
+        base = functools.reduce(operator.or_, parts) if parts else object
+    else:
+        base = _KINDS[kind]
+    return FlagSpec(
+        dest=row["dest"],
+        flag=row["flag"],
+        base=base,
+        needs_json=kind == "json",
+        required=row["required"],
+        default=row["default"],
+        help=row["help"],
+        positional=row.get("positional", False),
+        variadic=row.get("variadic", False),
+        choices=choices,
+        repeat=repeat,
+    )
+
+
 __all__ = [
     "POSITIONAL",
     "FlagJsonError",
@@ -345,5 +413,7 @@ __all__ = [
     "flags_of",
     "help_text",
     "kwargs_of",
+    "spec_from_json",
+    "spec_to_json",
     "to_argparse",
 ]
