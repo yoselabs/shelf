@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New rows for every python-uv repo, checks that replace tests with config: `stack.python-uv.pyrefly-errors` (`unused-coroutine`, `no-any-return-explicit`, `no-any-return-implicit`, `unused-ignore`, `unused-type-ignore` are `error`), `stack.python-uv.ruff-rules-kept` (B023, B006, RUF012, PLW0603, PLW2901, A001, F811, ASYNC stay selected), `stack.python-uv.pure-core-imports` (a core declared in `[tool.blueprint.verify] pure-core` has an import-linter `forbidden` contract over time, os, socket, random, datetime) and `stack.python-uv.platform-typecheck` (`platforms` declared: `mypy --platform <p>` each). The preset gains `unused-coroutine`.
+- New gate step and row `blind-spots` (`stack.python-uv.blind-spots`): a defect planted in a temp copy of every tracked `.py` must be reported by pyrefly and ruff; reasoned exceptions in `.config/blind-spots/allow.toml`.
+- Fix: a ruff select entry covers a rule only within its own linter (`A` no longer covers `ASYNC`).
+
 ## 0.32.0
 
 - A library workspace (a uv workspace root with no `[project.scripts]`) no longer detects frameworks from dependencies: a member that builds a `FastMCP` is a library for servers, not a server (shelf-siac.3). A marker file or a declared `[profile.frameworks]` still counts.

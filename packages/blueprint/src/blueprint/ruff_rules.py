@@ -32,8 +32,20 @@ def _names(table: dict[str, Any], *keys: str) -> list[str]:
     return [str(v) for k in keys for v in (table.get(k) or []) if isinstance(table.get(k), list)]
 
 
+def _letters_digits(text: str) -> tuple[str, str]:
+    """`PLW0603` -> (`PLW`, `0603`): the linter's letters, then the digits."""
+    letters = text.rstrip("0123456789")
+    return letters, text[len(letters) :]
+
+
 def _covers(entry: str, code: str) -> bool:
-    return entry == "ALL" or code.startswith(entry) or (code == "C90" and entry == "C901")
+    """Whether an entry covers `code`: the same linter, a digit prefix (`B` covers B023, never `BLE001`; `A` never `ASYNC`)."""
+    if entry == "ALL" or (code == "C90" and entry == "C901"):
+        return True
+    entry_letters, entry_digits = _letters_digits(entry)
+    code_letters, code_digits = _letters_digits(code)
+    same_linter = entry_letters == code_letters or (entry_letters == "PL" and code_letters in {"PLC", "PLE", "PLR", "PLW"})
+    return same_linter and (code_digits.startswith(entry_digits) if entry_letters == code_letters else not entry_digits)
 
 
 def selects(ctx: Context, code: str) -> bool:
@@ -44,6 +56,11 @@ def selects(ctx: Context, code: str) -> bool:
     chosen = any(_covers(e, code) for e in _names(table, "select", "extend-select"))
     ignored = any(_covers(e, code) for e in _names(table, "ignore", "extend-ignore"))
     return chosen and not ignored
+
+
+def has_lint_table(ctx: Context) -> bool:
+    """Whether the repo has a ruff lint config at all (a repo without one has no rule to keep)."""
+    return _lint_table(ctx) is not None
 
 
 def excluded(ctx: Context) -> tuple[str, ...]:

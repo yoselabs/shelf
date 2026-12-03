@@ -15,9 +15,16 @@ Stack: python-uv. The gate is `just check`; this file is what to know before wri
 | tests | pytest, strict markers, xdist | `just test` (the tests the change reaches, `blueprint gate test`; `just test-all` runs every one) |
 | coverage | pytest-cov with a floor just below current | in `just test` |
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
+| blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
 | hooks | prek: ruff check and ruff format on staged `.py` | [gate.md](gate.md) |
 
 Why: one tool per role, strictest preset.
+
+Config that replaces a test (blueprint rows, no change to the code's syntax): the pyrefly kinds `unused-coroutine`, `no-any-return-explicit`,
+`no-any-return-implicit`, `unused-ignore` and `unused-type-ignore` are `error`; ruff keeps B023, B006, RUF012, PLW0603, PLW2901, A001, F811 and
+ASYNC selected. A repo with a pure core declares it (`[tool.blueprint.verify] pure-core = ["pkg.core"]`) and an import-linter `forbidden`
+contract bans `time`, `os`, `socket`, `random` and `datetime` there; one that claims several OSes declares `platforms = ["win32", "linux"]`
+and runs `mypy --platform <os>` for each (pyrefly does not apply typeshed's platform gating).
 
 ## Run
 

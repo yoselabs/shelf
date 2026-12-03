@@ -37,6 +37,7 @@ _ALLOWED = {
             "packages/blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
             "packages/blueprint/src/blueprint/compose_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/stdlib_shadow.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
+            "packages/blueprint/src/blueprint/blind_spots.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/dep_audit.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/workflow_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/generated.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
