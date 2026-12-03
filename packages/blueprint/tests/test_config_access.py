@@ -1,7 +1,7 @@
-"""`blueprint.config` is the one reader of blueprint's config, and its schema holds no key nobody reads (shelf-m9xf.3).
+"""`blueprint.config` is the one reader of blueprint's config, and its schema holds no key nobody reads (shelf-m9xf.3, .5).
 
-Two lists below only shrink: a module still reading the config raw, and a field no module reads yet. Moving a reader onto
-`blueprint.config` deletes its row; a field that gains a reader deletes its row. A new entry in either is a design mistake.
+A module reading `[tool.blueprint]` or a state file raw fails here with the way to read it; so does a config field no module
+reads (delete it, and the audit names the key unknown). The field check is by attribute name, so it is a floor.
 """
 
 from __future__ import annotations
@@ -15,23 +15,6 @@ from blueprint import config
 
 _SRC = Path(config.__file__).parent
 _HINT = "read blueprint's config through `blueprint.config` (config.tool(repo), config.state(repo)), never raw TOML"
-
-# Modules that still read `[tool.blueprint]` or the state file raw: each move onto `blueprint.config` deletes its row.
-_RAW_READERS = {
-    "gate_units.py": "[tool.blueprint.test], read with a git Reader for the merge-base (shelf-m9xf.5)",
-    "waivers.py": "[[tool.blueprint.waivers]] from both files (shelf-m9xf.5)",
-    "profile.py": "load_state: profile, override, edge, plugins, settings; verifiable.py reads [tool.blueprint.verify] (shelf-m9xf.5)",
-}
-# Fields whose name no module reads as an attribute yet: their readers are still raw. By name, so it is a floor: a field
-# named like another object's attribute (`id`, `reason`) passes here and is held only by the raw-reader list.
-_UNREAD = {
-    "EdgeEntry": {"source", "target", "via"},
-    "ProfileConfig": {"packages"},
-    "SettingsConfig": {"worktree_sync_hours", "clean_clone_seconds"},
-    "ToolConfig": {"verify"},
-    "VerifyConfig": {"pure_core", "platforms"},
-    "WaiverEntry": {"since"},
-}
 
 
 def _modules() -> dict[str, ast.Module]:
@@ -60,25 +43,16 @@ def _offenders() -> set[str]:
     return {name for name, tree in _modules().items() if _reads_raw(tree)}
 
 
-def test_only_the_listed_modules_read_blueprints_config_raw() -> None:
-    found = _offenders()
-    new = sorted(found - set(_RAW_READERS))
-    assert not new, f"{new}: {_HINT}"
-    assert not sorted(set(_RAW_READERS) - found), "no longer reads raw: delete its row"
+def test_no_module_reads_blueprints_config_raw() -> None:
+    found = sorted(_offenders())
+    assert not found, f"{found}: {_HINT}"
 
 
-def test_every_config_field_has_a_reader_or_a_row() -> None:
+def test_every_config_field_has_a_reader() -> None:
     read = {n.attr for tree in _modules().values() for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     tables = [c for _, c in inspect.getmembers(config, inspect.isclass) if dataclasses.is_dataclass(c) and c.__module__ == config.__name__]
-    dead = sorted(
-        f"{c.__name__}.{f.name}"
-        for c in tables
-        for f in dataclasses.fields(c)
-        if f.name not in read and f.name not in _UNREAD.get(c.__name__, set())
-    )
+    dead = sorted(f"{c.__name__}.{f.name}" for c in tables for f in dataclasses.fields(c) if f.name not in read)
     assert not dead, f"{dead}: no module reads it; delete the field (blueprint then names the key unknown) or read it"
-    stale = sorted(f"{c}.{f}" for c, fields in _UNREAD.items() for f in fields if f in read)
-    assert not stale, f"{stale}: has a reader now; delete it from _UNREAD"
 
 
 def test_a_planted_raw_read_is_found() -> None:

@@ -154,7 +154,8 @@ def clean_clone(ctx: Context) -> Finding:
     """
     if ctx.git("rev-parse", "HEAD") is None:
         return not_checked("no commit to clone")
-    budget = ctx.settings.get("clean-clone-seconds")
+    seconds = ctx.settings.clean_clone_seconds
+    budget = round(seconds) if seconds is not None else None
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
         clone = ctx.run_fresh("git", "clone", "--quiet", str(ctx.repo), tmp, timeout=300, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})

@@ -7,16 +7,18 @@ renewal cannot run forever: the first `since` stays in git history), read from
 
 from __future__ import annotations
 
-import contextlib
 import subprocess
-import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from blueprint import config
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
+
+    from blueprint.config import WaiverEntry
 
 MAX_DAYS = 90
 
@@ -38,14 +40,12 @@ class Waiver:
         return ((self.until or today) - today).days
 
 
-def _one(raw: object, today: date) -> Waiver | None:
-    if not isinstance(raw, dict):
-        return None
-    wid = str(raw.get("id", "")).strip()
-    reason = str(raw.get("reason", ""))
-    until = _as_date(raw.get("until"))
-    since = _as_date(raw.get("since"))
-    project = str(raw.get("project", "")).strip()
+def _one(raw: WaiverEntry, today: date) -> Waiver:
+    wid = raw.id.strip()
+    reason = raw.reason
+    until = _as_date(raw.until)
+    since = _as_date(raw.since)
+    project = raw.project.strip()
     what = f"waiver {wid!r}"
     problem = None
     if not wid:
@@ -86,21 +86,9 @@ def _is_iso(text: str) -> bool:
     return True
 
 
-def declared(data: dict[str, object]) -> list[object]:
-    """The raw `[[tool.blueprint.waivers]]` entries of one parsed TOML file."""
-    tool = data.get("tool")
-    found = tool.get("blueprint") if isinstance(tool, dict) else None
-    waivers = found.get("waivers") if isinstance(found, dict) else None
-    return list(waivers) if isinstance(waivers, list) else []
-
-
-def load(repo: Path, blueprint_toml: dict[str, object], today: date) -> tuple[Waiver, ...]:
-    """Every waiver the repo declares, in `blueprint.toml` and `pyproject.toml`."""
-    raw = declared(blueprint_toml)
-    # the stack check reports a broken pyproject; waivers there simply do not exist
-    with contextlib.suppress(OSError, tomllib.TOMLDecodeError):
-        raw += declared(tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8")))
-    return tuple(w for r in raw if (w := _one(r, today)) is not None)
+def load(repo: Path, in_state: tuple[WaiverEntry, ...], today: date) -> tuple[Waiver, ...]:
+    """Every waiver the repo declares, in `blueprint.toml` and the Python stack's `pyproject.toml` (a broken one declares none)."""
+    return tuple(_one(r, today) for r in (*in_state, *config.tool(repo)[0].waivers))
 
 
 def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:
@@ -112,7 +100,9 @@ def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:
     )
 
 
-READ_FILES = (".config/blueprint.toml", "docs/blueprint/blueprint.toml", "blueprint.toml", "pyproject.toml")
+def read_files(repo: Path) -> tuple[str, ...]:
+    """The files waivers are read from, repo-relative."""
+    return (*config.STATE_FILES, config.manifest(repo).relative_to(repo).as_posix())
 
 
 def stray(repo: Path) -> tuple[str, ...]:
@@ -129,7 +119,7 @@ def stray(repo: Path) -> tuple[str, ...]:
     except (OSError, subprocess.SubprocessError):
         return ()
     return tuple(
-        f"waivers in {path} are not read: put them in .config/blueprint.toml or the root pyproject.toml"
+        f"waivers in {path} are not read: put them in .config/blueprint.toml or the Python stack's pyproject.toml"
         for path in sorted(out.split())
-        if path not in READ_FILES
+        if path not in read_files(repo)
     )

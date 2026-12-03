@@ -113,3 +113,15 @@ def test_the_typed_tables_hold_the_values_the_readers_use(tmp_path: Path) -> Non
     assert tool.test.floor == 80
     assert tool.test.units["core"].paths == ("tests/core",)
     assert tool.verify.pure_core == ("x.core",)
+
+
+def test_profile_packages_no_longer_read_is_named(tmp_path: Path) -> None:
+    found = config.problems(_repo(tmp_path, STATE.replace('kind = "library"', 'kind = "library"\npackages = ["x"]')))
+    assert [p for p in found if p.startswith(".config/blueprint.toml: `profile.packages`")]
+
+
+def test_tool_blueprint_is_read_from_the_python_folder(tmp_path: Path) -> None:
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend/pyproject.toml").write_text(PYPROJECT)
+    assert config.tool(tmp_path)[0].test.units["core"].paths == ("tests/core",)
+    assert config.tool(tmp_path)[0].waivers[0].id == "gate.y"

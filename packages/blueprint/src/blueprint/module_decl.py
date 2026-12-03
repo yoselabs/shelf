@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import posixpath
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from blueprint.model import as_tables
+if TYPE_CHECKING:
+    from blueprint.config import ModuleEntry
 
 MODULE_STACKS = ("node", "python")
 
@@ -23,14 +25,14 @@ class Module:
     name: str = ""
 
 
-def load_modules(data: dict[str, object], problems: list[str]) -> tuple[Module, ...]:
+def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple[Module, ...]:
     modules: list[Module] = []
-    for raw in as_tables(data.get("module")):
-        path = posixpath.normpath(str(raw.get("path", "")).strip() or ".")
-        stack = str(raw.get("stack", "")).strip()
-        frameworks = raw.get("frameworks", [])
-        if not str(raw.get("path", "")).strip():
-            problems.append(f"module {dict(raw)!r} needs a path: the folder, relative to the repo root")
+    for i, raw in enumerate(entries, 1):
+        path = posixpath.normpath(raw.path.strip() or ".")
+        stack = raw.stack.strip()
+        frameworks: object = raw.frameworks if raw.frameworks is not None else list[str]()
+        if not raw.path.strip():
+            problems.append(f"module {i} needs a path: the folder, relative to the repo root")
         elif path.startswith(("/", "..")):
             problems.append(f"module path {path!r} must be a folder inside the repo")
         elif stack not in MODULE_STACKS:
@@ -40,5 +42,5 @@ def load_modules(data: dict[str, object], problems: list[str]) -> tuple[Module, 
         elif any(m.path == path for m in modules):
             problems.append(f"module {path!r} is declared twice")
         else:
-            modules.append(Module(path, stack, tuple(frameworks), str(raw.get("name", "")).strip()))
+            modules.append(Module(path, stack, tuple(str(f) for f in frameworks), raw.name.strip()))
     return tuple(modules)
