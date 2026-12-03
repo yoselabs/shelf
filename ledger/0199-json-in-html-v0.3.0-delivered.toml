@@ -1,0 +1,10 @@
+seq = 199
+date = "2026-12-03"
+event = "delivery"
+software = "json-in-html"
+release = "json-in-html-v0.3.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `ld_entries()`, `microdata_to_ld()` `list[dict[str, Any]]` ⇒ `list[JsonObject]` (`dict[str, object]`); `extract_json_payloads` payload `data` `dict[str, Any] | list[Any]` ⇒ `JsonContainer`"

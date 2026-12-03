@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- 0.6.0: breaking (types only)  ⇒  `Rendered.structured` `Any` ⇒ `object`
+
 ## page-tsv-v0.4.0 (breaking)
 
 `render(value, consumer, *, plan=)` ⇒ `render_llm(value, *, plan=)` (the `"llm"` consumer) and `render_json(value)` (`"code"` and `"machine"`, which were the same). `Consumer` is gone. Output bytes unchanged.

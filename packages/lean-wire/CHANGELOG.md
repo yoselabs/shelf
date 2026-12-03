@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- 0.4.0: breaking (types only)  ⇒  `prune_dict()`, `dump_model_for_wire()` `dict[str, Any]` ⇒ `dict[str, object]`
+
 ## lean-wire-v0.2.0
 
 Additive. No existing call changes behaviour — every current caller passes

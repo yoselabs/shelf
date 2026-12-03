@@ -1,6 +1,6 @@
 [project]
 name = "mcp-steps"
-version = "0.1.0"
+version = "0.2.0"
 description = "Gherkin steps that drive an MCP server the way a client does: an actor calls a tool with a JSON docstring, each actor is its own session on the same server, and the last result or refusal is kept for the Then steps."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

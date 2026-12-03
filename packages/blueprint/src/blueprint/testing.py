@@ -45,6 +45,7 @@ class Repo:
         root.mkdir()
         bin_dir.mkdir()
         (bin_dir.parent / "sysroot").mkdir()
+        (bin_dir.parent / "tmp").mkdir()
         repo = cls(root, bin_dir)
         repo.git("init", "-q", "-b", "main")
         # What two `git config` calls write, without two process starts.
@@ -64,6 +65,9 @@ class Repo:
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "BLUEPRINT_SYSTEM_ROOT": str(self.sysroot),
+            # `stack.pytest-temp-base` walks `pytest-of-<user>` under the temp dir: the developer's own holds tens of thousands of
+            # files (~2 s a walk, and ~20 s under load: shelf-d4qu), so a test reads an empty one of its own.
+            "TMPDIR": str(bin_dir.parent / "tmp"),
         }
         self.env.pop("DOTNET_ROOT", None)  # the developer's own install is not a fixture
         self.env.pop("BLUEPRINT_TIMEOUT", None)  # the developer's own raised timeout would change what a test's tool call may take

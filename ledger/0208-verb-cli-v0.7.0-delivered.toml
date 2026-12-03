@@ -1,0 +1,10 @@
+seq = 208
+date = "2026-12-03"
+event = "delivery"
+software = "verb-cli"
+release = "verb-cli-v0.7.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `FlagSpec.choices` `tuple[Any, ...] | None` ⇒ `tuple[object, ...] | None`; `Invocation.call()` `Any` ⇒ `object`; `kwargs_of()`, `lenient_kwargs_of()` `dict[str, Any]` ⇒ `dict[str, object]`"

@@ -2,7 +2,7 @@
 name = "any-versioned"
 kind = "any-lib"
 tier = "T1"
-release = "any-versioned-v0.1.0"
+release = "any-versioned-v0.2.0"
 capability = "Stop hand-writing the stored-version check: one Versioned type knows the readable versions, migrates an old body to the current one in order, refuses the rest with one UnknownVersionError, and stamps the version key first on write, so existing files keep their bytes."
 implementation = "ours"
 status = "candidate"

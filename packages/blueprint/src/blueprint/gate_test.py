@@ -171,6 +171,9 @@ def run(
             plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
     test_env = {**env, **gate_units.read_config(repo).env}
     with tempfile.TemporaryDirectory() as tmp:
+        # Pytest prunes `pytest-of-<user>` in the system temp dir at every session start, and every gate on the machine shares it: one
+        # gate's prune deleted another's directories mid-run. A root of this run's own holds its `tmp_path`s and leaves nothing behind.
+        test_env.setdefault("PYTEST_DEBUG_TEMPROOT", tmp)
         if floor is not None:
             test_env["COVERAGE_FILE"] = str(Path(tmp) / "data")
         code = execute(test_cmd, cwd=repo, stdin=plan, env=test_env)[0]

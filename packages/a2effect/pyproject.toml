@@ -1,6 +1,6 @@
 [project]
 name = "a2effect"
-version = "0.4.0"
+version = "0.5.0"
 description = "Typed-error foundation for Python frameworks. Standalone, pydantic-only, adoptable by any framework wanting typed errors on the wire."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

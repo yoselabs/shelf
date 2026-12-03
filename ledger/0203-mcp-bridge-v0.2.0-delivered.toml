@@ -1,0 +1,10 @@
+seq = 203
+date = "2026-12-03"
+event = "delivery"
+software = "mcp-bridge"
+release = "mcp-bridge-v0.2.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `client()` `ProxyClient[Any]` ⇒ `ProxyClient[StreamableHttpTransport]`"

@@ -602,3 +602,18 @@ def test_a_reads_glob_ending_in_double_star_keys_every_file_below_it(repo: Repo)
     repo.write("fixtures/deep/sample.json", '{"a": 1}\n')
     assert _keys(repo)["ui"] != before["ui"]
     assert _keys(repo)["core"] == before["core"]
+
+
+def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_path: Path) -> None:
+    _app(repo)
+    repo.write(
+        "tests/core/test_core.py",
+        "import os\nfrom pathlib import Path\n\n"
+        "def test_tmp_path_is_under_the_runs_own_root(tmp_path):\n"
+        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
+        "    assert root in tmp_path.resolve().parents\n",
+    )
+    code = gate_test.run(
+        repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
+    )
+    assert code == 0
