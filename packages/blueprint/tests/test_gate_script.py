@@ -182,3 +182,65 @@ def test_a_module_whose_mod_just_sets_its_own_interpreter_gets_none_rendered_and
 def test_the_comment_that_mentions_the_setting_is_not_a_declaration(repo: Repo) -> None:
     _node_module(repo, "# set script-interpreter := ['sh']\nimport '../.config/blueprint/modules/ui.just'\n")
     assert SETTING in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
+
+
+# --- module path edges (shelf-jnzh) ------------------------------------------------------------------------------------------------
+
+_BASH = "[script('bash')]\nlint:\n    echo lint\n"
+
+
+@needs_just
+def test_a_module_at_a_custom_path_is_judged_by_that_file(repo: Repo) -> None:
+    repo.write("justfile", f"{SETTING}\n\nmod web 'custom/path.just'\n\ncheck:\n    true\n")
+    repo.write("custom/path.just", _BASH)
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "web::lint" in evidence
+    repo.write("custom/path.just", f"{SETTING}\n\n{_BASH}")
+    assert _row(repo)[0] is Verdict.PASSING
+
+
+@needs_just
+def test_a_nested_module_is_judged_by_its_own_file_not_its_parents(repo: Repo) -> None:
+    repo.write("justfile", f"{SETTING}\n\nmod a 'a/mod.just'\n\ncheck:\n    true\n")
+    repo.write("a/mod.just", f"{SETTING}\n\nmod b 'b/mod.just'\n")
+    repo.write("a/b/mod.just", _BASH)
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "a::b::lint" in evidence
+    assert "module a::b" in evidence
+
+
+@needs_just
+def test_two_module_files_of_one_basename_are_judged_apart(repo: Repo) -> None:
+    repo.write("justfile", f"{SETTING}\n\nmod web 'web/ui/mod.just'\nmod admin 'admin/ui/mod.just'\n\ncheck:\n    true\n")
+    repo.write("web/ui/mod.just", f"{SETTING}\n\n{_BASH}")
+    repo.write("admin/ui/mod.just", _BASH)
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "admin::lint" in evidence
+    assert "web::lint" not in evidence
+
+
+@needs_just
+def test_a_module_file_in_the_repo_root_is_judged_by_its_own_setting(repo: Repo) -> None:
+    repo.write("justfile", f"{SETTING}\n\nmod tools 'mod.just'\n\ncheck:\n    true\n")
+    repo.write("mod.just", _BASH)
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "module tools" in evidence
+
+
+def test_a_node_folder_at_the_root_renders_flat_under_the_roots_setting(repo: Repo) -> None:
+    _node_module_at_root(repo)
+    parts = render.parts(repo.root)
+    assert not [path for path in parts if path.startswith(".config/blueprint/modules/")]
+    assert SETTING in parts[BASE]
+
+
+def _node_module_at_root(repo: Repo) -> None:
+    repo.write("package.json", '{"devDependencies":{"vitest":"1"}}')
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("biome.json", "{}")
+    repo.declare_module(".")
+    repo.write("justfile", "import '.config/blueprint/base.just'\nimport '.config/blueprint/node.just'\n")

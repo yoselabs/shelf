@@ -138,3 +138,14 @@ def test_the_row_passes_on_what_the_render_wrote(repo: Repo) -> None:
     render.write(repo.root)
     assert (repo.root / "frontend/mod.just").is_file()
     assert _row(repo)[0] is Verdict.PASSING
+
+
+def test_two_modules_of_one_folder_name_fail_because_they_would_share_one_module(repo: Repo) -> None:
+    _node(repo, "web/ui")
+    _node(repo, "admin/ui")
+    repo.write(CONFIG, '[[module]]\npath = "web/ui"\nstack = "node"\n\n[[module]]\npath = "admin/ui"\nstack = "node"\n')
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "web/ui" in evidence
+    assert "admin/ui" in evidence
+    assert "same module name" in evidence
