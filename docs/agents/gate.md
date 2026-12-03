@@ -23,9 +23,8 @@ files matching its globs, NUL-separated; everything on `--scope all`, a changed 
 recipe gets a `-changed` twin, and `check` calls the twins:
 
 ```just
+[script]
 lint-changed:
-    #!/usr/bin/env bash
-    set -euo pipefail
     list=$(mktemp); trap 'rm -f "$list"' EXIT
     uv run python -m gate_runner changed --config pyproject.toml --config ruff.toml 'src/*.py' 'tests/*.py' > "$list"
     [ -s "$list" ] || { echo "skipped lint: no Python file changed"; exit 0; }
@@ -43,7 +42,11 @@ check`; other stacks `uvx rust-just@<version>` or brew. A Makefile-only gate fai
 via `just --dump --dump-format json`, so:
 
 - No backticks (`just --dry-run check` evaluates them; blueprint dry-runs `check`). Command output → inside a recipe body.
-- Loops, multi-line shell → a shebang recipe (`#!/usr/bin/env bash`, `set -euo pipefail`).
+- Loops, multi-line shell → a `[script]` recipe: the root `set script-interpreter := ['bash', '-eu', '-o', 'pipefail']` (rendered) runs the
+  body, so no shebang and no `set -euo pipefail` line. `[script('bash')]` alone leaves pipefail off: `gate.just-script` fails it, and a shebang bash recipe.
+  A python or node shebang stays as written.
+- A parameter the body compares against fixed words → `[arg('mode', pattern='fast|full')]` above the recipe: a bad value fails at parse,
+  before the body runs (`gate.just-arg`).
 - A dependency, or a recipe argument naming a recipe (`check: (steps "lint")`), is a graph edge.
 
 ## Steps declare their inputs

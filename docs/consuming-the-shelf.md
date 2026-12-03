@@ -130,3 +130,19 @@ clone run `mise trust --yes && mise install --locked` as plain commands (until t
 included), then the stack's sync and `bd bootstrap`; after a pin bump, `just tools`. `gate.clean-clone` runs the same steps. blueprint's `stack.tool-pins` checks the pins on every commit and
 `stack.tools-installed` checks this machine's versions in the audit. Agent CLIs (codex, claude code, opencode, gemini) are never pinned: they update themselves per machine, and `stack.agent-cli-pins` flags a pin (the list is `blueprint/tools.toml`); a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not an exact pin. A repo that declares LFS patterns is also checked
 for binaries outside LFS (`gate.lfs-binaries`) and, in the audit, for this clone's LFS filter (`gate.lfs-installed`); `gate.git-config-clean` flags a stray `core.worktree` or `core.bare` in the clone's config.
+
+## 6. Migrating a gate rendered before modules and `[script]`
+
+Two changes break an older consumer on its next `blueprint gate render` or audit; neither has a fallback (the shelf keeps no backward compatibility).
+
+**Code folders are declared, not detected.** A node folder below the root (`frontend/`, `web/`) used to be found by looking for its `package.json`; it is
+now rendered only when `.config/blueprint.toml` declares it. A repo that does not fails `gate.module-declared`, and its `ui::` steps vanish from the gate:
+
+1. Declare each folder (named by the folder, never by its stack): `[[module]]` with `path = "frontend"` and `stack = "node"` (`frameworks = [...]` optional).
+2. Run `uv run blueprint gate render`: it writes `.config/blueprint/modules/<folder>.just` and creates `<folder>/mod.just` once (your own recipes; never overwritten).
+3. Python folders below the root: declare them the same way and create `<folder>/mod.just` yourself (it may be empty).
+4. `just --dry-run check` must resolve; `gate.module-declared` and `gate.module-snippets` must pass.
+
+**Bash recipes are `[script]`, not shebangs.** The rendered base sets `script-interpreter`; `gate.just-script` fails a bash shebang recipe or `[script('bash')]` without it.
+Re-run `blueprint gate render` to replace the rendered parts; convert your own recipes by dropping the `#!/usr/bin/env bash` and `set -euo pipefail` lines and adding `[script]` above the recipe.
+Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compares against fixed words (`gate.just-arg`).

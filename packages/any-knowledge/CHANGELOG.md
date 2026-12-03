@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- `agents/gate.md` template: shell recipes are `[script]` (no shebang, no `set -euo pipefail`), a fixed-word parameter carries `[arg(pattern=...)]` (shelf-geh3).
+
 ## 0.3.2
 
 - `agents/gate.md` template: a Never-bypass row forbids piping `just check` through `tail`/`head`/`grep`; `agents-md-block.md`: a line under Done says run the gate bare, read the printed log path, never re-run to see more
