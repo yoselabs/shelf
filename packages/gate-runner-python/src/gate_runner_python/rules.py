@@ -33,7 +33,8 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+
+from gate_runner_python._toml import strs, table
 
 SKIPPED_DIRS = frozenset(
     {".git", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", ".import_linter_cache", "node_modules", "__pycache__"}
@@ -58,17 +59,18 @@ class Rules:
     @classmethod
     def load(cls, repo: Path) -> Rules:
         manifest = repo / "pyproject.toml"
-        data: dict[str, Any] = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-        section: dict[str, Any] = data.get("tool", {}).get("gate-runner", {}).get("python", {})
-        gated: dict[str, Any] = section.get("gated", {})
+        data: dict[str, object] = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+        section = table(table(table(data.get("tool")).get("gate-runner")).get("python"))
+        gated = table(section.get("gated"))
+        repo_tests = section.get("repo-tests")
         return cls(
-            no_effect=tuple(section.get("no-effect", ())),
-            repo_tests=section.get("repo-tests", ""),
-            gated_tests=tuple(gated.get("tests", ())),
-            gated_inputs=tuple(gated.get("inputs", ())),
-            gated_reads={name: tuple(paths) for name, paths in gated.get("reads", {}).items()},
-            reads={pattern: tuple(names) for pattern, names in section.get("reads", {}).items()},
-            repo_reads={name: tuple(paths) for name, paths in section.get("repo-reads", {}).items()},
+            no_effect=strs(section.get("no-effect")),
+            repo_tests=repo_tests if isinstance(repo_tests, str) else "",
+            gated_tests=strs(gated.get("tests")),
+            gated_inputs=strs(gated.get("inputs")),
+            gated_reads={name: strs(paths) for name, paths in table(gated.get("reads")).items()},
+            reads={pattern: strs(names) for pattern, names in table(section.get("reads")).items()},
+            repo_reads={name: strs(paths) for name, paths in table(section.get("repo-reads")).items()},
         )
 
     def observable(self, path: str) -> bool:
