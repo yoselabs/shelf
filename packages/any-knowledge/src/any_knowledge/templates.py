@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
-ALWAYS = ("constitution", "working-with-agents", "gate", "testing", "architecture", "domain", "editing")
+ALWAYS = ("constitution", "working-with-agents", "gate", "testing", "architecture", "domain", "editing", "writing-for-agents")
 WITH_BEADS = ("issue-tracker",)
 PER_STACK = {"python-uv": "python", "python": "python", "dotnet": "dotnet", "nix": "nix", "compose": "compose", "shell": "shell"}
 PER_FRAMEWORK = {"godot": "godot", "mcp": "mcp", "unity": "unity"}
