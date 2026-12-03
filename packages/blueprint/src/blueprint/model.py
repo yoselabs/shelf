@@ -14,6 +14,8 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from blueprint.config import SettingsConfig
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -266,7 +268,7 @@ class Context:
     repo: Path
     profile: Profile
     env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
-    settings: dict[str, object] = field(default_factory=dict)
+    settings: SettingsConfig = field(default_factory=SettingsConfig)
     # Every [[override]] of .config/blueprint.toml, and the day it is judged on (an expired one excuses nothing).
     overrides: tuple[Override, ...] = ()
     today: date | None = None

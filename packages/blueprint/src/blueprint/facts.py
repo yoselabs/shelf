@@ -69,12 +69,8 @@ def _file(where: str) -> str:
     return head if sep and tail.isdigit() else where
 
 
-def judgement_problem(kind: str, raw: object) -> tuple[Judgement | None, str | None]:
+def judgement_problem(kind: str, claim: str, reason: str, where: str, by: str) -> tuple[Judgement | None, str | None]:
     """The decision a `[[profile.<kind>]]` entry records, or why it is refused (a claim off the closed lists, no reason...)."""
-    if not isinstance(raw, dict):
-        return None, f"a profile.{kind} entry is not a table"
-    claim, reason = str(raw.get("claim", "")), str(raw.get("reason", ""))
-    where, by = str(raw.get("where", "")), str(raw.get("decided_by", "agent"))
     if claim not in CLAIMS:
         lists = f"kinds {', '.join(KINDS)}; surfaces {', '.join(SURFACES)}; traits {', '.join(TRAITS)}"
         return None, f"profile.{kind} claim {claim!r} is not on the closed lists: {lists}"

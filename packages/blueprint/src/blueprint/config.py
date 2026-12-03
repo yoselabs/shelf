@@ -15,12 +15,15 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import template
-from blueprint.model import python_folder
-from blueprint.profile import STATE_FILES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+# The repo-level config lives in `.config/` (ADR 0035); the two older places are still read until the repo moves.
+STATE_FILE = ".config/blueprint.toml"
+LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
+ROOT_STATE_FILE = "blueprint.toml"
+STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
 UNKNOWN = "is not in blueprint's schema (renamed, removed, mistyped, or newer than this blueprint): fix or delete it"
 _SLOT = re.compile(r"\{\{([a-z_]+)\}\}")
 
@@ -46,8 +49,10 @@ class Table:
         return value if isinstance(value, str) else ""
 
     def texts(self, key: str) -> tuple[str, ...]:
+        """An array of strings; any other value, or an array holding a non-string, reads as empty."""
         value = self._take(key)
-        return tuple(v for v in value if isinstance(v, str)) if isinstance(value, list) else ()
+        items: list[object] = value if isinstance(value, list) else []
+        return tuple(v for v in items if isinstance(v, str)) if all(isinstance(v, str) for v in items) else ()
 
     def flag(self, key: str) -> bool:
         """True only for an explicit TOML `true`."""
@@ -222,7 +227,6 @@ class ProfileConfig:
     stacks: tuple[str, ...] = ()
     tracker: str = ""
     frameworks: dict[str, str] = field(default_factory=dict[str, str])
-    packages: tuple[str, ...] = ()
     ignore: tuple[IgnoreEntry, ...] = ()
     classified: tuple[JudgementEntry, ...] = ()
     rejected: tuple[JudgementEntry, ...] = ()
@@ -268,7 +272,6 @@ def _profile(t: Table) -> ProfileConfig:
         t.texts("stacks"),
         t.text("tracker"),
         {k: str(frameworks.raw(k)) for k in frameworks.names()},
-        t.texts("packages"),
         tuple(IgnoreEntry(i.text("path"), i.text("reason"), i.raw("expires"), i.text("adr")) for i in t.tables("ignore")),
         _judgements(t, "classified"),
         _judgements(t, "rejected"),
@@ -352,6 +355,8 @@ def _verify(t: Table) -> VerifyConfig:
 
 def manifest(repo: Path) -> Path:
     """The Python stack's `pyproject.toml`: the repo's own at the root, else the one in the folder below it (ADR 0034)."""
+    from blueprint.model import python_folder  # noqa: PLC0415 -- model imports config for the Context's settings
+
     return repo / (python_folder(repo) or ".") / "pyproject.toml"
 
 
@@ -369,9 +374,14 @@ def tool(repo: Path) -> tuple[ToolConfig, list[str]]:
     return parse_tool(data) if isinstance(data, dict) else (ToolConfig(), [])
 
 
+def state_files(repo: Path) -> list[str]:
+    """The state files present in `repo`, newest place first (more than one is a problem `profile.load_state` names)."""
+    return [n for n in STATE_FILES if (repo / n).is_file()]
+
+
 def state(repo: Path) -> tuple[StateConfig, list[str], str | None]:
     """The repo's blueprint.toml, its unknown keys and its repo-relative name; defaults when absent or unreadable."""
-    name = next((n for n in STATE_FILES if (repo / n).is_file()), None)
+    name = next(iter(state_files(repo)), None)
     data = _read(repo / name) if name else None
     if not isinstance(data, dict):
         return StateConfig(), [], name

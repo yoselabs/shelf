@@ -28,18 +28,18 @@ def _row(repo: Repo):
 def test_the_config_folder_file_is_read(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", _SETTINGS)
     state = load_state(repo.root, _TODAY)
-    assert state.settings == {"clean-clone-seconds": 60}
+    assert state.settings.clean_clone_seconds == 60
     assert state.problems == ()
 
 
 def test_the_docs_folder_file_is_still_read(repo: Repo) -> None:
     repo.write("docs/blueprint/blueprint.toml", _SETTINGS)
-    assert load_state(repo.root, _TODAY).settings == {"clean-clone-seconds": 60}
+    assert load_state(repo.root, _TODAY).settings.clean_clone_seconds == 60
 
 
 def test_the_root_file_is_still_read(repo: Repo) -> None:
     repo.write("blueprint.toml", _SETTINGS)
-    assert load_state(repo.root, _TODAY).settings == {"clean-clone-seconds": 60}
+    assert load_state(repo.root, _TODAY).settings.clean_clone_seconds == 60
 
 
 def test_two_places_is_a_problem_that_names_the_move_to_config(repo: Repo) -> None:

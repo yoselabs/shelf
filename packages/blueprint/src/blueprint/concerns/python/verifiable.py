@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
+from blueprint.config import VerifyConfig, parse_tool
 from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
 
 if TYPE_CHECKING:
@@ -105,9 +106,9 @@ def ruff_rules_kept(ctx: Context) -> Finding:
     )
 
 
-def _declared(ctx: Context, key: str) -> list[str]:
-    raw = _subtable(_toml(ctx, "pyproject.toml"), "tool", "blueprint", "verify").get(key, [])
-    return [str(v) for v in raw] if isinstance(raw, list) else []
+def _verify_table(ctx: Context) -> VerifyConfig:
+    """`[tool.blueprint.verify]` of the project's pyproject.toml."""
+    return parse_tool(_toml(ctx, "pyproject.toml"))[0].verify
 
 
 def _forbids(contract: dict[str, object], core: str) -> list[str]:
@@ -126,7 +127,7 @@ def _forbids(contract: dict[str, object], core: str) -> list[str]:
 )
 def pure_core_imports(ctx: Context) -> Finding:
     """Every module in `[tool.blueprint.verify] pure-core` is a source of a `forbidden` contract over `AMBIENT_MODULES`."""
-    cores = _declared(ctx, "pure-core")
+    cores = _verify_table(ctx).pure_core
     if not cores:
         return passing("no pure core declared, so nothing to forbid (`[tool.blueprint.verify] pure-core = [...]` declares one)")
     linter = _subtable(_toml(ctx, "pyproject.toml"), "tool", "importlinter")
@@ -159,7 +160,7 @@ def pure_core_imports(ctx: Context) -> Finding:
 )
 def platform_typecheck(ctx: Context) -> Finding:
     """Each platform in `[tool.blueprint.verify] platforms` is named by a `mypy --platform <p>` command the gate reaches."""
-    platforms = _declared(ctx, "platforms")
+    platforms = _verify_table(ctx).platforms
     if len(platforms) < 2:  # one OS is no multi-OS claim
         return not_applicable('no multi-OS claim (`[tool.blueprint.verify] platforms = ["win32", "linux"]` makes one)')
     gate = stack.gate_text(ctx)
