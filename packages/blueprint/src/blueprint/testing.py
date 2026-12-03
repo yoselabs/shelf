@@ -51,6 +51,7 @@ class Repo:
         with (root / ".git" / "config").open("a", encoding="utf-8") as config:
             config.write("[user]\n\temail = t@example.invalid\n\tname = t\n")
         repo.fake_bd({})  # the developer's own `bd` starts a database server (5 s a call): a test is not a backlog
+        repo.fake_mise()  # the developer's own `mise lock` fetches over the network (~15 s): a test is not an install
         return repo
 
     def __init__(self, root: Path, bin_dir: Path) -> None:
@@ -100,6 +101,10 @@ class Repo:
     def commit(self) -> None:
         self.git("add", "-A")
         self.git("commit", "-qm", "test", "--no-verify")
+
+    def fake_mise(self) -> None:
+        """A `mise` that does nothing and says nothing, so `mise lock` costs no network."""
+        self.fake_tool(self.bin_dir / "mise", "")
 
     def fake_bd(self, config: dict[str, str], *, lint_exit: int = 0, lint_out: str = "") -> None:
         """A `bd` on PATH: `config show --json` reports `config` from config.yaml; `lint` exits `lint_exit`."""
