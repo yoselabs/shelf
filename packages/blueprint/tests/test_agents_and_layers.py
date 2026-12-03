@@ -91,6 +91,25 @@ def test_only_a_claude_md_is_renamed_to_agents_md(repo: Repo) -> None:
     assert "git mv CLAUDE.md AGENTS.md" in remediation
 
 
+@pytest.mark.parametrize("hider", [".claude/CLAUDE.md", "CLAUDE.local.md"])
+def test_a_claude_file_claude_code_reads_instead_of_agents_md_fails(repo: Repo, hider: str) -> None:
+    # Claude Code loads AGENTS.md only when no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists (memory docs, 2026-12-04).
+    _sound(repo)
+    repo.write(hider, "other rules\n")
+    verdict, evidence, remediation = _evidence(repo, "agents.instructions")
+    assert verdict is Verdict.FAILING
+    assert hider in evidence
+    assert "never loads AGENTS.md" in evidence
+    assert f"git rm {hider}" in remediation
+
+
+def test_a_git_ignored_claude_local_md_is_a_personal_file_and_passes(repo: Repo) -> None:
+    _sound(repo)
+    repo.write(".gitignore", ".claude/worktrees/\n.worktrees/\nCLAUDE.local.md\n")
+    repo.write("CLAUDE.local.md", "my own notes\n")
+    assert _verdicts(repo)["agents.instructions"] is Verdict.PASSING
+
+
 def test_worktree_folders_not_ignored_is_not_set_up(repo: Repo) -> None:
     _sound(repo)
     repo.write(".gitignore", ".claude/worktrees/\n")
