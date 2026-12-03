@@ -1074,12 +1074,6 @@ matches = "packages/any-plan/src/**"
 explicit-any = false  # 4 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/any-proc/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 9 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/any-shell-policy/src/**"
 
 [tool.pyrefly.sub-config.errors]
