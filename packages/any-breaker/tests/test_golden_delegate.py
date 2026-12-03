@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, cast
 
 import pytest
 
 from any_breaker import OK, OUT, Breaker, Fact, Out, Policy, Rule, State, View
 
-GOLDEN: dict[str, Any] = json.loads((Path(__file__).parent / "golden" / "health_replay.json").read_text(encoding="utf-8"))
+GOLDEN: dict[str, dict[str, object]] = json.loads((Path(__file__).parent / "golden" / "health_replay.json").read_text(encoding="utf-8"))
 POLICY = Policy(
     n=3,
     window_s=600,
@@ -22,7 +22,26 @@ BREAKER = Breaker(POLICY)
 LANE_KINDS = ("rate_limited", "credit_exhausted", "logged_out")
 
 
-def fact_of(r: dict[str, Any]) -> list[Fact]:
+class Row(TypedDict, total=False):
+    """One replayed health row; only the keys the replay reads."""
+
+    lane: str
+    model: str
+    ts: float
+    done: bool
+    outcome: str
+    until: float
+    say: str
+    fingerprint: str
+    task: str
+    run_id: str
+
+
+def rows_of(g: dict[str, object]) -> list[Row]:
+    return cast("list[Row]", g["rows"])
+
+
+def fact_of(r: Row) -> list[Fact]:
     """The lane is a key of its own and `lane|model` another; a run that worked proves both."""
     lane, pair = r["lane"], f"{r['lane']}|{r['model']}"
     if r.get("done"):
@@ -41,7 +60,7 @@ def word(v: View, lane_v: View) -> str:
     return {"open": "broken", "closed": "up"}[v.state]
 
 
-def decide(state: State, r: dict[str, Any]) -> list[Any]:
+def decide(state: State, r: Row) -> list[object]:
     lane_v = BREAKER.view(state, r["lane"], r["ts"])
     pair_v = BREAKER.view(state, f"{r['lane']}|{r['model']}", r["ts"])
     v = lane_v if lane_v.state == OUT else pair_v
@@ -52,15 +71,15 @@ def decide(state: State, r: dict[str, Any]) -> list[Any]:
 def test_incident_replay_admits_and_refuses_exactly_as_before(name: str) -> None:
     g = GOLDEN[name]
     state, got = State(), []
-    for r in g["rows"]:
+    for r in rows_of(g):
         d = decide(state, r)
         got.append(d)
         if d[1]:  # a refused launch never ran, so it left no row
             for f in fact_of(r):
                 BREAKER.step(state, f)
     assert got == g["decisions"]
-    last = g["rows"][-1]["ts"] + 1
-    lane_v = BREAKER.view(state, g["lane"], last)
+    last = rows_of(g)[-1]["ts"] + 1
+    lane_v = BREAKER.view(state, str(g["lane"]), last)
     pair_v = BREAKER.view(state, f"{g['lane']}|{g['model']}", last)
     assert word(pair_v, lane_v) == g["final"]
 
@@ -68,7 +87,7 @@ def test_incident_replay_admits_and_refuses_exactly_as_before(name: str) -> None
 def test_night_of_22_oct_never_benches() -> None:
     g = GOLDEN["night_22oct"]
     state, got = State(), []
-    for r in sorted(g["rows"], key=lambda r: r["ts"]):
+    for r in sorted(rows_of(g), key=lambda r: r["ts"]):
         got.append([r["ts"], decide(state, r)[1]])
         for f in fact_of(r):
             BREAKER.step(state, f)

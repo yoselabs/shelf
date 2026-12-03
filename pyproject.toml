@@ -13,7 +13,7 @@ required-version = ">=0.10.12"
 [tool.uv.workspace]
 members = ["packages/*"]
 
-# The dev group references convert-md's [documents] and anyllm's SDK extras (so
+# The dev group references convert-md's [documents] and any-llm's SDK extras (so
 # their engine/provider tests resolve); resolve both from the workspace, not PyPI.
 [tool.uv.sources]
 asgi-token-gate = { workspace = true }
@@ -22,7 +22,7 @@ convert-md = { workspace = true }
 # Named here only because the dev group installs `async-scope[asgi]` to exercise
 # the real-socket lane; the package itself depends on no sibling.
 async-scope = { workspace = true }
-anyllm = { workspace = true }
+any-llm = { workspace = true }
 # page-tsv composes lean-wire. Resolve the sibling from the workspace, not PyPI.
 lean-wire = { workspace = true }
 # any-frontmatter's `merge` extra is yaml-merge; the dev group installs it.
@@ -57,6 +57,7 @@ any-supervise = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
 content-digest = { workspace = true }
+any-objectstore = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
 # dir-trust, jsonl-log and any-stt compose any-file.
@@ -97,7 +98,7 @@ dev = [
     "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
     "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
     "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
-    "anyllm[agent,anthropic,openai,claude-code-sdk]",  # anyllm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base anyllm stays SDK-free; each backend is opt-in)
+    "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
     "zendriver>=0.15,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
     "pyrefly>=1.3,<2",
     "types-openpyxl>=3.1.5.20260827",
@@ -308,7 +309,7 @@ testpaths = [
     "packages/any-markdown/tests",
     "packages/anyembed/tests",
     "packages/any-frontmatter/tests",
-    "packages/anyllm/tests",
+    "packages/any-llm/tests",
     "packages/app-dirs/tests",
     "packages/asgi-token-gate/tests",
     "packages/any-local-service/tests",
@@ -324,6 +325,7 @@ testpaths = [
     "packages/gate-runner-python/tests",
     "packages/any-knowledge/tests",
     "packages/content-digest/tests",
+    "packages/any-objectstore/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -365,6 +367,7 @@ testpaths = [
     "packages/coupling-report/tests",
     "packages/test-lineage/tests",
     "packages/any-plugin-cache/tests",
+    "packages/any-agent-session/tests",
     "packages/plugin-surface/tests",
     "packages/process-lock/tests",
     "packages/any-lease/tests",
@@ -429,7 +432,7 @@ root_packages = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -443,6 +446,7 @@ root_packages = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -487,6 +491,7 @@ root_packages = [
     "coupling_report",
     "test_lineage",
     "any_plugin_cache",
+    "any_agent_session",
     "plugin_surface",
     "process_lock",
     "py_symbols",
@@ -534,7 +539,7 @@ source_modules = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -548,6 +553,7 @@ source_modules = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -592,6 +598,7 @@ source_modules = [
     "coupling_report",
     "test_lineage",
     "any_plugin_cache",
+    "any_agent_session",
     "plugin_surface",
     "process_lock",
     "py_symbols",
@@ -641,7 +648,7 @@ modules = [
     "any_markdown",
     "any_proc",
     "anyembed",
-    "anyllm",
+    "any_llm",
     "app_dirs",
     "asgi_token_gate",
     "async_scope",
@@ -655,6 +662,7 @@ modules = [
     "gate_runner_python",
     "any_knowledge",
     "content_digest",
+    "any_objectstore",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -699,6 +707,7 @@ modules = [
     "coupling_report",
     "test_lineage",
     "any_plugin_cache",
+    "any_agent_session",
     "plugin_surface",
     "process_lock",
     "py_symbols",
@@ -764,9 +773,9 @@ ignore_imports = [
     "http_cache -> sqlite_resource",
     "http_cache -> any_ttl_cache",
     "llm_cache -> any_ttl_cache",
-    "llm_cache -> anyllm",
-    "anyllm.providers.* -> any_agent",
-    "anyllm.providers.* -> child_env",
+    "llm_cache -> any_llm",
+    "any_llm.providers.* -> any_agent",
+    "any_llm.providers.* -> child_env",
     "page_tsv.page -> lean_wire",
     "page_tsv.render -> lean_wire",
     "any_lease.leases -> process_lock",
@@ -776,6 +785,9 @@ ignore_imports = [
     "any_browser.playwright -> async_scope",
     "any_browser.zendriver -> async_scope.cleanup",
     "any_lease._keyfile -> content_digest",
+    "any_objectstore._base -> atomic_io",
+    "any_objectstore._base -> content_digest",
+    "any_objectstore._local -> atomic_io",
     "any_pipeline.filestore -> content_digest",
     "launchd_agent -> child_env",
     "mcp_clients -> child_env",
@@ -863,7 +875,9 @@ ignore_imports = [
     "git_porcelain.porcelain -> child_env",
     "git_porcelain.lfs -> child_env",
     "gate_runner.cli -> any_lease",
+    "gate_runner.gate_lease -> any_agent_session",
     "gate_runner.gate_lease -> any_lease",
+    "gate_runner.gate_lease -> child_env",
     "gate_runner.gate_lease -> stream_proc",
     "gate_runner.receipts -> atomic_io",
     "gate_runner.receipts -> content_digest",
@@ -935,6 +949,8 @@ deprecated = "error"
 untyped-import = "error"
 unnecessary-type-conversion = "error"
 unannotated-return = "error"
+unused-coroutine = "error"
+explicit-any = "error"
 no-any-return-explicit = "error"
 no-any-return-implicit = "error"
 unused-ignore = "error"
@@ -1034,6 +1050,7 @@ implicit-any-attribute = false
 implicit-any-empty-container = false
 unannotated-return = false
 
+
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]
 # bench/corpus (source PDFs, binary) + bench/outputs (raw engine output, incl.
@@ -1100,102 +1117,6 @@ function = 80
 test-file = 800
 
 
-# Packages whose public signatures name no `Any` without a `# Any: <reason>` (tests/test_arch_public_any.py). Add a package once it passes.
-[tool.shelf-public-any]
-packages = [
-    "a2effect",
-    "any-agent",
-    "any-breaker",
-    "any-browser",
-    "any-clock",
-    "mcp-app",
-    "any-contract",
-    "any-disk",
-    "coupling-report",
-    "test-lineage",
-    "any-failure-fp",
-    "any-file",
-    "any-frontmatter",
-    "gate-runner",
-    "gate-runner-python",
-    "any-knowledge",
-    "any-json-doc",
-    "any-lease",
-    "any-mailbox",
-    "any-markdown",
-    "any-net",
-    "any-path-glob",
-    "any-pipeline",
-    "any-plugin-cache",
-    "any-proc",
-    "any-recorded-fixture",
-    "any-shell-policy",
-    "any-stt",
-    "any-tts",
-    "any-ttl-cache",
-    "any-versioned",
-    "any-arch",
-    "any-predictable",
-    "any-work",
-    "any-yaml",
-    "anyembed",
-    "anyllm",
-    "app-dirs",
-    "asgi-token-gate",
-    "async-scope",
-    "atomic-io",
-    "bdd-tags",
-    "beads-client",
-    "blueprint",
-    "browser-cookies",
-    "child-env",
-    "content-digest",
-    "content-extract",
-    "convert-md",
-    "dir-trust",
-    "dom-schema",
-    "duckdb-sidecar",
-    "due-schedule",
-    "event-bus",
-    "fts-query",
-    "git-porcelain",
-    "html-fragment",
-    "http-cache",
-    "http-fetch",
-    "json-in-html",
-    "json-match",
-    "jsonl-log",
-    "launchd-agent",
-    "lean-wire",
-    "llm-cache",
-    "llm-wobble",
-    "managed-region",
-    "mcp-bridge",
-    "verbs",
-    "mcp-call",
-    "mcp-clients",
-    "mcp-steps",
-    "page-tsv",
-    "partial-time",
-    "path-pattern",
-    "plugin-surface",
-    "process-lock",
-    "py-symbols",
-    "record-mine",
-    "settings-base",
-    "shelf-vendor",
-    "sqlite-resource",
-    "sqlite-sidecar",
-    "sqlite-store",
-    "static-page-check",
-    "stream-proc",
-    "task-spec",
-    "test-reach",
-    "mutation-prune",
-    "timefmt",
-    "verb-cli",
-    "yaml-merge",
-]
 
 # The shelf's own paths for the Python adapter of the gate (`python -m gate_runner_python`, packages/gate-runner-python).
 # `no-effect`: paths no package test can observe (docs, the ontology, agent files); the repo tests in `tests/` cover what of these is checked.

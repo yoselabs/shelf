@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.3.2
+
+- `agents/gate.md` template: a Never-bypass row forbids piping `just check` through `tail`/`head`/`grep`; `agents-md-block.md`: a line under Done says run the gate bare, read the printed log path, never re-run to see more
+
 ## 0.3.1
 
 - `agents/mcp.md` template: the surface-integrity row asks for `verbs` (four hints required) and a `verbs.lint` test (shelf-siac)

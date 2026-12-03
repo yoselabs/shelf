@@ -10,6 +10,7 @@ digest(value, length=64)        # the full sha256
 digest_text("any text")         # sha256 of the UTF-8 bytes, 12 hex characters
 digest_bytes(b"raw")             # sha256 of the bytes as given
 digest_file(path, length=64)    # sha256 of the file, streamed in 1 MiB chunks; equals hashlib's hexdigest()
+digest_stream(fileobj, length=64)  # the same over a binary stream, from where it stands to its end
 ```
 
 ## Rules

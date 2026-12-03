@@ -88,6 +88,7 @@ _ALLOWED = {
     **_rows(
         "outcome: an absent, unreadable or vanished file or process is the normal answer of a probe, a scan or a race "
         "(the next candidate is tried, the slot is empty)",
+        ("blueprint/src/blueprint/concerns/python/pytest_temp.py", 1),
         ("a2effect/src/a2effect/lint.py", 1),
         ("any-agent/src/any_agent/supervisor.py", 2),
         ("gate-runner/src/gate_runner/cli.py", 1),
@@ -125,7 +126,7 @@ _ALLOWED = {
         "outcome: an optional lookup finds nothing, or a candidate fails to build, and the loop moves to the next one",
         ("gate-runner-python/src/gate_runner_python/select.py", 1),
         ("any-stt/src/any_stt/defaults.py", 1),
-        ("anyllm/src/anyllm/select.py", 1),
+        ("any-llm/src/any_llm/select.py", 1),
         ("blueprint/src/blueprint/concerns/stacks/cli_parse.py", 1),
         ("blueprint/src/blueprint/ruff_rules.py", 2),
         ("blueprint/src/blueprint/waivers.py", 1),
@@ -138,7 +139,7 @@ _ALLOWED = {
         ("any-lease/src/any_lease/__main__.py", 1),
         ("any-lease/src/any_lease/leases.py", 1),
         ("any-stt/src/any_stt/drain.py", 1),
-        ("anyllm/src/anyllm/providers/_agent.py", 1),
+        ("any-llm/src/any_llm/providers/_agent.py", 1),
         ("event-bus/src/event_bus/__init__.py", 1),
         ("http-fetch/src/http_fetch/links.py", 1),
         ("sqlite-store/src/sqlite_store/connections.py", 1),

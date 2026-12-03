@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 from fastmcp import Client, Context, FastMCP
@@ -61,7 +61,7 @@ class _Suite(McpSessions):
     fills: dict[str, str]
 
     @override
-    def prepare(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    def prepare(self, tool: str, args: dict[str, object]) -> dict[str, object]:
         return {k: self.fills.get(v, v) if isinstance(v, str) else v for k, v in args.items()}
 
 
@@ -77,7 +77,7 @@ def mcp_world() -> Iterator[_Suite]:
 
 
 @pytest.fixture
-def seen() -> dict[str, Any]:
+def seen() -> dict[str, object]:
     return {}
 
 
@@ -92,7 +92,7 @@ def _fills(mcp_world: _Suite, name: str, value: str) -> None:
 
 
 @when(parsers.parse('an observer asks "{tool}" with code "{code}"'))
-def _asks(mcp_world: _Suite, seen: dict[str, Any], tool: str, code: str) -> None:
+def _asks(mcp_world: _Suite, seen: dict[str, object], tool: str, code: str) -> None:
     seen["result"], seen["refusal"] = mcp_world.ask(tool, {"code": code}, actor="observer")
 
 
@@ -141,6 +141,6 @@ def _different(mcp_world: _Suite) -> None:
 
 
 @then(parsers.parse('the observer saw the refusal "{code}"'))
-def _observer(seen: dict[str, Any], code: str) -> None:
+def _observer(seen: dict[str, object], code: str) -> None:
     assert seen["result"] is None
-    assert seen["refusal"]["code"] == code
+    assert cast("dict[str, object]", seen["refusal"])["code"] == code

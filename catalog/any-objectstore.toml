@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-objectstore"
+kind = "any-lib"
+tier = "T1"
+release = "any-objectstore-v0.1.0"
+capability = "Stop caring where bytes live — put an immutable object once by its sha256 (put-if-absent, never replaced), read it back verified, on a local directory or any S3-compatible bucket (Backblaze B2, MinIO, S3); stat, read, download, list and verify answer the same on both."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from a2kay's agent-session archive (epic a2kay-7mxq): 14 GB of agent transcripts that must survive local cleanup, kept in a private B2 bucket. Composes content-digest. boto3 is an optional extra imported only by S3Store.connect; a consumer can inject its own client. Tested over a directory, a fake client and a real boto3 client against a moto HTTP server (the real-substrate lane runs in the shelf gate). No delete or overwrite by design. Born candidate."

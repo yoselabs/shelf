@@ -20,7 +20,7 @@ External consumers (a2kay, a2web, ogy, iorlas-*) are not in this tree: the split
 | `blueprint:write:executable` | FIXED (A) | `Repo.write` and `Repo.write_executable` in `blueprint.testing` (blueprint 0.2.0) |
 | `any-browser:_navigate:scroll_to_stable` | FIXED (A) | split in any-browser 0.3.0: `render` and `render_listing` on the Backend protocol |
 | `any-browser:render:scroll_to_stable` | FIXED (A) | split in any-browser 0.3.0: `render` and `render_listing` on the Backend protocol |
-| `anyllm:resolve_provider:fallback` | FIXED (A) | split in anyllm 0.11.0: `resolve_provider` and `resolve_first` |
+| `any-llm:resolve_provider:fallback` | FIXED (A) | split in any-llm 0.11.0: `resolve_provider` and `resolve_first` |
 | `app-dirs:cache_dir:create` | FIXED (A) | split in app-dirs 0.3.0: pure `*_dir`, `plugin_dir(kind, app)`, `ensure(path)` |
 | `app-dirs:cache_dir:plugin_data` | FIXED (A) | split in app-dirs 0.3.0: pure `*_dir`, `plugin_dir(kind, app)`, `ensure(path)` |
 | `app-dirs:config_dir:create` | FIXED (A) | split in app-dirs 0.3.0: pure `*_dir`, `plugin_dir(kind, app)`, `ensure(path)` |
@@ -75,10 +75,10 @@ External consumers (a2kay, a2web, ogy, iorlas-*) are not in this tree: the split
 | `any-agent:finish:killed` | B | Classifier input. |
 | `anyembed:__init__:gpu` | B | Backend construction config, injected once, never branched on per call. |
 | `anyembed:__init__:offline` | B | Backend construction config, injected once, never branched on per call. |
-| `anyllm:__init__:retryable` | B | Data on the error value. |
-| `anyllm:complete:thinking_disabled` | B | Per-call request data; every provider receives it as an argument. |
-| `anyllm:delenv:raising` | B | Test-support opt-ins mirroring pytest's signature (`raising`) or selecting contract checks. |
-| `anyllm:setattr:raising` | B | Test-support opt-ins mirroring pytest's signature (`raising`) or selecting contract checks. |
+| `any-llm:__init__:retryable` | B | Data on the error value. |
+| `any-llm:complete:thinking_disabled` | B | Per-call request data; every provider receives it as an argument. |
+| `any-llm:delenv:raising` | B | Test-support opt-ins mirroring pytest's signature (`raising`) or selecting contract checks. |
+| `any-llm:setattr:raising` | B | Test-support opt-ins mirroring pytest's signature (`raising`) or selecting contract checks. |
 | `atomic-io:atomic_write_json:sort_keys` | B | Output formatting of the JSON text; same bytes written either way for a given setting. |
 | `beads-client:find:include_closed` | B | Filter, not a behaviour: closed beads are in the result or not. |
 | `blueprint:check:audit_only` | B | Registration metadata; the runner filters on it. The two registrars share one field. |

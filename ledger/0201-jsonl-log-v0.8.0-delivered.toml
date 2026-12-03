@@ -1,0 +1,10 @@
+seq = 201
+date = "2026-12-03"
+event = "delivery"
+software = "jsonl-log"
+release = "jsonl-log-v0.8.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `decode_object()`, `Cursor` entries `dict[str, Any]` ⇒ `dict[str, object]`"

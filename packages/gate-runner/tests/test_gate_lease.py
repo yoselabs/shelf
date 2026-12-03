@@ -8,21 +8,28 @@ import sys
 import threading
 from typing import TYPE_CHECKING
 
+import pytest
 from any_lease import Leases
-from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_root, hold
+from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
-
 
 def _hold(
-    root: Path, env: dict[str, str] | None = None, *, slots: int = 1, limit: float = 5.0, stale: float | None = None
+    root: Path, env: dict[str, str] | None = None, *, slots: int = 1, limit: float = 5.0, stale: float | None = None, holder: str = ""
 ) -> tuple[dict[str, str], list[str]]:
     said: list[str] = []
     with hold(
-        root, slots=slots, wait_limit=limit, label="gate in /me", env=env or {}, say=said.append, poll=0.02, stale_after=stale
+        root,
+        slots=slots,
+        wait_limit=limit,
+        label="gate in /me",
+        env=env or {},
+        say=said.append,
+        poll=0.02,
+        stale_after=stale,
+        holder=holder,
     ) as child:
         return child, said
 
@@ -53,6 +60,67 @@ def test_a_long_wait_ticks_a_short_line_with_the_seconds_waited(tmp_path: Path, 
     assert "blueprint" not in ticks[0]
     assert "s," in ticks[0]
     assert len(ticks[0]) < 120
+
+
+def test_a_waiting_gate_names_the_holder_by_its_agent_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gate_runner.gate_lease.TICK_WAIT_NOTICE", 0.1)
+    who = 'Claude session "Fix - the gate" (7e30e21f)'
+    first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint", meta={"holder": who})
+    threading.Timer(0.6, first.release).start()
+    _, said = _hold(tmp_path)
+    assert f"held by {who}, gate in /other (branch b)" in said[0]
+    ticks = [line for line in said if line.startswith("gate: still waiting for the gate slot")]
+    assert ticks
+    assert ticks[0].endswith(f"held by {who}")
+
+
+def test_a_gate_writes_its_holder_where_waiters_read_it(tmp_path: Path) -> None:
+    with hold(tmp_path, slots=1, wait_limit=5.0, label="gate in /me", env={}, say=print, holder="manual run (d@m)"):
+        (occupant,) = Leases(tmp_path).holders(GATE_LEASE)
+        assert occupant.holder is not None
+        assert occupant.holder.meta["holder"] == "manual run (d@m)"
+
+
+@pytest.mark.parametrize(
+    ("env", "who"),
+    [
+        ({"GATE_HOLDER": "release script", "CI": "1"}, "release script"),
+        ({"CI": "true"}, "CI run (d@m)"),
+        ({}, "manual run (d@m)"),
+    ],
+)
+def test_the_holder_is_gate_holder_else_the_agent_session(tmp_path: Path, env: dict[str, str], who: str) -> None:
+    assert gate_holder(env, home=tmp_path, user="d", host="m", cwd=tmp_path) == who
+
+
+def _scanner_on_path(tmp_path: Path) -> str:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "mdatp"
+    tool.write_text("#!/bin/sh\n", encoding="utf-8")
+    tool.chmod(0o755)
+    return str(bin_dir)
+
+
+def test_a_box_with_an_on_access_scanner_runs_two_gates_at_once(tmp_path: Path) -> None:
+    assert default_gate_slots({"PATH": _scanner_on_path(tmp_path)}) == 2
+
+
+def test_a_box_without_a_scanner_runs_five_gates_at_once(tmp_path: Path) -> None:
+    assert default_gate_slots({"PATH": str(tmp_path)}) == 5
+
+
+def test_gate_slots_overrides_the_default(tmp_path: Path) -> None:
+    assert default_gate_slots({"PATH": _scanner_on_path(tmp_path), "GATE_SLOTS": "3"}) == 3
+
+
+def test_a_box_limit_other_than_asked_stands_and_is_said(tmp_path: Path) -> None:
+    Leases(tmp_path).declare(GATE_LEASE, 1)
+    child, said = _hold(tmp_path, slots=2)
+    assert child[LEASED_ENV] == str(os.getpid())
+    assert len(said) == 1
+    assert "allows 1 gate at once" in said[0]
+    assert "gate.limit" in said[0]
 
 
 def test_a_live_fresh_holder_is_waited_for_past_the_limit(tmp_path: Path) -> None:

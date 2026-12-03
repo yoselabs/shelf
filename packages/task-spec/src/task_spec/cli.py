@@ -152,7 +152,7 @@ def main(
     workspaces: Path | None = None,
     tracked: Callable[[Path], frozenset[str]] = tracked_files,
 ) -> int:
-    return int(build_cli(runner, cwd, workspaces, tracked).parse(argv, prog="task-spec").call())
+    return build_cli(runner, cwd, workspaces, tracked).parse(argv, prog="task-spec").exit_code()
 
 
 def run() -> None:

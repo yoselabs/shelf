@@ -11,7 +11,9 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from blueprint.model import as_list, as_tables, toml_table
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -165,31 +167,33 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
     if done.returncode != 0:
         return Gate(name, text, unread=_last_line(done))
     try:
-        graph = json.loads(done.stdout)
+        graph = toml_table(json.loads(done.stdout))
     except json.JSONDecodeError:
         return Gate(name, text, unread="`just --dump` printed no JSON")
     flat = dict(flatten(graph, ""))
     known = set(flat)
     recipes: dict[str, Recipe] = {}
     for full, (prefix, recipe, assignments) in flat.items():
-        body = "\n".join("".join(_fragment(part, assignments, 0) for part in line) for line in recipe["body"])
+        body = "\n".join("".join(_fragment(part, assignments, 0) for part in as_list(line)) for line in as_list(recipe.get("body")))
+        dependencies = as_tables(recipe.get("dependencies"))
         # A name written inside a module is relative to it: `lint: prepare` in `ui` reaches `ui::prepare`.
-        names = [prefix + dep["recipe"] for dep in recipe["dependencies"]]
+        names = [prefix + str(dep["recipe"]) for dep in dependencies]
         # An argument that is a recipe's name is an edge: check -> steps("lint") reaches lint.
         names += [
             found
-            for dep in recipe["dependencies"]
-            for arg in dep["arguments"]
+            for dep in dependencies
+            for arg in as_list(dep.get("arguments"))
             if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
         ]
         names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
         recipes[full] = Recipe(tuple(dict.fromkeys(names)), body, *_shape(recipe, assignments))
+    check = toml_table(toml_table(graph.get("recipes")).get("check"))
     stepped = tuple(
         dict.fromkeys(
             arg
-            for dep in graph["recipes"].get("check", {}).get("dependencies", [])
+            for dep in as_tables(check.get("dependencies"))
             if dep["recipe"] == "steps"
-            for arg in dep["arguments"]
+            for arg in as_list(dep.get("arguments"))
             if isinstance(arg, str)
         )
     )
@@ -200,62 +204,66 @@ _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
 Shape = tuple[tuple[Parameter, ...], tuple[tuple[tuple[str, str], ...], ...], bool, bool]
 
 
-def _shape(recipe: dict[str, Any], assignments: dict[str, Any]) -> Shape:  # Any: just's untyped JSON
+def _shape(recipe: dict[str, object], assignments: dict[str, object]) -> Shape:
     """A recipe's parameters, its body as text and parameter pieces, whether a shell runs it, and whether each line is its own shell."""
     parameters = tuple(
-        Parameter(p["name"], p.get("kind", "singular"), (p.get("pattern") or [None])[0]) for p in recipe.get("parameters", [])
+        Parameter(str(p["name"]), str(p.get("kind", "singular")), next((str(x) for x in as_list(p.get("pattern"))), None))
+        for p in as_tables(recipe.get("parameters"))
     )
     names = {p.name for p in parameters}
     lines = tuple(
-        tuple(piece for part in line for piece in ([("text", part)] if isinstance(part, str) else _pieces(part, assignments, names)))
-        for line in recipe["body"]
+        tuple(
+            piece for part in as_list(line) for piece in ([("text", part)] if isinstance(part, str) else _pieces(part, assignments, names))
+        )
+        for line in as_list(recipe.get("body"))
     )
-    script = next((a["script"] for a in recipe.get("attributes", []) if isinstance(a, dict) and "script" in a), False)
-    if script is not False:
-        command = script.get("command", "bash") if isinstance(script, dict) else "bash"
-        return parameters, lines, command.rsplit("/", 1)[-1] in _SHELLS, False
+    scripts = [a["script"] for a in as_tables(recipe.get("attributes")) if "script" in a]
+    if scripts:
+        command = toml_table(scripts[0]).get("command", "bash")
+        return parameters, lines, str(command).rsplit("/", 1)[-1] in _SHELLS, False
     if recipe.get("shebang"):
         first = "".join(text for kind, text in lines[0] if kind == "text") if lines else ""
         return parameters, lines, any(first.rstrip().endswith(sh) for sh in _SHELLS), False
     return parameters, lines, True, True
 
 
-def _pieces(expressions: list[Any], assignments: dict[str, Any], names: set[str]) -> list[tuple[str, str]]:  # Any: just's untyped JSON
+def _pieces(part: object, assignments: dict[str, object], names: set[str]) -> list[tuple[str, str]]:
     """An interpolation `{{ }}` as pieces: a lone parameter is ("param", name), a justfile variable its text, the rest ("safe", "")."""
-    first = expressions[0] if expressions else None
-    if len(expressions) == 1 and isinstance(first, list) and first[:1] == ["variable"] and first[1] in names:
+    expressions = as_list(part)
+    first = as_list(expressions[0] if expressions else None)
+    if len(expressions) == 1 and first[:1] == ["variable"] and first[1] in names:
         return [("param", first[1])]
-    if all(isinstance(e, list) and e[:1] == ["variable"] and e[1] in assignments for e in expressions):
+    if all(as_list(e)[:1] == ["variable"] and as_list(e)[1] in assignments for e in expressions):
         return [("text", _fragment(expressions, assignments, 0))]
     return [("safe", "")]
 
 
 # A recipe of the dump with its module's `folder::` prefix and assignments.
-Flat = tuple[str, dict[str, Any], dict[str, Any]]  # Any: just's untyped JSON
+Flat = tuple[str, dict[str, object], dict[str, object]]
 
 
-def flatten(graph: dict[str, Any], prefix: str) -> Iterator[tuple[str, Flat]]:  # Any: just's untyped JSON
+def flatten(graph: dict[str, object], prefix: str) -> Iterator[tuple[str, Flat]]:
     """Every recipe of the dump and of its `mod` modules, recursively, as `folder::recipe` -> (its module's prefix, recipe, assignments)."""
-    assignments = {n: a.get("value") for n, a in graph.get("assignments", {}).items()}
-    for name, recipe in graph["recipes"].items():
-        yield prefix + name, (prefix, recipe, assignments)
-    for module, sub in graph.get("modules", {}).items():
-        yield from flatten(sub, f"{prefix}{module}::")
+    assignments = {n: toml_table(a).get("value") for n, a in toml_table(graph.get("assignments")).items()}
+    for name, recipe in toml_table(graph.get("recipes")).items():
+        yield prefix + name, (prefix, toml_table(recipe), assignments)
+    for module, sub in toml_table(graph.get("modules")).items():
+        yield from flatten(toml_table(sub), f"{prefix}{module}::")
 
 
-def _fragment(part: Any, assignments: dict[str, Any], depth: int) -> str:
+def _fragment(part: object, assignments: dict[str, object], depth: int) -> str:
     """A body line's piece: literal text, or a list of expressions interpolated from `{{ }}`."""
     if isinstance(part, str):
         return part
-    return "".join(_expression(e, assignments, depth) for e in part)
+    return "".join(_expression(e, assignments, depth) for e in as_list(part))
 
 
-def _expression(expr: Any, assignments: dict[str, Any], depth: int) -> str:
+def _expression(expr: object, assignments: dict[str, object], depth: int) -> str:
     if isinstance(expr, str):
         return expr
-    kind, *rest = expr
+    kind, *rest = as_list(expr)
     if kind == "variable":
-        value = assignments.get(rest[0])
+        value = assignments.get(str(rest[0]))
         # A recipe parameter is not an assignment: it stays `{{name}}`. Depth guards a self-referencing assignment.
         return _expression(value, assignments, depth + 1) if value is not None and depth < 8 else "{{" + str(rest[0]) + "}}"
     if kind == "call":

@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import sys
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 from a2effect import AppError
 from pydantic import TypeAdapter, ValidationError
@@ -16,13 +16,15 @@ from verbs._reply import Reply
 from verbs._surface import in_shared, in_surface
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable, Mapping, Sequence
 
-    from verb_cli import Lenient
+    from verb_cli import Invocation, Lenient
 
+    from verbs._jsondoc import JsonObject
     from verbs._wire import ErrorWire
 
-_JSON: TypeAdapter[Any] = TypeAdapter(Any)
+_JSON: TypeAdapter[object] = TypeAdapter(object)
 #: A refusal of the command line itself (a flag that does not parse), as argparse exits for its own.
 USAGE_EXIT = 2
 
@@ -38,9 +40,9 @@ class CliHooks:
     - `exit_codes`: exit code by error `kind`; `defect_exit`: that of an untyped failure. Else the error's `cli_exit_code`, else 1.
     """
 
-    call: Callable[[str, dict[str, Any]], Any] | None = None  # Any: a verb's arguments and value
-    render: Callable[[str, Any], str | None] | None = None  # Any: a verb's value
-    exit_for: Callable[[str, Any], int] | None = None  # Any: a verb's value
+    call: Callable[[str, JsonObject], object] | None = None  # a verb's arguments and value
+    render: Callable[[str, object], str | None] | None = None  # a verb's value
+    exit_for: Callable[[str, object], int] | None = None  # a verb's value
     render_error: Callable[[Exception], str | None] | None = None
     exit_codes: Mapping[str, int] | None = None
     defect_exit: int = 1
@@ -51,11 +53,11 @@ class Cli(GroupedCli):
 
     def __init__(
         self,
-        verbs: Mapping[str, tuple[str | None, Callable[..., Any]]],  # Any: a verb takes and returns any type
+        verbs: Mapping[str, tuple[str | None, Callable[..., object]]],
         *,
         shared: type | None = None,
         descriptions: Mapping[str, str] | None = None,
-        commands: Mapping[str, Callable[..., Any]] | None = None,  # Any: a command takes and returns any type
+        commands: Mapping[str, Callable[..., object]] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
         names: Mapping[int, str] | None = None,
@@ -79,9 +81,7 @@ class Cli(GroupedCli):
         self._wire = wire
 
     @override
-    def parse(
-        self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None
-    ) -> Any:  # Any: Invocation
+    def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None) -> Invocation:
         """`GroupedCli.parse`, where a shortcut (`find` for `graph query`) is read at the root and under any group that has no such verb."""
         words = self._hoisted(list(sys.argv[1:] if argv is None else argv))
         if words and words[0] in self._shortcuts and words[0] not in self.groups and words[0] not in self.flat.verbs:
@@ -91,7 +91,7 @@ class Cli(GroupedCli):
         return super().parse(words, prog=prog, lenient=lenient)
 
     @override
-    def parser(self, *, prog: str | None = None, description: str | None = None, epilog: str | None = None) -> Any:  # Any: argparse's type
+    def parser(self, *, prog: str | None = None, description: str | None = None, epilog: str | None = None) -> argparse.ArgumentParser:
         """The whole tree, with the app's own description and epilog unless given."""
         return super().parser(prog=prog, description=description or self._description, epilog=epilog or self._epilog)
 
@@ -116,7 +116,7 @@ class Cli(GroupedCli):
         mapped = (self.hooks.exit_codes or {}).get(kind)
         return mapped if mapped is not None else (getattr(exc, "cli_exit_code", None) or 1)
 
-    def resolve(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> tuple[str, dict[str, Any]]:  # Any: arguments
+    def resolve(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> tuple[str, dict[str, object]]:
         """What a command line asks for, without running it: the registry's name of the verb and its keyword arguments.
 
         A flag that does not parse is a refusal as in `parse` (argparse exits 2, a bad value raises).
@@ -154,7 +154,7 @@ class Cli(GroupedCli):
         with in_shared(call.shared):
             return await self._run_call(call, name, hooks)
 
-    async def _run_call(self, call: Any, name: str, hooks: CliHooks) -> int:  # Any: verb_cli's Invocation
+    async def _run_call(self, call: Invocation, name: str, hooks: CliHooks) -> int:
         try:
             with in_surface("cli"):
                 value = (

@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 import pytest
 import verbs
@@ -13,6 +13,10 @@ from a2effect.errors import AuthError, InfrastructureError, InputError
 from fastmcp import Client
 from pydantic import Field
 from verb_cli import POSITIONAL, Lenient
+
+if TYPE_CHECKING:
+    from fastmcp.client.client import CallToolResult
+    from verb_cli import FlagSpec
 
 
 class BadError(InputError):
@@ -42,7 +46,7 @@ class Tasks:
     """Tasks of a repo."""
 
     @verbs.read(open_world=False)
-    async def list(self, repo: str = ".", *, words: Annotated[list[str] | None, POSITIONAL] = None) -> dict[str, Any]:
+    async def list(self, repo: str = ".", *, words: Annotated[list[str] | None, POSITIONAL] = None) -> dict[str, object]:
         """List the tasks."""
         return {"repo": repo, "words": words}
 
@@ -86,18 +90,20 @@ class Tasks:
         return f"{verbs.surface()}:{only_cli}:{only_mcp}"
 
 
-def _text(reply: Any) -> str:  # Any: a call result
-    return str(reply.content[0].text)
+def _text(reply: CallToolResult) -> str:
+    return str(getattr(reply.content[0], "text", ""))
 
 
-def _app(**kw: Any) -> verbs.App:  # Any: App keywords
-    app = verbs.App("tasks", version="1", **kw)
+def _app() -> verbs.App:
+    app = verbs.App("tasks", version="1")
     app.include(Tasks(), group="task")
     return app
 
 
-async def _run(app: verbs.App, argv: list[str], **cli: Any) -> int:  # Any: App.cli keywords
-    return await (await app.cli(**cli)).run(argv, prog="t")
+async def _run(
+    app: verbs.App, argv: list[str], *, hooks: verbs.CliHooks | None = None, shared: type | None = None, lenient: Lenient | None = None
+) -> int:
+    return await (await app.cli(hooks=hooks, shared=shared, lenient=lenient)).run(argv, prog="t")
 
 
 async def test_a_reply_prints_its_value_on_stdout_and_exits_with_its_code(capsys: pytest.CaptureFixture[str]) -> None:
@@ -146,16 +152,16 @@ async def test_a_bad_flag_is_a_message_and_exit_two_not_a_traceback(capsys: pyte
 
 
 async def test_the_hooks_render_decide_the_exit_and_run_the_call(capsys: pytest.CaptureFixture[str]) -> None:
-    calls: list[tuple[str, dict[str, Any]]] = []  # Any: arguments
+    calls: list[tuple[str, dict[str, object]]] = []
 
-    async def call(name: str, kwargs: dict[str, Any]) -> Any:  # Any: a verb's value
+    async def call(name: str, kwargs: dict[str, object]) -> object:
         calls.append((name, kwargs))
         return {"remote": True}
 
     hooks = verbs.CliHooks(
         call=call,
         render=lambda name, value: f"<{name} {value}>",
-        exit_for=lambda _name, value: 4 if value.get("remote") else 0,
+        exit_for=lambda _name, value: 4 if isinstance(value, dict) and value.get("remote") else 0,
         render_error=lambda exc: f"E:{exc}",
     )
     assert await _run(_app(), ["task", "list", "--repo", "/r"], hooks=hooks) == 4
@@ -205,9 +211,9 @@ async def test_a_hook_reads_the_shared_flags_of_a_class_bound_cli(capsys: pytest
 
     app = verbs.App("c", version="1")
     app.include(Cmds, group="c")
-    seen: list[Any] = []  # Any: the app's shared object
+    seen: list[Flags] = []
 
-    async def call(name: str, kwargs: dict[str, Any]) -> Any:  # Any: a verb's value
+    async def call(name: str, kwargs: dict[str, object]) -> object:
         seen.append(verbs.shared())
         return {"name": name}
 
@@ -289,7 +295,7 @@ async def test_an_app_refusal_of_a_word_for_an_object_flag_is_a_typed_error_with
             """Tag."""
             return meta
 
-    def refuse(spec: Any, text: str) -> Exception | None:  # Any: a verb_cli FlagSpec
+    def refuse(spec: FlagSpec, text: str) -> Exception | None:
         return BadError(f"{spec.flag} takes an object, not {text!r}")
 
     app = verbs.App("t", version="1")

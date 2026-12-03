@@ -7,15 +7,19 @@ authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
+    "any-agent-session>=0.1,<1",
     "any-lease>=0.1,<1",
     "atomic-io>=0.2,<1",
+    "child-env>=0.4,<1",
     "content-digest>=0.1,<1",
     "stream-proc>=0.18.0,<1",
 ]
 
 [tool.uv.sources]
+any-agent-session = { workspace = true }
 any-lease = { workspace = true }
 atomic-io = { workspace = true }
+child-env = { workspace = true }
 content-digest = { workspace = true }
 stream-proc = { workspace = true }
 

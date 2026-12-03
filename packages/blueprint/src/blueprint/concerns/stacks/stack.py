@@ -14,7 +14,7 @@ import re
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
@@ -23,6 +23,7 @@ from blueprint.model import (
     FixedBy,
     Sub,
     Verdict,
+    as_tables,
     check_each,
     dockerfiles,
     failing,
@@ -95,7 +96,7 @@ def _resolve(ctx: Context, path: str, root: str) -> str:
     return path.replace("{root}", root).replace("{py}", "" if folder == "." else f"{folder}/").removeprefix("./")
 
 
-def _computed_config(ctx: Context, spec: dict[str, Any], root: str) -> bool | None:
+def _computed_config(ctx: Context, spec: dict[str, object], root: str) -> bool | None:
     """A config entry judged by code, not by a file's text; None when `spec` is a plain path entry."""
     if spec.get("test-coverage"):
         return bool(gate_units.read_config(ctx.path(ctx.py_folder())).coverage)
@@ -106,12 +107,12 @@ def _computed_config(ctx: Context, spec: dict[str, Any], root: str) -> bool | No
     return None
 
 
-def _config_holds(ctx: Context, spec: dict[str, Any], root: str = ".") -> bool:
+def _config_holds(ctx: Context, spec: dict[str, object], root: str = ".") -> bool:
     if "any" in spec:
-        return any(_config_holds(ctx, alt, root) for alt in spec["any"])
+        return any(_config_holds(ctx, alt, root) for alt in as_tables(spec["any"]))
     if (computed := _computed_config(ctx, spec, root)) is not None:
         return computed
-    path = _resolve(ctx, spec["path"], root)
+    path = _resolve(ctx, str(spec["path"]), root)
     if path == hook_config.ROOT:  # the hook config is read in .config/ first, at the root second (ADR 0035)
         path = hook_config.locate(ctx.repo)
     if any(ch in path for ch in "*?["):
@@ -120,7 +121,7 @@ def _config_holds(ctx: Context, spec: dict[str, Any], root: str = ".") -> bool:
     text = ctx.read(path)
     if text is None:
         return ctx.path(path).is_dir() and "contains" not in spec
-    return spec.get("contains", "") in text
+    return str(spec.get("contains", "")) in text
 
 
 def _codespell_covers(ctx: Context, stack: str, root: str) -> bool:
@@ -139,12 +140,12 @@ def _codespell_covers(ctx: Context, stack: str, root: str) -> bool:
     return bool(files) and bool(reached) and all(gate_py.under(f, reached) for f in files)
 
 
-def _offenders(ctx: Context, spec: dict[str, Any], root: str = ".") -> list[str]:
+def _offenders(ctx: Context, spec: dict[str, object], root: str = ".") -> list[str]:
     """For a `lacks` entry: each file `path` matches that holds the forbidden text (an unpinned `:latest` image)."""
-    path = _resolve(ctx, spec["path"], root)
+    path = _resolve(ctx, str(spec["path"]), root)
     hits = sorted(ctx.repo.glob(path)) if any(ch in path for ch in "*?[") else [ctx.path(path)]
     rels = [h.relative_to(ctx.repo).as_posix() for h in hits if h.is_file()]
-    return [r for r in rels if not is_skipped(r, ctx.profile.ignore) and spec["lacks"] in (ctx.read(r) or "")]
+    return [r for r in rels if not is_skipped(r, ctx.profile.ignore) and str(spec["lacks"]) in (ctx.read(r) or "")]
 
 
 _DOCKER_BUILD = re.compile(r"\bdocker(?:\s+buildx)?\s+build\b")
@@ -203,9 +204,9 @@ def _purpose(ctx: Context, requires: str) -> tuple[bool, str]:
     return is_deployed(ctx.profile), "classified trait" if is_deployed(ctx.profile) else ""
 
 
-def _describe(spec: dict[str, Any], ctx: Context | None = None) -> str:
+def _describe(spec: dict[str, object], ctx: Context | None = None) -> str:
     if "any" in spec:
-        return " or ".join(_describe(alt, ctx) for alt in spec["any"])
+        return " or ".join(_describe(alt, ctx) for alt in as_tables(spec["any"]))
     if "ruff-selects" in spec:
         return f'a ruff lint config that selects "{spec["ruff-selects"]}" or "ALL" and does not ignore it'
     if "codespell-covers" in spec:
@@ -216,8 +217,8 @@ def _describe(spec: dict[str, Any], ctx: Context | None = None) -> str:
     return path + (f" with {spec['contains']!r}" if "contains" in spec else "")
 
 
-def _alternative_runs(ctx: Context, alt: dict[str, Any], gate_text: str, root: str) -> bool:
-    if not re.search(alt["gate"], gate_text):
+def _alternative_runs(ctx: Context, alt: dict[str, object], gate_text: str, root: str) -> bool:
+    if not re.search(str(alt["gate"]), gate_text):
         return False
     return "path" not in alt or _config_holds(ctx, alt, root)
 
@@ -366,12 +367,12 @@ def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: st
     )
 
 
-def _floor_holds(ctx: Context, floor: dict[str, Any], gate_text: str, root: str) -> bool:
+def _floor_holds(ctx: Context, floor: dict[str, object], gate_text: str, root: str) -> bool:
     if floor.get("units"):
         config = gate_units.load(ctx.path(ctx.py_folder()))
         if gate_test.is_workspace(ctx.path(ctx.py_folder())) or config is None or not config.coverage or config.floor is None:
             return False
-    return bool(re.search(floor["gate"], gate_text)) and ("path" not in floor or _config_holds(ctx, floor, root))
+    return bool(re.search(str(floor["gate"]), gate_text)) and ("path" not in floor or _config_holds(ctx, floor, root))
 
 
 def _outcome_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: str) -> _Judged:
@@ -383,7 +384,7 @@ def _outcome_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root:
     else:
         if via := next((f for f in spec.floors if _floor_holds(ctx, f, gate_text, root)), None):
             return _Judged(stack, "pass", f"{via['label']}, run by the gate")
-        accepted = " or ".join(f["label"] for f in spec.floors)
+        accepted = " or ".join(str(f["label"]) for f in spec.floors)
         problem, fix = f"the gate enforces no floor (accepted: {accepted})", f"enforce a floor from `just check`: {accepted}"
     verdict = "failing" if spec.config else "not-set-up"
     return _Judged(stack, verdict, f"{spec.tool}: {problem}", spec.install or fix if verdict == "not-set-up" else fix)

@@ -21,10 +21,10 @@ import sys
 import tomllib
 from enum import Enum
 from pathlib import Path
-from typing import Any
 
 from blueprint import adr_index, gate_graph, gate_py, images_gate, node_gate, parts_folder, workflows_gate
 from blueprint.gate_graph import JUSTFILES
+from blueprint.model import as_list
 from blueprint.profile import detect_stacks, detected_stack_roots
 
 FOLDER = parts_folder.FOLDER
@@ -39,7 +39,7 @@ _HEADER = (
 
 # stack -> (part name, the gate steps it adds to `check`, in order). A stack with no row has no recipes to render.
 _STACKS = {
-    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
+    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit", "blind-spots")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
 }
@@ -165,16 +165,16 @@ def parts(repo: Path) -> dict[str, str]:
     return rendered
 
 
-def _generated_inputs(entry: dict[str, Any]) -> list[str]:
+def _generated_inputs(entry: dict[str, object]) -> list[str]:
     """A `generated-<name>` step's default inputs: its outputs, what it reads and pyproject (the declaration); `*` if none declared."""
-    reads = [str(r) for r in entry.get("reads", [])]
+    reads = [str(r) for r in as_list(entry.get("reads"))]
     if not reads:
         return ["*"]
-    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in entry.get("outputs", [])]
+    outputs = [f"{o}/*" if not Path(str(o)).suffix else str(o) for o in as_list(entry.get("outputs"))]
     return [*outputs, *reads, "*pyproject.toml"]
 
 
-def _needs(entry: dict[str, Any]) -> str:
+def _needs(entry: dict[str, object]) -> str:
     """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
     raw = entry.get("needs", [])
     names: list[str] = (
@@ -183,10 +183,10 @@ def _needs(entry: dict[str, Any]) -> str:
     return "".join(f" {n}" for n in names)
 
 
-def _generated_part(generated: list[dict[str, Any]]) -> str:
+def _generated_part(generated: list[dict[str, object]]) -> str:
     recipes = "\n\n".join(
         f"# {g['name']}: what `{g['command']}` writes into a temp folder equals the committed "
-        f"{', '.join(map(str, g.get('outputs', [])))}.\n"
+        f"{', '.join(map(str, as_list(g.get('outputs'))))}.\n"
         f"[group('gate')]\ngenerated-{g['name']}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g['name']}"
         for g in generated
     )
@@ -228,7 +228,7 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
 def _step_inputs(
     steps: list[str],
     node_folder: str = ".",
-    generated: list[dict[str, Any]] | None = None,
+    generated: list[dict[str, object]] | None = None,
     py_folder: str = ".",
     node_keys: dict[str, str] | None = None,
 ) -> str:

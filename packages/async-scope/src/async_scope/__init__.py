@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import TYPE_CHECKING, Any, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Protocol, Self, TypeAlias, TypeVar, cast
 
 from async_scope.cleanup import cleanup, cleanup_sync, raise_failures
 
@@ -46,11 +46,17 @@ Lazy: TypeAlias = Callable[[], Awaitable[_T]]
 __all__ = ["Lazy", "ResourceScope", "cleanup", "cleanup_sync", "lazy", "memoized", "to_thread_joined"]
 
 
+class _Entry(Protocol):
+    """What teardown needs of an entered resource: its `__aexit__`."""
+
+    async def __aexit__(self, exc_type: object, exc: object, tb: object, /) -> object: ...
+
+
 class ResourceScope:
     """Owns entered async resources and spawned tasks, and unwinds them LIFO."""
 
     def __init__(self) -> None:
-        self._entered: list[Any] = []
+        self._entered: list[_Entry] = []
         self._closed = False
 
     async def enter(self, resource: _T) -> _T:
@@ -66,10 +72,10 @@ class ResourceScope:
         if aenter is None:
             return resource
         entered = await aenter()
-        self._entered.append(resource)
+        self._entered.append(cast("_Entry", resource))
         return entered  # type: ignore[no-any-return]
 
-    def spawn(self, coro: Coroutine[Any, Any, _T]) -> asyncio.Task[_T]:  # Any: a coroutine of any yield and send type
+    def spawn(self, coro: Coroutine[None, None, _T]) -> asyncio.Task[_T]:
         """Run `coro` as a task now; `aclose()` cancels it and waits for it to finish.
 
         It unwinds in its LIFO place among the entered resources, so a task spawned
@@ -121,7 +127,7 @@ class ResourceScope:
 class _Spawned:
     """A spawned task as a teardown entry: cancel, then wait without being cancelled itself."""
 
-    def __init__(self, task: asyncio.Task[Any]) -> None:
+    def __init__(self, task: asyncio.Task[object]) -> None:
         self._task = task
 
     async def __aexit__(self, *_: object) -> None:

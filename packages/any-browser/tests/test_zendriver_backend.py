@@ -11,7 +11,7 @@ import asyncio
 import shutil
 import sys
 import types
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict
 
 import pytest
 from any_browser import BackendCookie, RenderOutcome
@@ -20,6 +20,9 @@ from any_browser.zendriver import (
     _is_challenged_cdp_response,
     _resolve_executable,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class _FakeResourceType:
@@ -54,14 +57,14 @@ class _FakeTab:
         # registered ResponseReceived handler when `get(url)` is called — the
         # fake's stand-in for real CDP network traffic arriving on load.
         self._responses = responses or []
-        self._handlers: list[Any] = []
+        self._handlers: list[Callable[..., object]] = []
         self.enabled_network = False
 
-    async def send(self, command: Any) -> None:
+    async def send(self, command: object) -> None:
         # `zd.cdp.network.enable()` and friends — the fake accepts and records.
         self.enabled_network = True
 
-    def add_handler(self, event_type: Any, handler: Any) -> None:
+    def add_handler(self, event_type: object, handler: Callable[..., object]) -> None:
         self._handlers.append(handler)
 
     async def get(self, url: str = "about:blank", new_tab: bool = False, new_window: bool = False) -> _FakeTab:
@@ -88,9 +91,9 @@ class _FakeTab:
 
 class _FakeCookieJar:
     def __init__(self) -> None:
-        self.set_calls: list[list[Any]] = []
+        self.set_calls: list[list[object]] = []
 
-    async def set_all(self, cookies: list[Any]) -> None:
+    async def set_all(self, cookies: list[object]) -> None:
         self.set_calls.append(cookies)
 
 
@@ -114,7 +117,7 @@ class _CookieSameSite:
 
 
 class _CookieParam:
-    def __init__(self, **kw: Any) -> None:
+    def __init__(self, **kw: object) -> None:
         self.kw = kw
 
 
@@ -150,22 +153,27 @@ class _FakeConfig:
         self.arguments.append(arg)
 
 
+class _FakeHolder(TypedDict, total=False):
+    config: _FakeConfig
+    browser: _FakeBrowser
+
+
 def _install_fake_zendriver(
     monkeypatch: pytest.MonkeyPatch,
     *,
     tab: _FakeTab | None = None,
     start_exc: Exception | None = None,
     import_error: bool = False,
-) -> dict[str, Any]:
+) -> _FakeHolder:
     """Inject a fake `zendriver` module; return a holder exposing the browser."""
-    holder: dict[str, Any] = {}
+    holder: _FakeHolder = {}
     if import_error:
         monkeypatch.setitem(sys.modules, "zendriver", None)  # `import zendriver` → ImportError
         return holder
 
     mod = types.ModuleType("zendriver")
 
-    async def _start(*, config: Any) -> _FakeBrowser:
+    async def _start(*, config: _FakeConfig) -> _FakeBrowser:
         holder["config"] = config  # captured even on failure, for launch assertions
         if start_exc is not None:
             raise start_exc
@@ -454,7 +462,7 @@ async def test_render_listing_scrolls_to_stable_and_render_does_not(monkeypatch:
 
     calls: list[str] = []
 
-    async def fake_scroll(tab: Any, html: str, *, max_passes: int = 0) -> str:
+    async def fake_scroll(tab: object, html: str, *, max_passes: int = 0) -> str:
         calls.append("scroll")
         return html + "<!-- more -->"
 

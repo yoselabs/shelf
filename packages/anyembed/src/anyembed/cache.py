@@ -19,7 +19,7 @@ import struct
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from content_digest import digest_text
 from sqlite_sidecar import connect, transaction
@@ -67,13 +67,13 @@ class EmbeddingCache:
         with self._lock:
             self._conn.close()
 
-    def _one(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
+    def _one(self, sql: str, params: Sequence[object] = ()) -> tuple[object, ...] | None:
         """One row of ``sql``. Call with the lock held."""
-        return cast("tuple[Any, ...] | None", self._conn.execute(sql, params).fetchone())
+        return cast("tuple[object, ...] | None", self._conn.execute(sql, params).fetchone())
 
     def _count(self) -> int:
         row = self._one("SELECT count(*) FROM embedding_cache")
-        return int(row[0]) if row is not None else 0
+        return cast("int", row[0]) if row is not None else 0
 
     def __len__(self) -> int:
         with self._lock:
@@ -87,7 +87,7 @@ class EmbeddingCache:
             for h in set(hashes):
                 row = self._one("SELECT dim, vector FROM embedding_cache WHERE model_id = ? AND text_hash = ?", (model_id, h))
                 if row is not None:
-                    found[h] = _unpack(bytes(row[1]), int(row[0]))
+                    found[h] = _unpack(cast("bytes", row[1]), cast("int", row[0]))
             if found:
                 now = self._clock()
                 self._conn.executemany(

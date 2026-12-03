@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
@@ -37,10 +37,12 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from ruamel.yaml.nodes import ScalarNode
+
 FENCE = "---"
 
 
-def _represent_str(representer: Any, data: str) -> Any:
+def _represent_str(representer: RoundTripRepresenter, data: str) -> ScalarNode:
     """A string holding two spaces in a row is written double-quoted: wrapped as a plain
     scalar, its line break would read back as one space and change the value."""
     if "  " in data:
@@ -80,14 +82,14 @@ class FrontmatterError(ValueError):
 class Document:
     """Frontmatter plus body. ``frontmatter`` is arbitrary user YAML, so it is untyped."""
 
-    frontmatter: dict[str, Any]  # Any: parsed YAML, foreign data
+    frontmatter: dict[str, object]
     body: str
 
     def __str__(self) -> str:
         """The file text: :func:`dump` of this document."""
         return dump(self)
 
-    def with_frontmatter(self, frontmatter: Mapping[str, Any], *, body: str | None = None) -> Document:  # Any: parsed YAML, foreign data
+    def with_frontmatter(self, frontmatter: Mapping[str, object], *, body: str | None = None) -> Document:
         """This document with its frontmatter replaced, keeping its comments.
 
         ``frontmatter`` is the COMPLETE new mapping, never a patch: a key it omits is
@@ -100,7 +102,7 @@ class Document:
         """
         from yaml_merge import merge_into  # noqa: PLC0415 — the `merge` extra
 
-        merged = cast("dict[str, Any]", merge_into(self.frontmatter, frontmatter))
+        merged = cast("dict[str, object]", merge_into(self.frontmatter, frontmatter))
         return Document(frontmatter=merged, body=self.body if body is None else body)
 
 
@@ -116,16 +118,16 @@ def parse(text: str) -> Document:
     fm_text = "".join(lines[1:closing])
     body = "".join(lines[closing + 1 :]).removeprefix("\n")
     try:
-        loaded: Any = _LOADER.load(fm_text) if fm_text.strip() else None
+        loaded: object = _LOADER.load(fm_text) if fm_text.strip() else None
     except YAMLError as exc:
         msg = f"malformed frontmatter YAML: {exc}"
         raise FrontmatterError(msg) from exc
-    parsed: Any = loaded if loaded is not None else {}
+    parsed: object = loaded if loaded is not None else {}
     if not isinstance(parsed, dict):
         msg = "frontmatter must be a YAML mapping"
         raise FrontmatterError(msg)
     # ruamel's CommentedMap as-is: a dict subclass, and the only carrier of comments.
-    return Document(frontmatter=parsed, body=body)
+    return Document(frontmatter=cast("dict[str, object]", parsed), body=body)
 
 
 def read(path: Path) -> Document:

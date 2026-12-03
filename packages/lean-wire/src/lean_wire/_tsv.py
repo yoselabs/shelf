@@ -20,9 +20,12 @@ needs the raw value back.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 _ROW = "\n"
 _COL = "\t"
@@ -34,7 +37,7 @@ def _escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 
 
-def _cell(value: Any) -> str:
+def _cell(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, (list, dict)):
@@ -47,9 +50,9 @@ def _cell(value: Any) -> str:
     return _escape(value if isinstance(value, str) else str(value))
 
 
-def _row_cells(row: Any, columns: list[str]) -> list[str]:
+def _row_cells(row: object, columns: list[str]) -> list[str]:
     if isinstance(row, BaseModel):
-        dumped: dict[str, Any] = row.model_dump(mode="json")
+        dumped: Mapping[str, object] = row.model_dump(mode="json")
     elif isinstance(row, dict):
         dumped = row
     else:
@@ -58,7 +61,7 @@ def _row_cells(row: Any, columns: list[str]) -> list[str]:
     return [_cell(dumped.get(col)) for col in columns]
 
 
-def derive_columns(rows: list[Any]) -> list[str]:
+def derive_columns(rows: Sequence[object]) -> list[str]:
     """TSV header columns for ``rows``: the UNION of their keys, first-seen order.
 
     **Not ``rows[0]``'s keys.** Rows are heterogeneous by construction whenever a
@@ -90,7 +93,7 @@ def derive_columns(rows: list[Any]) -> list[str]:
     return list(columns)
 
 
-def encode_tsv(rows: list[Any], *, columns: list[str] | None = None) -> str:
+def encode_tsv(rows: Sequence[object], *, columns: list[str] | None = None) -> str:
     r"""Encode ``rows`` as line-oriented TSV with ``columns`` as the header.
 
     ``rows`` items may be pydantic ``BaseModel`` instances or plain dicts.

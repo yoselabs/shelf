@@ -1,0 +1,10 @@
+seq = 209
+date = "2026-12-03"
+event = "delivery"
+software = "yaml-merge"
+release = "yaml-merge-v0.3.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `merge_into(existing, payload: list[Any]) -> list[Any]` ⇒ `(payload: Sequence[object]) -> Sequence[object]`; `Mapping[str, Any]` ⇒ `Mapping[str, object]`"

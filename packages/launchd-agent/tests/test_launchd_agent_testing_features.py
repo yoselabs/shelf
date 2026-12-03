@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import launchd_agent as la
 import pytest
@@ -24,7 +24,7 @@ class World:
     ctl: FakeLaunchctl = field(default_factory=FakeLaunchctl)
     statuses: list[la.LoginItemStatus] = field(default_factory=list)
     failure: Exception | None = None
-    ran: Any = None
+    ran: subprocess.CompletedProcess[str] | None = None
 
     @property
     def agents(self) -> Path:
@@ -107,5 +107,6 @@ def _no_plist(world: World) -> None:
 
 @then(parsers.parse('it exits {code:d} saying "{text}"'))
 def _exits(world: World, code: int, text: str) -> None:
+    assert world.ran is not None
     assert world.ran.returncode == code
     assert text in world.ran.stderr

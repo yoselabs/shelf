@@ -18,9 +18,8 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
 
-from blueprint.model import python_folder
+from blueprint.model import python_folder, toml_table
 
 LINT_CONFIGS = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 SPELL_CONFIGS = ("pyproject.toml", ".codespellrc")
@@ -32,21 +31,21 @@ def manifest(repo: Path) -> Path:
     return repo / (python_folder(repo) or ".") / "pyproject.toml"
 
 
-def settings(repo: Path) -> dict[str, Any]:  # Any: parsed TOML
+def settings(repo: Path) -> dict[str, object]:
     try:
         data = tomllib.loads(manifest(repo).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return {}
-    table = data.get("tool", {}).get("blueprint", {})
+    table = toml_table(data, "tool", "blueprint")
     return {
-        "gate": table.get("gate", {}),
-        "test": table.get("test", {}),
-        "coverage-report": data.get("tool", {}).get("coverage", {}).get("report", {}),
+        "gate": toml_table(table, "gate"),
+        "test": toml_table(table, "test"),
+        "coverage-report": toml_table(data, "tool", "coverage", "report"),
     }
 
 
 def _paths(repo: Path, key: str) -> list[str]:
-    raw: object = settings(repo).get("gate", {}).get(key, [])
+    raw = toml_table(settings(repo), "gate").get(key)
     return [str(p) for p in raw] if isinstance(raw, list) else []
 
 
@@ -65,10 +64,10 @@ def extra_steps(repo: Path) -> tuple[str, ...]:
     return tuple(_paths(repo, "steps"))
 
 
-def generated(repo: Path) -> list[dict[str, Any]]:  # Any: parsed TOML
+def generated(repo: Path) -> list[dict[str, object]]:
     """The `[[tool.blueprint.gate.generated]]` entries that name a generator, a command with `{out}` and outputs."""
-    raw: object = settings(repo).get("gate", {}).get("generated", [])
-    entries: list[Any] = raw if isinstance(raw, list) else []
+    raw = toml_table(settings(repo), "gate").get("generated")
+    entries: list[object] = raw if isinstance(raw, list) else []
     return [e for e in entries if isinstance(e, dict) and e.get("name") and "{out}" in str(e.get("command", "")) and e.get("outputs")]
 
 

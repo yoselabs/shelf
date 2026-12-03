@@ -15,11 +15,13 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol, cast
 
 from mutation_prune.runs import run_logged
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mutation_prune.config import PruneConfig, Workspace
 
 _GEN = r"""
@@ -137,17 +139,43 @@ def mutants_and_lines(ws: Workspace) -> dict[str, MutantInfo]:
         os.chdir(previous)
 
 
-def _find_def(module: Any, fname: str, cname: str | None) -> Any:  # Any: libcst nodes, an optional dependency with no stubs here
+class _LibcstName(Protocol):
+    value: str
+
+
+class _LibcstFunctionDef(Protocol):
+    """The slice of ``libcst.FunctionDef`` this module reads (libcst is an optional extra, unstubbed here)."""
+
+    name: _LibcstName
+
+
+class _LibcstBlock(Protocol):
+    body: Sequence[object]
+
+
+class _LibcstClassDef(Protocol):
+    name: _LibcstName
+    body: object
+
+
+class _LibcstModule(Protocol):
+    body: Sequence[object]
+
+
+def _find_def(module: _LibcstModule, fname: str, cname: str | None) -> _LibcstFunctionDef | None:
     import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]  # reason: the optional `mutmut` extra
 
     for child in module.body:
-        if cname is None and isinstance(child, cst.FunctionDef) and child.name.value == fname:
-            return child
-        is_class = isinstance(child, cst.ClassDef) and child.name.value == cname
-        if cname is not None and is_class and isinstance(child.body, cst.IndentedBlock):
-            for m in child.body.body:
-                if isinstance(m, cst.FunctionDef) and m.name.value == fname:
-                    return m
+        if cname is None and isinstance(child, cst.FunctionDef):
+            fn = cast("_LibcstFunctionDef", child)
+            if fn.name.value == fname:
+                return fn
+        if cname is not None and isinstance(child, cst.ClassDef):
+            cls = cast("_LibcstClassDef", child)
+            if cls.name.value == cname and isinstance(cls.body, cst.IndentedBlock):
+                for m in cast("_LibcstBlock", cls.body).body:
+                    if isinstance(m, cst.FunctionDef) and cast("_LibcstFunctionDef", m).name.value == fname:
+                        return cast("_LibcstFunctionDef", m)
     return None
 
 

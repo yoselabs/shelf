@@ -8,21 +8,26 @@ schema stops saying so. The API keeps the full schema: its generated types need 
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, cast
+
+from verbs._jsondoc import obj
+
+if TYPE_CHECKING:
+    from verbs._jsondoc import JsonObject
 
 _NULL: dict[str, str] = {"type": "null"}
 
 
-def lean(schema: dict[str, Any]) -> dict[str, Any]:  # Any: JSON Schema
+def lean(schema: JsonObject) -> JsonObject:
     """`schema` for the tool list."""
-    return _open_nested(_trim(schema))
+    return _open_nested(obj(_trim(schema)))
 
 
 def _implied(key: str, value: object) -> bool:
     return (key == "default" and (value is None or value is False)) or (key == "additionalProperties" and value is True)
 
 
-def _trim(schema: Any) -> Any:  # Any: JSON Schema
+def _trim(schema: object) -> object:
     if isinstance(schema, dict):
         members = cast("dict[str, object]", schema)
         alternatives = members.get("anyOf")
@@ -38,8 +43,8 @@ def _trim(schema: Any) -> Any:  # Any: JSON Schema
     return schema
 
 
-def _open_nested(schema: dict[str, Any]) -> dict[str, Any]:  # Any: JSON Schema
-    def strip(node: Any) -> Any:  # Any: JSON Schema
+def _open_nested(schema: JsonObject) -> JsonObject:
+    def strip(node: object) -> object:
         if isinstance(node, dict):
             return {k: strip(v) for k, v in node.items() if not (k == "additionalProperties" and v is False)}
         if isinstance(node, list):

@@ -1,0 +1,10 @@
+seq = 188
+date = "2026-12-03"
+event = "delivery"
+software = "llm-wobble"
+release = "llm-wobble-v0.7.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types: Wobbled is a generic frozen dataclass Wobbled[T] (was a NewType) and unwrap returns T (was Any); policy default/derive and the into/item callables take dict[str, object] (was dict[str, Any]). Forced by pyrefly explicit-any. a2kay imports only is_double_escaped from llm-wobble, so it is unaffected."

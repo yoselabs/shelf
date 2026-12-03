@@ -1,0 +1,10 @@
+seq = 198
+date = "2026-12-03"
+event = "delivery"
+software = "coupling-report"
+release = "coupling-report-v0.2.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING types only (pyrefly explicit-any bans written Any, shelf-x6ca): `build_report()` `dict[str, Any]` ⇒ `Report`; `ANTIPATTERNS` `tuple[dict[str, Any], ...]` ⇒ `tuple[Antipattern, ...]`; `render_markdown(report: dict[str, Any])` ⇒ `(report: Report)`"

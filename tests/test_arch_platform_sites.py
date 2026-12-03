@@ -37,9 +37,9 @@ _ALLOWED: dict[str, dict[str, str]] = {
         "owner": "packages/sqlite-store/src/sqlite_store/filesystem.py",
         "why": "the fs-type probe reads /proc/mounts on linux only; elsewhere the answer is 'unknown'",
     },
-    "packages/anyllm/src/anyllm/providers/claude_code_sdk.py": {
+    "packages/any-llm/src/any_llm/providers/claude_code_sdk.py": {
         "fact": "credential store",
-        "owner": "packages/anyllm/src/anyllm/providers/claude_code_sdk.py",
+        "owner": "packages/any-llm/src/any_llm/providers/claude_code_sdk.py",
         "why": "the Claude CLI keeps its OAuth session in the macOS Keychain, in a file elsewhere",
     },
     "packages/stream-proc/src/stream_proc/hold.py": {

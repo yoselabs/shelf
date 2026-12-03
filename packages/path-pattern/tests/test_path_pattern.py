@@ -5,8 +5,6 @@ The example paths are a2kay vault layouts: projects, decisions inside a project,
 
 from __future__ import annotations
 
-from typing import Any
-
 import path_pattern as fp
 import pytest
 
@@ -25,7 +23,7 @@ import pytest
         ("People/{slug}.md", {"slug": "morgan"}, "People/morgan.md"),
     ],
 )
-def test_resolve_table(pattern: str, args: dict[str, Any], expected: str) -> None:
+def test_resolve_table(pattern: str, args: dict[str, object], expected: str) -> None:
     assert fp.resolve(pattern, args) == expected
 
 

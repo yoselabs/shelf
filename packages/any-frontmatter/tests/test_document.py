@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from any_frontmatter import Document, FrontmatterError, dump, parse, read, write
@@ -110,7 +110,7 @@ def test_a_long_value_with_double_spaces_round_trips() -> None:
     path = "projects/estimation/AirCare  Pitch Deck  January  2026-1.pdf"
     doc = Document(frontmatter={"title": "AirCare  Pitch Deck", "extra": {"source": path}}, body="x\n")
     again = parse(dump(doc))
-    assert again.frontmatter["extra"]["source"] == path
+    assert cast("dict[str, str]", again.frontmatter["extra"])["source"] == path
     assert again.frontmatter["title"] == "AirCare  Pitch Deck"
 
 

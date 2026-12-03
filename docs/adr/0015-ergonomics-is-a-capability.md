@@ -60,7 +60,7 @@ surface are licensed; provenance is not.
 - **Reading three standing rules as bans.** They obscure the case rather than forbid it: ADR 0008 and
   0012's sizing rule (no `logging-extra`/`httpx-utils`) over-read as "improving one library is the
   disease"; constitution III and Article VIII over-read as anti-growth; `any-lib` glossed as "stop
-  caring WHICH backend" with exemplars (`anyllm`, `anyembed`, `any-browser`) all having several
+  caring WHICH backend" with exemplars (`any-llm`, `anyembed`, `any-browser`) all having several
   backends, so a one-library domain looks like it has no `any-*`.
 - **Seeding case (a2kay, 2026-09-18):** `src/a2kay/core/links.py`, 122 lines hand-rolling CommonMark
   fenced-block and inline-code range detection so `[[wikilink]]` inside a code span isn't a link. No
@@ -73,7 +73,7 @@ surface are licensed; provenance is not.
    is a demote, versus six lines rewritten in every app.
 2. **Object-shape cargo-culting**: a class wrapping one function. Test: the type carries *state worth
    holding* (lazily-read body, parsed tree, cached derivation); stateless and single-purpose is a function.
-3. **`any-*` inflation**: the prefix marks hard-won substrate-indifference (`anyllm`). Dilution is
+3. **`any-*` inflation**: the prefix marks hard-won substrate-indifference (`any-llm`). Dilution is
    accepted deliberately: the prefix should mean "you stop caring about this domain".
 
 ## History

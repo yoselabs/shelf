@@ -19,7 +19,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, TextIO
 
 import stream_proc
 
@@ -62,16 +62,14 @@ class Outcome:
     timeout.
     """
 
-    result: dict[str, Any] | None  # Any: JSON crossing the process boundary
+    result: dict[str, object] | None
     returncode: int | None
     stderr: str
     duration_ms: int
     timed_out: bool = False
 
 
-def encode_args(
-    args: Mapping[str, Any] | None, *, max_bytes: int = DEFAULT_MAX_ARGS_BYTES
-) -> str | None:  # Any: JSON crossing the process boundary
+def encode_args(args: Mapping[str, object] | None, *, max_bytes: int = DEFAULT_MAX_ARGS_BYTES) -> str | None:
     """The JSON to pipe to the child, or ``None`` for no arguments.
 
     Raises :class:`ArgsError` for a non-object, an unserializable value, or a payload over
@@ -152,7 +150,7 @@ def _preexec(limits: Limits) -> Callable[[], None]:
 def call(
     argv: Sequence[str],
     *,
-    args: Mapping[str, Any] | None = None,  # Any: JSON crossing the process boundary
+    args: Mapping[str, object] | None = None,
     env: Mapping[str, str] | None = None,
     cwd: str | os.PathLike[str] | None = None,
     timeout: float | None = None,
@@ -195,7 +193,7 @@ def _ms_since(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
-def parse_result(stdout: str) -> dict[str, Any] | None:  # Any: JSON crossing the process boundary
+def parse_result(stdout: str) -> dict[str, object] | None:
     """The JSON object on the last marked line of ``stdout``, or ``None``.
 
     The last marked line wins, so a child that logs a marker-looking line early is still
@@ -211,14 +209,14 @@ def parse_result(stdout: str) -> dict[str, Any] | None:  # Any: JSON crossing th
     return None
 
 
-def emit(payload: Mapping[str, Any], stream: TextIO | None = None) -> None:  # Any: JSON crossing the process boundary
+def emit(payload: Mapping[str, object], stream: TextIO | None = None) -> None:
     """Child side: write ``payload`` as the marked result line, flushed."""
     out = stream if stream is not None else sys.stdout
     out.write(f"{RESULT_MARKER} {json.dumps(dict(payload))}\n")
     out.flush()
 
 
-def read_args(stream: TextIO | None = None) -> dict[str, Any] | None:  # Any: JSON crossing the process boundary
+def read_args(stream: TextIO | None = None) -> dict[str, object] | None:
     """Child side: read stdin once and parse it as the arguments.
 
     Empty or unreadable stdin means no arguments (``None``). Anything else that is not a

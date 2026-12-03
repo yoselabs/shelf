@@ -30,7 +30,9 @@ import json
 import shlex
 import tomllib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from blueprint.model import as_strs, toml_table
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -85,9 +87,9 @@ def read_config(repo: Path) -> Config:
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return Config(())
-    table: dict[str, Any] = data.get("tool", {}).get("blueprint", {}).get("test", {})  # Any: parsed TOML
+    table = toml_table(data, "tool", "blueprint", "test")
     roots = _unit_test_roots(repo, data)
-    units, problems = _declared_units(repo, table.get("units", {}), roots)
+    units, problems = _declared_units(repo, toml_table(table, "units"), roots)
     mode = table.get("coverage", "")
     floor = table.get("floor")
     args = table.get("pytest-args", [])
@@ -153,7 +155,7 @@ def _unclaimed(repo: Path, roots: tuple[str, ...], claimed: set[str]) -> list[st
     return sorted(found)
 
 
-def _declared_units(repo: Path, raw_units: dict[str, Any], roots: tuple[str, ...]) -> tuple[list[Unit], list[str]]:  # Any: parsed TOML
+def _declared_units(repo: Path, raw_units: dict[str, object], roots: tuple[str, ...]) -> tuple[list[Unit], list[str]]:
     """The units `[tool.blueprint.test.units]` declares, globs expanded to concrete paths, and the problems found.
 
     A unit with `rest = true` also owns every test file and folder under the test roots that no other unit claims, so a new test file is
@@ -163,9 +165,10 @@ def _declared_units(repo: Path, raw_units: dict[str, Any], roots: tuple[str, ...
     units: list[Unit] = []
     rest_name = ""
     rest_paths: list[str] = []
-    for name, spec in sorted(raw_units.items()):
-        is_rest = isinstance(spec, dict) and spec.get("rest") is True
-        paths = spec.get("paths", [] if is_rest else None) if isinstance(spec, dict) else None
+    for name in sorted(raw_units):
+        spec = toml_table(raw_units, name)
+        is_rest = spec.get("rest") is True
+        paths = spec.get("paths", [] if is_rest else None)
         if not isinstance(paths, list) or (not paths and not is_rest) or not all(isinstance(p, str) and p for p in paths):
             problems.append(f"unit {name}: paths must be a non-empty list of paths")
             continue
@@ -175,21 +178,19 @@ def _declared_units(repo: Path, raw_units: dict[str, Any], roots: tuple[str, ...
         elif is_rest:
             rest_name, rest_paths = name, expanded
         else:
-            units.append(Unit(name, tuple(expanded), tuple(spec.get("reads", ()))))
+            units.append(Unit(name, tuple(expanded), tuple(as_strs(spec.get("reads")))))
     if rest_name:
         claimed = {p for u in units for p in u.paths} | set(rest_paths)
         owned = sorted({*rest_paths, *_unclaimed(repo, roots, claimed)})
         if owned:
-            spec = raw_units[rest_name]
-            units.append(Unit(rest_name, tuple(owned), tuple(spec.get("reads", ()))))
+            units.append(Unit(rest_name, tuple(owned), tuple(as_strs(toml_table(raw_units, rest_name).get("reads")))))
     return sorted(units, key=lambda u: u.name), problems
 
 
-def _unit_test_roots(repo: Path, data: dict[str, Any]) -> tuple[str, ...]:
+def _unit_test_roots(repo: Path, data: dict[str, object]) -> tuple[str, ...]:
     """The configured pytest roots; the conventional tests folder is checked too."""
-    roots = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("testpaths", [])
-    if isinstance(roots, str):
-        roots = shlex.split(roots)
+    declared = toml_table(data, "tool", "pytest", "ini_options").get("testpaths")
+    roots = shlex.split(declared) if isinstance(declared, str) else as_strs(declared)
     for name, section in (("pytest.ini", "pytest"), ("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")):
         if (repo / name).is_file():
             parser = configparser.ConfigParser(interpolation=None)

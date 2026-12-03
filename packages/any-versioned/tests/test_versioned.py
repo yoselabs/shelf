@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
-from any_versioned import UnknownVersionError, Versioned
+from any_versioned import Migration, UnknownVersionError, Versioned
 
 
-def _v1_to_v2(body: dict[str, Any]) -> dict[str, Any]:  # Any: a stored JSON document
+def _v1_to_v2(body: dict[str, object]) -> dict[str, object]:
     return {**{k: v for k, v in body.items() if k != "label"}, "name": body["label"]}
 
 
@@ -29,7 +27,9 @@ def test_an_old_document_is_migrated_to_the_current_body() -> None:
 
 
 def test_migrations_run_in_order_across_several_steps() -> None:
-    chain = Versioned(current=4, migrations={1: lambda b: {**b, "a": 1}, 2: lambda b: {**b, "b": b["a"] + 1}, 3: lambda b: {**b, "c": 3}})
+    chain = Versioned(
+        current=4, migrations={1: lambda b: {**b, "a": 1}, 2: lambda b: {**b, "b": int(str(b["a"])) + 1}, 3: lambda b: {**b, "c": 3}}
+    )
     assert chain.read({"version": 1}) == {"a": 1, "b": 2, "c": 3}
     assert chain.read({"version": 3}) == {"c": 3}
 
@@ -87,7 +87,7 @@ def test_an_oldest_version_can_be_dropped_from_the_readable_set() -> None:
 
 
 @pytest.mark.parametrize("migrations", [{1: dict}, {1: dict, 3: dict}, {3: dict}, {0: dict, 1: dict, 2: dict}])
-def test_migrations_must_lead_to_the_current_version_with_no_gap(migrations: dict[int, Any]) -> None:
+def test_migrations_must_lead_to_the_current_version_with_no_gap(migrations: dict[int, Migration]) -> None:
     with pytest.raises(ValueError, match="migration"):
         Versioned(current=3, migrations=migrations)
 

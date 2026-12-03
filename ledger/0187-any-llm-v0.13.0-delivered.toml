@@ -1,0 +1,10 @@
+seq = 187
+date = "2026-12-03"
+event = "delivery"
+software = "any-llm"
+release = "any-llm-v0.13.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "BREAKING rename: anyllm becomes any-llm (distribution any-llm, import any_llm, tags any-llm-v*); the anyllm-v* tags stay as history. No API change. The src carries no written Any (pyrefly explicit-any is an error shelf-wide). a2kay is pinned to the blueprint-v0.27.0 snapshot and imports anyllm in five files: it reconciles to this name when it next moves its shelf snapshot."

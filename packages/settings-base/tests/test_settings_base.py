@@ -9,8 +9,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic_settings import BaseSettings
-from settings_base import ConfigOverrideError, SecretStrippingYamlSource, resolve_config_path, resolve_env_refs
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from settings_base import (
+    ConfigOverrideError,
+    SecretsFileModeError,
+    SecretsFileSource,
+    SecretStrippingYamlSource,
+    resolve_config_path,
+    resolve_env_refs,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -119,3 +126,65 @@ def test_secret_stripping_source_accepts_list_exclude(tmp_path: Path) -> None:
     data = source()
     assert "secret" not in data
     assert data["kept"] == "y"
+
+
+# ── SecretsFileSource ─────────────────────────────────────────────────────────
+
+
+class _Job(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SBJ_")
+
+    key_id: str = ""
+    secret: str = ""
+
+    @classmethod
+    def settings_customise_sources(  # type: ignore[no-untyped-def]
+        cls,
+        settings_cls,
+        init_settings,
+        env_settings,
+        dotenv_settings,
+        file_secret_settings,
+    ):
+        return (init_settings, env_settings, SecretsFileSource(settings_cls, path=_SECRETS_PATH[0]))
+
+
+_SECRETS_PATH: list[Path] = []
+
+
+def _secrets(tmp_path: Path, body: str, mode: int) -> Path:
+    path = tmp_path / "job.secrets.toml"
+    path.write_text(body, encoding="utf-8")
+    path.chmod(mode)
+    _SECRETS_PATH[:] = [path]
+    return path
+
+
+def test_secrets_file_fills_the_fields_it_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SBJ_SECRET", raising=False)
+    _secrets(tmp_path, 'secret = "from-file"\nkey_id = "k1"\n', 0o600)
+    job = _Job()
+    assert (job.secret, job.key_id) == ("from-file", "k1")
+
+
+def test_environment_beats_the_secrets_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SBJ_SECRET", "from-env")
+    _secrets(tmp_path, 'secret = "from-file"\n', 0o600)
+    assert _Job().secret == "from-env"
+
+
+def test_a_missing_secrets_file_is_fine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SBJ_SECRET", raising=False)
+    _SECRETS_PATH[:] = [tmp_path / "absent.toml"]
+    assert _Job().secret == ""
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o640, 0o604, 0o666])
+def test_a_secrets_file_open_to_group_or_others_is_refused(tmp_path: Path, mode: int) -> None:
+    path = _secrets(tmp_path, 'secret = "x"\n', mode)
+    with pytest.raises(SecretsFileModeError, match=str(path)):
+        _Job()
+
+
+def test_the_mode_error_is_a_value_error() -> None:
+    assert issubclass(SecretsFileModeError, ValueError)

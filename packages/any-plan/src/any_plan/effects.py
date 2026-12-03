@@ -96,11 +96,11 @@ class Sleep:
 
 type Effect = Read | Write | Unlink | Acquire | Release | Run | Sleep
 
-# Any: the send type is what each effect answers; do() gives each call its own, the row only names what is yielded.
-type Program[E, R] = Generator[E, Any, R]
+# The send type is what each effect answers; do() gives each call its own, the row only names what is yielded.
+type Program[E, R] = Generator[E, Any, R]  # pyrefly: ignore[explicit-any]  # Any: boundary: send is per-call
 
 # Effect<A, E, R>: success A, expected errors E (flat union, returned, narrowed by match + assert_never), requirements R (the yield row).
-type Eff[A, E, R] = Generator[R, Any, A | E]
+type Eff[A, E, R] = Generator[R, Any, A | E]  # pyrefly: ignore[explicit-any]  # Any: boundary: send is per-call
 
 
 def mutates(effect: Effect) -> bool:
@@ -136,7 +136,7 @@ def do(effect: Unlink) -> Generator[Unlink, None, None]: ...
 def do(effect: Run) -> Generator[Run, int, int]: ...
 @overload
 def do(effect: Sleep) -> Generator[Sleep, None, None]: ...
-def do(effect: Effect) -> Generator[Effect, Any, Any]:  # Any: one body behind five typed overloads
+def do(effect: Effect) -> Generator[Effect, Any, Any]:  # pyrefly: ignore[explicit-any]  # Any: boundary: one body behind five typed overloads
     """``yield from do(Read(p))``: yield the effect and hand back its typed response.
 
     ``Acquire`` and ``Release`` have no overload: a lock is taken through :func:`locked`, which releases on every path.

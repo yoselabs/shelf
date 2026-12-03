@@ -240,6 +240,7 @@ bd prime                # Refresh Beads context
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
+Run the gate bare (`uv run just check`): never pipe it through `tail`, `head` or `grep`. It prints live progress and caps its own output; read the full log at the path it prints, never re-run to see more. Run the gate, not its parts (no bare `pytest` or `ruff`).
 Read a file below when its trigger applies, not before.
 
 | file | read when |
@@ -251,6 +252,7 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/architecture.md](docs/agents/architecture.md) | before adding a module, dependency or layer |
 | [docs/agents/health.md](docs/agents/health.md) | before planning a bead: the trends that say slicing is failing |
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
+| [docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
 | [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
 

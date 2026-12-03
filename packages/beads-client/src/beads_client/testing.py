@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from beads_client.errors import BdError, ErrorKind
 from beads_client.records import Bead, Dep
@@ -41,7 +41,7 @@ class FakeBdRunner:
     """
 
     def __init__(self) -> None:
-        self.beads: dict[str, dict[str, Any]] = {}  # Any: bd's JSON, foreign data
+        self.beads: dict[str, dict[str, object]] = {}
         self.calls: list[list[str]] = []
 
     def seed(self, bead_id: str, *, title: str = "", description: str = "", status: str = "open") -> None:
@@ -80,7 +80,7 @@ class FakeBdRunner:
         bead_id = flags["--id"][0] if "--id" in flags else f"fake-{len(self.beads) + 1}"
         if bead_id in self.beads:
             return BdRun(1, "", f"issue {bead_id} already exists")
-        row: dict[str, Any] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
+        row: dict[str, object] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
         row["description"] = flags.get("--description", [""])[0]
         self.beads[bead_id] = row
         return BdRun(0, json.dumps(row), "")
@@ -104,7 +104,9 @@ class FakeBdRunner:
                 row[key] = flags[flag][0]
         for pair in flags.get("--set-metadata", []):
             name, _, value = pair.partition("=")
-            row.setdefault("metadata", {})[name] = value
+            meta = row.setdefault("metadata", {})
+            if isinstance(meta, dict):
+                meta[name] = value
         return BdRun(0, json.dumps([row]), "")
 
 

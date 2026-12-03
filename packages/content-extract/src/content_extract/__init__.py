@@ -17,11 +17,10 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import partial
-from typing import Any
 
 import trafilatura
 from convert_md import convert_html
-from selectolax.parser import HTMLParser
+from selectolax.parser import HTMLParser, Node
 
 # --------------------------------------------------------------------- #
 # Boundary types
@@ -86,7 +85,7 @@ _ROLE_TAG_MAP: dict[str, str] = {
 }
 
 
-def _classify_link_role(node: Any) -> str:
+def _classify_link_role(node: Node) -> str:
     """Walk ancestors; return the first matching role, else ``"primary"``.
 
     Cheap O(depth) traversal — a typical anchor sits 3-8 levels deep. Falls back to
@@ -273,7 +272,7 @@ async def extract_markdown(
 # --------------------------------------------------------------------- #
 
 
-def _flatten_jsonld(obj: Any, prefix: str, out: dict[str, str]) -> None:
+def _flatten_jsonld(obj: object, prefix: str, out: dict[str, str]) -> None:
     """Best-effort flatten of one JSON-LD object into dot-keyed strings.
 
     Only top-level scalar fields end up in ``out``. Nested objects/arrays are

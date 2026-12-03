@@ -33,16 +33,22 @@ def base_of(env: Mapping[str, str]) -> Path:
 
 
 def count_files(base: Path, limit: int) -> int:
-    """Files under `base`, counting stops one past `limit`: the walk of a huge tree is the cost being reported."""
+    """Files under `base`, counting stops one past `limit`: the walk of a huge tree is the cost being reported.
+
+    Every pytest session on the machine shares this base and prunes it at start, so a directory can vanish mid-walk: it counts as empty.
+    """
     total = 0
     pending = [base]
     while pending and total <= limit:
-        with os.scandir(pending.pop()) as entries:
-            for entry in sorted(entries, key=lambda e: e.name):
-                if entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
-                else:
-                    total += 1
+        try:
+            with os.scandir(pending.pop()) as entries:
+                for entry in sorted(entries, key=lambda e: e.name):
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(Path(entry.path))
+                    else:
+                        total += 1
+        except FileNotFoundError:
+            continue  # another session's pytest pruned this directory mid-walk: it holds no files now
     return total
 
 

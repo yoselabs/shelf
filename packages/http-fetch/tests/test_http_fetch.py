@@ -5,7 +5,7 @@ A fake AsyncSession is injected at the package's curl_cffi import path.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Self, cast, override
 
 import pytest
 from curl_cffi.requests import exceptions as ce
@@ -35,7 +35,7 @@ class TestConditionalHeaders:
         assert conditional_headers({"etag": ""}) == {}
 
     def test_non_string_value_skipped(self) -> None:
-        bad: Any = {"etag": 12345}  # non-str value is the point: it must be skipped
+        bad = cast("dict[str, str]", {"etag": 12345})  # non-str value is the point: it must be skipped
         assert conditional_headers(bad) == {}
 
 
@@ -98,8 +98,8 @@ class _FakeResponse:
 class _FakeSession:
     def __init__(self, payload: _FakeResponse | BaseException) -> None:
         self._payload = payload
-        self.last_request: dict[str, Any] = {}
-        self.session_kwargs: dict[str, Any] = {}
+        self.last_request: dict[str, object] = {}
+        self.session_kwargs: dict[str, object] = {}
 
     async def __aenter__(self) -> Self:
         return self
@@ -107,17 +107,17 @@ class _FakeSession:
     async def __aexit__(self, *args: object) -> None:
         return None
 
-    async def get(self, url: str, **kwargs: Any) -> _FakeResponse:
+    async def get(self, url: str, **kwargs: object) -> _FakeResponse:
         self.last_request = {"url": url, **kwargs}
         if isinstance(self._payload, BaseException):
             raise self._payload
         return self._payload
 
 
-def _patch_session(monkeypatch: Any, payload: _FakeResponse | BaseException) -> _FakeSession:
+def _patch_session(monkeypatch: pytest.MonkeyPatch, payload: _FakeResponse | BaseException) -> _FakeSession:
     fake = _FakeSession(payload)
 
-    def _factory(**kw: Any) -> _FakeSession:
+    def _factory(**kw: object) -> _FakeSession:
         fake.session_kwargs = kw
         return fake
 
@@ -125,19 +125,19 @@ def _patch_session(monkeypatch: Any, payload: _FakeResponse | BaseException) -> 
     return fake
 
 
-async def test_chrome_impersonation_is_default(monkeypatch: Any) -> None:
+async def test_chrome_impersonation_is_default(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/")
-    assert fake.session_kwargs.get("impersonate", "").startswith("chrome")
+    assert str(fake.session_kwargs.get("impersonate", "")).startswith("chrome")
 
 
-async def test_impersonate_override(monkeypatch: Any) -> None:
+async def test_impersonate_override(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/", impersonate="safari17_0")
     assert fake.session_kwargs.get("impersonate") == "safari17_0"
 
 
-async def test_200_returns_ok(monkeypatch: Any) -> None:
+async def test_200_returns_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse(content=b"<html>hi</html>"))
     result = await fetch_bytes("https://example.com/")
     assert isinstance(result, FetchOutcome)
@@ -148,35 +148,35 @@ async def test_200_returns_ok(monkeypatch: Any) -> None:
     assert result.conditional_hit is False
 
 
-async def test_404_returns_not_found(monkeypatch: Any) -> None:
+async def test_404_returns_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse(status_code=404))
     result = await fetch_bytes("https://example.com/missing")
     assert result.verdict is FetchVerdict.not_found
 
 
-async def test_429_returns_rate_limited(monkeypatch: Any) -> None:
+async def test_429_returns_rate_limited(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse(status_code=429))
     assert (await fetch_bytes("https://example.com/")).verdict is FetchVerdict.rate_limited
 
 
-async def test_5xx_returns_connection_error(monkeypatch: Any) -> None:
+async def test_5xx_returns_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse(status_code=503))
     assert (await fetch_bytes("https://example.com/")).verdict is FetchVerdict.connection_error
 
 
-async def test_timeout_returns_timeout(monkeypatch: Any) -> None:
+async def test_timeout_returns_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, ce.Timeout("connect timeout"))
     result = await fetch_bytes("https://example.com/")
     assert result.verdict is FetchVerdict.timeout
     assert result.status_code == 0
 
 
-async def test_generic_request_exception_returns_connection_error(monkeypatch: Any) -> None:
+async def test_generic_request_exception_returns_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, ce.RequestException("DNS failure"))
     assert (await fetch_bytes("https://example.com/")).verdict is FetchVerdict.connection_error
 
 
-async def test_dns_error_without_proxy_returns_dns_error(monkeypatch: Any) -> None:
+async def test_dns_error_without_proxy_returns_dns_error(monkeypatch: pytest.MonkeyPatch) -> None:
     # A genuine target NXDOMAIN — distinct from a generic connection_error so the
     # caller can treat it as terminal (a real browser cannot resolve it either).
     _patch_session(monkeypatch, ce.DNSError("Could not resolve host: nope.invalid"))
@@ -185,7 +185,7 @@ async def test_dns_error_without_proxy_returns_dns_error(monkeypatch: Any) -> No
     assert result.status_code == 0
 
 
-async def test_dns_error_with_proxy_returns_proxy_unavailable(monkeypatch: Any) -> None:
+async def test_dns_error_with_proxy_returns_proxy_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     # With a proxy set the target host is resolved by the proxy; a local DNS
     # failure is the proxy host failing to resolve, not the target domain.
     _patch_session(monkeypatch, ce.DNSError("Could not resolve proxy: bad-proxy.invalid"))
@@ -193,42 +193,42 @@ async def test_dns_error_with_proxy_returns_proxy_unavailable(monkeypatch: Any) 
     assert result.verdict is FetchVerdict.proxy_unavailable
 
 
-async def test_proxy_error_with_proxy_url_returns_proxy_unavailable(monkeypatch: Any) -> None:
+async def test_proxy_error_with_proxy_url_returns_proxy_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, ce.RequestException("SOCKS5 proxy refused"))
     result = await fetch_bytes("https://example.com/", proxy_url="socks5://localhost:1080")
     assert result.verdict is FetchVerdict.proxy_unavailable
 
 
-async def test_proxy_shaped_error_without_proxy_is_connection_error(monkeypatch: Any) -> None:
+async def test_proxy_shaped_error_without_proxy_is_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, ce.RequestException("SOCKS5 refused"))
     assert (await fetch_bytes("https://example.com/")).verdict is FetchVerdict.connection_error
 
 
-async def test_proxy_url_is_plumbed(monkeypatch: Any) -> None:
+async def test_proxy_url_is_plumbed(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/", proxy_url="http://proxy:8080")
     assert fake.last_request["proxies"] == {"http": "http://proxy:8080", "https": "http://proxy:8080"}
 
 
-async def test_no_proxy_url_omits_proxies(monkeypatch: Any) -> None:
+async def test_no_proxy_url_omits_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/")
     assert "proxies" not in fake.last_request
 
 
-async def test_cookies_forwarded(monkeypatch: Any) -> None:
+async def test_cookies_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/", cookies={"sid": "x"})
     assert fake.last_request["cookies"] == {"sid": "x"}
 
 
-async def test_empty_cookies_dict_not_forwarded(monkeypatch: Any) -> None:
+async def test_empty_cookies_dict_not_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/", cookies={})
     assert "cookies" not in fake.last_request
 
 
-async def test_304_returns_conditional_hit(monkeypatch: Any) -> None:
+async def test_304_returns_conditional_hit(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse(status_code=304, content=b""))
     result = await fetch_bytes("https://example.com/", conditional_extras={"etag": '"abc"'})
     assert result.verdict is FetchVerdict.ok
@@ -237,24 +237,25 @@ async def test_304_returns_conditional_hit(monkeypatch: Any) -> None:
     assert result.body == b""
 
 
-async def test_conditional_extras_become_request_headers(monkeypatch: Any) -> None:
+async def test_conditional_extras_become_request_headers(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes(
         "https://example.com/",
         headers={"User-Agent": "UA"},
         conditional_extras={"etag": '"abc"', "last_modified": "Wed, 21 Oct"},
     )
-    sent = fake.last_request["headers"]
+    sent = cast("dict[str, str]", fake.last_request["headers"])
     assert sent["User-Agent"] == "UA"
     assert sent["If-None-Match"] == '"abc"'
     assert sent["If-Modified-Since"] == "Wed, 21 Oct"
 
 
-async def test_custom_headers_forwarded(monkeypatch: Any) -> None:
+async def test_custom_headers_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _patch_session(monkeypatch, _FakeResponse())
     await fetch_bytes("https://example.com/", headers={"User-Agent": "MyAgent/1.0", "X-Custom": "v"})
-    assert fake.last_request["headers"]["User-Agent"] == "MyAgent/1.0"
-    assert fake.last_request["headers"]["X-Custom"] == "v"
+    sent = cast("dict[str, str]", fake.last_request["headers"])
+    assert sent["User-Agent"] == "MyAgent/1.0"
+    assert sent["X-Custom"] == "v"
 
 
 class _FakeBreaker:
@@ -273,7 +274,7 @@ class _FakeBreaker:
         return None
 
 
-async def test_breaker_wraps_fetch(monkeypatch: Any) -> None:
+async def test_breaker_wraps_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse())
     breaker = _FakeBreaker()
     result = await fetch_bytes("https://example.com/", breaker=breaker)
@@ -281,7 +282,7 @@ async def test_breaker_wraps_fetch(monkeypatch: Any) -> None:
     assert result.verdict is FetchVerdict.ok
 
 
-async def test_breaker_open_returns_connection_error(monkeypatch: Any) -> None:
+async def test_breaker_open_returns_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse())
     breaker = _FakeBreaker(raise_on_enter=True)
     result = await fetch_bytes("https://example.com/", breaker=breaker)
@@ -311,7 +312,7 @@ class _CountingBreaker:
         return False
 
 
-async def test_a_transport_failure_is_recorded_by_the_breaker(monkeypatch: Any) -> None:
+async def test_a_transport_failure_is_recorded_by_the_breaker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The defect. `_do` maps every transport error to a verdict and returns
     normally, so the breaker context used to exit cleanly and could never open.
     """
@@ -323,7 +324,7 @@ async def test_a_transport_failure_is_recorded_by_the_breaker(monkeypatch: Any) 
     assert breaker.failures == 1
 
 
-async def test_a_served_response_is_not_recorded_by_the_breaker(monkeypatch: Any) -> None:
+async def test_a_served_response_is_not_recorded_by_the_breaker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The anti-vacuity half, and a real policy statement.
 
     A `404` and a `429` are the SERVER ANSWERING — the host is up. Counting them
@@ -341,7 +342,7 @@ async def test_a_served_response_is_not_recorded_by_the_breaker(monkeypatch: Any
         assert breaker.failures == 0, f"a {status} must not count against the breaker"
 
 
-async def test_the_sentinel_never_escapes(monkeypatch: Any) -> None:
+async def test_the_sentinel_never_escapes(monkeypatch: pytest.MonkeyPatch) -> None:
     """`fetch_bytes` promises it never raises on a routine failure.
 
     The fix carries the failure into the breaker by raising, so the contract is
@@ -363,14 +364,14 @@ async def test_the_sentinel_never_escapes(monkeypatch: Any) -> None:
     assert breaker.failures == 1
 
 
-async def test_cookies_not_in_outcome_diagnostic_repr(monkeypatch: Any) -> None:
+async def test_cookies_not_in_outcome_diagnostic_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_session(monkeypatch, _FakeResponse())
     result = await fetch_bytes("https://example.com/", cookies={"sid": "supersecret"})
     assert "supersecret" not in repr(result)
 
 
 class TestBodyCap:
-    async def test_oversize_body_is_too_large_and_not_returned(self, monkeypatch: Any) -> None:
+    async def test_oversize_body_is_too_large_and_not_returned(self, monkeypatch: pytest.MonkeyPatch) -> None:
         response = _FakeResponse(content=b"x" * 100)
         _patch_session(monkeypatch, response)
         out = await fetch_bytes("https://example.com/", max_body_bytes=10)
@@ -378,19 +379,19 @@ class TestBodyCap:
         assert out.body == b""
         assert response.closed
 
-    async def test_declared_length_over_cap_is_refused_before_reading(self, monkeypatch: Any) -> None:
+    async def test_declared_length_over_cap_is_refused_before_reading(self, monkeypatch: pytest.MonkeyPatch) -> None:
         response = _FakeResponse(content=b"x" * 5, extra_headers={"content-length": "999999"})
         _patch_session(monkeypatch, response)
         out = await fetch_bytes("https://example.com/", max_body_bytes=10)
         assert out.verdict is FetchVerdict.too_large
 
-    async def test_body_exactly_at_cap_passes(self, monkeypatch: Any) -> None:
+    async def test_body_exactly_at_cap_passes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _patch_session(monkeypatch, _FakeResponse(content=b"x" * 10))
         out = await fetch_bytes("https://example.com/", max_body_bytes=10)
         assert out.verdict is FetchVerdict.ok
         assert out.body == b"x" * 10
 
-    async def test_default_cap_is_documented_and_generous(self, monkeypatch: Any) -> None:
+    async def test_default_cap_is_documented_and_generous(self, monkeypatch: pytest.MonkeyPatch) -> None:
         assert DEFAULT_MAX_BODY_BYTES == 64 * 1024 * 1024
         _patch_session(monkeypatch, _FakeResponse(content=b"x" * 1000))
         assert (await fetch_bytes("https://example.com/")).verdict is FetchVerdict.ok

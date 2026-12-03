@@ -37,6 +37,7 @@ _ALLOWED = {
             "packages/blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
             "packages/blueprint/src/blueprint/compose_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/stdlib_shadow.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
+            "packages/blueprint/src/blueprint/blind_spots.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/dep_audit.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/workflow_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/generated.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
@@ -49,6 +50,7 @@ _ALLOWED = {
             "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/release_blueprint/release_blueprint.py": "a repo tool script, run by hand at a release: stdlib only, no import",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
+            "packages/verbs/src/verbs/_cli.py": "a type annotation only (`parser`'s return type); the CLI is built on verb-cli",
             "packages/gate-runner/src/gate_runner/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),

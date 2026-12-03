@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
 from stream_proc import Captured
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -26,13 +26,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture
-def git_process(monkeypatch: pytest.MonkeyPatch) -> Callable[[Callable[..., subprocess.CompletedProcess[Any]]], None]:
+def git_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[Callable[..., subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]]], None]:
     """Install a fake git child for both runners: the repo runner (``stream_proc.capture``) and the path API
     (``subprocess.run``). The fake gets ``(argv, env=, timeout=, input=)`` and returns a ``CompletedProcess`` (text or
     bytes) or raises ``subprocess.TimeoutExpired``."""
 
-    def install(process: Callable[..., subprocess.CompletedProcess[Any]]) -> None:
-        def capture(argv: Any, *, env: Any = None, timeout: float, input: Any = None, **_: object) -> Captured:  # noqa: A002
+    def install(process: Callable[..., subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]]) -> None:
+        def capture(argv: Iterable[str], *, env: object = None, timeout: float, input: object = None, **_: object) -> Captured:  # noqa: A002
             try:
                 done = process(list(argv), env=env, timeout=timeout, input=input)
             except subprocess.TimeoutExpired as exc:

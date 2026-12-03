@@ -1,11 +1,11 @@
 """ClaudeHarness: golden `claude -p --output-format stream-json` streams -> HarnessEvents + Evidence + Summary,
 its argv and its login probe."""
 
+import dataclasses
 import json
 import stat
 import tempfile
 from pathlib import Path
-from typing import Any
 
 from any_agent import events as ev
 from any_agent._json import obj
@@ -116,22 +116,22 @@ class TestStream:
         assert ClaudeHarness(env={}).parse_line(json.dumps({"type": "weird", "payload": "secret"})) == [ev.Unknown(type="weird")]
 
 
-INPUTS: dict[str, Any] = {
-    "exe": "/bin/claude",
-    "cwd": "/w",
-    "model": "m",
-    "effort": "high",
-    "prompt": "brief",
-    "env": {"A": "1"},
-    "session": "rid",
-    "system": "rules",
-    "settings": "{}",
-}
+INPUTS = LaunchInputs(
+    exe="/bin/claude",
+    cwd="/w",
+    model="m",
+    effort="high",
+    prompt="brief",
+    env={"A": "1"},
+    session="rid",
+    system="rules",
+    settings="{}",
+)
 
 
 class TestWorld:
     def test_a_fresh_read_only_launch(self):
-        s = ClaudeHarness(env={}).launch_spec(LaunchInputs(**INPUTS))
+        s = ClaudeHarness(env={}).launch_spec(INPUTS)
         assert s.argv[:11] == [
             "/bin/claude",
             "-p",
@@ -152,7 +152,7 @@ class TestWorld:
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "s.json").write_text('{"type": "object"}')
             h = ClaudeHarness(env={})
-            s = h.launch_spec(LaunchInputs(**INPUTS, write=True, resume="old", schema=str(Path(d) / "s.json")))
+            s = h.launch_spec(dataclasses.replace(INPUTS, write=True, resume="old", schema=str(Path(d) / "s.json")))
         assert s.argv[s.argv.index("--resume") + 1] == "old"
         assert "--session-id" not in s.argv
         assert (s.argv[s.argv.index("--tools") + 1], "--max-budget-usd" in s.argv, s.argv[-1]) == (
