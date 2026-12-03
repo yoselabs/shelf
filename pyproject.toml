@@ -1056,12 +1056,6 @@ matches = "packages/any-contract/src/**"
 explicit-any = false  # 12 sites
 
 [[tool.pyrefly.sub-config]]
-matches = "packages/any-frontmatter/src/**"
-
-[tool.pyrefly.sub-config.errors]
-explicit-any = false  # 14 sites
-
-[[tool.pyrefly.sub-config]]
 matches = "packages/any-json-doc/src/**"
 
 [tool.pyrefly.sub-config.errors]

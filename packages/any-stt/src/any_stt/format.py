@@ -118,7 +118,7 @@ class Transcript:
         JSON keeps the model and the reason).
         """
         p, d = self.provenance, self.provenance.diarizer
-        header = {
+        header: dict[str, object] = {
             "audio_seconds": round(p.audio_seconds, 1),
             "speakers": {label: v.name for label, v in self.speakers.items()},
             "speaker_talk": {label: _talk(v) for label, v in self.speakers.items()},

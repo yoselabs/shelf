@@ -12,16 +12,13 @@ absent means. ``0`` and ``False`` are present.
 
 from __future__ import annotations
 
-from typing import Any
-
 
 def written_nothing(value: object) -> bool:
     """Whether the author wrote nothing: ``None``, or an empty ``str``, ``list`` or ``dict``."""
     if value is None:
         return True
     if isinstance(value, (str, list, dict)):
-        empty: str | list[Any] | dict[Any, Any] = value
-        return len(empty) == 0
+        return len(value) == 0
     return False
 
 
@@ -43,5 +40,4 @@ def str_seq(value: object) -> tuple[str, ...]:
     """
     if not isinstance(value, (list, tuple)):
         return ()
-    items: list[Any] | tuple[Any, ...] = value
-    return tuple(text for text in (opt_str(item) for item in items) if text is not None)
+    return tuple(text for text in (opt_str(item) for item in value) if text is not None)
