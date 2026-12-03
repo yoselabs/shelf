@@ -172,7 +172,7 @@ _ALLOWED = {
     ),
     **rows(
         "fact: a request parameter of the completion call, like temperature, forwarded to the backend",
-        "anyllm:complete:thinking_disabled",
+        "any-llm:complete:thinking_disabled",
     ),
     **rows(
         "fact: git's own tri-state option (None defers to git config), passed through",
@@ -188,7 +188,7 @@ _ALLOWED = {
         "fact: whether the failure may be retried is data on the error, not a behaviour switch",
         "a2effect:__init__:retryable",
         "a2effect:register_error_kind:retryable",
-        "anyllm:__init__:retryable",
+        "any-llm:__init__:retryable",
         "git-porcelain:__init__:retryable",
         "git-porcelain:failure:retryable",
     ),
@@ -204,8 +204,8 @@ _ALLOWED = {
         "a2effect:contract_tests:dead_enricher",
         "a2effect:contract_tests:envelope_round_trip",
         "a2effect:contract_tests:surface_parity",
-        "anyllm:delenv:raising",
-        "anyllm:setattr:raising",
+        "any-llm:delenv:raising",
+        "any-llm:setattr:raising",
         "git-porcelain:delenv:raising",
     ),
 }
@@ -279,7 +279,7 @@ _POLICY_ALLOWED = {
         "any-speech:__init__:model_version",
         "any-speech:default_card:role",
         "anyembed:__init__:pooling",
-        "anyllm:complete:effort",
+        "any-llm:complete:effort",
         "app-dirs:plugin_dir:kind",
         "browser-cookies:read_cookies:source",
         "convert-md:convert_html:source_kind",

@@ -224,7 +224,7 @@ def test_the_local_shelf_source_guard_reads_the_backend_pyproject(repo: Repo, mo
     from blueprint import guard  # noqa: PLC0415 -- the engine imports every check
 
     repo.write(
-        "backend/pyproject.toml", _PYPROJECT + '[tool.uv.sources]\nanyllm = { path = "../shelf/packages/anyllm", editable = true }\n'
+        "backend/pyproject.toml", _PYPROJECT + '[tool.uv.sources]\nany-llm = { path = "../shelf/packages/any-llm", editable = true }\n'
     )
     repo.git("add", "-A")
     repo.git("commit", "-qm", "local source")

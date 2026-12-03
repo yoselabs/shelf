@@ -120,7 +120,7 @@ _ALLOWED: dict[str, Row] = {
     **rows(
         "debt: `AnyLLMError` exists but `CostViolation` (RuntimeError) and `_StartRefusedError` (Exception) bypass it; derive both "
         "from `AnyLLMError`",
-        ("packages/anyllm", 3),
+        ("packages/any-llm", 3),
     ),
     **rows(
         "debt: `WobbleSkip` and `ParseError` each derive from Exception; add `LlmWobbleError` as their base",

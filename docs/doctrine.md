@@ -73,7 +73,7 @@ provenance. `to_markdown()` and `any-speech text` give the compact, token-cheap 
 
 2. **A micro-software is a build-vs-adopt evaluation harness.** A contract's tests are a standing
    tender: our own code OR a third-party dependency can win. The winning end-state is often our code
-   *dissolving into a thin adapter* over a qualifying dep (what `anyllm` did for LLM providers). You
+   *dissolving into a thin adapter* over a qualifying dep (what `any-llm` did for LLM providers). You
    adopt on GREEN, never on hope.
 
 3. **Adopt conservatively — only if DEEP · STABLE · WINS.** *Pulling a shelf dep into a consumer* is the

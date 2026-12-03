@@ -63,7 +63,7 @@ _ALLOWED = {
         ("packages/any-pipeline/tests/test_pipeline_runs.py", 4),
         ("packages/any-speech/tests/test_speech_adapters.py", 2),
         ("packages/any-supervise/tests/_worker.py", 1),
-        ("packages/anyllm/tests/test_codex_process.py", 1),
+        ("packages/any-llm/tests/test_codex_process.py", 1),
         ("packages/async-scope/tests/test_asgi.py", 2),
         ("packages/async-scope/tests/test_cleanup.py", 5),
         ("packages/stream-proc/tests/test_capture.py", 1),

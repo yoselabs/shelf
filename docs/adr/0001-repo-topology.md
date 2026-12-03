@@ -21,7 +21,7 @@ builds are reproducible:
 
 ```toml
 [tool.uv.sources]
-anyllm = { git = ".../shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.2.0" }
+any-llm = { git = ".../shelf", subdirectory = "packages/any-llm", tag = "anyllm-v0.2.0" }
 ```
 
 Hard rules:

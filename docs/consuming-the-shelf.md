@@ -18,7 +18,7 @@ for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers
 
 ```toml
 # <project>/pyproject.toml  →  [tool.uv.sources]
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
+any-llm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-llm", tag = "anyllm-v0.1.0" }
 ```
 
 `uv.lock` pins the commit, so the project clones + builds anywhere. Never commit a local `{ path = … }`

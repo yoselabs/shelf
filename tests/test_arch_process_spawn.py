@@ -43,7 +43,7 @@ _KILL_ALLOWED = {
     **rows("debt: session spawn only: wait4 alone gives ru_maxrss", "packages/any-speech/src/any_speech/adapters/_child.py"),
     **rows(
         "debt: SIGKILL of a worker group by pgid, no Popen in hand (stop_tree needs one)",
-        "packages/anyllm/src/anyllm/providers/_agent.py",
+        "packages/any-llm/src/any_llm/providers/_agent.py",
     ),
 }
 

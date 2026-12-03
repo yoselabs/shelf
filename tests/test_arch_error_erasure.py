@@ -196,7 +196,7 @@ _ALLOWED = {
         ("packages/any-lease/src/any_lease/leases.py:_is_held", 1),
         ("packages/any-speech/src/any_speech/failures.py:is_known_failure", 1),
         ("packages/any-speech/src/any_speech/speech.py:is_current", 1),
-        ("packages/anyllm/src/anyllm/providers/claude_code_sdk.py:_session_credentials_present", 1),
+        ("packages/any-llm/src/any_llm/providers/claude_code_sdk.py:_session_credentials_present", 1),
         ("packages/blueprint/src/blueprint/report.py:_unchanged", 1),
         ("packages/convert-md/src/convert_md/dispatch.py:_installed", 1),
         ("packages/git-porcelain/src/git_porcelain/lfs.py:lfs_available", 1),

@@ -91,8 +91,8 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "packages/anyllm/src/anyllm/accounting.py:anthropic_cost_usd#P2",
-            "packages/anyllm/src/anyllm/accounting.py:anthropic_cost_usd#P7",
+            "packages/any-llm/src/any_llm/accounting.py:anthropic_cost_usd#P2",
+            "packages/any-llm/src/any_llm/accounting.py:anthropic_cost_usd#P7",
         ),
         **rows(
             _DEBT,

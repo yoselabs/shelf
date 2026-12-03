@@ -52,7 +52,7 @@ and make one call: **is this generic substrate, or this app's business logic / p
 Cross-consumer overlap is **optional confirmation**, not a gate: if another consumer (`~/Workspaces/a2kay`,
 etc.) hand-rolls the same thing, that only *raises confidence* it's generic. Where two consumers both have
 an abstraction and one is a **superset** (async, cost accounting, more backends), promote the superset —
-the arrow can **reverse** (a2web's `llm_extract.Provider` is richer than `anyllm`). But a lone n=1 generic
+the arrow can **reverse** (a2web's `llm_extract.Provider` is richer than `any-llm`). But a lone n=1 generic
 helper is a promote candidate on its own.
 
 ## Phase D — the four directions (the per-candidate verdict)
