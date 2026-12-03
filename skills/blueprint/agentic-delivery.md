@@ -97,10 +97,10 @@ Suites are rarely full of redundant behaviours; they are full of redundant cost 
 |---|---|---|---|
 | G1 | The local gate is the only gate. No repository has CI (ADR 0027). | Remote CI blocks nothing useful and stalls everything | no workflow exists; `gate.no-ci` fails one |
 | G2 | One command is the gate; landing holds a lock; the release suite runs on the rebased result before push. | Two loops race to land on one main (test the race with real processes) | the land lock and its test |
-| G4 | Agents run the selecting gate (`just check`) per task; the full suite (`check-all`) only before a release tag. | The full suite re-proves what the selected gate and its receipts proved | agents' gate calls in the last 20 task records |
-| G3 | A scanner of all history (secrets across every commit and branch) stays out of the gate. | Same history scanned every run | gate steps |
-| G4 | Rebase at land, squashed to one commit; after a stop, squash the WIP commits and try a conflict fix before restarting the branch. | A merge gives the same conflicts; restarting loses work | the land path |
-| G5 | Classify every run against a failure taxonomy (MAST, arXiv 2503.13657); show the result with the run. | Unclassed failures repeat unnoticed | the run report has the class |
+| G3 | Agents run the selecting gate (`just check`) per task; the full suite (`check-all`) only before a release tag. | The full suite re-proves what the selected gate and its receipts proved | agents' gate calls in the last 20 task records |
+| G4 | A scanner of all history (secrets across every commit and branch) stays out of the gate. | Same history scanned every run | gate steps |
+| G5 | Rebase at land, squashed to one commit; after a stop, squash the WIP commits and try a conflict fix before restarting the branch. | A merge gives the same conflicts; restarting loses work | the land path |
+| G6 | Classify every run against a failure taxonomy (MAST, arXiv 2503.13657); show the result with the run. | Unclassed failures repeat unnoticed | the run report has the class |
 
 ## 10. Running the audit
 
