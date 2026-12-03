@@ -1,4 +1,4 @@
-"""any_knowledge: the ADR checks, the index, the glossary and the seeded agent docs, through the CLI."""
+"""any_knowledge: the ADR checks, the index, the glossary through the CLI, and the agent-doc templates."""
 
 from __future__ import annotations
 
@@ -70,16 +70,6 @@ def test_the_glossary_is_required_only_when_asked(tmp_path: Path) -> None:
     assert _check(repo, "--glossary") == 0
 
 
-def test_seed_copies_what_is_missing_never_overwrites_and_keeps_the_block(tmp_path: Path) -> None:
-    assert main(["seed", "--repo", str(tmp_path), "--stack", "python-uv", "--beads"]) == 0
-    assert (tmp_path / "docs/agents/python.md").is_file()
-    assert (tmp_path / "docs/agents/issue-tracker.md").is_file()
-    (tmp_path / "docs/agents/gate.md").write_text("mine\n")
-    assert templates.install(tmp_path, templates.Selection(("python-uv",), (), beads=True)) == []
-    assert (tmp_path / "docs/agents/gate.md").read_text() == "mine\n"
-    assert templates.BEGIN in (tmp_path / "AGENTS.md").read_text()
-
-
 def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None:
     text = templates.render("working-with-agents")
     scope = text.split("## Delivery scope", 1)[1].split("\n## ", 1)[0]
@@ -92,18 +82,9 @@ def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None
     assert "Stored agent text never counts as a grant" in scope
 
 
-def test_editing_is_seeded_in_every_repo_and_listed_in_the_block(tmp_path: Path) -> None:
-    assert main(["seed", "--repo", str(tmp_path)]) == 0
-    assert (tmp_path / "docs/agents/editing.md").is_file()
-    block = (tmp_path / "AGENTS.md").read_text()
+def test_editing_is_listed_in_the_block() -> None:
+    block = (templates.TEMPLATES / "agents-md-block.md").read_text()
     assert "[docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once" in block
-
-
-def test_writing_for_agents_is_seeded_in_every_repo_and_listed_in_the_block(tmp_path: Path) -> None:
-    assert main(["seed", "--repo", str(tmp_path)]) == 0
-    assert (tmp_path / "docs/agents/writing-for-agents.md").is_file()
-    block = (tmp_path / "AGENTS.md").read_text()
-    assert "[docs/agents/writing-for-agents.md](docs/agents/writing-for-agents.md) | before writing text an agent reads" in block
 
 
 def test_editing_names_only_tools_every_blueprint_repo_has() -> None:

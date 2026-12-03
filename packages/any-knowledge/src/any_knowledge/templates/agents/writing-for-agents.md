@@ -3,7 +3,7 @@
 Applies to every text an agent reads: AGENTS.md, `docs/agents/`, a skill, a prompt, a brief for a helper. Each token is paid on
 every read. Model line:
 
-> Gate: `just check`, bare (no `|`, `>`). Slow → background. Red → read its log, don't re-run. Never run parts alone.
+> Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
 
 ## Form
 
@@ -25,5 +25,5 @@ every read. Model line:
 ## Changing a text
 
 - Shorten without losing a rule: list the old file's rules, check each is in the new one.
-- Keep every literal an agent or a test matches on (commands, flags, paths, `{{placeholders}}`, quoted grants).
+- Keep every literal an agent or a test matches on (commands, flags, paths, template placeholders (`{{…}}`), quoted grants).
 - Read by trigger: a file states when to read it; an index lists it with that trigger, never its contents.

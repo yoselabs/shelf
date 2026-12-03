@@ -84,10 +84,19 @@ Agents share one machine; a test run takes every core, so parallel gates slow ea
 - Only the expensive step takes the slot; parallel steps never wait on each other.
 - `gate-runner steps` (the `steps` recipe: `python -m gate_runner steps --runner <just> <step>...`) points `GATE_NOTICE_FD`
   at the terminal (the "waiting" line shows; step output goes to its log). Prints one timing line, marks a step over
-  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (180 s), prints each failed step's log.
+  `GATE_STEP_BUDGET` (60 s) and the gate over `GATE_BUDGET` (default: p90 of the last 20 same-step runs + 25%; none under 5 runs), prints each failed step's log.
 - The record keys on the tree + the upstream merge-base, in the git dir all worktrees share; a rebase changes the key → the
   gate runs again.
 - No python in the repo → the hook runs `just check` directly, no skip.
+
+## Watching a running gate
+
+`gate-runner steps` talks while it works, on stderr: line 1 `gate: run <id> logs <folder>`, then `gate NAME: running`, `skipped (why)`,
+`pass Ns` or `FAIL (exit N) Ns` per step, and `still running Ns, last output Ns ago | log <path>` for a step silent 30 s. Step logs grow in
+that folder as the step runs (`tail -f`); `summary.json` beside them, rewritten at every step end, is the status file: poll it when a call
+cannot outlive the gate. `steps --plan` prints what would run and why, and runs nothing. A gate that must not queue takes
+`--wait 0`: exit 75 and the holder's repo, branch, bead and steps. Exit codes: 0 pass, 1 a check failed, 2 usage, 70 the gate itself
+failed, 75 busy.
 
 ## Never bypass
 

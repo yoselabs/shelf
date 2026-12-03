@@ -1,3 +1,4 @@
+<!-- rendered by `blueprint gate render`: never edit -->
 # Domain language and decisions
 
 | what | where | rule |

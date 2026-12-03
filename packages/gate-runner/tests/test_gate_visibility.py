@@ -191,7 +191,7 @@ def test_a_gate_that_fails_inside_exits_70_not_1(fake: str, tmp_path: Path) -> N
 def test_wait_zero_fails_at_once_with_75_naming_the_holder_its_branch_and_bead(fake: str, tmp_path: Path) -> None:
     root = tmp_path / "leases"
     with Leases(root).acquire(GATE_LEASE, 1, label="gate in /other (branch side, bead shelf-1234): lint test"):
-        done = _run(fake, "ok", "--lease-root", str(root), "--wait", "0")
+        done = _run(fake, "ok", "--lease-root", str(root), "--wait", "0", "--gate-slots", "1")
     assert done.returncode == BUSY == 75
     assert "gate: busy: waiting for a gate slot, held by gate in /other (branch side, bead shelf-1234): lint test (pid" in done.stderr
     assert "not waiting (--wait 0)" in done.stderr

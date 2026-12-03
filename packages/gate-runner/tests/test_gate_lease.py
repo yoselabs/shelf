@@ -9,7 +9,7 @@ import threading
 from typing import TYPE_CHECKING
 
 import pytest
-from any_lease import Leases
+from any_lease import Leases, OwnLimit
 from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ def test_a_waiting_gate_names_the_holder_by_its_agent_session(tmp_path: Path, mo
 
 def test_a_gate_writes_its_holder_where_waiters_read_it(tmp_path: Path) -> None:
     with hold(tmp_path, slots=1, wait_limit=5.0, label="gate in /me", env={}, say=print, holder="manual run (d@m)"):
-        (occupant,) = Leases(tmp_path).holders(GATE_LEASE)
+        (occupant,) = Leases(tmp_path).holders(GATE_LEASE, OwnLimit(1))
         assert occupant.holder is not None
         assert occupant.holder.meta["holder"] == "manual run (d@m)"
 
@@ -114,13 +114,19 @@ def test_gate_slots_overrides_the_default(tmp_path: Path) -> None:
     assert default_gate_slots({"PATH": _scanner_on_path(tmp_path), "GATE_SLOTS": "3"}) == 3
 
 
-def test_a_box_limit_other_than_asked_stands_and_is_said(tmp_path: Path) -> None:
-    Leases(tmp_path).declare(GATE_LEASE, 1)
-    child, said = _hold(tmp_path, slots=2)
+def test_a_gate_asking_for_two_runs_beside_an_older_gate_on_one(tmp_path: Path) -> None:
+    """Gates on older code declare limit 1 in gate.limit and use unit 0; a newer gate uses unit 1 and leaves the file alone."""
+    older = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /old")
+    child, said = _hold(tmp_path, slots=2, limit=0.2)
+    older.release()
     assert child[LEASED_ENV] == str(os.getpid())
-    assert len(said) == 1
-    assert "allows 1 gate at once" in said[0]
-    assert "gate.limit" in said[0]
+    assert said == []
+    assert (tmp_path / f"{GATE_LEASE}.limit").read_text(encoding="utf-8") == "1"
+
+
+def test_a_gate_writes_no_box_limit(tmp_path: Path) -> None:
+    _hold(tmp_path, slots=2)
+    assert not (tmp_path / f"{GATE_LEASE}.limit").exists()
 
 
 def test_a_live_fresh_holder_is_waited_for_past_the_limit(tmp_path: Path) -> None:
@@ -213,6 +219,8 @@ def test_the_steps_verb_queues_behind_a_held_slot_and_still_runs(tmp_path: Path)
         str(tmp_path / "l"),
         "--gate-wait",
         "0.3",
+        "--gate-slots",
+        "1",
         "a",
     ]
     with Leases(tmp_path / "l").acquire(GATE_LEASE, 1, label="holder"):
