@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import snippets
+from blueprint import gate_graph, snippets
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
 
@@ -109,7 +109,9 @@ def plan(repo: Path) -> NodePlan | None:
         )
         declared = next(m for m in load_state(repo).modules if m.path == folder)
         composed = snippets.text(repo, declared)
-        body = _MODULE_HEADER.format(name=name, folder=folder) + "\n" + body + (f"\n{composed}\n" if composed else "")
+        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
+        body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{gate_graph.SCRIPT_INTERPRETER}\n\n" + body
+        body += f"\n{composed}\n" if composed else ""
         steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
@@ -143,9 +145,8 @@ def _install(folder: str, name: str) -> str:
 # is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
 # after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]
+[script]
 {name}:
-    #!/usr/bin/env bash
-    set -euo pipefail
     root="$PWD"
     lock="$root/{lock}"
     [ -d "$root/{modules}" ] && exit 0

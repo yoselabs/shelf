@@ -1,6 +1,6 @@
 # Compose conventions
 
-Stack: compose (Docker Compose files). The gate is `just check`; this file is what to know before changing a compose file.
+Stack: compose (Docker Compose files). Gate: `just check`.
 
 ## Tools per role
 
@@ -12,18 +12,16 @@ Stack: compose (Docker Compose files). The gate is `just check`; this file is wh
 | spelling | typos with a committed config | `typos.toml` |
 | hooks | prek: config check, dclint and the digest check on staged compose files | [gate.md](gate.md) |
 
-Dockerfiles beside the compose files are linted by hadolint (the dockerfile stack's row), not here.
+Dockerfiles beside them → hadolint (the dockerfile stack's row), not here.
 
 ## Rules
 
-| rule | why |
-|---|---|
-| Pin each image by tag and digest; bump with the repo's updater, then re-run `just check` | A tag moves; a digest is the image you tested |
-| Never paste a secret into a compose file: reference `${VAR:?}` and keep the value in the sealed env file | The file is in git; `:?` fails fast when the value is missing |
-| No `privileged: true`, host network or `docker.sock` mount without a comment saying why | Each gives the container the host |
-| Publish a port on an explicit interface (`127.0.0.1:8080:80`), not bare | A bare port listens on every interface |
-| A rendered or generated compose file is edited at its source | The next render overwrites a hand edit |
-| Remove the obsolete top-level `version:` key | Compose v2+ ignores it and warns |
+- Pin each image by tag + digest; bump with the repo's updater, then `just check`.
+- Never paste a secret: reference `${VAR:?}` (fails fast when missing), value in the sealed env file.
+- No `privileged: true`, host network or `docker.sock` mount without a comment saying why.
+- Publish ports on an explicit interface (`127.0.0.1:8080:80`), never bare (listens on every interface).
+- A rendered or generated compose file → edit its source.
+- Remove the obsolete top-level `version:` key.
 
 ## Run
 

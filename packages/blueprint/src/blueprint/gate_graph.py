@@ -28,6 +28,11 @@ MINIMUM_JUST = "1.58.0"
 # `set minimum-version := '1.58.0'` at the start of a line (a commented one is not a declaration).
 MINIMUM_VERSION = re.compile(r"^set\s+minimum-version\s*:=\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
 
+# `[script]` runs its body through this interpreter: bash with errexit, nounset and pipefail (what shebang recipes wrote by hand).
+# A bare `[script('bash')]` names its own interpreter and drops the setting, so pipefail is off.
+SCRIPT_INTERPRETER = "set script-interpreter := ['bash', '-euo', 'pipefail']"
+SCRIPT_INTERPRETER_DECLARED = re.compile(r"^set\s+script-interpreter\s*:=", re.MULTILINE)
+
 # A gate that runs the hook config (`pre-commit run --all-files`, `prek run`): every hook in it is part of the gate.
 HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+(?:(?:-c|--config)[= ]\S+\s+)?run\b")
 # `just container check`, `uv run just check`, `{{just_executable()}} test`: a body that runs another recipe.
@@ -40,6 +45,29 @@ class Recipe:
 
     names: tuple[str, ...]
     body: str
+    # Whether the body starts with a shebang line (`[script]` recipes read True too: the attribute tells them apart).
+    shebang: bool = False
+    # just's own JSON for the recipe's `[attributes]` and parameters (untyped).
+    attributes: tuple[object, ...] = ()
+    parameters: tuple[object, ...] = ()
+
+    @property
+    def patterns(self) -> dict[str, object]:
+        """The parameters that carry an `[arg(pattern=...)]`, by name."""
+        return {p["name"]: p["pattern"] for p in self.parameters if isinstance(p, dict) and p.get("pattern")}
+
+    @property
+    def script(self) -> object:
+        """The `[script]` attribute's value (None for bare `[script]`, a dict for `[script('bash')]`), or `False` when there is none."""
+        for attribute in self.attributes:
+            if isinstance(attribute, dict) and "script" in attribute:
+                return attribute["script"]
+        return False
+
+    @property
+    def is_shebang(self) -> bool:
+        """A recipe with a `#!` first line, not a `[script]` one."""
+        return self.shebang and self.script is False
 
 
 @dataclass(frozen=True)
@@ -170,7 +198,13 @@ def _just(ctx: Context, name: str, text: str) -> Gate:
             if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
         ]
         names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
-        recipes[full] = Recipe(tuple(dict.fromkeys(names)), body)
+        recipes[full] = Recipe(
+            tuple(dict.fromkeys(names)),
+            body,
+            bool(recipe.get("shebang")),
+            tuple(as_list(recipe.get("attributes"))),
+            tuple(as_list(recipe.get("parameters"))),
+        )
     stepped = tuple(
         dict.fromkeys(
             arg

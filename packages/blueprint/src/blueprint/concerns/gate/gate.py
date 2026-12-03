@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from blueprint.concerns.gate import (
+    gate_arg,
     gate_audit_leftovers,
     gate_clone,
     gate_command,
@@ -16,6 +17,8 @@ from blueprint.concerns.gate import (
     gate_module_snippets,
     gate_no_ci,
     gate_recipes,
+    gate_script,
+    gate_shellcheck,
 )
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
@@ -89,3 +92,12 @@ check(
     "gate.module-snippets",
     "the plugin snippets composed into a module do not collide with each other or with its mod.just, and fit its stacks",
 )(gate_module_snippets.module_snippets)
+check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
+    gate_script.script
+)
+check(
+    "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
+)(gate_arg.arg)
+check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
+    gate_shellcheck.shellcheck
+)

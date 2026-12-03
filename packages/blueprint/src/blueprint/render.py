@@ -131,6 +131,8 @@ def parts(repo: Path) -> dict[str, str]:
     # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
     own = gate_graph.MINIMUM_VERSION.search(own_recipe_text(repo))
     base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
+    own_script = gate_graph.SCRIPT_INTERPRETER_DECLARED.search(own_recipe_text(repo))
+    base = base.replace("@SCRIPT_INTERPRETER@", "" if own_script else f"{gate_graph.SCRIPT_INTERPRETER}\n\n")
     installs = [
         f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
         for folder in node_gate.node_folders(repo)

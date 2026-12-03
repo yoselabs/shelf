@@ -43,15 +43,19 @@ spell-changed:
 # deptry calls missing or transitive), or the lock read per package (`gate_runner_python packages`); where that adapter is absent, every package.
 [working-directory('@PY@')]
 [group('gate')]
+[arg('scope', pattern='changed|all')]
+[script]
 deps scope="changed":
-    #!/usr/bin/env bash
-    set -euo pipefail
     env -u UV_FROZEN uv lock --check
     if [ -d packages ]; then
         every=$(cd packages && printf '%s\n' */ | tr -d /)
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
+        # The package names are a word list: split on purpose.
+        # shellcheck disable=SC2086
         echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
+        # $pkgs is a word list; $p and $imp expand in the inner bash, not here.
+        # shellcheck disable=SC2086,SC2016
         printf 'packages/%s/\0' $pkgs | xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c \
             'p={}; imp=$(ls "$p/src"); out=$(cd "$p" && uv run deptry . --known-first-party "$imp" 2>&1) || { printf -- "-- deptry %s\n%s\n" "$p" "$out"; exit 1; }'
     else

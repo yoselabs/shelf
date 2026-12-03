@@ -1,6 +1,6 @@
 # .NET conventions
 
-Stack: dotnet (.NET 10 SDK, C# 14). The gate is `just check`; this file is what to know before writing code.
+Stack: dotnet (.NET 10 SDK, C# 14). Gate: `just check`.
 
 ## Tools per role
 
@@ -12,12 +12,12 @@ Stack: dotnet (.NET 10 SDK, C# 14). The gate is `just check`; this file is what 
 | types | nullable enabled, nullable warnings are errors | `Directory.Build.props` |
 | dependencies | central package management, transitive pinning, NuGetAudit as errors | `Directory.Packages.props` |
 | tests | xunit.v3 on Microsoft.Testing.Platform, one test project per layer; CsCheck for properties | `global.json` |
-| coverage | no proven .NET floor yet: do not claim one | - |
+| coverage | no proven .NET floor: claim none | - |
 | spelling | typos with a committed config | `typos.toml` |
 | architecture | BannedApiAnalyzers (`BannedSymbols.*.txt`) + ArchUnitNET tests | see [architecture.md](architecture.md) |
 | hooks | prek: `dotnet csharpier check` and `typos` on staged files; `just check` on pre-push | [gate.md](gate.md) |
 
-Do not add StyleCop (its layout rules fight CSharpier) or Roslynator.Formatting (a second layout owner).
+Never add StyleCop (fights CSharpier) or Roslynator.Formatting (a second layout owner).
 
 ## Run
 
@@ -30,16 +30,14 @@ just fmt      # csharpier format
 
 ## Code rules
 
-| rule | why |
-|---|---|
-| Settings and versions live only in `Directory.Build.props` and `Directory.Packages.props`; a `.csproj` carries neither | One place to read and to bump |
-| Never `#pragma warning disable` or `[SuppressMessage]`: add a path-scoped `dotnet_diagnostic` line to `.editorconfig` with a reason | Suppressions stay visible and scoped |
-| No `!` null-forgiving outside tests | It silences the check that finds nulls |
-| `// why:` on a non-obvious decision (units, determinism, a workaround with a link) | The code cannot say why |
-| `<summary>` on public types and entry points of library projects: contract and invariants, not every member | Agents read contracts; per-member noise hides them |
-| No file headers; no comment that restates the code | Noise |
-| One type per file, file named after the type | Navigation by name |
-| Core projects take no clock, random, thread or environment directly; pass them in | Determinism and tests |
+- Settings and versions only in `Directory.Build.props` and `Directory.Packages.props`; a `.csproj` carries neither.
+- Never `#pragma warning disable` or `[SuppressMessage]` → a path-scoped `dotnet_diagnostic` line in `.editorconfig` with a reason.
+- No `!` null-forgiving outside tests.
+- `// why:` on a non-obvious decision (units, determinism, a workaround with a link).
+- `<summary>` on public types and entry points of library projects: contract and invariants, not every member.
+- No file headers; no comment restating the code.
+- One type per file, named after the type.
+- Core projects take no clock, random, thread or environment directly → pass them in.
 
 ## Layout and naming
 
@@ -51,8 +49,8 @@ just fmt      # csharpier format
 
 ## Traps
 
-- The Godot-style `OnX` callback flagged CA1822 or S2325: see [godot.md](godot.md); elsewhere make the method static.
-- A lock file out of date after a package bump: run `dotnet restore` and commit every `packages.lock.json`.
-- NuGetAudit failing offline: `NU1900` is excluded from errors on purpose; other audit warnings stay errors.
-- `dotnet build` on pre-commit is too slow; the hook runs formatter and spelling only.
-- Two architecture-test libraries in one repo: keep one (ArchUnitNET).
+- `OnX` callback flagged CA1822 or S2325: Godot → [godot.md](godot.md); elsewhere make the method static.
+- Lock file stale after a package bump → `dotnet restore`, commit every `packages.lock.json`.
+- NuGetAudit offline: `NU1900` is excluded from errors on purpose; other audit warnings stay errors.
+- Pre-commit runs formatter and spelling only (`dotnet build` is too slow there).
+- Two architecture-test libraries in one repo → keep one (ArchUnitNET).

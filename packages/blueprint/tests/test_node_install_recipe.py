@@ -32,7 +32,7 @@ def _recipe(repo: Repo, folder: str = "ui") -> Path:
     name = "install" if folder != "." else "ui-install"
     body = node.split(f"\n{name}:\n", 1)[1].split("\n\n", 1)[0]
     lines = [line.removeprefix("    ") for line in body.splitlines()]
-    shebang, rest = lines[0], lines[1:]
+    shebang, rest = "#!/usr/bin/env bash\nset -euo pipefail", lines  # the recipe is `[script]`: just supplies the interpreter
     cwd = f'cd "{repo.root / folder}"' if folder != "." else "true"  # a module recipe starts in its folder
     return repo.write_executable("install.sh", "\n".join([shebang, cwd, *rest]) + "\n")
 

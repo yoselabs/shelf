@@ -63,9 +63,8 @@ def render(repo: Path) -> str | None:
     return f"""{_HEADER}# Image files: {kinds}.
 # `docker build --check` parses and lints the Dockerfile with BuildKit and runs no layer; a failing RUN is the image build's.
 [group('gate')]
+[script]
 images:
-    #!/usr/bin/env bash
-    set -euo pipefail
 {body}
 """
 

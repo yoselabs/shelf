@@ -29,9 +29,9 @@ adr-check:
 # Every tracked shell script passes shellcheck (pinned in .config/mise.toml), at its default severity. The name is the
 # blueprint's for this step in every repo (stack/shell).
 [group('gate')]
+[arg('scope', pattern='changed|all')]
+[script]
 scripts scope="changed":
-    #!/usr/bin/env bash
-    set -euo pipefail
     command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
     list=$(mktemp); trap 'rm -f "$list"' EXIT
     uv run python -m gate_runner changed --scope {{ scope }} --config .shellcheckrc '*.sh' > "$list"
@@ -60,9 +60,9 @@ test-browser:
 # The skills' eval cases (evals/<skill>/<case>/), with `claude plugin eval`. Not in `check`: live
 # runs cost money. Run from a copy without .venv and .git: plugin eval refuses a plugin dir of
 # more than 20000 entries. Extra flags pass through: `just eval --case 'audit-*'`.
+[script]
 eval *args:
-    #!/usr/bin/env bash
-    set -uo pipefail
+    set +e
     d=$(mktemp -d)
     rsync -a --exclude .venv --exclude .git --exclude __pycache__ --exclude '.*_cache' --exclude .hypothesis \
         --exclude .beads --exclude evals/results --exclude .worktrees --exclude .claude/worktrees ./ "$d/" && \
