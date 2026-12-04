@@ -1,0 +1,28 @@
+[project]
+name = "any-eventlog"
+version = "0.1.0"
+description = "An append-only event log whose current state is a fold: a closed enum of event kinds, one declared reducer per kind, events ordered by (ts, event_id) so a merge cannot change the state, unknown kinds and malformed lines refused, a crash-torn last line ignored. Stored as JSON lines by jsonl-log."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "jsonl-log>=0.9,<1",
+]
+
+[tool.uv.sources]
+jsonl-log = { workspace = true }
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_eventlog"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

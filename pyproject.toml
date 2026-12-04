@@ -63,6 +63,7 @@ content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
 any-outbox = { workspace = true }
+any-eventlog = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -334,6 +335,7 @@ testpaths = [
     "packages/any-objectstore/tests",
     "packages/any-tracker/tests",
     "packages/any-outbox/tests",
+    "packages/any-eventlog/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -459,6 +461,7 @@ root_packages = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_eventlog",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -570,6 +573,7 @@ source_modules = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_eventlog",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -683,6 +687,7 @@ modules = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_eventlog",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -829,6 +834,7 @@ ignore_imports = [
     "any_predictable.closed_sets -> any_arch.source",
     "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
+    "any_eventlog -> jsonl_log",
     "any_outbox.outbox -> sqlite_store",
     "any_outbox.testing -> sqlite_store",
     "any_outbox.testing -> sqlite_sidecar",

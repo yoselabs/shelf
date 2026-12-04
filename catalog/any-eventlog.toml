@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-eventlog"
+kind = "any-lib"
+tier = "T1"
+release = "any-eventlog-v0.1.0"
+capability = "Stop keeping a state field in step with its history — an append-only event log whose state is a fold: a closed enum of event kinds, one declared reducer per kind, events ordered by (ts, event_id) so a merge or a duplicated line cannot change the state, an unknown kind, a malformed line or a refusing reducer fails the read loudly, and a crash-torn last line is ignored and cut off by the next append."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from yosefactory's protocol/eventlog.py (generic fold with a per-kind Declaration; backlog.py and question.py are its two declarations). Reshaped: yosefactory's declaration is a transition table (states, terminal set, from-state rules, payload checks); here each kind declares a reducer (state, event) -> state that refuses with ValueError, and a state machine is one such reducer set. Ordering, dedup by event_id, loudness and the merge=union tolerance are carried over. Storage is jsonl-log (O_APPEND single-write append, torn-tail-waits reader), not sqlite-store: a log in git must stay mergeable line by line, and sqlite is not. Not an extension of jsonl-log (codec-agnostic bytes, skips what it cannot decode, the opposite of loud), event-bus (in-process delivery, no durable state), any-mailbox (one slot, take-once) or any-work (leases and claims over sqlite). Reads the whole file each time, no snapshot. Born candidate."

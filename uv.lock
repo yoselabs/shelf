@@ -21,6 +21,7 @@ members = [
     "any-clock",
     "any-contract",
     "any-disk",
+    "any-eventlog",
     "any-failure-fp",
     "any-file",
     "any-frontmatter",
@@ -444,6 +445,31 @@ dev = [
 ]
 
 [package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "any-eventlog"
+version = "0.1.0"
+source = { editable = "packages/any-eventlog" }
+dependencies = [
+    { name = "jsonl-log" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "jsonl-log", editable = "packages/jsonl-log" }]
 
 [package.metadata.requires-dev]
 dev = [

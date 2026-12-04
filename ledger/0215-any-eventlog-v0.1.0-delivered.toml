@@ -1,0 +1,10 @@
+seq = 215
+date = "2026-12-04"
+event = "delivery"
+software = "any-eventlog"
+release = "any-eventlog-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: EventLog over a StrEnum of kinds with one declared reducer per kind; state() is a fold in (ts, event_id) order, exact duplicate lines dropped, unknown kind, malformed line or refusing reducer fails the read, a crash-torn last line ignored and cut by the next append. Stored by jsonl-log."

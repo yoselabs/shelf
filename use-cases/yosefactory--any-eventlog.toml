@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-eventlog"
+why = "yosefactory keeps each backlog item and each question as an append-only per-entity JSONL log whose state is a fold, never a field; one generic fold with a per-kind declaration serves both. Moved here so the fold, the order rule and the loud-on-unknown rule have one owner."
+needs = "EventLog over a StrEnum of kinds with one reducer per kind, state() and events() ordered by (ts, event_id), a loud refusal of unknown kinds and malformed lines, and a torn last line that waits."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
