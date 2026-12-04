@@ -5,8 +5,8 @@ ruff-ignore = ["ANN401", "ISC001", "PLR0913", "PLR2004", "S603", "S607", "TRY003
 pyrefly-errors = ["deprecated", "explicit-any", "missing-super-call", "no-any-return-explicit", "no-any-return-implicit", "unannotated-return", "unnecessary-comparison", "unnecessary-type-conversion", "untyped-import", "unused-coroutine", "unused-ignore", "unused-type-ignore"]
 
 [linters]
-pyrefly = "1.3.2"
-ruff = "0.17.0"
+pyrefly = "1.5.2"
+ruff = "0.17.6"
 
 [shelf-size]
 code-file = 400

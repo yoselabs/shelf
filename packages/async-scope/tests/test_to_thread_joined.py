@@ -77,6 +77,6 @@ async def test_a_failure_of_the_thread_during_a_cancel_is_not_lost() -> None:
     task = asyncio.ensure_future(to_thread_joined(work))
     await asyncio.to_thread(started.wait, 2)
     task.cancel()
-    with pytest.raises(BaseExceptionGroup) as caught:
+    with pytest.RaisesGroup(asyncio.CancelledError, ValueError) as caught:
         await task
     assert {type(e) for e in caught.value.exceptions} == {asyncio.CancelledError, ValueError}

@@ -315,7 +315,7 @@ def parse_with_policy(
     stripped = _strip_fences(raw)
     try:
         parsed = json.loads(stripped)
-    except (ValueError, json.JSONDecodeError) as exc:
+    except ValueError as exc:  # json.JSONDecodeError is a ValueError
         # Recovery: the object may be present but not the whole payload (trailing
         # fence or prose after it). Extract the first balanced object and retry,
         # firing an `llm_wobble` so the recovery is visible.
@@ -325,7 +325,7 @@ def parse_with_policy(
             raise ParseError(msg) from exc
         try:
             parsed = json.loads(obj)
-        except (ValueError, json.JSONDecodeError) as exc2:
+        except ValueError as exc2:  # json.JSONDecodeError is a ValueError
             msg = f"{boundary}: invalid JSON: {exc2}"
             raise ParseError(msg) from exc2
         emit_wobble(boundary=boundary, field="_envelope", tolerance=WobbleTolerance.DERIVE, model=model, raw_excerpt=raw, logger=logger)
@@ -373,7 +373,7 @@ def parse_list_with_policy(
     payload = _strip_fences(raw)
     try:
         parsed = json.loads(payload)
-    except (ValueError, json.JSONDecodeError) as exc:
+    except ValueError as exc:  # json.JSONDecodeError is a ValueError
         msg = f"{boundary}: invalid JSON: {exc}"
         raise ParseError(msg) from exc
     if not isinstance(parsed, list):

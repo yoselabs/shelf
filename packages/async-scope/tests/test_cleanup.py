@@ -45,7 +45,7 @@ async def test_two_failures_are_an_exception_group_in_step_order() -> None:
     async def fail_b() -> None:
         raise b
 
-    with pytest.raises(ExceptionGroup) as caught:
+    with pytest.RaisesGroup(Exception, Exception) as caught:
         await cleanup(fail_a, fail_b, within=2)
     assert caught.value.exceptions == (a, b)
 
@@ -88,7 +88,7 @@ async def test_a_cancel_and_a_failure_together_are_a_base_exception_group() -> N
     task = asyncio.ensure_future(cleanup(wait_a_little, fail, within=2))
     await asyncio.sleep(0.01)
     task.cancel()
-    with pytest.raises(BaseExceptionGroup) as caught:
+    with pytest.RaisesGroup(asyncio.CancelledError, RuntimeError) as caught:
         await task
     assert {type(e) for e in caught.value.exceptions} == {asyncio.CancelledError, RuntimeError}
     assert not isinstance(caught.value, ExceptionGroup)
@@ -116,9 +116,9 @@ def test_cleanup_sync_groups_two_and_a_keyboard_interrupt_makes_a_base_group() -
     def interrupt() -> None:
         raise KeyboardInterrupt
 
-    with pytest.raises(ExceptionGroup):
+    with pytest.RaisesGroup(Exception, Exception):
         cleanup_sync(fail, fail)
-    with pytest.raises(BaseExceptionGroup) as caught:
+    with pytest.RaisesGroup(Exception, KeyboardInterrupt) as caught:
         cleanup_sync(fail, interrupt)
     assert not isinstance(caught.value, ExceptionGroup)
     cleanup_sync()

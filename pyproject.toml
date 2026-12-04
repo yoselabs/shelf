@@ -88,11 +88,11 @@ anyembed = { workspace = true }
 # back to a global tool. The repo stays hermetic. (Inherited from a2kay.)
 [dependency-groups]
 dev = [
-    "pytest>=9.0.3,<9.2",  # 9.2 deprecates CallSpec2 and anyio 4.14 still imports it (an error under filterwarnings); lift with anyio and starlette
+    "pytest>=9.2,<10",  # 9.2 renames CallSpec2; the alias stays until 10/11, so anyio 4.14 still imports it (try; see bump note)
     "pytest-bdd>=8,<10",  # Gherkin: how every shelf package states its tests (scenarios + outlines); property tests stay plain pytest
     "pytest-cov>=6,<8",       # coverage measurement + floor
-    "ruff>=0.7,<1",           # lint + format
-    "pyrefly>=1.3,<2",        # type checking
+    "ruff>=0.17.6,<1",           # lint + format
+    "pyrefly>=1.5.2,<2",        # type checking
     "codespell>=2.3,<3",      # typos in code, docstrings, and docs
     "deptry>=0.20,<1",        # dependency hygiene: unused / missing / transitive
     "pytest-asyncio>=1.3,<2",  # async test support (the first async packages: sqlite-resource, http-*)
@@ -102,7 +102,7 @@ dev = [
     "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
     "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
     "zendriver>=0.15,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
-    "pyrefly>=1.3,<2",
+    "pyrefly>=1.5.2,<2",
     "types-openpyxl>=3.1.5.20260827",
     "types-croniter>=6.2.4.20260711",  # due-schedule imports croniter, which ships no types; pyrefly's untyped-import is an error
     "async-scope[asgi]",  # async-scope's uvicorn extra — installed here so the asgi lane serves a REAL server; base async-scope stays dependency-free and imports uvicorn lazily
@@ -112,11 +112,11 @@ dev = [
     "sse-starlette>=2,<4",  # NOT an async-scope dependency — the library whose unreset module-global the asgi lane exists to defend against, installed so that defence is actually exercised rather than suppressed away
     "pytest-xdist>=3.6,<4",
     "pytest-timeout>=2.3,<3",  # a hung test fails the run instead of hanging the gate (no repository has CI to kill it)
-    "prek>=0.5,<1",
-    "import-linter>=2.15,<3",
-    "rust-just>=1.58,<2",  # the gate runner (ADR 0023): `uv run just check`
+    "prek>=0.6,<1",
+    "import-linter>=2.17,<3",
+    "rust-just>=1.59,<2",  # the gate runner (ADR 0023): `uv run just check`
     "vulture>=2.14,<3",        # dead private code (tests/test_arch_no_dead_private_code.py)
-    "pytest-randomly>=3.15,<5",
+    "pytest-randomly>=5.1,<6",
     "pip-audit>=2.7,<3",         # known vulnerabilities in the lock (the rendered dep-audit step, blueprint.dep_audit)
 ]
 
@@ -195,6 +195,7 @@ select = [
     "ERA",  # no commented-out code (leave it smaller, constitution III/VIII)
     "ARG",  # no unused arguments
     "PERF", # obvious performance footguns
+    "ASYNC401", "PLE0211", "RUF202",  # preview rules from ruff 0.17.5 (pytest.RaisesGroup over raises(ExceptionGroup); self-less methods; renamed-rule noqa)
     "PLW1514", # text IO names its encoding: the platform default is not a contract
     "RUF",  # ruff's own rules (RUF100 catches stale noqa)
 ]
@@ -965,6 +966,11 @@ unused-ignore = "error"
 unused-type-ignore = "error"
 unnecessary-comparison = "error"
 missing-super-call = "error"
+redundant-cast = "error"             # pyrefly 1.5 warns by default; a cast that changes nothing is noise
+unreachable-except-clause = "error"  # pyrefly 1.5: an `except` an earlier clause already catches is dead code
+unexpected-never = "error"           # pyrefly 1.5: a function that never returns but is not annotated NoReturn
+untyped-function-decorator = "error" # pyrefly 1.4: a decorator that erases the function's type
+invalid-format-spec = "error"        # pyrefly 1.5: an f-string format spec the value's type cannot take
 
 # Considered and rejected — spelled out rather than left to the preset's default, so
 # the next reader sees a decision instead of an omission.

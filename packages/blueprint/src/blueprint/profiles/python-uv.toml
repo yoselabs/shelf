@@ -184,7 +184,7 @@ path = "coverage-floor.json"
 [[role]]
 role = "architecture"
 tool = "import-linter (layers, forbidden, independence, acyclic_siblings, protected) for import edges; ruff TID251 banned-api for banned APIs; both read pyproject.toml, one declaration each"
-install = "uv add --dev 'import-linter>=2.15,<3'; [tool.importlinter] root_package(s) + [[tool.importlinter.contracts]] in pyproject.toml: a layers contract with containers and exhaustive = true, acyclic_siblings, forbidden (not-installed apps/frameworks via include_external_packages = true); banned APIs in [tool.ruff.lint.flake8-tidy-imports.banned-api] with a msg each, scoped to the core; `arch: uv run lint-imports` in just check; plant a forbidden edge and see it fail"
+install = "uv add --dev 'import-linter>=2.17,<3'; [tool.importlinter] root_package(s) + [[tool.importlinter.contracts]] in pyproject.toml: a layers contract with containers and exhaustive = true, acyclic_siblings, forbidden (not-installed apps/frameworks via include_external_packages = true); banned APIs in [tool.ruff.lint.flake8-tidy-imports.banned-api] with a msg each, scoped to the core; `arch: uv run lint-imports` in just check; plant a forbidden edge and see it fail"
 config = [
     { any = [{ path = "{py}pyproject.toml", contains = "[tool.importlinter" }, { path = "{py}.importlinter" }] },
 ]

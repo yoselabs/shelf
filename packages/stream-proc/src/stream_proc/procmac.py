@@ -187,7 +187,7 @@ def boot_id() -> str | None:
         if query(b"kern.bootsessionuuid", buf, ctypes.byref(size), None, 0) != 0 or size.value != len(buf):
             return None
         return str(UUID(buf.value.decode("ascii")))
-    except (OSError, ValueError, UnicodeError, AttributeError):
+    except (OSError, ValueError, AttributeError):  # UnicodeError is a ValueError
         return None
 
 

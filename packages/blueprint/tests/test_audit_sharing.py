@@ -50,7 +50,7 @@ def test_a_toml_answer_is_not_shared_between_callers(repo: Repo) -> None:
     assert ctx.toml("a.toml") == {"x": "1"}
 
 
-def test_a_git_query_runs_once_per_run(repo: Repo) -> None:
+def test_a_git_query_runs_once_per_run(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _ctx(repo)
     calls: list[tuple[str, ...]] = []
     original = ctx.run
@@ -61,7 +61,7 @@ def test_a_git_query_runs_once_per_run(repo: Repo) -> None:
         calls.append(argv)
         return original(*argv, timeout=timeout, cwd=cwd, env=env)
 
-    ctx.run = counting
+    monkeypatch.setattr(ctx, "run", counting)
     first = ctx.git("rev-parse", "--git-dir")
     assert first is not None
     assert ctx.git("rev-parse", "--git-dir") == first
@@ -69,7 +69,7 @@ def test_a_git_query_runs_once_per_run(repo: Repo) -> None:
     assert calls == [("git", "rev-parse", "--git-dir"), ("git", "rev-parse", "--git-path", "hooks")]
 
 
-def test_a_failed_git_query_is_remembered_too(repo: Repo) -> None:
+def test_a_failed_git_query_is_remembered_too(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _ctx(repo)
     calls: list[tuple[str, ...]] = []
     original = ctx.run
@@ -80,7 +80,7 @@ def test_a_failed_git_query_is_remembered_too(repo: Repo) -> None:
         calls.append(argv)
         return original(*argv, timeout=timeout, cwd=cwd, env=env)
 
-    ctx.run = counting
+    monkeypatch.setattr(ctx, "run", counting)
     assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
     assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
     assert len(calls) == 1
