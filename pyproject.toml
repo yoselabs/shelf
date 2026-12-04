@@ -59,6 +59,7 @@ sqlite-store = { workspace = true }
 content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
+any-outbox = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -329,6 +330,7 @@ testpaths = [
     "packages/content-digest/tests",
     "packages/any-objectstore/tests",
     "packages/any-tracker/tests",
+    "packages/any-outbox/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -451,6 +453,7 @@ root_packages = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_outbox",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -559,6 +562,7 @@ source_modules = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_outbox",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -669,6 +673,7 @@ modules = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_outbox",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -813,6 +818,9 @@ ignore_imports = [
     "any_predictable.closed_sets -> any_arch.source",
     "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
+    "any_outbox.outbox -> sqlite_store",
+    "any_outbox.testing -> sqlite_store",
+    "any_outbox.testing -> sqlite_sidecar",
     "any_supervise.fleet -> child_env",
     "any_supervise.fleet -> process_lock",
     "any_supervise.fleet -> stream_proc",

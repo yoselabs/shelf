@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-outbox"
+kind = "any-lib"
+tier = "T1"
+release = "any-outbox-v0.1.0"
+capability = "Stop hand-rolling the transactional outbox — record the intent in one short transaction, act with no transaction open, record the result in a second, and after a crash adopt an unfinished entry by one compare-and-swap and ask the world whether it happened (done, released or uncertain); the application keeps its table columns, its probes and its liveness rule."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from task-loop's drain_action table (drain/store.py authorize, finish, uncertain, adopt, pending; drain/actions.py operation; drain/drain.py _inspect reconcile loop) at tag cutoff-2026-12-03, which shares its shape with recovery_intent, merge_operation, published_branch and the land candidate's started/result columns. The row is generic (key, kind, state, owner text, JSON payload, JSON result, rev); the drain gate is a caller `admit` hook and stays out (any-drain). Adds RELEASED beside DONE and UNCERTAIN so the world can say it did not happen. Ships the transaction-boundary proofs: a structural InTransaction guard plus any_outbox.testing (assert_no_write_lock, calls_inside_transactions). Sync on sqlite-store 0.3; no async variant (sqlite-resource has no transaction helper). Born candidate."

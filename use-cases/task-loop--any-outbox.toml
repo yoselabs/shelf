@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "task-loop"
+software = "any-outbox"
+why = "task-loop's factory database writes the same intent, action, result shape in four places (drain_action, recovery_intent, merge_operation, publish and land); each hand-rolls the short transaction, the compare-and-swap adoption and the reconciliation after a crash. Moved here so the successor keeps one outbox and one boundary check."
+needs = "Outbox.action around each external call, adopt/reconcile_pending at startup with the app's own probes, an admit hook for the drain gate, and the transaction-boundary test helpers."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active"          # active | retired
