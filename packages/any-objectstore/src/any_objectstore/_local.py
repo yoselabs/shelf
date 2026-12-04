@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 from atomic_io import atomic_write_stream, atomic_write_text
@@ -10,7 +12,6 @@ from any_objectstore._base import ObjectInfo, ObjectMissingError, ObjectStore, c
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 _SIDECAR = ".sha256"
 
@@ -46,9 +47,25 @@ class LocalStore(ObjectStore):
             raise ObjectMissingError(key) from None
 
     def backend_list(self, prefix: str) -> Iterator[ObjectInfo]:
-        for path in sorted(self.root.rglob("*")):
-            if not path.is_file() or path.name.endswith(_SIDECAR) or path.name.startswith("."):
-                continue
-            key = path.relative_to(self.root).as_posix()
-            if key.startswith(prefix) and path.with_name(path.name + _SIDECAR).exists():
-                yield ObjectInfo(key, path.stat().st_size)
+        # A prefix is a string, not a directory: walk from the deepest directory it fully names, then filter by startswith.
+        head = prefix.rpartition("/")[0]
+        parts = head.split("/") if head else []
+        if any(part in {"", ".", ".."} for part in parts):
+            return  # no stored key has such a component, and `..` or `/` must not leave the root
+        found: list[ObjectInfo] = []
+        self._collect(self.root.joinpath(*parts), prefix, found)
+        found.sort(key=lambda info: info.key)
+        yield from found
+
+    def _collect(self, directory: Path, prefix: str, found: list[ObjectInfo]) -> None:
+        if not directory.is_dir():
+            return
+        for entry in sorted(os.scandir(directory), key=lambda e: e.name):
+            if entry.is_dir(follow_symlinks=False):
+                below = Path(entry.path).relative_to(self.root).as_posix() + "/"
+                if below.startswith(prefix) or prefix.startswith(below):  # else no key under it can match
+                    self._collect(Path(entry.path), prefix, found)
+            elif entry.is_file() and not entry.name.endswith(_SIDECAR) and not entry.name.startswith("."):
+                key = Path(entry.path).relative_to(self.root).as_posix()
+                if key.startswith(prefix) and Path(entry.path + _SIDECAR).exists():
+                    found.append(ObjectInfo(key, entry.stat().st_size))
