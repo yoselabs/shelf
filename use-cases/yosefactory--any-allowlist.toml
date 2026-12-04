@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-allowlist"
+why = "yosefactory works in public repositories where anyone may open an issue or comment; only listed logins may cause work and spend quota, and the list must be the default branch's tip, never an edit made in the same request."
+needs = "Allowlist(repo, ref, path).check(actor) with refuse-by-default for a missing, unreadable, unversioned or empty list, case-insensitive logins, and a fresh read of the tip on every call so intake and start both check it."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

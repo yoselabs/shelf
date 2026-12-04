@@ -66,6 +66,7 @@ any-outbox = { workspace = true }
 any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
+any-allowlist = { workspace = true }
 any-stall = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
@@ -341,6 +342,7 @@ testpaths = [
     "packages/any-drain/tests",
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
+    "packages/any-allowlist/tests",
     "packages/any-stall/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
@@ -471,6 +473,7 @@ root_packages = [
     "any_drain",
     "any_eventlog",
     "any_question",
+    "any_allowlist",
     "any_stall",
     "content_extract",
     "convert_md",
@@ -587,6 +590,7 @@ source_modules = [
     "any_drain",
     "any_eventlog",
     "any_question",
+    "any_allowlist",
     "any_stall",
     "content_extract",
     "convert_md",
@@ -705,6 +709,7 @@ modules = [
     "any_drain",
     "any_eventlog",
     "any_question",
+    "any_allowlist",
     "any_stall",
     "content_extract",
     "convert_md",
@@ -863,6 +868,7 @@ ignore_imports = [
     "any_outbox.testing -> sqlite_sidecar",
     "any_question.questions -> sqlite_store",
     "any_question.questions -> any_clock",
+    "any_allowlist -> git_porcelain",
     "any_supervise.fleet -> child_env",
     "any_supervise.fleet -> process_lock",
     "any_supervise.fleet -> stream_proc",

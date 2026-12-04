@@ -1,0 +1,10 @@
+seq = 219
+date = "2026-12-04"
+event = "delivery"
+software = "any-allowlist"
+release = "any-allowlist-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: Allowlist(repo, ref, path).check(actor) reads the allowlist from a git ref (the default branch tip) through git-porcelain and returns Allowed or Refused(why, detail); every untrustworthy list refuses everyone. Extracted from yosefactory's workspace_config and ingest allowed_actors; resolving the default branch and the actor stay in the consumer."

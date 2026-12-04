@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-allowlist"
+kind = "any-lib"
+tier = "T1"
+release = "any-allowlist-v0.1.0"
+capability = "Stop trusting an allowlist the asker can edit — who may queue work, refused by default and read from the default branch's tip through git (never the working tree or the branch under review), answering a typed Allowed or Refused with a closed Why each time it is asked, so intake and start both check the tip as it is then."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from yosefactory (protocol/workspace_config.py, board/inbox.py's allowed_actors, the signal-the-factory workflow's gate). New, not an extension: asgi-gate and asgi-token-gate check a bearer token per HTTP request, child-env's allow() filters environment names, any-shell-policy rules shell commands, any-path-glob and path-pattern match paths; none decides who may cause work, nor reads a list from a git ref. Reads through git-porcelain's Repo.tree. Taken: refuse-by-default, version check, case-insensitive logins, the file shape. Left in the consumer: resolving the default branch and fetching it, the actor's identity, the workflow's shell early-out, the runner's ingest loop. Born candidate."
