@@ -33,8 +33,10 @@ from git_porcelain import (
     real_squash,
     real_worktrees,
     real_write,
+    worktree_inspect,
 )
 from git_porcelain.api import DEFAULT_TIMEOUT
+from git_porcelain.derived import DerivedRepo, DerivedWorktree
 from git_porcelain.errors import GitTimeout, GitUnavailable, NotARepo
 from git_porcelain.real_done import Done, unavailable
 from git_porcelain.real_trace import trace_hooks
@@ -73,6 +75,7 @@ if TYPE_CHECKING:
         WorktreeInfo,
     )
     from git_porcelain.history import Identity
+    from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
 
 __all__ = ["Done", "RealRepo", "RealWorktree", "unavailable"]
 
@@ -84,7 +87,7 @@ def _find_git(env: Mapping[str, str]) -> Path | None:
         return None
 
 
-class RealRepo:
+class RealRepo(DerivedRepo):
     """The git binary behind :class:`~git_porcelain.api.Repo`. ``path`` is any checkout of the repository.
 
     ``pins`` maps each checkout path this repo may run in (``path`` and every worktree view, keyed by the exact path
@@ -341,7 +344,7 @@ class RealRepo:
         return RealWorktree(self, path)
 
 
-class RealWorktree:
+class RealWorktree(DerivedWorktree):
     """One checkout of a :class:`RealRepo`. Cheap to make: it reads nothing until asked."""
 
     def __init__(self, repo: RealRepo, path: Path) -> None:
@@ -522,6 +525,9 @@ class RealWorktree:
 
     def push(self, dst: str, *, remote: str = "origin", hook_env: Mapping[str, str] | None = None, head: Sha | None = None) -> PushResult:
         return real_write.push(self, dst, remote, hook_env, head)
+
+    def inspect(self) -> Checkout | Redirected | NotListed:
+        return worktree_inspect.inspect(self, worktree_inspect.pointer(self.path))
 
     def landed(self, base: str, title_suffix: str) -> Sha | None:
         return real_read.landed(self, base, title_suffix)

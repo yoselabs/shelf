@@ -30,6 +30,14 @@ class FakeRemote:
     def offline(self, value: bool) -> None:
         self.state.offline = value
 
+    @property
+    def refuses_updates(self) -> bool:
+        return self.state.hooks.refuse_receive
+
+    @refuses_updates.setter
+    def refuses_updates(self, value: bool) -> None:
+        self.state.hooks.refuse_receive = value
+
     def branches(self) -> dict[str, str]:
         """Branch name to commit sha."""
         return {r.removeprefix("refs/heads/"): s for r, s in self.state.refs.items() if r.startswith("refs/heads/")}

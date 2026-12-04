@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32.0
+
+Additive (moved from task-loop and yosefactory; nothing removed).
+
+- New `hardened_env(ambient, *, identity=None, ceiling=None)`, `push_barred_env()`, `appended_config`, `HARDENED`, `PUSH_REFUSED`: the variables to add for an automated driver (`RealRepo(env=...)`). A malformed `GIT_CONFIG_COUNT` is `ValueError`.
+- New `Worktree.deliver(sha, onto, base, *, remote="origin", fetch_timeout=None) -> Delivered | Moved | NoTarget | Gone | Refused | HookRefused | Unreachable` and `Repo.observe_delivery(...) -> Delivered | AtBase | Moved | NoTarget | Gone` (`git_porcelain.delivery`): the delivery rule, never forced, up to 3 pushes.
+- New `Repo.explain_rejection(remote, ref, sha) -> Collision | Satisfied | Behind | Ahead | Diverged | UnknownHere | Policy`, `Repo.ref_collisions(ref)`, `Repo.remote_ref_collisions(remote, ref)`.
+- New `compose_message(subject, body_lines, trailers)`, `with_trailers(message, trailers)`, `one_line(text, cap)`: untrusted text becomes one line; trailers are only ever the last paragraph.
+- New `Worktree.mark_head(trailers, since) -> Marked | Unmoved`: amend HEAD in place with platform trailers, never a new commit.
+- New `unsafe_repo_path(path)`, `unsafe_checkout_file(root, path, *, file_cap, baseline=None)`, `dot_git(name)`: path safety for agent-authored files.
+- New `Worktree.inspect() -> Checkout | Redirected | NotListed` (head, branch, dirty, verified git directory; `Checkout.problem(branch, at)`), over a verified `.git` pointer.
+- `FakeRemote.refuses_updates`: the remote's receive hook refuses every update (`RemoteRejected`).
+
 ## 0.31.0
 
 - `take_branch(..., track="origin/main")` and `restart_branch(..., track=...)`: the remote-tracking ref becomes the upstream of a branch the call creates (`take_branch` over an existing branch keeps its own; `restart_branch` always sets it), so `@{upstream}` readers (secret scans, change selection) see the base instead of all history. A `track` that is not an existing remote-tracking ref is a `ValueError` before anything changes. `BranchTaken.upstream` reports the upstream afterwards (`None` when none). Real and fake agree (contract scenarios).

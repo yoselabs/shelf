@@ -2881,3 +2881,211 @@ Feature: One Repo and Worktree, real or fake
     And the result's untracked is []
     And the file "a.txt" of "r" holds "work\n"
     And the file "junk.cache" of "r" holds "junk\n"
+
+  # -- delivery: exactly one commit onto a remote branch ----------------------------------------------
+  Scenario: A delivery pushes exactly the commit when the branch is still at its base
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And "r" commits "work" with f.txt="f\n"
+    And "r" remembers its head as "work"
+    When "r" calls observe_delivery("<mem:work>", "main", "<mem:base>")
+    Then the result is a AtBase
+    When "r" calls deliver("<mem:work>", "main", "<mem:base>")
+    Then the result is a Delivered
+    And the result's how is "pushed"
+    And the result's tip is "<mem:work>"
+    When "r" calls observe_delivery("<mem:work>", "main", "<mem:base>")
+    Then the result is a Delivered
+    And the result's how is "already"
+    When "r" calls deliver("<mem:work>", "main", "<mem:base>")
+    Then the result's how is "already"
+    When "r" calls ls_remote("origin", ["main"])
+    Then the oid of each result entry is ["<mem:work>"]
+
+  Scenario: A delivery that finds its commit inside a later tip is delivered by that tip
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And "r" commits "work" with f.txt="f\n"
+    And "r" remembers its head as "work"
+    And "r" calls push("main")
+    And the origin "o" advances "main" with g.txt="g\n"
+    When "r" calls observe_delivery("<mem:work>", "main", "<mem:base>")
+    Then the result is a Delivered
+    And the result's how is "already"
+    And the result's tip is not "<mem:work>"
+
+  Scenario: A delivery to a branch that moved off its base pushes nothing
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And "r" commits "work" with f.txt="f\n"
+    And "r" remembers its head as "work"
+    And the origin "o" advances "main" with g.txt="g\n"
+    When "r" remembers the result of observe_delivery("<mem:work>", "main", "<mem:base>").tip as "tip"
+    And "r" calls deliver("<mem:work>", "main", "<mem:base>")
+    Then the result is a Moved
+    And the result's tip is "<mem:tip>"
+    When "r" calls ls_remote("origin", ["main"])
+    Then the oid of each result entry is ["<mem:tip>"]
+
+  Scenario: A delivery is told when the branch is missing, and creates it when no base was expected
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And "r" commits "work" with f.txt="f\n"
+    And "r" remembers its head as "work"
+    When "r" calls deliver("<mem:work>", "absent", "<mem:base>")
+    Then the result is a NoTarget
+    When "r" calls deliver("<mem:work>", "fresh", None)
+    Then the result is a Delivered
+    And the result's how is "pushed"
+    When "r" calls ls_remote("origin", ["fresh"])
+    Then the oid of each result entry is ["<mem:work>"]
+
+  Scenario: A commit the repository no longer holds is gone, whether the branch moved or not
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    When "r" calls deliver("1111111111111111111111111111111111111111", "main", "<mem:base>")
+    Then the result is a Gone
+    When the origin "o" advances "main" with g.txt="g\n"
+    And "r" calls deliver("1111111111111111111111111111111111111111", "main", "<mem:base>")
+    Then the result is a Gone
+
+  Scenario: A remote that refuses by its own policy is Refused and keeps its branch
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And "r" commits "work" with f.txt="f\n"
+    And "r" remembers its head as "work"
+    And the origin "o" refuses every update
+    When "r" calls deliver("<mem:work>", "main", "<mem:base>")
+    Then the result is a Refused
+    When "r" calls ls_remote("origin", ["main"])
+    Then the oid of each result entry is ["<mem:base>"]
+
+  Scenario: Reading an origin that cannot be reached is a failure, never an outcome
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And the origin "o" is offline
+    When "r" tries observe_delivery("<mem:base>", "main", "<mem:base>")
+    Then the call raises GitUnavailable
+
+  # -- a refused push explained, and ref names that cannot live beside a branch ------------------------
+  Scenario: A refused push is explained by ancestry when the remote tip is known here
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" commits "one" with f.txt="1\n"
+    And "r" remembers its head as "one"
+    And "r" commits "two" with f.txt="2\n"
+    And "r" remembers its head as "two"
+    When "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:two>")
+    Then the result is a Policy
+    When "r" calls push("task/tl-1", head="<mem:one>")
+    And "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:two>")
+    Then the result is a Behind
+    And the result's tip is "<mem:one>"
+    When "r" calls push("task/tl-1", head="<mem:two>")
+    And "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:one>")
+    Then the result is a Ahead
+    And the result's tip is "<mem:two>"
+    When "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:two>")
+    Then the result is a Satisfied
+
+  Scenario: A remote tip that is neither contained nor containing is diverged, and one this repository lacks is unknown here
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" commits "mine" with f.txt="1\n"
+    And "r" remembers its head as "mine"
+    And the origin "o" advances "task/tl-1" with g.txt="g\n"
+    When "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:mine>")
+    Then the result is a UnknownHere
+    When "r" calls fetch("origin", refspecs=["refs/heads/task/tl-1"])
+    And "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:mine>")
+    Then the result is a Diverged
+
+  Scenario: A remote ref beside the branch that git cannot hold together is a collision
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And the origin "o" advances "task" with g.txt="g\n"
+    When "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:base>")
+    Then the result is a Collision
+    And the result's names are ["refs/heads/task"]
+    When "r" calls remote_ref_collisions("origin", "refs/heads/task/tl-1")
+    Then the result is ["refs/heads/task"]
+    When "r" calls remote_ref_collisions("origin", "refs/heads/task/tl-2")
+    Then the result is ["refs/heads/task"]
+    When "r" calls remote_ref_collisions("origin", "refs/heads/other")
+    Then the result is []
+
+  Scenario: A remote ref below the branch is a collision too
+    Given an origin "o"
+    And the origin "o" holds a.txt="1\n"
+    And "r" is a clone of the origin "o"
+    And "r" remembers its head as "base"
+    And the origin "o" advances "task/tl-1/sub" with g.txt="g\n"
+    When "r" calls remote_ref_collisions("origin", "refs/heads/task/tl-1")
+    Then the result is ["refs/heads/task/tl-1/sub"]
+    When "r" calls explain_rejection("origin", "refs/heads/task/tl-1", "<mem:base>")
+    Then the result is a Collision
+
+  Scenario: A local ref that differs from the branch only in case is a collision
+    Given a repository "r"
+    And "r" commits "root" with a="1"
+    And "r" calls checkout_new("Task/tl-1")
+    And "r" calls checkout_new("other")
+    When "r" calls ref_collisions("refs/heads/task/tl-1")
+    Then the result is ["refs/heads/Task/tl-1"]
+    When "r" calls ref_collisions("refs/heads/other")
+    Then the result is []
+
+  # -- a checkout read behind its verified pointer -----------------------------------------------------
+  Scenario: A linked worktree is inspected through its verified pointer
+    Given a repository "r"
+    And "r" commits "root" with a="1"
+    And "r" remembers its head as "root"
+    And "r" adds a worktree "slot" at "HEAD" as "slot"
+    When "slot" calls inspect()
+    Then the result is a Checkout
+    And the result's head is "<mem:root>"
+    And the result's dirty is False
+    When "slot" calls checkout_new("task/tl-1")
+    And "slot" calls inspect()
+    Then the result's branch is "task/tl-1"
+    When "slot" writes a="2"
+    And "slot" calls inspect()
+    Then the result's dirty is True
+
+  # -- the platform marks the boundary commit ----------------------------------------------------------
+  Scenario: The platform amends the commit at HEAD with its trailers, once, and invents none
+    Given a repository "r"
+    And "r" commits "root" with a="1"
+    And "r" remembers its head as "root"
+    When "r" calls mark_head([("Run", "r-1")], "<mem:root>")
+    Then the result is a Unmoved
+    When "r" commits "work" with b="2"
+    And "r" calls mark_head([("Co-Authored-By", "bot <bot@example.invalid>"), ("Run", "r-1")], "<mem:root>")
+    Then the result is a Marked
+    When "r" calls history(["HEAD"], limit=2)
+    Then the result has 2 entries
+    And the result's 0.subject is "work"
+    And the result's 0.body is "Co-Authored-By: bot <bot@example.invalid>\nRun: r-1"
+    And the result's 1.subject is "root"
+    When "r" calls mark_head([("Run", "r-1")], "<mem:root>")
+    Then the result is a Marked
+    When "r" calls history(["HEAD"], limit=1)
+    Then the result's 0.body is "Co-Authored-By: bot <bot@example.invalid>\nRun: r-1"

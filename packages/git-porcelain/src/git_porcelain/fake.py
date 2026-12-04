@@ -24,12 +24,13 @@ from __future__ import annotations
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Literal, Self
 
-from git_porcelain import fake_capture, fake_commands, fake_merging, fake_operations, fake_remote, fake_squash
+from git_porcelain import fake_capture, fake_commands, fake_merging, fake_operations, fake_remote, fake_squash, worktree_inspect
 from git_porcelain import fake_checkout as checkout_ops
 from git_porcelain import fake_flow as flow
 from git_porcelain import fake_read as read
 from git_porcelain import fake_write as write
 from git_porcelain.api import DEFAULT_TIMEOUT, CommandResult, Offline, Sha
+from git_porcelain.derived import DerivedRepo, DerivedWorktree
 from git_porcelain.errors import GitReadFailure, GitUnavailable, MissingRevision, NotARepo
 from git_porcelain.fake_bare import FakeRemote
 from git_porcelain.fake_diff import grep_files
@@ -39,6 +40,7 @@ from git_porcelain.fake_store import CheckoutState, Hooks, RepoState
 from git_porcelain.fake_worktrees import worktree_state
 from git_porcelain.remote_validation import validate_push
 from git_porcelain.revision_validation import validate_revisions
+from git_porcelain.worktree_inspect import Pointer
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -69,11 +71,12 @@ if TYPE_CHECKING:
         UpToDate,
         WorktreeInfo,
     )
+    from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
 
 __all__ = ["FakeRemote", "FakeRepo", "FakeWorktree"]
 
 
-class FakeRepo:
+class FakeRepo(DerivedRepo):
     """An in-memory repository; ``path`` is any of its checkouts."""
 
     def __init__(self, state: RepoState, path: Path) -> None:
@@ -281,7 +284,7 @@ class FakeRepo:
         return FakeWorktree(self, path)
 
 
-class FakeWorktree:
+class FakeWorktree(DerivedWorktree):
     """One checkout of a :class:`FakeRepo`."""
 
     def __init__(self, repo: FakeRepo, path: Path) -> None:
@@ -520,6 +523,10 @@ class FakeWorktree:
 
     def push(self, dst: str, *, remote: str = "origin", hook_env: Mapping[str, str] | None = None, head: Sha | None = None) -> PushResult:
         return flow.push(self._repo, self.state(), dst, remote, hook_env or {}, head=head)
+
+    def inspect(self) -> Checkout | Redirected | NotListed:
+        common = self.repo.identity().common_dir
+        return worktree_inspect.inspect(self, Pointer(common / "worktrees" / self.path.name, common))
 
     def landed(self, base: str, title_suffix: str) -> Sha | None:
         validate_revisions(base)

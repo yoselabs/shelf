@@ -74,8 +74,13 @@ from git_porcelain.api_results import (
 from git_porcelain.errors import GitUnavailable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
+
+    from git_porcelain.delivery import Observed, Outcome
+    from git_porcelain.head_mark import Marked, Unmoved
+    from git_porcelain.rejection import Explanation
+    from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
 
 #: Seconds a git process may run when the caller names no timeout (pushes and LFS transfers pass it on). Every call is bounded.
 DEFAULT_TIMEOUT: Final = 3600.0
@@ -308,6 +313,27 @@ class Repo(Protocol):
 
     def worktree(self, path: Path) -> Worktree:
         """The checkout at ``path``."""
+        ...
+
+    def observe_delivery(
+        self, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
+    ) -> Observed:
+        """``remote``'s branch ``onto`` read by the delivery rule (``git_porcelain.delivery``), nothing pushed: ``Delivered`` (``sha``
+        is there, or in the later tip), ``AtBase`` (still ``base``), ``Moved``, ``NoTarget`` or ``Gone``. ``GitUnavailable`` when the
+        remote cannot be read."""
+        ...
+
+    def explain_rejection(self, remote: str, ref: str, sha: str) -> Explanation:
+        """After ``remote`` refused a push of ``sha`` to ``ref`` (full name): ``Collision``, ``Satisfied``, ``Behind``, ``Ahead``,
+        ``Diverged``, ``UnknownHere`` or ``Policy``, from one ``ls_remote`` and ancestry (``git_porcelain.rejection``)."""
+        ...
+
+    def ref_collisions(self, ref: str) -> tuple[str, ...]:
+        """The local refs that cannot exist beside ``ref`` (full name): below it, its parents, or equal to it ignoring case."""
+        ...
+
+    def remote_ref_collisions(self, remote: str, ref: str) -> tuple[str, ...]:
+        """The refs ``remote`` holds that cannot exist beside ``ref`` (full name): below it or its parents. One ``ls_remote``."""
         ...
 
 
@@ -581,6 +607,23 @@ class Worktree(Protocol):
 
     def push(self, dst: str, *, remote: str = "origin", hook_env: Mapping[str, str] | None = None, head: Sha | None = None) -> PushResult:
         """Push HEAD or caller-supplied full ``head`` to ``dst``; supplying it avoids a resolution process."""
+        ...
+
+    def deliver(
+        self, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
+    ) -> Outcome:
+        """Put exactly ``sha`` on ``remote``'s branch ``onto``, never forced, by the delivery rule (``git_porcelain.delivery``):
+        ``Delivered``, ``Moved``, ``NoTarget``, ``Gone``, ``Refused`` (the remote's own policy), ``HookRefused`` or ``Unreachable``.
+        ``base`` is the tip the caller expects (None: the branch is absent)."""
+        ...
+
+    def mark_head(self, trailers: Iterable[tuple[str, str]], since: str | None) -> Marked | Unmoved:
+        """Amend HEAD with platform trailers unless HEAD is ``since`` (``git_porcelain.head_mark``); no commit is invented."""
+        ...
+
+    def inspect(self) -> Checkout | Redirected | NotListed:
+        """This worktree as git lists it (head, branch, dirty) behind a verified ``.git`` pointer (``git_porcelain.worktree_inspect``).
+        Call it on a worktree of the repository's own ``Repo``."""
         ...
 
     def landed(self, base: str, title_suffix: str) -> Sha | None:

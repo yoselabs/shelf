@@ -496,3 +496,20 @@ git(repo, "init", "-q", "-b", "main")   # stdout; a failure raises with git's st
   with no `user.*`. Neither imports pytest.
 - `FakeRepo`, `FakeWorktree` and `FakeRemote` live here too (see above).
 - This package's own tests use these helpers.
+
+## A driver that delivers work (0.32)
+
+```python
+env = git.hardened_env(os.environ, identity=git.Identity("bot", "bot@localhost"), ceiling=checkout.parent)
+repo = git.RealRepo(checkout, ambient=dict(os.environ), env=env)        # no hook, no signing, a fixed author
+match repo.worktree(checkout).deliver(sha, "main", base):               # exactly sha, never forced
+    case git.Delivered(how, tip): ...                                   # pushed now, or found there already
+    case git.Moved(tip): ...                                            # the branch left `base`: rebuild on `tip`
+    case git.Refused(tail): ...                                         # the remote's own policy
+repo.explain_rejection("origin", "refs/heads/task/x", sha)              # Collision | Behind | Ahead | Diverged | ...
+git.compose_message("Title", ["- a"], trailers=[("Task", "tl-1")])      # untrusted text: one line each, trailers last
+child_env = git.push_barred_env()                                       # an agent's env: every push fails, fetch works
+```
+
+`observe_delivery` is the read-only half (what a crash reconciliation asks). `unsafe_repo_path` and `unsafe_checkout_file`
+judge paths an agent wants committed; `Worktree.inspect()` reads a linked worktree behind a verified `.git` pointer.

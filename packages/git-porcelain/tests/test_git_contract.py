@@ -841,6 +841,23 @@ def _remote_policy(world: World, name: str) -> None:
         run(Path(url), "config", "receive.denyNonFastForwards", "true")
 
 
+@given(parsers.parse('the origin "{name}" refuses every update'))
+def _remote_refuses(world: World, name: str) -> None:
+    url = str(world.memory[f"origin:{name}"])
+    if isinstance(world.rig, FakeRig):
+        world.rig._origins[url].refuses_updates = True
+        return
+    # a pre-receive hook only runs when the hermetic env stops disabling hooks (as the commit hooks do)
+    config = {k: v for k, v in QUIET.items() if k != "core.hooksPath"}
+    apply_hermetic_env(world.monkeypatch, identity=_ME, config=config, home=world.rig.root / "home")
+    assert isinstance(world.rig, RealRig)
+    world.rig.env_changed()
+    hook = Path(url) / "hooks" / "pre-receive"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'policy: no' >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+
 @given(parsers.parse('the squash commit of "{name}" will fail'))
 def _squash_fails(world: World, name: str) -> None:
     repo = world.wts[name].repo

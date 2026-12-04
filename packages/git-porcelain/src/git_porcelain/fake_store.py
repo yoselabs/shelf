@@ -149,6 +149,7 @@ class Hooks:
     rebase_result: CommandResult | None = None
     rebase_spawn_failure: str | None = None
     refuse_push: bool = False
+    refuse_receive: bool = False  # on a REMOTE's state: its receive hook refuses every update (its own policy)
     push_output: str | None = None
     push_transport_failure: str | None = None
     fetch_ref_races: int = 0

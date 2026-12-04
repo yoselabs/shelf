@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final
 
-from git_porcelain.api import Conflict, HookRejected, Offline, Pushed, Rebased, RefRejected, Sha, Synced, Transient
+from git_porcelain.api import Conflict, HookRejected, Offline, Pushed, Rebased, RefRejected, RemoteRejected, Sha, Synced, Transient
 from git_porcelain.errors import GitUnavailable, NotAWorktree, RefRace, WorktreeRemoveRefused, some
 from git_porcelain.fake_merge import merge_trees, replay_list
 from git_porcelain.fake_ops import hard_to, is_clean, make_commit, require_index, switch_tree
@@ -214,6 +214,8 @@ def push(repo: RepoState, wt: CheckoutState, dst: str, name: str, env: Mapping[s
     old = there.refs.get(ref)
     if old is not None and old not in ancestors(there.store, sha):
         return RefRejected(f"! [rejected] HEAD -> {dst} (non-fast-forward)")
+    if there.hooks.refuse_receive:
+        return RemoteRejected(f"! [remote rejected] HEAD -> {dst} (pre-receive hook declined)")
     there.refs[ref] = sha
     repo.refs[f"refs/remotes/{name}/{dst}"] = sha
     return Pushed(Sha(sha), output=f"To {name}\n \t{sha}:{ref}\t{sha[:7]}\nDone")
