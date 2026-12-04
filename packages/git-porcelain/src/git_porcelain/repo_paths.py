@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-__all__ = ["MAX_PATH_BYTES", "PLAIN_FILE_MODE", "dot_git", "unsafe_checkout_file", "unsafe_repo_path"]
+__all__ = ["MAX_PATH_BYTES", "PLAIN_FILE_MODE", "dot_git", "unsafe_checkout_deletion", "unsafe_checkout_file", "unsafe_repo_path"]
 
 #: Longest path git tooling on common file systems accepts.
 MAX_PATH_BYTES: Final = 255
@@ -35,42 +35,40 @@ def dot_git(name: str) -> bool:
 def unsafe_repo_path(path: str) -> str | None:
     """Why ``path`` may not be committed, from its text alone: empty, absolute, over ``MAX_PATH_BYTES`` bytes, holding NUL, newline or a
     backslash, an empty, ``.`` or ``..`` component, or a component that is ``.git``-like. ``None`` when it is safe."""
-    if not path:
-        return "empty path"
-    if path.startswith("/"):
-        return "absolute path"
-    if len(path.encode("utf-8", "surrogatepass")) > MAX_PATH_BYTES:
-        return "path over 255 bytes"
-    if any(c in path for c in "\0\n\\"):
-        return "NUL, newline or backslash in path"
     parts = path.split("/")
-    if any(part in {"", ".", ".."} for part in parts):
-        return "empty, . or .. component"
-    return "dot-git name" if any(dot_git(part) for part in parts) else None
+    rules = (
+        (not path, "empty path"),
+        (path.startswith("/"), "absolute path"),
+        (len(path.encode("utf-8", "surrogatepass")) > MAX_PATH_BYTES, "path over 255 bytes"),
+        (any(c in path for c in "\0\n\\"), "NUL, newline or backslash in path"),
+        (any(part in {"", ".", ".."} for part in parts), "empty, . or .. component"),
+        (any(dot_git(part) for part in parts), "dot-git name"),
+    )
+    return next((why for bad, why in rules if bad), None)
 
 
-def unsafe_checkout_file(root: Path, path: str, *, file_cap: int, baseline: Mapping[str, tuple[str, str]] | None = None) -> str | None:
-    """Why the file ``path`` under checkout ``root`` may not be committed, or ``None``. The text rules of ``unsafe_repo_path`` first,
-    then one ``lstat`` per component: every folder on the way is a real directory (never a symlink), the file is a regular file
-    (``lstat``: a symlink is refused, never followed) without an execute bit and at most ``file_cap`` bytes. Given ``baseline`` (a
-    tree's ``files``: path to mode and sha), the path must be absent there or a ``100644`` file, and no folder of it may be a file
-    there: replacing a symlink, submodule or executable by a plain file is a type change."""
-    if (text := unsafe_repo_path(path)) is not None:
-        return text
+def _baseline_reason(path: str, baseline: Mapping[str, tuple[str, str]]) -> str | None:
+    """A baseline entry for the path that is not a plain file, or a folder of the path that is a file there."""
+    if (was := baseline.get(path)) is not None and was[0] != PLAIN_FILE_MODE:
+        return f"baseline mode is {was[0]}, only {PLAIN_FILE_MODE} files may be changed"
     parts = path.split("/")
-    if baseline is not None:
-        if (was := baseline.get(path)) is not None and was[0] != PLAIN_FILE_MODE:
-            return f"baseline mode is {was[0]}, only {PLAIN_FILE_MODE} files may be changed"
-        if any("/".join(parts[:depth]) in baseline for depth in range(1, len(parts))):
-            return "a folder of the path is a file in the baseline"
+    return "a folder of the path is a file in the baseline" if any("/".join(parts[:d]) in baseline for d in range(1, len(parts))) else None
+
+
+def _folder_reason(root: Path, parts: list[str]) -> str | None:
+    """The first folder on the way to the path that is not a real directory (one ``lstat`` each)."""
     for depth in range(1, len(parts)):
         folder = "/".join(parts[:depth])
         try:
-            entry = os.lstat(root / folder)
+            mode = os.lstat(root / folder).st_mode
         except OSError:
             return f"folder {folder!r} is missing or unreadable"
-        if not stat.S_ISDIR(entry.st_mode):
-            return f"folder {folder!r} is a symlink" if stat.S_ISLNK(entry.st_mode) else f"folder {folder!r} is not a directory"
+        if not stat.S_ISDIR(mode):
+            return f"folder {folder!r} is a symlink" if stat.S_ISLNK(mode) else f"folder {folder!r} is not a directory"
+    return None
+
+
+def _file_reason(root: Path, path: str, file_cap: int) -> str | None:
     try:
         entry = os.lstat(root / path)
     except OSError:
@@ -82,3 +80,36 @@ def unsafe_checkout_file(root: Path, path: str, *, file_cap: int, baseline: Mapp
     if entry.st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
         return "file has an execute bit"
     return f"file is {entry.st_size} bytes, over the limit of {file_cap}" if entry.st_size > file_cap else None
+
+
+def unsafe_checkout_file(root: Path, path: str, *, file_cap: int, baseline: Mapping[str, tuple[str, str]] | None = None) -> str | None:
+    """Why the file ``path`` under checkout ``root`` may not be committed, or ``None``. The text rules of ``unsafe_repo_path`` first,
+    then one ``lstat`` per component: every folder on the way is a real directory (never a symlink), the file is a regular file
+    (``lstat``: a symlink is refused, never followed) without an execute bit and at most ``file_cap`` bytes. Given ``baseline`` (a
+    tree's ``files``: path to mode and sha), the path must be absent there or a ``100644`` file, and no folder of it may be a file
+    there: replacing a symlink, submodule or executable by a plain file is a type change."""
+    return (
+        unsafe_repo_path(path)
+        or (None if baseline is None else _baseline_reason(path, baseline))
+        or _folder_reason(root, path.split("/"))
+        or _file_reason(root, path, file_cap)
+    )
+
+
+def unsafe_checkout_deletion(root: Path, path: str, *, baseline: Mapping[str, tuple[str, str]]) -> str | None:
+    """Why deleting ``path`` may not be committed, or ``None``: the text rules, a ``100644`` file in ``baseline`` (a tree's ``files``),
+    no folder of it a file there, nothing at the path in the checkout, and every folder on the way a real directory or absent."""
+    if (text := unsafe_repo_path(path)) is not None:
+        return text
+    if path not in baseline:
+        return "path is not in the baseline"
+    if (why := _baseline_reason(path, baseline)) is not None:
+        return why
+    if os.path.lexists(root / path):
+        return "path is still in the checkout"
+    parts = path.split("/")
+    for depth in range(1, len(parts)):
+        folder = root.joinpath(*parts[:depth])
+        if folder.is_symlink() or (os.path.lexists(folder) and not folder.is_dir()):
+            return f"folder {'/'.join(parts[:depth])!r} is not a real directory"
+    return None

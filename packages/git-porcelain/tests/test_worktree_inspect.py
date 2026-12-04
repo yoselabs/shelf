@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from git_porcelain import Checkout, Identity, NotListed, Redirected, RealRepo, WorktreeProblem
+from git_porcelain import Checkout, Identity, NotListed, RealRepo, Redirected, WorktreeProblem
 from git_porcelain.testing import FakeRepo, apply_hermetic_env, git
 from git_porcelain.worktree_inspect import pointer
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ME = Identity("T", "t@example.invalid")
 
@@ -38,7 +41,7 @@ def test_a_slot_is_read_and_its_problems_are_named_in_order(slot: tuple[RealRepo
     dirty = repo.worktree(path).inspect()
     assert isinstance(dirty, Checkout)
     assert dirty.problem("task/x") is WorktreeProblem.DIRTY
-    assert dirty.gitdir == pointer(path).gitdir  # type: ignore[union-attr]
+    assert dirty.gitdir == found.gitdir
 
 
 def test_a_pointer_to_another_repository_is_redirected(slot: tuple[RealRepo, Path], tmp_path: Path) -> None:
@@ -60,11 +63,11 @@ def test_a_symlinked_or_missing_or_oversized_pointer_is_redirected(slot: tuple[R
     (path / ".git").unlink()
     (tmp_path / "real-pointer").write_text(pointing, encoding="utf-8")
     (path / ".git").symlink_to(tmp_path / "real-pointer")
-    assert pointer(path) is None
+    assert isinstance(pointer(path), Redirected)
     (path / ".git").unlink()
-    assert pointer(path) is None
+    assert isinstance(pointer(path), Redirected)
     (path / ".git").write_text(pointing + " " * 5000, encoding="utf-8")
-    assert pointer(path) is None
+    assert isinstance(pointer(path), Redirected)
     assert isinstance(repo.worktree(path).inspect(), Redirected)
 
 

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 
 from git_porcelain.fake import FakeRemote, FakeRepo, FakeWorktree
 from git_porcelain.fake_plumbing import FakePlumbing
+from git_porcelain.hardening import appended_config
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -67,10 +68,7 @@ def hermetic_env(*, identity: Identity | None = None, config: Mapping[str, str] 
     pairs = list(config.items())
     if identity is not None:
         pairs += [("user.name", identity.name), ("user.email", identity.email)]
-    env["GIT_CONFIG_COUNT"] = str(len(pairs))
-    for i, (key, value) in enumerate(pairs):
-        env[f"GIT_CONFIG_KEY_{i}"] = key
-        env[f"GIT_CONFIG_VALUE_{i}"] = value
+    env |= appended_config({}, pairs)
     if home is not None:
         env["HOME"] = str(home)
     return env

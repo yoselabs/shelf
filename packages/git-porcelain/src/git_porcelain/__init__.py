@@ -63,7 +63,7 @@ from git_porcelain.api import (
     Worktree,
     WorktreeInfo,
 )
-from git_porcelain.commit_message import compose_message, one_line, with_trailers
+from git_porcelain.commit_message import AUTOSQUASH, compose_message, one_line, title_line, with_trailers
 from git_porcelain.delivery import (
     AtBase,
     Delivered,
@@ -147,11 +147,12 @@ from git_porcelain.real_files import check_ignore, ls_files
 from git_porcelain.real_integrate import merge_ff, pull_rebase
 from git_porcelain.real_refs import branches, delete_ref_at, ls_remote, symbolic_ref
 from git_porcelain.rejection import Ahead, Behind, Collision, Diverged, Explanation, Policy, Satisfied, UnknownHere
-from git_porcelain.repo_paths import dot_git, unsafe_checkout_file, unsafe_repo_path
+from git_porcelain.repo_paths import dot_git, unsafe_checkout_deletion, unsafe_checkout_file, unsafe_repo_path
 from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected, WorktreeProblem
 from git_porcelain.worktree_tree import blob_sha, worktree_tree
 
 __all__ = [
+    "AUTOSQUASH",
     "DEFAULT_TIMEOUT",
     "HARDENED",
     "PUSH_REFUSED",
@@ -302,8 +303,10 @@ __all__ = [
     "status",
     "symbolic_ref",
     "sync_status",
+    "title_line",
     "try_git",
     "unmerged_paths",
+    "unsafe_checkout_deletion",
     "unsafe_checkout_file",
     "unsafe_repo_path",
     "upstream",

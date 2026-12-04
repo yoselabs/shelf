@@ -15,8 +15,10 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-__all__ = ["compose_message", "one_line", "with_trailers"]
+__all__ = ["AUTOSQUASH", "compose_message", "one_line", "title_line", "with_trailers"]
 
+#: Subject prefixes ``git rebase --autosquash`` acts on: a commit that starts with one is folded into another commit.
+AUTOSQUASH: Final = frozenset({"fixup!", "squash!", "amend!", "reword!"})
 _KEY: Final = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
 _TRAILER_LINE: Final = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S")
 
@@ -26,6 +28,26 @@ def one_line(text: str, cap: int = 300) -> str:
     run of whitespace (line and paragraph separators included) becomes one space."""
     kept = "".join(" " if unicodedata.category(char).startswith("C") else char for char in text)
     return " ".join(kept.split())[:cap].rstrip()
+
+
+def _plain(subject: str) -> str:
+    """``subject`` without leading autosquash words, in any case (``fixup! squash! x`` is ``x``): ``one_line`` text only."""
+    while (word := subject.split(" ", 1)[0].lower()) in AUTOSQUASH:
+        subject = subject[len(word) :].lstrip()
+    return subject
+
+
+def title_line(text: str, cap: int, tail: str = "") -> str:
+    """``text`` as one printable line that, with ``tail``, fits ``cap`` characters: a longer one is cut at a word boundary and ends in
+    an ellipsis (one word longer than the room is cut, then the ellipsis). ``tail`` is never cut: one so long that fewer than 2
+    characters of room are left still follows 2 of the text, so the line then exceeds ``cap``."""
+    line, room = one_line(text, 10**6), max(cap - len(tail), 2)
+    if len(line) <= room:
+        return line + tail
+    cut = line[: room - 1]
+    if line[room - 1] != " " and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip() + "\u2026" + tail
 
 
 def _trailer_lines(trailers: Iterable[tuple[str, str]]) -> list[str]:
@@ -43,12 +65,17 @@ def _trailer_lines(trailers: Iterable[tuple[str, str]]) -> list[str]:
 
 
 def compose_message(subject: str, body_lines: Sequence[str] = (), trailers: Iterable[tuple[str, str]] = ()) -> str:
-    """``subject``, a blank line, ``body_lines`` (each one line), a blank line, then ``trailers`` as the last paragraph, ending in a
-    newline. A trailer key that is not a token, or whose value has nothing printable, raises ``ValueError``: a trailer is never
-    dropped silently."""
-    paragraphs = [one_line(subject)]
-    if body_lines:
-        paragraphs.append("\n".join(one_line(line) for line in body_lines))
+    """``subject`` (one line, with leading autosquash words dropped: a platform commit is never folded into another by a rebase),
+    a blank line, ``body_lines`` (each one line), a blank line, then ``trailers`` as the last paragraph, ending in a
+    newline. A subject with nothing printable left, a trailer key that is not a token, or a trailer value with nothing printable
+    raises ``ValueError``: nothing is dropped or invented silently."""
+    if not (head := _plain(one_line(subject))):
+        msg = "a message needs a printable subject"
+        raise ValueError(msg)
+    paragraphs = [head]
+    lines = [one_line(line) for line in body_lines]
+    if "".join(lines):
+        paragraphs.append("\n".join(lines).strip("\n"))  # an empty line is a paragraph break, never the block's edge
     if lines := _trailer_lines(trailers):
         paragraphs.append("\n".join(lines))
     return "\n\n".join(paragraphs) + "\n"

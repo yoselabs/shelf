@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from git_porcelain import Identity, Marked, RealRepo, Unmoved
 from git_porcelain.testing import apply_hermetic_env, git
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_git_parses_the_trailers_the_platform_wrote_and_the_tree_is_untouched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

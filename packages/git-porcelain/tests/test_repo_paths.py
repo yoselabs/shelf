@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from git_porcelain import dot_git, unsafe_checkout_file, unsafe_repo_path
+from git_porcelain import dot_git, unsafe_checkout_deletion, unsafe_checkout_file, unsafe_repo_path
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(
     "path",
-    [".git/config", ".GIT/config", "a/.gitmodules", ".g​it/config", ".‮git", ".﻿git", "a/.GiT", ".github/x"],
+    [".git/config", ".GIT/config", "a/.gitmodules", ".g\u200bit/config", ".\u202egit", ".\ufeffgit", "a/.GiT", ".github/x"],
 )
 def test_dot_git_names_are_unsafe_whatever_their_case_or_format_characters(path: str) -> None:
     assert unsafe_repo_path(path) == "dot-git name"
@@ -54,7 +57,10 @@ def _tree(root: Path) -> None:
 
 def test_the_checkout_walk_refuses_symlinks_modes_size_and_missing_files(tmp_path: Path) -> None:
     _tree(tmp_path)
-    got = {p: unsafe_checkout_file(tmp_path, p, file_cap=50) for p in ("dir/ok.txt", "run.sh", "big.txt", "link", "linked/ok.txt", "gone.txt", "dir")}
+    got = {
+        p: unsafe_checkout_file(tmp_path, p, file_cap=50)
+        for p in ("dir/ok.txt", "run.sh", "big.txt", "link", "linked/ok.txt", "gone.txt", "dir")
+    }
     assert got == {
         "dir/ok.txt": None,
         "run.sh": "file has an execute bit",
@@ -77,6 +83,33 @@ def test_the_baseline_may_only_be_plain_files_replaced_by_plain_files(tmp_path: 
     (tmp_path / "a.txt").write_text("x", encoding="utf-8")
     baseline = {"a.txt": ("100644", "s"), "exe.sh": ("100755", "s"), "mod": ("160000", "s"), "f": ("100644", "s")}
     assert unsafe_checkout_file(tmp_path, "a.txt", file_cap=9, baseline=baseline) is None
-    assert unsafe_checkout_file(tmp_path, "exe.sh", file_cap=9, baseline=baseline) == "baseline mode is 100755, only 100644 files may be changed"
-    assert unsafe_checkout_file(tmp_path, "mod", file_cap=9, baseline=baseline) == "baseline mode is 160000, only 100644 files may be changed"
+    assert (
+        unsafe_checkout_file(tmp_path, "exe.sh", file_cap=9, baseline=baseline)
+        == "baseline mode is 100755, only 100644 files may be changed"
+    )
+    assert (
+        unsafe_checkout_file(tmp_path, "mod", file_cap=9, baseline=baseline) == "baseline mode is 160000, only 100644 files may be changed"
+    )
     assert unsafe_checkout_file(tmp_path, "f/inner.txt", file_cap=9, baseline=baseline) == "a folder of the path is a file in the baseline"
+
+
+def test_a_deletion_is_a_plain_file_of_the_baseline_that_is_gone_from_the_checkout(tmp_path: Path) -> None:
+    baseline = {"gone.txt": ("100644", "s"), "kept.txt": ("100644", "s"), "exe.sh": ("100755", "s"), "dir/in.txt": ("100644", "s")}
+    (tmp_path / "kept.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "real").mkdir()
+    (tmp_path / "linked").symlink_to(tmp_path / "real")
+    got = {
+        p: unsafe_checkout_deletion(tmp_path, p, baseline=baseline)
+        for p in ("gone.txt", "kept.txt", "exe.sh", "new.txt", ".git/x", "dir/in.txt")
+    }
+    assert got == {
+        "gone.txt": None,
+        "kept.txt": "path is still in the checkout",
+        "exe.sh": "baseline mode is 100755, only 100644 files may be changed",
+        "new.txt": "path is not in the baseline",
+        ".git/x": "dot-git name",
+        "dir/in.txt": None,  # the folder is absent: a deletion of everything below it
+    }
+    assert (
+        unsafe_checkout_deletion(tmp_path, "linked/x", baseline={"linked/x": ("100644", "s")}) == "folder 'linked' is not a real directory"
+    )

@@ -168,6 +168,8 @@ def _check_push(
             and old not in ancestors(state.store, sha)
         ):
             return RemoteRejected("[remote rejected] (non-fast-forward)")
+    if there.hooks.refuse_receive and "--dry-run" not in options:
+        return RemoteRejected("[remote rejected] (pre-receive hook declined)")
     return None
 
 

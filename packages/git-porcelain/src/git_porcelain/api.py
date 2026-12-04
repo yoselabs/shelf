@@ -609,9 +609,7 @@ class Worktree(Protocol):
         """Push HEAD or caller-supplied full ``head`` to ``dst``; supplying it avoids a resolution process."""
         ...
 
-    def deliver(
-        self, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
-    ) -> Outcome:
+    def deliver(self, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None) -> Outcome:
         """Put exactly ``sha`` on ``remote``'s branch ``onto``, never forced, by the delivery rule (``git_porcelain.delivery``):
         ``Delivered``, ``Moved``, ``NoTarget``, ``Gone``, ``Refused`` (the remote's own policy), ``HookRefused`` or ``Unreachable``.
         ``base`` is the tip the caller expects (None: the branch is absent)."""

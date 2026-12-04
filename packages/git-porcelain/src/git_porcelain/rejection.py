@@ -13,13 +13,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from git_porcelain.api_results import Sha
 from git_porcelain.errors import GitReadFailure, MissingRevision
 
 if TYPE_CHECKING:
     from git_porcelain.api import Repo
+    from git_porcelain.api_results import Sha
 
-__all__ = ["Ahead", "Behind", "Collision", "Diverged", "Explanation", "Policy", "Satisfied", "UnknownHere", "explain_rejection", "ref_collisions", "remote_ref_collisions"]
+__all__ = [
+    "Ahead",
+    "Behind",
+    "Collision",
+    "Diverged",
+    "Explanation",
+    "Policy",
+    "Satisfied",
+    "UnknownHere",
+    "explain_rejection",
+    "ref_collisions",
+    "remote_ref_collisions",
+]
 
 
 @dataclass(frozen=True)

@@ -26,12 +26,13 @@ from git_porcelain.errors import GitReadFailure, MissingRevision
 
 if TYPE_CHECKING:
     from git_porcelain.api import Repo, Worktree
+    from git_porcelain.api_results import PushResult
 
 __all__ = [
     "ROUNDS",
     "AtBase",
-    "DeliveryHow",
     "Delivered",
+    "DeliveryHow",
     "Gone",
     "HookRefused",
     "Moved",
@@ -112,6 +113,37 @@ def _tracking(remote: str, onto: str) -> tuple[str, str]:
     return f"refs/heads/{onto}", f"refs/remotes/{remote}/{onto}"
 
 
+@dataclass(frozen=True)
+class _Target:
+    """What one delivery is about: the commit, the branch and the tip expected there."""
+
+    sha: str
+    onto: str
+    base: str | None
+    remote: str
+    fetch_timeout: float | None
+
+
+def _observed(repo: Repo, target: _Target) -> Observed:
+    return observe_delivery(repo, target.sha, target.onto, target.base, remote=target.remote, fetch_timeout=target.fetch_timeout)
+
+
+def _answered(repo: Repo, target: _Target, pushed: PushResult) -> Outcome | None:
+    """The outcome a push answer settles; None for a stale tip (the branch moved during the push: read again)."""
+    match pushed:
+        case Pushed():
+            return Delivered(DeliveryHow.PUSHED, Sha(target.sha))
+        case Transient(tail=tail):
+            return Unreachable(tail)
+        case HookRejected(tail=tail):
+            return HookRefused(tail)
+        case RemoteRejected(tail=tail):
+            again = _observed(repo, target)
+            return Refused(tail) if isinstance(again, AtBase) else again
+        case Rejected():
+            return None
+
+
 def observe_delivery(
     repo: Repo, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
 ) -> Observed:
@@ -136,29 +168,17 @@ def observe_delivery(
     return Delivered(DeliveryHow.ALREADY, fetched) if contained else Moved(fetched)
 
 
-def deliver(
-    wt: Worktree, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
-) -> Outcome:
+def deliver(wt: Worktree, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None) -> Outcome:
     """Put exactly ``sha`` on ``remote``'s branch ``onto`` by the rule above; a missing branch when ``base`` was expected is
     ``NoTarget``, nothing is created. ``fetch_timeout`` bounds the fetch (the repository's remote timeout bounds the push and the read)."""
-    repo = wt.repo
+    repo, target = wt.repo, _Target(sha, onto, base, remote, fetch_timeout)
     for _ in range(ROUNDS):
-        seen = observe_delivery(repo, sha, onto, base, remote=remote, fetch_timeout=fetch_timeout)
+        seen = _observed(repo, target)
         if not isinstance(seen, AtBase):
             return seen
         if repo.tree(f"{sha}^{{commit}}") is None:
             return Gone()
-        match wt.push(onto, remote=remote, head=Sha(sha)):
-            case Pushed():
-                return Delivered(DeliveryHow.PUSHED, Sha(sha))
-            case Transient(tail=tail):
-                return Unreachable(tail)
-            case HookRejected(tail=tail):
-                return HookRefused(tail)
-            case RemoteRejected(tail=tail):
-                again = observe_delivery(repo, sha, onto, base, remote=remote, fetch_timeout=fetch_timeout)
-                return Refused(tail) if isinstance(again, AtBase) else again
-            case Rejected():
-                continue  # a stale tip: the branch moved during the push, read again
-    last = observe_delivery(repo, sha, onto, base, remote=remote, fetch_timeout=fetch_timeout)
+        if (outcome := _answered(repo, target, wt.push(onto, remote=remote, head=Sha(sha)))) is not None:
+            return outcome
+    last = _observed(repo, target)
     return Refused("the branch kept changing during the delivery") if isinstance(last, AtBase) else last
