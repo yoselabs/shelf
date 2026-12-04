@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import socket
 import sys
 from typing import TYPE_CHECKING
@@ -40,8 +41,20 @@ class ServeError(RuntimeError):
     """A socket could not be bound, or a server failed to start."""
 
 
+def _family(host: str) -> socket.AddressFamily:
+    """``AF_INET6`` for an IPv6 literal, else ``AF_INET`` (a name still resolves at bind, as before)."""
+    try:
+        return socket.AF_INET6 if ipaddress.ip_address(host).version == 6 else socket.AF_INET  # noqa: PLR2004
+    except ValueError:
+        return socket.AF_INET
+
+
 def bind_loopback(host: str = LOOPBACK, port: int = 0, *, backlog: int = 16) -> socket.socket:
     """Bind a listening TCP socket on ``host``; ``port=0`` picks a free one.
+
+    ``host`` is any address, not only loopback: an IPv4 or IPv6 literal (``"::1"``, ``"::"``,
+    ``"0.0.0.0"``) binds with the matching family. Binding beyond loopback exposes the app to the
+    network, so authentication is the caller's to supply.
 
     The caller owns the socket and closes it. Read the chosen port back with
     ``sock.getsockname()[1]`` — which is the whole point of passing ``0``: asking
@@ -52,7 +65,7 @@ def bind_loopback(host: str = LOOPBACK, port: int = 0, *, backlog: int = 16) -> 
     ``SO_REUSEADDR`` is set so a socket still in ``TIME_WAIT`` from the previous
     run does not refuse the bind.
     """
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock = socket.socket(_family(host), socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind((host, port))
@@ -76,7 +89,7 @@ async def serve_asgi(
 ) -> AsyncGenerator[str]:
     """Serve ``app`` on ``host:port`` for the body, yielding its base URL.
 
-    Yields ``http://host:port`` with no trailing slash and no path — append your
+    Yields ``http://host:port`` (``http://[::1]:port`` for an IPv6 literal) with no trailing slash and no path — append your
     own. Does not yield until the server reports started, so the body never races
     the bind; a server that fails to start raises that failure rather than the
     timeout, and a server that neither starts nor fails raises
@@ -96,9 +109,14 @@ async def serve_asgi(
     task = asyncio.create_task(_serve_without_exiting(server, sock))
     try:
         await _await_started(server, task, within=startup_timeout)
-        yield f"http://{host}:{bound_port}"
+        yield f"http://{_authority(host, bound_port)}"
     finally:
         await cleanup(lambda: _stop(server, task, grace=shutdown_grace), sock.close, within=shutdown_grace + 10.0)
+
+
+def _authority(host: str, port: int) -> str:
+    """``host:port`` for a URL, an IPv6 literal in brackets."""
+    return f"[{host}]:{port}" if _family(host) == socket.AF_INET6 else f"{host}:{port}"
 
 
 async def _serve_without_exiting(server: uvicorn.Server, sock: socket.socket) -> None:

@@ -213,3 +213,32 @@ async def test_the_port_is_free_even_after_a_stream_held_it_open() -> None:
     finally:
         probe.close()
         await client.aclose()
+
+
+# --- IPv6 and non-loopback binds ----------------------------------------
+
+def test_bind_loopback_binds_an_ipv6_literal_with_the_ipv6_family() -> None:
+    try:
+        sock = bind_loopback("::1")
+    except ServeError:
+        pytest.skip("no IPv6 loopback on this machine")
+    with sock:
+        assert sock.family == socket.AF_INET6
+        assert sock.getsockname()[1] > 0
+
+
+def test_bind_loopback_accepts_a_non_loopback_ipv4_wildcard() -> None:
+    with bind_loopback("0.0.0.0") as sock:  # noqa: S104 — the point of the test
+        assert sock.family == socket.AF_INET
+
+
+async def test_serve_asgi_brackets_an_ipv6_literal_in_the_base_url() -> None:
+    try:
+        probe = bind_loopback("::1")
+    except ServeError:
+        pytest.skip("no IPv6 loopback on this machine")
+    probe.close()
+    async with serve_asgi(_ok_app, host="::1") as url:
+        assert url.startswith("http://[::1]:")
+        async with httpx.AsyncClient() as client:
+            assert (await client.get(url + "/")).text == "pong"

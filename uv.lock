@@ -1464,12 +1464,15 @@ dev = [
 
 [[package]]
 name = "async-scope"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "packages/async-scope" }
 
 [package.optional-dependencies]
 asgi = [
     { name = "uvicorn" },
+]
+graceful = [
+    { name = "anyio" },
 ]
 testing = [
     { name = "pytest" },
@@ -1477,7 +1480,7 @@ testing = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "async-scope", extra = ["asgi"] },
+    { name = "async-scope", extra = ["asgi", "graceful"] },
     { name = "httpx" },
     { name = "hypothesis" },
     { name = "pytest" },
@@ -1487,14 +1490,15 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", marker = "extra == 'graceful'", specifier = ">=4,<5" },
     { name = "pytest", marker = "extra == 'testing'", specifier = ">=8,<10" },
     { name = "uvicorn", marker = "extra == 'asgi'", specifier = ">=0.30,<1" },
 ]
-provides-extras = ["asgi", "testing"]
+provides-extras = ["asgi", "graceful", "testing"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "async-scope", extras = ["asgi"], editable = "packages/async-scope" },
+    { name = "async-scope", extras = ["asgi", "graceful"], editable = "packages/async-scope" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pytest", specifier = ">=8,<10" },
