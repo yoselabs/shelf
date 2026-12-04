@@ -1,7 +1,7 @@
 [project]
 name = "any-clock"
-version = "0.4.0"
-description = "A nested phase stopwatch: exactly one phase owns every instant, so per-phase totals always add up to wall time; limits and exempt phases turn that into a budget."
+version = "0.5.0"
+description = "Time as a held thing: a nested phase stopwatch (one phase owns every instant), stop-aware waiting, deadlines and polling, a run stopwatch, clock-jump evidence and injected ids."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
