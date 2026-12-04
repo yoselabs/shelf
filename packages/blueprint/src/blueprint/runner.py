@@ -70,7 +70,7 @@ class Run:
         shelf's gap, filed there, not the repo's.
         """
         verdicts = {r.verdict for r in self.rows if not r.blueprint_gap}
-        if verdicts & {Verdict.FAILING, Verdict.NOT_SET_UP} or self.problems:
+        if any(v.is_bad for v in verdicts) or self.problems:
             return 1
         return 2 if Verdict.NOT_CHECKED in verdicts else 0
 
@@ -222,7 +222,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     verdict, evidence = finding.verdict, finding.evidence
     # A scoped override acts inside its check (Context.excused); only an unscoped one overrides the whole row.
     override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
-    if override is not None and verdict in {Verdict.PASSING, Verdict.NOT_APPLICABLE} and override.problem(today) is None:
+    if override is not None and verdict.is_quiet and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
     if override is not None and verdict is not Verdict.PASSING:
         problem = override.problem(today)
@@ -235,7 +235,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     waiver = next(
         (w for w in state.waivers if w.id == sub.id and w.problem is None and w.until is not None and _for(w.project, project)), None
     )
-    if waiver is not None and verdict in {Verdict.PASSING, Verdict.NOT_APPLICABLE}:
+    if waiver is not None and verdict.is_quiet:
         dead.append(f"waiver `{waiver.id}` is unused: its checkpoint passes without it; delete it")
     elif waiver is not None and verdict is Verdict.NOT_CHECKED:
         evidence = f"waiver ignored: a waiver cannot excuse a check that could not judge ({evidence})"
@@ -263,7 +263,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
 
 def _branch_aware(row: Row, branches: dict[str, list[str]]) -> Row:
     """An unmerged branch holding gate files makes the gate rows' fix the owner's call (merge it, or remediate main)."""
-    if row.id not in gate_git.BRANCH_AWARE or row.verdict not in {Verdict.FAILING, Verdict.NOT_SET_UP}:
+    if row.id not in gate_git.BRANCH_AWARE or not row.verdict.is_bad:
         return row
     evidence, remediation = gate_git.branch_note(row.evidence, row.remediation, branches)
     return replace(row, evidence=evidence, remediation=remediation, fixed_by=FixedBy.OWNER)

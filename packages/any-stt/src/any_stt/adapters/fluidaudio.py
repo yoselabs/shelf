@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from any_stt.adapters._child import ChildResult, Runner, run_child
+from any_stt.errors import AnySpeechError
 from any_stt.format import Word
 from any_stt.guard import DEFAULT_BUDGET_GB
 from any_stt.ports import Diarized, Heard, Identity
@@ -24,7 +25,7 @@ _TIMEOUT = 3600.0
 _DIARIZER_MODEL = "nemotron-3-diarization"
 
 
-class FluidAudioError(RuntimeError):
+class FluidAudioError(AnySpeechError):
     """The binary exited non-zero."""
 
 

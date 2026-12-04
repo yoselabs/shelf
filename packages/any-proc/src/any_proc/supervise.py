@@ -20,6 +20,7 @@ log-per-run helper a spawn function calls before opening its log.
 
 from __future__ import annotations
 
+import contextlib
 import time
 from dataclasses import dataclass
 from enum import StrEnum
@@ -244,14 +245,17 @@ def rotate_log(path: Path, keep: int = 2) -> None:
     Open the log truncating after this, so each run's log holds only that run. A no-op
     when the log does not exist yet.
     """
-    if not path.exists():
+    # Claim the log first: a log that is gone (never written, or removed meanwhile) leaves the older ones where they are.
+    claimed = path.with_name(f"{path.name}.rotating")
+    try:
+        path.rename(claimed)
+    except FileNotFoundError:
         return
     path.with_name(f"{path.name}.{keep}").unlink(missing_ok=True)
     for i in range(keep - 1, 0, -1):
-        src = path.with_name(f"{path.name}.{i}")
-        if src.exists():
-            src.rename(path.with_name(f"{path.name}.{i + 1}"))
-    path.rename(path.with_name(f"{path.name}.1"))
+        with contextlib.suppress(FileNotFoundError):
+            path.with_name(f"{path.name}.{i}").rename(path.with_name(f"{path.name}.{i + 1}"))
+    claimed.rename(path.with_name(f"{path.name}.1"))
 
 
 __all__ = ["Child", "Health", "State", "Supervisor", "rotate_log"]

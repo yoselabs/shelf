@@ -26,7 +26,7 @@ class _HasGroup(Protocol):
     def pgid(self) -> int: ...
 
 
-class _StartRefusedError(Exception):
+class _StartRefusedError(AnyLLMError):
     """The awaiting task was cancelled before the child started: do not start it."""
 
 
@@ -41,7 +41,8 @@ class _Child:
     def started(self, worker: _HasGroup) -> None:
         with self._lock:
             if self._cancelled:
-                raise _StartRefusedError
+                msg = "cancelled before the child started"
+                raise _StartRefusedError(msg)
             self._worker = worker
 
     def kill(self) -> None:

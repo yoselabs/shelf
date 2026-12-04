@@ -94,42 +94,9 @@ _ALLOWED: dict[str, Row] = {
         ("packages/verbs", 2),
     ),
     **rows(
-        "debt: `IntentNotRecordedError` (RuntimeError) beside the `EntrySignal` / `ParentGone` SystemExit signals; add `AnyAgentError` "
-        "and derive the first from it (the signals may stay apart on purpose: `except AnyAgentError` must not stop a process exit)",
+        "outcome: `EntrySignal` and `ParentGone` are SystemExit signals (control flow that ends the process), apart from the "
+        "`AnyAgentError` root on purpose: `except AnyAgentError` must not stop a process exit",
         ("packages/any-agent", 3),
-    ),
-    **rows(
-        "debt: `FrontmatterError` (ValueError) and `StaleVersionError` (Exception) are separate roots; derive `StaleVersionError` "
-        "from `FrontmatterError`",
-        ("packages/any-frontmatter", 2),
-    ),
-    **rows(
-        "debt: `ConflictError`, `RefusedError` and `ForeignVersionError` each derive from ValueError; add "
-        "`AnyJsonDocError(ValueError)` as their base",
-        ("packages/any-json-doc", 3),
-    ),
-    **rows(
-        "debt: `LeaseTimeoutError` and `LeaseCancelledError` each derive from Exception; add `AnyLeaseError` as their base",
-        ("packages/any-lease", 2),
-    ),
-    **rows(
-        "debt: `FluidAudioError`, `EngineMissingError`, `MemoryBudgetError` and `SetupError` each derive from RuntimeError; add "
-        "`AnySpeechError(RuntimeError)` as their base",
-        ("packages/any-stt", 4),
-    ),
-    **rows(
-        "debt: `AnyLLMError` exists but `CostViolation` (RuntimeError) and `_StartRefusedError` (Exception) bypass it; derive both "
-        "from `AnyLLMError`",
-        ("packages/any-llm", 3),
-    ),
-    **rows(
-        "debt: `WobbleSkip` and `ParseError` each derive from Exception; add `LlmWobbleError` as their base",
-        ("packages/llm-wobble", 2),
-    ),
-    **rows(
-        "debt: `IdentityUnavailableError`, `RegisteredStartUncertainError` and `PumpStuckError` each derive from RuntimeError; add "
-        "`StreamProcError(RuntimeError)` as their base",
-        ("packages/stream-proc", 3),
     ),
 }
 

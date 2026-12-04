@@ -22,7 +22,6 @@ from blueprint.model import (
     Finding,
     FixedBy,
     Sub,
-    Verdict,
     as_tables,
     check_each,
     dockerfiles,
@@ -414,7 +413,7 @@ def provisional_finding(status: str, finding: Finding) -> Finding:
     evidence and remediation carry the prefix and `fixed_by` is the owner's. Every other verdict —
     passing, not applicable, not checked, a blueprint gap — passes through unchanged.
     """
-    if status == "evidenced" or finding.verdict not in {Verdict.FAILING, Verdict.NOT_SET_UP}:
+    if status == "evidenced" or not finding.verdict.is_bad:
         return finding
     return replace(
         finding,

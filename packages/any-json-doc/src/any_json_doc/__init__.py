@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Absent",
+    "AnyJsonDocError",
     "ConflictError",
     "Doc",
     "DocSet",
@@ -44,7 +45,11 @@ class _Updates(threading.local):
 _UPDATES = _Updates()
 
 
-class ConflictError(ValueError):
+class AnyJsonDocError(ValueError):
+    """Root of what any-json-doc refuses."""
+
+
+class ConflictError(AnyJsonDocError):
     """An update's expected revision differs from the bytes currently at ``path``."""
 
     def __init__(self, path: Path, found: str, expected: str) -> None:
@@ -54,11 +59,11 @@ class ConflictError(ValueError):
         self.expected = expected
 
 
-class RefusedError(ValueError):
+class RefusedError(AnyJsonDocError):
     """``need`` met a file that is there and cannot be read; the message names the file."""
 
 
-class ForeignVersionError(ValueError):
+class ForeignVersionError(AnyJsonDocError):
     """Raised by a host's ``load`` for a record whose version is not the one this install reads."""
 
     def __init__(self, found: object, want: int) -> None:

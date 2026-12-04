@@ -24,10 +24,6 @@ from tests.arch_keys import DEBT_UNTIL
 _ROOT = Path(__file__).resolve().parent.parent
 _P = "packages"
 
-_NAMED_VERDICTS = (
-    "debt: a named subset of Verdict written out by hand; a new Verdict says nothing about which side of it it is on. A property of the "
-    "member (`is_bad`, `is_quiet`) puts the answer next to the member"
-)
 _STATES = "debt: a state-machine guard that lists states by hand; a new State must be placed in each list, and nothing makes it"
 
 _ROWS = {
@@ -35,17 +31,6 @@ _ROWS = {
         "outcome: the outcome table is keyed by Effect classes the caller may override per effect; "
         "any-plan's test_the_default_outcomes_cover_every_effect pins its keys to the members",
         f"{_P}/any-plan/src/any_plan/model.py:<module>:Effect",
-    ),
-    **rows(
-        _NAMED_VERDICTS,
-        f"{_P}/blueprint/src/blueprint/concerns/stacks/stack.py:provisional_finding:Verdict",
-        f"{_P}/blueprint/src/blueprint/init.py:<module>:Verdict",
-        f"{_P}/blueprint/src/blueprint/plan.py:<module>:Verdict",
-        (f"{_P}/blueprint/src/blueprint/report.py:<module>:Verdict", 2),
-        f"{_P}/blueprint/src/blueprint/report.py:converge_batch:Verdict",
-        f"{_P}/blueprint/src/blueprint/runner.py:Run.exit_code:Verdict",
-        (f"{_P}/blueprint/src/blueprint/runner.py:_row:Verdict", 2),
-        f"{_P}/blueprint/src/blueprint/runner.py:_branch_aware:Verdict",
     ),
     **rows(
         _STATES,

@@ -11,6 +11,7 @@ from child_env import NotFound, find
 from content_digest import digest_file
 
 from any_stt.adapters import FluidAudioCli, FluidAudioDiarizer
+from any_stt.errors import AnySpeechError
 from any_stt.pipeline import Pipeline
 from any_stt.setup import BINARY, COMMIT_SUFFIX, installed_binary
 from any_stt.speech import Slots, Speech
@@ -25,7 +26,7 @@ FLUIDAUDIO_ENV = "ANY_STT_FLUIDAUDIO_BIN"
 APP = "any-stt"
 
 
-class EngineMissingError(RuntimeError):
+class EngineMissingError(AnySpeechError):
     """The default engine is not installed; the message says how to install it. Nothing else is used instead."""
 
 

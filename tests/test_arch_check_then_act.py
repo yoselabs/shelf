@@ -135,12 +135,6 @@ def _raced(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
-        "debt: `exists()` then `rename` / `replace` on a path another process can remove in between (rotation, SQLite deleting "
-        "`-wal` / `-shm` when its last connection closes); do the rename and catch FileNotFoundError",
-        ("packages/any-proc/src/any_proc/supervise.py:rotate_log", 2),
-        ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:move_aside", 1),
-    ),
-    **rows(
         "outcome: the race is closed another way: the act runs under the lock, or the path has one owner for the run "
         "(a vendor install into its own staging name, a record file only this command writes) and the act tolerates absence",
         ("packages/any-mailbox/src/any_mailbox/__init__.py:Mailbox.take", 1),

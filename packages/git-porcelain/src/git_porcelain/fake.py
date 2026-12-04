@@ -29,7 +29,7 @@ from git_porcelain import fake_checkout as checkout_ops
 from git_porcelain import fake_flow as flow
 from git_porcelain import fake_read as read
 from git_porcelain import fake_write as write
-from git_porcelain.api import DEFAULT_TIMEOUT, CommandResult, Sha
+from git_porcelain.api import DEFAULT_TIMEOUT, CommandResult, Offline, Sha
 from git_porcelain.errors import GitReadFailure, GitUnavailable, MissingRevision, NotARepo
 from git_porcelain.fake_bare import FakeRemote
 from git_porcelain.fake_diff import grep_files
@@ -97,7 +97,8 @@ class FakeRepo:
         state.config[f"branch.{branch}.merge"] = f"refs/heads/{branch}"
         wt = CheckoutState(path, branch_ref(branch), main=True)
         state.worktrees[path] = wt
-        flow.fetch(state, "origin")
+        if isinstance(fetched := flow.fetch(state, "origin"), Offline):
+            raise GitUnavailable(fetched.output)
         tip = state.refs.get(f"refs/remotes/origin/{branch}")
         if tip is not None:
             state.refs[branch_ref(branch)] = tip

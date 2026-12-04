@@ -102,7 +102,11 @@ class RunHooks:
     after_stop: Callable[[StopIntent, procs.StopReport], None] | None = None  # what the signal calls did; a raise propagates from run()
 
 
-class IntentNotRecordedError(RuntimeError):
+class AnyAgentError(Exception):
+    """Root of what any-agent refuses; the `EntrySignal` / `ParentGone` exit signals stay apart on purpose."""
+
+
+class IntentNotRecordedError(AnyAgentError, RuntimeError):
     """The worker's tree WAS stopped, but `before_stop` failed to record the intent: `__cause__` is the write failure, `report` the
     stop's own report, `intent` what was to be recorded. A stop is never forbidden by its record."""
 

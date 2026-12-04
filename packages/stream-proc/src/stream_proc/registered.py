@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from stream_proc._wait import readable, writable
+from stream_proc.errors import StreamProcError
 from stream_proc.hold import TermHold, popen_held
 from stream_proc.owned import IdentityUnavailableError, OwnedProcess, inspect_process
 
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 MAX_FRAME = 8 * 1024 * 1024
 
 
-class RegisteredStartUncertainError(RuntimeError):
+class RegisteredStartUncertainError(StreamProcError):
     """Permission transmission began; the registered workload may have executed."""
 
     def __init__(self, identity: OwnedProcess, *, leader_reaped: bool) -> None:

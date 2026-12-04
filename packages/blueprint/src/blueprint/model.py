@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, assert_never, cast
 
 from blueprint.config import SettingsConfig
 
@@ -133,6 +133,28 @@ class Verdict(StrEnum):
     PASSING = "passing"
     NOT_APPLICABLE = "not applicable"
     NOT_CHECKED = "not checked"
+
+    @property
+    def is_bad(self) -> bool:
+        """Owes work: the checkpoint is failing or not set up."""
+        match self:
+            case Verdict.FAILING | Verdict.NOT_SET_UP:
+                return True
+            case Verdict.PASSING | Verdict.NOT_APPLICABLE | Verdict.NOT_CHECKED:
+                return False
+            case _:
+                assert_never(self)
+
+    @property
+    def is_quiet(self) -> bool:
+        """Nothing to say: the checkpoint passes or does not apply."""
+        match self:
+            case Verdict.PASSING | Verdict.NOT_APPLICABLE:
+                return True
+            case Verdict.FAILING | Verdict.NOT_SET_UP | Verdict.NOT_CHECKED:
+                return False
+            case _:
+                assert_never(self)
 
 
 class FixedBy(StrEnum):

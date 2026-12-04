@@ -17,14 +17,14 @@ from typing import TYPE_CHECKING
 
 from content_digest import digest_text
 
-from any_frontmatter.document import Document, read, write
+from any_frontmatter.document import Document, FrontmatterError, read, write
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
 
-class StaleVersionError(Exception):
+class StaleVersionError(FrontmatterError):
     """The file is not at the version the caller expected; nothing was written.
 
     ``actual`` is ``None`` when the file does not exist.

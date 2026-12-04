@@ -23,6 +23,7 @@ from any_stt.defaults import (
     transcribe_with_speakers,
 )
 from any_stt.drain import Drain, DrainReport, Job
+from any_stt.errors import AnySpeechError
 from any_stt.format import Provenance, Segment, Speaker, Transcript, Word, job_key
 from any_stt.guard import DEFAULT_BUDGET_GB, MemoryBudgetError
 from any_stt.models import CARDS, ModelCard, card_for, default_card
@@ -34,6 +35,7 @@ from any_stt.words import Piece, Turn, assign_speakers, segments_from_words, wor
 __all__ = [
     "CARDS",
     "DEFAULT_BUDGET_GB",
+    "AnySpeechError",
     "AudioHasher",
     "Diarized",
     "Diarizer",
