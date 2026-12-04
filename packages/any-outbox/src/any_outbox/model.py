@@ -10,11 +10,11 @@ class AnyOutboxError(Exception):
     """Root of the failures this package raises itself."""
 
 
-class InTransaction(AnyOutboxError):
+class InTransactionError(AnyOutboxError):
     """An outbox step that must be its own short transaction, or an action, was reached inside an open write transaction."""
 
 
-class IntentExists(AnyOutboxError):
+class IntentExistsError(AnyOutboxError):
     """An entry with this key is already recorded; nothing was written."""
 
 

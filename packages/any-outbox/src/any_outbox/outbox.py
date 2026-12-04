@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from sqlite_store import cas_update
 
-from any_outbox.model import Entry, InTransaction, IntentExists, Observed, State
+from any_outbox.model import Entry, IntentExistsError, InTransactionError, Observed, State
 
 if TYPE_CHECKING:
     import sqlite3
@@ -40,8 +40,6 @@ def unfinished(con: sqlite3.Connection, table: str) -> tuple[Entry, ...]:
         (State.PENDING.value, State.UNCERTAIN.value),
     ).fetchall()
     return tuple(_entry(row) for row in rows)
-
-
 
 
 @dataclass
@@ -83,16 +81,16 @@ class Outbox:
     ) -> Entry:
         """Write the intent as one short transaction of its own. `admit` runs inside it and refuses by raising (a gate, a fence).
 
-        Raises IntentExists for a key already recorded and InTransaction when the connection is already in a transaction.
+        Raises IntentExistsError for a key already recorded and InTransactionError when the connection is already in a transaction.
         """
         with self._write() as con:
             if admit is not None:
                 admit(con)
             if con.execute(f"SELECT 1 FROM {self.table} WHERE key=?", (key,)).fetchone() is not None:  # noqa: S608
                 message = f"{key!r} is already recorded"
-                raise IntentExists(message)
+                raise IntentExistsError(message)
             con.execute(
-                f"INSERT INTO {self.table}({_COLUMNS}) VALUES(?,?,?,?,?,NULL,0)",  # noqa: S608
+                f"INSERT INTO {self.table}({_COLUMNS}) VALUES(?,?,?,?,?,NULL,0)",
                 (key, kind, State.PENDING.value, owner, json.dumps(payload)),
             )
         return Entry(key=key, kind=kind, state=State.PENDING, owner=owner, payload=payload)
@@ -203,7 +201,7 @@ class Outbox:
         with self.db.read() as con:
             if con.in_transaction:
                 message = "the connection is inside a write transaction; an outbox step or action needs it closed"
-                raise InTransaction(message)
+                raise InTransactionError(message)
 
     @contextmanager
     def _write(self) -> Generator[sqlite3.Connection]:
@@ -226,4 +224,3 @@ class Outbox:
                 result=None if result is None else json.dumps(result),
             )
         return replace(entry, state=state, result=result, rev=entry.rev + 1) if ours else None
-

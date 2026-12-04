@@ -79,9 +79,7 @@ def test_a_pass_settles_the_abandoned_and_leaves_live_owners_and_uncertain_answe
     _crashed(outbox, "gone")
     _crashed(outbox, "doubt")
     answers = {"gone": Observed.HAPPENED, "doubt": Observed.UNKNOWN}
-    unresolved = outbox.reconcile_pending(
-        "me", lambda e: answers[e.key], lambda e: e.key != "alive"
-    )
+    unresolved = outbox.reconcile_pending("me", lambda e: answers[e.key], lambda e: e.key != "alive")
     assert sorted((e.key, e.state) for e in unresolved) == [("alive", State.PENDING), ("doubt", State.UNCERTAIN)]
     gone = outbox.get("gone")
     assert gone is not None

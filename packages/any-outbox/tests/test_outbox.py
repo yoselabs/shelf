@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlite_store import StoreUnavailable
+from sqlite_store import StoreConnection, StoreUnavailable
 
-from any_outbox import Entry, InTransaction, IntentExists, Outbox, State, outbox_ddl
+from any_outbox import Entry, IntentExistsError, InTransactionError, Outbox, State, outbox_ddl
 
 if TYPE_CHECKING:
     import sqlite3
     from pathlib import Path
 
-    from sqlite_store import Store
+    from sqlite_store import Schema, Store
 
 
 def test_the_intent_is_committed_before_the_action_runs(outbox: Outbox, store: Store, path: Path) -> None:
@@ -62,7 +62,7 @@ def test_an_action_that_raises_leaves_its_intent_pending(outbox: Outbox) -> None
 
 def test_a_key_is_recorded_once(outbox: Outbox) -> None:
     outbox.record("k", "claim", "me", {"n": 1})
-    with pytest.raises(IntentExists):
+    with pytest.raises(IntentExistsError):
         outbox.record("k", "claim", "other", {"n": 2})
     entry = outbox.get("k")
     assert entry is not None
@@ -70,16 +70,16 @@ def test_a_key_is_recorded_once(outbox: Outbox) -> None:
 
 
 def test_admit_refuses_inside_the_intent_transaction_and_nothing_is_written(outbox: Outbox) -> None:
-    class Closed(Exception):
+    class ClosedError(Exception):
         pass
 
     def gate(con: sqlite3.Connection) -> None:
         if con.execute("SELECT 1 FROM gate WHERE open=0").fetchone() is not None:
-            raise Closed
+            raise ClosedError
 
     with outbox.db.write() as con:
         con.execute("INSERT INTO gate VALUES(0)")
-    with pytest.raises(Closed):
+    with pytest.raises(ClosedError):
         outbox.record("k", "claim", "me", None, admit=gate)
     assert outbox.get("k") is None
 
@@ -89,13 +89,17 @@ def test_an_unknown_kind_cannot_be_written(outbox: Outbox) -> None:
         outbox.record("k", "misspelt", "me", None)
 
 
-def test_a_step_inside_an_open_transaction_is_refused_so_the_intent_is_never_a_savepoint(outbox: Outbox) -> None:
+def test_a_step_inside_an_open_transaction_is_refused_so_the_intent_is_never_a_savepoint(store: Store, path: Path, schema: Schema) -> None:
+    con = store.open_rw(path)
+    assert con is not None
+    outbox = Outbox(StoreConnection(lambda: con, schema.version, store.begin_immediate), "action")
     with outbox.db.write():
-        with pytest.raises(InTransaction):
+        with pytest.raises(InTransactionError):
             outbox.record("k", "claim", "me", None)
-        with pytest.raises(InTransaction), outbox.action("k", "claim", "me", None):
+        with pytest.raises(InTransactionError), outbox.action("k", "claim", "me", None):
             pass
     assert outbox.get("k") is None
+    con.close()
 
 
 def test_a_table_name_must_be_an_identifier(store: Store, path: Path) -> None:

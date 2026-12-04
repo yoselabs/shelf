@@ -31,8 +31,10 @@ still_open = outbox.reconcile_pending(me, world, abandoned=lambda e: not alive(e
   UNCERTAIN (the world could not say), DONE (it happened), RELEASED (it did not). Put your own columns in a table beside it.
 - **One owner of the outcome:** `finish`, `release` and `uncertain` succeed only from PENDING at the `rev` you read; `adopt` swaps owner and rev,
   so of two reconcilers one wins and the other gets `None`. A body that raises leaves PENDING: its owner may be dead.
-- **The boundary is structural:** `record`, `adopt`, `finish` and the rest raise `InTransaction` on a connection already in a transaction (it would
-  nest as a savepoint and the intent would not be durable), and `action` and `reconcile` check again before your code runs.
+- **The boundary is structural:** `record`, `adopt`, `finish` and the rest raise `InTransactionError` when the connection `StoreConnection.connect`
+  returns is already in a transaction (it would nest as a savepoint and the intent would not be durable), and `action` and `reconcile` check
+  again before your code runs. A `Store.connection` (shared writer) cannot see an enclosing transaction: sqlite-store replaces a busy
+  shared writer with a new connection, so use a fixed connection (`StoreConnection(lambda: con, ...)`) where nesting is possible.
   `any_outbox.testing` proves it from the outside: `assert_no_write_lock` inside a fake action, and `calls_inside_transactions` over source.
 - **Not here:** retries (adopt, then ask the world), the drain gate (use `admit=` and `unfinished(con, table)` from your own transaction),
   an async variant (sqlite-resource has no transaction helper).

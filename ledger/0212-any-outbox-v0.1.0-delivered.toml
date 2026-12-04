@@ -1,0 +1,10 @@
+seq = 212
+date = "2026-12-04"
+event = "delivery"
+software = "any-outbox"
+release = "any-outbox-v0.1.0"
+actor = "shelf"
+consumer = "task-loop"
+verdict = ""
+cost = ""
+note = "First release: Outbox over sqlite-store (record, action, finish, release, uncertain, adopt by rev CAS, reconcile, reconcile_pending), outbox_ddl, and the transaction-boundary proofs in any_outbox.testing. Extracted from task-loop's drain_action table; the drain gate stays out (any-drain)."

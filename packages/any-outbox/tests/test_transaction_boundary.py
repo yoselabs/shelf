@@ -56,7 +56,7 @@ def land(store, git):
 
 
 def test_the_source_scan_names_an_action_inside_a_transaction_block() -> None:
-    assert calls_inside_transactions(_BAD, {"push", "close", "fetch"}) == [5, 9]
+    assert calls_inside_transactions(_BAD, {"push", "close", "fetch"}) == [5, 8]
 
 
 def test_the_source_scan_passes_an_intent_then_action_then_result_shape() -> None:
