@@ -4,6 +4,7 @@
 
 - Renamed from `any-gate-python` (2026-12-01, ADR 0008): package `gate-runner-python`, module `gate_runner_python` (`python -m gate_runner_python`), config `[tool.gate-runner.python]`, env `GATE_RUNNER_FULL`. Entries below keep the old name; old `any-gate-python-v*` tags stay.
 - `run_tests` drops `PYTHONDONTWRITEBYTECODE` from the environment of every pytest process (agent hosts set it; each child Python then recompiled every import on every start, about 2x CPU on a2kay's server-starting tests, a2kay-8dei). Every other variable passes through unchanged.
+- The reads audit counts `git rev-parse --show-toplevel`, `--show-cdup` and `--git-common-dir` in a file that spawns a subprocess as a hop to the repo root, so a test cannot read root files unseen by asking git for the root.
 
 ## 0.4.1
 
