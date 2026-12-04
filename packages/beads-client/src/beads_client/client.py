@@ -14,7 +14,7 @@ from child_env import find
 
 from beads_client.classify import LOCKED, PUSH_REJECTED, error_of, loads
 from beads_client.errors import BdError, malformed, version_mismatch
-from beads_client.records import Bead, Comment, NewBead, beads_of, comments_of
+from beads_client.records import Bead, Comment, NewBead, Revision, beads_of, comments_of, revisions_of
 from beads_client.runner import BdRun, Runner, subprocess_runner
 
 if TYPE_CHECKING:
@@ -136,7 +136,8 @@ class Bd:
         r = self._must("comments", bead)
         return comments_of(loads(r.out), r.out)
 
-    def find(self, status: str = "", label: str = "", *, include_closed: bool = False) -> list[Bead]:
+    def find(self, status: str = "", label: str = "", *, include_closed: bool = False, external_ref: str = "") -> list[Bead]:
+        """The beads matching every filter given; ``external_ref`` is bd's exact match on the key a bead is held under."""
         a = ["list", "-n", "0"]
         if include_closed:
             a.append("--all")
@@ -144,7 +145,14 @@ class Bd:
             a += ["--status", status]
         if label:
             a += ["--label", label]
+        if external_ref:
+            a += ["--external-ref", external_ref]
         return self._beads(self._must(*a).out)
+
+    def history(self, bead: str) -> list[Revision]:
+        """The states the bead's text and status went through, oldest first, from bd's record of each database commit."""
+        r = self._must("history", bead)
+        return revisions_of(loads(r.out), r.out)
 
     def ready(self, label: str = "") -> list[Bead]:
         return self._beads(self._must("ready", "-n", "0", *(["--label", label] if label else [])).out)
@@ -270,11 +278,22 @@ class Bd:
         """Refresh the caller's lease on a bead it holds in_progress; raises once the lease was reclaimed or the bead closed."""
         self._must("heartbeat", bead)
 
-    def close(self, bead: str, reason: str, *, if_assignee: str | None = None) -> None:
-        if if_assignee is not None:
-            # bd close has no fence and bd update sets no close reason: fence with a same-value update, then close
-            self.update(bead, assignee=if_assignee, if_assignee=if_assignee)
+    def close(self, bead: str, reason: str, *, if_assignee: str | None = None, if_status: str | None = None) -> None:
+        # bd close has no fence and bd update sets no close reason: fence with a same-value update, then close. The two calls are
+        # not atomic: a write landing between them is closed over.
+        self._fence_first(bead, if_assignee, if_status)
         self._must("close", bead, "--reason", reason)
+
+    def reopen(self, bead: str, *, if_assignee: str | None = None) -> None:
+        """Set a closed bead back to open (bd clears its close time). Atomic: bd compares ``closed`` and writes in one call, so a
+        bead that is not closed raises BdError("precondition") with nothing written. ``if_assignee`` fences the holder too."""
+        self.update(bead, status="open", if_status="closed", if_assignee=if_assignee)
+
+    def _fence_first(self, bead: str, if_assignee: str | None, if_status: str | None) -> None:
+        if if_status is not None:
+            self.update(bead, status=if_status, if_status=if_status, if_assignee=if_assignee)
+        elif if_assignee is not None:
+            self.update(bead, assignee=if_assignee, if_assignee=if_assignee)
 
     def add_dep(self, bead: str, depends_on: str, dep_type: str = "") -> None:
         """``bead`` depends on ``depends_on`` (bd's default type is blocks). An existing edge of another type raises."""
@@ -340,8 +359,7 @@ class Bd:
             return _LOCKS.setdefault((self.cwd or "", bead, key), threading.Lock())
 
     def add_label(self, bead: str, label: str, *, if_assignee: str | None = None) -> None:
-        if if_assignee is not None:
-            self.update(bead, assignee=if_assignee, if_assignee=if_assignee)
+        self._fence_first(bead, if_assignee, None)
         self._must("label", "add", bead, label)
 
     def remove_label(self, bead: str, label: str) -> None:
@@ -381,6 +399,8 @@ def create_argv(new: NewBead) -> list[str]:
             a += [flag, val]
     if new.priority is not None:
         a += ["--priority", str(new.priority)]
+    if new.external_ref:
+        a += ["--external-ref", new.external_ref]
     if new.labels:
         a += ["--labels", ",".join(new.labels)]
     if new.deps:

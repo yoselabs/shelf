@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "ogy"
+software = "any-tracker"
+why = "ogy's tracker sync (tools/ogy_beads.py) plans and applies the work left as tasks in bd; the plan, the fences and the duplicate handling are generic and move here so ogy stays tracker-blind (decision software/cli/decision/work-to-tracker, answered ogy-writes-staged)."
+needs = "plan(wanted, held, policy) and apply over a Tracker keyed by external ref; BeadsTracker for bd; FakeTracker for tests."
+sponsor = "yoselabs"
+requester = "ogy"
+status = "active"          # active | retired

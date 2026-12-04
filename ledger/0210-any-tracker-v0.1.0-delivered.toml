@@ -1,0 +1,10 @@
+seq = 210
+date = "2026-12-04"
+event = "delivery"
+software = "any-tracker"
+release = "any-tracker-v0.1.0"
+actor = "shelf"
+consumer = "ogy"
+verdict = ""
+cost = ""
+note = "First release: Tracker protocol keyed by external ref, pure plan(wanted, held, policy), fenced apply, BeadsTracker over beads-client 0.8.0; a real-bd lane runs the shared contract."

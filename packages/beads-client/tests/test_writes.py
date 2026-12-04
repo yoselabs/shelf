@@ -323,3 +323,29 @@ def test_comment_once_rejects_a_key_that_cannot_be_a_marker(bd: Bd) -> None:
     for key in ("", "  ", "a]b", "a\nb"):
         with pytest.raises(ValueError, match="comment key"):
             bd.comment_once("a-1", "x", key=key)
+
+
+def test_create_passes_the_external_ref(bd: Bd, script: Script) -> None:
+    script.say(fixture("create.json"))
+    bd.create(NewBead("T", external_ref="kb:a/b"))
+    assert argv(script) == ["create", "T", "--type", "task", "--external-ref", "kb:a/b"]
+
+
+def test_close_fences_with_a_same_value_update_then_closes(bd: Bd, script: Script) -> None:
+    bd.close("a-1", "done", if_status="open", if_assignee="")
+    assert [argv(script, n) for n in (0, 1)] == [
+        ["update", "a-1", "--status", "open", "--if-assignee", "", "--if-status", "open"],
+        ["close", "a-1", "--reason", "done"],
+    ]
+    script.calls.clear()
+    bd.close("a-1", "done", if_assignee="w")
+    assert argv(script, 0) == ["update", "a-1", "--if-assignee", "w", "--assignee", "w"]
+
+
+def test_reopen_is_one_fenced_call_that_needs_the_bead_closed(bd: Bd, script: Script) -> None:
+    bd.reopen("a-1", if_assignee="w")
+    assert argv(script) == ["update", "a-1", "--status", "open", "--if-assignee", "w", "--if-status", "closed"]
+    script.say(fixture("guard_mismatch.json"), err='Error updating a-1: status mismatch: a-1 has status "open", expected "closed"', code=13)
+    with pytest.raises(BdError) as e:
+        bd.reopen("a-1")
+    assert e.value.kind == "precondition"

@@ -213,3 +213,36 @@ def test_backend_failures_and_mixed_diagnostics_never_become_absent(bd: Bd, scri
         bd.show("zz-x")
     assert caught.value.kind == "other"
     assert err in caught.value.text
+
+
+def test_find_filters_on_the_external_ref_and_reads_it_back(bd: Bd, script: Script) -> None:
+    script.say('[{"id": "z-1", "title": "T", "external_ref": "kb:a", "comment_count": 2}]')
+    [bead] = bd.find(include_closed=True, external_ref="kb:a")
+    assert script.calls[0][3:] == ["list", "-n", "0", "--all", "--external-ref", "kb:a", "--json"]
+    assert (bead.external_ref, bead.comment_count) == ("kb:a", 2)
+
+
+def test_a_bead_with_no_ref_or_count_reads_as_empty_and_zero(bd: Bd, script: Script) -> None:
+    script.say(fixture("show.json"))
+    bead = bd.show("zz-6q8")
+    assert bead is not None
+    assert (bead.external_ref, bead.comment_count) == ("", 0)
+
+
+def _row(title: str, status: str, when: str, description: str = "d") -> dict[str, object]:
+    return {"CommitHash": when, "CommitDate": when, "Issue": {"id": "z-1", "title": title, "description": description, "status": status}}
+
+
+def test_history_is_the_states_oldest_first_without_the_commits_that_changed_nothing(bd: Bd, script: Script) -> None:
+    newest_first = [_row("B", "open", "t3"), _row("B", "open", "t2"), _row("A", "open", "t1"), _row("A", "open", "t0")]
+    script.say(json.dumps(newest_first))
+    assert [(r.title, r.status) for r in bd.history("z-1")] == [("A", "open"), ("B", "open")]
+    assert script.calls[0][3:] == ["history", "z-1", "--json"]
+
+
+@pytest.mark.parametrize("out", ["", "{}", "[1]", '[{"Issue": 3}]'])
+def test_history_malformed_reply_raises(bd: Bd, script: Script, out: str) -> None:
+    script.say(out)
+    with pytest.raises(BdError) as e:
+        bd.history("z-1")
+    assert e.value.kind == "malformed"

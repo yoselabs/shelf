@@ -63,6 +63,18 @@ class Bead:
     created_at: str = ""
     closed_at: str = ""
     updated_at: str = ""
+    external_ref: str = ""  # the key a tracker outside bd holds this bead under (`bd create --external-ref`); "" when none
+    comment_count: int = 0
+
+
+@dataclass(frozen=True)
+class Revision:
+    """One state of a bead as bd's history recorded it: the text and status after a commit of the database."""
+
+    at: str
+    title: str
+    description: str
+    status: str
 
 
 @dataclass(frozen=True)
@@ -76,6 +88,7 @@ class NewBead:
     parent: str = ""
     deps: tuple[str, ...] = ()
     no_inherit_labels: bool = False
+    external_ref: str = ""
     id: str = ""
 
 
@@ -143,6 +156,8 @@ def bead_of(d: Mapping[str, object]) -> Bead:
         created_at=_str(d, "created_at"),
         closed_at=_str(d, "closed_at"),
         updated_at=_str(d, "updated_at"),
+        external_ref=_str(d, "external_ref"),
+        comment_count=count if isinstance(count := d.get("comment_count"), int) and not isinstance(count, bool) else 0,
     )
 
 
@@ -152,6 +167,20 @@ def beads_of(data: object, raw: str = "") -> list[Bead]:
     if rows is None or any(not isinstance(r, dict) or not isinstance(r.get("id"), str) or not r["id"] for r in rows):
         raise malformed(raw.strip()[:500])
     return [bead_of(r) for r in rows]
+
+
+def revisions_of(data: object, raw: str = "") -> list[Revision]:
+    """bd's history rows, newest first, as the states a bead went through, oldest first; a commit that left the text and status as
+    they were adds nothing (bd prints one row per commit of the database, whether the bead changed or not)."""
+    if not isinstance(data, list) or any(not isinstance(r, dict) or not isinstance(r.get("Issue"), dict) for r in data):
+        raise malformed(raw.strip()[:500])
+    states: list[Revision] = []
+    for row in reversed(data):
+        issue = row["Issue"]
+        state = Revision(_str(row, "CommitDate"), _text(issue, "title"), _text(issue, "description"), _str(issue, "status"))
+        if not states or (states[-1].title, states[-1].description, states[-1].status) != (state.title, state.description, state.status):
+            states.append(state)
+    return states
 
 
 def comments_of(data: object, raw: str = "") -> list[Comment]:

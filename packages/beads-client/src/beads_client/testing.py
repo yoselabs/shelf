@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, ClassVar
 
 from beads_client.errors import BdError, ErrorKind
 from beads_client.records import Bead, Dep
@@ -34,34 +35,79 @@ class Script:
 
 
 class FakeBdRunner:
-    """A stateful stand-in for bd's ``create`` (with ``--id``), ``show``, ``list`` and ``update`` over an in-memory backlog.
+    """A stateful stand-in for bd over an in-memory backlog: ``create`` (``--id``, ``--external-ref``, ``--labels``), ``show``, ``list``
+    (``--all``, ``--label``, ``--status``, ``--external-ref``), ``update`` (text, status, assignee, ``--claim``, metadata and both
+    ``--if-`` fences), ``close``, ``comments`` (list and add) and ``history``.
 
     A Runner: pass it to ``Bd(run=...)``. ``beads`` holds bd's own JSON rows by id; ``calls`` records every argv.
-    Verbs and flags it does not know answer exit 1, so a test cannot pass on a call the real bd would refuse.
+    Verbs and flags it does not know answer exit 1, so a test cannot pass on a call the real bd would refuse. Like bd 1.3.1 it
+    does not keep an external ref unique, and it records one history row per write, changed or not.
     """
+
+    _BOOLEAN = frozenset({"--all", "--claim", "--no-inherit-labels"})
+    _KNOWN: ClassVar[dict[str, frozenset[str]]] = {
+        "create": frozenset(
+            {
+                "--type",
+                "--id",
+                "--description",
+                "--acceptance",
+                "--parent",
+                "--priority",
+                "--labels",
+                "--deps",
+                "--external-ref",
+                "--no-inherit-labels",
+            }
+        ),
+        "show": frozenset(),
+        "list": frozenset({"-n", "--all", "--status", "--label", "--external-ref"}),
+        "update": frozenset(
+            {"--title", "--description", "--status", "--assignee", "--notes", "--claim", "--set-metadata", "--if-status", "--if-assignee"}
+        ),
+        "close": frozenset({"--reason"}),
+        "comments": frozenset(),
+        "history": frozenset(),
+    }
 
     def __init__(self) -> None:
         self.beads: dict[str, dict[str, object]] = {}
         self.calls: list[list[str]] = []
+        self._comments: dict[str, list[dict[str, str]]] = {}
+        self._history: dict[str, list[dict[str, object]]] = {}
 
     def seed(self, bead_id: str, *, title: str = "", description: str = "", status: str = "open") -> None:
         self.beads[bead_id] = {"id": bead_id, "title": title, "description": description, "status": status}
 
     def __call__(self, argv: list[str], _cwd: str | None) -> BdRun:
         self.calls.append(argv)
-        verb, *rest = argv[3:-1]
-        handler = {"create": self._create, "show": self._show, "list": self._list, "update": self._update}.get(verb)
-        return handler(rest) if handler else BdRun(1, "", f"unknown command {verb!r}")
+        actor, (verb, *rest) = argv[2], argv[3:-1]
+        handlers = {
+            "create": self._create,
+            "show": self._show,
+            "list": self._list,
+            "update": partial(self._update, actor=actor),
+            "close": self._close,
+            "comments": partial(self._comments_verb, actor=actor),
+            "history": self._history_of,
+        }
+        handler = handlers.get(verb)
+        if handler is None:
+            return BdRun(1, "", f"unknown command {verb!r}")
+        _, flags = self._flags(rest)
+        if unknown := sorted(set(flags) - self._KNOWN[verb]):
+            return BdRun(1, "", f"unknown flag: {unknown[0]}")
+        return handler(rest)
 
-    @staticmethod
-    def _flags(args: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    @classmethod
+    def _flags(cls, args: list[str]) -> tuple[list[str], dict[str, list[str]]]:
         positional: list[str] = []
         flags: dict[str, list[str]] = {}
         i = 0
         while i < len(args):
             if args[i].startswith("-"):
                 name = args[i]
-                if name == "--all":
+                if name in cls._BOOLEAN:
                     flags.setdefault(name, []).append("")
                     i += 1
                 else:
@@ -75,6 +121,27 @@ class FakeBdRunner:
     def _missing(self, bead_id: str) -> BdRun:
         return BdRun(1, "", f"Issue {bead_id} not found")
 
+    @staticmethod
+    def _labels(row: dict[str, object]) -> list[object]:
+        labels = row.get("labels")
+        return labels if isinstance(labels, list) else []
+
+    def _row(self, bead_id: str) -> dict[str, object]:
+        row = dict(self.beads[bead_id])
+        row["comment_count"] = len(self._comments.get(bead_id, []))
+        return row
+
+    def _record(self, bead_id: str) -> None:
+        row = self.beads[bead_id]
+        issue = {k: row.get(k, "") for k in ("id", "title", "description", "status")}
+        self._history.setdefault(bead_id, []).append(
+            {
+                "CommitHash": f"c{sum(map(len, self._history.values()))}",
+                "CommitDate": f"t{sum(map(len, self._history.values())):06d}",
+                "Issue": issue,
+            }
+        )
+
     def _create(self, args: list[str]) -> BdRun:
         (title,), flags = self._flags(args)
         bead_id = flags["--id"][0] if "--id" in flags else f"fake-{len(self.beads) + 1}"
@@ -82,32 +149,98 @@ class FakeBdRunner:
             return BdRun(1, "", f"issue {bead_id} already exists")
         row: dict[str, object] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
         row["description"] = flags.get("--description", [""])[0]
+        if "--external-ref" in flags:
+            row["external_ref"] = flags["--external-ref"][0]
+        if "--labels" in flags:
+            row["labels"] = flags["--labels"][0].split(",")
         self.beads[bead_id] = row
+        self._record(bead_id)
         return BdRun(0, json.dumps(row), "")
 
     def _show(self, args: list[str]) -> BdRun:
         row = self.beads.get(args[0])
-        return BdRun(0, json.dumps([row]), "") if row else self._missing(args[0])
+        return BdRun(0, json.dumps([self._row(args[0])]), "") if row else self._missing(args[0])
 
     def _list(self, args: list[str]) -> BdRun:
         _, flags = self._flags(args)
-        rows = [r for r in self.beads.values() if "--all" in flags or r["status"] != "closed"]
-        return BdRun(0, json.dumps(rows), "")
+        wanted_labels = flags.get("--label", [])
+        statuses: list[str] = flags["--status"][0].split(",") if "--status" in flags else []
+        rows = [
+            self._row(bead_id)
+            for bead_id, r in self.beads.items()
+            if ("--all" in flags or r["status"] != "closed")
+            and (not statuses or r["status"] in statuses)
+            and all(label in self._labels(r) for label in wanted_labels)
+            and ("--external-ref" not in flags or r.get("external_ref") == flags["--external-ref"][0])
+        ]
+        return BdRun(0, json.dumps(rows) if rows else "", "")
 
-    def _update(self, args: list[str]) -> BdRun:
+    def _update(self, args: list[str], *, actor: str) -> BdRun:
         (bead_id,), flags = self._flags(args)
         row = self.beads.get(bead_id)
         if row is None:
             return self._missing(bead_id)
-        for flag, key in (("--title", "title"), ("--description", "description"), ("--status", "status")):
+        stale = self._stale(bead_id, row, flags)
+        if stale:
+            return BdRun(
+                13,
+                json.dumps({"error": f"1 of 1 issues failed to update: {stale}", "guard_mismatch": True}),
+                f"Error updating {bead_id}: {stale}",
+            )
+        if "--claim" in flags:
+            holder = row.get("assignee", "")
+            if holder and holder != actor:
+                return BdRun(1, "", f"Error updating {bead_id}: issue already claimed by {holder}")
+            row["assignee"], row["status"] = actor, "in_progress"
+        for flag, key in (("--title", "title"), ("--description", "description"), ("--status", "status"), ("--assignee", "assignee")):
             if flag in flags:
                 row[key] = flags[flag][0]
+        if flags.get("--status") == ["open"]:
+            row.pop("closed_at", None)
+            row.pop("close_reason", None)
         for pair in flags.get("--set-metadata", []):
             name, _, value = pair.partition("=")
             meta = row.setdefault("metadata", {})
             if isinstance(meta, dict):
                 meta[name] = value
-        return BdRun(0, json.dumps([row]), "")
+        self._record(bead_id)
+        return BdRun(0, json.dumps([self._row(bead_id)]), "")
+
+    @staticmethod
+    def _stale(bead_id: str, row: dict[str, object], flags: dict[str, list[str]]) -> str:
+        if "--if-status" in flags and row.get("status") != flags["--if-status"][0]:
+            return f'status mismatch: {bead_id} has status "{row.get("status")}", expected "{flags["--if-status"][0]}"'
+        if "--if-assignee" in flags and row.get("assignee", "") != flags["--if-assignee"][0]:
+            return f'assignee mismatch: {bead_id} is held by "{row.get("assignee", "")}", expected "{flags["--if-assignee"][0]}"'
+        return ""
+
+    def _close(self, args: list[str]) -> BdRun:
+        (bead_id,), flags = self._flags(args)
+        row = self.beads.get(bead_id)
+        if row is None:
+            return self._missing(bead_id)
+        row["status"], row["close_reason"] = "closed", flags.get("--reason", [""])[0]
+        self._record(bead_id)
+        return BdRun(0, json.dumps([self._row(bead_id)]), "")
+
+    def _comments_verb(self, args: list[str], *, actor: str) -> BdRun:
+        positional, _ = self._flags(args)
+        if positional[0] == "add":
+            _, bead_id, text = positional
+            if bead_id not in self.beads:
+                return self._missing(bead_id)
+            self._comments.setdefault(bead_id, []).append({"author": actor, "text": text, "created_at": ""})
+            self._record(bead_id)
+            return BdRun(0, json.dumps(self._comments[bead_id][-1]), "")
+        if positional[0] not in self.beads:
+            return self._missing(positional[0])
+        return BdRun(0, json.dumps(self._comments.get(positional[0], [])), "")
+
+    def _history_of(self, args: list[str]) -> BdRun:
+        (bead_id,), _ = self._flags(args)
+        if bead_id not in self.beads:
+            return self._missing(bead_id)
+        return BdRun(0, json.dumps(list(reversed(self._history.get(bead_id, [])))), "")
 
 
 class FakeTaskReadClient:

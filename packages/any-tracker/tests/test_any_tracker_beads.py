@@ -1,0 +1,129 @@
+"""The bd adapter, through the one contract: over beads-client's in-memory bd every commit, over a real bd in the slow lane."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from typing import TYPE_CHECKING
+
+import pytest
+from beads_client import Bd, BdError, BdRun, NewBead
+from beads_client.testing import FakeBdRunner
+
+from any_tracker import Item, TrackerError, apply, plan
+from any_tracker.beads import BeadsTracker
+from any_tracker.testing import Rig, tracker_contract
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+LABEL = "kb"
+
+
+def rig_over(bd: Bd, other: Bd) -> Rig:
+    def claim(task_id: str) -> None:
+        other.claim(task_id)
+
+    def note(task_id: str) -> None:
+        other.comment(task_id, "a note")
+
+    return Rig(BeadsTracker(bd), LABEL, claim, note)
+
+
+def test_the_adapter_over_the_in_memory_bd_meets_the_contract() -> None:
+    def make() -> Rig:
+        fake = FakeBdRunner()
+        return rig_over(Bd("sync", exe="bd", run=fake), Bd("someone", exe="bd", run=fake))
+
+    tracker_contract(make)
+
+
+def test_a_key_held_by_a_task_without_the_label_is_never_duplicated() -> None:
+    fake = FakeBdRunner()
+    bd = Bd("sync", exe="bd", run=fake)
+    bd.create(NewBead("by hand", external_ref="kb:a"))
+    with pytest.raises(TrackerError) as refused:
+        apply_create(BeadsTracker(bd))
+    assert refused.value.kind == "key_held"
+    assert len(fake.beads) == 1
+
+
+def apply_create(tracker: BeadsTracker) -> None:
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+
+
+def test_a_second_holder_that_appears_during_a_create_is_closed_and_reported() -> None:
+    fake = FakeBdRunner()
+    seen = {"lists": 0}
+
+    def racing(argv: list[str], cwd: str | None) -> BdRun:
+        out = fake(argv, cwd)
+        if argv[3] == "list" and "--external-ref" in argv:
+            seen["lists"] += 1
+            if seen["lists"] == 1:  # the look before the write finds nothing; then a rival writes first
+                fake.beads["rival-1"] = {"id": "rival-1", "title": "rival", "status": "open", "external_ref": "kb:a"}
+        return out
+
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=racing))
+    with pytest.raises(TrackerError) as refused:
+        apply_create(tracker)
+    assert (refused.value.kind, refused.value.ids) == ("key_held", ("rival-1",))
+    assert [b["status"] for b in fake.beads.values() if b["id"] != "rival-1"] == ["closed"]
+
+
+def test_a_bd_failure_is_a_tracker_failure() -> None:
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=lambda _a, _c: BdRun(1, "", "database busy"), lock_retries=0))
+    with pytest.raises(TrackerError) as failed:
+        tracker.list(LABEL)
+    assert failed.value.kind == "failed"
+    assert isinstance(failed.value.__cause__, BdError)
+
+
+@pytest.fixture
+def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
+    """A bd database of its own in a temp directory; the first write is refused unless `bd where` names it."""
+    work = tmp_path / "work"
+    work.mkdir()
+    env = dict(os.environ)
+    for name in [n for n in env if n.startswith(("GIT_", "BEADS_", "BD_"))]:
+        del env[name]
+    env["HOME"] = str(tmp_path)
+    env["GIT_CONFIG_GLOBAL"] = str(tmp_path / "gitconfig")
+    git = ["git", "-C", str(work)]
+    subprocess.run([*git, "init", "-q"], check=True, env=env, timeout=60)
+    ran = subprocess.run(
+        ["bd", "init", "--non-interactive", "--skip-hooks", "--prefix", "lane"],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stderr
+    bd = Bd("sync", str(work), env=env, timeout=60)
+    where = json.loads(
+        subprocess.run(["bd", "where", "--json"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=True).stdout
+    )
+    assert where["path"].startswith(str(tmp_path)), f"bd would write outside the temp directory: {where['path']}"
+    bd.check_version()
+    return bd, Bd("someone", str(work), env=env, timeout=60)
+
+
+@pytest.mark.slow(budget=120, reason="a real bd database: every call starts the bd process, about a second each")
+def test_a_real_bd_meets_the_contract(real_bd: tuple[Bd, Bd]) -> None:
+    bd, other = real_bd
+    tracker_contract(lambda: rig_over(bd, other))
+
+
+@pytest.mark.slow(budget=60, reason="a real bd database: every call starts the bd process, about a second each")
+def test_a_real_bd_settles_a_plan_with_text_bd_may_reshape(real_bd: tuple[Bd, Bd]) -> None:
+    bd, _ = real_bd
+    tracker = BeadsTracker(bd)
+    items = [
+        Item("kb:x", "Title with: colon", "  lead\n\n- list\n\n```\ncode\n```\n\ntrailing  \n\n", (LABEL,)),
+        Item("kb:y", "Empty body", "", (LABEL,)),
+    ]
+    apply(tracker, plan(items, tracker.list(LABEL)))
+    assert not plan(items, tracker.list(LABEL))

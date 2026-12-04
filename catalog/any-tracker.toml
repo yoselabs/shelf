@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-tracker"
+kind = "any-lib"
+tier = "T1"
+release = "any-tracker-v0.1.0"
+capability = "Stop caring which tracker holds your tasks — a protocol keyed by an external ref (list, create, update, close, reopen, comment, history), a pure plan from wanted items and held tasks (create, rewrite, close, reopen, warn), writes fenced on the state that was read so a stale read fails loudly instead of duplicating, and a bd adapter."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from ogy's tools/ogy_beads.py (plan, apply) on Fable's tracker strategy of 2026-12-03: the plan takes held tasks as plain data (a cache can stand in later), the key is the tracker's external ref, every write carries the state it was planned from. The protocol and plan are stdlib only; the bd adapter composes beads-client behind the `beads` extra. bd keeps no external ref unique, so the adapter looks the key up before and after a create. Tested over an in-memory tracker, beads-client's in-memory bd and a real bd database (slow lane). Born candidate."

@@ -3,7 +3,7 @@
 from beads_client.client import TESTED_BELOW, TESTED_FROM, Bd, SyncResult
 from beads_client.errors import BdError, ErrorKind
 from beads_client.reads import ReadyReadClient, TaskReadClient
-from beads_client.records import DEP_BLOCKS, Bead, BeadStatus, Comment, Dep, NewBead
+from beads_client.records import DEP_BLOCKS, Bead, BeadStatus, Comment, Dep, NewBead, Revision
 from beads_client.runner import BdRun, Runner, subprocess_runner
 
 __all__ = [
@@ -20,6 +20,7 @@ __all__ = [
     "ErrorKind",
     "NewBead",
     "ReadyReadClient",
+    "Revision",
     "Runner",
     "SyncResult",
     "TaskReadClient",
