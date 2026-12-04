@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from any_tracker import Close, Create, Held, Item, Policy, Reopen, Rewrite, Warn, fingerprint, line, plan
+from any_tracker.plan import DONE, GONE
 
 
 def item(key: str, title: str = "T", body: str = "b", *, owed: bool = True) -> Item:
@@ -65,8 +66,10 @@ def test_a_closed_task_with_owed_work_warns_and_is_never_made_again() -> None:
 
 
 def test_a_task_the_sync_closed_is_reopened_when_owed_again_but_one_closed_otherwise_warns() -> None:
-    mine = replace(held("a", closed=True), close_reason="work item gone")
-    assert kinds([item("a")], [mine]) == ["Reopen"]
+    for reason in (GONE, DONE, "work item gone", "work done"):  # the last two: closed by 0.1.0
+        mine = replace(held("a", closed=True), close_reason=reason)
+        assert kinds([item("a")], [mine]) == ["Reopen"]
+    assert len(GONE) >= 20 and len(DONE) >= 20  # bd lints close reasons
     assert kinds([item("a")], [replace(held("a", closed=True), close_reason="done by hand")]) == ["Warn"]
 
 

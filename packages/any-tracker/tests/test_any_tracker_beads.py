@@ -132,7 +132,7 @@ def test_a_bd_failure_is_a_tracker_failure() -> None:
 
 @pytest.fixture
 def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
-    """A bd database of its own in a temp directory; the first write is refused unless `bd where` names it."""
+    """A strict bd database (validation on) in a temp directory; a write is refused unless `bd where` names it."""
     work = tmp_path / "work"
     work.mkdir()
     env = dict(os.environ)
@@ -152,6 +152,11 @@ def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
         check=False,
     )
     assert ran.returncode == 0, ran.stderr
+    for key, value in (("validation.on-create", "error"), ("validation.on-close", "error"), ("create.require-description", "true")):
+        strict = subprocess.run(
+            ["bd", "config", "set", key, value], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False
+        )
+        assert strict.returncode == 0, strict.stderr
     bd = Bd("sync", str(work), env=env, timeout=60)
     where = json.loads(
         subprocess.run(["bd", "where", "--json"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=True).stdout

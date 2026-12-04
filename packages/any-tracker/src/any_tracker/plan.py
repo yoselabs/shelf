@@ -11,8 +11,9 @@ if TYPE_CHECKING:
     from any_tracker.model import Held, Item
 
 WarnKind = Literal["duplicate_key", "closed_owed", "unkeyed"]
-GONE = "work item gone"
-DONE = "work done"
+GONE = "closed by sync: its work item is gone"  # bd lints close reasons (20 characters minimum); these say who closed and why
+DONE = "closed by sync: its work is done"
+OWN_CLOSE_REASONS = (GONE, DONE, "work item gone", "work done")  # the last two are what 0.1.0 wrote; its closes still count as ours
 GONE_NOTE = "Closed by the sync: its work item is gone. The task was claimed or touched, so this says why."
 
 
@@ -148,7 +149,7 @@ def _absent(item: Item, shut: list[Held], policy: Policy) -> list[Step]:
     warning (or a reopen, when the policy says so)."""
     if not shut:
         return [Create(item)] if policy.create else []
-    own_close = len(shut) == 1 and shut[0].close_reason in (GONE, DONE)  # the sync closed it; its work came back
+    own_close = len(shut) == 1 and shut[0].close_reason in OWN_CLOSE_REASONS  # the sync closed it; its work came back
     if own_close or (policy.closed_owed == "reopen" and len(shut) == 1):
         return [Reopen(shut[0], item)]
     return [Warn("closed_owed", item.key, tuple(h.id for h in shut), "a closed task holds this key but its work is still owed")]

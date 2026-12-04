@@ -17,7 +17,17 @@ if TYPE_CHECKING:
     from beads_client import Bead
 
 
+ACCEPTANCE = "The work this task names is done."  # a strict bd lints a task without acceptance criteria
+NO_BODY = "(no description)"  # a strict bd refuses an empty description; read back as an empty body
 MARK = "[any-tracker]"  # last line of every comment this adapter writes
+
+
+def _written(body: str) -> str:
+    return body if body.strip() else NO_BODY
+
+
+def _read(description: str) -> str:
+    return "" if description == NO_BODY else description
 
 
 def _version(status: str, assignee: str) -> str:
@@ -29,7 +39,7 @@ def _held(bead: Bead, *, written_in: bool) -> Held:
     return Held(
         bead.id,
         bead.external_ref,
-        fingerprint(bead.title, bead.description),
+        fingerprint(bead.title, _read(bead.description)),
         closed=bead.status == "closed",
         touched=touched,
         version=_version(bead.status, bead.assignee),
@@ -74,7 +84,15 @@ class BeadsTracker:
             if holders := [b.id for b in self._holders(item.key)]:
                 msg = f"{item.key!r} is held by {', '.join(holders)}"
                 raise key_held(msg, tuple(holders))
-            made = self._bd.create(NewBead(item.title, description=item.body, labels=item.labels, external_ref=item.key))
+            made = self._bd.create(
+                NewBead(
+                    item.title,
+                    description=_written(item.body),
+                    acceptance_criteria=ACCEPTANCE,
+                    labels=item.labels,
+                    external_ref=item.key,
+                )
+            )
             first = self._holders(item.key)[0]
             if first.id != made:  # the earliest keeps the key; each racer decides the same way, so exactly one is left
                 self._bd.force_close(made, "duplicate key: another task took it first")
@@ -87,7 +105,7 @@ class BeadsTracker:
     def update(self, held: Held, item: Item, /) -> Held:
         status, assignee = _fence(held)
         try:
-            self._bd.update(held.id, title=item.title, description=item.body, if_status=status, if_assignee=assignee)
+            self._bd.update(held.id, title=item.title, description=_written(item.body), if_status=status, if_assignee=assignee)
         except BdError as error:
             raise _failed(error) from error
         return replace(held, fingerprint=item.fingerprint)
