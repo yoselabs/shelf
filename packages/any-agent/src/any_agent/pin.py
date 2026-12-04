@@ -76,16 +76,16 @@ def installed_version(exe: str, env: Mapping[str, str], timeout: float = VERSION
 
 
 def require_pin(pin: HarnessPin, exe: str, env: Mapping[str, str]) -> str:
-    """The installed version when it is the pinned one; else `HarnessDriftError` (a binary that does not say its version drifted too)."""
+    """The pinned version when the binary reports it; else `HarnessDriftError` (a binary that does not say its version drifted too)."""
     found = installed_version(exe, env)
     if found != pin.version:
         raise HarnessDriftError(pin, found or "no version reported")
-    return found
+    return pin.version
 
 
 def check_stream(pin: HarnessPin, summary: Summary) -> None:
-    """After a run: raise `HarnessDriftError` when the stream reported another version, or another model than a pinned one. What the stream does
-    not say ("") passes: the harness could not tell, which `require_pin` already covered."""
+    """After a run: raise `HarnessDriftError` when the stream reported another version, or another model than a pinned one. What the
+    stream does not say ("") passes: the harness could not tell, which `require_pin` already covered."""
     if summary.harness_version and summary.harness_version != pin.version:
         raise HarnessDriftError(pin, summary.harness_version)
     if pin.model and summary.model and summary.model != pin.model:

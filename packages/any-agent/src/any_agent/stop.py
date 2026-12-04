@@ -107,11 +107,11 @@ class StopReason(enum.StrEnum):
                 return StopCause.PARENT_LOST
             case StopReason.CALLER:
                 return StopCause.CALLER_EXIT
-            case _ as other:
-                assert_never(other)
+            case _:
+                assert_never(self)
 
 
-def why(cause: StopCause) -> str:
+def _why(cause: StopCause) -> str:
     """The clause that says why a stop of this cause was made."""
     match cause:
         case StopCause.DEADLINE:
@@ -144,8 +144,8 @@ def why(cause: StopCause) -> str:
             return "its supervising parent disappeared"
         case StopCause.CALLER_EXIT:
             return "its supervising call exited exceptionally"
-        case _ as other:
-            assert_never(other)
+        case _:
+            assert_never(cause)
 
 
 _SIGNALS: dict[int, str] = {signal.SIGHUP: "SIGHUP", signal.SIGINT: "SIGINT", signal.SIGKILL: "SIGKILL", signal.SIGTERM: "SIGTERM"}
@@ -182,7 +182,7 @@ def sentence(facts: StopFacts, report: Delivery | None, rc: int | None, *, gone:
         text += "The supervisor sent " + ("SIGTERM" if report is not None and report.term_delivered else "SIGKILL")
     else:
         text += f"The supervisor requested an agent stop with {signal_name(requested_signal)}"
-    text += " because " + why(cause) + "."
+    text += " because " + _why(cause) + "."
     if report is not None and report.term_delivered and report.kill_delivered:
         text += " It escalated to SIGKILL."
     if not delivered:

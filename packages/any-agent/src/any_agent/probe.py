@@ -55,8 +55,8 @@ def verdict(rc: int | None) -> str:
             return "the shared temp folder is writable inside the sandbox, so it does not enforce the policy"
         case ProbeExit.ENV_MISSING:
             return "an expected environment variable did not reach the sandboxed shell"
-        case _ as other:
-            assert_never(other)
+        case _:
+            assert_never(code)
 
 
 def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> int:

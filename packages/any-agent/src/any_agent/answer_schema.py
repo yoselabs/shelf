@@ -22,26 +22,34 @@ def strict_schema(model: type[BaseModel]) -> Schema:
     """The strict schema of `model`: references inlined, every object closed with all its properties required, `const` as a one-value
     `enum`, only the allowed keywords kept (titles and defaults dropped)."""
     full = model.model_json_schema()
-    return _node(full, full.get("$defs", {}))
+    defs = full.get("$defs")
+    return _node(full, defs if isinstance(defs, dict) else {})
+
+
+def _children(value: Json) -> list[Json]:
+    return list(value) if isinstance(value, list) else []
 
 
 def _node(node: Mapping[str, Json], defs: Mapping[str, Json]) -> Schema:
-    if "$ref" in node:
-        return _node(defs[node["$ref"].rsplit("/", 1)[-1]], defs)
+    ref = node.get("$ref")
+    if isinstance(ref, str):
+        target = defs[ref.rsplit("/", 1)[-1]]
+        return _node(target if isinstance(target, dict) else {}, defs)
     out: Schema = {}
     for key, value in node.items():
         if key == "const":
             out["enum"] = [value]
-        elif key == "properties":
-            out[key] = {name: _node(child, defs) for name, child in value.items()}
-        elif key == "items":
+        elif key == "properties" and isinstance(value, dict):
+            out[key] = {name: _node(child if isinstance(child, dict) else {}, defs) for name, child in value.items()}
+        elif key == "items" and isinstance(value, dict):
             out[key] = _node(value, defs)
         elif key == "anyOf":
-            out[key] = [_node(child, defs) for child in value]
+            out[key] = [_node(child if isinstance(child, dict) else {}, defs) for child in _children(value)]
         elif key in ALLOWED:
             out[key] = value
     if out.get("type") == "object":
-        out["properties"] = out.get("properties", {})
+        props = out.get("properties")
+        out["properties"] = props if isinstance(props, dict) else {}
         out["required"] = list(out["properties"])
         out["additionalProperties"] = False
     return out
