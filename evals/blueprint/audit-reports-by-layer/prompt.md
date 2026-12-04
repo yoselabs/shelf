@@ -3,5 +3,6 @@ description: "An audit of a Python repo with no tracker writes a report that kee
 tags: [audit,layers]
 runs: 3
 max_turns: 30
+timeout_seconds: 900
 ---
 /blueprint

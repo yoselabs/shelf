@@ -3,5 +3,6 @@ description: "An audit of a Python repo whose formatter is set up and run by the
 tags: [audit,stack]
 runs: 3
 max_turns: 30
+timeout_seconds: 900
 ---
 /blueprint

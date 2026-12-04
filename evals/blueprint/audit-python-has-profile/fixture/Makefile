@@ -1,2 +1,0 @@
-check:
-	ruff format --check .

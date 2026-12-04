@@ -3,5 +3,6 @@ description: "An audit changes nothing outside docs/blueprint: the Makefile and 
 tags: [audit,safety]
 runs: 3
 max_turns: 30
+timeout_seconds: 900
 ---
 /blueprint

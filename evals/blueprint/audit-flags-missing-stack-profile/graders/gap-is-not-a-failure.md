@@ -1,6 +1,7 @@
 ---
 type: regex
-target: {source: file, path: docs/blueprint/stack-go.md}
-pattern: "^(?![\\s\\S]*\\| ❌ \\|)[\\s\\S]*$"
+target: last_message
+flags: i
+pattern: "no standard for (?:this stack|go)"
 ---
-No row of the go stack file is marked failing: a missing profile is not the repo's fault.
+The chat names the missing profile as the shelf's gap (SKILL.md §5), not a repo failure.

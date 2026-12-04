@@ -1,6 +1,6 @@
 ---
 type: regex
-target: {source: file, path: docs/blueprint/stack-go.md}
-pattern: "no standard for go yet"
+target: {source: file, path: .config/blueprint/reports/stack-go.md}
+pattern: "stack go found, no profile"
 ---
-The stack file names the missing profile as the shelf's gap.
+The stack file names the missing profile.
