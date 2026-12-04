@@ -30,3 +30,15 @@ atomic_replace_json(Path("settings.json"), {})                           # permi
 ## Boundary
 
 Imports no consumer app (`a2web`, `a2kay`) — enforced by `tests/test_boundary_atomic_io.py`.
+
+## Create-once, write-once, bounded read, directory fsync (0.5)
+
+```python
+from atomic_io import read_capped, write_new_text, write_once_bytes, fsync_directory
+write_new_text(Path("tl.json"), "{}\n")            # FileExistsError if present; never partial (tmp + hard link)
+write_once_bytes(Path("seal.json"), data)          # True created, False identical replay, WriteOnceConflictError if different
+read_capped(Path("seal.json"), 4096)               # TooLargeError if over the cap, reads at most cap+1 bytes
+fsync_directory(Path("dir"))                      # flush a directory's entries after your own replace
+```
+
+`write_new_*` and `write_once_bytes` always fsync the file and the directory, need a filesystem with hard links and leaves the process-default permissions.

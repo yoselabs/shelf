@@ -117,17 +117,104 @@ def _swap(
         raise
 
 
+class AtomicIoError(Exception):
+    """Root of what this package refuses (OS errors still propagate as themselves)."""
+
+
+class WriteOnceConflictError(AtomicIoError, FileExistsError):
+    """The target exists with different bytes than a write-once write meant to store."""
+
+
+class TooLargeError(AtomicIoError, ValueError):
+    """A bounded read found more bytes than its cap."""
+
+
+def fsync_directory(directory: Path) -> None:
+    """Flush ``directory``'s entries (a rename, link or create inside it) to disk, so they survive power loss."""
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def write_new_bytes(path: Path, data: bytes) -> None:
+    """Create ``path`` with ``data`` only if it does not exist; never overwrite. Raises ``FileExistsError`` if it does.
+
+    Durable: the bytes go to a temp file, are fsynced, then hard-linked to ``path``, and the directory is fsynced. ``path`` appears
+    whole or not at all (a crash mid-write never leaves a partial file that blocks every retry) and of two racing creators exactly
+    one wins. Missing parent directories are created. The new file gets the process default permissions (``0o666`` minus the
+    umask), fit for a file in a working tree. Needs a filesystem with hard links.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            _ = fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), _default_mode())
+            os.fsync(fh.fileno())
+        os.link(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    fsync_directory(path.parent)
+
+
+def write_new_text(path: Path, text: str) -> None:
+    """:func:`write_new_bytes` for ``text`` encoded as UTF-8."""
+    write_new_bytes(path, text.encode("utf-8"))
+
+
+def write_once_bytes(path: Path, data: bytes) -> bool:
+    """Write-once with idempotent replay: create ``path`` with ``data`` and return ``True``; if it already holds exactly ``data``
+    return ``False``; if it holds anything else raise :class:`WriteOnceConflictError` (a ``FileExistsError``). Durable and
+    crash-safe as :func:`write_new_bytes`. For immutable artifacts and seals that a restarted writer may store again.
+    """
+    try:
+        write_new_bytes(path, data)
+    except FileExistsError:
+        try:
+            same = read_capped(path, len(data)) == data
+        except TooLargeError:
+            same = False
+        if not same:
+            message = f"{path} already holds different content"
+            raise WriteOnceConflictError(message) from None
+        return False
+    return True
+
+
+def read_capped(path: Path, cap: int) -> bytes:
+    """Read ``path`` whole, reading at most ``cap + 1`` bytes; raise :class:`TooLargeError` if the file has more than ``cap`` bytes.
+
+    Bounds memory against a file a stranger or a bug made huge. ``FileNotFoundError`` and other ``OSError`` propagate.
+    """
+    with path.open("rb") as stream:
+        data = stream.read(cap + 1)
+    if len(data) > cap:
+        message = f"{path} exceeds {cap} bytes"
+        raise TooLargeError(message)
+    return data
+
+
 def _mode_for(path: Path) -> int:
     """The permission bits of ``path``, or the process default when it does not exist."""
     try:
         return stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
-        umask = os.umask(0)
-        _ = os.umask(umask)
-        return 0o666 & ~umask
+        return _default_mode()
+
+
+def _default_mode() -> int:
+    umask = os.umask(0)
+    _ = os.umask(umask)
+    return 0o666 & ~umask
 
 
 __all__ = [
+    "AtomicIoError",
+    "TooLargeError",
+    "WriteOnceConflictError",
     "atomic_replace_bytes",
     "atomic_replace_json",
     "atomic_replace_text",
@@ -135,4 +222,9 @@ __all__ = [
     "atomic_write_json",
     "atomic_write_stream",
     "atomic_write_text",
+    "fsync_directory",
+    "read_capped",
+    "write_new_bytes",
+    "write_new_text",
+    "write_once_bytes",
 ]
