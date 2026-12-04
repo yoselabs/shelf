@@ -535,7 +535,7 @@ dev = [
 
 [[package]]
 name = "any-json-doc"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "packages/any-json-doc" }
 dependencies = [
     { name = "atomic-io" },
@@ -2062,7 +2062,7 @@ wheels = [
 
 [[package]]
 name = "content-digest"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "packages/content-digest" }
 
 [package.dev-dependencies]

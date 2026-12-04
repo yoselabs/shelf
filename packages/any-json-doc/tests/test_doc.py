@@ -348,3 +348,34 @@ def test_update_write_failure_releases_lock(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="cannot encode"):
         doc.update(lambda _: 1)
     assert doc.update(lambda _: 2) == 2
+
+
+def test_seal_publishes_once_and_is_idempotent_for_the_same_record(tmp_path: Path) -> None:
+    doc = _doc(tmp_path)
+    doc.seal({"n": 1, "v": WANT})
+    doc.seal({"n": 1, "v": WANT})
+    assert doc.need() == {"n": 1, "v": WANT}
+    assert [p.name for p in tmp_path.iterdir()] == ["d.json"]  # no temp file left
+
+
+def test_seal_refuses_a_different_record_and_keeps_the_first(tmp_path: Path) -> None:
+    doc = _doc(tmp_path)
+    doc.seal({"n": 1, "v": WANT})
+    with pytest.raises(ConflictError):
+        doc.seal({"n": 2, "v": WANT})
+    assert doc.need() == {"n": 1, "v": WANT}
+
+
+def test_seal_refuses_an_existing_unrelated_file(tmp_path: Path) -> None:
+    doc = _doc(tmp_path)
+    doc.path.write_text("not json")
+    with pytest.raises(ConflictError):
+        doc.seal({"n": 1, "v": WANT})
+    assert doc.path.read_text() == "not json"
+
+
+def test_seal_matches_what_write_stores(tmp_path: Path) -> None:
+    sealed, written = Doc(tmp_path / "s.json"), Doc(tmp_path / "w.json")
+    sealed.seal({"é": [1, 2]})
+    written.write({"é": [1, 2]})
+    assert sealed.path.read_bytes() == written.path.read_bytes()

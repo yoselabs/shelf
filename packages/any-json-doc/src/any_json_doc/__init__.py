@@ -9,12 +9,14 @@ value). ``load`` raises ``ValueError`` for a bad shape and :class:`ForeignVersio
 from __future__ import annotations
 
 import json
+import os
 import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from atomic_io import atomic_write_json
+from atomic_io import atomic_write_bytes, atomic_write_json
 from content_digest import digest_bytes
 from process_lock import ProcessLock
 
@@ -199,8 +201,40 @@ class Doc[T]:
     def write(self, rec: T) -> None:
         atomic_write_json(self.path, self._dump(rec), indent=1, fsync=self._fsync)
 
+    def seal(self, rec: T) -> None:
+        """Publish ``rec`` as this document's final content, once: never replaced afterwards.
+
+        The bytes are those ``write`` would store, flushed to disk (file and folder) and then linked into place, so a reader sees no
+        file or the whole sealed one. Sealing the same bytes again is a no-op; different bytes (or any other file already at
+        ``path``) raise :class:`ConflictError` and change nothing. ``write`` does not know about a seal: the host keeps the sealed and
+        the live document at different paths, as the duration evidence of task-loop does.
+        """
+        data = _body(self._dump(rec))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.parent / f".{self.path.name}.{uuid.uuid4().hex}.seal"
+        try:
+            atomic_write_bytes(tmp, data)  # whole and on disk before it gets its name
+            try:
+                os.link(tmp, self.path)
+            except FileExistsError:
+                found = self.path.read_bytes()
+                if found != data:
+                    raise ConflictError(self.path, digest_bytes(found, length=64), digest_bytes(data, length=64)) from None
+        finally:
+            tmp.unlink(missing_ok=True)
+        directory = os.open(self.path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
     def delete(self) -> None:
         self.path.unlink(missing_ok=True)
+
+
+def _body(value: object) -> bytes:
+    """The bytes ``atomic_write_json(indent=1)`` stores: UTF-8 JSON, non-ASCII kept, one trailing newline."""
+    return (json.dumps(value, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 class DocSet[T]:

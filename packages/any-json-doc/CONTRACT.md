@@ -21,6 +21,9 @@ Status: **candidate**. Shape: flexible. Protection is not yet earned by a live c
 - Participating threads and processes cannot lose updates. `write` and `delete` do not acquire the lock.
 - Same-thread recursive updates of the same resolved path raise `RuntimeError`. The lock is released
   in `finally`, including transform/write failures. `LockHeldError` propagates on timeout.
+- `seal(rec)` publishes the bytes `write` would store, once, durably (file and folder fsynced, then linked into place): a reader
+  sees no file or the whole one. The same bytes again is a no-op; different bytes, or any other file at `path`, raise
+  `ConflictError` and change nothing. It does not lock, and `write` does not know about a seal.
 
 Imports: stdlib, `atomic-io` and `process-lock`. Vendoring takes both dependencies along.
 No consumer app is imported. Executable acceptance: `tests/`.

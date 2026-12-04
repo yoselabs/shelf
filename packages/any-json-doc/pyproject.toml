@@ -1,6 +1,6 @@
 [project]
 name = "any-json-doc"
-version = "0.3.1"
+version = "0.4.0"
 description = "One JSON document per file, replaced atomically, read as one of four states: Present, Absent, Torn (half-written or unreadable) or ForeignVersion (another install's schema)."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
