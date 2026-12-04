@@ -27,7 +27,15 @@ if TYPE_CHECKING:
 
 TEXT = (".py", ".feature", ".toml", ".just", ".json", ".yaml", ".yml", ".txt", ".cfg", ".ini", ".sh")
 GENERIC_DIRS = frozenset({".config"})  # a folder every home has: naming it says nothing about the repo's own
-_ROOT_HOP = re.compile(r"parents\[\s*([3-9]|\d\d+)\s*\]|(?:\.parent\s*){4,}")
+# Every way a test finds the repo root: climbing from `__file__`, or asking git for the top (a dodge: no `parents[3]` to see). Git's
+# answer is only the repo root for a child run from the test's own folder, so it counts where the text runs a subprocess.
+_ROOT_CLIMB = re.compile(r"parents\[\s*([3-9]|\d\d+)\s*\]|(?:\.parent\s*){4,}")
+_SPAWNS = re.compile(r"subprocess\.(?:run|call|check_call|check_output|Popen)\(")
+_GIT_TOP = re.compile(r"--show-toplevel|--show-cdup|--show-superproject-working-tree|--git-common-dir")
+
+
+def _root_hop(text: str) -> bool:
+    return _ROOT_CLIMB.search(text) is not None or (_GIT_TOP.search(text) is not None and _SPAWNS.search(text) is not None)
 
 
 def _texts(folder: Path) -> dict[str, str]:
@@ -117,7 +125,7 @@ def _reads_by(repo: Path, package: str, tokens: set[str]) -> str | None:
     is a file the test writes into its own temp tree.
     """
     texts = {where: text for where, text in _texts(repo / "packages" / package / "tests").items() if where.endswith(".py")}
-    if not any(_ROOT_HOP.search(text) for text in texts.values()):
+    if not any(_root_hop(text) for text in texts.values()):
         return None
     for where, text in texts.items():
         literals = _literals(text)
@@ -152,7 +160,7 @@ def audit(repo: Path, rules: Rules | None = None) -> list[str]:
     mapped_anywhere = {n for names in rules.reads.values() for n in names}
     for package in sorted(graph.keys() - mapped_anywhere):
         for where, text in _texts(repo / "packages" / package / "tests").items():
-            if _ROOT_HOP.search(text):
+            if _root_hop(text):
                 problems.append(f"{where} finds the repo root (parents[3] or deeper), but {package!r} is mapped for no root file")
                 break
     return problems

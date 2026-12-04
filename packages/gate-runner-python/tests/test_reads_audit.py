@@ -53,12 +53,21 @@ def test_a_glob_entry_is_read_through_the_files_it_matches_and_their_folders(tmp
     assert flagged == {"b", "c"}  # b names the folder; a name built from parts at run time would escape (the documented limit)
 
 
-@pytest.mark.parametrize("text", ["Path(__file__).resolve().parents[3]", "Path(__file__).parent.parent.parent.parent"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Path(__file__).resolve().parents[3]",
+        "Path(__file__).parent.parent.parent.parent",
+        'subprocess.run(["git", "rev-parse", "--show-toplevel"])',
+        'subprocess.run(["git", "rev-parse", "--show-cdup"])',
+        'subprocess.run(["git", "rev-parse", "--git-common-dir"])',
+    ],
+)
 def test_a_test_that_finds_the_repo_root_needs_its_package_mapped_for_some_file(tmp_path: Path, text: str) -> None:
     repo = _repo(tmp_path, '"ci.yaml" = ["a"]\n', a="", b=text)
     [problem] = reads_audit.audit(repo)
     assert "'b'" in problem
-    assert "parents[3]" in problem
+    assert "finds the repo root" in problem
 
 
 def test_a_file_the_root_conftest_or_its_plugins_read_cannot_be_mapped(tmp_path: Path) -> None:

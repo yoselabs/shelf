@@ -27,14 +27,39 @@ _SHUTIL_ANY = {"move", "rmtree"}  # the source goes away too
 _ROOT_NAMES = {"root", "repo_root", "repo", "here", "src", "tests_dir", "pkg_dir", "package_dir"}  # what an imported tree root is called
 
 
+def _relative(node: ast.AST) -> bool:
+    """A string literal naming a relative path: it lands in the working directory, which is the package's own folder."""
+    return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(node.value) and not node.value.startswith(("/", "~"))
+
+
+def _call_from_tree(node: ast.Call, names: set[str]) -> bool:
+    fn = node.func
+    if (fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else "") == "Path" and node.args:
+        return _relative(node.args[0]) or _from_tree(node.args[0], names)
+    if isinstance(fn, ast.Attribute) and (fn.attr in {"cwd", "getcwd"} or _from_tree(fn.value, names)):
+        return True
+    return any(_from_tree(a, names) for a in node.args)
+
+
 def _from_tree(node: ast.AST, names: set[str]) -> bool:
-    """True when the expression is built from `__file__`, the working directory or a name known to be in the tree."""
-    for n in ast.walk(node):
-        if isinstance(n, ast.Name) and (n.id == "__file__" or n.id in names):
-            return True
-        if isinstance(n, ast.Attribute) and n.attr in {"cwd", "getcwd"}:
-            return True
-    return False
+    """True when the path expression starts in the tree: `__file__`, the working directory, a relative `Path("x")` or a name bound there."""
+    if isinstance(node, ast.Name):
+        answer = node.id == "__file__" or node.id in names
+    elif isinstance(node, ast.Attribute):
+        answer = node.attr in {"cwd", "getcwd"} or _from_tree(node.value, names)
+    elif isinstance(node, ast.Subscript):
+        answer = _from_tree(node.value, names)
+    elif isinstance(node, ast.BinOp):
+        answer = _from_tree(node.left, names) or (not isinstance(node.op, ast.Div) and _from_tree(node.right, names))
+    elif isinstance(node, ast.Call):
+        answer = _call_from_tree(node, names)
+    else:
+        answer = any(_from_tree(c, names) for c in ast.iter_child_nodes(node))
+    return answer
+
+
+def _target(node: ast.AST, names: set[str]) -> bool:
+    return _relative(node) or _from_tree(node, names)  # a bare relative literal as the argument of a sink is the working directory
 
 
 def _bindings(node: ast.AST) -> list[tuple[ast.AST, ast.AST]]:
@@ -94,21 +119,35 @@ def _writing_mode(call: ast.Call, position: int) -> bool:
     return not (isinstance(mode, ast.Constant) and isinstance(mode.value, str) and not set(mode.value) & set("wax+"))
 
 
+_SPAWN = {"run", "call", "Popen", "check_call", "check_output"}
+
+
+def _method_writes(fn: ast.Attribute, call: ast.Call, names: set[str]) -> bool:
+    owner = fn.value.id if isinstance(fn.value, ast.Name) else ""
+    if owner == "shutil":
+        targets = [_arg(call, 1, "dst")] if fn.attr in _SHUTIL_DEST else [*call.args] if fn.attr in _SHUTIL_ANY else []
+        answer = any(t is not None and _target(t, names) for t in targets)
+    elif owner == "os" and fn.attr in _OS:
+        answer = any(_target(a, names) for a in call.args[:2])
+    elif fn.attr == "open" and _from_tree(fn.value, names):  # Path.open(mode)
+        answer = _writing_mode(call, 0)
+    else:
+        answer = fn.attr in _METHODS and _from_tree(fn.value, names)
+    return answer
+
+
 def _writes_tree(call: ast.Call, names: set[str]) -> bool:
     fn = call.func
-    if isinstance(fn, ast.Attribute):
-        owner = fn.value.id if isinstance(fn.value, ast.Name) else ""
-        if owner == "shutil":
-            targets = [_arg(call, 1, "dst")] if fn.attr in _SHUTIL_DEST else [*call.args] if fn.attr in _SHUTIL_ANY else []
-            return any(t is not None and _from_tree(t, names) for t in targets)
-        if owner == "os" and fn.attr in _OS:
-            return any(_from_tree(a, names) for a in call.args[:2])
-        if fn.attr == "open" and _from_tree(fn.value, names):  # Path.open(mode)
-            return _writing_mode(call, 0)
-        return fn.attr in _METHODS and _from_tree(fn.value, names)
-    if isinstance(fn, ast.Name) and fn.id == "open" and call.args:
-        return _from_tree(call.args[0], names) and _writing_mode(call, 1)
-    return False
+    spawn = fn.attr if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) and fn.value.id == "subprocess" else ""
+    if spawn in _SPAWN or (isinstance(fn, ast.Name) and fn.id == "Popen"):  # a child run with the tree as its cwd may write there
+        answer = any(k.arg == "cwd" and _from_tree(k.value, names) for k in call.keywords)
+    elif isinstance(fn, ast.Attribute):
+        answer = _method_writes(fn, call, names)
+    else:
+        answer = (
+            isinstance(fn, ast.Name) and fn.id == "open" and bool(call.args) and _target(call.args[0], names) and _writing_mode(call, 1)
+        )
+    return answer
 
 
 def _writes(source: Source) -> Iterator[Hit]:
@@ -121,10 +160,20 @@ def _writes(source: Source) -> Iterator[Hit]:
                 yield source.rel, node.lineno
 
 
-_ALLOWED = rows(
-    "kept: regenerates the golden files, only when the file is run as a script with --regen; never under pytest",
-    ("packages/any-agent/tests/test_codex_events.py", 1),
-)
+_ALLOWED = {
+    **rows(
+        "kept: regenerates the golden files, only when the file is run as a script with --regen; never under pytest",
+        ("packages/any-agent/tests/test_codex_events.py", 1),
+    ),
+    **rows(
+        "kept: a read-only query (`mise which`) run from the tests folder, which holds the mise config; it writes nothing",
+        ("packages/blueprint/tests/test_recipes.py", 1),
+    ),
+    **rows(
+        "kept: the child loads `conftest.py` from the repo root as its cwd; the only thing it writes is its argument, under tmp_path",
+        ("tests/test_hermetic_git_env.py", 1),
+    ),
+}
 
 WRITES_TREE = Rule(
     "tests-write-no-source-tree",
@@ -158,6 +207,11 @@ _PLANTED = [
     ("from tests.helpers import ROOT\nROOT.joinpath('a').write_text('y')", 2),
     ("with open(HERE / 'q', 'w') as f:\n    f.write('y')", 1),
     ("Path.cwd().joinpath('a').mkdir()", 1),
+    ("Path('x').write_text('y')", 1),
+    ("open('x', 'w')", 1),
+    ("os.remove('x')", 1),
+    ("subprocess.run(['git', 'init'], cwd=HERE)", 1),
+    ("subprocess.Popen(['make'], cwd=Path.cwd())", 1),
 ]
 _CLEAN = [
     "open(HERE / 'q').read()",
@@ -168,11 +222,23 @@ _CLEAN = [
     "shutil.copy(HERE / 'a', tmp_path / 'b')",
     "os.remove(tmp_path / 'a')",
     "for q in tmp_path.glob('*'):\n    q.unlink()",
+    "open('x')",
+    "Path('x').read_text()",
+    "subprocess.run(['git', 'init'], cwd=tmp_path)",
+    "subprocess.run(['git', 'status'])",
+    "(tmp_path / 'x').write_text('y')",
 ]
 
 
 def test_each_planted_write_is_seen_and_a_read_or_a_tmp_write_is_not(tmp_path: Path) -> None:
-    lines = ["import os", "import shutil", "from pathlib import Path", "HERE = Path(__file__).parent", "ROWS = HERE / 'rows.py'"]
+    lines = [
+        "import os",
+        "import shutil",
+        "import subprocess",
+        "from pathlib import Path",
+        "HERE = Path(__file__).parent",
+        "ROWS = HERE / 'rows.py'",
+    ]
     expected: list[int] = []
     for snippet, sink in _PLANTED:
         expected.append(len(lines) + sink)

@@ -5,7 +5,7 @@ profile, Homebrew on another prefix); the failure showed only on the second host
 passing by luck). Resolve a tool with `shutil.which`, link the ones a child needs into a folder of the test's own, or run
 `sys.executable`. `/bin/sh` and `/usr/bin/env` are the two paths POSIX and every host here guarantee, so they are not seen.
 Every string is matched: an executable anywhere in an argv or a call, a `#!` line naming a shell other than sh, a `PATH` value naming a
-system directory, and a PATH joined from system directories only.
+system directory, and a PATH joined from system directories only, a command line whose program is one.
 Each row is a file that still names one, with the reason it is safe: a path that is only a name in an assertion or fake, never run.
 A new one never joins; a file that names fewer shrinks its row; a file that names none loses it.
 """
@@ -52,6 +52,7 @@ def _host_paths(source: Source) -> Iterator[Hit]:
             text = node.value
             found = bool(
                 (_EXE.match(text) and text not in _GUARANTEED)
+                or (len(words := text.split()) > 1 and "\n" not in text and _EXE.match(words[0]) and words[0] not in _GUARANTEED)
                 or _SHEBANG.match(text)
                 or (":" in text and " " not in text and "\n" not in text and _SYSTEM_PATH.search(text))
             )
@@ -134,8 +135,13 @@ _PLANTED = {
     8: 'monkeypatch.setenv("PATH", "/usr/bin:/bin")',
     9: 'env["PATH"] = "/usr/bin"',
     10: 'p = f"{tools}:/usr/bin:/bin"',
+    11: 'run("/usr/bin/git status", shell=True)',
+    12: 'cmd = "/bin/true -v"',
 }
 _CLEAN = [
+    'run("/bin/sh -c x", shell=True)',
+    'run("/usr/bin/env git status", shell=True)',
+    'msg = "see /usr/bin/git for details"',
     'run(["/bin/sh", "-c", "x"])',
     'run(["/usr/bin/env"])',
     'script = "#!/bin/sh\\n"',
