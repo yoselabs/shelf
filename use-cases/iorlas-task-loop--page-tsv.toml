@@ -1,0 +1,7 @@
+consumer = "iorlas-task-loop"
+software = "page-tsv"
+why = "task-loop's CLI picks one output per run (human text on a terminal, TSV for a captured table, JSON for a nested result) and must not hand-write that policy per command."
+needs = "choose_format(flag, env, tty, tabular) + parse_format, encode_document and encode_fields for the JSON and explicit-TSV views."
+sponsor = "yoselabs"
+requester = "iorlas-task-loop"
+status = "active"

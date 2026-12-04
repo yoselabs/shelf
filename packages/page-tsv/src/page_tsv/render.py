@@ -245,9 +245,15 @@ def render_execute(value: object) -> Rendered:
     return Rendered(_encode_json(structured), "json", value, structured=structured)
 
 
+def encode_fields(record: Mapping[str, object]) -> str:
+    """An explicit-TSV view of a nested record: a ``field``/``value`` table, one row per top-level field (nested values as compact JSON)."""
+    return encode_tsv([{"field": key, "value": value} for key, value in record.items()], columns=["field", "value"])
+
+
 __all__ = [
     "Rendered",
     "encode_envelope",
+    "encode_fields",
     "encode_page_tsv_dict",
     "render_execute",
     "render_json",

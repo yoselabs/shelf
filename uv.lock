@@ -3997,7 +3997,7 @@ wheels = [
 
 [[package]]
 name = "lean-wire"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "packages/lean-wire" }
 dependencies = [
     { name = "pydantic" },
@@ -5531,7 +5531,7 @@ wheels = [
 
 [[package]]
 name = "page-tsv"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/page-tsv" }
 dependencies = [
     { name = "lean-wire" },

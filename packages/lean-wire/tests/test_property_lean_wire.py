@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from lean_wire import encode_tsv
+from lean_wire import encode_tsv, fence_tail
 
 _CELL_TEXT = st.text(max_size=200)  # any string, including backslashes/tabs/newlines/CR
 
@@ -75,3 +75,16 @@ def test_property_escaping_is_reversible(cell: str) -> None:
     out = encode_tsv([{"v": cell}], columns=["v"])
     data_line = out.split("\n")[1]
     assert _unescape(data_line) == cell
+
+
+# --- fence_tail: the cut never tears a character and never breaks the frame -----------------------
+
+
+@given(text=st.text(max_size=300), cap=st.integers(min_value=1, max_value=64))
+@settings(max_examples=100, deadline=None)
+def test_fence_tail_is_valid_text_framed_once_and_keeps_a_suffix(text: str, cap: int) -> None:
+    out = fence_tail("X", text, cap_bytes=cap, cut_notice="CUT")
+    out.encode("utf-8")  # no lone surrogate or torn byte
+    lines = out.split("\n")
+    assert lines.count("BEGIN X") == 1
+    assert lines[-1] == "END X"

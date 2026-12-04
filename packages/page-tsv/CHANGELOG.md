@@ -2,6 +2,7 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- 0.7.0: additive  ⇒  new `OutputFormat`, `choose_format(*, flag, env, tty, tabular)`, `parse_format`, `encode_document`, `encode_fields`; no existing call or byte changes
 - 0.6.0: breaking (types only)  ⇒  `Rendered.structured` `Any` ⇒ `object`
 
 ## page-tsv-v0.4.0 (breaking)

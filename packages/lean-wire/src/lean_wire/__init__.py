@@ -1,6 +1,6 @@
 r"""lean-wire — token-lean agent-facing wire payloads.
 
-Two mechanisms, one job (stop a model reading noise instead of data):
+Three mechanisms, one job (stop a model reading noise instead of data):
 
 - ``encode_tsv(rows, *, columns=None)`` — a **truly line-oriented** TSV codec. Unlike a
   stdlib ``csv`` writer, a cell never contains a raw tab or newline, so an agent
@@ -12,6 +12,8 @@ Two mechanisms, one job (stop a model reading noise instead of data):
   ``dump_model_for_wire`` (the one wire-dump seam), and ``is_empty`` (the
   predicate, for a serializer that regroups or exempts keys and so cannot say
   "prune the dict").
+- ``fence(label, text, *, notice=)`` / ``fence_tail(...)`` — untrusted text for a prompt, quoted line by
+  line between ``BEGIN``/``END`` markers with non-printables escaped; ``fence_tail`` keeps the last N bytes.
 
 Semver is the **wire-format version**: any change to the bytes ``encode_tsv``
 emits is a breaking (major) change.
@@ -19,6 +21,7 @@ emits is a breaking (major) change.
 
 from __future__ import annotations
 
+from lean_wire._fence import fence, fence_tail
 from lean_wire._prune import PruneEmpty, dump_model_for_wire, is_empty, prune_dict
 from lean_wire._tsv import derive_columns, encode_tsv
 
@@ -27,6 +30,8 @@ __all__ = [
     "derive_columns",
     "dump_model_for_wire",
     "encode_tsv",
+    "fence",
+    "fence_tail",
     "is_empty",
     "prune_dict",
 ]

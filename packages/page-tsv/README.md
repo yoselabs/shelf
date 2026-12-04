@@ -22,6 +22,19 @@ The caller picks the view, never sniffed from ambient context. That is the whole
 trick: the compression decision lives with the caller, and one implementation
 serves every consumer.
 
+## CLI output policy
+
+```python
+from page_tsv import choose_format, encode_document
+
+fmt = choose_format(flag=args.format, env=environ.get("X_FORMAT"), tty=sys.stdout.isatty(), tabular=is_table)
+# flag, then non-empty env, then: terminal -> TEXT, capture -> TSV for a table, JSON for nested.
+# An invalid winning value raises ValueError; a flag wins even over an invalid env.
+```
+
+The caller renders `TEXT` (its own wording), a table as `lean_wire.encode_tsv`, nested data as `encode_document`
+(one JSON line) or, for explicit TSV, `encode_fields` (a `field`/`value` table).
+
 ## Type routing
 
 `infer_format_hint` / `build_encoding_plan` map a return-type annotation to a

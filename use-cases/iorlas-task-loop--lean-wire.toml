@@ -1,0 +1,7 @@
+consumer = "iorlas-task-loop"
+software = "lean-wire"
+why = "task-loop puts untrusted text (check output, task discussion) into an agent prompt and must quote and escape it the same way everywhere, and prints captured tables as line-oriented TSV."
+needs = "fence and fence_tail for prompt blocks; encode_tsv for table rows."
+sponsor = "yoselabs"
+requester = "iorlas-task-loop"
+status = "active"
