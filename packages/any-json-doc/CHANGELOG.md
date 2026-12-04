@@ -1,6 +1,6 @@
 # any-json-doc — changelog
 
-- 0.4.0: + `Doc.seal(rec) -> None` (write-once: fsynced temp file hard-linked into place; same bytes again is a no-op, other bytes or file raise `ConflictError`); existing behaviour unchanged.
+- 0.4.0: + `Doc.seal(rec) -> None` (write-once: via atomic-io `write_once_bytes`; requires `atomic-io>=0.5,<1`; same bytes again is a no-op, other bytes or file raise `ConflictError`); existing behaviour unchanged.
 
 - 0.3.1: calls `ProcessLock.acquire_exclusive` (process-lock 0.4.0); requires `process-lock>=0.4,<1`; no behaviour change
 
