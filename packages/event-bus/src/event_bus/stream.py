@@ -11,7 +11,7 @@ The protocol a subscriber sees, in order of life:
 - a read that raises is told once as :class:`Error` (never shown stale), and the poller carries on;
 - when the read works again every subscriber gets :class:`Resync`: what it holds may be stale, reload it;
 - a subscriber that cannot keep up is dropped (its iteration ends); it reconnects and reloads;
-- more than ``max_subscribers`` is refused with :class:`TooManySubscribers`.
+- more than ``max_subscribers`` is refused with :class:`TooManySubscribersError`.
 """
 
 from __future__ import annotations
@@ -20,12 +20,15 @@ import asyncio
 import contextlib
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeAlias, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Hashable, Iterable, Mapping
 
 _T = TypeVar("_T")
+_T_contra = TypeVar("_T_contra", contravariant=True)
+_A = TypeVar("_A")
+_B = TypeVar("_B")
 _K = TypeVar("_K", bound="Hashable")
 _V = TypeVar("_V")
 
@@ -78,18 +81,18 @@ class EventBusError(Exception):
     """Root of every exception this package raises."""
 
 
-class ReadFailed(EventBusError):
+class ReadFailedError(EventBusError):
     """Raised by a read to fail with exactly this text (anything else is told as ``Type: message``)."""
 
 
-class TooManySubscribers(EventBusError):
+class TooManySubscribersError(EventBusError):
     """``max_subscribers`` are already listening."""
 
 
-class Differ(Protocol):
+class Differ(Protocol[_T_contra]):
     """Turns each read into events; holds what was last seen."""
 
-    def compare(self, value: Any) -> list[Event]: ...
+    def compare(self, value: _T_contra) -> list[Event]: ...
 
     def forget(self) -> None: ...
 
@@ -137,21 +140,18 @@ class Tail(Generic[_K]):
         self._seen = None
 
 
-class Together:
-    """Diff a tuple read by one diff per element, in order (a board and a log in one stream)."""
+class Together(Generic[_A, _B]):
+    """Diff a pair read by two diffs, in order (a board and a log in one stream). Nest it for more."""
 
-    def __init__(self, *diffs: Differ) -> None:
-        self._diffs: tuple[Differ, ...] = diffs
+    def __init__(self, first: Differ[_A], second: Differ[_B]) -> None:
+        self._first, self._second = first, second
 
-    def compare(self, value: tuple[object, ...]) -> list[Event]:
-        if len(value) != len(self._diffs):
-            message = f"read gave {len(value)} parts for {len(self._diffs)} diffs"
-            raise ValueError(message)
-        return [event for diff, part in zip(self._diffs, value, strict=True) for event in diff.compare(part)]
+    def compare(self, value: tuple[_A, _B]) -> list[Event]:
+        return [*self._first.compare(value[0]), *self._second.compare(value[1])]
 
     def forget(self) -> None:
-        for diff in self._diffs:
-            diff.forget()
+        self._first.forget()
+        self._second.forget()
 
 
 class Subscription:
@@ -197,7 +197,7 @@ class Snapshots(Generic[_T]):
     """
 
     def __init__(
-        self, read: Callable[[], Awaitable[_T]], diff: Differ, *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
+        self, read: Callable[[], Awaitable[_T]], diff: Differ[_T], *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
     ) -> None:
         self._read, self._diff = read, diff
         self._interval, self._max, self._depth = interval, max_subscribers, depth
@@ -214,7 +214,7 @@ class Snapshots(Generic[_T]):
         """Listen for the block. The first listener takes the baseline before this returns; the last one stops the poller."""
         if len(self._subscribers) >= self._max:
             message = f"{self._max} subscribers already listen"
-            raise TooManySubscribers(message)
+            raise TooManySubscribersError(message)
         subscription = Subscription(self._depth)
         first = not self._subscribers
         self._subscribers.append(subscription)
@@ -259,7 +259,7 @@ class Snapshots(Generic[_T]):
     async def _events(self) -> list[Event]:
         try:
             value = await self._read()
-        except ReadFailed as error:
+        except ReadFailedError as error:
             return self._failed(str(error))
         except Exception as error:  # noqa: BLE001 -- whatever a read raises is told to the listeners, the poller carries on
             return self._failed(f"{type(error).__name__}: {error}")

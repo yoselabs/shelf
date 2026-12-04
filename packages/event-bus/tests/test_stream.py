@@ -6,7 +6,7 @@ import asyncio
 from dataclasses import dataclass, field
 
 import pytest
-from event_bus.stream import Error, Gone, Keyed, ReadFailed, Resync, Row, Snapshots, Tail, Together, TooManySubscribers, Upsert
+from event_bus.stream import Error, Gone, Keyed, ReadFailedError, Resync, Row, Snapshots, Tail, Together, TooManySubscribersError, Upsert
 
 
 @dataclass
@@ -67,7 +67,7 @@ async def test_a_failed_read_is_told_once_then_recovery_says_resync() -> None:
     source = Source({"a": 1})
     hub = board(source)
     async with hub.subscribe() as sub:
-        source.failure = ReadFailed("unavailable")
+        source.failure = ReadFailedError("unavailable")
         await hub.poll()
         await hub.poll()
         source.failure = None
@@ -101,7 +101,7 @@ async def test_more_than_the_cap_is_refused_and_a_slow_subscriber_is_dropped() -
     source = Source({"a": 0})
     hub = Snapshots(source, Keyed(), interval=3600, max_subscribers=2, depth=1)
     async with hub.subscribe() as slow, hub.subscribe() as quick:
-        with pytest.raises(TooManySubscribers):
+        with pytest.raises(TooManySubscribersError):
             async with hub.subscribe():
                 pass
         for n in (1, 2):

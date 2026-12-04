@@ -55,7 +55,7 @@ async with hub.subscribe() as sub:     # the first listener takes the baseline a
 
 - First subscriber starts the poller and its baseline; the last one stops it and the baseline is forgotten.
 - A read that raises is told once as `Error`, never shown stale; the next good read tells everyone `Resync` (reload).
-- A listener whose queue is full is dropped (its iteration ends); it reconnects and reloads. Over `max_subscribers`: `TooManySubscribers`.
+- A listener whose queue is full is dropped (its iteration ends); it reconnects and reloads. Over `max_subscribers`: `TooManySubscribersError`.
 - `Tail` tells identical rows apart by how often each stands in the tail (multiset), so two equal lines both arrive.
 - `read` is async; wrap a blocking one in `asyncio.to_thread`. Values compared by `==`.
 
