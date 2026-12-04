@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Literal
 
@@ -17,6 +18,11 @@ class OwnedProcess:
     pgid: int
     start: str
     boot: str
+
+    @classmethod
+    def leader(cls, pid: int, start: str, boot: str) -> OwnedProcess:
+        """The identity of a session leader, which `popen_registered` makes of every child: its group id is its pid."""
+        return cls(pid, pid, start, boot)
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,3 +66,34 @@ def observe_owned(identity: OwnedProcess) -> ProcessObservation:
     ):
         return ProcessObservation("different_process", current)
     return observation
+
+
+def current_boot() -> str | None:
+    """This machine's boot id; None when it cannot be read."""
+    return proctable.boot_id()
+
+
+def this_process() -> OwnedProcess | None:
+    """The calling process's own identity; None when it cannot be read."""
+    return inspect_process(os.getpid()).identity
+
+
+def observe_tree(process: OwnedProcess) -> Literal["alive", "group_left", "gone", "unknown"]:
+    """Is a registered process, with its process group, alive, gone or unknown. Never signals, never matches by name.
+
+    `alive`: the identity matches. `group_left`: the process is gone but a process is left in its group (the caller
+    decides: its own agent's group is alive, a foreign caller's is unknown). `gone`: a boot other than the current one
+    (its group id names nothing now), or the process is gone and no process is left in its group. `unknown`: the boot
+    or the process table cannot be read, or the pid now names another process. Unknown is never read as gone.
+    """
+    seen = observe_owned(process).kind
+    if seen == "matching":
+        return "alive"
+    boot = proctable.boot_id()
+    if boot is None:
+        return "unknown"
+    if boot != process.boot:
+        return "gone"
+    if seen in ("different_process", "unknown"):
+        return "unknown"
+    return "group_left" if proctable.group_alive(process.pgid) else "gone"

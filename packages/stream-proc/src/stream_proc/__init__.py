@@ -15,6 +15,8 @@
 - :class:`TermHold`, :func:`popen_held` — a SIGTERM landing during a spawn still stops the child.
 - :func:`peak_bytes` — a `wait4` rusage's peak resident set in bytes (the OS's `ru_maxrss` unit lives here).
 - :class:`Pump` — the readers, stdin feeder and pipe lifetime of a held ``Popen`` (what :func:`run` and :func:`capture` use).
+- :func:`observe_tree` — a registered :class:`OwnedProcess` and its group as alive, gone or unknown (never a name match);
+  :meth:`OwnedProcess.leader`, :func:`current_boot`, :func:`this_process`.
 - :func:`popen_registered` — the command executes only after a callback durably registered its identity;
   :func:`run_registered` — that gate plus :func:`run`'s supervision, stdin /dev/null, stderr merged into one log.
 
@@ -25,7 +27,16 @@ from stream_proc.capture import Captured, capture, run_inherited
 from stream_proc.detach import Detached, spawn_detached
 from stream_proc.errors import StreamProcError
 from stream_proc.hold import TermHold, peak_bytes, popen_held
-from stream_proc.owned import IdentityUnavailableError, OwnedProcess, ProcessObservation, inspect_process, observe_owned
+from stream_proc.owned import (
+    IdentityUnavailableError,
+    OwnedProcess,
+    ProcessObservation,
+    current_boot,
+    inspect_process,
+    observe_owned,
+    observe_tree,
+    this_process,
+)
 from stream_proc.pid import PidHandle, stop_pid
 from stream_proc.procfs import Proc
 from stream_proc.proctable import alive, descendants, group_alive, group_rss, proc_start, table
@@ -52,11 +63,13 @@ __all__ = [
     "TermHold",
     "alive",
     "capture",
+    "current_boot",
     "descendants",
     "group_alive",
     "group_rss",
     "inspect_process",
     "observe_owned",
+    "observe_tree",
     "peak_bytes",
     "popen_held",
     "popen_registered",
@@ -69,4 +82,5 @@ __all__ = [
     "stop_tree",
     "stop_tree_report",
     "table",
+    "this_process",
 ]

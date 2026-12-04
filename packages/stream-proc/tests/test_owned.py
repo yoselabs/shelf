@@ -14,7 +14,18 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 import pytest
-from stream_proc import OwnedProcess, inspect_process, observe_owned, popen_registered, procfs, procmac, proctable
+from stream_proc import (
+    OwnedProcess,
+    current_boot,
+    inspect_process,
+    observe_owned,
+    observe_tree,
+    popen_registered,
+    procfs,
+    procmac,
+    proctable,
+    this_process,
+)
 
 if TYPE_CHECKING:
     from stream_proc.procfs import Proc
@@ -178,3 +189,35 @@ def test_malformed_native_identity_stays_unknown(
     monkeypatch.setattr(procfs, "PROC", tmp_path)
     assert procfs.inspect(pid) == "unknown"
     assert inspect_process(pid).kind == "unknown"
+
+
+def test_leader_has_group_id_of_its_pid() -> None:
+    assert OwnedProcess.leader(7, "s", "b") == OwnedProcess(7, 7, "s", "b")
+
+
+def test_this_process_and_current_boot_agree() -> None:
+    me = this_process()
+    assert me is not None and me.pid == os.getpid() and me.boot == current_boot()
+
+
+def test_observe_tree_matching_is_alive_and_other_boot_is_gone() -> None:
+    me = this_process()
+    assert me is not None
+    assert observe_tree(me) == "alive"
+    assert observe_tree(replace(me, boot="another boot")) == "gone"
+
+
+def test_observe_tree_pid_reuse_and_unreadable_boot_are_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    me = this_process()
+    assert me is not None
+    assert observe_tree(replace(me, start=me.start + "0")) == "unknown"
+    monkeypatch.setattr(proctable, "boot_id", lambda: None)
+    assert observe_tree(me) == "unknown"
+
+
+def test_observe_tree_gone_process_is_group_left_while_its_group_lives(monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = OwnedProcess(2**22 + 1, 2**22 + 1, "1", current_boot() or "")
+    monkeypatch.setattr(proctable, "group_alive", lambda pgid: True)
+    assert observe_tree(gone) == "group_left"
+    monkeypatch.setattr(proctable, "group_alive", lambda pgid: False)
+    assert observe_tree(gone) == "gone"
