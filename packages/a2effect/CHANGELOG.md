@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.6.0: additive  ⇒  `Refused(error)`, `Outcome[T, E]`, `exit_code(outcome)`, `refusal_of(call, *errors)`, `refusal_of_async(awaitable, *errors)` (a refusal returned as a value); `a2effect.testing.assert_explained(root, explanations=None)`
 - 0.5.0: breaking (types only)  ⇒  `AppError.details`, `ErrorEnvelope.details`, `to_envelope_dict()` `dict[str, Any]` ⇒ `dict[str, object]`; `discover_rules()` `dict[str, Callable[..., Any]]` ⇒ `dict[str, Callable[..., Iterable[LintMessage]]]`; `translate_to` `Any` ⇒ `AsyncGenerator[None]` context manager
 
 ## 0.4.0

@@ -112,6 +112,26 @@ assert_refused(result, "not_found")   # returns the envelope; None means the cal
 `testing` extra brings pytest-bdd). It reads an `outcome` fixture the suite provides: any object
 whose `error` holds the last refusal's envelope and whose `last` the last result.
 
+### 6. Return a refusal instead of raising it
+
+```python
+from a2effect import Refused, exit_code, refusal_of
+
+outcome = refusal_of(lambda: release(slot), NotReleased)   # T | Refused[NotReleased]; other errors still raise
+match outcome:
+    case Refused(error=NotReleased()):
+        print(outcome.code, outcome.hint)
+raise SystemExit(exit_code(outcome))    # 0 for a result, the error's cli_exit_code (else 1) for a Refused
+```
+
+`Refused(error)` is a frozen value carrying the same `AppError` (`code`, `hint`, `retryable`,
+`exit_code`, `envelope()`); `raise_it()` raises it again for a boundary that wants an exception.
+`refusal_of_async` awaits instead. `Outcome[T, E]` is the alias `T | Refused[E]`.
+
+`a2effect.testing.assert_explained(Root, explanations)` fails unless every concrete error under
+`Root` has a non-empty `hint` or an `explanations[code]` entry (an adapter's text), and unless every
+entry names a real code, so a missing or stale explanation fails a test.
+
 ## What you get on the wire
 
 The envelope (v2) is `{code, message, hint, retryable, details,

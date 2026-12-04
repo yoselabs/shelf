@@ -1,0 +1,7 @@
+consumer = "iorlas-task-loop"
+software = "a2effect"
+why = "task-loop's use cases return a typed outcome (refused, unavailable, held) with an explanation per outcome and an exit code; the shelf holds that once instead of a match per use case."
+needs = "Refused / refusal_of (a refusal returned as a value with code, hint, retryable, exit code); a2effect.testing.assert_explained (a missing or stale explanation fails a test)."
+sponsor = "yoselabs"
+requester = "iorlas-task-loop"
+status = "active"

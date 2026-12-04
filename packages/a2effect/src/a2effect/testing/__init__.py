@@ -5,6 +5,7 @@
   caller received (an MCP tool result, an HTTP body, its JSON text) and assert on its code.
 - ``a2effect.testing.steps``: the Gherkin step ``the call is refused with "{code}"``
   (needs the ``testing`` extra's pytest-bdd).
+- ``assert_explained(root, explanations)``: every concrete error under ``root`` has an explanation.
 
 
 The contract checks operate against a minimal `App`-shaped protocol:
@@ -24,10 +25,10 @@ from typing import TYPE_CHECKING, Protocol, get_args, get_type_hints, runtime_ch
 
 import pytest
 
-from a2effect.errors import AppError
+from a2effect.errors import AppError, codes
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
 
 @runtime_checkable
@@ -200,3 +201,19 @@ def assert_refused(received: object, code: str) -> dict[str, object]:
         msg = f"expected a refusal with {code!r}, got {error['code']!r}: {error}"
         raise AssertionError(msg)
     return error
+
+
+def assert_explained(root: type[AppError], explanations: Mapping[str, str] | None = None) -> None:
+    """Fail unless every concrete error under ``root`` has an explanation, naming the ones that lack it.
+
+    An error is explained by its own ``hint`` or an ``explanations`` entry keyed by its code (the
+    text a backend adapter supplies). An entry for a code no error under ``root`` declares fails
+    too, so a deleted error cannot leave stale text behind.
+    """
+    known = codes(root)
+    given = dict(explanations or {})
+    missing = sorted(code for code, cls in known.items() if not (cls.hint or "").strip() and not given.get(code, "").strip())
+    stale = sorted(set(given) - set(known))
+    if missing or stale:
+        msg = f"unexplained error codes: {missing}; explanations for unknown codes: {stale}"
+        raise AssertionError(msg)
