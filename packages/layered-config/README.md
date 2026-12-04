@@ -4,6 +4,10 @@
 a validated model plus the layer of every key goes out, and the first error comes back as a reason from an enum you own.
 Pure: no file, no environment variable, no clock is read; `~` expands against the `home` you pass.
 
+**Default view:** `load(text, flags, home)` returns `Loaded` (the model and `source_of(key)`) or `Refused(reason, key, detail)`.
+
+**Opt-ins:** `by_error` (your reasons per pydantic error type), `HomePath` fields, flags, `home`.
+
 ```python
 from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field

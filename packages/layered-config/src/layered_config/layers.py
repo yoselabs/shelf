@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path
+
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ValidationError
-from pydantic_core import ErrorDetails
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from pydantic_core import ErrorDetails
 
 _MISSING = "missing"
 
@@ -42,7 +47,7 @@ class Loaded[M: BaseModel]:
         """The layer that set the dotted `key`; a model field neither layer set is DEFAULT; anything else raises KeyError."""
         if key in self.sources:
             return self.sources[key]
-        if key.split(".")[0] in type(self.value).model_fields:
+        if key.split(".", 1)[0] in type(self.value).model_fields:
             return Source.DEFAULT
         raise KeyError(key)
 
@@ -61,8 +66,10 @@ def _nested(leaves: Mapping[str, object]) -> dict[str, object]:
         *parents, last = path.split(".")
         node = root
         for name in parents:
-            child = node.setdefault(name, {})
-            node = child if isinstance(child, dict) else node.setdefault(name, {})
+            child = node.get(name)
+            if not isinstance(child, dict):
+                child = node[name] = {}
+            node = child
         node[last] = value
     return root
 
@@ -90,7 +97,7 @@ class ConfigLayers[M: BaseModel, R: StrEnum]:
             table = tomllib.loads(text or "")
         except tomllib.TOMLDecodeError as error:
             return Refused(self.toml, "", str(error))
-        context = {"home": home}
+        context: dict[str, object] = {"home": home}
         from_file = _leaves(table)
         given = {key: value for key, value in (flags or {}).items() if value is not None}
         # The file layer alone first: a key it sets must be valid even when a flag replaces it; a field it omits is not its fault.
@@ -100,7 +107,7 @@ class ConfigLayers[M: BaseModel, R: StrEnum]:
         if isinstance(merged, list):
             errors += merged
         elif not errors:
-            return Loaded(merged, {key: Source.FILE for key in from_file} | {key: Source.FLAG for key in given})
+            return Loaded(merged, dict.fromkeys(from_file, Source.FILE) | dict.fromkeys(given, Source.FLAG))
         first = errors[0]
         return Refused(self.by_error.get(first["type"], self.default), ".".join(str(part) for part in first["loc"]), first["msg"])
 

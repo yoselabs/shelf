@@ -112,7 +112,9 @@ def test_tilde_expands_against_the_given_home_only(monkeypatch: pytest.MonkeyPat
         (None, {"slot_count": 0}, Reason.COUNT, "slot_count"),
     ],
 )
-def test_the_first_error_is_a_closed_reason_with_its_key(text: str | None, flags: dict[str, object] | None, reason: Reason, key: str) -> None:
+def test_the_first_error_is_a_closed_reason_with_its_key(
+    text: str | None, flags: dict[str, object] | None, reason: Reason, key: str
+) -> None:
     found = refused(text, flags)
     assert (found.reason, found.key) == (reason, key)
     assert found.detail

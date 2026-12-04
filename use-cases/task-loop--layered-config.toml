@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "task-loop"
+software = "layered-config"
+why = "task-loop's machine_config and workflow loader each hand-rolled flag > file > default, unknown-key refusal, per-key provenance and a closed refusal word per error."
+needs = "ConfigLayers(Model, toml=..., default=..., by_error=...).load(text, flags, home): a Loaded with source_of(key) or a Refused carrying the caller's reason enum."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active" # active | retired

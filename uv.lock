@@ -3958,6 +3958,7 @@ version = "0.1.0"
 source = { editable = "packages/layered-config" }
 dependencies = [
     { name = "pydantic" },
+    { name = "pydantic-core" },
 ]
 
 [package.dev-dependencies]
@@ -3968,7 +3969,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2,<3" }]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "pydantic-core", specifier = ">=2,<3" },
+]
 
 [package.metadata.requires-dev]
 dev = [
