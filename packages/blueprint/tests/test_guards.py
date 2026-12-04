@@ -5,11 +5,14 @@ A repo that declares none of it renders exactly what it did before.
 
 from __future__ import annotations
 
+import ast
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import guards_gate, protected, render, size, values
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,7 +98,9 @@ def test_declared_protected_files_add_the_step_and_the_part(tmp_path: Path) -> N
 
 def test_shelf_size_in_pyproject_adds_the_size_step_and_its_whole_form(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    (root / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "0"\n[tool.shelf-size]\ncode-file = 400\n[tool.blueprint.gate]\nrelease-gate = true\n')
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "x"\nversion = "0"\n[tool.shelf-size]\ncode-file = 400\n[tool.blueprint.gate]\nrelease-gate = true\n'
+    )
     part = render.parts(root)[".config/blueprint/guards.just"]
     assert guards_gate.steps(root) == ("size",)
     assert "blueprint.size" in part
@@ -110,32 +115,45 @@ def test_a_changed_protected_file_fails_and_names_the_path(tmp_path: Path) -> No
     assert protected.main(["--repo", str(root)]) == 0
     (root / "tests/rules/surfaces.json").write_text('{"a": 1}')
     assert protected.main(["--repo", str(root)]) == 1
+    assert protected.main(["--repo", str(root), "--approved", "tests/rules/surfaces.json"]) == 0
 
 
-def test_a_deleted_or_new_protected_file_and_the_state_file_are_changes(tmp_path: Path) -> None:
+def test_a_deleted_or_new_protected_file_is_a_change(tmp_path: Path) -> None:
     root = _repo(tmp_path, DECLARED)
     (root / "tests/rules").mkdir(parents=True)
     (root / "tests/rules/surfaces.json").write_text("{}")
     _with_upstream(root)
     (root / "tests/rules/surfaces.json").unlink()
     (root / "tests/rules/new.json").write_text("{}")
-    paths = protected.changed(root)
-    assert paths == ["tests/rules/new.json", "tests/rules/surfaces.json"]
-    (root / STATE).write_text("")  # an agent that empties the list is stopped by the file that holds it
-    assert STATE in protected.problems(protected.changed(root) or [], values.protected_paths(root) or [STATE], frozenset())[-1]
+    assert protected.changed(root, protected.base_of(root) or "") == ["tests/rules/new.json", "tests/rules/surfaces.json"]
+    assert protected.main(["--repo", str(root)]) == 1
+
+
+@pytest.mark.parametrize("edit", ["empty", "delete"])
+def test_an_agent_cannot_shorten_or_remove_the_list_that_judges_it(tmp_path: Path, edit: str) -> None:
+    root = _with_upstream(_repo(tmp_path, DECLARED))
+    assert protected.main(["--repo", str(root)]) == 0
+    if edit == "empty":
+        (root / STATE).write_text("")
+    else:
+        (root / STATE).unlink()
+    assert protected.main(["--repo", str(root)]) == 1
+    assert protected.main(["--repo", str(root), "--approved", STATE]) == 0
 
 
 def test_the_owner_approves_by_naming_the_path_never_a_pattern() -> None:
     changed = ["tests/rules/a.json", "tests/rules/b.json"]
     patterns = ["tests/rules/*.json"]
     assert len(protected.problems(changed, patterns, frozenset())) == 2
-    assert [line.split(":")[0] for line in protected.problems(changed, patterns, frozenset({"tests/rules/a.json"}))] == ["tests/rules/b.json"]
+    assert [line.split(":")[0] for line in protected.problems(changed, patterns, frozenset({"tests/rules/a.json"}))] == [
+        "tests/rules/b.json"
+    ]
     assert protected.problems(changed, patterns, frozenset({"tests/rules/*.json"}))
 
 
 def test_unknown_change_set_fails_rather_than_passes(tmp_path: Path) -> None:
     root = _repo(tmp_path, DECLARED)
-    assert protected.changed(root) is None
+    assert protected.base_of(root) is None
     assert protected.main(["--repo", str(root)]) == 2
 
 
@@ -167,3 +185,12 @@ def test_a_missing_or_mistyped_cap_fails_with_no_default(tmp_path: Path, table: 
     (root / "pyproject.toml").write_text(f'[project]\nname = "x"\nversion = "0"\n[tool.shelf-size]\n{table}')
     assert size.caps(root)[1]
     assert size.main(["--repo", str(root)]) == 1
+
+
+@given(st.lists(st.sampled_from(["x = 1", "", "# a comment", "   ", "y = [1,", "    2]"]), max_size=30))
+def test_blank_and_comment_lines_never_change_the_count(lines: list[str]) -> None:
+    code = ["x = 1", "y = 2", "def f():", "    return 3"]
+    noise = "\n".join(line for line in lines if not line.strip() or line.lstrip().startswith("#"))
+    plain, noisy = "\n".join(code) + "\n", noise + "\n" + "\n".join(code) + "\n" + noise + "\n"
+    assert size.measure(noisy) == size.measure(plain) == (4, {"f": 2})
+    assert len(size.source_lines(noisy, ast.parse(noisy))) == 4

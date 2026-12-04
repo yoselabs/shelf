@@ -9,26 +9,25 @@ A source line is a physical line a token other than a comment, newline, indent o
 class and function docstring: blanks, comments and docstrings count zero, a call over five lines counts five. The same count task-loop
 enforced. The step reads the files changed against the upstream (`gate_py.changed`; every tracked file when that cannot be told), so an
 old oversized file is not a baseline to excuse: touch it and it must fit. A table with a missing or non-integer key fails; no cap has a
-hidden default.
+hidden default. `--all` reads every tracked file.
 """
 
 from __future__ import annotations
 
-import argparse
 import ast
 import io
 import subprocess
 import sys
 import tokenize
 import tomllib
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py
+from blueprint import gate_py, guard_args
 from blueprint.model import toml_table
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
+    from pathlib import Path
 
 KEYS = ("code-file", "function", "test-file")
 _SKIP = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING, tokenize.ENDMARKER}
@@ -109,17 +108,13 @@ def _tracked(repo: Path) -> list[str]:
     return sorted(p for p in done.stdout.split("\0") if p)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", type=Path, required=True)
-    parser.add_argument("--scope", choices=("changed", "all"), default="changed")
-    arguments = parser.parse_args(argv)
-    repo = arguments.repo
+def main(argv: Sequence[str]) -> int:
+    repo, given = guard_args.parse(argv, flags=(guard_args.ALL,))
     limits, bad = caps(repo)
     if bad:
         sys.stderr.write("".join(f"size: {line}\n" for line in bad))
         return 1
-    selected = gate_py.changed(repo, ["*.py"], (), scope=arguments.scope) if arguments.scope == "changed" else None
+    selected = None if guard_args.ALL in given else gate_py.changed(repo, ["*.py"], (), scope="changed")
     paths = [p for p in (selected if selected is not None else _tracked(repo)) if (repo / p).is_file()]
     found = problems(repo, paths, limits)
     sys.stderr.write("".join(f"size: {line}\n" for line in found))
@@ -127,4 +122,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

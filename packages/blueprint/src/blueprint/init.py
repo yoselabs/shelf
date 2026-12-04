@@ -214,10 +214,10 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
 
 def _apply(repo: Path, stacks: tuple[str, ...], steps: list[str], env: Mapping[str, str], *, hooks: bool) -> list[str]:
     written: list[str] = []
-    if any(s.startswith("the justfile") for s in steps):
-        written += render.write(repo)
     if any(s.startswith("the linter") for s in steps) and _PYTHON & set(stacks):
-        written += _write_preset(repo)
+        written += _write_preset(repo)  # first: the preset's `[tool.shelf-size]` is what makes the gate render its `size` step
+    if written or any(s.startswith("the justfile") for s in steps):
+        written += render.write(repo)
     if any(s.startswith("the shelf git") for s in steps):
         pyproject = repo / "pyproject.toml"
         pyproject.write_text(shelf_sources.normalize(pyproject.read_text(encoding="utf-8")), encoding="utf-8")

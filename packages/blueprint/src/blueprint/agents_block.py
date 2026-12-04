@@ -49,11 +49,16 @@ def block(repo: Path) -> str | None:
     return (folder / _TEMPLATE).read_text(encoding="utf-8").replace("{{stack_rows}}", rows).strip()
 
 
+def region(text: str, begin: str, end: str) -> str | None:
+    """The region of `text` from `begin` to `end`, markers included, or None without both markers."""
+    if begin not in text or end not in text:
+        return None
+    return text[text.index(begin) : text.index(end) + len(end)]
+
+
 def _current(text: str) -> str | None:
     """The block in `text`, markers included, or None without both markers."""
-    if BEGIN not in text or END not in text:
-        return None
-    return text[text.index(BEGIN) : text.index(END) + len(END)]
+    return region(text, BEGIN, END)
 
 
 def drift(repo: Path) -> list[str]:

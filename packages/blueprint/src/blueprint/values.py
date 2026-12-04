@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint import config
-from blueprint.agents_block import FILE
+from blueprint.agents_block import FILE, region
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,10 +33,15 @@ _RULE = "Judge every task, plan, change and review by these. If two clash, the l
 _OWN = ("nothing", "any change: this list and the values judge the agent's work, so the owner edits them")
 
 
-def protected_paths(repo: Path) -> list[str]:
-    """Every pattern the `protected` step judges: the declared paths, then the state file that declares them."""
-    state, _, name = config.state(repo)
+def patterns(state: config.StateConfig, name: str | None) -> list[str]:
+    """Every pattern the `protected` step judges for one state file: the declared paths, then the file that declares them."""
     return [*(p.path for p in state.protected if p.path), *([name] if state.protected and name else [])]
+
+
+def protected_paths(repo: Path) -> list[str]:
+    """`patterns` of the repo's own state file."""
+    state, _, name = config.state(repo)
+    return patterns(state, name)
 
 
 def render(repo: Path) -> str | None:
@@ -56,22 +61,18 @@ def render(repo: Path) -> str | None:
     return "\n\n".join([*parts, END])
 
 
-def _current(text: str) -> str | None:
-    if BEGIN not in text or END not in text:
-        return None
-    return text[text.index(BEGIN) : text.index(END) + len(END)]
-
-
 def drift(repo: Path) -> list[str]:
     """One line when AGENTS.md lacks the region or carries a different one; nothing when the repo declares none."""
     rendered = render(repo)
     if rendered is None:
         return []
     path = repo / FILE
-    current = _current(path.read_text(encoding="utf-8")) if path.is_file() else None
+    current = region(path.read_text(encoding="utf-8"), BEGIN, END) if path.is_file() else None
     if current is None:
         return [f"{FILE}: no values and protected-files region ({BEGIN} ... {END}); `blueprint gate render` writes it"]
-    return [] if current == rendered else [f"{FILE}: the values region differs from what the blueprint renders (never edit between the markers)"]
+    if current == rendered:
+        return []
+    return [f"{FILE}: the values region differs from what the blueprint renders (never edit between the markers)"]
 
 
 def write(repo: Path) -> list[str]:
@@ -80,7 +81,7 @@ def write(repo: Path) -> list[str]:
         return []
     path = repo / FILE
     text = path.read_text(encoding="utf-8") if path.is_file() else "# AGENTS.md\n"
-    current = _current(text)
+    current = region(text, BEGIN, END)
     updated = text.replace(current, rendered, 1) if current is not None else text.rstrip("\n") + "\n\n" + rendered + "\n"
     if updated == text:
         return []

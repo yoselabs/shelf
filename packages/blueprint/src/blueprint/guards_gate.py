@@ -21,32 +21,31 @@ _HEADER = (
     "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
     "# only through a declared override (gate.recipe-shadowing).\n"
 )
-_SIZE = f"""# Python files and functions stay under the caps of [tool.shelf-size] (source lines: no blanks, comments or docstrings). `size` reads the
-# files changed against the upstream (every tracked one when that cannot be told); an old oversized file is no baseline to excuse.
+_SIZE = """# Python files and functions stay under the caps of [tool.shelf-size] (source lines: no blanks, comments or docstrings).
+# `size` reads the files changed against the upstream (every tracked one when that cannot be told); an old oversized file is no baseline.
 [group('gate')]
 size:
-    uv run python -I -m blueprint.size --repo {{{{ justfile_directory() }}}}
+    uv run python -I -m blueprint.size --repo {{ justfile_directory() }}
 
 # `size` over every tracked Python file (the release gate's form).
 [group('gate')]
 size-all:
-    uv run python -I -m blueprint.size --repo {{{{ justfile_directory() }}}} --scope all
+    uv run python -I -m blueprint.size --repo {{ justfile_directory() }} --all
 """
-_PROTECTED = """# No file that judges the agent's work ([[protected]] in .config/blueprint.toml, and that file itself) is in the change since the upstream
-# merge-base, unless the owner names it in BLUEPRINT_PROTECTED_APPROVED. Git unable to say what changed fails the step.
-[group('gate')]
-protected:
-    uv run python -I -m blueprint.protected --repo {{ justfile_directory() }}
-"""
+_PROTECTED = (
+    "# No file that judges the agent's work ([[protected]] in .config/blueprint.toml, and that file itself, as it was at the base) is in\n"
+    "# the change since the upstream merge-base, unless the owner names it in BLUEPRINT_PROTECTED_APPROVED. Unknown change set fails.\n"
+    "[group('gate')]\n"
+    "protected:\n"
+    "    uv run python -I -m blueprint.protected --repo {{ justfile_directory() }} "
+    "--approved {{ quote(env('BLUEPRINT_PROTECTED_APPROVED', '')) }}\n"
+)
 
 
 def has_size(repo: Path) -> bool:
     """Whether the Python stack's pyproject.toml declares `[tool.shelf-size]`."""
-    try:
-        data = tomllib.loads(config.manifest(repo).read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return False
-    return bool(toml_table(data, "tool", "shelf-size"))
+    manifest = config.manifest(repo)
+    return manifest.is_file() and bool(toml_table(tomllib.loads(manifest.read_text(encoding="utf-8")), "tool", "shelf-size"))
 
 
 def steps(repo: Path) -> tuple[str, ...]:

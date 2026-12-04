@@ -57,7 +57,14 @@ _STACKS = {
     "shell": ("shell", ("scripts",)),
 }
 # What the release gate runs instead of a step: the whole-history and whole-suite form.
-_WHOLE = {"size": "size-all", "secrets": "secrets-all", "test": "test-all", "scripts": "scripts-all", "lint-changed": "lint", "deps": "deps-all"}
+_WHOLE = {
+    "size": "size-all",
+    "secrets": "secrets-all",
+    "test": "test-all",
+    "scripts": "scripts-all",
+    "lint-changed": "lint",
+    "deps": "deps-all",
+}
 _COMMON_STEPS = ("blueprint", "secrets")
 
 

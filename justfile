@@ -1,3 +1,5 @@
+import '.config/blueprint/guards.just'
+
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs.
 # "Pre-existing drift" / "unrelated file" never satisfies Done. (Inherited from a2kay AGENTS.md §1.)
 #

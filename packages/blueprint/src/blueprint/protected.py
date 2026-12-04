@@ -12,14 +12,17 @@ unknown is not zero. Exit codes: 0 clean, 1 a protected file changed, 2 the chan
 
 from __future__ import annotations
 
-import argparse
-import os
 import subprocess
 import sys
+import tomllib
 from fnmatch import fnmatchcase
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from blueprint import values
+from blueprint import config, guard_args, values
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 APPROVED_ENV = "BLUEPRINT_PROTECTED_APPROVED"
 _TIMEOUT = 600.0  # seconds one git call may take
@@ -30,16 +33,29 @@ def _git(repo: Path, *args: str) -> list[str] | None:
     return [item.strip() for item in done.stdout.split("\0") if item.strip()] if done.returncode == 0 else None
 
 
-def changed(repo: Path) -> list[str] | None:
-    """Paths (relative to `repo`) that differ from the upstream merge-base, deleted ones included; None when git cannot say."""
-    base = _git(repo, "merge-base", "HEAD", "@{upstream}")
-    if not base:
-        return None
-    tracked = _git(repo, "diff", "-z", "--name-only", "--no-renames", "--relative", base[0].strip())
+def base_of(repo: Path) -> str | None:
+    """The upstream merge-base commit, or None when there is none."""
+    found = _git(repo, "merge-base", "HEAD", "@{upstream}")
+    return found[0] if found else None
+
+
+def changed(repo: Path, base: str) -> list[str] | None:
+    """Paths (relative to `repo`) that differ from `base`, deleted ones included; None when git cannot say."""
+    tracked = _git(repo, "diff", "-z", "--name-only", "--no-renames", "--relative", base)
     untracked = _git(repo, "ls-files", "-z", "--others", "--exclude-standard")
     if tracked is None or untracked is None:
         return None
     return sorted({*tracked, *untracked})
+
+
+def at_base(repo: Path, base: str) -> list[str]:
+    """The patterns the state file declared at `base`: the change under judgement cannot shorten the list that judges it."""
+    found: list[str] = []
+    for name in config.STATE_FILES:
+        text = _git(repo, "show", f"{base}:./{name}")
+        if text:
+            found += values.patterns(config.parse_state(tomllib.loads(text[0]))[0], name)
+    return found
 
 
 def problems(paths: list[str], patterns: list[str], approved: frozenset[str]) -> list[str]:
@@ -51,19 +67,19 @@ def problems(paths: list[str], patterns: list[str], approved: frozenset[str]) ->
     ]
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", type=Path, required=True)
-    repo = parser.parse_args(argv).repo
-    patterns = values.protected_paths(repo)
+def main(argv: Sequence[str]) -> int:
+    """Judge the change; `--approved` carries the owner's `BLUEPRINT_PROTECTED_APPROVED`, which the just recipe reads."""
+    repo, given = guard_args.parse(argv, options=(guard_args.APPROVED,))
+    base = base_of(repo)
+    paths = changed(repo, base) if base else None
+    if base is None or paths is None:
+        sys.stderr.write("protected: git cannot say what changed (no upstream branch or not a git repo); set an upstream\n")
+        return 2
+    patterns = [*dict.fromkeys([*values.protected_paths(repo), *at_base(repo, base)])]
     if not patterns:
         sys.stdout.write("protected: no [[protected]] declared\n")
         return 0
-    paths = changed(repo)
-    if paths is None:
-        sys.stderr.write("protected: git cannot say what changed (no upstream branch or not a git repo); set an upstream\n")
-        return 2
-    approved = frozenset(p for p in os.environ.get(APPROVED_ENV, "").split(",") if p)
+    approved = frozenset(p for p in given.get(guard_args.APPROVED, "").split(",") if p)
     found = problems(paths, patterns, approved)
     for line in found:
         sys.stderr.write(f"protected: {line}\n")
@@ -71,4 +87,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
