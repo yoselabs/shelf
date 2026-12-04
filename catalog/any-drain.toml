@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-drain"
+kind = "any-lib"
+tier = "T1"
+release = "any-drain-v0.1.0"
+capability = "Stop hand-rolling the drain gate and restart protocol — a durable row that refuses new work (an admit hook for any-outbox), waits for running work, reconciles what a dead owner left behind through the outbox, keeps the fence on any unknown, and reopens only after a fresh idle check; the application keeps its work, its liveness probe and its probes of the world."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from task-loop's drain/ (store.py boundary/request/complete/reopen, drain.py drain/inspect, restart.py, models.py State/Boundary/Conclusion/Seen) at tag cutoff-2026-12-03. Built on any-outbox 0.1.0 (admit= and unfinished); the attempt, setup and check owner tables, the identity model and the explanation text stay in the application as the owners/observe/world callbacks. Sync on sqlite-store 0.3; liveness is a callback, so any-lease or stream-proc probes plug in without a dependency. Born candidate."

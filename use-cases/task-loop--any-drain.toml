@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "task-loop"
+software = "any-drain"
+why = "task-loop's factory refuses new work while a drain is requested, waits for running work, reconciles actions whose owner died, and lets a schema-changing upgrade start only from a drained state; its restart reopens only after a fresh idle check. Moved here so the successor keeps one gate and one restart protocol."
+needs = "Gate.admit as the outbox admission hook, Drain.drain and Drain.restart with the application's owners, liveness and world callbacks, settle for startup reconciliation, drained() for the upgrade check."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active"          # active | retired

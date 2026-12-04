@@ -1,0 +1,10 @@
+seq = 217
+date = "2026-12-04"
+event = "delivery"
+software = "any-drain"
+release = "any-drain-v0.1.0"
+actor = "shelf"
+consumer = "task-loop"
+verdict = ""
+cost = ""
+note = "First release: Gate (durable OPEN/DRAINING/COMPLETE row, admit hook for any-outbox, request, complete, reopen, drained) and Drain (drain, restart, settle, inspect) with liveness and world as callbacks. Extracted from task-loop's drain/ package; the attempt owner tables and identity model stay in the application."

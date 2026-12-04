@@ -63,6 +63,7 @@ content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
 any-outbox = { workspace = true }
+any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
 any-stall = { workspace = true }
@@ -337,6 +338,7 @@ testpaths = [
     "packages/any-objectstore/tests",
     "packages/any-tracker/tests",
     "packages/any-outbox/tests",
+    "packages/any-drain/tests",
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
     "packages/any-stall/tests",
@@ -466,6 +468,7 @@ root_packages = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_drain",
     "any_eventlog",
     "any_question",
     "any_stall",
@@ -581,6 +584,7 @@ source_modules = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_drain",
     "any_eventlog",
     "any_question",
     "any_stall",
@@ -698,6 +702,7 @@ modules = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_drain",
     "any_eventlog",
     "any_question",
     "any_stall",
@@ -850,6 +855,10 @@ ignore_imports = [
     "any_work.work -> sqlite_store",
     "any_eventlog -> jsonl_log",
     "any_outbox.outbox -> sqlite_store",
+    "any_drain.drain -> sqlite_store",
+    "any_drain.model -> any_outbox",
+    "any_drain.gate -> any_outbox",
+    "any_drain.drain -> any_outbox",
     "any_outbox.testing -> sqlite_store",
     "any_outbox.testing -> sqlite_sidecar",
     "any_question.questions -> sqlite_store",
