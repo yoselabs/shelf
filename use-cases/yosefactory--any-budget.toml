@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-budget"
+why = "yosefactory measured a cost cap of $0.02 overshot at $0.048 and lost a spend figure written to a scratch directory; it needs one row of spend per turn per run and a ceiling that stops the next turn. Moved here so the ledger row and the ceiling verdict have one owner."
+needs = "A per-run ledger of turn costs, a per-turn and per-run ceiling returning a typed verdict with an enum cause, unknown cost kept apart from zero, an injected clock and caller-supplied rates."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

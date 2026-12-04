@@ -1,0 +1,10 @@
+seq = 220
+date = "2026-12-04"
+event = "delivery"
+software = "any-budget"
+release = "any-budget-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: Budget(ceiling, clock) with admit(run_id) before and record(run_id, amount) after a turn, each a typed Verdict with an enum Cause (turn_ceiling, run_ceiling, unpriced); Row ledger with JSON round trip; Rates.price from caller-supplied rates. Unknown spend is not zero. The harness version pin and canary were already in any-agent 0.24.0, so nothing moved there."

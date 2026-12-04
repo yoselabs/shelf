@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-budget"
+kind = "any-lib"
+tier = "T1"
+release = "any-budget-v0.1.0"
+capability = "Stop hand-writing the spend ledger and the cost ceiling — one typed row of spend per turn per run, judged against a ceiling per turn and per run: a typed verdict with an enum cause (turn ceiling, run ceiling, unpriced), unknown spend kept apart from zero, an injected clock, and rates supplied by the caller so no price table is baked in."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from yosefactory runtime/spend.py (append-only spend row per run, joined to the run by run_id, zero is a real row) and executor/claude.py's cost ceiling (a detector evaluated after the turn, overshoot bounded by one turn; its cumulative loop-wide ceiling was deleted as it never fired, so only per-turn and per-run ceilings are here). Dropped: the file location and the JSONL writer (the caller stores Row.to_json in its own log), the CLI flag. New here: Rates.price turns a token count into an amount from caller-supplied rates. task-loop has no cost accounting beyond tokens (any-agent Summary.usage). Not any-llm's CostPolicy (refuses a disallowed model before a call, no amounts), any-breaker (counts failures), any-agent (reports tokens, not money; its pin and canary already cover the harness version check). Stdlib only. Born candidate."

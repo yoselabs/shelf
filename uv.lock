@@ -19,6 +19,7 @@ members = [
     "any-arch",
     "any-breaker",
     "any-browser",
+    "any-budget",
     "any-clock",
     "any-contract",
     "any-disk",
@@ -418,6 +419,27 @@ dev = [
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
     { name = "zendriver", specifier = ">=0.15,<1" },
+]
+
+[[package]]
+name = "any-budget"
+version = "0.1.0"
+source = { editable = "packages/any-budget" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
 
 [[package]]
