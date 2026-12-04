@@ -1,8 +1,9 @@
 """Gate module-declared: a repo states its code folders as `[[module]]` in .config/blueprint.toml (shelf-zc4m.6).
 
-A module is named by its folder, never by its stack or framework. Render reads the declaration over detection; this row judges it:
+A module is named by its folder, never by its stack or framework (the loader refuses a `name`).
+Render reads the declaration over detection; this row judges it:
 a detected stack folder below the root nobody declared, a declared folder that is missing, a declared module with no `<folder>/mod.just`
-(the repo's own file, where an agent's custom recipes go), a name that is the stack or a framework rather than the folder.
+(the repo's own file, where an agent's custom recipes go).
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ _STACK_OF = {"node": "node", "python": "python", "python-uv": "python"}
 
 
 def module_declared(ctx: Context) -> Finding:
-    """Every code folder below the root is a declared module, and every declared module has its folder, its mod.just and its own name."""
+    """Every code folder below the root is a declared module, and every declared module has its folder and its mod.just."""
     declared = load_state(ctx.repo).modules
     detected = sorted((_STACK_OF[s], f) for s, f in detected_stack_roots(ctx.repo) if s in _STACK_OF and f != ".")
     if not declared and not detected:
@@ -60,13 +61,6 @@ def _same_name(declared: tuple[Module, ...] | list[Module]) -> str | None:
 def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     """`(evidence, remediation)` of the first thing wrong with one declared module, or None."""
     folder = module.path
-    own = posixpath.basename(folder)
-    if module.name and module.name != own:
-        what = "its stack" if module.name == module.stack else "a framework" if module.name in module.frameworks else "not its folder"
-        return (
-            f"module {folder!r} is named {module.name!r}, {what}: a module is named by its folder ({own!r})",
-            f"delete `name = {module.name!r}` from the [[module]] of {folder}, or rename the folder",
-        )
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
     if folder == ".":

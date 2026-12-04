@@ -160,3 +160,20 @@ def test_a_snippet_for_a_stack_the_module_does_not_have_fails(repo: Repo, tmp_pa
     assert verdict is Verdict.FAILING
     assert "stack 'python'" in evidence
     assert "never composed" in evidence
+
+
+def test_failures_surface_one_at_a_time_in_a_fixed_order(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mismatch, then a snippet collision, then a mod.just redefinition: fixing the first shows the next."""
+    _plugin(
+        tmp_path,
+        monkeypatch,
+        ("a", "node", "", "build:\n    true\n"),
+        ("b", "node", "", "build:\n    false\n"),
+        ("py", "python", '"react"', "pylint:\n    true\n"),
+    )
+    _module(repo, mod="build:\n    echo mine\n")
+    assert "stack 'python'" in _row(repo)[1]
+    _plugin(tmp_path / "second", monkeypatch, ("a", "node", "", "build:\n    true\n"), ("b", "node", "", "build:\n    false\n"))
+    assert "'a' and 'b' both define recipe 'build'" in _row(repo)[1]
+    _plugin(tmp_path / "third", monkeypatch, ("a", "node", "", "build:\n    true\n"))
+    assert "frontend/mod.just redefines build" in _row(repo)[1]

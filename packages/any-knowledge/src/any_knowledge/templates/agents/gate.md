@@ -48,6 +48,24 @@ via `just --dump --dump-format json`, so:
   before the body runs (`gate.just-arg`).
 - A dependency, or a recipe argument naming a recipe (`check: (steps "lint")`), is a graph edge.
 
+## Code folders are modules
+
+A code folder below the root is a just module named by its folder (`frontend`, never `node` or `react`). Declare it; blueprint renders only declared folders.
+
+```toml
+# .config/blueprint.toml
+[[module]]
+path = "frontend"
+stack = "node"
+frameworks = ["react"]
+```
+
+- `blueprint gate render` writes `.config/blueprint/modules/frontend.just` (the plugins' snippets for that stack and frameworks) and creates
+  `frontend/mod.just` once: your own recipes go there, never in the rendered body. Run it as `just frontend::<recipe>`.
+- A plugin adds a recipe to every matching module with a `[[snippet]]` in its manifest (`name`, `stack`, `frameworks`) and a `snippets/<name>.just` file.
+  Two snippets may not define one recipe, and `mod.just` may not redefine a snippet's (`gate.module-snippets`).
+- Two folders with one name (`web/ui`, `admin/ui`) are refused: rename one. A `name` key on a module is refused too.
+
 ## Steps declare their inputs
 
 - Each step `check` hands to `steps` has its input files: blueprint's per-stack defaults (`.config/blueprint/step-inputs.toml`)

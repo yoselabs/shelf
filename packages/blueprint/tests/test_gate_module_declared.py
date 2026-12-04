@@ -116,18 +116,33 @@ def test_a_module_with_no_mod_just_fails_and_says_render_creates_it(repo: Repo) 
     assert "blueprint gate render" in evidence
 
 
-def test_a_module_named_by_its_stack_or_framework_instead_of_its_folder_fails(repo: Repo) -> None:
-    _node(repo)
-    repo.write(CONFIG, FRONTEND.replace('path = "frontend"', 'path = "frontend"\nname = "react"'))
-    verdict, evidence = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert "react" in evidence
-    assert "folder" in evidence
+def test_a_name_on_a_module_is_a_typed_problem_even_when_it_equals_the_folder(repo: Repo) -> None:
+    for name in ("react", "node", "frontend"):
+        repo.write(CONFIG, FRONTEND.replace('path = "frontend"', f'path = "frontend"\nname = "{name}"'))
+        state = load_state(repo.root)
+        assert not state.modules
+        assert any("named by its folder" in p and "delete `name`" in p for p in state.problems)
 
 
-def test_a_name_equal_to_the_folder_is_fine(repo: Repo) -> None:
-    _node(repo)
-    repo.write(CONFIG, FRONTEND.replace('path = "frontend"', 'path = "frontend"\nname = "frontend"'))
+def test_two_modules_with_one_folder_name_are_a_problem_not_a_silent_collision(repo: Repo) -> None:
+    repo.write(CONFIG, '[[module]]\npath = "web/ui"\nstack = "node"\n\n[[module]]\npath = "admin/ui"\nstack = "node"\n')
+    state = load_state(repo.root)
+    assert [m.path for m in state.modules] == ["web/ui"]
+    assert any("'web/ui' and 'admin/ui' are both named 'ui'" in p for p in state.problems)
+
+
+def test_a_nested_module_is_named_by_its_own_folder_and_renders_its_body(repo: Repo) -> None:
+    _node(repo, "apps/ui")
+    repo.write(CONFIG, '[[module]]\npath = "apps/ui"\nstack = "node"\n')
+    assert _row(repo)[0] is Verdict.PASSING
+    assert ".config/blueprint/modules/ui.just" in render.parts(repo.root)
+
+
+def test_a_module_at_the_root_needs_no_mod_just(repo: Repo) -> None:
+    repo.write("package.json", PACKAGE)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("tsconfig.json", "{}")
+    repo.write(CONFIG, '[[module]]\npath = "."\nstack = "node"\n')
     assert _row(repo)[0] is Verdict.PASSING
 
 
