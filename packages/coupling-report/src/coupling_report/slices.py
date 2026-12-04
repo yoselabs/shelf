@@ -47,7 +47,7 @@ def _listed(values: list[str]) -> str:
     return "\n" + "\n".join(f"    {value}" for value in sorted(values))
 
 
-def _section(owner: str, private: list[str], owned: list[str], previous: ConfigParser) -> str:
+def _slice_contract(owner: str, private: list[str], owned: list[str], previous: ConfigParser) -> str:
     heading = f"{SECTION_PREFIX}slice-{owner}"
     lines = [
         f"[{heading}]",
@@ -77,6 +77,6 @@ def slice_contracts(root: Path, package: str, config_text: str, *, source: str =
     for owner, owned in sorted(_slices(root, source, package, files, max_depth).items()):
         private = [module for module in owned if module != owner and files[module].name != f"{DOOR}.py"]
         if private:
-            sections.append(_section(owner, private, owned, previous))
+            sections.append(_slice_contract(owner, private, owned, previous))
     region = "\n" + "\n\n".join(sections) + "\n"
     return replace_region_strict(config_text, region, start_marker=START, end_marker=END)

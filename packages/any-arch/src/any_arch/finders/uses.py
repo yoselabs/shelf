@@ -20,10 +20,9 @@ def imports_of(*modules: str) -> Callable[[Source], Iterable[Hit]]:
 
     def find(source: Source) -> Iterable[Hit]:
         for node in ast.walk(source.tree):
-            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
-            if isinstance(node, ast.ImportFrom) and not node.level:
-                names.append(node.module or "")
-            if any(hit(name) for name in names):
+            if isinstance(node, ast.Import) and any(hit(alias.name) for alias in node.names):
+                yield source.rel, node.lineno
+            if isinstance(node, ast.ImportFrom) and not node.level and hit(node.module or ""):
                 yield source.rel, node.lineno
 
     return find

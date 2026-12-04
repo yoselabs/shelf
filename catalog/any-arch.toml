@@ -2,7 +2,7 @@
 name = "any-arch"
 kind = "any-lib"
 tier = "T1"
-release = "any-arch-v0.1.0"
+release = "any-arch-v0.2.0"
 capability = "Stop re-writing the scaffold of an architecture test: write the finder and the reasoned allowlist rows, and get one shared parse of the repo, exact-count rows, the stale-row check, the planted-violation harness, one failure message with the fix text, and a debt report."
 implementation = "ours"
 status = "candidate"
