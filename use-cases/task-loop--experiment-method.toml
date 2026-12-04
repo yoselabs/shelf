@@ -1,0 +1,9 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+# One file per (consumer x software); the consumer owns it.
+consumer = "task-loop"
+software = "experiment-method"
+why = "task-loop ran 13 agent-workflow experiments (2026-11-21 to 22); most early results were noise because A/A and sample size came late. The skill puts them first."
+needs = "/experiment-method run with a question: a frozen spec, A/A noise, a sized sample, confounders, a stop rule and a paired report."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active"          # active | retired

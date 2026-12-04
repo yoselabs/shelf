@@ -1,0 +1,9 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+# One file per (consumer x software); the consumer owns it.
+consumer = "task-loop"
+software = "architecture-review"
+why = "task-loop's successor review (2026-11-13, 30 grilling rounds) was run by hand from a 68 KB playbook; the skill keeps the method (measure first, census, grill, yield stop) so another repo can repeat it."
+needs = "/architecture-review run in a host repo: measured facts, a candidate report, a running decision record handed to the write session."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active"          # active | retired
