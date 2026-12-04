@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- `allow(env, names, *, extra=None)`: the strict allowlist, only the named variables (exact or `PREFIX*`) pass, no defaults; credential-looking
+  names pass only when named exactly. `NETWORK_NAMES` (proxy and CA-bundle names). `build_env` is now `allow` plus `DEFAULT_INHERIT`, same results.
+  Promoted from iorlas-task-loop `agent_credentials.scrubbed`.
+
 ## 0.4.0
 
 - breaking: `scrub_current` removed; the edge passes `os.environ` to `scrub`. The package never reads the process environment.

@@ -9,7 +9,8 @@ dict without those; ``keep`` rescues names, ``drop`` removes more.
 ``without_venv(env)`` strips (compose it: ``scrub(without_venv(env))``) an active Python virtualenv: the
 interpreter variables it sets, and its ``bin`` folder in ``PATH``. Nothing else is touched.
 
-``build_env(env, allow=, extra=)`` is the allowlist form: only ``DEFAULT_INHERIT`` and ``allow`` names pass, secrets
+``allow(env, names, extra=)`` is the strict allowlist: only the named variables pass (credential rules still hold for prefixes).
+``build_env(env, allow=, extra=)`` is the same plus a default set: only ``DEFAULT_INHERIT`` and ``allow`` names pass, secrets
 never do unless named exactly. ``find(name, env, extra_dirs)`` finds the program the child runs (see ``exe``): its
 PATH is the injected ``env``'s, and a miss raises ``NotFound`` instead of returning the bare name.
 
@@ -67,6 +68,22 @@ VENV_NAMES: tuple[str, ...] = (
     "__PYVENV_LAUNCHER__",
     "PYTHONEXECUTABLE",
 )
+#: Proxy and CA-bundle variables, for ``allow()`` callers whose children reach the network (both upper- and lower-case proxy names).
+NETWORK_NAMES: tuple[str, ...] = (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+    "CURL_CA_BUNDLE",
+)
 #: What a child inherits from ``build_env`` by default: the user's place and locale, nothing of the app's own.
 DEFAULT_INHERIT: tuple[str, ...] = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_*", "TERM", "TMPDIR", "TZ", "XDG_*")
 
@@ -116,6 +133,28 @@ def scrub(
     return {k: v for k, v in env.items() if not _matches(k, drop_) and (_matches(k, keep_) or not _default_drop(k))}
 
 
+def _pick(env: Mapping[str, str], names: tuple[str, ...], extra: Mapping[str, str] | None) -> dict[str, str]:
+    exact = {n for n in names if not n.endswith("*")}
+    out = {k: v for k, v in env.items() if k in exact or (_matches(k, names) and not _default_drop(k))}
+    return {**out, **(extra or {})}
+
+
+def allow(
+    env: Mapping[str, str],
+    names: Iterable[str],
+    *,
+    extra: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """A new dict holding only the ``names`` (exact, or ``PREFIX*``) of ``env``, then ``extra``: the strict allowlist.
+
+    Nothing is inherited by default (compare ``build_env``, which adds ``DEFAULT_INHERIT``); a name not listed never
+    passes, whatever it is called. The credential rules of ``scrub`` still apply to a prefix: ``"GIT_*"`` does not pass
+    ``GIT_PASSWORD``; a credential-looking variable passes only when its exact name is listed. ``extra`` is set last
+    and wins. To also drop an active virtualenv, pass ``without_venv(env)``.
+    """
+    return _pick(env, tuple(names), extra)
+
+
 def build_env(
     env: Mapping[str, str],
     *,
@@ -128,10 +167,7 @@ def build_env(
     Secrets (the same rules as ``scrub``) are dropped even under an allowed prefix; one passes only when its exact
     name is in ``allow``. ``extra`` is set last and wins.
     """
-    allow_ = tuple(allow)
-    exact = {a for a in allow_ if not a.endswith("*")}
-    out = {k: v for k, v in env.items() if k in exact or (_matches(k, (*DEFAULT_INHERIT, *allow_)) and not _default_drop(k))}
-    return {**out, **(extra or {})}
+    return _pick(env, (*DEFAULT_INHERIT, *allow), extra)
 
 
 __all__ = [
@@ -141,9 +177,11 @@ __all__ = [
     "CREDENTIAL_NAMES",
     "CREDENTIAL_PREFIXES",
     "DEFAULT_INHERIT",
+    "NETWORK_NAMES",
     "VENV_NAMES",
     "Exe",
     "NotFound",
+    "allow",
     "build_env",
     "find",
     "scrub",

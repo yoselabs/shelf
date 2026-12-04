@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from child_env import DEFAULT_INHERIT, build_env, scrub
+from child_env import DEFAULT_INHERIT, NETWORK_NAMES, allow, build_env, scrub, without_venv
 
 if TYPE_CHECKING:
     import pytest
@@ -52,3 +52,25 @@ def test_default_allowlist_holds_no_secret_looking_name() -> None:
 def test_it_never_reads_the_process_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "/ambient")
     assert build_env({}) == {}
+
+
+def test_allow_passes_only_named_variables() -> None:
+    env = {"PATH": "/t/bin", "HOME": "/h", "LC_ALL": "C", "GIT_DIR": "/g", "OTHER": "1"}
+    assert allow(env, ["PATH", "LC_*"]) == {"PATH": "/t/bin", "LC_ALL": "C"}
+    assert allow(env, []) == {}
+
+
+def test_allow_prefix_never_passes_a_secret_but_an_exact_name_does() -> None:
+    env = {"GIT_DIR": "/g", "GIT_PASSWORD": "p", "OPENAI_API_KEY": "k"}
+    assert allow(env, ["GIT_*"]) == {"GIT_DIR": "/g"}
+    assert allow(env, ["GIT_PASSWORD", "OPENAI_API_KEY"]) == {"GIT_PASSWORD": "p", "OPENAI_API_KEY": "k"}
+
+
+def test_allow_extra_wins_and_network_names_pass() -> None:
+    env = {"https_proxy": "p", "SSL_CERT_FILE": "c", "HOME": "/h"}
+    assert allow(env, NETWORK_NAMES, extra={"SSL_CERT_FILE": "x"}) == {"https_proxy": "p", "SSL_CERT_FILE": "x"}
+
+
+def test_allow_composes_with_without_venv() -> None:
+    env = {"VIRTUAL_ENV": "/v", "PATH": "/v/bin:/t/bin"}
+    assert allow(without_venv(env), ["PATH", "VIRTUAL_ENV"]) == {"PATH": "/t/bin"}

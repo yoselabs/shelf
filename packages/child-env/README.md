@@ -34,6 +34,8 @@ subprocess.run([str(exe.path), "--version"], env=env)                       # fi
 - `build_env`: only `DEFAULT_INHERIT` (`PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `TZ`, `XDG_*`, ...)
   and `allow` names pass; the secret rules of `scrub` still drop a name under an allowed prefix, only an exact `allow`
   name rescues one. `extra` is set last.
+- `allow(env, names, extra=None)`: the strict form of the same door: no defaults, only `names` pass (`PATH` too must be named).
+  `NETWORK_NAMES` lists proxy and CA-bundle names to add. Compose `allow(without_venv(env), [...])` to drop a venv.
 - `find`: searches `env["PATH"]` then `extra_dirs`; `NotFound.searched` lists every folder tried. Never reads
   `os.environ`. `tests/test_arch_exe_env.py` bans `shutil.which` and `env=os.environ` outside this package.
 
