@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.9.0: additive  ⇒  `Cursor(dev, inode, offset)` (+`START`, `parse`, `str`), `Page(entries, cursor, replaced, available)`, `follow(path, cursor, decode, *, max_bytes, tail_n=20)`, `snapshot(path, decode, *, max_bytes)`, `last_matching(path, decode, matches, *, max_bytes)` + `ScanLimitError`; `read_from(..., *, max_bytes=None)`, `tail(..., *, max_bytes=None)`; `CappedAppender.lines(path, cap, *, marker, mode)`, `.raw(...)` with `write`, `write_json`, `truncated`, `close`; `truncate_utf8`; `TRUNCATED`, `PRIVATE`; `open_append(path, *, mode=)`
 - 0.8.0: breaking (types only)  ⇒  `decode_object()`, `Cursor` entries `dict[str, Any]` ⇒ `dict[str, object]`
 - 0.7.0: held-log key from `any_file.path_key` (same resolved text); requires `any-file>=0.3,<1`
 - 0.6.0: breaking  ⇒  `read_only=` removed from `JsonlLog(...)` and `JsonlLog.open(...)`, `JsonlLog.read_only` removed; new `JsonlReader(path, *, keep=KEEP)` with `path`, `files()`, `records(decode)` (the old `open(path, read_only=True)`, no descriptor, no lock, no close); `JsonlLog.append -> None` (was `bool`, `False` only when read-only), `append_json -> None`, `append_at -> int` (was `int | None`); `rewrite` no longer has a read-only `0` return; requires `process-lock>=0.4,<1` and `atomic-io>=0.3,<1` (`rewrite` uses `atomic_replace_bytes`; same bytes and permissions)

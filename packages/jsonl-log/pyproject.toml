@@ -1,7 +1,7 @@
 [project]
 name = "jsonl-log"
-version = "0.8.0"
-description = "An append-only JSON-lines log: one line per write (safe across processes), size and age retention (an opt-in cross-process rotate lock, an atomic rewrite, held handles), newest-first reads that skip a line that does not decode, and a byte-cursor reader whose torn last line waits."
+version = "0.9.0"
+description = "An append-only JSON-lines log: one line per write (safe across processes), size and age retention (an opt-in cross-process rotate lock, an atomic rewrite, held handles), newest-first reads that skip a line that does not decode, a byte-cursor reader whose torn last line waits, an inode-aware follow cursor with byte caps, and a capped (never rotated) appender."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"

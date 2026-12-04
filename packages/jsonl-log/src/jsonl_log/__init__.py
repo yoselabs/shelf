@@ -16,7 +16,10 @@
   per-process, fork-aware, size-bounded cache of them, one per path.
 - **Retention.** ``max_age`` (seconds) deletes a rotated file nobody wrote to for that long, at
   open, at each rotation and on :meth:`JsonlLog.prune`; :func:`expire` does the same for any files.
-- **Cursor.** :mod:`jsonl_log.cursor` reads a file by byte offset, a torn last line waiting.
+- **Cursor.** :mod:`jsonl_log.cursor` reads a file by byte offset, a torn last line waiting, at most ``max_bytes`` a call.
+- **Follow.** :mod:`jsonl_log.follow`: an inode-aware :class:`Cursor`, :func:`follow` (replacement and truncation answer
+  ``replaced``), :func:`snapshot`, :func:`last_matching`, all byte-bounded.
+- **Capped file.** :class:`CappedAppender` never rotates: a total byte budget, then one marker line (evidence stays).
 - **Reads.** A missing file reads empty; a blank line, or one the caller's ``decode``
   refuses with ``ValueError``, is skipped.
 
@@ -33,9 +36,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, TypeVar
 
 from jsonl_log._append import append_line, open_append
+from jsonl_log._errors import JsonlLogError
 from jsonl_log._retention import expire
 from jsonl_log._rewrite import rewrite_file
+from jsonl_log.capped import PRIVATE, TRUNCATED, CappedAppender, truncate_utf8
 from jsonl_log.cursor import Entry, Jsonl, decode_object, read_from, tail
+from jsonl_log.follow import START, TAIL_ENTRIES, Cursor, Page, ScanLimitError, follow, last_matching, snapshot
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -52,10 +58,6 @@ KEEP = 5
 LOCK_TIMEOUT = 30.0
 
 _REAPPEND = 3
-
-
-class JsonlLogError(Exception):
-    """A refusal of the log."""
 
 
 class LogClosedError(JsonlLogError):
@@ -360,7 +362,13 @@ def held_count(path: Path | str | None = None) -> int:
 __all__ = [
     "KEEP",
     "LOCK_TIMEOUT",
+    "PRIVATE",
     "ROTATE_BYTES",
+    "START",
+    "TAIL_ENTRIES",
+    "TRUNCATED",
+    "CappedAppender",
+    "Cursor",
     "Entry",
     "Jsonl",
     "JsonlLog",
@@ -369,15 +377,21 @@ __all__ = [
     "LineError",
     "LineLostError",
     "LogClosedError",
+    "Page",
+    "ScanLimitError",
     "append_line",
     "close_held",
     "decode_object",
     "expire",
+    "follow",
     "held",
     "held_count",
+    "last_matching",
     "open_append",
     "read",
     "read_from",
     "read_lines",
+    "snapshot",
     "tail",
+    "truncate_utf8",
 ]

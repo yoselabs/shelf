@@ -33,6 +33,22 @@ tail.tail(20)                                 # the last 20 complete entries, ol
 jl.read_from(path, decode, cursor)            # the same with your own decode(bytes) -> T
 ```
 
+```python
+# Follow a growing file where replacement and truncation matter (an events file a dashboard polls):
+page = jl.follow(path, jl.START, decode, max_bytes=256 << 10)   # Page(entries, cursor, replaced, available)
+page = jl.follow(path, jl.Cursor.parse(text), decode, max_bytes=256 << 10, tail_n=20)  # str(cursor) is the client's token
+jl.snapshot(path, decode, max_bytes=8 << 20)        # whole lines of the first max_bytes, a cursor to follow from
+jl.last_matching(path, decode, lambda d: d["kind"] == "command", max_bytes=256 << 10)  # newest first; ScanLimitError past the bound
+jl.tail(path, decode, 50, max_bytes=256 << 10)      # the byte bound on the older tail
+
+# Evidence that must not rotate away: a total budget, then one marker line and nothing more.
+with jl.CappedAppender.lines(path, 8 << 20) as out:   # 0600; the budget is the cap minus what the file holds (a resumed run shares it)
+    out.write_json({"kind": "start"})                # False once any of it was left out; the cap cuts at a line
+```
+
+A round log (`{"at", "backlog", "move", "words"}` per line through `append_json`, read back with `tail(path, decode_object, n, max_bytes=)`)
+replaces a text grammar and its regex parser: the record is typed, a reader skips what it cannot read.
+
 ## Rules
 
 - **Writes.** One `write` call per line on an `O_APPEND` descriptor, no `fsync`. The kernel
@@ -77,6 +93,17 @@ jl.read_from(path, decode, cursor)            # the same with your own decode(by
   and the cursor stays at its start, so the next read returns it whole. A complete line the
   decoder refuses with `ValueError` is skipped and passed. An offset past the end of the file
   (truncated, replaced) restarts at 0. `tail(path, decode, n, before)` takes the last `n`.
+- **Byte bounds.** `read_from(..., max_bytes=)`, `tail(..., max_bytes=)`, `follow`, `snapshot` and `last_matching` never read more
+  than `max_bytes` of the file in one call; a line longer than the window is skipped (`follow`, `read_from`) or not returned (`tail`).
+- **Follow.** `Cursor(dev, inode, offset)` has the text form `dev:inode:offset` (`Cursor.parse` raises `ValueError` for anything
+  else). A cursor of another file (replaced), or past the end (truncated), answers `replaced=True` with the last `tail_n`
+  entries and a cursor on the file now there. A truncation that regrows past the old offset is not detectable. A missing file is
+  `available=False` and keeps the cursor; `START` adopts the first file that appears, from byte 0. Torn last line waits.
+- **Capped file.** `CappedAppender.lines(path, cap, marker=TRUNCATED, mode=0o600)`; `CappedAppender.raw(...)` for raw output.
+  Past the budget one `marker` line is written (beyond `cap`) and every later `write` returns `False`. `lines` writes only the
+  complete lines that fit; `raw` cuts at the byte. A file already ending in the marker stays closed; a torn last line is ended
+  with a newline first. A refused write raises its `OSError` and ends the budget (a display-only caller catches it).
+  `truncate_utf8(text, cap)` is the string form.
 - **Reads.** A missing file reads empty; a blank line is skipped; a line the `decode`
   callable refuses with `ValueError` (a torn last line, `json.JSONDecodeError`, a pydantic
   `ValidationError`) is skipped.

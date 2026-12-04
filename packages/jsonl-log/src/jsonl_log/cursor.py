@@ -15,7 +15,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, BinaryIO, Generic, TypeVar
 
 from jsonl_log._append import append_line, open_append
 
@@ -54,19 +54,27 @@ def size(path: Path) -> int:
         return 0
 
 
-def read_from(path: Path, decode: Callable[[bytes], _T], offset: int = 0, limit: int | None = None) -> tuple[list[Entry[_T]], int]:
+def read_from(
+    path: Path, decode: Callable[[bytes], _T], offset: int = 0, limit: int | None = None, *, max_bytes: int | None = None
+) -> tuple[list[Entry[_T]], int]:
     """The entries from byte ``offset`` and the cursor after them.
 
     ``limit`` caps the entries returned; the cursor then stops after the last one returned (a
     reader that never passes ``limit`` reads to the end). An ``offset`` past the end of the
     file (it was truncated or replaced) reads from 0. A missing file reads nothing and keeps
     the cursor where it was.
+
+    ``max_bytes`` bounds what one call reads (without it, with ``limit=None``, the whole rest of the file); the cursor
+    then stops after the last whole line in that window. A line longer than ``max_bytes`` is skipped, so the cursor
+    still moves.
     """
     try:
         with path.open("rb") as handle:
             if offset > os.fstat(handle.fileno()).st_size:
                 offset = 0
             _ = handle.seek(offset)
+            if max_bytes is not None:
+                return read_window(handle, offset, decode, max_bytes, limit)
             if limit is None:
                 return _parse(handle.read(), offset, None, decode)
             buffer = b""
@@ -80,23 +88,43 @@ def read_from(path: Path, decode: Callable[[bytes], _T], offset: int = 0, limit:
         return [], offset
 
 
-def tail(path: Path, decode: Callable[[bytes], _T], n: int, before: int | None = None) -> list[Entry[_T]]:
-    """The last ``n`` complete entries ending at or before byte ``before`` (default: the end), oldest first."""
+def read_window(
+    handle: BinaryIO, offset: int, decode: Callable[[bytes], _T], max_bytes: int, limit: int | None = None
+) -> tuple[list[Entry[_T]], int]:
+    """The whole lines in at most ``max_bytes`` bytes from ``offset``; one line filling the window undecoded is skipped."""
+    _ = handle.seek(offset)
+    chunk = handle.read(max_bytes)
+    entries, cursor = _parse(chunk, offset, limit, decode)
+    if cursor == offset and len(chunk) >= max_bytes and limit != 0:
+        cursor += len(chunk)  # one line longer than the window: skip it, or the cursor never moves
+    return entries, cursor
+
+
+def tail(path: Path, decode: Callable[[bytes], _T], n: int, before: int | None = None, *, max_bytes: int | None = None) -> list[Entry[_T]]:
+    """The last ``n`` complete entries ending at or before byte ``before`` (default: the end), oldest first.
+
+    ``max_bytes`` bounds what is read from the file: a line that does not fit in it is not returned.
+    """
     end = size(path) if before is None else min(before, size(path))
     if n <= 0 or end == 0:
         return []
-    low = end
-    raw = b""
     with path.open("rb") as handle:
-        while low > 0 and raw.count(b"\n") <= n:
-            low = max(0, low - CHUNK)
-            _ = handle.seek(low)
-            raw = handle.read(end - low)
+        return tail_of(handle, end, decode, n, max_bytes)[0]
+
+
+def tail_of(handle: BinaryIO, end: int, decode: Callable[[bytes], _T], n: int, max_bytes: int | None) -> tuple[list[Entry[_T]], int]:
+    """:func:`tail` of an open file up to ``end``, and the cursor after its last whole line (a torn line waits)."""
+    floor = 0 if max_bytes is None else max(0, end - max_bytes)
+    low, raw = end, b""
+    while low > floor and raw.count(b"\n") <= n:
+        low = max(floor, low - CHUNK)
+        _ = handle.seek(low)
+        raw = handle.read(end - low)
     if low > 0:  # the window starts inside a line: drop that partial line
         cut = raw.find(b"\n")
         low, raw = low + cut + 1, raw[cut + 1 :]
-    entries, _ = _parse(raw, low, None, decode)
-    return entries[-n:]
+    entries, cursor = _parse(raw, low, None, decode)
+    return (entries[-n:] if n > 0 else []), cursor
 
 
 class Jsonl:

@@ -8,9 +8,9 @@ import os
 FILE_MODE = 0o666
 
 
-def open_append(path: str | os.PathLike[str]) -> int:
-    """A descriptor that only appends, creating the file; not inherited by a child process."""
-    return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, FILE_MODE)
+def open_append(path: str | os.PathLike[str], *, mode: int = FILE_MODE) -> int:
+    """A descriptor that only appends, creating the file with ``mode``; not inherited by a child process."""
+    return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, mode)
 
 
 def append_line(fd: int, data: bytes) -> int:
