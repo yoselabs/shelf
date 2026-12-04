@@ -47,7 +47,7 @@ class Loaded[M: BaseModel]:
         """The layer that set the dotted `key`; a model field neither layer set is DEFAULT; anything else raises KeyError."""
         if key in self.sources:
             return self.sources[key]
-        if key.split(".", 1)[0] in type(self.value).model_fields:
+        if key.split(".", 1)[0] in self.value.__class__.model_fields:
             return Source.DEFAULT
         raise KeyError(key)
 
@@ -68,7 +68,7 @@ def _nested(leaves: Mapping[str, object]) -> dict[str, object]:
         for name in parents:
             child = node.get(name)
             if not isinstance(child, dict):
-                child = node[name] = {}
+                child = node[name] = dict[str, object]()
             node = child
         node[last] = value
     return root
