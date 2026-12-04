@@ -1,8 +1,8 @@
 # The shelf's linter preset, derived from its own files. Never hand-edit.
 
-ruff-select = ["A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "C90", "DTZ", "E", "EM", "ERA", "F", "FA", "FBT", "FLY", "FURB", "G", "I", "ICN", "INP", "ISC", "LOG", "N", "PERF", "PIE", "PLC", "PLE", "PLR", "PLW", "PLW1514", "PTH", "PYI", "RET", "RSE", "RUF", "S", "SIM", "SLF", "T10", "T20", "TC", "TID", "TRY", "UP", "W"]
+ruff-select = ["A", "ANN", "ARG", "ASYNC", "ASYNC401", "B", "BLE", "C4", "C90", "DTZ", "E", "EM", "ERA", "F", "FA", "FBT", "FLY", "FURB", "G", "I", "ICN", "INP", "ISC", "LOG", "N", "PERF", "PIE", "PLC", "PLE", "PLE0211", "PLR", "PLW", "PLW1514", "PTH", "PYI", "RET", "RSE", "RUF", "RUF202", "S", "SIM", "SLF", "T10", "T20", "TC", "TID", "TRY", "UP", "W"]
 ruff-ignore = ["ANN401", "ISC001", "PLR0913", "PLR2004", "S603", "S607", "TRY003"]
-pyrefly-errors = ["deprecated", "explicit-any", "missing-super-call", "no-any-return-explicit", "no-any-return-implicit", "unannotated-return", "unnecessary-comparison", "unnecessary-type-conversion", "untyped-import", "unused-coroutine", "unused-ignore", "unused-type-ignore"]
+pyrefly-errors = ["deprecated", "explicit-any", "invalid-format-spec", "missing-super-call", "no-any-return-explicit", "no-any-return-implicit", "redundant-cast", "unannotated-return", "unexpected-never", "unnecessary-comparison", "unnecessary-type-conversion", "unreachable-except-clause", "untyped-function-decorator", "untyped-import", "unused-coroutine", "unused-ignore", "unused-type-ignore"]
 
 [linters]
 pyrefly = "1.5.2"
