@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from managed_region import replace_region
+import pytest
+from managed_region import ManagedRegionError, replace_region, replace_region_strict
 
 S = "<<S>>"
 E = "<<E>>"
@@ -65,3 +66,23 @@ def test_embedded_marker_neutralized_via_escape() -> None:
 def test_without_escape_content_written_verbatim() -> None:
     out = replace_region("", "plain content", start_marker=S, end_marker=E)
     assert "plain content" in out
+
+
+def test_strict_replaces_a_clean_pair_like_the_lenient_form() -> None:
+    body = f"top\n{S}\nOLD\n{E}\nbottom\n"
+    assert replace_region_strict(body, "NEW", start_marker=S, end_marker=E) == replace_region(body, "NEW", start_marker=S, end_marker=E)
+
+
+def test_strict_appends_when_no_markers() -> None:
+    out = replace_region_strict("prose\n", "X", start_marker=S, end_marker=E)
+    assert out == f"prose\n\n{S}\nX\n{E}\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [f"{S}\na\n{E}\n{S}\nb\n{E}\n", f"{S}\n{S}\na\n{E}\n", f"{S}\na\n", f"a\n{E}\n", f"{E}\na\n{S}\n"],
+    ids=["two-pairs", "two-starts", "no-end", "no-start", "inverted"],
+)
+def test_strict_refuses_a_marker_pair_that_is_not_clean(body: str) -> None:
+    with pytest.raises(ManagedRegionError):
+        replace_region_strict(body, "X", start_marker=S, end_marker=E)

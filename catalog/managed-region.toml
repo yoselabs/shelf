@@ -2,7 +2,7 @@
 name = "managed-region"
 kind = "primitive"
 tier = "T0"
-release = "managed-region-v0.1.0"
+release = "managed-region-v0.2.0"
 capability = "Stop caring how to keep a machine-owned block idempotent inside a human-edited document — replace content between a marker pair, prose outside untouched, marker-agnostic."
 implementation = "ours"
 status = "candidate"

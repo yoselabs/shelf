@@ -20,6 +20,7 @@ s = doc.section("scope--goals")         # or "lines:40-80", "lines:3:0-9000"
 doc.text[s.start:s.end]
 line_parts(transcript, 11_000, measure=wire_bytes)  # no headings: cut at blank lines
 doc.chunks(size=1100, overlap=150)      # search windows: line, headings, section id
+doc.tables                              # pipe tables: Table(header, rows, line), cells as authored
 
 fit = Budget(lead=1500, measure=wire_bytes, row_cost=row_bytes)
 fit.view(doc.text, 12_000, part=11_000)  # whole, or its opening + an outline of the rest

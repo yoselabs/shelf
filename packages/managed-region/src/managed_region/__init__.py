@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 _NL = "\n"
 
 
+class ManagedRegionError(ValueError):
+    """A document whose marker pair is not exactly one start before one end, refused by :func:`replace_region_strict`."""
+
+
 def replace_region(
     body: str,
     region_content: str,
@@ -39,8 +43,7 @@ def replace_region(
     - If ``escape`` is given, markers embedded in ``region_content`` are neutralized first,
       so the result always has exactly one real pair.
     """
-    content = escape(region_content) if escape else region_content
-    block = f"{start_marker}{_NL}{content.rstrip(_NL)}{_NL}{end_marker}"
+    block = _block(region_content, start_marker, end_marker, escape)
     start = body.find(start_marker)
     end = body.find(end_marker)
     if start != -1 and end != -1 and end > start:
@@ -52,4 +55,34 @@ def replace_region(
     return f"{body.rstrip(_NL)}{_NL}{_NL}{block}{_NL}"
 
 
-__all__ = ["replace_region"]
+def replace_region_strict(
+    body: str,
+    region_content: str,
+    *,
+    start_marker: str,
+    end_marker: str,
+    escape: Callable[[str], str] | None = None,
+) -> str:
+    """:func:`replace_region`, except a document whose markers are not a clean pair is refused.
+
+    Where :func:`replace_region` takes the first start and the first end and carries on, this raises
+    :class:`ManagedRegionError` for a duplicate start or end, a start with no end (or the reverse), or an
+    end before its start: a document in that state was edited by hand, and replacing "some" region of it
+    would drop prose. No markers at all is still fine and appends one region.
+    """
+    starts = body.count(start_marker)
+    ends = body.count(end_marker)
+    if starts == 0 and ends == 0:
+        return replace_region(body, region_content, start_marker=start_marker, end_marker=end_marker, escape=escape)
+    if starts != 1 or ends != 1 or body.find(start_marker) > body.find(end_marker):
+        msg = f"expected one {start_marker!r} before one {end_marker!r}, found {starts} start and {ends} end markers"
+        raise ManagedRegionError(msg)
+    return replace_region(body, region_content, start_marker=start_marker, end_marker=end_marker, escape=escape)
+
+
+def _block(region_content: str, start_marker: str, end_marker: str, escape: Callable[[str], str] | None) -> str:
+    content = escape(region_content) if escape else region_content
+    return f"{start_marker}{_NL}{content.rstrip(_NL)}{_NL}{end_marker}"
+
+
+__all__ = ["ManagedRegionError", "replace_region", "replace_region_strict"]

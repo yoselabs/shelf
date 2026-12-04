@@ -1,6 +1,6 @@
 [project]
 name = "managed-region"
-version = "0.1.0"
+version = "0.2.0"
 description = "Idempotent, prose-preserving machine-owned block between markers — the direnv/terraform managed-block pattern, marker-agnostic."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

@@ -22,6 +22,11 @@ replace_region(
   `escape` callback when markers could appear inside the content (converted or
   untrusted input) so embedded text can't introduce a corrupting second pair.
 
+- `replace_region_strict(...)` takes the same arguments but raises `ManagedRegionError` when the
+  markers are not exactly one start before one end (duplicate, unbalanced or inverted); a document
+  with no markers still gets one region appended. Use it where a hand-mangled region must stop
+  the write rather than lose prose.
+
 ## Boundary
 
 Imports no consumer app (`a2web`, `a2kay`) — enforced by `tests/test_boundary_managed_region.py`.

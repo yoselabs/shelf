@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- `Markdown.tables` and `read_tables(text, skip=)`: pipe tables as `Table(header, rows, line)`, cells as authored, split outside code spans and at unescaped pipes; tables in code blocks are skipped. Additive.
+
 - 0.7.0: breaking (types only)  ⇒  `Markdown.tokens` `list[Any]` ⇒ `list[Token]` (markdown-it)
 
 ## 0.6.0

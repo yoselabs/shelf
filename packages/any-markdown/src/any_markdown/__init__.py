@@ -42,6 +42,7 @@ from markdown_it import MarkdownIt
 from any_markdown._lines import line_starts
 from any_markdown.budget import Budget, View
 from any_markdown.chunks import Chunk, chunk
+from any_markdown.tables import Table, read_tables
 from any_markdown.sections import ATX_HEADING_RE, Section, clip, find, github_outline, github_slug, line_parts, outline, slug
 
 if TYPE_CHECKING:
@@ -208,6 +209,13 @@ class Markdown:
         return Markdown("".join(out))
 
     @cached_property
+    def tables(self) -> Sequence[Table]:
+        """Every pipe table the document makes, in order, cells as authored (see :mod:`any_markdown.tables`).
+        A table inside a code or HTML block is an example and is not here."""
+        blocks = [token.map for token in self.tokens if token.type in _BLOCK_CODE_TOKENS and token.map]
+        return tuple(read_tables(self.text, skip=blocks))
+
+    @cached_property
     def sections(self) -> Sequence[Section]:
         """Every ATX heading section, in document order: a heading plus its subtree, up to
         the next heading of the same or a higher level, id'd by its deduped GitHub slug.
@@ -256,6 +264,7 @@ __all__ = [
     "Chunk",
     "Markdown",
     "Section",
+    "Table",
     "View",
     "WikiLink",
     "anchor_of",
@@ -265,5 +274,6 @@ __all__ = [
     "github_slug",
     "line_parts",
     "parse_one",
+    "read_tables",
     "slug",
 ]
