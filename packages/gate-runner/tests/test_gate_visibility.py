@@ -44,6 +44,11 @@ FAKE = textwrap.dedent(
 )
 
 
+# The fake runner is `#!/bin/sh` and calls `sleep`: a child with no PATH gets the shell's built-in default, which names /usr/bin and
+# /bin only, and a host that keeps its tools elsewhere (NixOS) then has no `sleep`. The tests hand it the PATH they run under.
+_PATH = {"PATH": os.environ.get("PATH", "")}
+
+
 @pytest.fixture
 def fake(tmp_path: Path) -> str:
     path = tmp_path / "fake-just"
@@ -87,7 +92,7 @@ def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log
     with tempfile.TemporaryDirectory() as raw:
         logs = Path(raw).resolve() / "run"
         logs.mkdir()
-        report = run_steps(["slow"], env={}, runner=fake, progress=said.append, heartbeat=0.2, logs=logs)
+        report = run_steps(["slow"], env=_PATH, runner=fake, progress=said.append, heartbeat=0.2, logs=logs)
         assert report.failed == ()
         beats = [line for line in said if "still running" in line]
         assert beats
@@ -96,7 +101,7 @@ def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log
 
 def test_no_heartbeat_when_it_is_off(fake: str) -> None:
     said: list[str] = []
-    run_steps(["slow"], env={}, runner=fake, progress=said.append, heartbeat=0)
+    run_steps(["slow"], env=_PATH, runner=fake, progress=said.append, heartbeat=0)
     assert not any("still running" in line for line in said)
 
 

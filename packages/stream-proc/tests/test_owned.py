@@ -20,6 +20,16 @@ if TYPE_CHECKING:
     from stream_proc.procfs import Proc
 
 
+def _fake_proc_root(root: Path) -> None:
+    """A fake /proc root that still has the boot UUID: `inspect_process` reads it through the same `procfs.PROC`.
+
+    A root without it is `unknown` for a reason the test is not about.
+    """
+    boot = root / "sys" / "kernel" / "random" / "boot_id"
+    boot.parent.mkdir(parents=True)
+    boot.write_text("11111111-1111-1111-1111-111111111111\n", encoding="ascii")
+
+
 def test_current_process_and_wrong_retained_identity() -> None:
     observation = inspect_process(os.getpid())
     identity = observation.identity
@@ -137,6 +147,7 @@ def test_non_utf8_command_label_preserves_native_process_identity(tmp_path: Path
     directory = tmp_path / str(pid)
     directory.mkdir()
     (directory / "stat").write_bytes(changed)
+    _fake_proc_root(tmp_path)
     monkeypatch.setattr(procfs, "PROC", tmp_path)
     row = procfs.read(pid)
     assert row is not None
@@ -163,6 +174,7 @@ def test_malformed_native_identity_stays_unknown(
     directory = tmp_path / str(pid)
     directory.mkdir()
     (directory / "stat").write_bytes(head + b") " + b" ".join(fields))
+    _fake_proc_root(tmp_path)
     monkeypatch.setattr(procfs, "PROC", tmp_path)
     assert procfs.inspect(pid) == "unknown"
     assert inspect_process(pid).kind == "unknown"

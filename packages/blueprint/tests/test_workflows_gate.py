@@ -5,6 +5,7 @@ The shelf has no CI (ADR 0027), so the step is for a consumer that does: a workf
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -139,7 +140,13 @@ def test_a_missing_actionlint_is_exit_two_naming_it(repo: Repo) -> None:
     repo.commit()
     render.write(repo.root)
     (repo.bin_dir / "actionlint").unlink(missing_ok=True)
-    env = {**repo.env, "PATH": f"{repo.bin_dir}:/usr/bin:/bin"}  # no actionlint on it, and git and bash are
+    # A PATH with no actionlint on it and only the tools the recipe runs on: linked into a folder of their own, so the test holds
+    # on a host that keeps them anywhere (/usr/bin on a Mac, a Nix profile on NixOS) and one that keeps actionlint beside them.
+    tools = repo.bin_dir.parent / "no-actionlint"
+    tools.mkdir()
+    for name in ("bash", "git", "sh", "env"):
+        (tools / name).symlink_to(str(shutil.which(name)))
+    env = {**repo.env, "PATH": f"{repo.bin_dir}{os.pathsep}{tools}"}
     done = subprocess.run([str(shutil.which("just")), "workflows"], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 2
     assert "actionlint is not installed" in done.stderr
