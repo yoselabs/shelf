@@ -715,7 +715,7 @@ dev = [
 
 [[package]]
 name = "any-objectstore"
-version = "0.1.0"
+version = "0.1.2"
 source = { editable = "packages/any-objectstore" }
 dependencies = [
     { name = "atomic-io" },

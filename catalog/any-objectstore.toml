@@ -2,7 +2,7 @@
 name = "any-objectstore"
 kind = "any-lib"
 tier = "T1"
-release = "any-objectstore-v0.1.0"
+release = "any-objectstore-v0.1.2"
 capability = "Stop caring where bytes live — put an immutable object once by its sha256 (put-if-absent, never replaced), read it back verified, on a local directory or any S3-compatible bucket (Backblaze B2, MinIO, S3); stat, read, download, list and verify answer the same on both."
 implementation = "ours"
 status = "candidate"

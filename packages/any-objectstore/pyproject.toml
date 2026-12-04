@@ -1,6 +1,6 @@
 [project]
 name = "any-objectstore"
-version = "0.1.0"
+version = "0.1.2"
 description = "Stop caring where bytes live: put an immutable object once by its hash, read it back verified, on a local directory or any S3-compatible bucket (Backblaze B2, MinIO, S3)."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
