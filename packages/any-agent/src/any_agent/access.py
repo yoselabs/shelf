@@ -7,8 +7,10 @@ its `Sandbox` (see `opencode_sandbox`), given to the harness at construction.
 
 import enum
 import json
+from collections.abc import Mapping, Sequence
 from typing import NoReturn
 
+from any_agent import probe
 from any_agent._json import record
 
 
@@ -62,10 +64,15 @@ class CodexAccess:
     sandbox: CodexSandbox = CodexSandbox.WORKSPACE_WRITE
     approval: CodexApproval | None = None  # None = codex's own default
     network: bool | None = None  # workspace-write network access; None = codex's own default
-    writable_roots: tuple[str, ...] = ()  # workspace-write extra writable folders, absolute
+    writable_roots: tuple[str, ...] | None = None  # workspace-write extra writable folders, absolute; () = explicitly none (overrides the
+    # person's config), None = codex's own default
     exclude_slash_tmp: bool | None = None  # workspace-write: /tmp is not writable by default; None = codex's own default
     exclude_tmpdir: bool | None = None  # workspace-write: $TMPDIR is not writable by default; None = codex's own default
     tool_output_token_limit: int | None = None
+    compaction_token_limit: int | None = None  # `model_auto_compact_token_limit`: the context size that triggers codex's own compaction
+    include_skill_instructions: bool | None = None  # `skills.include_instructions`: False keeps the skill catalogue out of the prompt
+    multi_agent: bool | None = None  # `features.multi_agent`: False stops codex starting sub-agents
+    recommended_plugins: bool | None = None  # `features.recommended_plugins`: False stops its plugin suggestions
     ignore_user_config: bool = False  # `exec` only: the person's config.toml is not read
     ignore_rules: bool = False  # `exec` only: the person's exec rules are not read
     shell_env: tuple[tuple[str, str], ...] = ()  # variables only the agent's shell commands get (shell_environment_policy.set)
@@ -75,13 +82,15 @@ class CodexAccess:
         if self.approval is not None:
             CodexApproval(self.approval)
         tuned = (self.network, self.exclude_slash_tmp, self.exclude_tmpdir)
-        if self.sandbox != CodexSandbox.WORKSPACE_WRITE and (any(t is not None for t in tuned) or self.writable_roots):
+        if self.sandbox != CodexSandbox.WORKSPACE_WRITE and (any(t is not None for t in tuned) or self.writable_roots is not None):
             msg = "codex network, writable_roots and the temp-folder exclusions apply to the workspace-write sandbox only"
             raise ValueError(msg)
-        if self.tool_output_token_limit is not None and self.tool_output_token_limit <= 0:
-            msg = "codex tool_output_token_limit must be positive"
-            raise ValueError(msg)
-        bad = [r for r in self.writable_roots if not r.startswith("/")]
+        for name in ("tool_output_token_limit", "compaction_token_limit"):
+            limit = getattr(self, name)
+            if limit is not None and limit <= 0:
+                msg = f"codex {name} must be positive"
+                raise ValueError(msg)
+        bad = [r for r in self.writable_roots or () if not r.startswith("/")]
         if bad:
             msg = f"codex writable_roots must be absolute: {', '.join(bad)}"
             raise ValueError(msg)
@@ -96,10 +105,19 @@ class CodexAccess:
         if self.approval is not None:
             pairs.append(("approval_policy", str(self.approval)))
         pairs += [("sandbox_workspace_write." + k, v) for k, v in self._write_keys()]
-        if self.tool_output_token_limit is not None:
-            pairs.append(("tool_output_token_limit", self.tool_output_token_limit))
+        pairs += [(k, v) for k, v in self._tuning() if v is not None]
         pairs += [("shell_environment_policy.set." + k, v) for k, v in self.shell_env]
         return [part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}")]
+
+    def _tuning(self) -> list[tuple[str, object]]:
+        # keys: https://developers.openai.com/codex/config-reference; `codex features list` names the features
+        return [
+            ("tool_output_token_limit", self.tool_output_token_limit),
+            ("model_auto_compact_token_limit", self.compaction_token_limit),
+            ("skills.include_instructions", self.include_skill_instructions),
+            ("features.multi_agent", self.multi_agent),
+            ("features.recommended_plugins", self.recommended_plugins),
+        ]
 
     def _write_keys(self) -> list[tuple[str, object]]:
         keys: list[tuple[str, object]] = [
@@ -108,13 +126,18 @@ class CodexAccess:
             ("exclude_tmpdir_env_var", self.exclude_tmpdir),
         ]
         keys = [(k, v) for k, v in keys if v is not None]
-        return keys + ([("writable_roots", list(self.writable_roots))] if self.writable_roots else [])
+        return keys + ([] if self.writable_roots is None else [("writable_roots", list(self.writable_roots))])
 
     def sandbox_argv(self, exe: str, command: list[str]) -> list[str]:
         """`codex sandbox` running `command` under this policy: the mode as a config key, then `config()`. The person's Codex config is
         read beneath these keys, as `codex sandbox` has no `--ignore-user-config`; the use of this to prove the host can enforce the
-        policy before a launch is the caller's."""
+        policy before a launch is `probe_argv`."""
         return [exe, "sandbox", "-c", "sandbox_mode=" + json.dumps(str(self.sandbox)), *self.config(), "--", *command]
+
+    def probe_argv(self, exe: str, roots: Sequence[str], expect_env: Mapping[str, str] | None = None) -> list[str]:
+        """The `codex sandbox` argv proving the host enforces this policy before a launch (`probe.run` runs it, `probe.verdict` reads the
+        exit): `expect_env` reached the shell, every root of `roots` is writable, and `/tmp` is not."""
+        return self.sandbox_argv(exe, probe.command(roots, expect_env or {}))
 
 
 type AccessPolicy = ClaudeAccess | CodexAccess

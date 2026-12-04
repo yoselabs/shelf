@@ -1,0 +1,10 @@
+seq = 211
+date = "2026-12-04"
+event = "delivery"
+software = "any-agent"
+release = "any-agent-v0.24.0"
+actor = "shelf"
+consumer = "iorlas-task-loop"
+verdict = ""
+cost = ""
+note = "Contract-breaking: CodexAccess.writable_roots defaults to None and () means explicitly empty; StopIntent.reason is a StopReason; LaunchInputs refuses a model, effort or resume that is not one word. Adds StopReason/StopCause/describe_stop/stoplog, typed CodexAccess fields and probe_argv, Summary.usage(), strict answer schemas and repair, credentials.locate, harness pin and canary."

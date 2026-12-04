@@ -252,11 +252,12 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.23.0"
+version = "0.24.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "app-dirs" },
     { name = "child-env" },
+    { name = "pydantic" },
     { name = "stream-proc" },
 ]
 
@@ -271,6 +272,7 @@ dev = [
 requires-dist = [
     { name = "app-dirs", editable = "packages/app-dirs" },
     { name = "child-env", editable = "packages/child-env" },
+    { name = "pydantic", specifier = ">=2,<3" },
     { name = "stream-proc", editable = "packages/stream-proc" },
 ]
 

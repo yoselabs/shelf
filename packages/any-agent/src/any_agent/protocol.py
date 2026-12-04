@@ -12,7 +12,16 @@ from any_agent import events as ev
 from any_agent._json import Json, mutable, record
 from any_agent.access import AccessPolicy
 from any_agent.events import HarnessEvent
+from any_agent.usage import Usage, usage_of
 from any_agent.watch import Limits
+
+
+def word(name: str, value: str) -> str:
+    """`value` when it is one printable word that does not start with `-`, else ValueError naming `name` (a value, never a flag)."""
+    if not value or value.startswith("-") or not value.isprintable() or any(c.isspace() for c in value):
+        msg = f"{name} must be one printable word that does not start with '-'"
+        raise ValueError(msg)
+    return value
 
 
 @record
@@ -42,6 +51,15 @@ class LaunchInputs:
     read_roots: tuple[str, ...] = ()  # opencode: folders outside cwd a write step may read
     access_policy: AccessPolicy | None = None  # claude: ClaudeAccess, codex: CodexAccess; None = defaults, see access.py
     engine_only: tuple[str, ...] = ()  # opencode: recipes only the caller runs, denied in the bash permission rules of a write step
+
+    def __post_init__(self) -> None:
+        """`model`, `effort` and `resume` become argv words, so each is one printable word that does not start with `-` (never free
+        text, never a flag): `model` and `effort` may be "" (the CLI's default), `resume` is None or a real reference."""
+        for name, value in (("model", self.model), ("effort", self.effort)):
+            if value:
+                word(name, value)
+        if self.resume is not None:
+            word("resume", self.resume)
 
 
 @record
@@ -101,6 +119,10 @@ class Summary:
     harness_version: str = ""  # the CLI's own version; "" = the harness cannot tell
     harness: str = ""  # the CLI's name (`Harness.kind`: claude, codex, opencode)
     effort: str = ""  # the reasoning effort the run used: what the CLI reports (codex rollout), else what the launch asked for; "" = none
+
+    def usage(self) -> Usage | None:
+        """The run's token and request counts from `res`, typed; None when the harness reported none. A count it left out is None, not 0."""
+        return usage_of(self.res)
 
 
 class Quiet:
