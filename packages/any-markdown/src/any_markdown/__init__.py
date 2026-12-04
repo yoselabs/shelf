@@ -42,8 +42,8 @@ from markdown_it import MarkdownIt
 from any_markdown._lines import line_starts
 from any_markdown.budget import Budget, View
 from any_markdown.chunks import Chunk, chunk
-from any_markdown.tables import Table, read_tables
 from any_markdown.sections import ATX_HEADING_RE, Section, clip, find, github_outline, github_slug, line_parts, outline, slug
+from any_markdown.tables import Table, read_tables
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -212,7 +212,7 @@ class Markdown:
     def tables(self) -> Sequence[Table]:
         """Every pipe table the document makes, in order, cells as authored (see :mod:`any_markdown.tables`).
         A table inside a code or HTML block is an example and is not here."""
-        blocks = [token.map for token in self.tokens if token.type in _BLOCK_CODE_TOKENS and token.map]
+        blocks = [(token.map[0], token.map[1]) for token in self.tokens if token.type in _BLOCK_CODE_TOKENS and token.map]
         return tuple(read_tables(self.text, skip=blocks))
 
     @cached_property
