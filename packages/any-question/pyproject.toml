@@ -1,0 +1,26 @@
+[project]
+name = "any-question"
+version = "0.1.0"
+description = "A typed durable human question on SQLite: a closed answer kind, a deadline, a pre-registered on_timeout action, a sweeper that closes expired questions, a stored return_to to resume into, and an answer validated against the kind."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "any-clock>=0.5,<1",
+    "sqlite-store>=0.3,<1",
+]
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_question"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

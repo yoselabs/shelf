@@ -64,6 +64,7 @@ any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
 any-outbox = { workspace = true }
 any-eventlog = { workspace = true }
+any-question = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -336,6 +337,7 @@ testpaths = [
     "packages/any-tracker/tests",
     "packages/any-outbox/tests",
     "packages/any-eventlog/tests",
+    "packages/any-question/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -463,6 +465,7 @@ root_packages = [
     "any_tracker",
     "any_outbox",
     "any_eventlog",
+    "any_question",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -576,6 +579,7 @@ source_modules = [
     "any_tracker",
     "any_outbox",
     "any_eventlog",
+    "any_question",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -691,6 +695,7 @@ modules = [
     "any_tracker",
     "any_outbox",
     "any_eventlog",
+    "any_question",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -842,6 +847,8 @@ ignore_imports = [
     "any_outbox.outbox -> sqlite_store",
     "any_outbox.testing -> sqlite_store",
     "any_outbox.testing -> sqlite_sidecar",
+    "any_question.questions -> sqlite_store",
+    "any_question.questions -> any_clock",
     "any_supervise.fleet -> child_env",
     "any_supervise.fleet -> process_lock",
     "any_supervise.fleet -> stream_proc",

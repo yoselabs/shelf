@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "task-loop"
+software = "any-question"
+why = "task-loop holds an agent's question as text on a held card and takes the answer through its task tracker; nothing in the cutoff tag gives a question a deadline, a timeout action or a stored resume point (verified by grep of src/taskloop). yosefactory built that mechanism as a typed file; moved here so the successor can hold one durable question that always closes. Whether the successor adopts it is unverified."
+needs = "Questions.ask with a deadline and an on_timeout, answer validated against the kind, a sweep run each round, and unresumed/resumed to put the suspended task back at its stored return_to after a restart."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active"          # active | retired

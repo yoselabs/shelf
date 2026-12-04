@@ -1,0 +1,10 @@
+seq = 216
+date = "2026-12-04"
+event = "delivery"
+software = "any-question"
+release = "any-question-v0.1.0"
+actor = "shelf"
+consumer = "task-loop"
+verdict = ""
+cost = ""
+note = "First release: Questions over sqlite-store (ask, answer, cancel, sweep, unresumed, resumed), questions_ddl, closed Kind, State and TimeoutAction, typed OnTimeout. Extracted from yosefactory's question protocol; the tracker adapter and the app's routing kinds stay out."

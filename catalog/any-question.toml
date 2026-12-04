@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-question"
+kind = "any-lib"
+tier = "T1"
+release = "any-question-v0.1.0"
+capability = "Stop hand-rolling the question to a person — one durable row with a closed answer kind, a required deadline, a pre-registered timeout action (escalate, default, abandon), a sweeper that closes expired questions, a stored return_to to resume into, and an answer validated against the kind."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from yosefactory's protocol/question.py (asked, answered, timed_out, cancelled; deadline and on_timeout; the sweeper's lost race absorbed), its sweep_deadlines in runtime/turn.py and its questions/ spec. task-loop at the cutoff tag has no deadline or timeout for a question, so nothing was taken from it. Evidence is thin: one live question in yosefactory. Differs from the source on purpose: kind is the answer shape (text, choice, yes_no) so validation is closed, the app's routing kinds stay an opaque topic; on_timeout is a typed OnTimeout (default answer, abandon reason), not a regex over `default:...|abandon:...`; dropped nudged, noted, verdict and resume_ref; state is one CAS-guarded row on sqlite-store, not a folded append-only file (storage choice: any-outbox models an action, not a human wait; any-eventlog is not landed). Not an extension of any-mailbox (one-slot bytes), task-spec AttentionStore (an in-memory port with no deadline or return point) or any-work (retry rows for keys). Born candidate."
