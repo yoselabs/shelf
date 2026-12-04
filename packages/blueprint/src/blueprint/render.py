@@ -29,10 +29,12 @@ from blueprint import (
     config,
     gate_graph,
     gate_py,
+    guards_gate,
     images_gate,
     module_parts,
     node_gate,
     parts_folder,
+    values,
     workflows_gate,
 )
 from blueprint.gate_graph import JUSTFILES
@@ -55,7 +57,7 @@ _STACKS = {
     "shell": ("shell", ("scripts",)),
 }
 # What the release gate runs instead of a step: the whole-history and whole-suite form.
-_WHOLE = {"secrets": "secrets-all", "test": "test-all", "scripts": "scripts-all", "lint-changed": "lint", "deps": "deps-all"}
+_WHOLE = {"size": "size-all", "secrets": "secrets-all", "test": "test-all", "scripts": "scripts-all", "lint-changed": "lint", "deps": "deps-all"}
 _COMMON_STEPS = ("blueprint", "secrets")
 
 
@@ -122,6 +124,7 @@ def parts(repo: Path) -> dict[str, str]:
     contracts = _import_contracts(repo)
     images = images_gate.render(repo)
     workflows = workflows_gate.render(repo)
+    guards = guards_gate.render(repo)
     generated = gate_py.generated(repo)
     steps = [
         *_COMMON_STEPS,
@@ -129,6 +132,7 @@ def parts(repo: Path) -> dict[str, str]:
         *(node.steps if node else ()),
         *((images_gate.STEP,) if images else ()),
         *((workflows_gate.STEP,) if workflows else ()),
+        *guards_gate.steps(repo),
         *(f"generated-{g.name}" for g in generated),
         *gate_py.extra_steps(repo),
     ]
@@ -158,6 +162,8 @@ def parts(repo: Path) -> dict[str, str]:
         rendered[f"{FOLDER}/images.just"] = images
     if workflows:
         rendered[f"{FOLDER}/workflows.just"] = workflows
+    if guards:
+        rendered[f"{FOLDER}/guards.just"] = guards
     if generated:
         rendered[f"{FOLDER}/generated.just"] = _generated_part(generated)
     py_folder = _python_folder(repo)
@@ -272,7 +278,7 @@ def _quote(text: str) -> str:
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
     """Drop release-only recipes, retaining any that the repo or another retained recipe references."""
-    optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all"}
+    optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "size-all"}
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
     references = set(steps) | _referenced_recipes(own_recipe_text(repo))
@@ -378,7 +384,7 @@ def write(repo: Path) -> list[str]:
         head = "\n".join(lines).rstrip("\n") + "\n"
         justfile.write_text(head + ("\n" + existing if existing else ""))
         changed.append(justfile.name)
-    return changed + agents_block.write(repo) + agents_docs.write(repo)
+    return changed + agents_block.write(repo) + agents_docs.write(repo) + values.write(repo)
 
 
 def _legacy_imports(text: str) -> str:
@@ -409,7 +415,7 @@ def drift(repo: Path) -> list[str]:
             found.append(f"  {name}: differs from what the blueprint renders (never hand-edit it; put the change in your own justfile)")
     if gate_py.adr_index(repo):
         found += [f"  {line}" for line in adr_index.problems(repo)]
-    found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo))]
+    found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo), *values.drift(repo))]
     found += [f"  {name}: no stack of this repo renders it" for name in sorted(set(_present(repo)) - set(rendered))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""

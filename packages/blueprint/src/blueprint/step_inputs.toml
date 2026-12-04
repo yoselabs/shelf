@@ -15,6 +15,9 @@ scripts = ["*.sh", "*.shellcheckrc"]
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
 # blind-spots plants a defect in every Python file and runs the type checker and the linter once, so it reads the files and both tools' config.
 blind-spots = ["*.py", "*pyproject.toml", "*pyrefly.toml", "*ruff.toml", "*.config/blind-spots/*"]
+# size reads the Python files and the caps table; protected reads the git change set, so any change may be one it judges.
+size = ["*.py", "*pyproject.toml"]
+protected = ["*"]
 dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 # The node steps: the node folder (`@NODE@/*`, rendered) and the pinned node and tools (mise.toml, mise.lock).
 # The image tools read the Dockerfiles, the compose files, their configs and the pinned tools (mise.toml, mise.lock).
@@ -31,5 +34,6 @@ ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
 [wide]
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"
 secrets = "change-set: scans the commits since the base"
+protected = "change-set: names the protected files that differ from the upstream, whatever the change is"
 lint-changed = "change-set: codespell checks the changed files, whatever they are"
 test = "self-keyed: each unit and the reach selection key their own inputs"

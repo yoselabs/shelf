@@ -228,6 +228,24 @@ class ModuleEntry:
 
 
 @dataclass(frozen=True)
+class ValueEntry:
+    """One `[[values]]`: a ranked value, rank 1 first; `tag` is the short mark a review writes instead of explaining."""
+
+    name: str
+    tag: str
+    text: str
+
+
+@dataclass(frozen=True)
+class ProtectedEntry:
+    """One `[[protected]]`: a file (an fnmatch pattern) that judges the agent's work, what it may do to it and when it must stop."""
+
+    path: str
+    may: str
+    stop: str
+
+
+@dataclass(frozen=True)
 class ProfileConfig:
     """`[profile]`: the profile as declared."""
 
@@ -262,6 +280,8 @@ class StateConfig:
     agents: dict[str, str] = field(default_factory=dict[str, str])
     waivers: tuple[WaiverEntry, ...] = ()
     modules: tuple[ModuleEntry, ...] = ()
+    values: tuple[ValueEntry, ...] = ()
+    protected: tuple[ProtectedEntry, ...] = ()
 
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
@@ -316,6 +336,8 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         {k: str(agents.raw(k)) for k in agents.names()},
         _waivers(t.table("tool").table("blueprint")),
         tuple(ModuleEntry(m.text("path"), m.text("stack"), m.raw("frameworks"), m.text("name")) for m in t.tables("module")),
+        tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
+        tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
     )
     return state, t.unknown()
 

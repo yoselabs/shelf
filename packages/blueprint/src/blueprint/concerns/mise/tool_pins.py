@@ -41,6 +41,10 @@ VERSION_ARGV = {
     "git-lfs": ("git", "lfs", "version"),
     "godot": ("godot", "--version"),
     "git": ("git", "--version"),
+    "node": ("node", "--version"),
+    "shellcheck": ("shellcheck", "--version"),
+    "actionlint": ("actionlint", "--version"),
+    "hadolint": ("hadolint", "--version"),
 }
 _TOOLS = Path(__file__).resolve().parent.parent.parent / "tools.toml"
 _INSTALL = 'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked`'
