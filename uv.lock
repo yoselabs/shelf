@@ -7494,10 +7494,12 @@ wheels = [
 
 [[package]]
 name = "sqlite-resource"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/sqlite-resource" }
 dependencies = [
     { name = "aiosqlite" },
+    { name = "sqlite-sidecar" },
+    { name = "sqlite-store" },
 ]
 
 [package.dev-dependencies]
@@ -7508,7 +7510,11 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "aiosqlite", specifier = ">=0.20,<1" }]
+requires-dist = [
+    { name = "aiosqlite", specifier = ">=0.20,<1" },
+    { name = "sqlite-sidecar", editable = "packages/sqlite-sidecar" },
+    { name = "sqlite-store", editable = "packages/sqlite-store" },
+]
 
 [package.metadata.requires-dev]
 dev = [

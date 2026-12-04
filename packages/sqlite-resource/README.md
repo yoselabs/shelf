@@ -33,3 +33,24 @@ async with res:                       # opens once, applies pragmas + on_open
 - `res.conn` — the open connection (raises if accessed before `ensure()`)
 - `await res.close()` — idempotent
 - `async with res:` — opens eagerly on enter, closes on exit
+
+## With a schema (sqlite-store underneath)
+
+```python
+from sqlite_resource import SqliteResource
+from sqlite_store import Schema
+
+SCHEMA = Schema(version=1, ddl="CREATE TABLE note (id TEXT PRIMARY KEY, body TEXT, rev INTEGER NOT NULL DEFAULT 0);",
+                steps={}, revisioned=frozenset({"note"}))
+
+async with SqliteResource(path, schema=SCHEMA) as res:   # gated open: version, upgrade, WAL, integrity
+    async with res.transaction() as conn:                # BEGIN IMMEDIATE .. COMMIT, one at a time
+        await conn.execute("INSERT INTO note VALUES ('n', 'draft', 0)")
+        await res.cas_update("note", "id", "n", 0, body="final")
+    rows = await res.fetchall("SELECT id FROM note")     # waits for a running transaction
+
+async with SqliteResource.read_only(path, SCHEMA) as reader: ...
+```
+
+There is one connection, owned by aiosqlite's worker thread, so a transaction excludes every other coroutine's statements
+until it ends: do not `await` external work inside one. `transaction()` is not re-entrant; use the yielded connection inside it.
