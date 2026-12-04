@@ -1,6 +1,6 @@
 [project]
 name = "any-arch"
-version = "0.1.0"
+version = "0.2.0"
 description = "The scaffold of a repo-wide architecture test as one owner: a Rule (a finder over a parsed file plus reasoned allowlist rows), one shared parse per run, exact-count rows, the stale-row check, a planted-violation harness, one failure message, and a debt report. Stdlib only."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

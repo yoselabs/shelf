@@ -42,3 +42,10 @@ print(render_markdown(report))
 
 `ANTIPATTERNS` (`coupling-report catalog`) holds, per pattern: id, detector, threshold, remedy and `seen_in` evidence from
 `docs/research/a2kay-slice-map.md`. Only patterns seen there are listed; a new one needs its own evidence first.
+
+## Guarding an import-linter config
+
+import-linter stays the checker; these two keep its config honest.
+
+- `slice_contracts(root, package, config_text, *, source="src", max_depth=2) -> str`: one `protected` contract per folder (private modules importable only from inside the folder; `api.py` and `__init__` are the door), written into a managed region (`# BEGIN/END GENERATED FOLDER CONTRACTS`). Text outside it and the reviewed `ignore_imports` of an existing contract survive; no exception is ever invented from the source. A folder deeper than `max_depth` raises `ValueError`. Test it by asserting `slice_contracts(...) == committed_text`.
+- `check_ceiling(config_text, approved)`: the config's `ignore_imports` may be removed, never added; `approved` (contract section -> `{(importer, imported)}`) is the reviewed census in your test and must shrink in the same change. Wildcards and edges in `[DEFAULT]` fail. `check_strict(config_text)`: each exception-bearing contract sets its own `unmatched_ignore_alerting` (`unmatched_ignore_imports_alerting` for `protected`) to `error`. `exception_lists(config_text)` is the parsed census.

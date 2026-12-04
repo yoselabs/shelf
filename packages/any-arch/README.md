@@ -28,6 +28,19 @@ def test_planted(tmp_path): assert plant(NO_PRINT, tmp_path, "print(1)\n") == {"
 | `debt(*rules)`, `debt_text(*rules)` | every `debt:` row, grouped by rule, as data and as text |
 | `Source`, `Hit` | what a finder receives (`rel`, `package`, `text`, `tree`: parsed once per file per run, never mutate it) and yields (`(key, line)`) |
 
+### Ready finders (`any_arch.finders`)
+
+Each is a factory returning a finder for `Rule(find=...)`; the rows are yours.
+
+| factory | hit | key |
+|---|---|---|
+| `repeated_literals(min_repeats=3)` | one per spelling of a `str` the file writes 3+ times (docstrings, f-string text, bytes ignored; `'sa' 'me'` equals `'same'`) | `path::'value'` |
+| `enum_value_access(codecs=())` | `<expr>.value` where the expression is an enum, or cannot be proven a plain class with a `value` field (fails closed); files matching a `codecs` glob may | `path\|symbol\|receiver\|occurrence`: not the line, so an edit above does not move the row |
+| `imports_of(*modules)` | an import of the module or a submodule | the importing file |
+| `calls_of(*names)` | a call whose callee reads as a dotted name (`os.killpg`) | the calling file |
+
+`enum_value_access` reads classes defined in other files through `Source.corpus` (every file of the scan), static, nothing imported.
+
 `python -m any_arch tests/test_arch_*.py` prints the debt of every `Rule` a test module defines at its top level.
 
 Not here: rules that need no parse (a pyproject or TOML check), cross-file facts (a name shared across packages, a body duplicated across

@@ -2256,10 +2256,11 @@ dev = [
 
 [[package]]
 name = "coupling-report"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/coupling-report" }
 dependencies = [
     { name = "grimp" },
+    { name = "managed-region" },
     { name = "verb-cli" },
 ]
 
@@ -2273,6 +2274,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "grimp", specifier = ">=3.17,<4" },
+    { name = "managed-region", editable = "packages/managed-region" },
     { name = "verb-cli", editable = "packages/verb-cli" },
 ]
 

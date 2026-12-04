@@ -2,6 +2,6 @@
 
 from any_arch.debt import debt, debt_text
 from any_arch.rule import Hit, Row, Rule, check, plant, rows
-from any_arch.source import Source
+from any_arch.source import Corpus, Source
 
-__all__ = ["Hit", "Row", "Rule", "Source", "check", "debt", "debt_text", "plant", "rows"]
+__all__ = ["Corpus", "Hit", "Row", "Rule", "Source", "check", "debt", "debt_text", "plant", "rows"]
