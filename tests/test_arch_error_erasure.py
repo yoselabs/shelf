@@ -156,7 +156,7 @@ _ALLOWED = {
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/opencode.py:OpenCodeHarness.parse_line", 1),
         ("packages/any-proc/src/any_proc/run.py:parse_result", 1),
-        ("packages/asgi-token-gate/src/asgi_token_gate/__init__.py:TokenGate._token", 1),
+        ("packages/asgi-gate/src/asgi_gate/__init__.py:TokenGate._token", 1),
         ("packages/blueprint/src/blueprint/concerns/beads/agents.py:_settings", 1),
         ("packages/blueprint/src/blueprint/model.py:Context.toml", 1),
         ("packages/content-extract/src/content_extract/__init__.py:_parse_date", 1),

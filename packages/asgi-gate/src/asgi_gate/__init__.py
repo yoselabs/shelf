@@ -1,4 +1,4 @@
-"""One ASGI middleware that gates every HTTP request on a header token.
+"""ASGI gates in front of an app: a header token, or the Host the request was addressed to.
 
 Two ways to know a token sit behind the one gate:
 
@@ -7,7 +7,10 @@ Two ways to know a token sit behind the one gate:
 - :class:`LeaseTokenGate` — a :class:`LeaseSet` of minted tokens, resolved on every request:
   no TTL, and a revoke fails the very next call.
 
-Missing or refused → ``401`` with a JSON body. Non-HTTP scopes (``lifespan``,
+- :class:`HostGate` — only a request addressed to an allowed ``Host`` (port included) is
+  answered, which stops DNS rebinding on a loopback server; :func:`local_hosts` builds the set.
+
+Missing or refused token → ``401``, refused host → ``403``, each with a JSON body. Non-HTTP scopes (``lifespan``,
 ``websocket``) pass straight through so the wrapped app's own lifecycle still runs.
 """
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import json
 import secrets
+from ipaddress import IPv4Address, IPv6Address
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 
@@ -28,6 +32,11 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 _P = TypeVar("_P")
 _TOKEN_BYTES = 32
+
+
+async def _reply(send: Send, status: int, body: bytes) -> None:
+    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"application/json")]})
+    await send({"type": "http.response.body", "body": body})
 
 
 class TokenGate:
@@ -62,8 +71,7 @@ class TokenGate:
             return None
 
     async def _deny(self, send: Send) -> None:
-        await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"application/json")]})
-        await send({"type": "http.response.body", "body": self._deny_body})
+        await _reply(send, 401, self._deny_body)
 
 
 class StaticTokenGate(TokenGate):
@@ -121,6 +129,35 @@ class LeaseTokenGate(TokenGate):
         super().__init__(app, header=header, accepts=lambda given: leases.resolve(given) is not None, deny_message=deny_message)
 
 
+class HostGate:
+    """ASGI middleware: pass an HTTP request only when its ``Host`` header is one of ``hosts`` (compared whole, port included).
+
+    A missing ``Host`` is refused. Refusal is ``403`` with ``{"error": <deny_message>}``. Non-HTTP scopes pass through.
+    """
+
+    def __init__(self, app: ASGIApp, hosts: Iterable[str], *, deny_message: str = "forbidden_host") -> None:
+        self._app = app
+        self._hosts = frozenset(hosts)
+        self._deny_body = json.dumps({"error": deny_message}).encode()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        raw_headers = cast("Iterable[tuple[bytes, bytes]]", scope.get("headers") or ())
+        raw = dict(raw_headers).get(b"host")
+        if not isinstance(raw, bytes) or raw.decode("latin-1") not in self._hosts:
+            await _reply(send, 403, self._deny_body)
+            return
+        await self._app(scope, receive, send)
+
+
+def local_hosts(host: IPv4Address | IPv6Address, port: int) -> frozenset[str]:
+    """The ``Host`` values a client of a server bound to ``host:port`` legitimately sends: ``127.0.0.1``, ``localhost`` and the literal itself."""
+    authority = f"[{host}]" if isinstance(host, IPv6Address) else str(host)
+    return frozenset({f"127.0.0.1:{port}", f"localhost:{port}", f"{authority}:{port}"})
+
+
 def stable_token(path: Path) -> str:
     """The token stored at ``path``; minted into a new ``0600`` file when there is none."""
     if path.exists():
@@ -135,4 +172,4 @@ def stable_token(path: Path) -> str:
     return token
 
 
-__all__ = ["ASGIApp", "LeaseSet", "LeaseTokenGate", "Receive", "Resolver", "Scope", "Send", "StaticTokenGate", "TokenGate", "stable_token"]
+__all__ = ["ASGIApp", "HostGate", "LeaseSet", "LeaseTokenGate", "Receive", "Resolver", "Scope", "Send", "StaticTokenGate", "TokenGate", "local_hosts", "stable_token"]

@@ -9,13 +9,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import asgi_token_gate
+import asgi_gate
 
 _CONSUMERS = {"a2web", "a2kay", "a2kit"}
 
 
 def test_imports_no_consumer() -> None:
-    pkg_dir = Path(asgi_token_gate.__file__).parent
+    pkg_dir = Path(asgi_gate.__file__).parent
     offenders: list[str] = []
     for py in pkg_dir.rglob("*.py"):
         tree = ast.parse(py.read_text(encoding="utf-8"))
@@ -24,4 +24,4 @@ def test_imports_no_consumer() -> None:
                 offenders += [f"{py.name}: import {a.name}" for a in node.names if a.name.split(".")[0] in _CONSUMERS]
             elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in _CONSUMERS:
                 offenders.append(f"{py.name}: from {node.module}")
-    assert offenders == [], f"asgi_token_gate must not import a consumer: {offenders}"
+    assert offenders == [], f"asgi_gate must not import a consumer: {offenders}"

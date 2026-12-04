@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING
 
 import httpx
 import pytest
-from asgi_token_gate import LeaseSet, LeaseTokenGate, StaticTokenGate, TokenGate, stable_token
+from asgi_gate import LeaseSet, LeaseTokenGate, StaticTokenGate, TokenGate, stable_token
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping
     from pathlib import Path
 
-    from asgi_token_gate import ASGIApp, Receive, Scope, Send
+    from asgi_gate import ASGIApp, Receive, Scope, Send
 
 _HEADER = "X-Test-Token"
 

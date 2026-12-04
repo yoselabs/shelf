@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from typing import TYPE_CHECKING, cast
 
-from asgi_token_gate import StaticTokenGate
+from asgi_gate import StaticTokenGate
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 

@@ -10,7 +10,7 @@ import httpx
 import pytest
 import verbs
 from a2effect.errors import PolicyError
-from asgi_token_gate import StaticTokenGate
+from asgi_gate import StaticTokenGate
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext

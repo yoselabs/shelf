@@ -16,7 +16,7 @@ members = ["packages/*"]
 # The dev group references convert-md's [documents] and any-llm's SDK extras (so
 # their engine/provider tests resolve); resolve both from the workspace, not PyPI.
 [tool.uv.sources]
-asgi-token-gate = { workspace = true }
+asgi-gate = { workspace = true }
 any-local-service = { workspace = true }
 convert-md = { workspace = true }
 # Named here only because the dev group installs `async-scope[asgi]` to exercise
@@ -313,7 +313,7 @@ testpaths = [
     "packages/any-frontmatter/tests",
     "packages/any-llm/tests",
     "packages/app-dirs/tests",
-    "packages/asgi-token-gate/tests",
+    "packages/asgi-gate/tests",
     "packages/any-local-service/tests",
     "packages/async-scope/tests",
     "packages/bdd-tags/tests",
@@ -437,7 +437,7 @@ root_packages = [
     "anyembed",
     "any_llm",
     "app_dirs",
-    "asgi_token_gate",
+    "asgi_gate",
     "async_scope",
     "atomic_io",
     "bdd_tags",
@@ -545,7 +545,7 @@ source_modules = [
     "anyembed",
     "any_llm",
     "app_dirs",
-    "asgi_token_gate",
+    "asgi_gate",
     "async_scope",
     "atomic_io",
     "bdd_tags",
@@ -655,7 +655,7 @@ modules = [
     "anyembed",
     "any_llm",
     "app_dirs",
-    "asgi_token_gate",
+    "asgi_gate",
     "async_scope",
     "atomic_io",
     "bdd_tags",
@@ -744,7 +744,7 @@ modules = [
     "yaml_merge",
 ]
 ignore_imports = [
-    "any_local_service.access -> asgi_token_gate",
+    "any_local_service.access -> asgi_gate",
     "verbs._problem -> a2effect",
     "verbs._spec -> a2effect",
     "verbs._routes -> a2effect",

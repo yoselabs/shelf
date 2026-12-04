@@ -116,7 +116,7 @@ _ALLOWED = {
         ("anyembed", 2),
         ("any-llm", 2),
         ("app-dirs", 2),
-        ("asgi-token-gate", 2),
+        ("asgi-gate", 2),
         ("async-scope", 2),
         ("atomic-io", 2),
         ("bdd-tags", 2),

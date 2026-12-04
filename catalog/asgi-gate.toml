@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "asgi-gate"
+kind = "primitive"
+tier = "T1"
+release = "asgi-gate-v0.1.0"
+capability = "Stop hand-writing ASGI gates — a header-token gate over a static secret (minted once to a 0600 file, compared in constant time) or a live set of minted leases (no TTL, revoke fails the next call), and a local-host gate against DNS rebinding (whole Host header incl. port); 401/403 with a JSON body, non-HTTP scopes passed through."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Renamed from asgi-token-gate at 0.2.0 when the local-host gate arrived (from task-loop dash_server). Promoted from a2kay (transport/server_token.py, transport/spoke_auth.py and the token half of core/leases.py): two middlewares that were one mechanism written twice. a2kay keeps its header name, deny messages, the Principal a lease resolves to, and where the agent token lives. Plain ASGI, stdlib only. Born candidate."

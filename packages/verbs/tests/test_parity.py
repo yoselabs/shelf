@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import verbs
 from a2effect.errors import InputError
-from asgi_token_gate import StaticTokenGate
+from asgi_gate import StaticTokenGate
 from fastmcp import Client
 from httpx import ASGITransport, AsyncClient
 from pydantic import Field

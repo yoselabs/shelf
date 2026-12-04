@@ -1,10 +1,13 @@
-# asgi-token-gate
+# asgi-gate
 
-**Stop hand-writing the ASGI middleware that checks a token header.** One gate, two ways to
-know a token: a static secret, or a live set of leases you mint and revoke.
+**Stop hand-writing the ASGI middleware that checks a token header or the Host.** Token gate: two ways to
+know a token (a static secret, or a live set of leases you mint and revoke). Host gate: answer only requests
+addressed to your own local server.
 
 ```python
-import asgi_token_gate as tg
+from ipaddress import IPv4Address
+
+import asgi_gate as tg
 
 # A static per-instance secret, minted once to a 0600 file and reused across restarts.
 token = tg.stable_token(derived_root / "agent.token")
@@ -19,12 +22,18 @@ leases.revoke(lease)                       # idempotent; effective on the next r
 
 # Any other way to know a token: a predicate.
 app = tg.TokenGate(inner, header="X-App-Token", accepts=lambda t: t in allowed)
+
+# DNS rebinding: answer only requests addressed to this server's own host and port.
+app = tg.HostGate(inner, tg.local_hosts(IPv4Address("127.0.0.1"), 8080))   # else 403 {"error": "forbidden_host"}
+tg.local_hosts(IPv4Address("127.0.0.1"), 8080)   # {"127.0.0.1:8080", "localhost:8080"}
 ```
 
 ## Rules
 
 - Every `http` request must carry the header; a missing or refused token gets `401` with a
   JSON body `{"error": <deny_message>}` and the wrapped app is never called.
+- `HostGate` compares the whole `Host` header (port included, so `localhost.evil.example` and a wrong port
+  are refused); a missing `Host` is refused too, `403` `{"error": <deny_message>}`.
 - Non-HTTP scopes (`lifespan`, `websocket`) pass straight through, so the wrapped app's
   own lifecycle still runs.
 - Tokens are compared with `secrets.compare_digest`, the static one and each lease alike: a

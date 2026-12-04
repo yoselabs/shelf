@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 import verbs
 from a2effect import AppError
-from asgi_token_gate import StaticTokenGate
+from asgi_gate import StaticTokenGate
 from fastmcp import Client
 from fastmcp.server.middleware import Middleware
 from httpx import ASGITransport, AsyncClient

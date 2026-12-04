@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 import verbs
-from asgi_token_gate import StaticTokenGate
+from asgi_gate import StaticTokenGate
 from fastmcp import Client, Context
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from httpx import ASGITransport, AsyncClient

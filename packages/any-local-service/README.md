@@ -46,7 +46,7 @@ the caller; no background diagnostics start implicitly.
   for an HttpOnly, SameSite=strict cookie and 303 to `/`; no query token remains.
   Exchanges set no-store and no-referrer. An explicit header wins over a cookie.
   WebSockets are refused. HTTP cookies are intended solely for this loopback bind.
-- Header comparison belongs to `asgi-token-gate`; lifecycle and socket ownership
+- Header comparison belongs to `asgi-gate`; lifecycle and socket ownership
   belong to `async-scope`, atomic publication to `atomic-io`. No forked primitives.
 - Shutdown drains connections within a bound and runs the app's lifespan shutdown.
   Two known teardown log records are filtered for the serving lifetime; other
@@ -123,7 +123,7 @@ async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packa
 ```
 
 In ogy's existing dependency list, also change `"async-scope[asgi]==0.3.0"` to
-`"async-scope[asgi]==0.4.1"`. Keep its existing asgi-token-gate and atomic-io sources.
+`"async-scope[asgi]==0.4.1"`. Keep its existing asgi-gate and atomic-io sources.
 Both new tags must be published by the coordinator before resolution.
 
 In `src/ogy/web/serve.py`, replace the `uvicorn`, `async_scope.asgi`, Request and
