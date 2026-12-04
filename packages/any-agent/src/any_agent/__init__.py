@@ -21,6 +21,7 @@ from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.supervisor import (
+    AnyAgentError,
     IntentNotRecordedError,
     LiveSink,
     LogWatcher,
@@ -37,6 +38,7 @@ from any_agent.watch import Limits
 __all__ = [
     "AccessPolicy",
     "Answer",
+    "AnyAgentError",
     "ClaudeAccess",
     "ClaudeHarness",
     "ClaudePermissionMode",

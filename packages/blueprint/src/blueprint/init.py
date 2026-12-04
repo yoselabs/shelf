@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from blueprint import facts, hook_config, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
-from blueprint.model import Context, Verdict
+from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.runner import run as audit_run
 
@@ -47,7 +47,6 @@ RECIPE_TARGETS = {
 }
 _PYTHON = {"python-uv", "python"}
 _TOOL_TIMEOUT = 300  # prek install, mise lock, bd init: each finishes in seconds; a hang is a reported failure, never a wait
-_LEFT = {Verdict.NOT_SET_UP, Verdict.FAILING}
 
 
 def _profiled(stack: str) -> bool:
@@ -248,14 +247,14 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
         sys.stderr.write("".join(f"init: {s} has no profile: blueprint cannot set it up or judge it\n" for s in unprofiled))
         return 2
     first = audit_run(repo, env=dict(env))
-    _out(f"audit: {sum(r.verdict in _LEFT for r in first.rows)} of {len(first.rows)} checkpoints not passing")
+    _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
     steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
     written = _apply(repo, profile.stacks, steps, env, hooks=hooks)
     _out("apply: " + (", ".join(written) if written else "nothing to write"))
     has_beads = beads or (repo / ".beads").is_dir()
     # Beads is the owner's choice: until it is made, its rows are a suggestion, not something init failed to set up.
-    left = [r for r in audit_run(repo, env=dict(env)).rows if r.verdict in _LEFT and (has_beads or r.concern != "backlog")]
+    left = [r for r in audit_run(repo, env=dict(env)).rows if r.verdict.is_bad and (has_beads or r.concern != "backlog")]
     prek_missing = hooks and shutil.which("prek", path=env.get("PATH")) is None and not _hook_config_missing(repo)
     install = hook_config.install_command(repo)
     notes = [f"hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `{install}`"] * prek_missing

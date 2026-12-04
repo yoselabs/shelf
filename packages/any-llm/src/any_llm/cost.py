@@ -29,12 +29,13 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING, Any
 
 from any_llm.base import ProviderName
+from any_llm.errors import AnyLLMError
 
 if TYPE_CHECKING:
     from any_llm.base import Completion, LLMProvider, PromptParts
 
 
-class CostViolation(RuntimeError):  # noqa: N818 — a budget refusal, not an operational error; the deliberate non-"Error" name marks it as a policy verdict callers assert on.
+class CostViolation(AnyLLMError, RuntimeError):  # noqa: N818 — a budget refusal, not an operational error; the deliberate non-"Error" name marks it as a policy verdict callers assert on.
     """Raised when a ``(provider, model)`` pair is not permitted by the policy."""
 
 

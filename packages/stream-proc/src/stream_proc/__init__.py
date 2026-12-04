@@ -23,6 +23,7 @@ Stdlib only (``ctypes`` on macOS), POSIX.
 
 from stream_proc.capture import Captured, capture, run_inherited
 from stream_proc.detach import Detached, spawn_detached
+from stream_proc.errors import StreamProcError
 from stream_proc.hold import TermHold, peak_bytes, popen_held
 from stream_proc.owned import IdentityUnavailableError, OwnedProcess, ProcessObservation, inspect_process, observe_owned
 from stream_proc.pid import PidHandle, stop_pid
@@ -47,6 +48,7 @@ __all__ = [
     "RegisteredStartUncertainError",
     "Result",
     "StopReport",
+    "StreamProcError",
     "TermHold",
     "alive",
     "capture",

@@ -36,23 +36,23 @@ _OWNER = "packages/child-env/src/child_env/exe.py"
 _WHICH_DEBT = "debt: a current caller of shutil.which; the consumer wave moves it onto child_env.find"
 _WHICH_ALLOWED = {
     **rows(_WHICH_DEBT, "packages/blueprint/src/blueprint/concerns/stacks/stack.py", "packages/blueprint/src/blueprint/model.py"),
-    **rows("debt: stdlib-only engine: looks on the injected env's PATH", "packages/blueprint/src/blueprint/init.py"),
+    **rows("outcome: stdlib-only engine: looks on the injected env's PATH", "packages/blueprint/src/blueprint/init.py"),
 }
 
 _WHOLE_ENV_ALLOWED = {
     # the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)
     **rows(
-        "debt: the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)",
+        "outcome: the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)",
         "packages/gate-runner/src/gate_runner/cli.py",
         "packages/gate-runner-python/src/gate_runner_python/cli.py",
     ),
     **rows(
-        "debt: the edge hands `blueprint init` the user's environment: "
+        "outcome: the edge hands `blueprint init` the user's environment: "
         "prek, mise and bd it launches need PATH, HOME and their own settings",
         "packages/blueprint/src/blueprint/__main__.py",
     ),
     **rows(
-        "debt: `python -m any_lease run` is a lock around a command: "
+        "outcome: `python -m any_lease run` is a lock around a command: "
         "it must behave as running the command directly, whole environment included",
         "packages/any-lease/src/any_lease/__main__.py",
     ),
@@ -99,7 +99,7 @@ WHICH = Rule(
     "use child_env.find(name, env, extra_dirs) instead of shutil.which; a fixed caller: remove its row",
     _uses_which,
     _WHICH_ALLOWED,
-    ("debt",),
+    ("debt", "outcome"),
     debt_until=DEBT_UNTIL,
 )
 WHOLE_ENV = Rule(
@@ -107,8 +107,7 @@ WHOLE_ENV = Rule(
     "build the child's env with child_env.build_env, never env=os.environ; a fixed caller: remove its row",
     _passes_whole_environ,
     _WHOLE_ENV_ALLOWED,
-    ("debt",),
-    debt_until=DEBT_UNTIL,
+    ("outcome",),
 )
 
 

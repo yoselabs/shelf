@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from stream_proc import proctable
+from stream_proc.errors import StreamProcError
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +25,7 @@ class ProcessObservation:
     identity: OwnedProcess | None = None
 
 
-class IdentityUnavailableError(RuntimeError):
+class IdentityUnavailableError(StreamProcError):
     """The native identity could not be established; execution is not permitted."""
 
 

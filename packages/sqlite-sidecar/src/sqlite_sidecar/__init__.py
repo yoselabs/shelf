@@ -263,10 +263,12 @@ def move_aside(path: Path, destination: Callable[[Path], Path]) -> list[Path]:
     """
     moved: list[Path] = []
     for src in (*(path.with_name(path.name + sfx) for sfx in _COMPANIONS), path):
-        if src.exists():
-            dst = destination(src)
+        dst = destination(src)
+        try:
             src.replace(dst)
-            moved.append(dst)
+        except FileNotFoundError:  # absent, or SQLite removed a companion meanwhile
+            continue
+        moved.append(dst)
     return moved
 
 
