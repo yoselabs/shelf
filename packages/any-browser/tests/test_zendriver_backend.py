@@ -449,7 +449,9 @@ async def test_launch_failure_distinguishes_healthy_binary(monkeypatch: pytest.M
     """A binary that runs fine → the failure is the CDP handshake, and the
     detail says so. This is the discrimination that was missing: 'no binary' and
     'binary present, handshake failed' need opposite operator actions."""
-    env = {"ANY_BROWSER_EXECUTABLE_PATH": shutil.which("echo") or "/bin/echo"}  # exits 0
+    true = shutil.which("true")
+    assert true, "no `true` on PATH: this test needs a binary that exits 0"
+    env = {"ANY_BROWSER_EXECUTABLE_PATH": true}  # exits 0
     _install_fake_zendriver(monkeypatch, start_exc=RuntimeError("Failed to connect to browser"))
     page = await ZendriverBackend(env=env).render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
     assert page.outcome is RenderOutcome.unavailable

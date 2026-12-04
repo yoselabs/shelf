@@ -63,7 +63,7 @@ def test_a_bash_script_without_pipefail_fails_and_is_named(repo: Repo) -> None:
 
 def test_long_option_names_count(repo: Repo) -> None:
     repo.write_executable("tools/a.sh", _STRICT)
-    repo.write_executable("tools/b.sh", "#!/bin/bash\nset -o errexit\nset -o nounset -o pipefail\n")
+    repo.write_executable("tools/b.sh", "#!/usr/bin/env bash\nset -o errexit\nset -o nounset -o pipefail\n")
     assert _strict(repo)[0] is Verdict.PASSING
 
 
