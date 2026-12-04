@@ -337,6 +337,7 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, object
     return kwargs
 
 
+from verb_cli.commands import Subparsers, add_command, add_group  # noqa: E402
 from verb_cli.lenient import Lenient  # noqa: E402
 from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
 
@@ -412,8 +413,11 @@ __all__ = [
     "GroupedCli",
     "Invocation",
     "Lenient",
+    "Subparsers",
     "VerbCli",
     "VerbCliError",
+    "add_command",
+    "add_group",
     "choice_flags_of",
     "flags_of",
     "help_text",
