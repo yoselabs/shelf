@@ -27,7 +27,7 @@ release()                                  # idempotent
   subscriber's decision, not the bus's.
 
 Not blinker: blinker is keyed by signal name and sender, carries an untyped `**kwargs`
-payload and is weak by default. This is one event type, typed, strong. No async, no
+payload and is weak by default. This is one event type, typed, strong. No
 persistence, no topics. Stdlib only.
 
 ## Surface
@@ -39,3 +39,26 @@ persistence, no topics. Stdlib only.
 | `.subscribed(fn)` | context manager: attached for the block |
 | `.publish(event)` | call every subscriber, in subscribe order, over a snapshot |
 | `len(bus)` | live subscriptions |
+
+## Async: poll, diff, publish (`event_bus.stream`)
+
+For a read you cannot subscribe to (a board, a log tail): poll it while anyone listens and tell each listener only what changed.
+
+```python
+from event_bus.stream import Keyed, Snapshots, Tail, Together
+
+hub = Snapshots(read_board_and_log, Together(Keyed(), Tail()), interval=2.0, max_subscribers=16, depth=256)
+async with hub.subscribe() as sub:     # the first listener takes the baseline at once
+    async for event in sub:            # Upsert | Gone | Row | Error | Resync
+        ...
+```
+
+- First subscriber starts the poller and its baseline; the last one stops it and the baseline is forgotten.
+- A read that raises is told once as `Error`, never shown stale; the next good read tells everyone `Resync` (reload).
+- A listener whose queue is full is dropped (its iteration ends); it reconnects and reloads. Over `max_subscribers`: `TooManySubscribers`.
+- `Tail` tells identical rows apart by how often each stands in the tail (multiset), so two equal lines both arrive.
+- `read` is async; wrap a blocking one in `asyncio.to_thread`. Values compared by `==`.
+
+`event_bus.sse` frames those events for server-sent events with no framework attached: `frames(sub, Wire(encode), ping=15)` yields
+`OPEN`, one `data: {"kind": ...}` message per event and a `PING` on silence; give it to any streaming response (sse-starlette
+`EventSourceResponse`, Starlette `StreamingResponse(media_type=MEDIA_TYPE)`).

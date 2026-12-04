@@ -1,7 +1,7 @@
 [project]
 name = "event-bus"
-version = "0.1.0"
-description = "In-process synchronous publish/subscribe over one typed event: subscribers held strongly, an idempotent unsubscribe handle, a scoped subscription, delivery over a snapshot."
+version = "0.2.0"
+description = "In-process synchronous publish/subscribe over one typed event: subscribers held strongly, an idempotent unsubscribe handle, a scoped subscription, delivery over a snapshot. Plus an async poll-diff-publish hub (event_bus.stream) with a resync and error protocol, and its server-sent-events framing (event_bus.sse), both stdlib only."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
