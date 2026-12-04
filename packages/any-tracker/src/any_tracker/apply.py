@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from any_tracker.plan import Close, Create, Reopen, Rewrite, Step, key_of, line
-from any_tracker.tracker import TrackerError
+from any_tracker.tracker import KeyHeldError, TrackerError
 
 if TYPE_CHECKING:
     from any_tracker.plan import Plan
@@ -24,22 +24,32 @@ class Done:
 
 
 class ApplyError(TrackerError):
-    """A write was refused. ``done`` is what landed before it; the rest of the plan was not tried. Plan again from a fresh read."""
+    """A write was refused. ``done`` is what landed; ``refusals`` is every step the tracker refused, with its error. A stale write
+    stops the run (plan again from a fresh read); a key already held is refused and the run goes on, so one clash does not hold back
+    the other keys. ``step`` and ``cause`` are the first refusal."""
 
-    def __init__(self, done: tuple[Done, ...], step: Step, cause: TrackerError) -> None:
+    def __init__(self, done: tuple[Done, ...], refusals: tuple[tuple[Step, TrackerError], ...]) -> None:
+        step, cause = refusals[0]
         self.kind = cause.kind
-        super().__init__(f"{line(step)}: {cause.text}", cause.ids)
-        self.done, self.step, self.cause = done, step, cause
+        text = "; ".join(f"{line(s)}: {e.text}" for s, e in refusals)
+        super().__init__(text, tuple(i for _, e in refusals for i in e.ids))
+        self.done, self.refusals, self.step, self.cause = done, refusals, step, cause
 
 
 def apply(tracker: Tracker, plan: Plan) -> tuple[Done, ...]:
     """Perform every write of the plan in order (warnings write nothing) and say what was done."""
     done: list[Done] = []
+    refused: list[tuple[Step, TrackerError]] = []
     for step in plan.writes:
         try:
             done.append(Done(step, _run(tracker, step)))
+        except KeyHeldError as error:
+            refused.append((step, error))
         except TrackerError as error:
-            raise ApplyError(tuple(done), step, error) from error
+            refused.append((step, error))
+            raise ApplyError(tuple(done), tuple(refused)) from error
+    if refused:
+        raise ApplyError(tuple(done), tuple(refused))
     return tuple(done)
 
 
@@ -58,8 +68,8 @@ def _run(tracker: Tracker, step: Step) -> str:
         now = step.held
         if step.refresh is not None:
             now = tracker.update(now, step.refresh)
-        if step.comment:
-            tracker.comment(now, step.comment)
-        tracker.close(now, step.reason)
+        closed = tracker.close(now, step.reason)
+        if step.comment:  # after the close: a refused close must not leave an open task saying it was closed
+            tracker.comment(closed, step.comment)
         return step.held.id
     raise AssertionError(key_of(step))  # a Warn is never written

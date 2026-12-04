@@ -17,12 +17,15 @@ if TYPE_CHECKING:
     from beads_client import Bead
 
 
+MARK = "[any-tracker]"  # last line of every comment this adapter writes
+
+
 def _version(status: str, assignee: str) -> str:
     return json.dumps([status, assignee])
 
 
-def _held(bead: Bead) -> Held:
-    touched = bool(bead.assignee) or bead.status == "in_progress" or bead.comment_count > 0
+def _held(bead: Bead, *, written_in: bool) -> Held:
+    touched = bool(bead.assignee) or bead.status == "in_progress" or written_in
     return Held(
         bead.id,
         bead.external_ref,
@@ -30,11 +33,18 @@ def _held(bead: Bead) -> Held:
         closed=bead.status == "closed",
         touched=touched,
         version=_version(bead.status, bead.assignee),
+        close_reason=bead.close_reason,
     )
 
 
 def _fence(held: Held) -> tuple[str, str]:
-    status, assignee = json.loads(held.version)
+    try:
+        status, assignee = json.loads(held.version)
+    except (TypeError, ValueError):  # JSONDecodeError, or a value that is not a pair
+        status = assignee = None
+    if not isinstance(status, str) or not isinstance(assignee, str):
+        msg = f"{held.id}: the version {held.version!r} was not read by this adapter"
+        raise failed(msg)
     return status, assignee
 
 
@@ -55,20 +65,21 @@ class BeadsTracker:
 
     def list(self, label: str, /) -> Sequence[Held]:
         try:
-            return [_held(b) for b in self._bd.find(label=label, include_closed=True)]
+            return [_held(b, written_in=self._written_in(b)) for b in self._bd.find(label=label, include_closed=True)]
         except BdError as error:
             raise _failed(error) from error
 
     def create(self, item: Item, /) -> str:
         try:
-            if holders := self._holders(item.key):
+            if holders := [b.id for b in self._holders(item.key)]:
                 msg = f"{item.key!r} is held by {', '.join(holders)}"
                 raise key_held(msg, tuple(holders))
             made = self._bd.create(NewBead(item.title, description=item.body, labels=item.labels, external_ref=item.key))
-            if rivals := [i for i in self._holders(item.key) if i != made]:
-                self._bd.close(made, "duplicate key: another task took it first")
-                msg = f"{item.key!r} was taken at the same time by {', '.join(rivals)}"
-                raise key_held(msg, tuple(rivals))
+            first = self._holders(item.key)[0]
+            if first.id != made:  # the earliest keeps the key; each racer decides the same way, so exactly one is left
+                self._bd.force_close(made, "duplicate key: another task took it first")
+                msg = f"{item.key!r} was taken at the same time by {first.id}"
+                raise key_held(msg, (first.id,))
         except BdError as error:
             raise _failed(error) from error
         return made
@@ -84,7 +95,7 @@ class BeadsTracker:
     def close(self, held: Held, reason: str, /) -> Held:
         status, assignee = _fence(held)
         try:
-            self._bd.close(held.id, reason, if_status=status, if_assignee=assignee)
+            self._bd.force_close(held.id, reason, if_status=status, if_assignee=assignee)
         except BdError as error:
             raise _failed(error) from error
         return replace(held, closed=True, version=_version("closed", assignee))
@@ -99,7 +110,7 @@ class BeadsTracker:
 
     def comment(self, held: Held, text: str, /) -> None:
         try:
-            self._bd.comment(held.id, text)
+            self._bd.comment(held.id, f"{text}\n\n{MARK}")
         except BdError as error:
             raise _failed(error) from error
 
@@ -115,5 +126,12 @@ class BeadsTracker:
             if i == 0 or (s.title, s.body, s.closed) != (states[i - 1].title, states[i - 1].body, states[i - 1].closed)
         ]
 
-    def _holders(self, key: str) -> Sequence[str]:
-        return sorted(b.id for b in self._bd.find(include_closed=True, external_ref=key))
+    def _written_in(self, bead: Bead) -> bool:
+        """Someone other than this adapter commented: its own comments carry ``MARK`` and do not count."""
+        if bead.comment_count == 0:
+            return False
+        return any(MARK not in c.text for c in self._bd.comments(bead.id))
+
+    def _holders(self, key: str) -> Sequence[Bead]:
+        """Every bead holding the key, the earliest first: the one that keeps it when two were made at once."""
+        return sorted(self._bd.find(include_closed=True, external_ref=key), key=lambda b: (b.created_at, b.id))

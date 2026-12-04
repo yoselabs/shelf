@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from any_tracker.apply import ApplyError, apply
 from any_tracker.model import Held, Item, Revision, fingerprint
-from any_tracker.plan import plan
+from any_tracker.plan import Close, plan
 from any_tracker.tracker import Tracker, TrackerError, key_held, stale
 
 if TYPE_CHECKING:
@@ -26,7 +26,9 @@ class _Task:
     labels: tuple[str, ...]
     closed: bool = False
     holder: str = ""
-    comments: int = 0
+    comments: int = 0  # written by someone else; the sync's own comments are not counted
+    reason: str = ""
+    notes: int = 0  # comments the sync wrote
 
 
 class FakeTracker:
@@ -39,7 +41,15 @@ class FakeTracker:
     def _snapshot(self, t: _Task) -> Held:
         status = "closed" if t.closed else "in_progress" if t.holder else "open"
         touched = bool(t.holder) or t.comments > 0
-        return Held(t.id, t.key, fingerprint(t.title, t.body), closed=t.closed, touched=touched, version=json.dumps([status, t.holder]))
+        return Held(
+            t.id,
+            t.key,
+            fingerprint(t.title, t.body),
+            closed=t.closed,
+            touched=touched,
+            version=json.dumps([status, t.holder]),
+            close_reason=t.reason,
+        )
 
     def _task(self, held: Held) -> _Task:
         t = self.tasks[held.id]
@@ -76,9 +86,9 @@ class FakeTracker:
         self._note(t)
         return replace(held, fingerprint=item.fingerprint)
 
-    def close(self, held: Held, _reason: str, /) -> Held:
-        t = self._task(held)
-        t.closed = True
+    def close(self, held: Held, reason: str, /) -> Held:
+        t = self._task(held)  # a claimed task closes too: the sync closes over a holder, fenced on what it read
+        t.closed, t.reason = True, reason
         self._note(t)
         return self._snapshot(t)
 
@@ -87,12 +97,12 @@ class FakeTracker:
         if not t.closed:
             msg = f"{held.id} is not closed"
             raise stale(msg)
-        t.closed = False
+        t.closed, t.reason = False, ""
         self._note(t)
         return self._snapshot(t)
 
     def comment(self, held: Held, _text: str, /) -> None:
-        self.tasks[held.id].comments += 1
+        self._task(held).notes += 1  # the sync's own comment leaves the task untouched
 
     def history(self, held: Held, /) -> Sequence[Revision]:
         return list(self._past[held.id])
@@ -165,18 +175,22 @@ def tracker_contract(make: Callable[[], Rig]) -> None:
     apply(t, plan(changed, fresh))
     _check(not plan(changed, t.list(label)), "not settled after the rewrite on a fresh read")
 
-    gone = plan([changed[0]], t.list(label))
+    rig.claim(next(h for h in fresh if h.key == "k:b").id)  # a claimed task must still close: the tracker may refuse a non-assignee
+    claimed = t.list(label)
+    gone = plan([changed[0]], claimed)
     _expect([type(s).__name__ for s in gone.steps], ["Close"], "a task whose item is gone closes")
+    shut = gone.steps[0]
+    _check(isinstance(shut, Close) and shut.comment, "a claimed task closes with a comment saying why")
     apply(t, gone)
     closed = t.list(label)
-    _expect(sorted(h.key for h in closed if h.closed), ["k:b"], "closed")
+    _expect(sorted(h.key for h in closed if h.closed), ["k:b"], "a claimed task is done and gone")
     _check(not plan([changed[0]], closed), "not settled after the close")
 
     back = plan([changed[0], items[1]], closed)
-    _expect([type(s).__name__ for s in back.steps], ["Warn"], "a closed task with owed work is a warning")
-    b = next(h for h in closed if h.key == "k:b")
-    t.reopen(b)
+    _expect([type(s).__name__ for s in back.steps], ["Reopen"], "a task the sync closed, owed again, is set back to work")
+    apply(t, back)
     _check(not next(h for h in t.list(label) if h.key == "k:b").closed, "not reopened")
+    _check(not plan([changed[0], items[1]], t.list(label)), "not settled after the reopen")
     _refused("stale", lambda: t.reopen(next(h for h in t.list(label) if h.key == "k:b")))
 
     rig.note(next(h for h in t.list(label) if h.key == "k:b").id)

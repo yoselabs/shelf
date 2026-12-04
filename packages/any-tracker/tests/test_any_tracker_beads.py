@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -70,6 +71,55 @@ def test_a_second_holder_that_appears_during_a_create_is_closed_and_reported() -
         apply_create(tracker)
     assert (refused.value.kind, refused.value.ids) == ("key_held", ("rival-1",))
     assert [b["status"] for b in fake.beads.values() if b["id"] != "rival-1"] == ["closed"]
+
+
+def test_the_earliest_of_two_racing_creates_keeps_the_key() -> None:
+    fake = FakeBdRunner()
+    seen = {"lists": 0}
+
+    def racing(argv: list[str], cwd: str | None) -> BdRun:
+        out = fake(argv, cwd)
+        if argv[3] == "list" and "--external-ref" in argv:
+            seen["lists"] += 1
+            if seen["lists"] == 1:  # a rival that is made after ours
+                fake.beads["rival-1"] = {"id": "rival-1", "title": "r", "status": "open", "external_ref": "kb:a", "created_at": "z"}
+        return out
+
+    made = BeadsTracker(Bd("sync", exe="bd", run=racing)).create(Item("kb:a", "Alpha", "", (LABEL,)))
+    assert (fake.beads[made]["status"], fake.beads["rival-1"]["status"]) == ("open", "open")  # the rival's own run closes it
+
+
+def test_a_claimed_task_closes_over_the_refusal_of_a_non_assignee() -> None:
+    fake = FakeBdRunner()
+    sync, other = Bd("sync", exe="bd", run=fake), Bd("someone", exe="bd", run=fake)
+    tracker = BeadsTracker(sync)
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    other.claim("fake-1")
+    done = apply(tracker, plan([], tracker.list(LABEL)))
+    assert [d.line for d in done] == ["close fake-1 kb:a"]
+    assert fake.beads["fake-1"]["status"] == "closed"
+
+
+def test_the_syncs_own_comment_does_not_make_a_task_touched() -> None:
+    fake = FakeBdRunner()
+    sync, other = Bd("sync", exe="bd", run=fake), Bd("someone", exe="bd", run=fake)
+    tracker = BeadsTracker(sync)
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.comment(tracker.list(LABEL)[0], "Closed by the sync")
+    assert not tracker.list(LABEL)[0].touched
+    other.comment("fake-1", "a person wrote this")
+    assert tracker.list(LABEL)[0].touched
+
+
+@pytest.mark.parametrize("version", ["", "not json", "[1]", "[1, 2]", "{}"])
+def test_a_version_this_adapter_did_not_write_is_a_tracker_error(version: str) -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    held = replace(tracker.list(LABEL)[0], version=version)
+    with pytest.raises(TrackerError) as refused:
+        tracker.close(held, "why")
+    assert refused.value.kind == "failed"
 
 
 def test_a_bd_failure_is_a_tracker_failure() -> None:

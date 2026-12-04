@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from any_tracker import Close, Create, Held, Item, Policy, Reopen, Rewrite, Warn, fingerprint, line, plan
@@ -60,6 +62,12 @@ def test_a_done_item_with_no_open_task_does_nothing() -> None:
 def test_a_closed_task_with_owed_work_warns_and_is_never_made_again() -> None:
     [step] = plan([item("a")], [held("a", closed=True)]).steps
     assert isinstance(step, Warn) and step.kind == "closed_owed" and step.ids == ("h-1",)
+
+
+def test_a_task_the_sync_closed_is_reopened_when_owed_again_but_one_closed_otherwise_warns() -> None:
+    mine = replace(held("a", closed=True), close_reason="work item gone")
+    assert kinds([item("a")], [mine]) == ["Reopen"]
+    assert kinds([item("a")], [replace(held("a", closed=True), close_reason="done by hand")]) == ["Warn"]
 
 
 def test_the_reopen_policy_reopens_one_closed_holder_and_warns_on_two() -> None:

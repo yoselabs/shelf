@@ -16,7 +16,7 @@ from beads_client import Bd
 tracker = BeadsTracker(Bd("sync", cwd=repo, env=os.environ))
 wanted = [Item("kb:a/b", "Build a/b", "what, why, how, when", labels=("kb",))]
 steps = plan(wanted, tracker.list("kb"))          # no I/O in plan: held is plain data
-for done in apply(tracker, steps):                # ApplyError on the first stale write; what landed is in .done
+for done in apply(tracker, steps):                # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
     print(done.line)                              # "create t-1 kb:a/b"
 ```
 

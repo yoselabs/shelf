@@ -44,7 +44,7 @@ class FakeBdRunner:
     does not keep an external ref unique, and it records one history row per write, changed or not.
     """
 
-    _BOOLEAN = frozenset({"--all", "--claim", "--no-inherit-labels"})
+    _BOOLEAN = frozenset({"--all", "--claim", "--force", "--no-inherit-labels"})
     _KNOWN: ClassVar[dict[str, frozenset[str]]] = {
         "create": frozenset(
             {
@@ -65,7 +65,7 @@ class FakeBdRunner:
         "update": frozenset(
             {"--title", "--description", "--status", "--assignee", "--notes", "--claim", "--set-metadata", "--if-status", "--if-assignee"}
         ),
-        "close": frozenset({"--reason"}),
+        "close": frozenset({"--reason", "--force"}),
         "comments": frozenset(),
         "history": frozenset(),
     }
@@ -87,7 +87,7 @@ class FakeBdRunner:
             "show": self._show,
             "list": self._list,
             "update": partial(self._update, actor=actor),
-            "close": self._close,
+            "close": partial(self._close, actor=actor),
             "comments": partial(self._comments_verb, actor=actor),
             "history": self._history_of,
         }
@@ -149,6 +149,7 @@ class FakeBdRunner:
             return BdRun(1, "", f"issue {bead_id} already exists")
         row: dict[str, object] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
         row["description"] = flags.get("--description", [""])[0]
+        row["created_at"] = f"t{len(self.beads) + 1:06d}"  # bd's is a timestamp; this orders the same way
         if "--external-ref" in flags:
             row["external_ref"] = flags["--external-ref"][0]
         if "--labels" in flags:
@@ -214,11 +215,15 @@ class FakeBdRunner:
             return f'assignee mismatch: {bead_id} is held by "{row.get("assignee", "")}", expected "{flags["--if-assignee"][0]}"'
         return ""
 
-    def _close(self, args: list[str]) -> BdRun:
+    def _close(self, args: list[str], *, actor: str) -> BdRun:
         (bead_id,), flags = self._flags(args)
         row = self.beads.get(bead_id)
         if row is None:
             return self._missing(bead_id)
+        holder = row.get("assignee", "")
+        if holder and holder != actor and "--force" not in flags:  # bd 1.3.1's words
+            msg = f'cannot close {bead_id}: assignee is "{holder}", actor is "{actor}"; reclaim or use --force to override'
+            return BdRun(1, "", msg)
         row["status"], row["close_reason"] = "closed", flags.get("--reason", [""])[0]
         self._record(bead_id)
         return BdRun(0, json.dumps([self._row(bead_id)]), "")

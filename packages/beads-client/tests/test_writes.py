@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from beads_client import Bd, BdError, NewBead
+from beads_client.testing import FakeBdRunner
 
 if TYPE_CHECKING:
     from beads_client.testing import Script
@@ -172,6 +173,27 @@ def test_close_stale_fence_writes_nothing(bd: Bd, script: Script) -> None:
         bd.close("a-1", "done", if_assignee="me")
     assert e.value.kind == "precondition"
     assert len(script.calls) == 1
+
+
+def test_force_close_passes_force_after_the_same_fence(bd: Bd, script: Script) -> None:
+    bd.force_close("a-1", "gone", if_assignee="w", if_status="in_progress")
+    assert [argv(script, n) for n in (0, 1)] == [
+        ["update", "a-1", "--status", "in_progress", "--if-assignee", "w", "--if-status", "in_progress"],
+        ["close", "a-1", "--reason", "gone", "--force"],
+    ]
+
+
+def test_the_in_memory_bd_refuses_a_non_assignee_close_unless_forced() -> None:
+    fake = FakeBdRunner()
+    mine, other = Bd("me", exe="bd", run=fake), Bd("other", exe="bd", run=fake)
+    task = mine.create(NewBead("T"))
+    other.claim(task)
+    with pytest.raises(BdError) as refused:
+        mine.close(task, "done")
+    assert "use --force" in refused.value.text
+    assert fake.beads[task]["status"] != "closed"
+    mine.force_close(task, "done")
+    assert fake.beads[task]["status"] == "closed"
 
 
 def test_comment_and_labels(bd: Bd, script: Script) -> None:

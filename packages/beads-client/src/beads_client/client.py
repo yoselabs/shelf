@@ -284,6 +284,12 @@ class Bd:
         self._fence_first(bead, if_assignee, if_status)
         self._must("close", bead, "--reason", reason)
 
+    def force_close(self, bead: str, reason: str, *, if_assignee: str | None = None, if_status: str | None = None) -> None:
+        """``close`` over bd's refusal to let a caller close a bead another actor holds (``bd close --force``; it also closes over open
+        blockers). Pass the fences of the state you read: they keep the force from closing a bead that changed since."""
+        self._fence_first(bead, if_assignee, if_status)
+        self._must("close", bead, "--reason", reason, "--force")
+
     def reopen(self, bead: str, *, if_assignee: str | None = None) -> None:
         """Set a closed bead back to open (bd clears its close time). Atomic: bd compares ``closed`` and writes in one call, so a
         bead that is not closed raises BdError("precondition") with nothing written. ``if_assignee`` fences the holder too."""

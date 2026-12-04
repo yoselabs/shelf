@@ -24,7 +24,7 @@ if bd.claim(bead_id):                    # False: someone else holds it
 ## Verbs
 
 `show`, `comments`, `find` (`external_ref=` filters on the key a bead is held under), `ready`, `create` (with an `external_ref` key), `create_with_sections`, `update` (with `if_assignee`/`if_status` fences),
-`claim`, `unclaim`, `evict`, `reclaim`, `reclaim_foreign`, `heartbeat`, `close`, `reopen`, `history`, `comment`, `add_label`, `remove_label`, `add_dep`, `remove_dep`, `provenance`, `sync`, `version`,
+`claim`, `unclaim`, `evict`, `reclaim`, `reclaim_foreign`, `heartbeat`, `close`, `force_close`, `reopen`, `history`, `comment`, `add_label`, `remove_label`, `add_dep`, `remove_dep`, `provenance`, `sync`, `version`,
 `check_version`, `at(cwd)`.
 
 ## Fails loud

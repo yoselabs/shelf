@@ -54,6 +54,7 @@ class Held:
     closed: bool = False
     touched: bool = False
     version: str = ""
+    close_reason: str = ""  # why a closed task was closed, as the tracker recorded it ("" when open or unrecorded)
 
 
 @dataclass(frozen=True)

@@ -144,9 +144,11 @@ def _done(item: Item, mine: Held | None) -> list[Step]:
 
 
 def _absent(item: Item, shut: list[Held], policy: Policy) -> list[Step]:
-    """No open task holds an owed item's key."""
+    """No open task holds an owed item's key. A task this plan's own close shut is set back to work; one closed any other way is a
+    warning (or a reopen, when the policy says so)."""
     if not shut:
         return [Create(item)] if policy.create else []
-    if policy.closed_owed == "reopen" and len(shut) == 1:
+    own_close = len(shut) == 1 and shut[0].close_reason in (GONE, DONE)  # the sync closed it; its work came back
+    if own_close or (policy.closed_owed == "reopen" and len(shut) == 1):
         return [Reopen(shut[0], item)]
     return [Warn("closed_owed", item.key, tuple(h.id for h in shut), "a closed task holds this key but its work is still owed")]
