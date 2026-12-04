@@ -587,7 +587,7 @@ dev = [
 
 [[package]]
 name = "any-lease"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/any-lease" }
 dependencies = [
     { name = "content-digest" },
@@ -5863,7 +5863,7 @@ wheels = [
 
 [[package]]
 name = "process-lock"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/process-lock" }
 dependencies = [
     { name = "stream-proc" },

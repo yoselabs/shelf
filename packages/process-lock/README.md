@@ -25,6 +25,7 @@ pl.ProcessLock.acquire(
 )
 
 pl.holder(path)             # Holder(pid, created, label, meta, start) -- no lock taken
+pl.probe(path)              # Probe(held=True, holder=Holder(...)) -- is it held now, by whom; takes and creates nothing
 ```
 
 ## Rules
@@ -36,6 +37,9 @@ pl.holder(path)             # Holder(pid, created, label, meta, start) -- no loc
 - **Holder record.** The lock file holds JSON: `pid`, `created`, free-form `label` and `meta`, and `start` (the holder's process start token,
   so a reused pid is not mistaken for the holder; absent in records older versions wrote).
   `holder(path)` reads it without the lock; no host name. Informational only.
+- **Probe.** `probe(path)` answers "held now?" without taking the lock (a shared non-blocking `flock` on its own descriptor,
+  dropped at once): a missing file is `Probe(held=False)`, a held one carries the record its holder wrote, any other OS error is raised
+  (unknown is not free). `holder(path)` alone says who wrote last, not that they still hold.
 - **Never broken by default.** A lock the kernel says is held is never taken over. If a wait times out
   and the recorded pid is gone, a forked child kept the descriptor (Python's own descriptors
   are non-inheritable, so only a raw `fork` does); the error reads "held by an inherited

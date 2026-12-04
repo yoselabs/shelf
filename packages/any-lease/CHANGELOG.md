@@ -4,6 +4,9 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.6.0: new `any_lease.renew`: `Beat` (HELD/LOST/UNRENEWED), `Word` (+FAULT), `KeepAlive(beat, *, ttl, every=ttl/3, clock, stop)` with `.renew()`, `.run()`, `.halt()`, `.word()`, `keeping(alive, *, join=5.0)` (daemon thread); async twin `AsyncKeepAlive(beat, *, ttl, every, clock, sleep)` + `akeeping(alive)`; lapse judged conservatively from the caller's `ttl`, no action taken on loss
+- 0.6.0: new `async Leases.aacquire(name, limit=None, *, timeout, label, meta, on_wait, poll) -> Held` (task cancellation ends the wait, nothing held; no `cancel` event)
+- 0.6.0: new `Leases.probe_claim(key) -> process_lock.Probe` (is a `try_claim` key held now, by whom; takes nothing); `holders` uses `process_lock.probe`; requires `process-lock>=0.6,<1`
 - 0.5.0: new `OwnLimit(units)` (frozen, exported); `Leases.acquire(name, OwnLimit(n))` and `holders(name, OwnLimit(n))` use units `0..n-1` and neither read nor write `<name>.limit`; callers on a declared limit share the same units; `int`/`None` limits unchanged
 - 0.4.0: new `Pacer.penalize(key, seconds, *, reason="") -> float`: shared `blocked_until = max(existing, now + seconds)`, returns it; state `<root>/<slug>-<hash>.block`, written under the `.pace` flock; `seconds < 0` ⇒ ValueError
 - 0.4.0: new `Pacer.blocked_until(key) -> float | None` (None when not blocked or passed), `Pacer.clear(key)`

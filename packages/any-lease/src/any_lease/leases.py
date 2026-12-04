@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
-import fcntl
 import os
 import re
 import threading
@@ -157,6 +157,36 @@ class Leases:
             pause = poll if timeout is None else max(0.0, min(poll, timeout - elapsed))
             (threading.Event() if cancel is None else cancel).wait(pause)  # flock has no timed wait: poll, and wake early on cancel
 
+    async def aacquire(
+        self,
+        name: str,
+        limit: int | OwnLimit | None = None,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109 - the queue's own deadline: raises LeaseTimeoutError naming the occupants, like acquire
+        label: str | None = None,
+        meta: Mapping[str, object] | None = None,
+        on_wait: Callable[[Waiting], None] | None = None,
+        poll: float = _POLL,
+    ) -> Held:
+        """:meth:`acquire` for async callers: the queue sleeps on the event loop. Cancelling the task ends the wait with nothing
+        held (the claim attempts are synchronous and never interleave with a cancellation), so there is no ``cancel`` event.
+        """
+        units = self._units(name, limit)
+        began, queued = time.monotonic(), False
+        while True:
+            for slot in range(units):
+                lock = self._take(name, slot, label, meta)
+                if lock is not None:
+                    return Held(name, slot, time.monotonic() - began if queued else 0.0, lock)
+            queued = True
+            elapsed = time.monotonic() - began
+            occupants = self.holders(name, OwnLimit(units))
+            if timeout is not None and elapsed >= timeout:
+                raise LeaseTimeoutError(name, units, occupants)
+            if on_wait is not None:
+                on_wait(Waiting(name, units, elapsed, occupants))
+            await asyncio.sleep(poll if timeout is None else max(0.0, min(poll, timeout - elapsed)))
+
     def try_claim(self, key: str, *, label: str | None = None, meta: Mapping[str, object] | None = None) -> Held | None:
         """Claim ``key`` (any non-empty string, ``model/UCxxxx`` included) for this process, or None when another holds it.
 
@@ -167,6 +197,13 @@ class Leases:
         """
         lock = self._take_path(self.root / "claims" / f"{keyfile(key)}.lock", label, {**(meta or {}), "name": key, "slot": 0})
         return None if lock is None else Held(key, 0, 0.0, lock)
+
+    def probe_claim(self, key: str) -> process_lock.Probe:
+        """Whether ``key`` is claimed now (by this process or another) and the record its holder wrote, without claiming it.
+
+        Takes and creates nothing, so a key never claimed is free. An OS error other than a missing lock file is raised.
+        """
+        return process_lock.probe(self.root / "claims" / f"{keyfile(key)}.lock")
 
     def acquire_all(
         self,
@@ -280,16 +317,9 @@ def _read_limit(path: Path) -> int | None:
 def _is_held(path: Path) -> bool:
     """Whether some open file description holds an exclusive flock on ``path``; creates nothing, keeps nothing."""
     try:
-        fd = os.open(path, os.O_RDONLY)
+        return process_lock.probe(path).held
     except OSError:
         return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    finally:
-        os.close(fd)  # closing drops a probe lock too
-    return False
 
 
 __all__ = ["Held", "HeldAll", "LeaseCancelledError", "LeaseTimeoutError", "Leases", "Occupant", "Waiting"]

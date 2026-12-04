@@ -46,6 +46,10 @@ _ALLOWED = {
         "packages/any-supervise/src/any_supervise/fleet.py": (
             "roll fans a blocking stop-start-settle over replicas, at most `parallel` at once, one pool joined; sync by design"
         ),
+        "packages/any-lease/src/any_lease/renew.py": (
+            "one daemon thread renews a TTL claim while sync work runs, stopped by an event at the block's end and joined with a bound, "
+            "so a beat hung past it cannot hold the caller's exit; the async twin is a task; keeping() is sync by design"
+        ),
         "packages/any-net/src/any_net/probe.py": (
             "blocking adapter: getaddrinfo ignores socket timeouts, so each probe is a daemon thread joined to one deadline; "
             "probe() is sync"

@@ -15,6 +15,7 @@
   last :meth:`ProcessLock.release`. ``acquire_exclusive`` makes a second acquire of the same
   path in this process wait or fail like any other holder. Not ``lockf``: a POSIX record lock
   is dropped when *any* descriptor on the file closes.
+- **Probe without taking.** :func:`probe` says whether a path is held now, and by whom, with no lock taken.
 - **Not inherited.** The descriptor is non-inheritable (PEP 446), so a child does not keep the lock.
 """
 
@@ -105,6 +106,36 @@ def holder(path: Path) -> Holder | None:
             return parsed
         time.sleep(0.005)
     return None
+
+
+@dataclass(frozen=True)
+class Probe:
+    """What :func:`probe` saw: whether the path is locked now, and the record its holder wrote."""
+
+    held: bool
+    holder: Holder | None = None  # only while held; None: held but no record yet (or an unreadable one)
+
+
+def probe(path: Path) -> Probe:
+    """Whether ``path`` is locked now, by this process or another, and who by. Takes nothing, creates nothing.
+
+    A shared non-blocking ``flock`` on a separate descriptor, dropped at once: a missing file is not held. Where this process
+    holds the path, a descriptor of its own still sees it held. The probe can make an acquirer that asks in that same instant
+    miss once (``timeout=0``); waiters retry on their next poll. Any OS error other than a missing file is raised: an
+    unreadable lock is unknown, not free.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return Probe(held=False)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return Probe(held=True, holder=_parse(os.pread(fd, _READ_BYTES, 0)))
+        return Probe(held=False)
+    finally:
+        os.close(fd)  # closing drops a probe lock too
 
 
 @dataclass
@@ -279,4 +310,4 @@ def _parse(raw: bytes) -> Holder | None:
     )
 
 
-__all__ = ["Holder", "LockHeldError", "ProcessLock", "Waiting", "held", "holder"]
+__all__ = ["Holder", "LockHeldError", "Probe", "ProcessLock", "Waiting", "held", "holder", "probe"]

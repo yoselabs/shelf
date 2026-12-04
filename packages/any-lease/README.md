@@ -37,6 +37,8 @@ python -m any_lease run --root ~/.cache/app/leases unity 1 "bead-7:build" -- ./b
 ```python
 # One unit per free-form key: no .limit file, never waits, None when another process holds it.
 held = leases.try_claim(f"model/{cid}", label="model")      # "/" is fine
+leases.probe_claim(f"model/{cid}")                          # Probe(held, holder): is it claimed now, by whom; takes nothing
+held = await leases.aacquire("gpu", 2, timeout=60)          # the async queue; cancelling the task ends the wait
 if held is not None:
     with held:                                              # released on exit and when the process dies
         run_channel(cid)
@@ -111,3 +113,17 @@ The block is `<root>/<slug>-<hash>.block` (JSON), read and written under the key
 - **Names** match `[A-Za-z0-9_][A-Za-z0-9_.-]*`; `limit >= 1`; otherwise `ValueError`.
 - Release is idempotent; `Held` and `HeldAll` are context managers. The descriptor is not inherited across `exec` (PEP 446), so a spawned command does not keep the unit. A raw `os.fork()`
   without exec does: the child keeps the unit after the holder dies, until the child exits (tested).
+
+## Keep a TTL claim alive (`any_lease.renew`)
+
+For a claim held elsewhere that expires unless renewed (a tracker task claim): you give the renewal (`beat`) and the `ttl`; it
+renews every `ttl/3` while the block runs and records `held`/`lost`/`unrenewed`/`fault`. It never acts on a loss; the lapse is judged
+conservatively (a held beat counts from its start; two failed beats then a held one read as a lapse).
+
+```python
+alive = KeepAlive(renew_claim, ttl=300)            # renew_claim() -> Beat.HELD | Beat.LOST | Beat.UNRENEWED
+with keeping(alive):
+    ...                                            # the work
+alive.word()                                       # Word.HELD, LOST, UNRENEWED or FAULT; what to do is yours
+# async: AsyncKeepAlive(async_beat, ttl=300) with `async with akeeping(alive):`
+```
