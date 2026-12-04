@@ -62,6 +62,12 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
   with `run(limits=Limits(...))` and `RunHooks(idle_s=)`.
 - **Sandboxed opencode.** `OpenCodeHarness(profile, root, sandbox=Sandbox(readable=..., scratch=..., runners=...))` writes a
   `sandbox-exec` shell (macOS) and a permission table; the caller names what it adds.
+- **Stops, answers, usage, pin.** `StopReason` (what `StopIntent.reason` holds) maps to a `StopCause`; `describe_stop` says a stop in one sentence and
+  `stoplog.StopRecord` keeps it durably (intent before the signal, report after, gone once `reconcile` observed it). `Summary.usage()` types the
+  counts (unreported is None). `exact_keys`, `RuleBroken`, `repair_prompt` and `strict_schema(Model)` / `strict_problems(schema)` serve a strict answer
+  and the same-session repair. `HarnessPin` plus `require_pin`, `check_stream` and `canary` fail loud when the CLI drifts from the version a claim
+  was checked against (a cost cap only detects overspend). `CodexAccess.probe_argv` proves the sandbox holds before a launch;
+  `credentials.locate` gives the allow-listed environment and the executable.
 - **Beside the harnesses.** `reset_parse` reads a limit message into a reset time (`parse_reset`, `limit_until`);
   `drops.looks_dropped` says a stream broke; `CodexOverlay` is a generated Codex home with an auth symlink.
 

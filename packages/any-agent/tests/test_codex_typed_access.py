@@ -1,0 +1,68 @@
+"""The typed codex settings that replaced a subclass's raw `-c` flags: None omits, () is an explicit empty list, False is `false`."""
+
+import os
+
+import pytest
+
+from any_agent import CodexAccess, CodexSandbox, probe
+from any_agent.probe import ProbeExit
+
+
+def pairs(access: CodexAccess) -> set[str]:
+    cfg = access.config()
+    return {cfg[i + 1] for i in range(0, len(cfg), 2) if cfg[i] == "-c"}
+
+
+def test_nothing_chosen_emits_nothing() -> None:
+    assert CodexAccess().config() == []
+
+
+def test_each_typed_field_is_its_own_key() -> None:
+    got = pairs(
+        CodexAccess(
+            compaction_token_limit=90000, include_skill_instructions=False, multi_agent=False, recommended_plugins=False, writable_roots=()
+        )
+    )
+    assert got == {
+        "model_auto_compact_token_limit=90000",
+        "skills.include_instructions=false",
+        "features.multi_agent=false",
+        "features.recommended_plugins=false",
+        "sandbox_workspace_write.writable_roots=[]",
+    }
+
+
+def test_an_explicit_empty_root_list_is_not_the_same_as_none() -> None:
+    assert "sandbox_workspace_write.writable_roots=[]" in pairs(CodexAccess(writable_roots=()))
+    assert not any("writable_roots" in p for p in pairs(CodexAccess(writable_roots=None)))
+    with pytest.raises(ValueError, match="workspace-write sandbox only"):
+        CodexAccess(sandbox=CodexSandbox.READ_ONLY, writable_roots=())
+
+
+def test_a_compaction_limit_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="compaction_token_limit must be positive"):
+        CodexAccess(compaction_token_limit=0)
+
+
+def test_the_probe_runs_the_script_under_the_same_policy() -> None:
+    access = CodexAccess(writable_roots=("/r",), tool_output_token_limit=3000)
+    argv = access.probe_argv("/bin/codex", ["/r"], {"TMPDIR": "/r"})
+    cut = argv.index("--")
+    assert argv[:2] == ["/bin/codex", "sandbox"] and 'sandbox_workspace_write.writable_roots=["/r"]' in argv[:cut]
+    assert argv[cut + 1 :] == ["/bin/sh", "-c", probe.SCRIPT, "sh", "1", "TMPDIR", "/r", "/r"]
+    with pytest.raises(ValueError, match="identifiers"):
+        access.probe_argv("/bin/codex", ["/r"], {"A B": "x"})
+
+
+def run_script(tmp_path, env: dict[str, str], roots: list[str], expect: dict[str, str]) -> int:
+    import stream_proc  # noqa: PLC0415
+
+    return stream_proc.capture(probe.command(roots, expect), env=env, timeout=20).exit
+
+
+def test_the_script_names_what_it_found(tmp_path) -> None:
+    env = {"PATH": os.environ["PATH"], "TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}
+    assert run_script(tmp_path, env, [str(tmp_path)], {"TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}) in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)
+    assert run_script(tmp_path, env, [str(tmp_path)], {"UV_OFFLINE": "0"}) == ProbeExit.ENV_MISSING
+    assert run_script(tmp_path, env, [str(tmp_path / "missing")], {}) == ProbeExit.ROOT_NOT_WRITABLE
+    assert "does not enforce" in probe.verdict(ProbeExit.TMP_WRITABLE) and "instead of a verdict" in probe.verdict(77)

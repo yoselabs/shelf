@@ -192,17 +192,16 @@ def test_empty_optional_codex_choices_are_omitted(resume: str | None) -> None:
     [
         (dataclasses.replace(INPUTS, exe=""), "exe"),
         (dataclasses.replace(INPUTS, cwd=""), "cwd"),
-        (dataclasses.replace(INPUTS, resume=""), "resume"),
     ],
 )
-def test_nonsealed_codex_requires_executable_directory_and_explicit_session(inputs: LaunchInputs, field: str) -> None:
+def test_nonsealed_codex_requires_executable_and_directory(inputs: LaunchInputs, field: str) -> None:
     with pytest.raises(ValueError, match=field):
         CodexHarness(env={}).launch_spec(inputs)
 
 
 @pytest.mark.parametrize("resume", [None, "session"])
 def test_codex_effort_is_one_literal_toml_string(resume: str | None) -> None:
-    effort = 'high"\nother="value'
+    effort = 'high"other="value'  # one printable word (LaunchInputs refuses whitespace): still a single literal TOML string
     inputs = dataclasses.replace(INPUTS, effort=effort, resume=resume)
     spec = CodexHarness(env={}).launch_spec(inputs)
     assert "model_reasoning_effort=" + json.dumps(effort) in spec.argv

@@ -5,7 +5,7 @@ A harness builds the launch and parses the CLI's stream into typed events once; 
 vendor said into one reason. Callers inject what they own: the live sink, the lane-gone check, the secret policy, the network probe.
 """
 
-from any_agent import access, activity, events, vendors
+from any_agent import access, activity, credentials, events, probe, stoplog, vendors
 from any_agent.access import (
     AccessPolicy,
     ClaudeAccess,
@@ -14,12 +14,16 @@ from any_agent.access import (
     CodexApproval,
     CodexSandbox,
 )
-from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, decode_answer
+from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBroken, decode_answer, exact_keys, repair_prompt
+from any_agent.answer_schema import strict_problems, strict_schema
 from any_agent.classify import Outcome, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
+from any_agent.pin import CanaryFailed, HarnessDrift, HarnessPin, canary, check_stream, installed_version, require_pin
+from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
+from any_agent.stop import StopCause, StopReason, describe_stop
 from any_agent.supervisor import (
     AnyAgentError,
     IntentNotRecordedError,
@@ -33,12 +37,14 @@ from any_agent.supervisor import (
     Supervisor,
     run,
 )
+from any_agent.usage import Usage
 from any_agent.watch import Limits
 
 __all__ = [
     "AccessPolicy",
     "Answer",
     "AnyAgentError",
+    "CanaryFailed",
     "ClaudeAccess",
     "ClaudeHarness",
     "ClaudePermissionMode",
@@ -49,6 +55,8 @@ __all__ = [
     "DecodedAnswer",
     "Evidence",
     "Harness",
+    "HarnessDrift",
+    "HarnessPin",
     "IntentNotRecordedError",
     "InvalidAnswer",
     "LaunchInputs",
@@ -60,18 +68,35 @@ __all__ = [
     "NullSink",
     "OpenCodeHarness",
     "Outcome",
+    "ProbeExit",
     "Profile",
+    "RuleBroken",
     "RunHooks",
     "RunOutcome",
     "Stop",
+    "StopCause",
     "StopIntent",
+    "StopReason",
     "Summary",
     "Supervisor",
+    "Usage",
     "access",
     "activity",
+    "canary",
+    "check_stream",
     "classify",
+    "credentials",
     "decode_answer",
+    "describe_stop",
     "events",
+    "exact_keys",
+    "installed_version",
+    "probe",
+    "repair_prompt",
+    "require_pin",
     "run",
+    "stoplog",
+    "strict_problems",
+    "strict_schema",
     "vendors",
 ]

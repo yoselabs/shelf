@@ -25,6 +25,7 @@ from any_agent import events as ev
 from any_agent import procs, watch
 from any_agent._json import mutable, record
 from any_agent.protocol import Harness, LaunchSpec, Summary
+from any_agent.stop import StopReason
 from any_agent.watch import Limits
 
 LANE_GONE_EVERY = 10  # seconds between looks at whether the lane was marked out by someone else
@@ -78,12 +79,11 @@ def end_status(timed_out: bool, hung: str | None, stop: str | None, rc: int | No
 @record
 class StopIntent:
     """What the supervisor is about to do to a worker's tree: `worker` the exact process (pid, group, start, boot), `reason` the
-    initiating condition ("timeout", "secret", "answer", "limit", "credit", "logged_out", "hung:<kind>", "network", or for the caller's
-    own exit "entry_signal", "interrupt", "parent_gone", "caller"), `first_signal` the first signal requested (SIGKILL follows when
+    initiating condition (a `StopReason`: a watcher or rule, or for the caller's own exit entry_signal, interrupt, parent_gone, caller), `first_signal` the first signal requested (SIGKILL follows when
     the grace runs out), `trigger_signal` the signal the supervising process itself took (SIGTERM, SIGHUP, SIGINT), when that is why."""
 
     worker: procs.Worker
-    reason: str
+    reason: StopReason
     first_signal: int = signal.SIGTERM
     trigger_signal: int | None = None
 
@@ -316,7 +316,7 @@ class Supervisor:
             if self.out.worker is None:
                 msg = "no worker to stop"
                 raise RuntimeError(msg)
-            intent = StopIntent(worker=self.out.worker, reason=reason, trigger_signal=trigger_signal)
+            intent = StopIntent(worker=self.out.worker, reason=StopReason(reason), trigger_signal=trigger_signal)
             write_error = self._try(self.hooks.before_stop, intent)
             rep = procs.kill_tree(p)
             rep.reason = reason
