@@ -38,6 +38,7 @@ def test_a_failing_test_makes_the_outcome_not_ok(project: Callable[..., Path]) -
     assert outcome.stages[0].returncode == 1
 
 
+@pytest.mark.slow(budget=45, reason="starts two pytest stages, each importing the whole sandbox plugin set: 22 s under a loaded full gate")
 def test_serial_tests_run_after_the_parallel_ones_in_a_stage_of_their_own(project: Callable[..., Path]) -> None:
     root = project(
         a="import pytest\n\n@pytest.mark.serial\ndef test_s():\n    assert True\n\ndef test_p():\n    assert True\n",
