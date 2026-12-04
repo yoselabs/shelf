@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "experiment-method"
+kind = "skill"
+tier = "T1"
+release = "experiment-method-v0.1.0"
+capability = "Stop reading noise as a result — /experiment-method freezes the spec, runs A/A first, sizes the sample before any run, lists confounders, writes the stop rule and what would change your mind, then reports a paired comparison."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "User-invoked (/experiment-method, disable-model-invocation). Distilled from 13 agent-workflow experiments (task-loop, 2026-11); every figure in the skill is exploratory (small n). One eval case, written from a predicted invariant, not an observed failure; not run live, so candidate. Measured 2026-12-04 with claude plugin details: ~110 tok always-on, ~1.2k on invoke."

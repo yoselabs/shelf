@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "architecture-review"
+kind = "skill"
+tier = "T1"
+release = "architecture-review-v0.1.0"
+capability = "Stop reviewing a codebase's architecture by hunch — /architecture-review measures structure first, fans out read-only censuses, grills the owner in rounds with a recommended answer each, stops by a yield rule and hands decisions to the session that owns writes."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "User-invoked (/architecture-review, disable-model-invocation). Distilled from the 2026-11-13 task-loop successor review playbook, sections 1 to 4, generalised. One eval case, written from a predicted invariant, not an observed failure; not run live, so candidate. Measured 2026-12-04 with claude plugin details: ~110 tok always-on, ~1.7k on invoke (plugin total ~449 of the 1,000 ceiling)."
