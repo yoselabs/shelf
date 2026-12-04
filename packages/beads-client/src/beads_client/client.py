@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from child_env import find
 
 from beads_client.classify import LOCKED, PUSH_REJECTED, error_of, loads
+from beads_client.closing import CloseResult, close_owned
 from beads_client.errors import BdError, malformed, version_mismatch
 from beads_client.records import Bead, Comment, NewBead, Revision, beads_of, comments_of, revisions_of
 from beads_client.runner import BdRun, Runner, subprocess_runner
@@ -62,7 +63,7 @@ class Bd:
         self.actor, self.cwd, self.timeout = actor, cwd, timeout
         self._env = env
         self.exe = exe or str(find("bd", env).path)  # raises child_env.NotFound: a bare "bd" would search the ambient PATH
-        self._run: Runner = run or (lambda argv, where: subprocess_runner(argv, where, timeout))
+        self._run: Runner = run or (lambda argv, where: subprocess_runner(argv, where, timeout, env))
         self._lock_retries, self._sleep = lock_retries, sleep
 
     def at(self, cwd: str) -> Bd:
@@ -283,6 +284,10 @@ class Bd:
         # not atomic: a write landing between them is closed over.
         self._fence_first(bead, if_assignee, if_status)
         self._must("close", bead, "--reason", reason)
+
+    def close_owned(self, bead: str, reason: str, *, if_assignee: str) -> CloseResult:
+        """Close a bead this caller holds: see ``closing.close_owned``. Ordinary refusals are a ``CloseResult``; others raise."""
+        return close_owned(self, bead, reason, if_assignee)
 
     def force_close(self, bead: str, reason: str, *, if_assignee: str | None = None, if_status: str | None = None) -> None:
         """``close`` over bd's refusal to let a caller close a bead another actor holds (``bd close --force``; it also closes over open

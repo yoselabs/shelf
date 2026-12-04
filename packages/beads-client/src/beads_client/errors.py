@@ -9,6 +9,8 @@ ErrorKind = Literal[
     "not_found",
     "not_claimable",
     "precondition",
+    "close_refused",
+    "closed",
     "lint",
     "malformed",
     "missing_binary",

@@ -18,7 +18,17 @@ LOCKED = re.compile(r"acquiring lock|failed to acquire .*lock|may be holding the
 
 # Only complete issue-absence diagnostics are evidence of a missing task. Backend
 # errors can also say "not found"; an extra diagnostic must not erase that failure.
-_ISSUE_ABSENCE = re.compile(r"(?:Error:\s*)?(?:Issue\s+\S+\s+not found|no issues found matching the provided IDs)", re.IGNORECASE)
+# bd 1.3.1 words: `show` says "Issue X not found" or "no issues found matching the provided IDs"; `update` and `close` say
+# `resolving X: no issue found matching "X"`.
+_ISSUE_ABSENCE = re.compile(
+    r"(?:Error:\s*)?(?:Issue\s+\S+\s+not found|no issues found matching the provided IDs"
+    r"|resolving\s+\S+:\s+no issue found matching\s+\"[^\"]*\")",
+    re.IGNORECASE,
+)
+# bd 1.3.1, measured: a close it refuses ("cannot close <id>: 1 open child issue(s)...", "cannot close blocked issue: ...") and an
+# unclaim of a closed issue ("cannot unclaim closed issue", exit 1, nothing written). bd has no exit code for either.
+CLOSE_REFUSED = "cannot close"
+UNCLAIM_CLOSED = "cannot unclaim closed issue"
 
 
 def _only_issue_absence(text: str) -> bool:
@@ -53,6 +63,10 @@ def error_of(run: BdRun) -> BdError:
         if any(w in low for w in ("not claimable", "already claimed", "claimed by a different actor"))
         else "not_found"
         if _only_issue_absence(diagnostic)
+        else "closed"
+        if UNCLAIM_CLOSED in low
+        else "close_refused"
+        if CLOSE_REFUSED in low
         else "other"
     )
     return BdError(kind, text)

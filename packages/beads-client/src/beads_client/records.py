@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from beads_client.errors import malformed
@@ -65,6 +66,10 @@ class Bead:
     updated_at: str = ""
     external_ref: str = ""  # the key a tracker outside bd holds this bead under (`bd create --external-ref`); "" when none
     comment_count: int = 0
+
+    def lease_expired(self, now: float) -> bool:
+        """The lease ran out at or before ``now`` (epoch seconds); False when bd recorded none. An unreadable one raises ValueError."""
+        return bool(self.lease_expires_at) and datetime.fromisoformat(self.lease_expires_at).timestamp() <= now
 
 
 @dataclass(frozen=True)

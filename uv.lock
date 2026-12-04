@@ -1613,7 +1613,7 @@ dev = [
 
 [[package]]
 name = "beads-client"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "packages/beads-client" }
 dependencies = [
     { name = "child-env" },
