@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from any_knowledge import adr
+from any_knowledge import adr, docs_index
+from any_knowledge import glossary as glossary_tables
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,10 +19,16 @@ FORMAT = (
 
 
 def glossary(repo: Path) -> list[str]:
-    """CONTEXT.md (or CONTEXT-MAP.md) at the root, when the repo keeps one at all: none is a problem only for a repo that asks."""
-    if (repo / "CONTEXT.md").is_file() or (repo / "CONTEXT-MAP.md").is_file():
-        return []
-    return ["no CONTEXT.md"]
+    """CONTEXT.md, CONTEXT-MAP.md or docs/glossary.md, when the repo keeps one at all: none is a problem only for a repo that asks.
+    A glossary that is there must have well-formed term tables, each term defined once."""
+    if not any((repo / name).is_file() for name in (*glossary_tables.PATHS, "CONTEXT-MAP.md")):
+        return ["no CONTEXT.md"]
+    return glossary_tables.problems(repo)
+
+
+def docs_inventory(repo: Path, folder: str) -> list[str]:
+    """Every file under `folder` has one row in `folder`/INDEX.md with an authority class; none when the folder does not exist."""
+    return docs_index.problems(repo, folder)
 
 
 def adr_format(repo: Path) -> list[str]:

@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- 0.4.0: `check --docs FOLDER` (every file under FOLDER has one row in FOLDER/INDEX.md with a class built/design/evidence; `docs_index.problems`); `check --glossary` accepts docs/glossary.md and fails a malformed term table or a term defined twice (`glossary.problems`); verb `extract [--budget N] [--priority TERM]` and `glossary.extract` (terms within a byte budget); `term_table.cells/tables` (pipe-in-code-span-safe). Nothing removed.
+
 - `agents/gate.md` template: a `Code folders are modules` section with a worked `[[module]]` and `[[snippet]]` (shelf-zxig).
 - `agents/gate.md` template: shell recipes are `[script]` (no shebang, no `set -euo pipefail`), a fixed-word parameter carries `[arg(pattern=...)]` (shelf-geh3).
 
