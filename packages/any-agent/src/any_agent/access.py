@@ -110,7 +110,7 @@ class CodexAccess:
         return [part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}")]
 
     def _tuning(self) -> list[tuple[str, object]]:
-        # keys: https://developers.openai.com/codex/config-reference ; `codex features list` names the features, `codex --help` the -c override
+        # keys: https://developers.openai.com/codex/config-reference; `codex features list` names the features
         return [
             ("tool_output_token_limit", self.tool_output_token_limit),
             ("model_auto_compact_token_limit", self.compaction_token_limit),

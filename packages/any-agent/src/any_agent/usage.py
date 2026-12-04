@@ -1,6 +1,6 @@
 """Token and request counts of one run, typed. Unknown is not zero: a count the harness did not report is None, never 0."""
 
-from any_agent._json import Json, mutable, opt_int, record
+from any_agent._json import Json, opt_int, record
 
 
 def count(x: Json) -> int | None:

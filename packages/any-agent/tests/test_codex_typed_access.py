@@ -1,8 +1,10 @@
 """The typed codex settings that replaced a subclass's raw `-c` flags: None omits, () is an explicit empty list, False is `false`."""
 
-import os
+import shutil
+from pathlib import Path
 
 import pytest
+import stream_proc
 
 from any_agent import CodexAccess, CodexSandbox, probe
 from any_agent.probe import ProbeExit
@@ -46,23 +48,25 @@ def test_a_compaction_limit_must_be_positive() -> None:
 
 def test_the_probe_runs_the_script_under_the_same_policy() -> None:
     access = CodexAccess(writable_roots=("/r",), tool_output_token_limit=3000)
-    argv = access.probe_argv("/bin/codex", ["/r"], {"TMPDIR": "/r"})
+    argv = access.probe_argv("codex", ["/r"], {"TMPDIR": "/r"})
     cut = argv.index("--")
-    assert argv[:2] == ["/bin/codex", "sandbox"] and 'sandbox_workspace_write.writable_roots=["/r"]' in argv[:cut]
-    assert argv[cut + 1 :] == ["/bin/sh", "-c", probe.SCRIPT, "sh", "1", "TMPDIR", "/r", "/r"]
+    assert argv[:2] == ["codex", "sandbox"] and 'sandbox_workspace_write.writable_roots=["/r"]' in argv[:cut]
+    assert argv[cut + 2 :] == ["-c", probe.SCRIPT, "sh", "1", "TMPDIR", "/r", "/r"]
     with pytest.raises(ValueError, match="identifiers"):
-        access.probe_argv("/bin/codex", ["/r"], {"A B": "x"})
+        access.probe_argv("codex", ["/r"], {"A B": "x"})
 
 
-def run_script(tmp_path, env: dict[str, str], roots: list[str], expect: dict[str, str]) -> int:
-    import stream_proc  # noqa: PLC0415
+def run_script(env: dict[str, str], roots: list[str], expect: dict[str, str]) -> int:
+    argv = probe.command(roots, expect)
+    argv[0] = shutil.which("sh") or "sh"
+    return stream_proc.capture(argv, env=env, timeout=20).exit
 
-    return stream_proc.capture(probe.command(roots, expect), env=env, timeout=20).exit
 
-
-def test_the_script_names_what_it_found(tmp_path) -> None:
-    env = {"PATH": os.environ["PATH"], "TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}
-    assert run_script(tmp_path, env, [str(tmp_path)], {"TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}) in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)
-    assert run_script(tmp_path, env, [str(tmp_path)], {"UV_OFFLINE": "0"}) == ProbeExit.ENV_MISSING
-    assert run_script(tmp_path, env, [str(tmp_path / "missing")], {}) == ProbeExit.ROOT_NOT_WRITABLE
+def test_the_script_names_what_it_found(tmp_path: Path) -> None:
+    tools = str(Path(shutil.which("mktemp") or "mktemp").parent)
+    env = {"PATH": tools, "TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}
+    ok = run_script(env, [str(tmp_path)], {"TMPDIR": str(tmp_path), "UV_OFFLINE": "1"})
+    assert ok in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)  # the shared temp folder of the host decides which
+    assert run_script(env, [str(tmp_path)], {"UV_OFFLINE": "0"}) == ProbeExit.ENV_MISSING
+    assert run_script(env, [str(tmp_path / "missing")], {}) == ProbeExit.ROOT_NOT_WRITABLE
     assert "does not enforce" in probe.verdict(ProbeExit.TMP_WRITABLE) and "instead of a verdict" in probe.verdict(77)

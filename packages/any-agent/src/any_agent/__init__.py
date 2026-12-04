@@ -14,13 +14,13 @@ from any_agent.access import (
     CodexApproval,
     CodexSandbox,
 )
-from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBroken, decode_answer, exact_keys, repair_prompt
+from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
 from any_agent.answer_schema import strict_problems, strict_schema
 from any_agent.classify import Outcome, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
-from any_agent.pin import CanaryFailed, HarnessDrift, HarnessPin, canary, check_stream, installed_version, require_pin
+from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
 from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.stop import StopCause, StopReason, describe_stop
@@ -44,7 +44,7 @@ __all__ = [
     "AccessPolicy",
     "Answer",
     "AnyAgentError",
-    "CanaryFailed",
+    "CanaryError",
     "ClaudeAccess",
     "ClaudeHarness",
     "ClaudePermissionMode",
@@ -55,7 +55,7 @@ __all__ = [
     "DecodedAnswer",
     "Evidence",
     "Harness",
-    "HarnessDrift",
+    "HarnessDriftError",
     "HarnessPin",
     "IntentNotRecordedError",
     "InvalidAnswer",
@@ -70,7 +70,7 @@ __all__ = [
     "Outcome",
     "ProbeExit",
     "Profile",
-    "RuleBroken",
+    "RuleBrokenError",
     "RunHooks",
     "RunOutcome",
     "Stop",

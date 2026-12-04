@@ -7,6 +7,7 @@ sandbox behaves as the policy says: the expected environment reached the shell, 
 
 import enum
 from collections.abc import Mapping, Sequence
+from typing import assert_never
 
 import stream_proc
 
@@ -19,13 +20,6 @@ class ProbeExit(enum.IntEnum):
     TMP_WRITABLE = 4  # `/tmp` took a new folder: the sandbox does not hold
     ENV_MISSING = 5  # an expected environment variable was absent or different
 
-
-_WORDS = {
-    ProbeExit.OK: "the sandbox enforces the policy",
-    ProbeExit.ROOT_NOT_WRITABLE: "a writable root cannot be written inside the sandbox",
-    ProbeExit.TMP_WRITABLE: "/tmp is writable inside the sandbox, so it does not enforce the policy",
-    ProbeExit.ENV_MISSING: "an expected environment variable did not reach the sandboxed shell",
-}
 
 # `$1` = how many NAME VALUE pairs follow, then the pairs, then the roots. Creates and removes a folder of an unpredictable name in each
 # root (no `rm`), then fails when it can create one in /tmp.
@@ -49,17 +43,22 @@ def command(roots: Sequence[str], expect_env: Mapping[str, str]) -> list[str]:
 def verdict(rc: int | None) -> str:
     """The probe's exit in words; a code the script does not use is named as such."""
     try:
-        return _WORDS[ProbeExit(rc)]
+        code = ProbeExit(rc)
     except ValueError:
         return f"the sandbox probe ended with {rc} instead of a verdict"
+    match code:
+        case ProbeExit.OK:
+            return "the sandbox enforces the policy"
+        case ProbeExit.ROOT_NOT_WRITABLE:
+            return "a writable root cannot be written inside the sandbox"
+        case ProbeExit.TMP_WRITABLE:
+            return "the shared temp folder is writable inside the sandbox, so it does not enforce the policy"
+        case ProbeExit.ENV_MISSING:
+            return "an expected environment variable did not reach the sandboxed shell"
+        case _ as other:
+            assert_never(other)
 
 
-def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> ProbeExit | None:
-    """Run a probe argv (`CodexAccess.probe_argv`) with `env`; None = it did not give a verdict (timeout, or an exit the script lacks)."""
-    r = stream_proc.capture(argv, env=env, timeout=timeout)
-    if r.timed_out:
-        return None
-    try:
-        return ProbeExit(r.exit)
-    except ValueError:
-        return None
+def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> int:
+    """Run a probe argv (`CodexAccess.probe_argv`) with `env` -> its exit code (124 on a timeout); `verdict` reads it."""
+    return stream_proc.capture(argv, env=env, timeout=timeout).exit

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from any_agent import (
     InvalidAnswer,
     MissingAnswer,
-    RuleBroken,
+    RuleBrokenError,
     decode_answer,
     exact_keys,
     repair_prompt,
@@ -24,7 +24,8 @@ def test_exact_keys_returns_the_values_in_order_or_refuses() -> None:
 
 def test_a_decoder_that_names_its_rule_has_it_kept() -> None:
     def decode(value: object) -> str:
-        raise RuleBroken("paths", "paths must be unique")
+        msg = "paths must be unique"
+        raise RuleBrokenError("paths", msg)
 
     got = decode_answer('{"x": 1}', decode)
     assert got == InvalidAnswer(kind="schema", reason="paths must be unique", rule="paths")

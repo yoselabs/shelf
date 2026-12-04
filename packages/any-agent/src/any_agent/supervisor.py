@@ -24,6 +24,7 @@ from stream_proc import Pump
 from any_agent import events as ev
 from any_agent import procs, watch
 from any_agent._json import mutable, record
+from any_agent.errors import AnyAgentError
 from any_agent.protocol import Harness, LaunchSpec, Summary
 from any_agent.stop import StopReason
 from any_agent.watch import Limits
@@ -79,8 +80,9 @@ def end_status(timed_out: bool, hung: str | None, stop: str | None, rc: int | No
 @record
 class StopIntent:
     """What the supervisor is about to do to a worker's tree: `worker` the exact process (pid, group, start, boot), `reason` the
-    initiating condition (a `StopReason`: a watcher or rule, or for the caller's own exit entry_signal, interrupt, parent_gone, caller), `first_signal` the first signal requested (SIGKILL follows when
-    the grace runs out), `trigger_signal` the signal the supervising process itself took (SIGTERM, SIGHUP, SIGINT), when that is why."""
+    initiating condition (a `StopReason`: a watcher or rule, or the caller's own exit), `first_signal` the first signal requested
+    (SIGKILL follows when the grace runs out), `trigger_signal` the signal the supervising process itself took (SIGTERM, SIGHUP, SIGINT),
+    when that is why."""
 
     worker: procs.Worker
     reason: StopReason
@@ -100,10 +102,6 @@ class RunHooks:
     stops: list[procs.StopReport] = field(default_factory=list)  # one report per tree stop made for this run
     before_stop: Callable[[StopIntent], None] | None = None  # the intent, durably, BEFORE any signal; a raise does not forbid the stop
     after_stop: Callable[[StopIntent, procs.StopReport], None] | None = None  # what the signal calls did; a raise propagates from run()
-
-
-class AnyAgentError(Exception):
-    """Root of what any-agent refuses; the `EntrySignal` / `ParentGone` exit signals stay apart on purpose."""
 
 
 class IntentNotRecordedError(AnyAgentError, RuntimeError):

@@ -10,14 +10,18 @@ another stop.
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from any_agent import stop
 from any_agent.procs import StopReport, Worker
 from any_agent.stop import StopCause, StopReason
-from any_agent.supervisor import StopIntent
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from any_agent.supervisor import StopIntent
 
 
 class Phase(enum.StrEnum):
@@ -141,9 +145,8 @@ class StopRecord(BaseModel):
 
     def describe(self, rc: int | None = None) -> str:
         """The plain sentence for this stop (`stop.describe_stop`'s, from what was kept)."""
-        return stop.sentence(
-            self.cause, self.requested_signal, self.trigger_signal, self.proof, rc, gone=self.observed_gone_at is not None
-        )
+        facts = stop.StopFacts(cause=self.cause, requested_signal=self.requested_signal, trigger_signal=self.trigger_signal)
+        return stop.sentence(facts, self.proof, rc, gone=self.observed_gone_at is not None)
 
 
 def reconcile(record: StopRecord, gone: Callable[[Worker], bool], now: float) -> StopRecord:

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import enum
 import signal
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, assert_never
+
+from any_agent._json import record
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -74,45 +76,78 @@ class StopReason(enum.StrEnum):
 
     @property
     def cause(self) -> StopCause:
-        return _CAUSES[self]
+        match self:
+            case StopReason.TIMEOUT:
+                return StopCause.DEADLINE
+            case StopReason.SECRET:
+                return StopCause.POLICY
+            case StopReason.ANSWER:
+                return StopCause.ANSWER
+            case StopReason.HUNG_FIRST_EVENT:
+                return StopCause.FIRST_OUTPUT
+            case StopReason.HUNG_SILENCE:
+                return StopCause.INACTIVITY
+            case StopReason.HUNG_STALL | StopReason.STALL:
+                return StopCause.STALLED
+            case StopReason.LIMIT:
+                return StopCause.LIMIT
+            case StopReason.CREDIT:
+                return StopCause.CREDIT
+            case StopReason.LOGGED_OUT:
+                return StopCause.AUTHENTICATION
+            case StopReason.NETWORK:
+                return StopCause.NETWORK
+            case StopReason.WATCHDOG:
+                return StopCause.WATCHDOG
+            case StopReason.ENTRY_SIGNAL:
+                return StopCause.ENTRY_SIGNAL
+            case StopReason.INTERRUPT:
+                return StopCause.INTERRUPT
+            case StopReason.PARENT_GONE:
+                return StopCause.PARENT_LOST
+            case StopReason.CALLER:
+                return StopCause.CALLER_EXIT
+            case _ as other:
+                assert_never(other)
 
 
-_CAUSES = {
-    StopReason.TIMEOUT: StopCause.DEADLINE,
-    StopReason.SECRET: StopCause.POLICY,
-    StopReason.ANSWER: StopCause.ANSWER,
-    StopReason.HUNG_FIRST_EVENT: StopCause.FIRST_OUTPUT,
-    StopReason.HUNG_SILENCE: StopCause.INACTIVITY,
-    StopReason.HUNG_STALL: StopCause.STALLED,
-    StopReason.STALL: StopCause.STALLED,
-    StopReason.LIMIT: StopCause.LIMIT,
-    StopReason.CREDIT: StopCause.CREDIT,
-    StopReason.LOGGED_OUT: StopCause.AUTHENTICATION,
-    StopReason.NETWORK: StopCause.NETWORK,
-    StopReason.WATCHDOG: StopCause.WATCHDOG,
-    StopReason.ENTRY_SIGNAL: StopCause.ENTRY_SIGNAL,
-    StopReason.INTERRUPT: StopCause.INTERRUPT,
-    StopReason.PARENT_GONE: StopCause.PARENT_LOST,
-    StopReason.CALLER: StopCause.CALLER_EXIT,
-}
+def why(cause: StopCause) -> str:
+    """The clause that says why a stop of this cause was made."""
+    match cause:
+        case StopCause.DEADLINE:
+            return "its attempt deadline expired"
+        case StopCause.FIRST_OUTPUT:
+            return "its deadline for the first output expired"
+        case StopCause.INACTIVITY:
+            return "its inactivity deadline expired"
+        case StopCause.STALLED:
+            return "its response stalled"
+        case StopCause.ANSWER:
+            return "its answer grace period ended"
+        case StopCause.POLICY:
+            return "its activity violated the execution policy"
+        case StopCause.LIMIT:
+            return "its usage limit was reached"
+        case StopCause.CREDIT:
+            return "its account credit was exhausted"
+        case StopCause.AUTHENTICATION:
+            return "its authentication was lost"
+        case StopCause.NETWORK:
+            return "its network connection failed"
+        case StopCause.WATCHDOG:
+            return "its execution watchdog requested a stop"
+        case StopCause.ENTRY_SIGNAL:
+            return "its entry received a signal"
+        case StopCause.INTERRUPT:
+            return "its entry was interrupted"
+        case StopCause.PARENT_LOST:
+            return "its supervising parent disappeared"
+        case StopCause.CALLER_EXIT:
+            return "its supervising call exited exceptionally"
+        case _ as other:
+            assert_never(other)
 
-_WHY = {
-    StopCause.DEADLINE: "its attempt deadline expired",
-    StopCause.FIRST_OUTPUT: "its deadline for the first output expired",
-    StopCause.INACTIVITY: "its inactivity deadline expired",
-    StopCause.STALLED: "its response stalled",
-    StopCause.ANSWER: "its answer grace period ended",
-    StopCause.POLICY: "its activity violated the execution policy",
-    StopCause.LIMIT: "its usage limit was reached",
-    StopCause.CREDIT: "its account credit was exhausted",
-    StopCause.AUTHENTICATION: "its authentication was lost",
-    StopCause.NETWORK: "its network connection failed",
-    StopCause.WATCHDOG: "its execution watchdog requested a stop",
-    StopCause.ENTRY_SIGNAL: "its entry received a signal",
-    StopCause.INTERRUPT: "its entry was interrupted",
-    StopCause.PARENT_LOST: "its supervising parent disappeared",
-    StopCause.CALLER_EXIT: "its supervising call exited exceptionally",
-}
+
 _SIGNALS: dict[int, str] = {signal.SIGHUP: "SIGHUP", signal.SIGINT: "SIGINT", signal.SIGKILL: "SIGKILL", signal.SIGTERM: "SIGTERM"}
 
 
@@ -127,16 +162,18 @@ def describe_exit(rc: int | None) -> str | None:
     return f"The agent ended with {signal_name(-rc)}; no sender or stop cause is recorded."
 
 
-def sentence(
-    cause: StopCause,
-    requested_signal: int,
-    trigger_signal: int | None,
-    report: Delivery | None,
-    rc: int | None,
-    *,
-    gone: bool,
-) -> str:
+@record
+class StopFacts:
+    """What was asked: why (`cause`), the first signal requested, and the signal the supervising process itself took, if that is why."""
+
+    cause: StopCause
+    requested_signal: int
+    trigger_signal: int | None = None
+
+
+def sentence(facts: StopFacts, report: Delivery | None, rc: int | None, *, gone: bool) -> str:
     """The one explanation of a stop: who asked, why, what the signal calls did, whether the tree is proven gone."""
+    cause, requested_signal, trigger_signal = facts.cause, facts.requested_signal, facts.trigger_signal
     delivered = report is not None and (report.term_delivered or report.kill_delivered)
     text = ""
     if trigger_signal is not None:
@@ -145,7 +182,7 @@ def sentence(
         text += "The supervisor sent " + ("SIGTERM" if report is not None and report.term_delivered else "SIGKILL")
     else:
         text += f"The supervisor requested an agent stop with {signal_name(requested_signal)}"
-    text += " because " + _WHY[cause] + "."
+    text += " because " + why(cause) + "."
     if report is not None and report.term_delivered and report.kill_delivered:
         text += " It escalated to SIGKILL."
     if not delivered:
@@ -162,4 +199,5 @@ def sentence(
 def describe_stop(intent: StopIntent, report: StopReport | None = None, rc: int | None = None) -> str:
     """One plain sentence for a stop: the initiating condition, the signals sent and whether they landed, survivors, the exit signal.
     `report` None = the stop was requested and its report is not in yet."""
-    return sentence(StopReason(intent.reason).cause, intent.first_signal, intent.trigger_signal, report, rc, gone=False)
+    facts = StopFacts(cause=intent.reason.cause, requested_signal=intent.first_signal, trigger_signal=intent.trigger_signal)
+    return sentence(facts, report, rc, gone=False)

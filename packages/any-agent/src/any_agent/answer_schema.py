@@ -69,7 +69,7 @@ def _nodes(path: str, node: object) -> list[tuple[str, Mapping[str, Json]]]:
         return []
     found = [(path, node)]
     props = node.get("properties")
-    for name, child in (props.items() if isinstance(props, Mapping) else ()):
+    for name, child in props.items() if isinstance(props, Mapping) else ():
         found += _nodes(f"{path}.{name}", child)
     found += _nodes(f"{path}[]", node.get("items"))
     alternatives = node.get("anyOf")

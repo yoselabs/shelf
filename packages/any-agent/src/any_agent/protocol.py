@@ -53,8 +53,8 @@ class LaunchInputs:
     engine_only: tuple[str, ...] = ()  # opencode: recipes only the caller runs, denied in the bash permission rules of a write step
 
     def __post_init__(self) -> None:
-        """`model`, `effort` and `resume` become argv words, so each is one printable word that does not start with `-` (never free text, never a
-        flag): `model` and `effort` may be "" (the CLI's default), `resume` is None or a real reference."""
+        """`model`, `effort` and `resume` become argv words, so each is one printable word that does not start with `-` (never free
+        text, never a flag): `model` and `effort` may be "" (the CLI's default), `resume` is None or a real reference."""
         for name, value in (("model", self.model), ("effort", self.effort)):
             if value:
                 word(name, value)

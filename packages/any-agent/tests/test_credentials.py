@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from any_agent.credentials import CredentialReason, CredentialsUnavailable, locate
+from any_agent.credentials import CredentialReason, CredentialsUnavailableError, locate
 
 
 def exe(tmp_path: Path, name: str) -> Path:
@@ -16,7 +16,7 @@ def exe(tmp_path: Path, name: str) -> Path:
 
 
 def reason(kind: str, environ: dict[str, str], **kw: object) -> CredentialReason:
-    with pytest.raises(CredentialsUnavailable) as info:
+    with pytest.raises(CredentialsUnavailableError) as info:
         locate(kind, environ, **kw)  # type: ignore[arg-type]
     return info.value.reason
 

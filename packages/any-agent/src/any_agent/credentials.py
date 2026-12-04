@@ -3,7 +3,7 @@
 `locate` finds the CLI on the injected PATH, checks the login the harness can check from files (codex: `auth.json`; claude and opencode
 keep theirs where only the CLI looks, so nothing is checked), and returns an allow-listed environment: only `BASE_ALLOW` and the caller's
 `allow` names pass, an active virtualenv is stripped, and a credential-looking name passes only when named exactly. A miss raises
-`CredentialsUnavailable` with a closed reason and words a person can act on.
+`CredentialsUnavailableError` with a closed reason and words a person can act on.
 """
 
 import enum
@@ -13,6 +13,8 @@ from pathlib import Path
 
 import child_env
 from child_env import NotFound
+
+from any_agent.errors import AnyAgentError
 
 BASE_ALLOW: tuple[str, ...] = (
     *child_env.DEFAULT_INHERIT,
@@ -31,13 +33,15 @@ class CredentialReason(enum.StrEnum):
     AUTH = "auth"
 
 
-class CredentialsUnavailable(Exception):  # noqa: N818 - a state, not a fault: the caller reads `reason`
-    def __init__(self, reason: CredentialReason, explanation: str) -> None:
+class CredentialsUnavailableError(AnyAgentError):
+    """No usable executable or login; `reason` is a `CredentialReason`, the message the words a person acts on."""
+
+    def __init__(self, reason: str, explanation: str) -> None:
         super().__init__(explanation)
         if not explanation.strip():
             msg = "a credential failure needs an explanation"
             raise ValueError(msg)
-        self.reason = reason
+        self.reason = CredentialReason(reason)
 
 
 @dataclass(frozen=True)
@@ -56,12 +60,12 @@ def locate(
     """The absolute executable of harness `kind` (`Harness.kind`) on `environ`'s PATH and the environment its worker gets."""
     if not environ.get("PATH"):
         msg = "The agent executable needs PATH."
-        raise CredentialsUnavailable(CredentialReason.PATH, msg)
+        raise CredentialsUnavailableError(CredentialReason.PATH, msg)
     try:
         found = child_env.find(kind, environ)
     except NotFound as x:
         msg = f"The selected agent executable ({kind}) is not on PATH."
-        raise CredentialsUnavailable(CredentialReason.EXECUTABLE, msg) from x
+        raise CredentialsUnavailableError(CredentialReason.EXECUTABLE, msg) from x
     if kind in LOGINS:
         _require_login(kind, environ, exists)
     return Located(str(found.path.absolute()), child_env.allow(child_env.without_venv(environ), (*BASE_ALLOW, *allow)))
@@ -74,10 +78,10 @@ def _require_login(kind: str, environ: Mapping[str, str], exists: Callable[[Path
         home = Path(environ["HOME"]) / f".{kind}"
     else:
         msg = f"{kind} needs HOME or CODEX_HOME for its file login."
-        raise CredentialsUnavailable(CredentialReason.HOME, msg)
+        raise CredentialsUnavailableError(CredentialReason.HOME, msg)
     if not exists(home / LOGINS[kind]):
         msg = f"{kind} needs its local file login ({LOGINS[kind]})."
-        raise CredentialsUnavailable(CredentialReason.AUTH, msg)
+        raise CredentialsUnavailableError(CredentialReason.AUTH, msg)
 
 
-__all__ = ["BASE_ALLOW", "CredentialReason", "CredentialsUnavailable", "Located", "locate"]
+__all__ = ["BASE_ALLOW", "CredentialReason", "CredentialsUnavailableError", "Located", "locate"]
