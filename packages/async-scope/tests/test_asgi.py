@@ -217,6 +217,7 @@ async def test_the_port_is_free_even_after_a_stream_held_it_open() -> None:
 
 # --- IPv6 and non-loopback binds ----------------------------------------
 
+
 def test_bind_loopback_binds_an_ipv6_literal_with_the_ipv6_family() -> None:
     try:
         sock = bind_loopback("::1")
@@ -228,7 +229,7 @@ def test_bind_loopback_binds_an_ipv6_literal_with_the_ipv6_family() -> None:
 
 
 def test_bind_loopback_accepts_a_non_loopback_ipv4_wildcard() -> None:
-    with bind_loopback("0.0.0.0") as sock:  # noqa: S104 — the point of the test
+    with bind_loopback("0.0.0.0") as sock:
         assert sock.family == socket.AF_INET
 
 

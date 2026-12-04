@@ -44,7 +44,7 @@ class ServeError(RuntimeError):
 def _family(host: str) -> socket.AddressFamily:
     """``AF_INET6`` for an IPv6 literal, else ``AF_INET`` (a name still resolves at bind, as before)."""
     try:
-        return socket.AF_INET6 if ipaddress.ip_address(host).version == 6 else socket.AF_INET  # noqa: PLR2004
+        return socket.AF_INET6 if ipaddress.ip_address(host).version == 6 else socket.AF_INET
     except ValueError:
         return socket.AF_INET
 

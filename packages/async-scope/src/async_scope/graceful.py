@@ -24,11 +24,12 @@ import signal
 from typing import TYPE_CHECKING, Final
 
 import anyio
-from anyio.abc import TaskStatus
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from types import FrameType
+
+    from anyio.abc import TaskGroup, TaskStatus
 
     _Handler = Callable[[int, FrameType | None], object] | int | signal.Handlers
 
@@ -93,7 +94,7 @@ async def _watch_first_press(
 
 
 async def _watch_abrupt(
-    group: anyio.abc.TaskGroup, stop: GracefulStop, numbers: tuple[signal.Signals, ...], *, task_status: TaskStatus[None]
+    group: TaskGroup, stop: GracefulStop, numbers: tuple[signal.Signals, ...], *, task_status: TaskStatus[None]
 ) -> None:
     """SIGTERM or SIGHUP: cancel the whole block; ``graceful_stop`` raises ``KeyboardInterrupt`` once it has unwound."""
     with anyio.open_signal_receiver(*numbers) as signals:
