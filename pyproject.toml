@@ -907,6 +907,7 @@ ignore_imports = [
     "jsonl_log._rewrite -> atomic_io",
     "jsonl_log -> process_lock",
     "sqlite_store.* -> sqlite_sidecar",
+    "sqlite_store.* -> content_digest",
     "any_mailbox -> atomic_io",
     "any_mailbox -> process_lock",
     "any_plan.real -> atomic_io",

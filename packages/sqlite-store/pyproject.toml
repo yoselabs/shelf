@@ -1,12 +1,13 @@
 [project]
 name = "sqlite-store"
-version = "0.2.0"
+version = "0.3.0"
 description = "Conservative SQLite-on-disk opens, shared writers, atomic upgrades and revision-guarded updates."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
+    "content-digest>=0.3,<1",
     "sqlite-sidecar>=0.3,<1",
 ]
 

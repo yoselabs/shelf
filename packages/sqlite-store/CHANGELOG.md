@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+Nothing breaking: every addition is optional and keyword-only.
+
+- `cas_update` / `Store.cas_update`: `key_col`/`key` may be equal-length sequences (composite key); new `where=` / `where_args=` add a caller-owned SQL condition (a phase, a token, `IS NULL`).
+- `Schema.pinned_digest` (constructing the Schema raises `SchemaError` when `ddl` no longer matches), `Schema.ddl_digest`, `ddl_digest()`; `Schema.required_tables` (opt-in) refuses a same-version file missing a table `ddl` creates.
+- `recorded_version(path)` reads a file's `user_version` read-only; raises `StoreUnavailable`.
+- `StoreConnection` / `Store.connection(path)` / `StoreUnavailable`: a checked connection (`read()`, `write()`, `warm()`) mapping any sqlite error to one typed error.
+- `busy_ms=` on `open_rw`, `open_ro`, `Store.open_rw/open_ro/shared_rw`; `DEFAULT_BUSY_MS`. `shared_rw` sets the wait on every call.
+- `sqlite_store.testing`: `memory_connection(schema)` and `assert_ddl_pinned(schema, pins)`.
+- New dependency `content-digest>=0.3` (the DDL digest).
+
 ## 0.2.0
 
 - Breaking: `begin_immediate` is gone from `sqlite_store`; the one transaction helper is `sqlite_sidecar.transaction`

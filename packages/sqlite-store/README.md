@@ -1,6 +1,6 @@
 # sqlite-store
 
-SQLite-on-disk lifecycle glue extracted from task-loop's factory database. Stdlib only,
+SQLite-on-disk lifecycle glue extracted from task-loop's factory database. Stdlib plus sqlite-sidecar and content-digest,
 POSIX only, Python 3.12+. Applications supply their schema and SQL. This is not an ORM
 or a query builder: it owns connection safety and transactions, never domain tables.
 
@@ -95,8 +95,23 @@ Guarantees:
 - `change_counter` exposes `PRAGMA data_version`: compare successive values on the
   same open connection to observe other connections' commits.
 
+- Schema gate: `Schema.pinned_digest` (sha256 of `ddl`, from `schema.ddl_digest`) fails construction when the DDL changed
+  without a version bump; keep the per-version pin table in the consumer's tests and check it with
+  `sqlite_store.testing.assert_ddl_pinned(schema, pins)`. `Schema.required_tables=True` makes writers and readers refuse a
+  same-version file that lacks a table the DDL creates (`SchemaError`). `recorded_version(path)` peeks `user_version`
+  read-only, to word a refusal.
+- `busy_ms` (default `DEFAULT_BUSY_MS` = 5000) sets the lock wait on `open_rw`, `open_ro`, `Store.open_*` and
+  `Store.shared_rw`; `shared_rw` applies it on the cached connection at every call.
+- `cas_update(con, "job", ("a", "b"), ("x", 1), rev, revisioned=..., where="phase=? AND note IS NULL", where_args=("new",), phase="done")`:
+  composite key as sequences, extra SQL condition ANDed with key and revision; `False` on any mismatch.
+- `Store.connection(path)` returns a `StoreConnection`: `with link.read() as con` / `with link.write() as con` check the
+  schema version on every use, run writes in `begin_immediate`, and turn any `sqlite3.Error`/`ValueError` into
+  `StoreUnavailable`. `StoreConnection(connect, version, begin=...)` serves a custom connector.
+- Testing: `sqlite_store.testing.memory_connection(schema)` yields an in-memory database with the DDL applied
+  (`with memory_connection(SCHEMA) as con: yield con` in a fixture).
+
 All schema DDL, migration SQL, revisioned table names and application queries stay
-with the consumer. There is no testing extra or runtime dependency.
+with the consumer. The only runtime dependencies are sqlite-sidecar and content-digest; the test helpers need no extra.
 
 ## Direction
 

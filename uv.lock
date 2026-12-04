@@ -7478,9 +7478,10 @@ dev = [
 
 [[package]]
 name = "sqlite-store"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/sqlite-store" }
 dependencies = [
+    { name = "content-digest" },
     { name = "sqlite-sidecar" },
 ]
 
@@ -7492,7 +7493,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "sqlite-sidecar", editable = "packages/sqlite-sidecar" }]
+requires-dist = [
+    { name = "content-digest", editable = "packages/content-digest" },
+    { name = "sqlite-sidecar", editable = "packages/sqlite-sidecar" },
+]
 
 [package.metadata.requires-dev]
 dev = [
