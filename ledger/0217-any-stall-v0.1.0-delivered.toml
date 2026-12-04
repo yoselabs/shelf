@@ -1,0 +1,10 @@
+seq = 217
+date = "2026-12-04"
+event = "delivery"
+software = "any-stall"
+release = "any-stall-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: Stall(clock, window_s) with advanced(), idle(), stuck() and verdict(); assess() is the same judgement as a pure function. Health is ok, starved (only idle marks), broken (a stuck mark or silence in a full window) or unknown (less than one window watched)."

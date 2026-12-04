@@ -45,6 +45,7 @@ members = [
     "any-question",
     "any-recorded-fixture",
     "any-shell-policy",
+    "any-stall",
     "any-stt",
     "any-supervise",
     "any-tracker",
@@ -1119,6 +1120,27 @@ dev = [
 name = "any-shell-policy"
 version = "0.1.0"
 source = { editable = "packages/any-shell-policy" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "any-stall"
+version = "0.1.0"
+source = { editable = "packages/any-stall" }
 
 [package.dev-dependencies]
 dev = [

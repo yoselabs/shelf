@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-stall"
+why = "yosefactory's stall detector alarms when no recent turn advanced and tells a starved factory from a broken one; a green loop that produces nothing passes every error check. Moved here so the absence-of-progress rule and the starved/broken split have one owner."
+needs = "A verdict over progress marks and an injected clock: ok when something advanced, starved when every turn was idle, broken when work existed and nothing advanced or nobody reported, typed as enums."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

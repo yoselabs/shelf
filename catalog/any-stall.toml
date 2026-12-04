@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-stall"
+kind = "any-lib"
+tier = "T1"
+release = "any-stall-v0.1.0"
+capability = "Stop hand-writing the stall alarm — a pure verdict over a record of progress marks and an injected clock: nothing advanced in the window is the alarm (not the presence of errors), split into starved (every turn found nothing to do, quiet and healthy) and broken (work existed and nothing advanced, or nobody reported), with a not-yet-watched-a-full-window state so a fresh detector never cries wolf."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from yosefactory runtime/stall.py (absence of `advanced` in a window is the alarm; starved vs broken; a gap counts as failed; one non-starved position makes the whole window broken). Reshaped: yosefactory windows the last N run records on disk and calls quota starvation 'starved' (read from a failure kind); here the window is seconds on an injected clock, marks are a closed three-value enum (advanced, idle, stuck), starved means every turn found nothing to do and is not an alarm. Dropped: the record reader, the CLI and exit codes. task-loop has no stall detector of its own (its StopCause.STALLED is a harness stop reason, a different thing). Not any-breaker (counts failures to bench a key; this counts the absence of progress and benches nothing), any-failure-fp (groups failure text), any-supervise (worker processes) or any-lease (at-most-N holds). Stdlib only. Born candidate."

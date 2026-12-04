@@ -65,6 +65,7 @@ any-tracker = { workspace = true }
 any-outbox = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
+any-stall = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -338,6 +339,7 @@ testpaths = [
     "packages/any-outbox/tests",
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
+    "packages/any-stall/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -466,6 +468,7 @@ root_packages = [
     "any_outbox",
     "any_eventlog",
     "any_question",
+    "any_stall",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -580,6 +583,7 @@ source_modules = [
     "any_outbox",
     "any_eventlog",
     "any_question",
+    "any_stall",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -696,6 +700,7 @@ modules = [
     "any_outbox",
     "any_eventlog",
     "any_question",
+    "any_stall",
     "content_extract",
     "convert_md",
     "dir_trust",
