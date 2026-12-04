@@ -74,10 +74,6 @@ _ALLOWED = {
     ),
     # --- outcome: the failure is the expected answer ---
     **_rows(
-        "outcome: a file deleted between the glob and the read (a test's scratch file, in another process) is not in the tree being judged",
-        ("any-arch/src/any_arch/source.py", 1),
-    ),
-    **_rows(
         "outcome: a torn, foreign or undecodable line or item is skipped; the rest of the input is the answer",
         ("any-agent/src/any_agent/harnesses/codex.py", 2),
         ("any-agent/src/any_agent/harnesses/codex_rollout.py", 2),

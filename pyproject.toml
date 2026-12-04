@@ -1197,6 +1197,7 @@ repo-tests = "tests"
 "test_arch_no_dead_private_code.py" = ["packages/*/src/*", "tools/*"]
 "test_arch_no_sleep_in_tests.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_arch_tests_assume_no_host.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
+"test_arch_tests_write_no_source_tree.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_arch_outcome_unions_consumed.py" = ["packages/*/src/*"]
 "test_arch_output_shape_flags.py" = ["packages/*/src/*"]
 "test_arch_package_exception_base.py" = ["packages/*/src/*"]

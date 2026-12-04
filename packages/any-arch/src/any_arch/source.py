@@ -33,11 +33,8 @@ def sources(root: Path, scope: tuple[str, ...]) -> list[Source]:
     paths = sorted({path for pattern in scope for path in root.glob(pattern) if path.is_file()})
     found: list[Source] = []
     for path in paths:
-        try:
-            stat = path.stat()
-            text, tree = _parse(path, stat.st_mtime_ns, stat.st_size)
-        except FileNotFoundError:  # a test's scratch file deleted between the glob and the read: not part of the tree being judged
-            continue
+        stat = path.stat()
+        text, tree = _parse(path, stat.st_mtime_ns, stat.st_size)
         rel = path.relative_to(root)
         found.append(Source(rel.as_posix(), rel.parts[1] if rel.parts[0] == "packages" else "", text, tree))
     return found
