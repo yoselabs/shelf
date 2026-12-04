@@ -10,6 +10,7 @@ from typing import IO, TYPE_CHECKING
 from async_scope import cleanup_sync
 
 from stream_proc._wait import readable, writable
+from stream_proc.errors import StreamProcError
 
 if TYPE_CHECKING:
     import subprocess
@@ -26,7 +27,7 @@ def check_max_line(max_line: int) -> None:
         raise ValueError(message)
 
 
-class PumpStuckError(RuntimeError):
+class PumpStuckError(StreamProcError):
     """``release`` waited ``stuck_after`` seconds and a reader was still inside a callback; nothing was closed.
 
     ``running`` names the callbacks (``on_stdout``, ``on_stderr``, ``touch``) that had not returned. The pipes stay

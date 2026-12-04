@@ -10,12 +10,11 @@ import json
 from typing import TYPE_CHECKING
 
 from blueprint import facts, report
-from blueprint.model import FixedBy, Verdict
+from blueprint.model import FixedBy
 
 if TYPE_CHECKING:
     from blueprint.runner import Row, Run
 
-_BAD = {Verdict.FAILING, Verdict.NOT_SET_UP}
 _KINDS = (FixedBy.AUTO, FixedBy.AGENT, FixedBy.OWNER)
 _MAX_ASKS = 3
 
@@ -27,7 +26,7 @@ def _layer_rank(row: Row) -> int:
 
 def groups(run: Run) -> dict[FixedBy, list[Row]]:
     """Every row that is not passing and has a remediation, by fixer, each list in layer, concern, id order."""
-    bad = sorted((r for r in run.rows if r.verdict in _BAD), key=lambda r: (_layer_rank(r), r.concern, r.id))
+    bad = sorted((r for r in run.rows if r.verdict.is_bad), key=lambda r: (_layer_rank(r), r.concern, r.id))
     return {kind: [r for r in bad if r.fixed_by is kind] for kind in _KINDS}
 
 

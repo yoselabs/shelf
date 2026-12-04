@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from any_stt.errors import AnySpeechError
+
 DEFAULT_BUDGET_GB = 8.0
 
 
-class MemoryBudgetError(RuntimeError):
+class MemoryBudgetError(AnySpeechError):
     """An engine's measured peak went past the budget."""
 
 

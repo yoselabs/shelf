@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from git_porcelain import fake_flow
-from git_porcelain.api import CommandResult, Pushed, RefRejected, RemoteRejected, Sha, Transient
+from git_porcelain.api import CommandResult, Offline, Pushed, RefRejected, RemoteRejected, Sha, Transient
 from git_porcelain.errors import GitUnavailable, MissingRemote
 from git_porcelain.fake_store import ancestors
 from git_porcelain.remote_validation import validate_delete_ref, validate_remote
@@ -66,7 +66,8 @@ def fetch(state: RepoState, remote: str, refspecs: Sequence[str]) -> CommandResu
     name, there = _source(state, remote)
     state.store.absorb(there.store)
     if not refspecs:
-        fake_flow.fetch_once(state, name)
+        if isinstance(fetched := fake_flow.fetch_once(state, name), Offline):
+            return CommandResult(ok=False, output=fetched.output)
         tip = there.refs.get(f"refs/heads/{there.default_branch}")
         if tip:
             state.refs["FETCH_HEAD"] = tip

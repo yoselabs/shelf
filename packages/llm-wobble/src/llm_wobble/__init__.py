@@ -80,11 +80,15 @@ class WobblePolicy:
     derive: Callable[[dict[str, object]], object] | None = None
 
 
-class WobbleSkip(Exception):  # noqa: N818 - control-flow signal, not an error; public API name
+class LlmWobbleError(Exception):
+    """Root of what llm-wobble raises."""
+
+
+class WobbleSkip(LlmWobbleError):  # noqa: N818 - control-flow signal, not an error; public API name
     """Raised when a SKIP-policy field is missing — caller short-circuits."""
 
 
-class ParseError(Exception):
+class ParseError(LlmWobbleError):
     """Raise when an envelope cannot be honoured.
 
     The raw text failed JSON decode, isn't a dict/list, or violates a STRICT
@@ -440,6 +444,7 @@ def bind(logger: logging.Logger) -> BoundFunnel:
 
 __all__ = (
     "BoundFunnel",
+    "LlmWobbleError",
     "ParseError",
     "WobblePolicy",
     "WobbleSkip",

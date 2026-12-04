@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant, rows
+from any_arch import Row, Rule, check, plant
 from any_arch.source import sources
 
 from tests.arch_keys import DEBT_UNTIL
@@ -255,18 +255,7 @@ def _unconsumed(scope: ast.AST, resolve: Callable[[ast.expr], tuple[str, ...]]) 
 
 _FIX = "an outcome union is dropped or never narrowed (match it with `case _: assert_never(x)`, or add a reasoned row)"
 
-_ALLOWED = {
-    **rows(
-        "debt: the fake `git clone` drops fetch's `Offline` and goes on as if the remote answered; return the failed "
-        "CommandResult (or raise) when the result is `Offline`",
-        ("packages/git-porcelain/src/git_porcelain/fake.py", 1),
-    ),
-    **rows(
-        "debt: the fake `git fetch` with no refspec drops `fetch_once`'s `Offline` and reports ok=True; return the "
-        "failed CommandResult when the result is `Offline`",
-        ("packages/git-porcelain/src/git_porcelain/fake_remote.py", 1),
-    ),
-}
+_ALLOWED: dict[str, Row] = {}
 
 
 def _rule(root: Path, allowed: dict[str, Row]) -> Rule:

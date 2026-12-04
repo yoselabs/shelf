@@ -53,7 +53,11 @@ class Waiting:
     occupants: tuple[Occupant, ...]
 
 
-class LeaseTimeoutError(Exception):
+class AnyLeaseError(Exception):
+    """Root of what any-lease refuses."""
+
+
+class LeaseTimeoutError(AnyLeaseError):
     """Every unit of ``name`` stayed taken for the whole ``timeout``."""
 
     def __init__(self, name: str, limit: int, occupants: tuple[Occupant, ...]) -> None:
@@ -63,7 +67,7 @@ class LeaseTimeoutError(Exception):
         super().__init__(f"all {limit} unit(s) of {name!r} are taken")
 
 
-class LeaseCancelledError(Exception):
+class LeaseCancelledError(AnyLeaseError):
     """``cancel`` was set while queuing: nothing is held."""
 
     def __init__(self, name: str) -> None:

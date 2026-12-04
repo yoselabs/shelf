@@ -10,6 +10,8 @@ import app_dirs
 from child_env import NotFound, find
 from stream_proc import run_inherited
 
+from any_stt.errors import AnySpeechError
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
@@ -22,7 +24,7 @@ COMMIT_SUFFIX = ".commit"
 _STEP_TIMEOUT = 3600.0  # one git or swift step; a release build of FluidAudio is the long one
 
 
-class SetupError(RuntimeError):
+class SetupError(AnySpeechError):
     """The build could not be made; the message says what to fix."""
 
 

@@ -11,7 +11,7 @@ import subprocess
 import tomllib
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from blueprint import facts, parts_folder
 from blueprint.model import FixedBy, Verdict, without_git_location
@@ -20,14 +20,20 @@ from blueprint.runner import active
 if TYPE_CHECKING:
     from blueprint.runner import Row, Run
 
-_MARK = {Verdict.PASSING: "✅", Verdict.NOT_CHECKED: "🔒", Verdict.NOT_APPLICABLE: "-"}
-
 
 def mark(row: Row) -> str:
     """One status mark: ✅ passing · ❌ failing · ⚠️ needs the owner · 🔒 could not be checked."""
-    if row.verdict in _MARK:
-        return _MARK[row.verdict]
-    return "⚠️" if row.fixed_by is FixedBy.OWNER else "❌"
+    match row.verdict:
+        case Verdict.PASSING:
+            return "✅"
+        case Verdict.NOT_CHECKED:
+            return "🔒"
+        case Verdict.NOT_APPLICABLE:
+            return "-"
+        case Verdict.FAILING | Verdict.NOT_SET_UP:
+            return "⚠️" if row.fixed_by is FixedBy.OWNER else "❌"
+        case _:
+            assert_never(row.verdict)
 
 
 def _yn(value: object) -> str:
@@ -77,7 +83,7 @@ class Batch:
 
 def converge_batch(rows: list[Row] | tuple[Row, ...]) -> Batch:
     """All the run's remediation as ONE batch in a stable order (concern, id), never one batch per checkpoint."""
-    bad = sorted((r for r in rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP}), key=lambda r: (r.concern, r.id))
+    bad = sorted((r for r in rows if r.verdict.is_bad), key=lambda r: (r.concern, r.id))
     agent = tuple(r for r in bad if r.fixed_by is not FixedBy.OWNER)
     owner = tuple(r for r in bad if r.fixed_by is FixedBy.OWNER)
     return Batch(agent, owner, f"blueprint converge: {', '.join(r.id for r in agent)}" if agent else "blueprint converge: nothing to fix")
@@ -217,7 +223,6 @@ def markdown(run: Run) -> str:
 
 _BRIEF_EVIDENCE = 200  # the one-line form is read every day: the long standard text lives in the full report
 _BRIEF_FIX = 240
-_QUIET = {Verdict.PASSING, Verdict.NOT_APPLICABLE}
 
 
 def gate(run: Run) -> str:
@@ -228,10 +233,10 @@ def gate(run: Run) -> str:
         f"blueprint: {mark(r)} {r.id} -- {r.verdict}"
         f": {clip(r.evidence, _BRIEF_EVIDENCE)}" + (f" -> {clip(r.remediation, _BRIEF_FIX)}" if r.remediation else "")
         for r in run.rows
-        if r.verdict not in _QUIET
+        if not r.verdict.is_quiet
     ]
     passed = sum(r.verdict is Verdict.PASSING for r in run.rows)
-    cut = any(len(r.evidence) > _BRIEF_EVIDENCE or len(r.remediation) > _BRIEF_FIX for r in run.rows if r.verdict not in _QUIET)
+    cut = any(len(r.evidence) > _BRIEF_EVIDENCE or len(r.remediation) > _BRIEF_FIX for r in run.rows if not r.verdict.is_quiet)
     lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})" + (" · cut text: `blueprint check`" if cut else ""))
     return "\n".join(lines)
 
