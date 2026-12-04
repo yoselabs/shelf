@@ -62,10 +62,14 @@ def test_local_hosts_name_the_literal_localhost_and_loopback_with_the_port() -> 
 def test_a_non_http_scope_passes_through_and_the_deny_message_is_yours() -> None:
     inner = _Recorder()
     app = HostGate(inner, {"a:1"}, deny_message="nope")
-    asyncio.run(app({"type": "lifespan"}, _never, _never))
+    asyncio.run(app({"type": "lifespan"}, _no_receive, _no_send))
     assert inner.scopes == ["lifespan"]
     assert json.loads(_get(app, "/", "b:1").content) == {"error": "nope"}
 
 
-async def _never(*_args: object) -> dict[str, object]:
+async def _no_receive() -> dict[str, object]:
     return {}
+
+
+async def _no_send(message: object) -> None:
+    del message

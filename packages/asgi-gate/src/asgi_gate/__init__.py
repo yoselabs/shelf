@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import json
 import secrets
-from ipaddress import IPv4Address, IPv6Address
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
+from ipaddress import IPv4Address, IPv6Address
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 
 if TYPE_CHECKING:
@@ -130,7 +130,7 @@ class LeaseTokenGate(TokenGate):
 
 
 class HostGate:
-    """ASGI middleware: pass an HTTP request only when its ``Host`` header is one of ``hosts`` (compared whole, port included).
+    """ASGI middleware: pass an HTTP request only when its ``Host`` header is one of ``hosts`` (whole, port included).
 
     A missing ``Host`` is refused. Refusal is ``403`` with ``{"error": <deny_message>}``. Non-HTTP scopes pass through.
     """
@@ -153,7 +153,7 @@ class HostGate:
 
 
 def local_hosts(host: IPv4Address | IPv6Address, port: int) -> frozenset[str]:
-    """The ``Host`` values a client of a server bound to ``host:port`` legitimately sends: ``127.0.0.1``, ``localhost`` and the literal itself."""
+    """The ``Host`` values a client of a server bound to ``host:port`` sends: ``127.0.0.1``, ``localhost`` and the literal."""
     authority = f"[{host}]" if isinstance(host, IPv6Address) else str(host)
     return frozenset({f"127.0.0.1:{port}", f"localhost:{port}", f"{authority}:{port}"})
 
@@ -172,4 +172,17 @@ def stable_token(path: Path) -> str:
     return token
 
 
-__all__ = ["ASGIApp", "HostGate", "LeaseSet", "LeaseTokenGate", "Receive", "Resolver", "Scope", "Send", "StaticTokenGate", "TokenGate", "local_hosts", "stable_token"]
+__all__ = [
+    "ASGIApp",
+    "HostGate",
+    "LeaseSet",
+    "LeaseTokenGate",
+    "Receive",
+    "Resolver",
+    "Scope",
+    "Send",
+    "StaticTokenGate",
+    "TokenGate",
+    "local_hosts",
+    "stable_token",
+]

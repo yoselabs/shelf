@@ -2,7 +2,7 @@
 name = "asgi-gate"
 kind = "primitive"
 tier = "T1"
-release = "asgi-gate-v0.1.0"
+release = "asgi-gate-v0.2.0"
 capability = "Stop hand-writing ASGI gates — a header-token gate over a static secret (minted once to a 0600 file, compared in constant time) or a live set of minted leases (no TTL, revoke fails the next call), and a local-host gate against DNS rebinding (whole Host header incl. port); 401/403 with a JSON body, non-HTTP scopes passed through."
 implementation = "ours"
 status = "candidate"
