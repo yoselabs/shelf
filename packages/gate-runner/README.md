@@ -22,6 +22,26 @@ if not receipts.has("tests", k):
 | `key(**parts) -> str` | 32 hex of the canonical hash of the parts; the same parts in any order give the same key; a value JSON cannot say is refused |
 | `Receipts(path, keep=50)` | the ledger file; `has(name, key)`, `record(name, key)` |
 
+## The done-gate
+
+**An agent never judges its own work.** `done` is written by one door, after checks run outside the agent; the agent's exit code is not an input at all.
+
+```python
+from gate_runner import Claim, Command, DoneDoor, DoneGate
+
+gate = DoneGate(required=["tests", "tree"], checks=[Command("tests", ["pytest", "-q"], cwd=repo, timeout=600), Command("tree", [...])])
+door = DoneDoor(gate, write_done)          # write_done(verdict) is the only writer of `done`
+verdict = door.finish(Claim(run_id))       # written only if every required check passed; returned either way
+```
+
+| call | job |
+|---|---|
+| `Outcome` | `PASSED`, `FAILED`, `TIMED_OUT`, `UNDEFINED` (a required name with no check) |
+| `Command(name, argv, cwd, timeout, env)` | a check that is one command; any `DoneCheck` (a `name` and `run() -> CheckResult`) works |
+| `run_suite(required, checks)` | every required name once, in order, into typed `CheckResult`s |
+| `DoneGate(required, checks).judge(claim)` | the `Verdict`; only it can build one, an empty suite never passes |
+| `DoneDoor(gate, write_done).finish(claim)` | calls `write_done` on a passed verdict only |
+
 ## The command
 
 ```bash

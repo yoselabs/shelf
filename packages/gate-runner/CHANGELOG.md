@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Independent done-gate (tl move): new `gate_runner.done` (`Outcome`, `CheckResult`, `Check`, `Command`, `run_suite`, `Claim`, `Verdict`, `DoneGate`, `DoneDoor`); additive, nothing removed. A `Verdict` is built only by `DoneGate.judge`; `done` is written only through `DoneDoor.finish`.
 - Gate slots beside older gates (shelf-j0sl.1): `hold()` takes `any_lease.OwnLimit(slots)` and never reads or writes `<root>/gate.limit` (gates on older code declare 1 there and raise on any other number); the mismatch fallback line is gone; needs any-lease 0.5 (`OwnLimit`), dependency floor `any-lease>=0.5,<1`
 - Gate slots by box (shelf-zmdm): `--gate-slots` default `1`  ⇒  `default_gate_slots(env)`: `$GATE_SLOTS`, else `2` where Defender's `mdatp` is on `PATH`, else `5`; `hold()` asked for a number other than `<root>/gate.limit` raised `ValueError`  ⇒  runs under the declared number and says so once
 - Gate holder named by its agent session (shelf-ulio): `hold(..., holder=)` and `heavy_slot(..., holder=)` write `meta={"holder": ...}` into the lease record; `wait_message` prints it before the label, `tick_message(waited, label, session="")` prints it instead of the repo and branch; new `gate_holder(env, *, home, user, host, cwd) -> str` (`$GATE_HOLDER`, else `any_agent_session.current(...).label()`); new dependency `any-agent-session>=0.1,<1`; a record an older gate wrote reads as before
