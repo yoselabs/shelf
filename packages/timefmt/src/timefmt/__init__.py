@@ -10,6 +10,9 @@ precision and every duration in a codebase looks alike.
 ``fmt_until(when)`` the same toward a moment (``"now"`` once it has passed), and
 ``human_count(n)`` a magnitude-matched count (``"950"``, ``"12k"``, ``"1.5M"``).
 
+``fmt_utc(epoch)`` (``"2026-12-03T10:00:00Z"``) and ``fmt_utc_human(epoch)`` (``"2026-12-03 10:00:00 UTC"``) stamp an
+epoch-seconds moment in UTC: pure, they never read the clock, the environment or the local timezone.
+
 ``parse_until(value, now)`` and ``to_epoch(value)`` are the way back from text: ``"+90m"`` / ``"+2h"`` /
 ``"+3d"``, epoch seconds, epoch milliseconds or an ISO time in, epoch seconds out (``None`` when unparsable).
 
@@ -21,9 +24,9 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
-__all__ = ["fmt_dur", "fmt_span", "fmt_until", "human_count", "parse_until", "to_epoch"]
+__all__ = ["fmt_dur", "fmt_span", "fmt_until", "fmt_utc", "fmt_utc_human", "human_count", "parse_until", "to_epoch"]
 
 _MINUTE = 60
 _HOUR = 3600
@@ -54,6 +57,20 @@ def fmt_dur(ms: int) -> str:
         return f"{ms // 1000}s"
     minutes, sec = divmod(ms // 1000, 60)
     return f"{minutes}m{sec:02d}s"
+
+
+def fmt_utc(epoch: float) -> str:
+    """Stamp ``epoch`` seconds as ``YYYY-MM-DDTHH:MM:SSZ`` in UTC (fractions floor to the whole second).
+
+    Pure: reads no clock, environment or local timezone. ``to_epoch`` reads the result back.
+    Raises ``ValueError`` or ``OverflowError`` for a non-finite or out-of-range ``epoch``.
+    """
+    return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def fmt_utc_human(epoch: float) -> str:
+    """Stamp ``epoch`` seconds as ``YYYY-MM-DD HH:MM:SS UTC`` (same rules as :func:`fmt_utc`)."""
+    return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
 def fmt_span(seconds: float) -> str:
