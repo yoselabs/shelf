@@ -51,7 +51,8 @@ def ticks(
     The delay is measured after the work (the next wait starts when the body returns), so a slow body never causes a
     catch-up burst. `stopped` is checked before each wait and again before each yield, so work never starts after a stop.
     The iteration ends on stop, or when `clock()` reaches `deadline` (a wait never runs past it).
-    `first_delay` is the wait before the first tick (default `interval`; 0 yields it at once). A non-positive interval raises `ValueError` now, not at the first iteration.
+    `first_delay` is the wait before the first tick (default `interval`; 0 yields it at once).
+    A non-positive interval raises `ValueError` now, not at the first iteration.
     """
     _positive("interval", interval)
     if first_delay is not None and not first_delay >= 0:
