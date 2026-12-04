@@ -12,15 +12,11 @@ MODULE_STACKS = ("node", "python")
 
 @dataclass(frozen=True)
 class Module:
-    """`[[module]]`: a code folder the repo states as a just module (shelf-zc4m.6). The module is named by its folder, never by its stack.
-
-    `name` is what the repo wrote, if anything: `gate.module-declared` fails one that is not the folder's own name.
-    """
+    """`[[module]]`: a code folder the repo states as a just module (shelf-zc4m.6), named by its folder, never by its stack."""
 
     path: str
     stack: str
     frameworks: tuple[str, ...] = ()
-    name: str = ""
 
 
 def load_modules(data: dict[str, object], problems: list[str]) -> tuple[Module, ...]:
@@ -37,8 +33,16 @@ def load_modules(data: dict[str, object], problems: list[str]) -> tuple[Module, 
             problems.append(f"module {path!r} stack {stack!r} must be one of {', '.join(MODULE_STACKS)}")
         elif not isinstance(frameworks, list) or not all(isinstance(f, str) for f in frameworks):
             problems.append(f"module {path!r} frameworks must be a list of names")
+        elif "name" in raw:
+            own = posixpath.basename(path)
+            problems.append(f"module {path!r} has a name: a module is named by its folder ({own!r}), never by its stack; delete `name`")
         elif any(m.path == path for m in modules):
             problems.append(f"module {path!r} is declared twice")
+        elif twin := next(
+            (m.path for m in modules if path != "." and m.path != "." and posixpath.basename(m.path) == posixpath.basename(path)), None
+        ):
+            own = posixpath.basename(path)
+            problems.append(f"modules {twin!r} and {path!r} are both named {own!r}: a module is named by its folder, so rename one folder")
         else:
-            modules.append(Module(path, stack, tuple(frameworks), str(raw.get("name", "")).strip()))
+            modules.append(Module(path, stack, tuple(frameworks)))
     return tuple(modules)

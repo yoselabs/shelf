@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- `agents/gate.md` template: a `Code folders are modules` section with a worked `[[module]]` and `[[snippet]]` (shelf-zxig).
 - `agents/gate.md` template: shell recipes are `[script]` (no shebang, no `set -euo pipefail`), a fixed-word parameter carries `[arg(pattern=...)]` (shelf-geh3).
 
 ## 0.3.2
