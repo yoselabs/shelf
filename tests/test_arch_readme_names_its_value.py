@@ -161,7 +161,6 @@ _ALLOWED = {
         ("sqlite-resource", 2),
         ("sqlite-sidecar", 2),
         ("sqlite-store", 2),
-        ("static-page-check", 2),
         ("stream-proc", 2),
         ("task-spec", 2),
         ("test-reach", 2),

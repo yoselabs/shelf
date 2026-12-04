@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
+
+from static_page_check._common import missing_dir, rel
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -17,16 +19,8 @@ _MOTION_SELECTORS = {"*", ":before", ":after"}
 _MOTION_DECLARATIONS = {"animation:none!important", "transition:none!important"}
 
 
-def _missing_dir(static_dir: Path) -> list[str]:
-    return [] if static_dir.is_dir() else [f"{static_dir}: not a directory"]
-
-
-def _rel(static_dir: Path, path: Path) -> str:
-    return path.relative_to(static_dir).as_posix()
-
-
 def _shipped(static_dir: Path) -> set[str]:
-    return {_rel(static_dir, p) for p in static_dir.rglob("*") if p.is_file() and p.suffix in _SHIPPED}
+    return {rel(static_dir, p) for p in sorted(static_dir.rglob("*")) if p.is_file() and p.suffix in _SHIPPED}
 
 
 def unsafe_sink_problems(static_dir: Path, sinks: Iterable[str] = DEFAULT_SINKS, *, vendored: Iterable[str] = ()) -> list[str]:
@@ -35,7 +29,7 @@ def unsafe_sink_problems(static_dir: Path, sinks: Iterable[str] = DEFAULT_SINKS,
     A page that builds its DOM with `textContent` and element creation never needs one. The scan is plain substring search over
     the source, so a sink named in a comment is a problem too.
     """
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     skipped = {(static_dir / v).resolve() for v in vendored}
     problems: list[str] = []
@@ -43,7 +37,7 @@ def unsafe_sink_problems(static_dir: Path, sinks: Iterable[str] = DEFAULT_SINKS,
         if path.resolve() in skipped:
             continue
         text = path.read_text(encoding="utf-8")
-        problems += [f"{_rel(static_dir, path)}: unsafe sink '{sink}'" for sink in sinks if sink in text]
+        problems += [f"{rel(static_dir, path)}: unsafe sink '{sink}'" for sink in sinks if sink in text]
     return problems
 
 
@@ -53,7 +47,7 @@ def served_problems(static_dir: Path, served: Iterable[str], *, ignore: Iterable
     A shipped file the server does not answer is a 404 behind some import; a served path with no file is dead. ``ignore`` names
     shipped files that are sources only (a stylesheet before its build), relative to ``static_dir``.
     """
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     shipped = _shipped(static_dir) - set(ignore)
     offered = set(served)
@@ -69,6 +63,7 @@ class _Ids(HTMLParser):
         self.problems: list[str] = []
         self.elements: list[dict[str, str | None]] = []
 
+    @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         self.elements.append(attributes)
@@ -85,9 +80,9 @@ def _page_problems(parser: _Ids) -> list[str]:
             problems += [f"{name} '{ref}' matches no id" for ref in (attributes.get(name) or "").split() if ref not in parser.by_id]
         if attributes.get("role") == "dialog" and not (attributes.get("aria-label") or attributes.get("aria-labelledby")):
             problems.append(f"dialog '{attributes.get('id') or '?'}' has no accessible name")
-        if attributes.get("role") == "tab" and (panel := parser.by_id.get(attributes.get("aria-controls") or "")):
-            if panel.get("role") != "tabpanel" or panel.get("aria-labelledby") != attributes.get("id"):
-                problems.append(f"tab '{attributes.get('id')}' and its panel '{attributes.get('aria-controls')}' do not name each other")
+        panel = parser.by_id.get(attributes.get("aria-controls") or "") if attributes.get("role") == "tab" else None
+        if panel is not None and (panel.get("role") != "tabpanel" or panel.get("aria-labelledby") != attributes.get("id")):
+            problems.append(f"tab '{attributes.get('id')}' and its panel '{attributes.get('aria-controls')}' do not name each other")
     return problems
 
 
@@ -97,13 +92,13 @@ def html_problems(static_dir: Path) -> list[str]:
 
     Only the markup is read: an id that script creates later does not exist for this check.
     """
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
     for page in sorted(static_dir.rglob("*.html")):
         parser = _Ids()
         parser.feed(page.read_text(encoding="utf-8"))
-        problems += [f"{_rel(static_dir, page)}: {p}" for p in _page_problems(parser)]
+        problems += [f"{rel(static_dir, page)}: {p}" for p in _page_problems(parser)]
     return problems
 
 
@@ -128,7 +123,7 @@ def motion_problems(static_dir: Path, css_files: Iterable[str]) -> list[str]:
     Each needs exactly one block, outside any cascade layer, that turns animation and transition off with `!important` on every
     element and pseudo-element, so final visibility and position are kept.
     """
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
     for name in css_files:

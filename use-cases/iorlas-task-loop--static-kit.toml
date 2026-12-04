@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "iorlas-task-loop"
+software = "static-kit"
+why = "task-loop's dashboard page keeps its fetch and event-stream client, elapsed clock, hash route, cursor follower, tab and dialog accessibility helpers and duration formatter as page-local modules (src/taskloop/dash/static/*.js). Not yet adopted: the retention claim is the planned swap of those modules for the kit's, once the dashboard is rebuilt on the shelf."
+needs = "static_kit.kit_dir() holding http.js, stream.js, elapsed.js, hashroute.js, follow.js, tail.js, a11y.js, fmt.js, dom.js, words.js as plain ES modules."
+sponsor = "yoselabs"
+requester = "iorlas-task-loop"
+status = "active"          # active | retired

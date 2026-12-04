@@ -43,7 +43,9 @@ def test_static_page(self):
 - `motion_problems`: each given CSS file has exactly one `prefers-reduced-motion` block, outside any cascade layer,
   setting `animation` and `transition` to `none !important` on `*`, `::before` and `::after`.
 
-Default view: call the checks you need, each on the static folder. Opt-ins: `vendored=`, `sinks=`, `ignore=`.
+Default view: call the checks you need, each on the static folder.
+
+Opt-ins: `vendored=`, `sinks=` and `ignore=` on the checks that take them.
 
 Paths inside `static_dir` are given relative to it (an absolute path also works). A `static_dir` that is not
 a directory is itself a problem, so a wrong path never passes silently.

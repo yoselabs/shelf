@@ -75,6 +75,10 @@ def test_one_reduced_motion_block_outside_layers_is_required(tmp_path: Path) -> 
 
 def test_a_missing_directory_is_a_problem(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
-    assert unsafe_sink_problems(gone) == served_problems(gone, []) == html_problems(gone) == motion_problems(gone, []) == [
-        f"{gone}: not a directory"
-    ]
+    assert (
+        unsafe_sink_problems(gone)
+        == served_problems(gone, [])
+        == html_problems(gone)
+        == motion_problems(gone, [])
+        == [f"{gone}: not a directory"]
+    )

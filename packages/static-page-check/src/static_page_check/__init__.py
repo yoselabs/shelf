@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from content_digest import digest_file
 
+from static_page_check._common import missing_dir, rel
 from static_page_check.rules import DEFAULT_SINKS, html_problems, motion_problems, served_problems, unsafe_sink_problems
 
 if TYPE_CHECKING:
@@ -40,17 +41,9 @@ def _within(static_dir: Path, name: str | Path) -> Path:
     return static_dir / name  # an absolute name wins, by pathlib's rule
 
 
-def _rel(static_dir: Path, path: Path) -> str:
-    return path.relative_to(static_dir).as_posix()
-
-
 def _files(static_dir: Path, suffixes: Iterable[str], skip: Iterable[Path] = ()) -> list[Path]:
     skipped = {p.resolve() for p in skip}
     return sorted(p for p in static_dir.rglob("*") if p.is_file() and p.suffix in set(suffixes) and p.resolve() not in skipped)
-
-
-def _missing_dir(static_dir: Path) -> list[str]:
-    return [] if static_dir.is_dir() else [f"{static_dir}: not a directory"]
 
 
 def _exports(path: Path) -> set[str]:
@@ -63,13 +56,13 @@ def _exports(path: Path) -> set[str]:
 
 def import_problems(static_dir: Path, *, vendored: Iterable[str | Path] = ()) -> list[str]:
     """Problems with the ES imports of every `.js` file under ``static_dir`` (``vendored`` files are not scanned)."""
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     bundles = {_within(static_dir, v).resolve() for v in vendored}
     problems: list[str] = []
     for path in _files(static_dir, [".js"], bundles):
         for names, spec in _IMPORT.findall(path.read_text(encoding="utf-8")):
-            where = f"{_rel(static_dir, path)}: import '{spec}'"
+            where = f"{rel(static_dir, path)}: import '{spec}'"
             if not spec.startswith("."):
                 problems.append(f"{where}: imports are relative, no bare or absolute specifier")
                 continue
@@ -90,12 +83,12 @@ def import_problems(static_dir: Path, *, vendored: Iterable[str | Path] = ()) ->
 
 def page_problems(static_dir: Path) -> list[str]:
     """Problems with the `href`/`src` references of every `.html` file: each must be relative and exist."""
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
     for page in _files(static_dir, [".html"]):
         for ref in _REFERENCE.findall(page.read_text(encoding="utf-8")):
-            where = f"{_rel(static_dir, page)}: '{ref}'"
+            where = f"{rel(static_dir, page)}: '{ref}'"
             if ref.startswith("#"):
                 continue
             if ref.startswith("/") or _SCHEME.match(ref):
@@ -107,7 +100,7 @@ def page_problems(static_dir: Path) -> list[str]:
 
 def pin_problems(static_dir: Path, pins: Mapping[str | Path, str]) -> list[str]:
     """Problems with vendored files: each ``pins`` entry maps a file to the sha256 it must have."""
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
     for name, sha256 in pins.items():
@@ -127,7 +120,7 @@ def _without_css_selectors(text: str) -> str:
 
 def colour_problems(static_dir: Path, tokens: str | Path, *, vendored: Iterable[str | Path] = ()) -> list[str]:
     """Problems with colour literals (`#hex`, `rgb(`, `hsl(`) written in any `.js`, `.css` or `.html` file but ``tokens``."""
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     skip = [_within(static_dir, tokens), *(_within(static_dir, v) for v in vendored)]
     problems: list[str] = []
@@ -138,13 +131,13 @@ def colour_problems(static_dir: Path, tokens: str | Path, *, vendored: Iterable[
         text = _ANCHOR_REF.sub("", text)
         for n, line in enumerate(text.splitlines(), 1):
             if hits := [m.group(0) for m in _COLOUR.finditer(line)]:
-                problems.append(f"{_rel(static_dir, path)}:{n}: colour outside {tokens}: {hits}")
+                problems.append(f"{rel(static_dir, path)}:{n}: colour outside {tokens}: {hits}")
     return problems
 
 
 def budget_problems(static_dir: Path, max_gzip_bytes: int) -> list[str]:
     """A problem when all `.js` and `.css` under ``static_dir`` gzip (level 9, file by file) to more than the budget."""
-    if bad := _missing_dir(static_dir):
+    if bad := missing_dir(static_dir):
         return bad
     total = sum(len(gzip.compress(p.read_bytes(), 9)) for p in _files(static_dir, [".js", ".css"]))
     return [f"JS+CSS is {total} bytes gzipped, budget {max_gzip_bytes}"] if total > max_gzip_bytes else []

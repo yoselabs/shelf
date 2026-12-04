@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 import static_kit
 
 _TESTS = Path(__file__).parent
@@ -12,7 +13,16 @@ _TESTS = Path(__file__).parent
 
 def test_the_kit_ships_its_modules() -> None:
     assert static_kit.module_names() == [
-        "a11y.js", "dom.js", "elapsed.js", "fmt.js", "follow.js", "hashroute.js", "http.js", "stream.js", "tail.js", "words.js",
+        "a11y.js",
+        "dom.js",
+        "elapsed.js",
+        "fmt.js",
+        "follow.js",
+        "hashroute.js",
+        "http.js",
+        "stream.js",
+        "tail.js",
+        "words.js",
     ]
     assert all((static_kit.kit_dir() / name).is_file() for name in static_kit.module_names())
 
@@ -21,7 +31,7 @@ def test_a_module_imports_only_a_sibling() -> None:
     for name in static_kit.module_names():
         for line in (static_kit.kit_dir() / name).read_text(encoding="utf-8").splitlines():
             if line.startswith("import "):
-                assert "from \"./" in line, f"{name}: {line}"
+                assert 'from "./' in line, f"{name}: {line}"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
