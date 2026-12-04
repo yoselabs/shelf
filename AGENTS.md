@@ -1,240 +1,91 @@
 # AGENTS.md — shelf: start here
 
-The shared home of small, **ownable**, **composable**, **contract-guaranteed** software pieces,
-reused across separate apps (a2kay, a2web, …) instead of re-written. Working name; branding deferred.
+The shared home of small, **ownable**, **composable**, **contract-guaranteed** software pieces, reused across separate apps
+(a2kay, a2web, …) instead of re-written. Working name; branding deferred.
 
-This file is the map and the working agreement. It carries only *structurally stable* knowledge —
-the rules and where things live. It never mirrors evolving instance data (the package roster, the
-open backlog, fitness records): those have derived homes, linked below, and are the source of truth.
-If you catch this file naming a specific package count or roster, that's a bug — delete it.
-
-> This is the canonical agent instructions file (read by Claude Code, opencode, Codex, …).
-> There is no `CLAUDE.md`: AGENTS.md is the only instructions file (owner, 2026-11-20).
+The map and the working agreement: stable rules and where things live. Never evolving instance data (package roster, backlog,
+fitness records); those have derived homes, linked below. A package count or roster here is a bug → delete it.
+The only instructions file (Claude Code, opencode, Codex, …); no `CLAUDE.md`.
 
 ## Read in this order
 
-1. **[docs/doctrine.md](docs/doctrine.md)** — the *why*: what the shelf is and the load-bearing ideas.
-2. **[docs/constitution.md](docs/constitution.md)** — the 10 operating rules that follow from the doctrine.
-3. **[CONTEXT.md](CONTEXT.md)** — the ontology / vocabulary (**types only**, never instances).
-4. **§ The working agreement** (below) — Definition of Done, conventions, the one invariant.
+1. [docs/doctrine.md](docs/doctrine.md): the why, the load-bearing ideas.
+2. [docs/constitution.md](docs/constitution.md): the operating rules that follow.
+3. [CONTEXT.md](CONTEXT.md): the vocabulary (**types only**, never instances).
+4. The working agreement below, then the `docs/agents/` files by trigger (table at the end).
 
 ## The working agreement
 
-### Definition of Done
+### Done
 
-A task is **done** only when `just check` passes: its linters, types and architecture rules cover the **entire repo**, and its tests are the
-ones the change reaches (the rest already passed on the same input). `just check-all` is not part of a task's Done; it is the release gate:
+`just check` green (whole-repo linters, types, architecture; tests the change reaches). No carve-outs: "pre-existing", "unrelated
+file", "a separate change" are not done. `just check-all` (every test, coverage floor) runs only before a release tag. Natively on the Mac, one way. Details:
+[docs/agents/gate.md](docs/agents/gate.md). This toolchain is the reference every consumer inherits ([docs/linting.md](docs/linting.md),
+a config preset, not a CLI: ADR 0004).
 
-```bash
-just check      # ruff + format + pyrefly (strict) + codespell + deptry + the tests the change reaches
-just check-all  # the same, every test, with the coverage floor: RARE, before a release tag only (no repository has CI, ADR 0027)
-```
+Fresh clone, as plain commands: `mise trust --yes && mise install --locked` → `uv sync --locked` → `bd bootstrap` →
+`prek install -c .config/pre-commit-config.yaml` (a clone made before 2026-11-30 re-runs it once). After a pin bump: `uv run just tools`.
+Never install those tools another way.
 
-The runner is [just](https://just.systems) ([ADR 0023](docs/adr/0023-the-gate-runner-is-just.md)), pinned as the
-`rust-just` dev dependency: `uv run just check` works on any clone after `uv sync`. After a fresh clone run, as
-plain commands, `mise trust --yes && mise install --locked` (the exact uv, prek and bd `.config/mise.toml` pins,
-[ADR 0024](docs/adr/0024-mise-pins-every-repo-tool.md); until the trust every mise shim refuses, uv included), then
-`uv sync --locked`, `bd bootstrap` and `prek install -c .config/pre-commit-config.yaml` (prek finds no config in
-`.config/` without the flag; a clone made before 2026-11-30 re-runs it once). After a pin bump: `uv run just tools`. Never install those tools another way.
+### Constitution, the load-bearing rules
 
-Both run natively on the Mac, one way. In `check` the per-file linters (ruff, codespell, shellcheck) run on the changed files only (`gate-runner changed`; a changed linter config selects
-everything). The cross-file checks (types, architecture, dependencies, blueprint) always cover the whole
-repo, and the tests are narrowed to the changed packages and every package depending on them (`gate-runner-python`).
-There is no CI, here or in any repository ([ADR 0027](docs/adr/0027-no-repository-has-ci.md)): the pre-push hook runs the gate, and `just check-all` is run locally before a tag.
-
-**No carve-outs.** "Pre-existing drift", "unrelated file", or "that's a separate change" do **not**
-satisfy Done. If `just check` is red for any reason, the task is not finished. This toolchain is the
-**reference every consumer inherits** ([docs/linting.md](docs/linting.md), a config-preset not a CLI —
-[ADR 0004](docs/adr/0004-linters-are-a-config-preset.md)).
-
-### The constitution governs
-
-Read [docs/constitution.md](docs/constitution.md) before changing anything. The load-bearing rules:
-
-- **Files are truth; indexes are derived.** Never hand-edit a catalog/index — project it. (This
-  applies to *this file too*: don't paste evolving instance data here.)
-- **One concept per file** (one use case, one contract, one primitive) → conflict-free parallel work.
+- **Files are truth; indexes are derived.** Never hand-edit a catalog or index → project it.
+- **One concept per file** (one use case, contract, primitive).
 - **Structure controls size, not caps.** A big file = a missing boundary, not a lint failure.
-- **Protection is earned.** A contract is born `candidate` (inert) until a live consumer breaks
-  without it. Do NOT protect on fear.
-- **Adopt conservatively, promote aggressively** ([ADR 0006](docs/adr/0006-aggressive-capitalization-reconcile-later.md)).
-  *Pulling* a shelf dep: only if DEEP·STABLE·WINS, else duplicate. *Writing* generic substrate: promote
-  it to the shelf in the moment (extracted, never invented) — a self-assessed "feels reusable" is
-  enough, no 2nd consumer needed. **Three triggers** ([ADR 0015](docs/adr/0015-ergonomics-is-a-capability.md)):
-  glue you're about to write, a bug rooted in a dependency, and a dependency that merely made you
-  *type too much*. On the third, extract the **thing** the domain has, name it `any-<domain>`.
-- **Decay + reconciliation are mandatory.** Unreused past TTL → remove (never deprecate). A recurring reconciliation
-  pass merges/splits/deletes/demotes the aggressively-promoted catalog with hindsight. Deletion is a
-  virtue.
+- **Protection is earned.** A contract is born `candidate` (inert) until a live consumer breaks without it. Never protect on fear.
+- **Adopt conservatively, promote aggressively** (ADR 0006). *Pulling* a shelf dependency: only if DEEP·STABLE·WINS, else
+  duplicate. *Writing* generic substrate: promote it to the shelf in the moment (extracted, never invented); "feels reusable"
+  is enough, no 2nd consumer needed. Three triggers (ADR 0015): glue you are about to write, a bug rooted in a dependency, a
+  dependency that made you *type too much* → extract the **thing** the domain has, name it `any-<domain>`.
+- **Decay and reconciliation are mandatory.** Unreused past TTL → remove (never deprecate). A recurring pass merges, splits,
+  deletes, demotes the catalog with hindsight.
 
 ### The one invariant
 
-A shelf package **must not import any consumer app** (a2kay, a2web, a2kit, …). The dependency arrow
-points UP into the apps, never down out of them. Enforced by
-the import-linter `forbidden` contract in [pyproject.toml](pyproject.toml) (`just arch`; ruff TID251 covers `packages/*/tests`). If you need a consumer's type, you have the arrow
-backwards — a2kay is a *donor of ideas* and the *first consumer*, nothing more.
+A shelf package **never imports a consumer app** (a2kay, a2web, a2kit, …): the arrow points up into the apps. Enforced by the
+import-linter `forbidden` contract in [pyproject.toml](pyproject.toml) (`just arch`; ruff TID251 covers `packages/*/tests`).
+Need a consumer's type → the arrow is backwards.
 
 ### Conventions
 
-- Tests-first (BDD/TDD): the failing test (a use-case scenario) before the implementation.
-- Gherkin (pytest-bdd, `tests/features/*.feature`) where the steps are shared ones (`mcp-steps`, `json-match`,
-  a2effect's refusal step). A package's own logic stays plain pytest: the 2026-10-10 pilot rewrote mcp-bridge and
-  git-porcelain as features and both grew 50–90% in lines, because their steps were theirs alone. A generic step or test
-  double lives in the `testing` module of the package it fakes (no runtime dependency: pytest/pytest-bdd only
-  behind a `testing` extra), or in a new package only where none is related.
-- Versions are **git tags**, namespaced per package (`anyllm-v0.2.0`). Never delete an old tag.
-- A change is a bead with acceptance criteria (`bd`). A plan larger than a bead is a mission, `docs/missions/<name>/` (proposal, design, tasks),
-  written when it helps and never required; the decision it ends in is an ADR. There is no spec tool: tests are the contract (OpenSpec was removed 2026-11-19).
+- Tests first: the failing use-case scenario before the implementation.
+- Gherkin (pytest-bdd, `tests/features/*.feature`) only where the steps are shared (`mcp-steps`, `json-match`, a2effect's
+  refusal step); a package's own logic stays plain pytest. A generic step or test double lives in the `testing` module of
+  the package it fakes (pytest/pytest-bdd only behind a `testing` extra), or a new package only where none is related.
+- Versions are git tags, namespaced per package (`any-llm-v0.2.0`). Never delete a tag.
+- A change is a bead with acceptance criteria. Bigger than a bead → a mission, `docs/missions/<name>/` (proposal, design,
+  tasks), optional; its decision ends in an ADR. No spec tool: tests are the contract.
 
 ## How the repo is organized
 
-- **`packages/`** — the software (uv-workspace members), versioned by **git tag** (`anyllm-v0.1.0`).
-  The live roster is [catalog/README.md](catalog/README.md) (derived — do not look for it here).
-- **The ontology** (flat files, [ADR 0003](docs/adr/0003-ontology-lives-as-flat-files.md)) —
-  instance data, projected into READMEs by `just catalog` (never hand-edit the READMEs):
-  - `catalog/` — one manifest per MicroSoftware (supply). `catalog/README.md` is derived.
-  - `use-cases/` — one file per (consumer × software): each consumer **publishes** why it depends and
-    what it needs. Consumers are *derived* from these; zero active ⇒ orphaned (constitution Article VIII).
-  - `ledger/` — the append-only fitness record (request → delivery → verdict → cost).
+- `packages/`: the software (uv-workspace members), versioned by git tag. Roster: [catalog/README.md](catalog/README.md) (derived).
+- The ontology, flat files (ADR 0003), projected into READMEs by `just catalog` (never hand-edit the READMEs):
+  - `catalog/`: one manifest per package (supply).
+  - `use-cases/`: one file per (consumer × software): why the consumer depends, what it needs. Consumers derive from these;
+    zero active ⇒ orphaned (constitution Article VIII).
+  - `ledger/`: append-only fitness record (request → delivery → verdict → cost).
 
-## Consuming & contributing
+## Consuming and contributing
 
-- **Blueprint** (`skills/blueprint/`, engine `packages/blueprint/`; being built:
-  [docs/research/blueprint-skill](docs/research/blueprint-skill/design.md)) — the shelf's
-  standard for every software repo, this one included: start a new repo, or audit an existing one,
-  by running `/blueprint` in it. The audit changes nothing; remediation follows the owner's yes.
-- **[docs/skill-authoring.md](docs/skill-authoring.md)** — how to build a skill: cost model, layout,
-  triggering, wording, scripts, `claude plugin eval`, state, and how a skill keeps improving.
-- **[docs/consuming-the-shelf.md](docs/consuming-the-shelf.md)** — how a project onboards as a consumer
-  (depend by git+tag, install the commit guard, paste the resolver block into its `AGENTS.md`).
-- **[docs/agent-loop.md](docs/agent-loop.md)** — the standing loop every consumer's agent self-applies:
-  fetch cadence, adopt-vs-promote, promote-in-the-moment, the promote procedure, RECONCILE, escape hatch.
-- **Contribute back** by **promoting aggressively** ([ADR 0006](docs/adr/0006-aggressive-capitalization-reconcile-later.md)):
-  the moment you write generic substrate, home it in the shelf (extracted, never invented) — no 2nd
-  consumer needed; reconcile later. Read the constitution (Articles VI–VIII) first.
+- **Blueprint** (`skills/blueprint/`, engine `packages/blueprint/`): the standard for every software repo, this one included.
+  `/blueprint` starts or audits a repo; the audit changes nothing, remediation follows the owner's yes.
+- [docs/skill-authoring.md](docs/skill-authoring.md): building a skill (cost, layout, triggering, wording, scripts, evals, state).
+- [docs/consuming-the-shelf.md](docs/consuming-the-shelf.md): onboarding a consumer (git+tag dependency, commit guard, resolver block).
+- [docs/agent-loop.md](docs/agent-loop.md): the loop every consumer's agent applies (fetch cadence, adopt vs promote, RECONCILE).
+- Contribute back by promoting aggressively (ADR 0006); read the constitution's Articles VI–VIII first.
 
-## Decisions, open work, and the backlog
+## Decisions and the backlog
 
-**`backlog` = `kanban` = `beads`.** One mechanism, three names that all mean `bd`. There is no
-backlog file and no board — `docs/backlog.md` was migrated into beads on 2026-08-12 and deleted.
-Don't go looking for it, and don't start a replacement.
-
-- **`bd ready`** — the single curated view of what's actionable (`bd list --all` for everything,
-  including deferred). Close beads as they finish; the git log plus the ledger are the record.
-- **[docs/adr/](docs/adr/)** — decisions as living ADRs, one file per topic. Read
-  [docs/adr/INDEX.md](docs/adr/INDEX.md) (generated), open a file only to challenge it. Flow in the
-  [ADR README](docs/adr/README.md) (thoughts → tracks → missions → ADRs).
-- **[docs/missions/](docs/missions/)** — scoped future objectives.
-- **[docs/thoughts/](docs/thoughts/)** — the origin exploration (kept, not authoritative).
-
-### Beads conventions (this repo's own — not part of bd's managed blocks below)
-
-Two blocks below are generated and maintained by `bd` (one for Claude, one for Codex — near
-duplicates; that's bd's doing, not drift). **These rules override them where they conflict:**
-
-- **Do NOT use `bd remember` / `bd prime` for persistent memory.** The operator already runs a
-  memory system; a fourth one fragments it. bd's blocks say otherwise — this line wins. Use `bd`
-  for *work tracking only*.
-- **Three distinct "not ready" states — don't collapse them** (see
-  [docs/runbooks/adopt-beads.md](docs/runbooks/adopt-beads.md) §1.3):
-
-  | Situation | Mechanism |
-  |---|---|
-  | Waiting on another tracked bead | `bd dep add <id> <blocker> --type blocks` — status stays `open`; surfaced by `bd blocked` |
-  | Deliberately shelved, nothing specific blocking it | `bd defer <id> --reason "<the trigger>"` |
-  | Waiting on something with no bead (external access, a human decision) | `bd update <id> --status blocked` + a comment; find via `bd list --status blocked`, **not** `bd blocked` |
-
-  Never invent a synthetic blocking bead for "not started yet" — that's `deferred`.
-- **A bead without acceptance criteria stays deferred.** `just check` runs `bd lint` over open and blocked beads
-  (`beads-lint`); claimed work is past that gate.
-- **Gated work carries its trigger in the defer reason.** This repo's doctrine is "do NOT build on
-  spec" — a deferred bead whose reason doesn't name a concrete trigger is incomplete.
-- **Link a bead to a mission/ADR** with `bd update <id> --spec-id "<path>"` (a native field,
-  not free text). **Branch/commit provenance:** `bd update <id> --set-metadata branch=<name>
-  --set-metadata commit=<sha>` — a convention, not a bd feature. **Supersession:**
-  `bd dep add <new> <old> --type supersedes`, never delete the superseded bead.
-- **`bd config set` edits `.beads/config.yaml`, which is a tracked file.** A `git checkout` or
-  `git reset --hard` silently reverts your config. Always confirm with `bd config get <key>`.
-
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
-## Beads Issue Tracker
-
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
-
-### Quick Reference
-
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
-```
-
-### Rules
-
-- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
-
-## Agent Context Profiles
-
-The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
-
-- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
-- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
-- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
-
-## Session Completion
-
-This protocol applies when ending a Beads implementation workflow. It is subordinate to explicit user, repository, and orchestrator instructions.
-
-1. **File issues for remaining work** - Create beads for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **Handle git/sync by active profile**:
-   ```bash
-   # Conservative/minimal/default: report status and proposed commands; wait for approval.
-   git status
-
-   # Team-maintainer opt-in only, unless current instructions forbid it:
-   git pull --rebase
-   bd dolt push
-   git push
-   git status
-   ```
-5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
-
-**Critical rules:**
-- Explicit user or orchestrator instructions override this Beads block.
-- Do not commit or push without clear authority from the active profile or the current user request.
-- If a required sync or push is blocked, stop and report the exact command and error.
-<!-- END BEADS INTEGRATION -->
-
-<!-- BEGIN BEADS CODEX SETUP: generated by bd setup codex -->
-## Beads Issue Tracker
-
-Use Beads (`bd`) for durable task tracking in repositories that include it. Use the `beads` skill at `.agents/skills/beads/SKILL.md` (project install) or `~/.agents/skills/beads/SKILL.md` (global install) for Beads workflow guidance, then use the `bd` CLI for issue operations.
-
-### Quick Reference
-
-```bash
-bd ready                # Find available work
-bd show <id>            # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>           # Complete work
-bd prime                # Refresh Beads context
-```
-
-### Rules
-
-- Use `bd` for all task tracking; do not create markdown TODO lists.
-- Run `bd prime` when Beads context is missing or stale. Codex 0.129.0+ can load Beads context automatically through native hooks; use `/hooks` to inspect or toggle them.
-- Keep persistent project memory in Beads via `bd remember`; do not create ad hoc memory files.
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
-<!-- END BEADS CODEX SETUP -->
+- Backlog = kanban = beads (`bd`). No backlog file, no board; don't start one. `bd ready` is the curated actionable view
+  (`bd list --all` for everything). Close beads as they finish. Commands and conventions:
+  [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+- `bd` tracks work only: never `bd remember` or `bd prime` for memory (this overrides bd's own guidance).
+- bd's workflow reaches each session through the `bd prime` SessionStart hook (Claude Code, Codex). No hook (opencode) → run
+  `bd prime` at session start. Never `bd setup` a recipe that writes into AGENTS.md.
+- [docs/adr/](docs/adr/): living ADRs, one per topic. Read the generated [docs/adr/INDEX.md](docs/adr/INDEX.md); open an ADR
+  only to challenge it. Flow: [ADR README](docs/adr/README.md).
+- [docs/missions/](docs/missions/): scoped future objectives. [docs/thoughts/](docs/thoughts/): origin exploration, not
+  authoritative.
 
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)
