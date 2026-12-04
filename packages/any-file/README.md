@@ -19,6 +19,11 @@ af.media_type("noext")                 # 'application/octet-stream'
 af.is_text_media("application/json")   # True: text/*, JSON, NDJSON
 af.slugify("Проект: план v1.2")         # 'proekt-plan-v1-2'
 af.secret_pattern("deploy/.env.prod")   # '.env.*' — None for 'token.png'
+af.read_tail(log, 4096)                # Tail(text, cut): last bytes from a line boundary; OSError if unreadable
+af.read_head(log, 4096)                # Head(text, more): first bytes, a cut character dropped
+af.repo_path("docs/x.md", root="docs/")  # 'docs/x.md'; UnsafeRepoPathError (.why) on '.GIT/x', '../x', 'a\\b' ...
+af.empty_dir(scratch, within=slot)     # () when all gone, else the entries that stayed; links unlinked, never followed
+af.ensure_private_dir(scratch)         # exists with mode 0700, or OSError
 ```
 
 ## Rules
@@ -45,6 +50,21 @@ af.secret_pattern("deploy/.env.prod")   # '.env.*' — None for 'token.png'
   `SECRET_NAME_PATTERNS`: files that hold a credential because of what they are (`.env*`,
   `*.pem`, `*.key`, `credentials.json`, `.netrc`, SSH private keys, …), never a name that
   merely mentions a secret (`token.png`). What to do about a match is the caller's policy.
+- `read_head` / `read_tail` read a bounded part of a regular file as UTF-8 (`replace`) and
+  raise `OSError` for anything unreadable (missing, a directory, a FIFO); they never create. A
+  tail starts at a line boundary (a cut first line is dropped, so one line longer than the cap
+  comes back empty and `cut`); `lines=` keeps the last N. A head drops a character the cap cut.
+- `unsafe_path` / `repo_path` judge a path an agent or user proposed as a repo file: at most
+  255 UTF-8 bytes, no NUL, newline or backslash, under `root`, under no `excluded` prefix
+  (case-folded), something below the root, no empty, `.` or `..` part, and no part `dot_git`
+  matches (`.git*` after dropping Unicode format characters and case folding: HFS+ reads
+  `.G\u200bIT` as `.git`). `unsafe_path` returns the first `RepoPathCause`; `repo_path` raises
+  `UnsafeRepoPathError` naming the path and the cause.
+- `empty_dir(path, *, within)` removes every entry and keeps the directory. `path` must resolve
+  inside `within` and be a real directory (not a link); a link inside is unlinked, never
+  followed; a directory an agent made unreadable, or one its parent forbids removing, gets
+  owner `rwx` and one retry; the entries that stayed are returned. `ensure_private_dir` makes 0700
+  through a descriptor opened without following a link (a link or file there raises).
 - Errors: `UnsafeNameError` and `PathEscapeError`, both `AnyFileError`, carrying `value`.
 
 Stdlib, plus anyascii for `slugify`.

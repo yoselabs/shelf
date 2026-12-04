@@ -9,6 +9,9 @@
   this module owns. Never the host's ``/etc/mime.types``: a slim container has none, so
   ``.xlsx`` and ``.docx`` came back unknown there and were refused.
 - :func:`slugify` — a transliterated lowercase hyphenated slug for a name a program mints.
+- :func:`read_head` / :func:`read_tail` — bounded reads of a file's first or last bytes as text, never creating it.
+- :func:`repo_path` / :func:`unsafe_path` / :func:`dot_git` — a proposed repo-relative path checked, the cause named.
+- :func:`empty_dir` / :func:`ensure_private_dir` — a directory an untrusted program writes in, emptied or made 0700 safely.
 - :func:`secret_pattern` — the conventional secret-file pattern a name matches, if any.
 """
 
@@ -20,8 +23,14 @@ import os
 import unicodedata
 from pathlib import Path
 
+from any_file._dirs import UnsafeEmptyError, empty_dir, ensure_private_dir
+from any_file._errors import AnyFileError, PathEscapeError, UnsafeNameError
 from any_file._media_types import MEDIA_TYPES as _MEDIA_TYPES
 from any_file._names import DEFAULT_SLUG_LENGTH, SECRET_NAME_PATTERNS, secret_pattern, slugify
+from any_file._paths import resolve_within
+from any_file._reading import Head, Tail, read_head, read_tail
+from any_file._repo_path import MAX_PATH_BYTES, UnsafeRepoPathError, dot_git, repo_path, unsafe_path
+from any_file._repo_path_cause import RepoPathCause
 
 _SNIFF_BYTES = 8192
 OCTET_STREAM = "application/octet-stream"
@@ -75,43 +84,12 @@ REGISTERED_TYPES: dict[str, str] = {
 TEXT_MEDIA_TYPES: frozenset[str] = frozenset({"application/json", "application/x-ndjson", "application/yaml", "application/toml"})
 
 
-class AnyFileError(ValueError):
-    """A file name or path refused; :attr:`value` is what was given."""
-
-    def __init__(self, message: str, value: str) -> None:
-        self.value = value
-        super().__init__(message)
-
-
-class UnsafeNameError(AnyFileError):
-    """A name that is empty, ``.``/``..``, or holds a path separator."""
-
-
-class PathEscapeError(AnyFileError):
-    """A reference that resolves outside its root."""
-
-
 def safe_name(name: str) -> str:
     """``name`` as a bare basename in NFC, or :class:`UnsafeNameError`."""
     if not name or name in {".", ".."} or "/" in name or "\\" in name or os.sep in name or (os.altsep and os.altsep in name):
         msg = f"unsafe file name: {name!r}"
         raise UnsafeNameError(msg, name)
     return unicodedata.normalize("NFC", Path(name).name)
-
-
-def resolve_within(root: Path, ref: str | Path) -> Path:
-    """``ref`` resolved under ``root``, refused with :class:`PathEscapeError` when it lands outside.
-
-    ``ref`` may be relative (joined onto ``root``) or absolute; either way the fully
-    resolved result must be inside the resolved ``root``.
-    """
-    root_resolved = root.resolve()
-    candidate = Path(ref)
-    resolved = (candidate if candidate.is_absolute() else root_resolved / candidate).resolve()
-    if not resolved.is_relative_to(root_resolved):
-        msg = f"{str(ref)!r} escapes {root_resolved}"
-        raise PathEscapeError(msg, str(ref))
-    return resolved
 
 
 def path_key(path: str | Path) -> str:
@@ -167,20 +145,33 @@ def is_text_media(media: str | None) -> bool:
 
 __all__ = [
     "DEFAULT_SLUG_LENGTH",
+    "MAX_PATH_BYTES",
     "OCTET_STREAM",
     "REGISTERED_TYPES",
     "SECRET_NAME_PATTERNS",
     "TEXT_MEDIA_TYPES",
     "AnyFileError",
+    "Head",
     "PathEscapeError",
+    "RepoPathCause",
+    "Tail",
+    "UnsafeEmptyError",
     "UnsafeNameError",
+    "UnsafeRepoPathError",
+    "dot_git",
+    "empty_dir",
+    "ensure_private_dir",
     "is_text_media",
     "looks_binary",
     "media_type",
     "name_collision",
     "path_key",
+    "read_head",
+    "read_tail",
+    "repo_path",
     "resolve_within",
     "safe_name",
     "secret_pattern",
     "slugify",
+    "unsafe_path",
 ]

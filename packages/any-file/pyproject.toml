@@ -1,7 +1,7 @@
 [project]
 name = "any-file"
-version = "0.3.0"
-description = "Stop caring what a file name or its bytes say: a safe bare basename, a path held inside its root, a binary sniff, case and normalization twins, and a media type from a table that does not depend on the host's mime.types; a transliterated slug; secret-file name patterns."
+version = "0.4.0"
+description = "Stop caring what a file name or its bytes say: a safe bare basename, a path held inside its root, a binary sniff, bounded head and tail reads, a repo-relative path check, a safely emptied directory, case and normalization twins, and a media type from a table that does not depend on the host's mime.types; a transliterated slug; secret-file name patterns."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
