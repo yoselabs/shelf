@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "layered-config"
+kind = "any-lib"
+tier = "T1"
+release = "layered-config-v0.1.0"
+capability = "Stop hand-writing the flag-over-file-over-default merge: one pydantic v2 model (extra=forbid) is the schema, TOML text and flags go in, a validated model with the source layer of every dotted key comes out, and the first error is a reason from an enum the caller supplies. Pure: no environment read, `~` expands against the given home."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from task-loop (machine_config.py resolve/_chosen/Setting, workflow.py load error mapping). settings-base is env-first YAML with secrets, app-dirs only decides locations, any-versioned is stored-format versions: none overlaps, so a new package. The twelve hand validators became model fields; domain limits stay with the caller. Born candidate; task-loop is its first consumer."

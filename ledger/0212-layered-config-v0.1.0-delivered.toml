@@ -1,0 +1,10 @@
+seq = 212
+date = "2026-12-04"
+event = "delivery"
+software = "layered-config"
+release = "layered-config-v0.1.0"
+actor = "shelf"
+consumer = "task-loop"
+verdict = ""
+cost = ""
+note = "First release: ConfigLayers over a pydantic v2 model, TOML text and flags in, per-key provenance, first error mapped to a caller-supplied reason enum; HomePath."

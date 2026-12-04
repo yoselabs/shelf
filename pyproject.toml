@@ -45,6 +45,8 @@ any-plan = { workspace = true }
 mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
+# layered-config is standalone (pydantic only).
+layered-config = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
 any-arch = { workspace = true }
 # any-predictable composes any-arch; the shelf's arch tests (test_arch_hypothesis_needed, test_arch_exhaustive_branches) compose it.
@@ -381,6 +383,7 @@ testpaths = [
     "packages/any-tts/tests",
     "packages/any-pipeline/tests",
     "packages/any-versioned/tests",
+    "packages/layered-config/tests",
     "packages/any-arch/tests",
     "packages/any-predictable/tests",
     "packages/any-ttl-cache/tests",
