@@ -33,8 +33,8 @@ def reference(node: ast.expr, module: str, aliases: dict[str, str]) -> str:
     return ""
 
 
-def imports(tree: ast.Module, module: str, package: bool) -> dict[str, str]:
-    """Local name -> the dotted name it was imported as, for the top-level imports of one module."""
+def imports(tree: ast.Module, base: list[str]) -> dict[str, str]:
+    """Local name -> the dotted name it was imported as, for the top-level imports of one module; `base` is its package, as name parts."""
     aliases: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, ast.Import):
@@ -43,8 +43,7 @@ def imports(tree: ast.Module, module: str, package: bool) -> dict[str, str]:
         elif isinstance(node, ast.ImportFrom):
             prefix = node.module or ""
             if node.level:
-                parts = module.split(".") if package else module.split(".")[:-1]
-                prefix = ".".join(parts[: len(parts) - node.level + 1] + ([prefix] if prefix else []))
+                prefix = ".".join(base[: len(base) - node.level + 1] + ([prefix] if prefix else []))
             aliases.update({alias.asname or alias.name: f"{prefix}.{alias.name}" for alias in node.names})
     return aliases
 
@@ -60,7 +59,7 @@ class Index:
         for source in sources:
             parts = module_parts(source.rel)
             module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
-            aliases = imports(source.tree, module, parts[-1] == "__init__")
+            aliases = imports(source.tree, list(parts[:-1]))
             self.modules[source.rel] = module, source.tree, aliases
             for node in source.tree.body:
                 if isinstance(node, ast.ClassDef):

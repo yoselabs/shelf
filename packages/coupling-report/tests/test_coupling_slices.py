@@ -6,7 +6,6 @@ from configparser import ConfigParser
 from typing import TYPE_CHECKING
 
 import pytest
-
 from coupling_report import slice_contracts
 
 if TYPE_CHECKING:

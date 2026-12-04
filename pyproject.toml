@@ -891,6 +891,7 @@ ignore_imports = [
     "any_pipeline.filestore -> atomic_io",
     "any_stt.cli -> verb_cli",
     "coupling_report.cli -> verb_cli",
+    "coupling_report.slices -> managed_region",
     "test_lineage.shape -> content_digest",
     "test_lineage.cli -> verb_cli",
     "task_spec.cli -> verb_cli",

@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from any_arch.source import Hit, Source
+    from any_arch.rule import Hit
+    from any_arch.source import Source
 
 
 def imports_of(*modules: str) -> Callable[[Source], Iterable[Hit]]:
@@ -19,9 +20,10 @@ def imports_of(*modules: str) -> Callable[[Source], Iterable[Hit]]:
 
     def find(source: Source) -> Iterable[Hit]:
         for node in ast.walk(source.tree):
-            if isinstance(node, ast.Import) and any(hit(alias.name) for alias in node.names):
-                yield source.rel, node.lineno
-            elif isinstance(node, ast.ImportFrom) and not node.level and hit(node.module or ""):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                names.append(node.module or "")
+            if any(hit(name) for name in names):
                 yield source.rel, node.lineno
 
     return find

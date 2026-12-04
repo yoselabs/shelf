@@ -8,9 +8,12 @@ generation never invents an exception from the source's imports.
 from __future__ import annotations
 
 from configparser import ConfigParser
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from managed_region import replace_region_strict
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 START = "# BEGIN GENERATED FOLDER CONTRACTS"
 END = "# END GENERATED FOLDER CONTRACTS"

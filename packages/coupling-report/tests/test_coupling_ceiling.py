@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from coupling_report import check_ceiling, check_strict, exception_lists
 
 CONFIG = """[importlinter]
@@ -40,7 +39,11 @@ def _approved() -> dict[str, set[tuple[str, str]]]:
 
 def _extra(config: str, section: str, line: str) -> str:
     head, _, tail = config.partition(f"[{section}]")
-    return f"{head}[{section}]{tail}".replace("ignore_imports =\n", f"ignore_imports =\n    {line}\n", 1) if section.endswith("no-http") else config + f"    {line}\n"
+    return (
+        f"{head}[{section}]{tail}".replace("ignore_imports =\n", f"ignore_imports =\n    {line}\n", 1)
+        if section.endswith("no-http")
+        else config + f"    {line}\n"
+    )
 
 
 def test_the_committed_ceiling_passes() -> None:
@@ -63,7 +66,9 @@ def test_an_exception_cannot_move_to_another_contract() -> None:
 
 
 def test_an_unknown_exception_bearing_contract_fails() -> None:
-    config = CONFIG + "\n[importlinter:contract:unreviewed]\nignore_imports = app.profile -> http.server\nunmatched_ignore_alerting = error\n"
+    config = (
+        CONFIG + "\n[importlinter:contract:unreviewed]\nignore_imports = app.profile -> http.server\nunmatched_ignore_alerting = error\n"
+    )
     with pytest.raises(AssertionError, match="reviewed initial census"):
         check_ceiling(config, _approved())
 
@@ -93,7 +98,9 @@ def test_a_contract_with_every_exception_removed_leaves_the_census_with_it() -> 
 
 
 @pytest.mark.parametrize("alerting", ["warn", "none", None])
-@pytest.mark.parametrize(("section", "key"), [("no-http", "unmatched_ignore_alerting"), ("slice-app.agents", "unmatched_ignore_imports_alerting")])
+@pytest.mark.parametrize(
+    ("section", "key"), [("no-http", "unmatched_ignore_alerting"), ("slice-app.agents", "unmatched_ignore_imports_alerting")]
+)
 def test_relaxed_or_implicit_unmatched_handling_fails(section: str, key: str, alerting: str | None) -> None:
     line = f"{key} = error\n"
     replaced = CONFIG.replace(line, "" if alerting is None else f"{key} = {alerting}\n")
@@ -104,6 +111,8 @@ def test_relaxed_or_implicit_unmatched_handling_fails(section: str, key: str, al
 
 
 def test_inherited_unmatched_handling_fails() -> None:
-    config = CONFIG.replace("unmatched_ignore_alerting = error\n", "", 1).replace("[importlinter]\n", "[DEFAULT]\nunmatched_ignore_alerting = error\n\n[importlinter]\n")
+    config = CONFIG.replace("unmatched_ignore_alerting = error\n", "", 1).replace(
+        "[importlinter]\n", "[DEFAULT]\nunmatched_ignore_alerting = error\n\n[importlinter]\n"
+    )
     with pytest.raises(AssertionError, match="explicitly per contract"):
         check_strict(config)

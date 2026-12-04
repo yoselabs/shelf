@@ -6,7 +6,7 @@ import ast
 from collections import Counter
 from fnmatch import fnmatch
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from any_arch.finders.enum_bindings import Binding, Bindings
 from any_arch.finders.enum_index import Index, reference
@@ -14,7 +14,8 @@ from any_arch.finders.enum_index import Index, reference
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from any_arch.source import Corpus, Hit, Source
+    from any_arch.rule import Hit
+    from any_arch.source import Corpus, Source
 
 
 class Scanner(ast.NodeVisitor):
@@ -47,6 +48,7 @@ class Scanner(ast.NodeVisitor):
             result = callee if callee in self.index.fields else self.index.returns.get(callee, "")
         return result
 
+    @override
     def visit_Attribute(self, node: ast.Attribute) -> None:
         if node.attr == "value":
             receiver = self.resolve(node.value)
@@ -57,6 +59,7 @@ class Scanner(ast.NodeVisitor):
                 self.sites[f"{key}|{self.occurrences[key]}"] = node.lineno
         self.generic_visit(node)
 
+    @override
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         for expression in [*node.decorator_list, *node.bases, *[keyword.value for keyword in node.keywords]]:
             self.visit(expression)
@@ -74,6 +77,7 @@ class Scanner(ast.NodeVisitor):
         self.symbols.pop()
         self.bindings = previous
 
+    @override
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         owner = ".".join(self.symbols)
         self.symbols.append(node.name)
@@ -102,8 +106,11 @@ class Scanner(ast.NodeVisitor):
         self.symbols.pop()
         self.bindings = previous
 
-    visit_AsyncFunctionDef = visit_FunctionDef
+    @override
+    def visit_AsyncFunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)
 
+    @override
     def visit_Lambda(self, node: ast.Lambda) -> None:
         for default in [*node.args.defaults, *[each for each in node.args.kw_defaults if each]]:
             self.visit(default)
@@ -113,6 +120,7 @@ class Scanner(ast.NodeVisitor):
         self.visit(node.body)
         self.bindings = previous
 
+    @override
     def visit_ListComp(self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp) -> None:
         previous = self.bindings
         self.bindings = previous.copy()
@@ -131,9 +139,17 @@ class Scanner(ast.NodeVisitor):
             self.visit(node.elt)
         self.bindings = previous
 
-    visit_SetComp = visit_ListComp
-    visit_DictComp = visit_ListComp
-    visit_GeneratorExp = visit_ListComp
+    @override
+    def visit_SetComp(self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp) -> None:
+        self.visit_ListComp(node)
+
+    @override
+    def visit_DictComp(self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp) -> None:
+        self.visit_ListComp(node)
+
+    @override
+    def visit_GeneratorExp(self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp) -> None:
+        self.visit_ListComp(node)
 
 
 @lru_cache(maxsize=1)

@@ -141,7 +141,11 @@ def render(config: 'Settings', field: Field[str]):
 
 
 def test_a_class_field_does_not_mask_a_global_enum_in_a_method(tmp_path: Path) -> None:
-    source = VOCABULARY + FIELDS + "field = Word.YES\nclass Consumer:\n    field: Setting[str]\n    def render(self):\n        return field.value\n"
+    source = (
+        VOCABULARY
+        + FIELDS
+        + "field = Word.YES\nclass Consumer:\n    field: Setting[str]\n    def render(self):\n        return field.value\n"
+    )
     assert _enum_keys(tmp_path, {"words.py": source})
 
 

@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from any_arch.source import Hit, Source
+    from any_arch.rule import Hit
+    from any_arch.source import Source
 
 MIN_REPEATS = 3
 
