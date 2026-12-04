@@ -34,7 +34,7 @@ statement, the fact that turns it on.
    = `agent`, or `owner` with the reason in their words. Accept facts and high-confidence evidence; judge low-confidence
    evidence yourself; ask the owner what nothing detects: one numbered question round, grouped, each with your recommended
    answer.
-4. Show the owner the plan and stop.
+4. Reply as §4 says and stop.
 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
 `[[tool.blueprint.waivers]]` with `id`, `reason`, `until`. Never suggest a waiver yourself.
@@ -54,9 +54,10 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 
 ## 4. What the owner sees, who does the work
 
-Outcomes and decisions only: no tool-by-tool narration, no recap of report files. In chat: the summary table (`check
---audit` as printed), **Need from you** (≤3, each with your default), mistakes that reached the owner (one line each).
-Marks: ✅ ❌ ⚠️ needs the owner · 🔒 not checked.
+Outcomes and decisions only. The chat reply is exactly, in order: the summary table (`check --audit` as printed), **Need
+from you** (≤3, one line each with your default), mistakes that reached the owner (one line each), the relay (§6).
+Nothing else: no opening line, no per-concern findings (the table's `first to fix` column is the findings), no
+tool-by-tool narration. Marks: ✅ ❌ ⚠️ needs the owner · 🔒 not checked.
 
 The engine is free: never re-inspect by hand what a checkpoint judged. Bulk work → a cheaper model when the harness allows
 (one worker per concern to remediate, one to research a missing profile, one to fill the survey); hand each the concern's
