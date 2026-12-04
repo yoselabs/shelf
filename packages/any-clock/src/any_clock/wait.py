@@ -44,28 +44,33 @@ def ticks(
     wait: Wait,
     stopped: Callable[[], bool],
     deadline: float | None = None,
-    immediate: bool = False,
+    first_delay: float | None = None,
 ) -> AsyncIterator[int]:
     """Yield 0, 1, 2... once per `interval` seconds; the loop body is the work.
 
     The delay is measured after the work (the next wait starts when the body returns), so a slow body never causes a
     catch-up burst. `stopped` is checked before each wait and again before each yield, so work never starts after a stop.
-    The iteration ends on stop, or when `clock()` reaches `deadline` (a wait never runs past it). `immediate` yields the
-    first tick without waiting. A non-positive interval raises `ValueError` now, not at the first iteration.
+    The iteration ends on stop, or when `clock()` reaches `deadline` (a wait never runs past it).
+    `first_delay` is the wait before the first tick (default `interval`; 0 yields it at once). A non-positive interval raises `ValueError` now, not at the first iteration.
     """
     _positive("interval", interval)
-    return _ticks(interval, clock=clock, wait=wait, stopped=stopped, deadline=deadline, immediate=immediate)
+    if first_delay is not None and not first_delay >= 0:
+        message = f"first_delay must not be negative, got {first_delay!r}"
+        raise ValueError(message)
+    first = interval if first_delay is None else first_delay
+    return _ticks(interval, clock=clock, wait=wait, stopped=stopped, deadline=deadline, first=first)
 
 
 async def _ticks(
-    interval: float, *, clock: Clock, wait: Wait, stopped: Callable[[], bool], deadline: float | None, immediate: bool
+    interval: float, *, clock: Clock, wait: Wait, stopped: Callable[[], bool], deadline: float | None, first: float
 ) -> AsyncIterator[int]:
     number = 0
     while True:
         if stopped() or (deadline is not None and clock() >= deadline):
             return
-        if not (immediate and number == 0):
-            await wait(interval if deadline is None else min(interval, deadline - clock()))
+        delay = first if number == 0 else interval
+        if delay > 0:
+            await wait(delay if deadline is None else min(delay, deadline - clock()))
             if stopped() or (deadline is not None and clock() >= deadline):
                 return
         yield number

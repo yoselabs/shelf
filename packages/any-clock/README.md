@@ -58,11 +58,11 @@ done.value, done.settled               # the last value, and whether it settled
 
 | call | job |
 |---|---|
-| `ticks(interval, ...)` | yield 0, 1, 2... each `interval` after the previous body returned; stop checked before the wait and before each yield; `deadline` ends it; `immediate=True` yields the first tick at once; `interval <= 0` raises at call time |
+| `ticks(interval, ...)` | yield 0, 1, 2... each `interval` after the previous body returned; stop checked before the wait and before each yield; `deadline` ends it; `first_delay=0` yields the first tick at once; `interval <= 0` raises at call time |
 | `pause(delay, ...)` | one wait; `wake` is polled every `every` seconds |
 | `Deadline(at, clock)` | `after(seconds, clock)`, `remaining()`, `expired()`; `at` is a plain float a host can store |
 | `poll(read, step, ...)` | read once, then wait and `step` until `settled`; ends on `limit`, deadline or stop; exceptions propagate, nothing is retried |
-| `Stopwatch(clock, write, invalidate)` | validated, non-regressing `Sample`s of one run; a bad clock invalidates and stops, never raises into the work |
+| `Stopwatch(clock, write, invalidate)` | `sample()`, `mark_command()`, `seal()`: validated, non-regressing `Sample`s of one run; a bad clock invalidates and stops, never raises into the work |
 | `JumpWatch(wall, monotonic, on_jump)` | `sample()` returns the `Jump` when wall and monotonic deltas differ by more than `tolerance` |
 | `Ids`, `NativeIds`, `SequenceIds` | `hex()`, `uuid()`, `token(nbytes)` as an injected port, with a deterministic fake |
 | `any_clock.testing.FakeClock` | `clock`, `wait` (advances time, records `waits`), `advance` |

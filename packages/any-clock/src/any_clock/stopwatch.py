@@ -64,8 +64,19 @@ class Stopwatch:
         except Exception:  # noqa: BLE001
             self._stopped = True
 
-    def sample(self, *, command: bool = False, seal: bool = False) -> None:
-        """Take one reading. `command` marks it as the command's offset; `seal` makes it the last."""
+    def sample(self) -> None:
+        """Take one reading."""
+        self._take(command=False, seal=False)
+
+    def mark_command(self) -> None:
+        """Take one reading and keep it as the command's offset in this and the later samples."""
+        self._take(command=True, seal=False)
+
+    def seal(self) -> None:
+        """Take the last reading; nothing is written after it."""
+        self._take(command=False, seal=True)
+
+    def _take(self, *, command: bool, seal: bool) -> None:
         if self._stopped:
             return
         try:
@@ -81,6 +92,3 @@ class Stopwatch:
                 self._stopped = True
         except Exception:  # noqa: BLE001
             self._invalid()
-
-    def seal(self) -> None:
-        self.sample(seal=True)

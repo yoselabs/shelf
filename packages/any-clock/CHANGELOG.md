@@ -4,7 +4,7 @@
 
 Additions only; nothing removed or changed.
 
-- `ticks(interval, *, clock, wait, stopped, deadline=None, immediate=False)`: async iterator of periodic ticks; delay measured after the work (no catch-up burst), stop checked before each wait and before each yield, ends at the deadline.
+- `ticks(interval, *, clock, wait, stopped, deadline=None, first_delay=None)`: async iterator of periodic ticks; delay measured after the work (no catch-up burst), stop checked before each wait and before each yield, ends at the deadline.
 - `pause(delay, *, clock, wait, stopped, wake=None, every=None) -> Paused`: one wait that ends early on a stop or when `wake()` turns true. `event_wait(event)`: a `wait` that wakes on an `asyncio.Event`.
 - `Deadline(at, clock)` (`after`, `remaining`, `expired`) and `poll(read, step, *, settled, wait, delay, deadline, limit, stopped) -> Polled`: re-read until settled, never past a deadline or limit. No retry-on-exception (use a retry library for that).
 - `Stopwatch(clock, write, invalidate)` and `Sample`: validated monotonic samples of one run (from task-loop `duration_evidence`; storage and identity stay with the host).

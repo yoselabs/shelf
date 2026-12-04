@@ -30,7 +30,7 @@ def test_samples_count_elapsed_command_offset_and_seal() -> None:
     host = Host()
     watch = host.watch()
     host.now += 4
-    watch.sample(command=True)
+    watch.mark_command()
     host.now += 3
     watch.seal()
     host.now += 9

@@ -31,14 +31,14 @@ async def test_ticks_never_yield_work_after_a_stop_even_one_raised_during_the_wa
 
 async def test_ticks_stopped_before_the_first_wait_never_wait() -> None:
     fake = FakeClock()
-    assert [n async for n in ticks(5, clock=fake.clock, wait=fake.wait, stopped=lambda: True, immediate=True)] == []
+    assert [n async for n in ticks(5, clock=fake.clock, wait=fake.wait, stopped=lambda: True, first_delay=0)] == []
     assert fake.waits == []
 
 
-async def test_ticks_immediate_yields_first_tick_without_waiting() -> None:
+async def test_ticks_first_delay_zero_yields_first_tick_without_waiting() -> None:
     fake = FakeClock()
     out: list[int] = []
-    async for n in ticks(5, clock=fake.clock, wait=fake.wait, stopped=lambda: len(out) == 2, immediate=True):
+    async for n in ticks(5, clock=fake.clock, wait=fake.wait, stopped=lambda: len(out) == 2, first_delay=0):
         out.append(n)  # noqa: PERF401 (the stop predicate reads `out` while it grows)
     assert out == [0, 1]
     assert fake.waits == [5]
