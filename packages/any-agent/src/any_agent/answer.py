@@ -27,7 +27,7 @@ class MissingAnswer:
 
 @dataclass(frozen=True, slots=True)
 class InvalidAnswer:
-    """Malformed JSON or a caller-declared schema validation failure; `rule` names the caller's rule if the decoder raised `RuleBrokenError`."""
+    """Malformed JSON or a caller-declared schema validation failure; `rule` names its rule if the decoder raised `RuleBrokenError`."""
 
     kind: Literal["json", "schema"]
     reason: str

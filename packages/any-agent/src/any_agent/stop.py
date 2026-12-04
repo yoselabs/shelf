@@ -52,13 +52,50 @@ class StopCause(enum.StrEnum):
     PARENT_LOST = "parent_lost"
     CALLER_EXIT = "caller_exit"
 
+    @property
+    def why(self) -> str:  # noqa: C901, PLR0911, PLR0912 - one arm per member, total through assert_never
+        """The clause that says why a stop of this cause was made."""
+        match self:
+            case StopCause.DEADLINE:
+                return "its attempt deadline expired"
+            case StopCause.FIRST_OUTPUT:
+                return "its deadline for the first output expired"
+            case StopCause.INACTIVITY:
+                return "its inactivity deadline expired"
+            case StopCause.STALLED:
+                return "its response stalled"
+            case StopCause.ANSWER:
+                return "its answer grace period ended"
+            case StopCause.POLICY:
+                return "its activity violated the execution policy"
+            case StopCause.LIMIT:
+                return "its usage limit was reached"
+            case StopCause.CREDIT:
+                return "its account credit was exhausted"
+            case StopCause.AUTHENTICATION:
+                return "its authentication was lost"
+            case StopCause.NETWORK:
+                return "its network connection failed"
+            case StopCause.WATCHDOG:
+                return "its execution watchdog requested a stop"
+            case StopCause.ENTRY_SIGNAL:
+                return "its entry received a signal"
+            case StopCause.INTERRUPT:
+                return "its entry was interrupted"
+            case StopCause.PARENT_LOST:
+                return "its supervising parent disappeared"
+            case StopCause.CALLER_EXIT:
+                return "its supervising call exited exceptionally"
+            case _:
+                assert_never(self)
+
 
 class StopReason(enum.StrEnum):
-    """The supervisor's initiating condition, the value of `StopIntent.reason`: the first nine are watchers and rules, the last four
-    are the supervising process itself leaving."""
+    """The supervisor's initiating condition, the value of `StopIntent.reason`: watchers and rules first, then the supervising process
+    itself leaving. `cause` is what it means."""
 
     TIMEOUT = "timeout"
-    SECRET = "secret"
+    DENIED_PATH = "secret"
     ANSWER = "answer"
     HUNG_FIRST_EVENT = "hung:first_event"
     HUNG_SILENCE = "hung:silence"
@@ -75,11 +112,11 @@ class StopReason(enum.StrEnum):
     CALLER = "caller"
 
     @property
-    def cause(self) -> StopCause:
+    def cause(self) -> StopCause:  # noqa: C901, PLR0911, PLR0912 - one arm per member, total through assert_never
         match self:
             case StopReason.TIMEOUT:
                 return StopCause.DEADLINE
-            case StopReason.SECRET:
+            case StopReason.DENIED_PATH:
                 return StopCause.POLICY
             case StopReason.ANSWER:
                 return StopCause.ANSWER
@@ -109,43 +146,6 @@ class StopReason(enum.StrEnum):
                 return StopCause.CALLER_EXIT
             case _:
                 assert_never(self)
-
-
-def _why(cause: StopCause) -> str:
-    """The clause that says why a stop of this cause was made."""
-    match cause:
-        case StopCause.DEADLINE:
-            return "its attempt deadline expired"
-        case StopCause.FIRST_OUTPUT:
-            return "its deadline for the first output expired"
-        case StopCause.INACTIVITY:
-            return "its inactivity deadline expired"
-        case StopCause.STALLED:
-            return "its response stalled"
-        case StopCause.ANSWER:
-            return "its answer grace period ended"
-        case StopCause.POLICY:
-            return "its activity violated the execution policy"
-        case StopCause.LIMIT:
-            return "its usage limit was reached"
-        case StopCause.CREDIT:
-            return "its account credit was exhausted"
-        case StopCause.AUTHENTICATION:
-            return "its authentication was lost"
-        case StopCause.NETWORK:
-            return "its network connection failed"
-        case StopCause.WATCHDOG:
-            return "its execution watchdog requested a stop"
-        case StopCause.ENTRY_SIGNAL:
-            return "its entry received a signal"
-        case StopCause.INTERRUPT:
-            return "its entry was interrupted"
-        case StopCause.PARENT_LOST:
-            return "its supervising parent disappeared"
-        case StopCause.CALLER_EXIT:
-            return "its supervising call exited exceptionally"
-        case _:
-            assert_never(cause)
 
 
 _SIGNALS: dict[int, str] = {signal.SIGHUP: "SIGHUP", signal.SIGINT: "SIGINT", signal.SIGKILL: "SIGKILL", signal.SIGTERM: "SIGTERM"}
@@ -182,7 +182,7 @@ def sentence(facts: StopFacts, report: Delivery | None, rc: int | None, *, gone:
         text += "The supervisor sent " + ("SIGTERM" if report is not None and report.term_delivered else "SIGKILL")
     else:
         text += f"The supervisor requested an agent stop with {signal_name(requested_signal)}"
-    text += " because " + _why(cause) + "."
+    text += " because " + cause.why + "."
     if report is not None and report.term_delivered and report.kill_delivered:
         text += " It escalated to SIGKILL."
     if not delivered:

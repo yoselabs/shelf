@@ -17,8 +17,23 @@ class ProbeExit(enum.IntEnum):
 
     OK = 0
     ROOT_NOT_WRITABLE = 3  # a writable root could not hold a new folder
-    TMP_WRITABLE = 4  # `/tmp` took a new folder: the sandbox does not hold
+    TMP_WRITABLE = 4  # the shared temp folder took a new folder: the sandbox does not hold
     ENV_MISSING = 5  # an expected environment variable was absent or different
+
+    @property
+    def words(self) -> str:
+        """The exit in words."""
+        match self:
+            case ProbeExit.OK:
+                return "the sandbox enforces the policy"
+            case ProbeExit.ROOT_NOT_WRITABLE:
+                return "a writable root cannot be written inside the sandbox"
+            case ProbeExit.TMP_WRITABLE:
+                return "the shared temp folder is writable inside the sandbox, so it does not enforce the policy"
+            case ProbeExit.ENV_MISSING:
+                return "an expected environment variable did not reach the sandboxed shell"
+            case _:
+                assert_never(self)
 
 
 # `$1` = how many NAME VALUE pairs follow, then the pairs, then the roots. Creates and removes a folder of an unpredictable name in each
@@ -46,17 +61,7 @@ def verdict(rc: int | None) -> str:
         code = ProbeExit(rc)
     except ValueError:
         return f"the sandbox probe ended with {rc} instead of a verdict"
-    match code:
-        case ProbeExit.OK:
-            return "the sandbox enforces the policy"
-        case ProbeExit.ROOT_NOT_WRITABLE:
-            return "a writable root cannot be written inside the sandbox"
-        case ProbeExit.TMP_WRITABLE:
-            return "the shared temp folder is writable inside the sandbox, so it does not enforce the policy"
-        case ProbeExit.ENV_MISSING:
-            return "an expected environment variable did not reach the sandboxed shell"
-        case _:
-            assert_never(code)
+    return code.words
 
 
 def run(argv: Sequence[str], env: Mapping[str, str], timeout: float) -> int:

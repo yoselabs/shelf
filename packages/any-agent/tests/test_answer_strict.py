@@ -24,8 +24,8 @@ def test_exact_keys_returns_the_values_in_order_or_refuses() -> None:
 
 def test_a_decoder_that_names_its_rule_has_it_kept() -> None:
     def decode(value: object) -> str:
-        msg = "paths must be unique"
-        raise RuleBrokenError("paths", msg)
+        rule, why = "paths", "paths must be unique"
+        raise RuleBrokenError(rule, why)
 
     got = decode_answer('{"x": 1}', decode)
     assert got == InvalidAnswer(kind="schema", reason="paths must be unique", rule="paths")

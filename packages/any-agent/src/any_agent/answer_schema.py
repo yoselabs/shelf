@@ -6,6 +6,7 @@ required, no extra keys, and a short list of keywords. `strict_schema(Model)` re
 """
 
 from collections.abc import Mapping, Sequence
+
 from pydantic import BaseModel
 
 from any_agent._json import Json
@@ -49,8 +50,9 @@ def _node(node: Mapping[str, Json], defs: Mapping[str, Json]) -> Schema:
             out[key] = value
     if out.get("type") == "object":
         props = out.get("properties")
-        out["properties"] = props if isinstance(props, dict) else {}
-        out["required"] = list(out["properties"])
+        kept: Schema = props if isinstance(props, dict) else {}
+        out["properties"] = kept
+        out["required"] = list(kept)
         out["additionalProperties"] = False
     return out
 

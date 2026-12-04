@@ -15,8 +15,8 @@ import stream_proc
 
 from any_agent._json import record
 from any_agent.classify import classify
-from any_agent.protocol import Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.errors import AnyAgentError
+from any_agent.protocol import Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.supervisor import RunHooks, RunOutcome, run
 
 VERSION_TIMEOUT_S = 15.0
@@ -101,9 +101,9 @@ def canary(
     timeout: float = CANARY_TIMEOUT_S,
 ) -> RunOutcome:
     """Once per job, never per turn: the pinned version, then one real cheap request (`inputs`, whose prompt is the caller's: see
-    `CANARY_PROMPT`) that must end with the ladder saying nothing is wrong and the stream agreeing with the pin. Raises `HarnessDriftError` or
-    `CanaryError`; returns the outcome so its usage can be recorded. A credential that expired silently looks like a task the agent could
-    not do, and the fixes are opposite: the canary says which."""
+    `CANARY_PROMPT`) that must end with the ladder saying nothing is wrong and the stream agreeing with the pin. Raises
+    `HarnessDriftError` or `CanaryError`; returns the outcome so its usage can be recorded. A credential that expired silently looks like
+    a task the agent could not do, and the fixes are opposite: the canary says which."""
     require_pin(pin, inputs.exe, inputs.env)
     out = runner(harness, harness.launch_spec(inputs), timeout, None)
     s = out.summary
