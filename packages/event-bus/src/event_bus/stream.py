@@ -19,10 +19,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeAlias, TypeVar
 
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Hashable, Iterable, Mapping
+
+_T = TypeVar("_T")
+_K = TypeVar("_K", bound="Hashable")
+_V = TypeVar("_V")
 
 
 class _Closed:
@@ -33,25 +38,25 @@ _CLOSED = _Closed()
 
 
 @dataclass(frozen=True)
-class Upsert[K, V]:
+class Upsert:
     """``key`` is new or its ``value`` changed (compared by ``==``, so values need equality)."""
 
-    key: K
-    value: V
+    key: Hashable
+    value: object
 
 
 @dataclass(frozen=True)
-class Gone[K]:
+class Gone:
     """``key`` is no longer in the source."""
 
-    key: K
+    key: Hashable
 
 
 @dataclass(frozen=True)
-class Row[R]:
+class Row:
     """One line that was not in the tail before."""
 
-    row: R
+    row: Hashable
 
 
 @dataclass(frozen=True)
@@ -66,32 +71,36 @@ class Resync:
     """The source can be read again after an :class:`Error`: reload everything."""
 
 
-type Event = Upsert | Gone | Row | Error | Resync
+Event: TypeAlias = Upsert | Gone | Row | Error | Resync
 
 
-class ReadFailed(Exception):  # noqa: N818 -- a failed read, not an error condition of the hub
+class EventBusError(Exception):
+    """Root of every exception this package raises."""
+
+
+class ReadFailed(EventBusError):
     """Raised by a read to fail with exactly this text (anything else is told as ``Type: message``)."""
 
 
-class TooManySubscribers(Exception):  # noqa: N818 -- a refusal, named for the condition
+class TooManySubscribers(EventBusError):
     """``max_subscribers`` are already listening."""
 
 
-class Diff[T](Protocol):
+class Differ(Protocol):
     """Turns each read into events; holds what was last seen."""
 
-    def compare(self, value: T) -> list[Event]: ...
+    def compare(self, value: Any) -> list[Event]: ...
 
     def forget(self) -> None: ...
 
 
-class Keyed[K: Hashable, V]:
+class Keyed(Generic[_K, _V]):
     """Diff a mapping: :class:`Upsert` for a new or changed key, :class:`Gone` for a vanished one."""
 
     def __init__(self) -> None:
-        self._known: dict[K, V] | None = None
+        self._known: dict[_K, _V] | None = None
 
-    def compare(self, value: Mapping[K, V]) -> list[Event]:
+    def compare(self, value: Mapping[_K, _V]) -> list[Event]:
         known, self._known = self._known, dict(value)
         if known is None:
             return []
@@ -102,21 +111,21 @@ class Keyed[K: Hashable, V]:
         self._known = None
 
 
-class Tail[R: Hashable]:
+class Tail(Generic[_K]):
     """Diff the rows of an append-only tail: a row is new when it stands more often than before.
 
     Identical rows are told apart by how often each stands in the tail (a multiset), so two equal lines of one second both arrive.
     """
 
     def __init__(self) -> None:
-        self._seen: Counter[R] | None = None
+        self._seen: Counter[_K] | None = None
 
-    def compare(self, value: Iterable[R]) -> list[Event]:
+    def compare(self, value: Iterable[_K]) -> list[Event]:
         rows = tuple(value)
         before, self._seen = self._seen, Counter(rows)
         if before is None:
             return []
-        running: Counter[R] = Counter()
+        running: Counter[_K] = Counter()
         found: list[Event] = []
         for row in rows:
             running[row] += 1
@@ -131,12 +140,13 @@ class Tail[R: Hashable]:
 class Together:
     """Diff a tuple read by one diff per element, in order (a board and a log in one stream)."""
 
-    def __init__(self, *diffs: Diff) -> None:
-        self._diffs = diffs
+    def __init__(self, *diffs: Differ) -> None:
+        self._diffs: tuple[Differ, ...] = diffs
 
-    def compare(self, value: tuple) -> list[Event]:
+    def compare(self, value: tuple[object, ...]) -> list[Event]:
         if len(value) != len(self._diffs):
-            raise ValueError(f"read gave {len(value)} parts for {len(self._diffs)} diffs")
+            message = f"read gave {len(value)} parts for {len(self._diffs)} diffs"
+            raise ValueError(message)
         return [event for diff, part in zip(self._diffs, value, strict=True) for event in diff.compare(part)]
 
     def forget(self) -> None:
@@ -153,11 +163,10 @@ class Subscription:
 
     def offer(self, event: Event) -> bool:
         """Queue ``event``; False (and the subscription is dropped) when it is full. The hub's call, not a listener's."""
-        try:
-            self._queue.put_nowait(event)
-        except asyncio.QueueFull:
+        if self._queue.full():
             self._drop()
             return False
+        self._queue.put_nowait(event)
         return True
 
     def _drop(self) -> None:
@@ -180,7 +189,7 @@ class Subscription:
             yield event
 
 
-class Snapshots[T]:
+class Snapshots(Generic[_T]):
     """Poll ``read`` every ``interval`` seconds while anyone listens; publish ``diff``'s events to every subscriber.
 
     ``read`` is async (wrap a blocking read in ``asyncio.to_thread``). ``depth`` is how many unsent events one subscriber may hold
@@ -188,7 +197,7 @@ class Snapshots[T]:
     """
 
     def __init__(
-        self, read: Callable[[], Awaitable[T]], diff: Diff[T], *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
+        self, read: Callable[[], Awaitable[_T]], diff: Differ, *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
     ) -> None:
         self._read, self._diff = read, diff
         self._interval, self._max, self._depth = interval, max_subscribers, depth
@@ -201,10 +210,11 @@ class Snapshots[T]:
         return len(self._subscribers)
 
     @contextlib.asynccontextmanager
-    async def subscribe(self) -> AsyncIterator[Subscription]:
+    async def subscribe(self) -> AsyncGenerator[Subscription]:
         """Listen for the block. The first listener takes the baseline before this returns; the last one stops the poller."""
         if len(self._subscribers) >= self._max:
-            raise TooManySubscribers(f"{self._max} subscribers already listen")
+            message = f"{self._max} subscribers already listen"
+            raise TooManySubscribers(message)
         subscription = Subscription(self._depth)
         first = not self._subscribers
         self._subscribers.append(subscription)

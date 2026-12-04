@@ -6,7 +6,7 @@ import json
 from dataclasses import asdict, dataclass
 
 from event_bus.sse import OPEN, PING, Wire, frames
-from event_bus.stream import Error, Gone, Keyed, Resync, Row, Snapshots, Subscription, Upsert
+from event_bus.stream import Error, Gone, Keyed, Resync, Row, Snapshots, Upsert
 
 
 @dataclass(frozen=True)

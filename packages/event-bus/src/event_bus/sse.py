@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from event_bus.stream import Error, Event, Gone, Resync, Row, Subscription, Upsert
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Callable
 
 MEDIA_TYPE = "text/event-stream"
 OPEN = ": open\n\n"

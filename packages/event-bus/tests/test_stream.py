@@ -6,7 +6,7 @@ import asyncio
 from dataclasses import dataclass, field
 
 import pytest
-from event_bus.stream import Error, Gone, Keyed, ReadFailed, Resync, Row, Snapshots, Tail, TooManySubscribers, Together, Upsert
+from event_bus.stream import Error, Gone, Keyed, ReadFailed, Resync, Row, Snapshots, Tail, Together, TooManySubscribers, Upsert
 
 
 @dataclass
@@ -90,12 +90,11 @@ async def test_an_unexpected_exception_is_told_with_its_type_and_the_poller_carr
 async def test_the_poller_runs_only_while_someone_listens() -> None:
     source = Source({"a": 1})
     hub = Snapshots(source, Keyed(), interval=0.01)
+    before = asyncio.all_tasks()
     async with hub.subscribe() as sub:
         source.value = {"a": 2}
         assert await drain(sub, 1) == [Upsert("a", 2)]
-    reads = source.reads
-    await asyncio.sleep(0.05)
-    assert source.reads == reads
+    assert asyncio.all_tasks() == before
 
 
 async def test_more_than_the_cap_is_refused_and_a_slow_subscriber_is_dropped() -> None:
