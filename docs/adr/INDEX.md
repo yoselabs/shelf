@@ -35,6 +35,7 @@ the file holds the reasons, the rejected options and the history.
 ## knowledge
 
 - [0017](0017-living-adrs-and-a-generated-index.md) **Decisions are living ADRs; agents read a generated index**: CONTEXT.md is the glossary; each decision topic is one docs/adr/NNNN-slug.md, rewritten when it changes with the old choice in its History; agents read only the generated docs/adr/INDEX.md.
+- [0039](0039-agent-texts-carry-rules-evidence-lives-in-adrs.md) **Text an agent reads carries rules only; the evidence behind them lives in ADRs**: AGENTS.md, docs/agents, skills and prompts state rules as commands and fragments, without history, dates or measurements; the evidence that earned a rule is kept in an ADR's History.
 
 ## packaging
 
