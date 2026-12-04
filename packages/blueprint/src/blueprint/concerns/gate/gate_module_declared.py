@@ -8,7 +8,6 @@ a detected stack folder below the root nobody declared, a declared folder that i
 
 from __future__ import annotations
 
-import posixpath
 from typing import TYPE_CHECKING
 
 from blueprint import node_gate
@@ -34,8 +33,6 @@ def module_declared(ctx: Context) -> Finding:
             f"{', '.join(f for _, f in missing)} holds code but no [[module]] declares it",
             f"add to .config/blueprint.toml:{tables}",
         )
-    if twin := _same_name(declared):
-        return failing(twin, "rename one folder: modules are named by their folder, and two `mod <name>` would share one body file")
     for module in declared:
         if problem := _problem(ctx, module):
             return failing(*problem)
@@ -46,16 +43,6 @@ def mod_just_text(repo: Path, folder: str) -> str:
     """The text of `<folder>/mod.just` without its comment lines, or empty when there is none."""
     path = repo / node_gate.module_justfile(folder)
     return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")) if path.is_file() else ""
-
-
-def _same_name(declared: tuple[Module, ...] | list[Module]) -> str | None:
-    """Evidence when two declared modules have one folder name (`web/ui`, `admin/ui`): both would be `mod ui` with one body file."""
-    by_name: dict[str, list[str]] = {}
-    for module in declared:
-        if module.path != ".":
-            by_name.setdefault(posixpath.basename(module.path), []).append(module.path)
-    twins = {name: folders for name, folders in by_name.items() if len(folders) > 1}
-    return "; ".join(f"{' and '.join(folders)} have the same module name {name!r}" for name, folders in sorted(twins.items())) or None
 
 
 def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
