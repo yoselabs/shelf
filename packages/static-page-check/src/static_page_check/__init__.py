@@ -8,11 +8,24 @@ from typing import TYPE_CHECKING
 
 from content_digest import digest_file
 
+from static_page_check.rules import DEFAULT_SINKS, html_problems, motion_problems, served_problems, unsafe_sink_problems
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
 
-__all__ = ["budget_problems", "colour_problems", "import_problems", "page_problems", "pin_problems"]
+__all__ = [
+    "DEFAULT_SINKS",
+    "budget_problems",
+    "colour_problems",
+    "html_problems",
+    "import_problems",
+    "motion_problems",
+    "page_problems",
+    "pin_problems",
+    "served_problems",
+    "unsafe_sink_problems",
+]
 
 _IMPORT = re.compile(r"""^\s*import\s+(?:(\{[^}]*\}|\*\s+as\s+\w+|\w+)\s+from\s+)?['"]([^'"]+)['"]""", re.MULTILINE)
 _EXPORT = re.compile(r"^export\s+(?:async\s+)?(?:function|const|let|class)\s+(\w+)", re.MULTILINE)

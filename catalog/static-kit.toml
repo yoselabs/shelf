@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "static-kit"
+kind = "primitive"
+tier = "T0"
+release = "static-kit-v0.1.0"
+capability = "Stop re-writing the browser half of a no-build dashboard page — plain ES modules shipped as files: JSON fetch with a typed error, a server-sent-events stream that resyncs on every open, a monotonic client clock for server-measured durations, a hash route, a cursor follower, a sticky log tail, card, tab and modal-dialog accessibility helpers, and a duration formatter that passes timefmt's golden table."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from iorlas-task-loop's dashboard (src/taskloop/dash/static/*.js at tag cutoff-2026-12-03). Ships .js files in the package (as mcp-app ships panel.js); no dependency. Named static-kit and not folded into static-page-check: the lint is Python and stdlib, the kit is JS assets, and a consumer may want either. Born candidate."

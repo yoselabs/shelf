@@ -1,7 +1,7 @@
 [project]
 name = "static-page-check"
-version = "0.2.0"
-description = "Checks for a no-build static web page (plain ES modules, CSS, HTML, vendored files): imports resolve and export what is named, relative asset URLs, sha256 pins, colours only in the tokens file, a gzip budget. Each returns a list of problems."
+version = "0.3.0"
+description = "Checks for a no-build static web page (plain ES modules, CSS, HTML, vendored files): imports resolve and export what is named, relative asset URLs, sha256 pins, colours only in the tokens file, a gzip budget, no unsafe DOM sinks, served files equal shipped files, unique ids and resolving ARIA references, a reduced-motion rule. Each returns a list of problems."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
