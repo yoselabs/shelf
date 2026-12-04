@@ -1123,7 +1123,7 @@ dev = [
 
 [[package]]
 name = "any-tracker"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "packages/any-tracker" }
 dependencies = [
     { name = "content-digest" },

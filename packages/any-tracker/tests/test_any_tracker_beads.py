@@ -122,6 +122,23 @@ def test_a_version_this_adapter_did_not_write_is_a_tracker_error(version: str) -
     assert refused.value.kind == "failed"
 
 
+@pytest.mark.parametrize("body", ["(no description)", "  (no description)\n"])
+def test_a_body_that_is_the_empty_placeholder_is_refused_on_write(body: str) -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    with pytest.raises(TrackerError) as refused:
+        tracker.create(Item("kb:a", "Alpha", body, (LABEL,)))
+    assert refused.value.kind == "failed"
+    assert not fake.beads
+
+
+def test_the_history_of_an_empty_body_reads_empty() -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    assert [r.body for r in tracker.history(tracker.list(LABEL)[0])] == [""]
+
+
 def test_a_bd_failure_is_a_tracker_failure() -> None:
     tracker = BeadsTracker(Bd("sync", exe="bd", run=lambda _a, _c: BdRun(1, "", "database busy"), lock_retries=0))
     with pytest.raises(TrackerError) as failed:
@@ -157,6 +174,21 @@ def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
             ["bd", "config", "set", key, value], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False
         )
         assert strict.returncode == 0, strict.stderr
+    bare = subprocess.run(
+        ["bd", "create", "bare", "-t", "task"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert bare.returncode != 0, "validation is not live: a bare create was accepted"
+    made = subprocess.run(
+        ["bd", "create", "canary", "-t", "task", "-d", "a description", "--acceptance", "done when it is", "--json"],
+        cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert made.returncode == 0, made.stderr
+    created = json.loads(made.stdout)
+    canary = (created[0] if isinstance(created, list) else created)["id"]
+    terse = subprocess.run(
+        ["bd", "close", canary, "-r", "done"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert terse.returncode != 0, "validation is not live: a terse close reason was accepted"
     bd = Bd("sync", str(work), env=env, timeout=60)
     where = json.loads(
         subprocess.run(["bd", "where", "--json"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=True).stdout

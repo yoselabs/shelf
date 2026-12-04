@@ -1,6 +1,6 @@
 [project]
 name = "any-tracker"
-version = "0.1.1"
+version = "0.1.2"
 description = "Stop caring which tracker holds your tasks: a protocol keyed by an external ref, a pure plan from wanted items and held tasks, fenced writes, and a bd adapter."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

@@ -23,6 +23,9 @@ MARK = "[any-tracker]"  # last line of every comment this adapter writes
 
 
 def _written(body: str) -> str:
+    if body.strip() == NO_BODY:  # it would read back as empty, so every sync would plan a Rewrite
+        msg = f"a body of {NO_BODY!r} is the placeholder for an empty body and cannot be written"
+        raise failed(msg)
     return body if body.strip() else NO_BODY
 
 
@@ -134,7 +137,7 @@ class BeadsTracker:
 
     def history(self, held: Held, /) -> Sequence[Revision]:
         try:
-            states = [Revision(r.at, r.title, r.description, r.status == "closed") for r in self._bd.history(held.id)]
+            states = [Revision(r.at, r.title, _read(r.description), r.status == "closed") for r in self._bd.history(held.id)]
         except BdError as error:
             raise _failed(error) from error
         # bd's own states also differ by in_progress and open, which a text history does not show
