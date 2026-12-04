@@ -8,6 +8,9 @@ other). The codec stays theirs. What is the same in both is this:
 - ``diff_schema``: a local mirror's JSON schema against the remote's published one, field by field and enum by enum,
   so a drift is a named path, not a surprise at runtime; ``undeclared`` compares it with the drift you accepted.
 
+- ``check_surface``: the public surface a caller outside the repo relies on, declared as data, against the live
+  one; any difference not declared is a :class:`Drift`.
+
 Standard library only.
 """
 
@@ -17,10 +20,12 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from any_contract.surface import Drift, check_surface, surface_of
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-__all__ = ["Violation", "check_contract", "diff_schema", "undeclared"]
+__all__ = ["Drift", "Violation", "check_contract", "check_surface", "diff_schema", "surface_of", "undeclared"]
 
 _SHOWN = 300
 

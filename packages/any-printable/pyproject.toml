@@ -1,0 +1,22 @@
+[project]
+name = "any-printable"
+version = "0.1.0"
+description = "Printable text, standard library only: find the first character that is not printable, and turn untrusted text (a person's or an agent's) into one safe line, a capped block, or a title that fits a width, so no control, format or line-separator character reaches a terminal, a commit message or a tracker comment."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_printable"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

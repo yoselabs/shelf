@@ -6,3 +6,4 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 
 - 0.1.0: new. `check_contract(local_number, remote, *, key, capabilities, capabilities_key) -> Violation | None`; `Violation(text)`
 - 0.1.0: `diff_schema(want, have, path="") -> {path: (only_want, only_have)}`; `undeclared(found, known) -> (new, resolved)`
+- 0.2.0: `surface_of(*modules) -> {name: signature}`; `check_surface(declared, *modules) -> tuple[Drift, ...]`; `Drift(name, declared, live)`

@@ -1,0 +1,10 @@
+seq = 214
+date = "2026-12-04"
+event = "delivery"
+software = "any-printable"
+release = "any-printable-v0.1.0"
+actor = "shelf"
+consumer = "task-loop"
+verdict = ""
+cost = ""
+note = "First release: check() names the first non-printable character; one_line, block, title_line reduce untrusted text to a printable line, block or title."

@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-printable"
+kind = "any-lib"
+tier = "T0"
+release = "any-printable-v0.1.0"
+capability = "Stop letting untrusted text reach a terminal, a commit message or a tracker comment unreduced: find the first non-printable character (control, format, surrogate, private-use, unassigned), and turn text into one printable line, a capped block or a title that fits a width with its tail intact. Pure functions, standard library only."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from task-loop (src/taskloop/printable.py: one_line, block, title_line); the 20 leading spaces block kept became the indent parameter; check() is new. No yosefactory signal either way."

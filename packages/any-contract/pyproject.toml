@@ -1,7 +1,7 @@
 [project]
 name = "any-contract"
-version = "0.1.0"
-description = "The neutral half of a wire contract between two programs: the contract-number handshake, a violation text for a remote that breaks it, and a schema-keys diff that proves a local mirror against the remote's published JSON schema. Standard library only; the codec stays yours."
+version = "0.2.0"
+description = "The neutral half of a wire contract between two programs: the contract-number handshake, a violation text for a remote that breaks it, and a schema-keys diff that proves a local mirror against the remote's published JSON schema, and a frozen public surface (names and signatures) checked against the live one. Standard library only; the codec stays yours."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"

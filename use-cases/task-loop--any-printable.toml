@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "task-loop"
+software = "any-printable"
+why = "task-loop's printable.py kept hostile or agent text out of terminals, tracker comments and commit trailers; every tool that prints agent text needs the same reduction."
+needs = "one_line(text, cap), block(text, line, total, indent), title_line(text, cap, tail) and check(text) -> Unprintable | None."
+sponsor = "yoselabs"
+requester = "task-loop"
+status = "active" # active | retired

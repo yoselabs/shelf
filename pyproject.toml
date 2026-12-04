@@ -47,6 +47,7 @@ any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
 # layered-config is standalone (pydantic only).
 layered-config = { workspace = true }
+any-printable = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
 any-arch = { workspace = true }
 # any-predictable composes any-arch; the shelf's arch tests (test_arch_hypothesis_needed, test_arch_exhaustive_branches) compose it.
@@ -384,6 +385,7 @@ testpaths = [
     "packages/any-pipeline/tests",
     "packages/any-versioned/tests",
     "packages/layered-config/tests",
+    "packages/any-printable/tests",
     "packages/any-arch/tests",
     "packages/any-predictable/tests",
     "packages/any-ttl-cache/tests",
@@ -514,6 +516,7 @@ root_packages = [
     "any_pipeline",
     "any_versioned",
     "layered_config",
+    "any_printable",
     "any_arch",
     "any_predictable",
     "any_mailbox",
@@ -624,6 +627,7 @@ source_modules = [
     "any_pipeline",
     "any_versioned",
     "layered_config",
+    "any_printable",
     "any_arch",
     "any_predictable",
     "any_mailbox",
@@ -736,6 +740,7 @@ modules = [
     "any_pipeline",
     "any_versioned",
     "layered_config",
+    "any_printable",
     "any_arch",
     "any_predictable",
     "any_mailbox",
