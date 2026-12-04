@@ -44,8 +44,8 @@ FAKE = textwrap.dedent(
 )
 
 
-# The fake runner is `#!/bin/sh` and calls `sleep`: a child with no PATH gets the shell's built-in default, which names /usr/bin and
-# /bin only, and a host that keeps its tools elsewhere (NixOS) then has no `sleep`. The tests hand it the PATH they run under.
+# The fake runner is `#!/bin/sh` and calls `sleep`: a child with no PATH gets the shell's built-in default, which is not the user's
+# PATH, and a host that keeps its tools elsewhere (NixOS) then has no `sleep`. The tests hand it the PATH they run under.
 _PATH = {"PATH": os.environ.get("PATH", "")}
 
 

@@ -386,7 +386,7 @@ def test_run_registered_propagates_an_uncertain_start_with_the_identity(monkeypa
 
     monkeypatch.setattr(registered, "_exec_status", lost_status)
     with pytest.raises(RegisteredStartUncertainError) as failure:
-        run_registered(["/bin/true"], env=os.environ, registered=identities.append)
+        run_registered([sys.executable, "-c", "pass"], env=os.environ, registered=identities.append)
     assert failure.value.identity == identities[0]
 
 

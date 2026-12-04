@@ -145,7 +145,9 @@ def test_a_missing_actionlint_is_exit_two_naming_it(repo: Repo) -> None:
     tools = repo.bin_dir.parent / "no-actionlint"
     tools.mkdir()
     for name in ("bash", "git", "sh", "env"):
-        (tools / name).symlink_to(str(shutil.which(name)))
+        found = shutil.which(name)
+        assert found, f"no {name} on PATH: this test needs it"
+        (tools / name).symlink_to(found)
     env = {**repo.env, "PATH": f"{repo.bin_dir}{os.pathsep}{tools}"}
     done = subprocess.run([str(shutil.which("just")), "workflows"], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 2

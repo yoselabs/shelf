@@ -1,6 +1,8 @@
 """The dependency audit: a known vulnerability fails unless an exception allows it until a date; the list never outlives the need."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from datetime import date
@@ -93,7 +95,13 @@ def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str) -> Non
     uv = bin_dir / "uv"
     uv.write_text(f'#!/bin/sh\nif [ "$1" = export ]; then echo "p==1.0"; exit 0; fi\n{run}\n', encoding="utf-8")
     uv.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    tools = tmp_path / "tools"  # the real tools the audit runs beside the fake `uv`, linked so no host layout is assumed
+    tools.mkdir()
+    for name in ("git", "sh", "env"):
+        found = shutil.which(name)
+        assert found, f"no {name} on PATH: this test needs it"
+        (tools / name).symlink_to(found)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(bin_dir), str(tools)]))
 
 
 def test_a_repo_with_an_unallowed_advisory_fails_and_the_same_with_an_exception_passes(tmp_path, monkeypatch, capsys):

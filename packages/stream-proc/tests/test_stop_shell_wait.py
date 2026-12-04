@@ -10,7 +10,7 @@ import pytest
 from stream_proc import stop_tree
 
 ROUNDS = 20
-SHELLS = [s for s in ("/bin/sh", "/bin/bash") if shutil.which(s)]
+SHELLS = [shutil.which(name) or pytest.fail(f"no {name} on PATH: this test needs it") for name in ("sh", "bash")]
 SCRIPTS = ["sleep 30 & wait", "sleep 30 & wait; exit 0", "(sleep 30 & wait) & wait"]
 
 
