@@ -32,16 +32,17 @@ def cas_statement(
     key_col: str | Sequence[str],
     key: SqlValue | Sequence[SqlValue],
     rev: int,
+    *,
     revisioned: frozenset[str],
     where: str | None,
     where_args: Sequence[SqlValue],
     cols: Mapping[str, SqlValue],
-    *,
     in_transaction: bool,
 ) -> tuple[str, tuple[SqlValue, ...]]:
     """The statement and parameters `sqlite_store.cas_update` would run; it raises its own ValueError for a bad call."""
     recorder = _Recorder(in_transaction=in_transaction)
-    cas_update(cast("sqlite3.Connection", recorder), table, key_col, key, rev, revisioned=revisioned, where=where, where_args=where_args, **cols)
+    connection = cast("sqlite3.Connection", recorder)
+    cas_update(connection, table, key_col, key, rev, revisioned=revisioned, where=where, where_args=where_args, **cols)
     if recorder.statement is None:
         message = "cas_update built no statement"
         raise RuntimeError(message)

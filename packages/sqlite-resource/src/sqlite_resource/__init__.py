@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import TYPE_CHECKING, Self
@@ -111,7 +111,7 @@ class SqliteResource:
         :meth:`transaction` and :meth:`cas_update` are refused by SQLite on such a connection.
         """
         resource = cls(db_path, schema=schema, busy_ms=busy_ms)
-        resource._opener = partial(_open_readable, schema, busy_ms)  # noqa: SLF001 - same class
+        resource._opener = partial(_open_readable, schema, busy_ms)
         return resource
 
     async def ensure(self) -> aiosqlite.Connection:
@@ -170,7 +170,7 @@ class SqliteResource:
         return self._conn
 
     @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[aiosqlite.Connection]:
+    async def transaction(self) -> AsyncGenerator[aiosqlite.Connection]:
         """``BEGIN IMMEDIATE`` … ``COMMIT`` on the one connection; roll back on any error (cancellation included).
 
         A second coroutine waits here until this one ends. Not re-entrant: use the yielded connection
@@ -219,7 +219,17 @@ class SqliteResource:
             message = "cas_update needs a schema"
             raise ValueError(message)
         conn = self.conn
-        sql, parameters = cas_statement(table, key_col, key, rev, self._schema.revisioned, where, where_args, cols, in_transaction=conn.in_transaction)
+        sql, parameters = cas_statement(
+            table,
+            key_col,
+            key,
+            rev,
+            revisioned=self._schema.revisioned,
+            where=where,
+            where_args=where_args,
+            cols=cols,
+            in_transaction=conn.in_transaction,
+        )
         return (await conn.execute(sql, parameters)).rowcount == 1
 
     async def _evict(self, conn: aiosqlite.Connection) -> None:

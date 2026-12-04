@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 import threading
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from sqlite_resource import SqliteResource, StoreUnavailable
 from sqlite_store import Schema, SchemaError, open_rw
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 DDL = "CREATE TABLE note (id TEXT PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0);"
 SCHEMA = Schema(version=1, ddl=DDL, steps={}, name="notes", revisioned=frozenset({"note"}))
@@ -51,7 +54,8 @@ async def test_transaction_commits_and_rolls_back(tmp_path: Path) -> None:
         with pytest.raises(RuntimeError, match="boom"):
             async with res.transaction() as conn:
                 await conn.execute("INSERT INTO note VALUES ('b', 'y', 0)")
-                raise RuntimeError("boom")
+                boom = RuntimeError("boom")
+                raise boom
         assert await res.fetchall("SELECT id FROM note") == [("a",)]
         assert not res.conn.in_transaction
 
@@ -93,7 +97,8 @@ async def test_a_read_never_sees_uncommitted_rows(tmp_path: Path) -> None:
                 await conn.execute("INSERT INTO note VALUES ('a', 'x', 0)")
                 entered.set()
                 await release.wait()
-                raise RuntimeError("abandon")
+                abandon = RuntimeError("abandon")
+                raise abandon
 
         task = asyncio.create_task(write())
         await entered.wait()
