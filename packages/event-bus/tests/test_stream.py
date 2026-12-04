@@ -3,28 +3,31 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Generic, TypeVar
 
 import pytest
 from event_bus.stream import Error, Gone, Keyed, ReadFailedError, Resync, Row, Snapshots, Tail, Together, TooManySubscribersError, Upsert
 
+T = TypeVar("T")
+
 
 @dataclass
-class Source:
+class Source(Generic[T]):
     """A read the test steers: what it returns, or what it raises."""
 
-    value: object = field(default_factory=dict)
+    value: T
     failure: Exception | None = None
     reads: int = 0
 
-    async def __call__(self) -> object:
+    async def __call__(self) -> T:
         self.reads += 1
         if self.failure is not None:
             raise self.failure
         return self.value
 
 
-def board(source: Source) -> Snapshots:
+def board(source: Source[dict[str, int]]) -> Snapshots[dict[str, int]]:
     return Snapshots(source, Keyed(), interval=3600)
 
 
