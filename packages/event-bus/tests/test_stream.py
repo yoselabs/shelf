@@ -117,7 +117,7 @@ async def test_more_than_the_cap_is_refused_and_a_slow_subscriber_is_dropped() -
 
 
 async def test_identical_tail_rows_are_told_apart_by_how_often_they_stand() -> None:
-    source = Source(("x",))
+    source: Source[tuple[str, ...]] = Source(("x",))
     hub = Snapshots(source, Tail(), interval=3600)
     async with hub.subscribe() as sub:
         source.value = ("x", "x", "y")
@@ -126,7 +126,7 @@ async def test_identical_tail_rows_are_told_apart_by_how_often_they_stand() -> N
 
 
 async def test_together_diffs_each_part_of_a_tuple() -> None:
-    source = Source(({"a": 1}, ("l",)))
+    source: Source[tuple[dict[str, int], tuple[str, ...]]] = Source(({"a": 1}, ("l",)))
     hub = Snapshots(source, Together(Keyed(), Tail()), interval=3600)
     async with hub.subscribe() as sub:
         source.value = ({"a": 2}, ("l", "m"))
