@@ -74,6 +74,16 @@ _ALLOWED = {
     ),
     # --- outcome: the failure is the expected answer ---
     **_rows(
+        "outcome: an event wait that times out is the normal answer (the delay elapsed); the caller reads the clock and the stop predicate",
+        ("any-clock/src/any_clock/wait.py", 1),
+    ),
+    **_rows(
+        "outcome: evidence only (a clock-jump report, a stopwatch invalidation) must never affect the observed work; the contract names "
+        "the loss and the stopwatch stops, so nothing is hidden from a caller",
+        ("any-clock/src/any_clock/jumps.py", 1),
+        ("any-clock/src/any_clock/stopwatch.py", 1),
+    ),
+    **_rows(
         "outcome: a torn, foreign or undecodable line or item is skipped; the rest of the input is the answer",
         ("any-agent/src/any_agent/harnesses/codex.py", 2),
         ("any-agent/src/any_agent/harnesses/codex_rollout.py", 2),
