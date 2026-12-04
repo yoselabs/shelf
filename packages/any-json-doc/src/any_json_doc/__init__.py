@@ -202,8 +202,8 @@ class Doc[T]:
     def seal(self, rec: T) -> None:
         """Publish ``rec`` as this document's final content, once: never replaced afterwards.
 
-        The bytes are those ``write`` would store, published by ``atomic-io``'s ``write_once_bytes`` (flushed to disk, then linked into place), so a reader sees no
-        file or the whole sealed one. Sealing the same bytes again is a no-op; different bytes (or any other file already at
+        The bytes are those ``write`` would store, published by ``atomic-io``'s ``write_once_bytes`` (flushed to disk, then linked into place),
+        so a reader sees no file or the whole sealed one. Sealing the same bytes again is a no-op; different bytes (or any other file already at
         ``path``) raise :class:`ConflictError` and change nothing. ``write`` does not know about a seal: the host keeps the sealed and
         the live document at different paths, as the duration evidence of task-loop does.
         """
