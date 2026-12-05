@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import enum
 import json
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,6 +50,7 @@ class McpClient:
     program: str | None = None
     install_dir: str | None = None
     app: str | None = None
+    config_dir_env: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,17 +70,31 @@ KNOWN_CLIENTS: tuple[McpClient, ...] = (
         app="Claude.app",
     ),
     McpClient("OpenCode", config=".config/opencode/opencode.json", servers_key="mcp", program="opencode", install_dir=".opencode/bin"),
+    McpClient(
+        "Codex",
+        config=".codex/config.toml",
+        servers_key="mcp_servers",
+        program="codex",
+        install_dir=".local/bin",
+        app="Codex.app",
+        config_dir_env="CODEX_HOME",
+    ),
 )
 
 
-def configured_servers(client: McpClient, home: Path) -> dict[str, object]:
+def configured_servers(client: McpClient, home: Path, *, env: Mapping[str, str] | None = None) -> dict[str, object]:
     """The server table in ``client``'s config; empty when the file is absent or unreadable."""
+    override = env.get(client.config_dir_env) if env is not None and client.config_dir_env is not None else None
+    path = Path(override) / Path(client.config).name if override else home / client.config
     try:
-        doc: object = json.loads((home / client.config).read_text(encoding="utf-8"))
+        content = path.read_text(encoding="utf-8")
+        doc: object = tomllib.loads(content) if path.suffix == ".toml" else json.loads(content)
     except (OSError, ValueError):
         return {}
     table = doc.get(client.servers_key) if isinstance(doc, dict) else None
-    return table if isinstance(table, dict) else {}
+    if not isinstance(table, dict):
+        return {}
+    return {name: settings for name, settings in table.items() if isinstance(settings, dict) and settings.get("enabled") is not False}
 
 
 def client_statuses(
@@ -114,6 +130,6 @@ def client_statuses(
     def state(client: McpClient) -> ClientState:
         if not installed(client):
             return ClientState.not_installed
-        return ClientState.connected if server in configured_servers(client, home) else ClientState.not_connected
+        return ClientState.connected if server in configured_servers(client, home, env=env) else ClientState.not_connected
 
     return tuple(ClientStatus(client.name, state(client)) for client in clients)

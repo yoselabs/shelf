@@ -18,6 +18,7 @@ for status in client_statuses("my-server", Path.home(), env=os.environ):
 | Claude Code | `claude` on PATH or in `~/.local/bin` | `.claude.json` | `mcpServers` |
 | Claude Desktop | `Claude.app` in `~/Applications` or `/Applications` | `Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers` |
 | OpenCode | `opencode` on PATH or in `~/.opencode/bin` | `.config/opencode/opencode.json` | `mcp` |
+| Codex | `codex` on PATH or in `~/.local/bin`, or `Codex.app` | `.codex/config.toml` (or `$CODEX_HOME/config.toml`) | `mcp_servers` |
 
 ## Rules
 
@@ -30,3 +31,7 @@ for status in client_statuses("my-server", Path.home(), env=os.environ):
 - `env` (the PATH the programs are found on), `applications` and `clients` are injectable; pass your own `McpClient` rows to
   check a client this table does not know yet. `ClientState` values are plain words —
   the display text is the caller's.
+
+Codex reads TOML. Disabled server entries (`enabled = false`) are not connected.
+Pass `env` to `configured_servers` as well as `client_statuses` to honor a client's
+`config_dir_env` override; it names a directory containing the config filename.

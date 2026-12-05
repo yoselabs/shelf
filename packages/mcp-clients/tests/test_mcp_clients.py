@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
 from mcp_clients import KNOWN_CLIENTS, ClientState, McpClient, client_statuses, configured_servers
 
 if TYPE_CHECKING:
@@ -45,6 +46,7 @@ def test_one_client_of_each_state(tmp_path: Path) -> None:
         "Claude Code": ClientState.connected,
         "Claude Desktop": ClientState.not_connected,
         "OpenCode": ClientState.not_installed,
+        "Codex": ClientState.not_installed,
     }
 
 
@@ -95,6 +97,7 @@ def test_order_follows_the_client_table(tmp_path: Path) -> None:
         "Claude Code",
         "Claude Desktop",
         "OpenCode",
+        "Codex",
     ]
 
 
@@ -109,3 +112,30 @@ def test_default_application_folders(tmp_path: Path) -> None:
     (tmp_path / "Applications" / "Claude.app").mkdir(parents=True)
     states = {s.name: s.state for s in client_statuses("srv", tmp_path, env={})}
     assert states["Claude Desktop"] is ClientState.not_connected
+
+
+@pytest.mark.parametrize("install", ["path", "folder", "desktop"])
+def test_codex_global_toml_connection(tmp_path: Path, install: str) -> None:
+    env = _env(tmp_path, ("codex",) if install == "path" else ())
+    if install == "folder":
+        _write(tmp_path / ".local/bin/codex", "#!/bin/sh\n")
+    if install == "desktop":
+        (tmp_path / "Applications/Codex.app").mkdir(parents=True)
+    _write(tmp_path / ".codex/config.toml", '[mcp_servers.srv]\nurl = "http://localhost:7842/mcp/"\n')
+    statuses = client_statuses("srv", tmp_path, env=env, applications=(tmp_path / "Applications",))
+    assert {s.name: s.state for s in statuses}["Codex"] is ClientState.connected
+
+
+@pytest.mark.parametrize("config", ["", "broken = [", '[mcp_servers]\nsrv = "invalid"', "[mcp_servers.srv]\nenabled = false"])
+def test_codex_invalid_or_disabled_is_not_connected(tmp_path: Path, config: str) -> None:
+    _write(tmp_path / ".codex/config.toml", config)
+    assert _states(tmp_path, ("codex",))["Codex"] is ClientState.not_connected
+
+
+def test_codex_home_overrides_default_config(tmp_path: Path) -> None:
+    other = tmp_path / "custom-codex"
+    _write(other / "config.toml", '[mcp_servers.srv]\nurl = "http://localhost:7842/mcp/"\n')
+    env = {**_env(tmp_path, ("codex",)), "CODEX_HOME": str(other)}
+    states = {s.name: s.state for s in client_statuses("srv", tmp_path, env=env, applications=())}
+    assert states["Codex"] is ClientState.connected
+    assert not (tmp_path / ".codex/config.toml").exists()

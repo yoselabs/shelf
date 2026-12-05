@@ -4894,7 +4894,7 @@ dev = [
 
 [[package]]
 name = "mcp-clients"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/mcp-clients" }
 dependencies = [
     { name = "child-env" },
