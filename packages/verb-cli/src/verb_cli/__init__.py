@@ -19,7 +19,6 @@ what the caller annotates with, not what this module imports.
 from __future__ import annotations
 
 import argparse
-import enum
 import functools
 import inspect
 import json
@@ -27,6 +26,7 @@ import operator
 import types
 import typing
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -69,7 +69,7 @@ class FlagJsonError(VerbCliError):
         super().__init__(f"{flag}: invalid JSON ({cause})")
 
 
-_Choices = tuple[tuple[object, ...] | None, type[enum.Enum] | None]  # a closed set of values, and the Enum it came from
+_Choices = tuple[tuple[object, ...] | None, type[Enum] | None]  # a closed set of values, and the Enum it came from
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +86,7 @@ class FlagSpec:
     positional: bool = False
     variadic: bool = False
     choices: tuple[object, ...] | None = None
-    enum: type[enum.Enum] | None = None
+    enum: type[Enum] | None = None
     repeat: type | None = None
 
 
@@ -118,7 +118,7 @@ def _choices_of(base: object) -> _Choices:
     if typing.get_origin(base) is typing.Literal:
         values = typing.get_args(base)
         return (values, None) if values and len({type(v) for v in values}) == 1 else (None, None)
-    if isinstance(base, type) and issubclass(base, enum.Enum):
+    if isinstance(base, type) and issubclass(base, Enum):
         values = tuple(m.value for m in base)
         return (values, base) if values and len({type(v) for v in values}) == 1 else (None, None)
     return None, None

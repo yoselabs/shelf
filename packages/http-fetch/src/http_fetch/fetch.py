@@ -9,10 +9,11 @@ failure (timeout, connection error, proxy error, non-2xx) — every outcome maps
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+from typing import TYPE_CHECKING, NotRequired, cast
 
 from curl_cffi import requests as cr
 from curl_cffi.requests import exceptions as ce
+from typing_extensions import TypedDict
 
 from .models import FetchOutcome, FetchVerdict
 
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
     from curl_cffi.requests.session import ProxySpec
 
 
-class _RequestOptions(TypedDict):
+class _RequestOptions(TypedDict, closed=True):  # closed: an open TypedDict spread by `**` types every extra key as `object` (PEP 728)
     headers: dict[str, str]
     timeout: float
     allow_redirects: bool

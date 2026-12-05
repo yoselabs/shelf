@@ -14,7 +14,6 @@ from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
 from curl_cffi import CurlInfo, CurlOpt, requests
-from curl_cffi.requests.exceptions import RequestException
 from curl_cffi.requests.exceptions import Timeout as CurlTimeout
 
 
@@ -190,7 +189,7 @@ class LinkChecker:
             return LinkResult(LinkState.dead, f"HTTP {reply.status}")
         except (TimeoutError, CurlTimeout):
             return LinkResult(LinkState.dead, "timeout")
-        except (OSError, ValueError, RequestException) as error:
+        except (OSError, ValueError) as error:  # RequestException is an OSError
             # Diagnostics omit URLs, which may contain consumer-owned credentials.
             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
             return LinkResult(LinkState.dead, reason[:80])

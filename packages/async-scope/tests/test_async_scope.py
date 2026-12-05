@@ -80,7 +80,7 @@ async def test_two_failures_are_raised_together_in_close_order() -> None:
     await scope.enter(_Res(log, "closed-last", fail_exit=True))
     await scope.enter(_Res(log, "closed-first", fail_exit=True))
 
-    with pytest.raises(ExceptionGroup) as caught:
+    with pytest.RaisesGroup(RuntimeError, RuntimeError) as caught:
         await scope.aclose()
     # LIFO, so `closed-first` exits first.
     assert [str(e) for e in caught.value.exceptions] == ["closed-first refused to close", "closed-last refused to close"]

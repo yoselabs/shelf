@@ -1,6 +1,6 @@
 # The shelf constitution
 
-Small on purpose. A constitution that grows long is already failing. Ten articles.
+Small on purpose. A constitution that grows long is already failing. Eleven articles.
 
 Seeded from a2kay's AGENTS.md (whole-codebase Definition of Done, no carve-outs), its glossary
 discipline (one canonical name per concept), the primitive-shelf rule-of-three, and R154's factory
@@ -191,3 +191,23 @@ no reason the shelf adapts to it.
   (the text of its errors, its exit codes, its cache rules) is a parameter the shelf takes; the mechanism and the default are the shelf's.
 Check: review. A change that bends a shelf piece to an app's existing shape, with no need behind it, is rejected; a probe note
 separates the needs it found from the shapes it saw.
+
+### XI. Blueprint ships the newest; every version bump is read, not just taken.
+(Owner, 2026-12-04.) Blueprint's job is to hand every repo the most modern toolchain and practice: the newest stable linter,
+type checker, test runner and config idiom, not the version that happened to work. A pin that lags is a defect, not a safe default.
+- **A bump has two halves.** (1) Move the pin. (2) **Assess what the new version introduced** between the locked version and
+  the newest one: read the changelog or release notes for every version in between (new rules, flags, defaults, deprecations,
+  config keys, speedups, replaced workarounds). Skipping (2) makes the bump a drift, not an upgrade.
+- **Assess the newest, ignoring our own limits.** The newest release counts, pre-releases included (beta, rc, dev, nightly).
+  An existing cap or range (`<9.2`, `<3`) is not a reason to skip a version: it is what the assessment may overturn. A pre-release
+  is read for what is coming and tried in a scratch run; it is pinned only when it earns it, otherwise its findings wait as a bead
+  until the stable release.
+- **Use an opportunity in the same change, merged into one picture.** A new rule worth enabling, a flag that deletes a
+  workaround, a config key that replaces a script, a deprecation to clear: adopt it now (Article III: leave it smaller) and in
+  the blueprint profile and preset too, so every repo inherits it. Opportunities from every tool are weighed together and land
+  as one coherent change, not as scattered per-tool tweaks. An opportunity seen and deferred becomes a bead with the version and link, never a note.
+- **A blocked bump is recorded, not forgotten.** A cap (`<9.2`) carries the reason and the condition that lifts it, beside the
+  pin. Blueprint's own caps are no exception: a `<` that holds consumers back needs the same reason.
+- **The bump records the assessment.** The commit or bead comment lists, per tool: old → new, what changed that matters, what
+  was adopted, what was skipped and why. "No relevant changes" is a valid line only after the notes were read.
+Check: review. A bump whose message names no assessment is rejected. (No automated check yet that flags a pin behind latest.)

@@ -42,11 +42,14 @@ class Target:
     repo: Annotated[str, Field(description="the repository")] = "."
 
 
+_Words = list[str] | None
+
+
 class Tasks:
     """Tasks of a repo."""
 
     @verbs.read(open_world=False)
-    async def list(self, repo: str = ".", *, words: Annotated[list[str] | None, POSITIONAL] = None) -> dict[str, object]:
+    async def list(self, repo: str = ".", *, words: Annotated[_Words, POSITIONAL] = None) -> dict[str, object]:
         """List the tasks."""
         return {"repo": repo, "words": words}
 

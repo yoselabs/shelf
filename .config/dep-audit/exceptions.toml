@@ -3,13 +3,6 @@
 # Prefer upgrading the package. Baseline: the audit was added 2026-11-26 and found these; none is triaged yet.
 
 [[exception]]
-package = "anyio"
-version = "4.14.1"
-ids = ["PYSEC-2026-4023", "PYSEC-2026-4024", "PYSEC-2026-4025"]
-reason = "baseline 2026-11-26: found when the audit was added, not yet triaged"
-until = 2026-12-26
-
-[[exception]]
 package = "authlib"
 version = "1.7.2"
 ids = ["CVE-2026-116672", "CVE-2026-96760", "PYSEC-2026-4354", "PYSEC-2026-4355", "PYSEC-2026-4356", "PYSEC-2026-4357", "PYSEC-2026-4358", "PYSEC-2026-4359", "PYSEC-2026-4360"]

@@ -125,7 +125,8 @@ class AppError(Exception):
             if kind not in _CORE_KINDS and "retryable" not in own:
                 ext_default = _extension_default_retryable(kind)
                 if ext_default is not None:
-                    cls.retryable = ext_default
+                    # a class-level default; pyrefly 1.5 rejects `cls.x = ...` on a field declared for instances
+                    type.__setattr__(cls, "retryable", ext_default)
         cls._resolve_http_status(own)
         if "code" not in own and not abstract:
             msg = (
