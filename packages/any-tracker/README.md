@@ -32,4 +32,4 @@ for done in apply(tracker, steps):                # ApplyError on a stale or fai
 | any | two open on one key | `Warn("duplicate_key")`, nothing written |
 | none | labelled, no key | `Warn("unkeyed")` |
 
-A task is the same when the fingerprint of its title, body and acceptance is (`Item.acceptance`: what must be true for the task to be done, written by the caller; required on an owed item). `Held.touched`: claimed, in progress, or holding a comment.
+A task is the same when the fingerprint of its title, body and acceptance is (`Item.acceptance`: what must be true for the task to be done, written by the caller; required on any item with a title). `Held.touched`: claimed, in progress, or holding a comment.

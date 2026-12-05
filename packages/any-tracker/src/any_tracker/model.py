@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 from content_digest import digest_text
@@ -9,8 +10,8 @@ from content_digest import digest_text
 
 def fingerprint(title: str, body: str, acceptance: str = "") -> str:
     """A hash of a task's title, body and acceptance, line endings and outer blanks aside, so a tracker that trims still reads equal."""
-    text = "\n".join(part.replace("\r\n", "\n").strip() for part in (title, body, acceptance))
-    return digest_text(text, length=16)
+    parts = [part.replace("\r\n", "\n").strip() for part in (title, body, acceptance)]
+    return digest_text(json.dumps(parts), length=16)  # a list, so no part can run into the next
 
 
 @dataclass(frozen=True)
@@ -20,8 +21,9 @@ class Item:
     ``owed`` False says the work is done: the task closes. A done item with a title refreshes the task's text first when it differs;
     one with no title leaves the text alone.
 
-    ``acceptance`` is what must be true for the task to be done, written by the caller who knows it. An owed item cannot leave it
-    empty; a done one that leaves it empty keeps the task's own on a refresh.
+    ``acceptance`` is what must be true for the task to be done, written by the caller who knows it. An item with a title, owed or
+    done, cannot leave it empty (a write carries all three); a done item with no title
+    writes nothing.
     """
 
     key: str
@@ -38,8 +40,8 @@ class Item:
         if self.owed and not self.title.strip():
             msg = f"an owed item needs a title: {self.key!r}"
             raise ValueError(msg)
-        if self.owed and not self.acceptance.strip():
-            msg = f"an owed item needs acceptance, what must be true for it to be done: {self.key!r}"
+        if self.title.strip() and not self.acceptance.strip():
+            msg = f"an item with a title needs acceptance, what must be true for it to be done: {self.key!r}"
             raise ValueError(msg)
 
     @property

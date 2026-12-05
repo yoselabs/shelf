@@ -137,13 +137,24 @@ def test_an_item_without_a_key_or_an_owed_title_or_acceptance_is_refused(bad: ob
         bad()  # type: ignore[operator]
 
 
-def test_an_owed_item_without_acceptance_names_its_key() -> None:
+@pytest.mark.parametrize("owed", [True, False])
+def test_an_item_with_a_title_but_no_acceptance_names_its_key(owed: bool) -> None:
     with pytest.raises(ValueError, match=r"acceptance.*'kb:a'"):
-        Item("kb:a", "T")
+        Item("kb:a", "T", owed=owed)
 
 
-def test_a_done_item_may_leave_the_acceptance_empty() -> None:
+def test_a_done_item_with_no_title_needs_no_acceptance() -> None:
     assert Item("a", owed=False).acceptance == ""
+
+
+def test_a_done_item_equal_to_its_task_closes_without_a_refresh() -> None:
+    [step] = plan([item("a", owed=False)], [held("a")]).steps
+    assert isinstance(step, Close) and step.refresh is None
+
+
+def test_text_cannot_move_between_the_parts_of_a_fingerprint() -> None:
+    assert fingerprint("T", "x\ny", "z") != fingerprint("T", "x", "y\nz")
+    assert fingerprint("a\nb", "", "c") != fingerprint("a", "b", "c")
 
 
 def test_steps_come_in_key_order_whatever_the_input_order() -> None:

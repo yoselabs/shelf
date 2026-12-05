@@ -12,7 +12,7 @@ import pytest
 from beads_client import Bd, BdError, BdRun, NewBead
 from beads_client.testing import FakeBdRunner
 
-from any_tracker import Item, TrackerError, apply, plan
+from any_tracker import Close, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
 from any_tracker.testing import Rig, tracker_contract
 
@@ -166,16 +166,17 @@ def test_a_task_with_the_old_constant_acceptance_is_rewritten_once_then_settles(
     assert not plan(items, tracker.list(LABEL))
 
 
-def test_a_done_item_without_acceptance_refreshes_the_text_and_keeps_the_acceptance() -> None:
+def test_a_done_item_equal_to_its_task_closes_bare_and_a_changed_one_refreshes_first() -> None:
     fake = FakeBdRunner()
     tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
-    apply(tracker, plan([Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds")], []))
-    apply(tracker, plan([Item("kb:a", "Alpha 2", "body", (LABEL,), owed=False)], tracker.list(LABEL)))
-    assert (fake.beads["fake-1"]["title"], fake.beads["fake-1"]["acceptance_criteria"], fake.beads["fake-1"]["status"]) == (
-        "Alpha 2",
-        "alpha holds",
-        "closed",
-    )
+    owed = Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds")
+    apply(tracker, plan([owed], []))
+    done = replace(owed, owed=False)
+    [bare] = plan([done], tracker.list(LABEL)).steps
+    assert isinstance(bare, Close) and bare.refresh is None
+    fresh = replace(done, acceptance="alpha holds, finally")
+    apply(tracker, plan([fresh], tracker.list(LABEL)))
+    assert (fake.beads["fake-1"]["acceptance_criteria"], fake.beads["fake-1"]["status"]) == ("alpha holds, finally", "closed")
 
 
 def test_a_bd_failure_is_a_tracker_failure() -> None:
@@ -273,3 +274,15 @@ def test_a_real_bd_writes_a_real_acceptance_on_create_and_rewrite_and_reads_it_b
     apply(tracker, plan(changed, tracker.list(LABEL)))
     assert not plan(changed, tracker.list(LABEL))
     assert [r.acceptance for r in tracker.history(tracker.list(LABEL)[0])][-1] == "alpha holds, and so does its docs"
+
+
+@pytest.mark.slow(budget=60, reason="a real bd database: every call starts the bd process, about a second each")
+def test_a_real_bd_closes_a_done_item_equal_to_its_task_with_no_refresh(real_bd: tuple[Bd, Bd]) -> None:
+    bd, _ = real_bd
+    tracker = BeadsTracker(bd)
+    owed = Item("kb:a", "Alpha", "body", (LABEL,), acceptance="  alpha holds:\n- one\n")
+    apply(tracker, plan([owed], tracker.list(LABEL)))
+    [step] = plan([replace(owed, owed=False)], tracker.list(LABEL)).steps
+    assert isinstance(step, Close) and step.refresh is None
+    apply(tracker, plan([replace(owed, owed=False)], tracker.list(LABEL)))
+    assert tracker.list(LABEL)[0].closed

@@ -79,7 +79,7 @@ class FakeTracker:
 
     def update(self, held: Held, item: Item, /) -> Held:
         t = self._task(held)
-        t.title, t.body, t.acceptance = item.title, item.body, item.acceptance or t.acceptance
+        t.title, t.body, t.acceptance = item.title, item.body, item.acceptance
         self._note(t)
         return replace(held, fingerprint=item.fingerprint)
 

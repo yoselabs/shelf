@@ -115,7 +115,7 @@ class BeadsTracker:
                 held.id,
                 title=item.title,
                 description=_written(item.body),
-                acceptance=item.acceptance or None,  # a done item may carry none: leave the task's own
+                acceptance=item.acceptance,
                 if_status=status,
                 if_assignee=assignee,
             )
