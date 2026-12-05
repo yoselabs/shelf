@@ -534,6 +534,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "no shelf package imports a consumer app"
 type = "forbidden"
+broken_contract_guidance = "The arrow points up: a shelf package never imports a consumer app. If you need a consumer type, the dependency is backwards; move the thing to the shelf or pass it in."
 source_modules = [
     "any_local_service",
     "a2effect",
@@ -644,6 +645,7 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "shelf packages are independent except declared edges"
 type = "independence"
+broken_contract_guidance = "A new edge between shelf packages must be declared in ignore_imports with its reason; otherwise the coupling is a missing package or a wrong boundary."
 modules = [
     "any_local_service",
     "a2effect",
@@ -1241,3 +1243,9 @@ repo-tests = "tests"
 "test_test_budget.py" = ["tools/*"]
 "test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
+
+# import-linter 2.17: a `_private` module is importable only inside its parent package.
+[[tool.importlinter.contracts]]
+name = "a private module is imported only inside its own package"
+type = "private_modules"
+broken_contract_guidance = "Import the package's public name instead; if the thing is needed outside, make it public (drop the underscore) or add a public re-export."

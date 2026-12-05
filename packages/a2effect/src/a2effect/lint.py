@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from a2effect._lint._core import LintMessage
+    from a2effect._lint import LintMessage
 
 
 def discover_rules() -> dict[str, Callable[..., Iterable[LintMessage]]]:
