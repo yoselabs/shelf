@@ -52,7 +52,7 @@ def _unwritten(pytester: pytest.Pytester) -> None:
 
 @when("the suite runs with strict markers")
 def _runs(pytester: pytest.Pytester, run: dict[str, RunResult]) -> None:
-    run["result"] = pytester.runpytest("--strict-markers")
+    run["result"] = pytester.runpytest_subprocess("--strict-markers")  # in-process shares sys.modules with real test modules
 
 
 @then(parsers.parse("the scenario is reported as {outcome}"))
