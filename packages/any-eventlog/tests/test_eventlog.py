@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -132,10 +133,10 @@ def test_the_state_does_not_depend_on_the_order_lines_were_written(
     events = [event(i, kind, value) for i, (kind, value) in enumerate(steps)]
     shuffled = list(events)
     rng.shuffle(shuffled)  # type: ignore[attr-defined]
-    ordered, scrambled = (make(tmp_path_factory.mktemp("log") / "log.jsonl") for _ in range(2))
-    for item in events:
-        ordered.append(item)
-    for item in shuffled:
-        scrambled.append(item)
+    paths = [tmp_path_factory.mktemp("log") / "log.jsonl" for _ in range(2)]
+    # Replay order is the property: writing fixtures once avoids measuring per-event fsync.
+    for path, items in zip(paths, (events, shuffled), strict=True):
+        path.write_text("".join(json.dumps(asdict(item)) + "\n" for item in items), encoding="utf-8")
+    ordered, scrambled = map(make, paths)
     assert scrambled.state() == ordered.state()
     assert scrambled.events() == ordered.events()
