@@ -52,13 +52,6 @@ reason = "baseline 2026-11-26: found when the audit was added, not yet triaged"
 until = 2026-12-26
 
 [[exception]]
-package = "filelock"
-version = "3.29.6"
-ids = ["CVE-2026-112907", "CVE-2026-112909", "CVE-2026-112910", "CVE-2026-112913", "CVE-2026-112915", "CVE-2026-112935", "CVE-2026-112936", "CVE-2026-112939", "CVE-2026-112940"]
-reason = "baseline 2026-11-26: found when the audit was added, not yet triaged"
-until = 2026-12-26
-
-[[exception]]
 package = "joserfc"
 version = "1.7.3"
 ids = ["CVE-2026-119283", "CVE-2026-119284"]
