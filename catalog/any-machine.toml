@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-machine"
+kind = "any-lib"
+tier = "T1"
+release = "any-machine-v0.1.0"
+capability = "Stop spreading which-state-may-follow-which across if chains and SQL guards — a transition table over an enum of states and an enum of events, transition(current, event) returning a typed outcome (shifted, barred with an enum cause, lost the race), the write applied through sqlite-store's compare-and-swap when a row is given, and a test helper that proves no unreachable state, no dead end and no undeclared move."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New work ordered by the owner on 2026-12-05 after the task-loop migration analysis called it a pattern, not a library. Stands alone, not an extension of any-eventlog (ADR 0007 tested: that package folds an append-only file of events with one reducer per kind and stores nothing mutable; a guard over one stored row shares no code with it, and its reducer shape cannot say 'barred' or 'raced'). Read: any-work Status (first consumer, expressed in a test only, any-work and task-spec untouched), task-loop attempt/step/hold states at cutoff-2026-12-03 and yosefactory's declaration tables; both keep their transition rules in guards beside their rows, which is the thing this replaces. Only transitions, no payload checks, no timers, no hooks. Born candidate."

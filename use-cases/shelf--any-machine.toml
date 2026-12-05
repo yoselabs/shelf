@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "shelf"
+software = "any-machine"
+why = "any-work's Status (pending, done, permanent, quarantined, cancelled) and task-spec's status are implicit machines: which status may follow which lives in UPDATE ... WHERE guards and match arms, so a wrong move is found only by reading them all."
+needs = "A transition table over a StrEnum of states and a StrEnum of events, transition(current, event) returning a typed outcome with an enum cause, the write through sqlite-store cas_update, and a test helper proving reachability, no dead end and no undeclared move."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired

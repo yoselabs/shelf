@@ -1,0 +1,10 @@
+seq = 221
+date = "2026-12-05"
+event = "delivery"
+software = "any-machine"
+release = "any-machine-v0.1.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "First release: Machine(moves, initial, terminal).transition(current, event, at=Cell) returns Shifted, Barred(cause: BarCause) or Raced, the write through sqlite-store cas_update; any_machine.testing.check_machine proves no unreachable state, no dead end, no undeclared move. any-work's Status machine is expressed and checked against the real Work in a test; any-work and task-spec are not changed. Stands alone: any-eventlog folds an append-only file, it does not guard a stored row."

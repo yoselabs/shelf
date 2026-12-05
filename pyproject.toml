@@ -69,6 +69,7 @@ any-question = { workspace = true }
 any-allowlist = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
+any-machine = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -346,6 +347,7 @@ testpaths = [
     "packages/any-allowlist/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
+    "packages/any-machine/tests",
     "packages/convert-md/tests",
     "packages/dom-schema/tests",
     "packages/duckdb-sidecar/tests",
@@ -478,6 +480,7 @@ root_packages = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_machine",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -596,6 +599,7 @@ source_modules = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_machine",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -716,6 +720,7 @@ modules = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_machine",
     "content_extract",
     "convert_md",
     "dir_trust",
@@ -861,6 +866,7 @@ ignore_imports = [
     "any_predictable.exhaustive -> any_arch",
     "any_predictable.exhaustive -> any_arch.source",
     "any_predictable.closed_sets -> any_arch.source",
+    "any_machine -> sqlite_store",
     "any_work.schema -> sqlite_store",
     "any_work.work -> sqlite_store",
     "any_eventlog -> jsonl_log",
