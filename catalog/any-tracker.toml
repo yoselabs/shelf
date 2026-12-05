@@ -2,7 +2,7 @@
 name = "any-tracker"
 kind = "any-lib"
 tier = "T1"
-release = "any-tracker-v0.1.2"
+release = "any-tracker-v0.2.0"
 capability = "Stop caring which tracker holds your tasks — a protocol keyed by an external ref (list, create, update, close, reopen, comment, history), a pure plan from wanted items and held tasks (create, rewrite, close, reopen, warn), writes fenced on the state that was read so a stale read fails loudly instead of duplicating, and a bd adapter."
 implementation = "ours"
 status = "candidate"

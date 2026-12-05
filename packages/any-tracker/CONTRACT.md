@@ -3,7 +3,7 @@
 Status: **candidate**. Shape: flexible. Protection is not yet earned by a live consumer.
 
 `plan(wanted, held, policy)` is pure: no I/O, no clock, steps in key order, the same input the same plan. `held` is a list of plain
-`Held(id, key, fingerprint, closed, touched, version)`, never a client, so a cached read can stand in for a fresh one. Two wanted
+`Held(id, key, fingerprint, closed, touched, version)` (the fingerprint is of title, body and acceptance), never a client, so a cached read can stand in for a fresh one. Two wanted
 items on one key raise `ValueError`; two open tasks on one key are a `Warn`, never a guess.
 
 `Tracker` keys a task by an external ref it holds. `create` refuses with `TrackerError("key_held")` when any task holds the key (a

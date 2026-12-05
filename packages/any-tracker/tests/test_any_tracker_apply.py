@@ -14,7 +14,7 @@ LABEL = "kb"
 
 
 def item(key: str, title: str = "T", body: str = "b", *, owed: bool = True) -> Item:
-    return Item(key, title, body, (LABEL,), owed)
+    return Item(key, title, body, (LABEL,), owed, "ok")
 
 
 def test_the_fake_meets_the_contract() -> None:

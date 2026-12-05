@@ -10,12 +10,21 @@ from any_tracker import Close, Create, Held, Item, Policy, Reopen, Rewrite, Warn
 from any_tracker.plan import DONE, GONE
 
 
-def item(key: str, title: str = "T", body: str = "b", *, owed: bool = True) -> Item:
-    return Item(key, title, body, ("kb",), owed)
+def item(key: str, title: str = "T", body: str = "b", *, owed: bool = True, acceptance: str = "ok") -> Item:
+    return Item(key, title, body, ("kb",), owed, acceptance)
 
 
-def held(key: str, task_id: str = "h-1", *, title: str = "T", body: str = "b", closed: bool = False, touched: bool = False) -> Held:
-    return Held(task_id, key, fingerprint(title, body), closed, touched, "v")
+def held(
+    key: str,
+    task_id: str = "h-1",
+    *,
+    title: str = "T",
+    body: str = "b",
+    acceptance: str = "ok",
+    closed: bool = False,
+    touched: bool = False,
+) -> Held:
+    return Held(task_id, key, fingerprint(title, body, acceptance), closed, touched, "v")
 
 
 def kinds(wanted: list[Item], have: list[Held], policy: Policy | None = None) -> list[str]:
@@ -33,6 +42,22 @@ def test_a_current_task_needs_nothing() -> None:
 def test_a_changed_title_or_body_rewrites() -> None:
     assert kinds([item("a", title="New")], [held("a")]) == ["Rewrite"]
     assert kinds([item("a", body="new")], [held("a")]) == ["Rewrite"]
+
+
+def test_a_changed_acceptance_rewrites() -> None:
+    assert kinds([item("a", acceptance="new")], [held("a")]) == ["Rewrite"]
+    assert not plan([item("a", acceptance="ok\r\n")], [held("a", acceptance=" ok")])
+
+
+def test_a_task_written_with_the_old_constant_acceptance_is_rewritten_once() -> None:
+    old = held("a", acceptance="The work this task names is done.")
+    assert kinds([item("a")], [old]) == ["Rewrite"]
+    assert not plan([item("a")], [held("a")])
+
+
+def test_the_acceptance_is_part_of_the_fingerprint() -> None:
+    assert fingerprint("T", "b", "x") != fingerprint("T", "b", "y")
+    assert fingerprint("T", "b", " x\r\n") == fingerprint("T", "b", "x")
 
 
 def test_the_text_compares_without_outer_blanks_or_line_ending_style() -> None:
@@ -106,10 +131,19 @@ def test_two_wanted_items_on_one_key_raise() -> None:
         plan([item("a"), item("a", "Other")], [])
 
 
-@pytest.mark.parametrize("bad", [lambda: Item(" "), lambda: Item("a", title=" ")])
-def test_an_item_without_a_key_or_an_owed_title_is_refused(bad: object) -> None:
+@pytest.mark.parametrize("bad", [lambda: Item(" "), lambda: Item("a", title=" "), lambda: Item("a", "T", acceptance=" \n")])
+def test_an_item_without_a_key_or_an_owed_title_or_acceptance_is_refused(bad: object) -> None:
     with pytest.raises(ValueError, match="needs a"):
         bad()  # type: ignore[operator]
+
+
+def test_an_owed_item_without_acceptance_names_its_key() -> None:
+    with pytest.raises(ValueError, match=r"acceptance.*'kb:a'"):
+        Item("kb:a", "T")
+
+
+def test_a_done_item_may_leave_the_acceptance_empty() -> None:
+    assert Item("a", owed=False).acceptance == ""
 
 
 def test_steps_come_in_key_order_whatever_the_input_order() -> None:

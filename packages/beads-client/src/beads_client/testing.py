@@ -63,7 +63,18 @@ class FakeBdRunner:
         "show": frozenset(),
         "list": frozenset({"-n", "--all", "--status", "--label", "--external-ref"}),
         "update": frozenset(
-            {"--title", "--description", "--status", "--assignee", "--notes", "--claim", "--set-metadata", "--if-status", "--if-assignee"}
+            {
+                "--title",
+                "--description",
+                "--acceptance",
+                "--status",
+                "--assignee",
+                "--notes",
+                "--claim",
+                "--set-metadata",
+                "--if-status",
+                "--if-assignee",
+            }
         ),
         "close": frozenset({"--reason", "--force"}),
         "comments": frozenset(),
@@ -133,7 +144,7 @@ class FakeBdRunner:
 
     def _record(self, bead_id: str) -> None:
         row = self.beads[bead_id]
-        issue = {k: row.get(k, "") for k in ("id", "title", "description", "status")}
+        issue = {k: row.get(k, "") for k in ("id", "title", "description", "status", "acceptance_criteria")}
         self._history.setdefault(bead_id, []).append(
             {
                 "CommitHash": f"c{sum(map(len, self._history.values()))}",
@@ -149,6 +160,7 @@ class FakeBdRunner:
             return BdRun(1, "", f"issue {bead_id} already exists")
         row: dict[str, object] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
         row["description"] = flags.get("--description", [""])[0]
+        row["acceptance_criteria"] = flags.get("--acceptance", [""])[0]
         row["created_at"] = f"t{len(self.beads) + 1:06d}"  # bd's is a timestamp; this orders the same way
         if "--external-ref" in flags:
             row["external_ref"] = flags["--external-ref"][0]
@@ -193,7 +205,13 @@ class FakeBdRunner:
             if holder and holder != actor:
                 return BdRun(1, "", f"Error updating {bead_id}: issue already claimed by {holder}")
             row["assignee"], row["status"] = actor, "in_progress"
-        for flag, key in (("--title", "title"), ("--description", "description"), ("--status", "status"), ("--assignee", "assignee")):
+        for flag, key in (
+            ("--title", "title"),
+            ("--description", "description"),
+            ("--acceptance", "acceptance_criteria"),
+            ("--status", "status"),
+            ("--assignee", "assignee"),
+        ):
             if flag in flags:
                 row[key] = flags[flag][0]
         if flags.get("--status") == ["open"]:

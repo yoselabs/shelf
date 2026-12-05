@@ -246,3 +246,12 @@ def test_history_malformed_reply_raises(bd: Bd, script: Script, out: str) -> Non
     with pytest.raises(BdError) as e:
         bd.history("z-1")
     assert e.value.kind == "malformed"
+
+
+def test_history_reads_the_acceptance_criteria_and_a_change_of_only_that_is_a_state(bd: Bd, script: Script) -> None:
+    def row(when: str, acceptance: str) -> dict[str, object]:
+        issue = {"id": "z-1", "title": "A", "description": "d", "status": "open", "acceptance_criteria": acceptance}
+        return {"CommitHash": when, "CommitDate": when, "Issue": issue}
+
+    script.say(json.dumps([row("t1", "new"), row("t0", "old")]))
+    assert [r.acceptance_criteria for r in bd.history("z-1")] == ["old", "new"]

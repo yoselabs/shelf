@@ -51,7 +51,7 @@ def test_a_key_held_by_a_task_without_the_label_is_never_duplicated() -> None:
 
 
 def apply_create(tracker: BeadsTracker) -> None:
-    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
 
 
 def test_a_second_holder_that_appears_during_a_create_is_closed_and_reported() -> None:
@@ -85,7 +85,7 @@ def test_the_earliest_of_two_racing_creates_keeps_the_key() -> None:
                 fake.beads["rival-1"] = {"id": "rival-1", "title": "r", "status": "open", "external_ref": "kb:a", "created_at": "z"}
         return out
 
-    made = BeadsTracker(Bd("sync", exe="bd", run=racing)).create(Item("kb:a", "Alpha", "", (LABEL,)))
+    made = BeadsTracker(Bd("sync", exe="bd", run=racing)).create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
     assert (fake.beads[made]["status"], fake.beads["rival-1"]["status"]) == ("open", "open")  # the rival's own run closes it
 
 
@@ -93,7 +93,7 @@ def test_a_claimed_task_closes_over_the_refusal_of_a_non_assignee() -> None:
     fake = FakeBdRunner()
     sync, other = Bd("sync", exe="bd", run=fake), Bd("someone", exe="bd", run=fake)
     tracker = BeadsTracker(sync)
-    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
     other.claim("fake-1")
     done = apply(tracker, plan([], tracker.list(LABEL)))
     assert [d.line for d in done] == ["close fake-1 kb:a"]
@@ -104,7 +104,7 @@ def test_the_syncs_own_comment_does_not_make_a_task_touched() -> None:
     fake = FakeBdRunner()
     sync, other = Bd("sync", exe="bd", run=fake), Bd("someone", exe="bd", run=fake)
     tracker = BeadsTracker(sync)
-    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
     tracker.comment(tracker.list(LABEL)[0], "Closed by the sync")
     assert not tracker.list(LABEL)[0].touched
     other.comment("fake-1", "a person wrote this")
@@ -115,7 +115,7 @@ def test_the_syncs_own_comment_does_not_make_a_task_touched() -> None:
 def test_a_version_this_adapter_did_not_write_is_a_tracker_error(version: str) -> None:
     fake = FakeBdRunner()
     tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
-    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
     held = replace(tracker.list(LABEL)[0], version=version)
     with pytest.raises(TrackerError) as refused:
         tracker.close(held, "why")
@@ -127,7 +127,7 @@ def test_a_body_that_is_the_empty_placeholder_is_refused_on_write(body: str) -> 
     fake = FakeBdRunner()
     tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
     with pytest.raises(TrackerError) as refused:
-        tracker.create(Item("kb:a", "Alpha", body, (LABEL,)))
+        tracker.create(Item("kb:a", "Alpha", body, (LABEL,), acceptance="alpha holds"))
     assert refused.value.kind == "failed"
     assert not fake.beads
 
@@ -135,8 +135,47 @@ def test_a_body_that_is_the_empty_placeholder_is_refused_on_write(body: str) -> 
 def test_the_history_of_an_empty_body_reads_empty() -> None:
     fake = FakeBdRunner()
     tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
-    tracker.create(Item("kb:a", "Alpha", "", (LABEL,)))
+    tracker.create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
     assert [r.body for r in tracker.history(tracker.list(LABEL)[0])] == [""]
+
+
+def test_the_acceptance_is_written_on_create_and_rewrite_and_read_back_into_the_fingerprint() -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    items = [Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds\n- one")]
+    apply(tracker, plan(items, tracker.list(LABEL)))
+    assert fake.beads["fake-1"]["acceptance_criteria"] == "alpha holds\n- one"
+    assert not plan(items, tracker.list(LABEL))  # a task written once and read back plans zero writes
+    changed = [replace(items[0], acceptance="alpha really holds")]
+    apply(tracker, plan(changed, tracker.list(LABEL)))
+    assert fake.beads["fake-1"]["acceptance_criteria"] == "alpha really holds"
+    assert not plan(changed, tracker.list(LABEL))
+    assert [r.acceptance for r in tracker.history(tracker.list(LABEL)[0])] == ["alpha holds\n- one", "alpha really holds"]
+
+
+def test_a_task_with_the_old_constant_acceptance_is_rewritten_once_then_settles() -> None:
+    fake = FakeBdRunner()
+    bd = Bd("sync", exe="bd", run=fake)
+    bd.create(
+        NewBead("Alpha", description="body", acceptance_criteria="The work this task names is done.", labels=(LABEL,), external_ref="kb:a")
+    )
+    tracker = BeadsTracker(bd)
+    items = [Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds")]
+    assert [type(s).__name__ for s in plan(items, tracker.list(LABEL)).steps] == ["Rewrite"]
+    apply(tracker, plan(items, tracker.list(LABEL)))
+    assert not plan(items, tracker.list(LABEL))
+
+
+def test_a_done_item_without_acceptance_refreshes_the_text_and_keeps_the_acceptance() -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    apply(tracker, plan([Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds")], []))
+    apply(tracker, plan([Item("kb:a", "Alpha 2", "body", (LABEL,), owed=False)], tracker.list(LABEL)))
+    assert (fake.beads["fake-1"]["title"], fake.beads["fake-1"]["acceptance_criteria"], fake.beads["fake-1"]["status"]) == (
+        "Alpha 2",
+        "alpha holds",
+        "closed",
+    )
 
 
 def test_a_bd_failure_is_a_tracker_failure() -> None:
@@ -209,8 +248,28 @@ def test_a_real_bd_settles_a_plan_with_text_bd_may_reshape(real_bd: tuple[Bd, Bd
     bd, _ = real_bd
     tracker = BeadsTracker(bd)
     items = [
-        Item("kb:x", "Title with: colon", "  lead\n\n- list\n\n```\ncode\n```\n\ntrailing  \n\n", (LABEL,)),
-        Item("kb:y", "Empty body", "", (LABEL,)),
+        Item(
+            "kb:x",
+            "Title with: colon",
+            "  lead\n\n- list\n\n```\ncode\n```\n\ntrailing  \n\n",
+            (LABEL,),
+            acceptance="  x holds:\n- one\n- two\n\n",
+        ),
+        Item("kb:y", "Empty body", "", (LABEL,), acceptance="y holds"),
     ]
     apply(tracker, plan(items, tracker.list(LABEL)))
     assert not plan(items, tracker.list(LABEL))
+
+
+@pytest.mark.slow(budget=90, reason="a real bd database: every call starts the bd process, about a second each")
+def test_a_real_bd_writes_a_real_acceptance_on_create_and_rewrite_and_reads_it_back(real_bd: tuple[Bd, Bd]) -> None:
+    bd, _ = real_bd
+    tracker = BeadsTracker(bd)
+    items = [Item("kb:a", "Alpha", "body", (LABEL,), acceptance="  alpha holds:\n- one\n- two\n\n")]
+    apply(tracker, plan(items, tracker.list(LABEL)))
+    assert not plan(items, tracker.list(LABEL))  # written once, read back equal: zero writes
+    changed = [replace(items[0], acceptance="alpha holds, and so does its docs")]
+    assert [type(s).__name__ for s in plan(changed, tracker.list(LABEL)).steps] == ["Rewrite"]
+    apply(tracker, plan(changed, tracker.list(LABEL)))
+    assert not plan(changed, tracker.list(LABEL))
+    assert [r.acceptance for r in tracker.history(tracker.list(LABEL)[0])][-1] == "alpha holds, and so does its docs"

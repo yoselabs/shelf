@@ -14,7 +14,7 @@ from any_tracker.beads import BeadsTracker
 from beads_client import Bd
 
 tracker = BeadsTracker(Bd("sync", cwd=repo, env=os.environ))
-wanted = [Item("kb:a/b", "Build a/b", "what, why, how, when", labels=("kb",))]
+wanted = [Item("kb:a/b", "Build a/b", "what, why, how, when", labels=("kb",), acceptance="a/b builds and its tests pass")]
 steps = plan(wanted, tracker.list("kb"))          # no I/O in plan: held is plain data
 for done in apply(tracker, steps):                # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
     print(done.line)                              # "create t-1 kb:a/b"
@@ -32,4 +32,4 @@ for done in apply(tracker, steps):                # ApplyError on a stale or fai
 | any | two open on one key | `Warn("duplicate_key")`, nothing written |
 | none | labelled, no key | `Warn("unkeyed")` |
 
-A task is the same when the fingerprint of its title and body is. `Held.touched`: claimed, in progress, or holding a comment.
+A task is the same when the fingerprint of its title, body and acceptance is (`Item.acceptance`: what must be true for the task to be done, written by the caller; required on an owed item). `Held.touched`: claimed, in progress, or holding a comment.

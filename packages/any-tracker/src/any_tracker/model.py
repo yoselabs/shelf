@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from content_digest import digest_text
 
 
-def fingerprint(title: str, body: str) -> str:
-    """A hash of a task's title and body, line endings and outer blanks aside, so a tracker that trims text still reads equal."""
-    text = "\n".join(part.replace("\r\n", "\n").strip() for part in (title, body))
+def fingerprint(title: str, body: str, acceptance: str = "") -> str:
+    """A hash of a task's title, body and acceptance, line endings and outer blanks aside, so a tracker that trims still reads equal."""
+    text = "\n".join(part.replace("\r\n", "\n").strip() for part in (title, body, acceptance))
     return digest_text(text, length=16)
 
 
@@ -19,6 +19,9 @@ class Item:
 
     ``owed`` False says the work is done: the task closes. A done item with a title refreshes the task's text first when it differs;
     one with no title leaves the text alone.
+
+    ``acceptance`` is what must be true for the task to be done, written by the caller who knows it. An owed item cannot leave it
+    empty; a done one that leaves it empty keeps the task's own on a refresh.
     """
 
     key: str
@@ -26,6 +29,7 @@ class Item:
     body: str = ""
     labels: tuple[str, ...] = ()
     owed: bool = True
+    acceptance: str = ""
 
     def __post_init__(self) -> None:
         if not self.key.strip():
@@ -34,10 +38,13 @@ class Item:
         if self.owed and not self.title.strip():
             msg = f"an owed item needs a title: {self.key!r}"
             raise ValueError(msg)
+        if self.owed and not self.acceptance.strip():
+            msg = f"an owed item needs acceptance, what must be true for it to be done: {self.key!r}"
+            raise ValueError(msg)
 
     @property
     def fingerprint(self) -> str:
-        return fingerprint(self.title, self.body)
+        return fingerprint(self.title, self.body, self.acceptance)
 
 
 @dataclass(frozen=True)
@@ -65,3 +72,4 @@ class Revision:
     title: str
     body: str
     closed: bool
+    acceptance: str = ""

@@ -74,12 +74,13 @@ class Bead:
 
 @dataclass(frozen=True)
 class Revision:
-    """One state of a bead as bd's history recorded it: the text and status after a commit of the database."""
+    """One state of a bead as bd's history recorded it: the text, acceptance criteria and status after a commit of the database."""
 
     at: str
     title: str
     description: str
     status: str
+    acceptance_criteria: str = ""
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,10 @@ def beads_of(data: object, raw: str = "") -> list[Bead]:
     return [bead_of(r) for r in rows]
 
 
+def _shown(r: Revision) -> tuple[str, str, str, str]:
+    return (r.title, r.description, r.status, r.acceptance_criteria)
+
+
 def revisions_of(data: object, raw: str = "") -> list[Revision]:
     """bd's history rows, newest first, as the states a bead went through, oldest first; a commit that left the text and status as
     they were adds nothing (bd prints one row per commit of the database, whether the bead changed or not)."""
@@ -182,8 +187,14 @@ def revisions_of(data: object, raw: str = "") -> list[Revision]:
     states: list[Revision] = []
     for row in reversed(data):
         issue = row["Issue"]
-        state = Revision(_str(row, "CommitDate"), _text(issue, "title"), _text(issue, "description"), _str(issue, "status"))
-        if not states or (states[-1].title, states[-1].description, states[-1].status) != (state.title, state.description, state.status):
+        state = Revision(
+            _str(row, "CommitDate"),
+            _text(issue, "title"),
+            _text(issue, "description"),
+            _str(issue, "status"),
+            _text(issue, "acceptance_criteria"),
+        )
+        if not states or _shown(states[-1]) != _shown(state):
             states.append(state)
     return states
 

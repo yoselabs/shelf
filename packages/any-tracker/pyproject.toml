@@ -1,6 +1,6 @@
 [project]
 name = "any-tracker"
-version = "0.1.2"
+version = "0.2.0"
 description = "Stop caring which tracker holds your tasks: a protocol keyed by an external ref, a pure plan from wanted items and held tasks, fenced writes, and a bd adapter."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -10,7 +10,7 @@ dependencies = ["content-digest>=0.3,<1"]
 
 [project.optional-dependencies]
 # The bd adapter (any_tracker.beads) imports beads-client; the protocol and the plan need nothing.
-beads = ["beads-client>=0.8,<1"]
+beads = ["beads-client>=0.10,<1"]
 
 [dependency-groups]
 # The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).

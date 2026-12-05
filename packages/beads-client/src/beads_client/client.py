@@ -194,6 +194,7 @@ class Bd:
         title: str | None = None,
         assignee: str | None = None,
         description: str | None = None,
+        acceptance: str | None = None,
         notes: str | None = None,
         metadata: Mapping[str, object] | None = None,
         set_metadata: Mapping[str, str] | None = None,
@@ -212,6 +213,7 @@ class Bd:
             ("--assignee", assignee),
             ("--title", title),
             ("--description", description),
+            ("--acceptance", acceptance),
             ("--notes", notes),
         ):
             if val is not None:

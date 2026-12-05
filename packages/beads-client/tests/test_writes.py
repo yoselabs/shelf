@@ -371,3 +371,8 @@ def test_reopen_is_one_fenced_call_that_needs_the_bead_closed(bd: Bd, script: Sc
     with pytest.raises(BdError) as e:
         bd.reopen("a-1")
     assert e.value.kind == "precondition"
+
+
+def test_update_writes_the_acceptance_criteria(bd: Bd, script: Script) -> None:
+    bd.update("a-1", acceptance="done when it is")
+    assert argv(script) == ["update", "a-1", "--acceptance", "done when it is"]
