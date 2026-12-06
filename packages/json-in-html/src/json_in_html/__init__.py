@@ -387,7 +387,7 @@ def _try_parse(body: str) -> JsonContainer | None:
         return None
     try:
         parsed = json.loads(body)
-    except (ValueError, json.JSONDecodeError):
+    except ValueError:  # json.JSONDecodeError is a ValueError
         return None
     if isinstance(parsed, (dict, list)):
         return parsed

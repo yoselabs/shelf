@@ -67,7 +67,9 @@ def test_every_package_is_an_import_linter_root() -> None:
     on_disk = _src_import_names()
     assert roots == on_disk, f"[tool.importlinter] root_packages differs from packages/*/src: {sorted(roots ^ on_disk)}"
     for contract in config["contracts"]:
-        listed = set(contract.get("source_modules") or contract.get("modules") or [])
+        if contract["type"] == "private_modules" and "packages_with_private_modules" not in contract:
+            continue  # no package list: it checks every root package, so none can sit outside it
+        listed = set(contract.get("source_modules") or contract.get("modules") or contract.get("packages_with_private_modules") or [])
         assert listed == roots, f"contract {contract['name']!r} lists a different package set: {sorted(listed ^ roots)}"
 
 

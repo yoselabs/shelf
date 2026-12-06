@@ -66,7 +66,7 @@ def inspect(pid: int) -> Proc | Literal["gone", "unknown"]:
         )
     except (FileNotFoundError, ProcessLookupError):
         return "gone"
-    except (OSError, ValueError, IndexError, UnicodeError):
+    except (OSError, ValueError, IndexError):  # UnicodeError is a ValueError
         return "unknown"
 
 
@@ -74,7 +74,7 @@ def boot_id() -> str | None:
     """The kernel's boot UUID, or None when ``/proc`` has none. Never substitute wall time or PID."""
     try:
         return str(UUID((PROC / "sys" / "kernel" / "random" / "boot_id").read_text(encoding="ascii").strip()))
-    except (OSError, ValueError, UnicodeError):
+    except (OSError, ValueError):  # UnicodeError is a ValueError
         return None
 
 

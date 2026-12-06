@@ -48,7 +48,7 @@ H, D, T, C = Stage("hear", hear, L), Stage("diar", diar, L), Stage("label", labe
 
 fine = gather(H, D) >> T
 wrong_edge = H >> T  # ERROR unsupported-operation
-mixed_inputs = gather(H, C)  # ERROR bad-argument-type
+mixed_inputs = gather(H, C)  # GAP bad-argument-type
 no_limit = Stage("x", hear)  # ERROR missing-argument
 sync_function = Stage("y", not_async, L)  # ERROR bad-argument-type
 

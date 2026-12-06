@@ -1,8 +1,8 @@
 """Where a repo's hook config is: `.config/pre-commit-config.yaml` first, `.pre-commit-config.yaml` at the root second (ADR 0035).
 
-prek 0.5.5 finds no config in `.config/` by itself: the hooks must be installed with `prek install -c .config/pre-commit-config.yaml`,
-which bakes `--config=` into every shim. The root file is read only while repos on older pins move, so a repo that has not moved yet
-is judged as before.
+prek 0.6.0 (probed 2026-12-05) finds no config in `.config/` by itself: the hooks must be installed with
+`prek install -c .config/pre-commit-config.yaml`, which bakes `--config=` into every shim.
+The root file is read only while repos on older pins move, so a repo that has not moved yet is judged as before.
 """
 
 from __future__ import annotations

@@ -190,7 +190,7 @@ def is_corruption(exc: BaseException) -> bool:
     Never a busy or locked database: those are `OperationalError`, a `DatabaseError`
     subclass, and waiting is their cure, not a rebuild.
     """
-    code = cast("int | None", getattr(exc, "sqlite_errorcode", None)) if isinstance(exc, sqlite3.DatabaseError) else None
+    code = getattr(exc, "sqlite_errorcode", None) if isinstance(exc, sqlite3.DatabaseError) else None
     return code is not None and code & 0xFF in _DAMAGE_CODES
 
 
@@ -199,7 +199,7 @@ def is_busy(exc: BaseException) -> bool:
 
     Read from the result code, never the message text.
     """
-    code = cast("int | None", getattr(exc, "sqlite_errorcode", None)) if isinstance(exc, sqlite3.Error) else None
+    code = getattr(exc, "sqlite_errorcode", None) if isinstance(exc, sqlite3.Error) else None
     return code is not None and code & 0xFF in _BUSY_CODES
 
 
