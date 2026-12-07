@@ -303,14 +303,63 @@ def no_local_override(ctx: Context) -> Finding:
 LINTED_STATUSES = ("open", "blocked")
 
 
+# A remote that is configured but unreachable or refuses this machine fails every push as surely as none. A `git+` url is a git
+# remote bd pushes refs/dolt/data to, so `git ls-remote` asks it, read only; any other scheme (DoltHub, a bucket) is not probed.
+_NETWORK = re.compile(
+    r"Could not resolve host|Temporary failure in name resolution|Network is unreachable|Connection (?:timed out|refused)"
+    r"|Operation timed out|Failed to connect|No route to host"
+)
+
+
+def _git_url(remote: dict[str, object]) -> str | None:
+    url = str(remote.get("url", ""))
+    return url.removeprefix("git+") if url.startswith("git+") else None
+
+
+def _unprobed_note(remotes: list[object]) -> str:
+    unprobed = [str(r.get("name", "?")) for r in remotes if isinstance(r, dict) and _git_url(r) is None]
+    return f" (not a git url, reachability not probed: {', '.join(unprobed)})" if unprobed else ""
+
+
+def _probe_remotes(ctx: Context, remotes: list[dict[str, object]]) -> Finding | None:
+    """`git ls-remote` on each git remote: None when each answers; a refusal fails, a network failure is not checked."""
+    env = {
+        **ctx.env,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": ctx.env.get("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=15"),
+    }
+    for remote in remotes:
+        if (url := _git_url(remote)) is None:
+            continue
+        done = ctx.run_fresh("git", "ls-remote", url, "refs/dolt/data", timeout=45, env=env)
+        if done is not None and done.returncode == 0:
+            continue
+        cause = "no answer in 45 s" if done is None else _last_error(done.stderr)
+        name = remote.get("name", "?")
+        if done is None or _NETWORK.search(done.stderr):
+            return not_checked(f"Dolt remote {name} ({url}) could not be reached: {cause}", "re-run the audit with a network")
+        return failing(
+            f"Dolt remote {name} ({url}) refuses this machine or does not exist: {cause}; the pre-push `bd sync` fails every push",
+            "give this machine access to that repository (an ssh key or a credential helper), or point the remote at one it can "
+            "reach: `bd dolt remote remove <name>` then `bd sync --yes` adopts git origin",
+        )
+    return None
+
+
+def _last_error(stderr: str) -> str:
+    lines = [ln.strip() for ln in stderr.splitlines() if ln.strip() and ln.strip() != "fatal: Could not read from remote repository."]
+    return lines[0] if lines else "git ls-remote failed"
+
+
 @check(
     "backlog.sync-remote",
-    "bd's database has a Dolt remote, so `dolt.auto-push` and the pre-push `bd sync` have somewhere to push",
+    "bd's database has a Dolt remote this machine can reach, so `dolt.auto-push` and the pre-push `bd sync` have somewhere to push",
     applies=uses_beads,
     audit_only=True,
+    version=2,
 )
 def sync_remote(ctx: Context) -> Finding:
-    """`bd dolt remote list --json` names one remote or more."""
+    """`bd dolt remote list --json` names one remote or more, and each git one answers `git ls-remote`."""
     done = ctx.run("bd", "dolt", "remote", "list", "--json", timeout=60)
     if done is None:
         return not_checked("`bd` did not answer", _NO_BD)
@@ -319,7 +368,9 @@ def sync_remote(ctx: Context) -> Finding:
     except json.JSONDecodeError:
         remotes = None
     if isinstance(remotes, list) and remotes:
-        return passing(f"Dolt remote: {', '.join(str(r.get('name', r)) if isinstance(r, dict) else str(r) for r in remotes)}")
+        return _probe_remotes(ctx, [r for r in remotes if isinstance(r, dict)]) or passing(
+            f"Dolt remote: {', '.join(str(r.get('name', r)) if isinstance(r, dict) else str(r) for r in remotes)}" + _unprobed_note(remotes)
+        )
     # yosefactory 2026-12-07: a fresh database had none; every git push failed in the pre-push `bd sync` until it was set.
     return failing(
         "bd's database has no Dolt remote: auto-push writes nowhere and the pre-push `bd sync` refuses every git push",

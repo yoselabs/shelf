@@ -359,3 +359,38 @@ def test_a_database_with_no_dolt_remote_fails_sync_remote(repo: Repo) -> None:
 def test_sync_remote_is_left_out_of_the_gate_run(repo: Repo) -> None:
     _beads(repo)
     assert "backlog.sync-remote" not in {r.id for r in run(repo.root, concern="backlog", env=repo.env).rows}
+
+
+def _sync_remote(repo: Repo) -> tuple[Verdict, str]:
+    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.sync-remote")
+    return row.verdict, row.evidence
+
+
+def test_a_dolt_remote_that_does_not_exist_fails_sync_remote(repo: Repo) -> None:
+    # A remote that is configured but goes nowhere fails every push as surely as no remote at all.
+    _beads(repo)
+    repo.fake_bd(STRICT, remote_url=f"git+file://{repo.root.parent}/no-such-remote.git")
+    verdict, evidence = _sync_remote(repo)
+    assert verdict is Verdict.FAILING
+    assert "no-such-remote" in evidence
+
+
+def _fake_ssh(repo: Repo, message: str) -> None:
+    (repo.bin_dir / "ssh").write_text(f"#!/bin/sh\necho '{message}' >&2\nexit 255\n")
+    (repo.bin_dir / "ssh").chmod(0o755)
+
+
+def test_a_dolt_remote_this_machine_cannot_authenticate_to_fails(repo: Repo) -> None:
+    _beads(repo)
+    repo.fake_bd(STRICT, remote_url="git+ssh://git@github.com/o/r.git")
+    _fake_ssh(repo, "git@github.com: Permission denied (publickey).")
+    verdict, evidence = _sync_remote(repo)
+    assert verdict is Verdict.FAILING
+    assert "Permission denied" in evidence
+
+
+def test_a_network_failure_leaves_sync_remote_not_checked(repo: Repo) -> None:
+    _beads(repo)
+    repo.fake_bd(STRICT, remote_url="git+ssh://git@github.com/o/r.git")
+    _fake_ssh(repo, "ssh: Could not resolve hostname github.com: Temporary failure in name resolution")
+    assert _sync_remote(repo)[0] is Verdict.NOT_CHECKED
