@@ -15,7 +15,7 @@ distilled_into: blueprint stack.tool-pins, stack.agent-cli-pins, stack.tools-ins
 
 `mise.toml` pins uv, just, prek, bd and framework editors (Godot) at exact versions; `mise.lock` holds
 per-platform checksums; `mise install --locked` is the one install command, run by a `just tools` recipe
-with the user's own mise config ignored (`MISE_IGNORED_CONFIG_PATHS`: its `latest` tools would make
+with the user's own and the machine's mise configs ignored (`MISE_IGNORED_CONFIG_PATHS`, `MISE_SYSTEM_CONFIG_FILE`: their `latest` tools would make
 `--locked` refuse). mise reads `global.json` for .NET instead of a second pin, and installs no Python
 (`.python-version` is uv's). Where just is the `rust-just` dev dependency (ADR 0023) mise does not pin it
 again: one pin per tool. git-lfs is not pinned here: it comes from the system package manager (History, 2026-10-12). mise's tasks and env features are not used. Blueprint checks the pins without network and,

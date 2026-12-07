@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tempfile
@@ -127,7 +128,13 @@ def _step_fix(argv: tuple[str, ...]) -> str:
 
 def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
     """Run each step the clone's files call for; the first that fails is the finding."""
-    env = {**ctx.env, "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"), "BD_DISABLE_METRICS": "1"}
+    # The user's and the machine's mise configs (`/etc/mise/config.toml` on NixOS) pin `latest` tools that `--locked` refuses.
+    env = {
+        **ctx.env,
+        "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"),
+        "MISE_SYSTEM_CONFIG_FILE": os.devnull,
+        "BD_DISABLE_METRICS": "1",
+    }
     for marker, argv in _FRESH_CLONE_STEPS:
         # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
         folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
