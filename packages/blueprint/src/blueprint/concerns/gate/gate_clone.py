@@ -126,14 +126,20 @@ def _step_fix(argv: tuple[str, ...]) -> str:
     return "make the documented after-clone steps work on a new clone"
 
 
+def _clone_env(ctx: Context) -> dict[str, str]:
+    """The env a clone's steps and gate run in: no BD_*/BEADS_* from the shell (BEADS_DIR sends bd to another checkout's
+    database, backlog.no-local-override's reason), metrics off."""
+    kept = {k: v for k, v in ctx.env.items() if not k.startswith(("BD_", "BEADS_"))}
+    return {**kept, "BD_DISABLE_METRICS": "1"}
+
+
 def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
     """Run each step the clone's files call for; the first that fails is the finding."""
     # The user's and the machine's mise configs (`/etc/mise/config.toml` on NixOS) pin `latest` tools that `--locked` refuses.
     env = {
-        **ctx.env,
+        **_clone_env(ctx),
         "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"),
         "MISE_SYSTEM_CONFIG_FILE": os.devnull,
-        "BD_DISABLE_METRICS": "1",
     }
     for marker, argv in _FRESH_CLONE_STEPS:
         # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
@@ -165,7 +171,18 @@ def clean_clone(ctx: Context) -> Finding:
     budget = round(seconds) if seconds is not None else None
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
-        clone = ctx.run_fresh("git", "clone", "--quiet", str(ctx.repo), tmp, timeout=300, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})
+        # core.hooksPath: a clone has no hooks of its own, and a global post-checkout that fails fails `git clone` itself.
+        clone = ctx.run_fresh(
+            "git",
+            "-c",
+            f"core.hooksPath={os.devnull}",
+            "clone",
+            "--quiet",
+            str(ctx.repo),
+            tmp,
+            timeout=300,
+            env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
+        )
         if clone is None or clone.returncode != 0:
             return not_checked("could not clone the repository")
         judged = (_pull_lfs(ctx, Path(tmp)) if uses_lfs(ctx) else None) or _gate_in(ctx, Path(tmp), budget)
@@ -206,7 +223,7 @@ def _gate_in(ctx: Context, folder: Path, budget: object) -> Finding:
     start = time.monotonic()
     if (failed := _fresh_clone_steps(ctx, folder)) is not None:
         return failed
-    done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600)
+    done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
     return _judge_clone(done, round(time.monotonic() - start), budget, ctx)
 
 
@@ -221,9 +238,11 @@ def _snapshot(ctx: Context, folder: Path) -> bool:
             target = folder / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+    # A throwaway commit: the machine's signing key (commit.gpgsign) or global hooks (core.hooksPath) must not stop it.
+    quiet = ("-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "-c", "user.email=blueprint@invalid")
     steps = (
         ("init", "-q"),
         ("add", "-A"),
-        ("-c", "user.email=blueprint@invalid", "-c", "user.name=blueprint", "commit", "-qm", "snapshot"),
+        (*quiet, "-c", "user.name=blueprint", "commit", "-qm", "snapshot"),
     )
     return all((done := ctx.run("git", *args, cwd=folder, timeout=300)) is not None and done.returncode == 0 for args in steps)
