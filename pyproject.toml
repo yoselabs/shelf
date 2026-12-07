@@ -1310,6 +1310,7 @@ repo-tests = "tests"
 "test_hermetic_git_env.py" = ["conftest.py"]
 "test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_release_blueprint.py" = ["catalog/*", "packages/*", "tools/*"]
+"test_version_watch.py" = ["tools/*"]
 "test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
 "test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
 "test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
