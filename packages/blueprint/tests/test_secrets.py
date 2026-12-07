@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -182,3 +183,19 @@ def test_a_dotenv_key_named_like_sops_metadata_is_still_read(repo: Repo) -> None
     _sops_repo(repo)
     repo.write("hosts/bee/stacks/web.secrets.env.sops", _SEALED + "sops_token=hunter2\n")
     assert _rows(repo)["secrets.encrypted"][0] is Verdict.FAILING
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("justfile", "check:\n    echo ok\n# TODO: run gitleaks here\n"),
+        (
+            ".pre-commit-config.yaml",
+            _HOOK.replace("python -m blueprint.secret_scan staged", "gitleaks git --staged") + "    stages: [manual]\n",
+        ),
+    ],
+)
+def test_a_scanner_named_only_in_a_comment_or_a_manual_hook_runs_nothing(repo: Repo, name: str, text: str) -> None:
+    repo.write("mise.toml", _PIN)
+    repo.write(name, text)
+    assert _rows(repo)["secrets.scanner"][0] is Verdict.FAILING

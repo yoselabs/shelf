@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `secrets.scanner` no longer counts `gitleaks` named in a comment, or in a hook staged only `manual`, as the scanner being run. It matters for a repo without the rendered gate: the rendered `check` always runs the `secrets` step (`secret_scan range`, exit 2 when gitleaks is missing).
 - Fix: `secrets.encrypted` reads every value of a sops yaml or json file, not just one `ENC[` beside a `sops:` key: a plaintext `password: hunter2` next to sealed values failed nothing. The file's own `unencrypted_suffix`/`unencrypted_regex`/`encrypted_suffix`/`encrypted_regex` decide which keys must be sealed, as sops does. A dotenv key starting `sops_` is skipped only when it is one of sops's own trailer keys (`sops_mac`, `sops_age__list_0__map_recipient`, ...).
 
 ## 0.36.0
