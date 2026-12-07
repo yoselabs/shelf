@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.0
 
 - Fix: `secrets.scanner` reads the gate as just does, imports included: a repo with the rendered gate and no scanner hook failed although `check` steps `secrets` (`secret_scan range`) from the imported `base.just`. It no longer counts `gitleaks` named in a comment, or in a hook staged only `manual`, as the scanner being run.
 - Fix: `secrets.encrypted` reads every value of a sops yaml or json file, not just one `ENC[` beside a `sops:` key: a plaintext `password: hunter2` next to sealed values failed nothing. The file's own `unencrypted_suffix`/`unencrypted_regex`/`encrypted_suffix`/`encrypted_regex` decide which keys must be sealed, as sops does; an empty string, a null and an empty collection are left plain by sops and pass. A dotenv `KEY=` with no value (sops leaves it plain) no longer fails. A dotenv key starting `sops_` is skipped only when it is one of sops's own trailer keys (`sops_mac`, `sops_age__list_0__map_recipient`, ...).
