@@ -45,6 +45,7 @@ _ALLOWED = {
             "packages/stream-proc/src/stream_proc/_exec_gate.py": "a child-side gate script run by path: stdlib only, no shelf import",
             "tools/api_surface/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
             "tools/catalog/catalog.py": "a repo tool script, run by `just`: stdlib only, no workspace import",
+            "tools/version_watch/version_watch.py": "a repo tool script, run by `just`: one --json flag, argparse serves it",
             "tools/preset_refresh/preset_refresh.py": "a repo tool script, run by `just`: takes no arguments, argparse only serves --help",
             "tools/corpus_diff/corpus_diff.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",

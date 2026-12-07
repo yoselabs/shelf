@@ -50,6 +50,10 @@ scripts-all: (scripts "all")
 tag-check:
     python3 -I tools/tag_check/tag_check.py
 
+# Newer releases of every pinned dev tool, pre-releases included (constitution Article XI). Network; not part of `check`.
+version-watch *args:
+    uv run python tools/version_watch/version_watch.py {{ args }}
+
 # The real-launch browser gate (any-browser), deselected from the default `test`.
 # Launches each real engine against a local JS page and asserts a render. Run
 # this with SHELF_REQUIRE_BROWSER=1 (after installing Chromium: `patchright

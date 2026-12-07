@@ -210,4 +210,4 @@ type checker, test runner and config idiom, not the version that happened to wor
   pin. Blueprint's own caps are no exception: a `<` that holds consumers back needs the same reason.
 - **The bump records the assessment.** The commit or bead comment lists, per tool: old → new, what changed that matters, what
   was adopted, what was skipped and why. "No relevant changes" is a valid line only after the notes were read.
-Check: review. A bump whose message names no assessment is rejected. (No automated check yet that flags a pin behind latest.)
+Check: review. A bump whose message names no assessment is rejected. `just version-watch` lists every pinned dev tool with a newer release, pre-releases included, and a link to read (a report, never a gate).
