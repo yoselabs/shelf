@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New audit row `backlog.sync-remote`: bd's database must have a Dolt remote (`bd dolt remote list --json`). Without one `dolt.auto-push` writes nowhere and the pre-push `bd sync` refuses every git push; no row named it (yosefactory, 2026-12-07).
+
 - `gate.clean-clone`, `just tools` and `just doctor` also leave out the machine's mise config (`MISE_SYSTEM_CONFIG_FILE` at the null device): a system `/etc/mise/config.toml` with `latest` tools (NixOS) made `mise install --locked` fail on every clean clone. A consumer re-runs `blueprint gate render` once.
 
 ## 0.35.0

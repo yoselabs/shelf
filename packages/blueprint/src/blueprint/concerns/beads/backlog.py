@@ -299,6 +299,33 @@ LINTED_STATUSES = ("open", "blocked")
 
 
 @check(
+    "backlog.sync-remote",
+    "bd's database has a Dolt remote, so `dolt.auto-push` and the pre-push `bd sync` have somewhere to push",
+    applies=uses_beads,
+    audit_only=True,
+)
+def sync_remote(ctx: Context) -> Finding:
+    """`bd dolt remote list --json` names one remote or more."""
+    done = ctx.run("bd", "dolt", "remote", "list", "--json", timeout=60)
+    if done is None:
+        return not_checked("`bd` did not answer", _NO_BD)
+    try:
+        remotes = json.loads(done.stdout) if done.returncode == 0 else None
+    except json.JSONDecodeError:
+        remotes = None
+    if isinstance(remotes, list) and remotes:
+        return passing(f"Dolt remote: {', '.join(str(r.get('name', r)) if isinstance(r, dict) else str(r) for r in remotes)}")
+    # yosefactory 2026-12-07: a fresh database had none; every git push failed in the pre-push `bd sync` until it was set.
+    return failing(
+        "bd's database has no Dolt remote: auto-push writes nowhere and the pre-push `bd sync` refuses every git push",
+        "`bd sync --yes` adopts git origin as the Dolt remote and pushes (it may commit a `sync.remote` line into "
+        ".beads/config.yaml under your git identity: drop that commit, the row `backlog.no-duplicate-remote` refuses it); "
+        "if origin already holds refs/dolt/data from an older database, archive it first "
+        "(`git push origin refs/dolt/data:refs/archive/<name>`) or `bd bootstrap` to pull it",
+    )
+
+
+@check(
     "backlog.lint",
     "every bead still to be started (open or blocked) carries the sections bd requires (`bd lint` exits 0)",
     applies=uses_beads,
