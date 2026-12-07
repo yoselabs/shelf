@@ -46,9 +46,11 @@ check("gate.wide-inputs-have-a-reason", "every gate step declared `*` (runs on a
 check(
     "gate.hooks-recipe",
     "prek owns the git hooks through .pre-commit-config.yaml and pre-push runs the gate",
-    version=4,
+    version=5,
 )(gate_hooks.hooks_recipe)
-check("gate.hooks-installed", "the installed git hooks are prek's, in .git/hooks", version=3, audit_only=True)(gate_hooks.hooks_installed)
+check("gate.hooks-installed", "the installed git hooks are prek's, in .git/hooks, pre-push included", version=4, audit_only=True)(
+    gate_hooks.hooks_installed
+)
 check(
     "gate.runs-blueprint",
     "`just check` runs blueprint's per-commit checkpoints (`just blueprint`)",

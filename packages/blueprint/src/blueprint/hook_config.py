@@ -7,6 +7,7 @@ The root file is read only while repos on older pins move, so a repo that has no
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -34,3 +35,20 @@ def install_command(repo: Path) -> str:
 def read(ctx: Context) -> str | None:
     """The text of the hook config, or None when the repo has none."""
     return ctx.read(locate(ctx.repo))
+
+
+_TYPES = re.compile(
+    r"^default_install_hook_types:[ \t]*(?:\[(?P<flow>[^\]]*)\]|(?P<rest>.*)\n(?P<block>(?:[ \t]*-[ \t]*\S+[ \t]*\n?)*))", re.MULTILINE
+)
+
+
+def install_types(config: str) -> tuple[str, ...]:
+    """The hook types `prek install` installs: `default_install_hook_types`, flow or block list; pre-commit alone when unset."""
+    found = _TYPES.search(config)
+    if found is None:
+        return ("pre-commit",)
+    if found["flow"] is not None:
+        items = found["flow"].split(",")
+    else:
+        items = [found["rest"], *(ln.strip().removeprefix("-") for ln in found["block"].splitlines())]
+    return tuple(t for i in items if (t := i.split("#", 1)[0].strip().strip("\"'")))
