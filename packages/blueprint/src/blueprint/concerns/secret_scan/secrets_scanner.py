@@ -10,7 +10,7 @@ import itertools
 import re
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config
+from blueprint import gate_graph, hook_config
 from blueprint.model import check, failing, passing
 
 if TYPE_CHECKING:
@@ -33,6 +33,18 @@ def _live(text: str) -> str:
     return "".join(b for b in blocks if not _MANUAL_ONLY.search(b))
 
 
+def _gate_scan(ctx: Context) -> str | None:
+    """The recipe `check` reaches (a dependency or a step it hands to `steps`) that runs the scan, through imported parts too."""
+    gate = gate_graph.load(ctx)
+    if gate is None:
+        return None
+    for name in dict.fromkeys([*gate.reachable("check"), *gate.stepped]):
+        recipe = gate.recipes.get(name)
+        if recipe is not None and _SCANNER_RUN.search(_live(recipe.body)):
+            return name
+    return None
+
+
 @check("secrets.scanner", "gitleaks is pinned in mise.toml and the hooks or the gate run it over the changed code, not the whole history")
 def scanner(ctx: Context) -> Finding:
     """Sops seals what is meant to be secret; the scanner catches what was never meant to be committed (a key in code, a `.env`)."""
@@ -45,6 +57,8 @@ def scanner(ctx: Context) -> Finding:
         )
     hooks = hook_config.locate(ctx.repo)
     wired = {name: text for name in ("justfile", hooks) if _SCANNER_RUN.search(text := _live(ctx.read(name) or ""))}
+    if (gate := _gate_scan(ctx)) is not None:
+        wired.setdefault(f"the gate's `{gate}` step", "")
     if not wired:
         return failing(
             f"gitleaks is pinned but neither the justfile nor {hooks} runs it",

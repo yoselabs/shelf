@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -213,3 +214,15 @@ def test_files_sops_itself_sealed_pass(repo: Repo, name: str) -> None:
     repo.write(".sops.yaml", "creation_rules:\n  - path_regex: \\.sops\n    age: age1xyz\n")
     repo.write(f"conf/{stem}.{ext}.sops" if ext == "env" else f"conf/{stem}.sops.{ext}", (_REAL / name).read_text())
     assert _rows(repo)["secrets.encrypted"] == (Verdict.PASSING, "1 sops file, every value ENC[...] with a MAC")
+
+
+@pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
+def test_a_scanner_the_imported_gate_steps_through_passes(repo: Repo) -> None:
+    # The rendered gate: `check` hands `secrets` to `steps` from an imported part; the row read only the justfile and failed it.
+    repo.write("mise.toml", _PIN)
+    repo.write("justfile", "import 'gate.just'\n")
+    repo.write(
+        "gate.just",
+        "check: (steps 'secrets')\n\nsteps +names:\n    echo {{ names }}\n\nsecrets:\n    uv run python -m blueprint.secret_scan range\n",
+    )
+    assert _rows(repo)["secrets.scanner"][0] is Verdict.PASSING
