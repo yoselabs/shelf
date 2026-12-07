@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `secrets.encrypted` reads every value of a sops yaml or json file, not just one `ENC[` beside a `sops:` key: a plaintext `password: hunter2` next to sealed values failed nothing. The file's own `unencrypted_suffix`/`unencrypted_regex`/`encrypted_suffix`/`encrypted_regex` decide which keys must be sealed, as sops does. A dotenv key starting `sops_` is skipped only when it is one of sops's own trailer keys (`sops_mac`, `sops_age__list_0__map_recipient`, ...).
+
 ## 0.36.0
 
 - Fix: a rendered part whose last recipe is release-only (`guards.just` ending in `size-all`, a repo with no release gate) lost its final newline with it and failed `gate.just-fmt`.

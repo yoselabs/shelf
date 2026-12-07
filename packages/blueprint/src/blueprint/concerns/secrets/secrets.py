@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from blueprint.concerns.secrets.sops_tree import plain_json, plain_yaml
 from blueprint.model import check, failing, not_applicable, not_checked, not_set_up, passing
 
 if TYPE_CHECKING:
@@ -21,6 +22,11 @@ _NO_SOPS = "no sops files and no .sops.yaml: this repo seals no secrets"
 # dotenv: the trailer holds `sops_mac=ENC[`; yaml/json: a top-level `sops:` key. Both carry ENC[AES256_GCM, values.
 _DOTENV_MAC = re.compile(r"^sops_mac=ENC\[", re.MULTILINE)
 _TREE_KEY = re.compile(r'^sops:|"sops"\s*:', re.MULTILINE)
+# The keys sops itself writes into a dotenv trailer; any other `sops_` key is the owner's and must be ENC[...].
+_DOTENV_META = re.compile(
+    r"^sops_(version|mac|lastmodified|mac_only_encrypted|shamir_threshold"
+    r"|(un)?encrypted_(suffix|regex|comment_regex)|\w+__list_\d+__map_\w+)="
+)
 _ENC = re.compile(r"ENC\[AES256_GCM,")
 _PATH_REGEX = re.compile(r"^\s*-?\s*path_regex:\s*['\"]?(.+?)['\"]?\s*$", re.MULTILINE)
 
@@ -33,15 +39,18 @@ def _sops_files(ctx: Context) -> list[str] | None:
 
 
 def _plain(text: str) -> list[str]:
-    """dotenv: the keys whose value is not ENC[...]; comments and the sops_ trailer hold no secret."""
-    lines = (ln for ln in text.splitlines() if ln.strip() and not ln.startswith(("#", "sops_")))
+    """dotenv: the keys whose value is not ENC[...]; comments and sops's own trailer keys hold no secret."""
+    lines = (ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#") and not _DOTENV_META.match(ln))
     return [ln.split("=", 1)[0] for ln in lines if not re.match(r"[^=]+=ENC\[", ln)]
 
 
 def _sealed(text: str) -> bool:
     if _DOTENV_MAC.search(text):
         return not _plain(text)
-    return bool(_TREE_KEY.search(text)) and bool(_ENC.search(text))
+    if not (_TREE_KEY.search(text) and _ENC.search(text)):
+        return False
+    plain = plain_json(text)
+    return not (plain if plain is not None else plain_yaml(text))
 
 
 @check("secrets.encrypted", "every sops file in git is encrypted: sops markers on every value, no plaintext line")

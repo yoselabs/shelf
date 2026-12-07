@@ -131,3 +131,54 @@ def test_a_full_scan_recipe_for_the_release_gate_is_fine(repo: Repo) -> None:
         "secrets:\n    uv run python -m blueprint.secret_scan range\nsecrets-all:\n    uv run python -m blueprint.secret_scan full\n",
     )
     assert _rows(repo)["secrets.scanner"][0] is Verdict.PASSING
+
+
+def test_a_plaintext_value_beside_encrypted_ones_in_a_yaml_file_fails(repo: Repo) -> None:
+    _sops_repo(repo)
+    repo.write(".sops.yaml", _RULES + "  - path_regex: \\.sops\\.yaml$\n    age: age1xyz\n")
+    repo.write(
+        "conf/app.sops.yaml",
+        "key: ENC[AES256_GCM,data:a,iv:b,tag:c,type:str]\ndb:\n    password: hunter2\nsops:\n    mac: ENC[AES256_GCM,data:m]\n",
+    )
+    verdict, evidence = _rows(repo)["secrets.encrypted"]
+    assert verdict is Verdict.FAILING
+    assert "conf/app.sops.yaml" in evidence
+
+
+def test_a_plaintext_value_in_a_json_file_fails(repo: Repo) -> None:
+    _sops_repo(repo)
+    repo.write(".sops.yaml", _RULES + "  - path_regex: \\.sops\\.json$\n    age: age1xyz\n")
+    repo.write(
+        "conf/app.sops.json",
+        '{"key": "ENC[AES256_GCM,data:a,iv:b,tag:c,type:str]", "port": 5432, "sops": {"mac": "ENC[AES256_GCM,data:m]"}}\n',
+    )
+    assert _rows(repo)["secrets.encrypted"][0] is Verdict.FAILING
+
+
+def test_a_key_sops_leaves_plain_by_its_suffix_passes(repo: Repo) -> None:
+    _sops_repo(repo)
+    repo.write(".sops.yaml", _RULES + "  - path_regex: \\.sops\\.yaml$\n    age: age1xyz\n")
+    repo.write(
+        "conf/app.sops.yaml",
+        "key: ENC[AES256_GCM,data:a,iv:b,tag:c,type:str]\n"
+        "list:\n    - ENC[AES256_GCM,data:x,iv:b,tag:c,type:int]\n"
+        "host_unencrypted: db.local\nempty: {}\n"
+        "sops:\n    age:\n        - recipient: age1xyz\n    mac: ENC[AES256_GCM,data:m]\n    unencrypted_suffix: _unencrypted\n",
+    )
+    assert _rows(repo)["secrets.encrypted"][0] is Verdict.PASSING
+
+
+def test_only_the_keys_an_encrypted_regex_names_must_be_sealed(repo: Repo) -> None:
+    _sops_repo(repo)
+    repo.write(".sops.yaml", _RULES + "  - path_regex: \\.sops\\.yaml$\n    age: age1xyz\n")
+    body = "kind: Secret\ndata:\n    token: {token}\nsops:\n    mac: ENC[AES256_GCM,data:m]\n    encrypted_regex: ^(data|stringData)$\n"
+    repo.write("conf/app.sops.yaml", body.format(token="ENC[AES256_GCM,data:a,iv:b,tag:c,type:str]"))
+    assert _rows(repo)["secrets.encrypted"][0] is Verdict.PASSING
+    repo.write("conf/app.sops.yaml", body.format(token="hunter2"))
+    assert _rows(repo)["secrets.encrypted"][0] is Verdict.FAILING
+
+
+def test_a_dotenv_key_named_like_sops_metadata_is_still_read(repo: Repo) -> None:
+    _sops_repo(repo)
+    repo.write("hosts/bee/stacks/web.secrets.env.sops", _SEALED + "sops_token=hunter2\n")
+    assert _rows(repo)["secrets.encrypted"][0] is Verdict.FAILING
