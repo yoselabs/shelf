@@ -7,8 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.concerns.secrets.sops_tree import plain_yaml
 from blueprint.model import Verdict
 from blueprint.runner import run
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -226,3 +229,14 @@ def test_a_scanner_the_imported_gate_steps_through_passes(repo: Repo) -> None:
         "check: (steps 'secrets')\n\nsteps +names:\n    echo {{ names }}\n\nsecrets:\n    uv run python -m blueprint.secret_scan range\n",
     )
     assert _rows(repo)["secrets.scanner"][0] is Verdict.PASSING
+
+
+_ENC_VALUE = "ENC[AES256_GCM,data:a,iv:b,tag:c,type:str]"
+
+
+@given(st.lists(st.sampled_from(["k: v", "k:", "  - x", "- - y", "  n: 1", "# c", "", "sops:", "    mac: m", "a: |", "  t"]), max_size=40))
+def test_the_yaml_reader_answers_every_shape_and_names_only_plain_values(lines: list[str]) -> None:
+    text = "\n".join(lines)
+    assert all(isinstance(name, str) for name in plain_yaml(text))
+    sealed = "\n".join(ln.replace(": v", f": {_ENC_VALUE}").replace("- x", f"- {_ENC_VALUE}") for ln in lines if "|" not in ln)
+    assert not [n for n in plain_yaml(sealed) if "ENC[" in n]

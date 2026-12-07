@@ -45,14 +45,14 @@ def _is_enc(value: str) -> bool:
     return value.strip("\"'").startswith("ENC[")
 
 
-def plain_json(text: str) -> list[str] | None:
-    """The json paths holding a plaintext leaf, or None when the text is not json."""
+def plain_json(text: str) -> list[str]:
+    """The json paths holding a plaintext leaf; text that is no json object is not a file sops sealed, so it is named whole."""
     try:
         tree = json.loads(text)
-    except ValueError:
-        return None
+    except ValueError as error:
+        return [f"(not json: {error})"]
     if not isinstance(tree, dict):
-        return None
+        return ["(not a json object)"]
     meta = tree.pop("sops", {})
     meta = {k: str(v) for k, v in meta.items() if k in _RULE_KEYS} if isinstance(meta, dict) else {}
     rule = _rules(meta)

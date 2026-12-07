@@ -49,8 +49,8 @@ def _sealed(text: str) -> bool:
         return not _plain(text)
     if not (_TREE_KEY.search(text) and _ENC.search(text)):
         return False
-    plain = plain_json(text)
-    return not (plain if plain is not None else plain_yaml(text))
+    # sops writes yaml in block style and json as an object: a `{` first is json.
+    return not (plain_json(text) if text.lstrip().startswith("{") else plain_yaml(text))
 
 
 @check("secrets.encrypted", "every sops file in git is encrypted: sops markers on every value, no plaintext line")
