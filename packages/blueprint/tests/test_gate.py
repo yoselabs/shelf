@@ -833,6 +833,8 @@ def test_a_hand_written_pre_push_hook_is_not_prek(repo: Repo) -> None:
     _prek_hook(repo)
     repo.write_executable(".git/hooks/pre-push", "#!/bin/sh\nexit 0\n")
     assert _verdict(repo, "gate.hooks-installed")[0] is Verdict.FAILING
+
+
 def _hostile_git(repo: Repo, tmp_path: Path) -> None:
     """The machine's own git config: every commit signed by a signer that refuses, and global hooks that fail."""
     hooks = tmp_path / "global-hooks"
