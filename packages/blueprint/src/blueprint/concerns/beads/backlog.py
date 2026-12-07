@@ -202,7 +202,7 @@ _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
     "backlog.hooks-recipe",
     "bd's five events run from the prek config (`bd hooks run <event>`), the config installs every stage, and no bd hook files are tracked",
     applies=uses_beads,
-    version=1,
+    version=2,
 )
 def hooks_recipe(ctx: Context) -> Finding:
     """The beads half of the hooks recipe, split out of gate.hooks-recipe so git-hooks knows nothing of beads."""
@@ -219,8 +219,13 @@ def hooks_recipe(ctx: Context) -> Finding:
     missing = [e for e in _BD_EVENTS if f"bd hooks run {e}" not in config]
     if missing:
         problems.append(f"bd events not run from {where}: {', '.join(missing)}")
-    if "default_install_hook_types" not in config:
-        problems.append("no default_install_hook_types, so `prek install` installs pre-commit only")
+    uninstalled = [e for e in _BD_EVENTS if e not in hook_config.install_types(config)]
+    if uninstalled:
+        problems.append(
+            f"default_install_hook_types leaves out {', '.join(uninstalled)}, so `prek install` never installs "
+            + ("them" if len(uninstalled) > 1 else "it")
+            + (" (no pre-push: a git push runs no `bd sync`)" if "pre-push" in uninstalled else "")
+        )
     if problems:
         return failing(
             "; ".join(problems),
