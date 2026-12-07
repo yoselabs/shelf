@@ -144,7 +144,8 @@ def parts(repo: Path) -> dict[str, str]:
         *gate_py.extra_steps(repo),
     ]
     steps = list(dict.fromkeys(steps))
-    whole: list[str] = [_WHOLE.get(s, s) for s in steps] if gate_py.release_gate(repo) else []
+    release = _release_gate(repo)
+    whole: list[str] = [_WHOLE.get(s, s) for s in steps] if release else []
     base = (_TEMPLATES / "base.just").read_text()
     py_steps = [step for name, group in stack_parts if name == "python" for step in (*group, *(("arch",) if contracts else ()))]
     owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
@@ -183,7 +184,7 @@ def parts(repo: Path) -> dict[str, str]:
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and contracts else ""
         )
-    if not gate_py.release_gate(repo):
+    if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
     if gate_py.adr_index(repo) and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
@@ -283,12 +284,18 @@ def _quote(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _release_gate(repo: Path) -> bool:
+    """The release gate is rendered when the repo opts in, or when a recipe of its own needs `check-all` (`tag: check-all`):
+    dropping it then left just refusing the whole justfile ("unknown dependency")."""
+    return gate_py.release_gate(repo) or "check-all" in _referenced_recipes(own_recipe_text(repo, modules=True))
+
+
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
     """Drop release-only recipes, retaining any that the repo or another retained recipe references."""
     optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "size-all"}
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
-    references = set(steps) | _referenced_recipes(own_recipe_text(repo))
+    references = set(steps) | _referenced_recipes(own_recipe_text(repo, modules=True))
     for groups in blocks.values():
         references |= _referenced_recipes("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
     retained: set[str] = set()
@@ -310,8 +317,22 @@ def _referenced_recipes(text: str) -> set[str]:
     return set(re.findall(r"[\w-]+", " ".join([*headers, *calls])))
 
 
-def own_recipe_text(repo: Path) -> str:
-    """The consumer's just sources, following nested imports but excluding rendered blueprint parts."""
+# `mod name` loads name.just, name/mod.just, name/justfile or name/.justfile; `mod name 'path'` names the file or folder.
+_MOD = re.compile(r"(?m)^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?")
+
+
+def _module_files(base: Path, text: str) -> list[Path]:
+    found = []
+    for name, given in _MOD.findall(text):
+        place = base / (given or name)
+        found += [place] if given and not place.is_dir() else [base / f"{name}.just", *(place / f for f in ("mod.just", *JUSTFILES))]
+    return found
+
+
+def own_recipe_text(repo: Path, *, modules: bool = False) -> str:
+    """The consumer's just sources, following nested imports (and `mod` modules when asked) but excluding rendered blueprint parts.
+
+    Modules are read only for recipe references: a module's own `set` lines are its own, never the root justfile's settings."""
     pending = [repo / name for name in JUSTFILES]
     seen: set[Path] = set()
     texts: list[str] = []
@@ -324,6 +345,7 @@ def own_recipe_text(repo: Path) -> str:
         text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
         texts.append(text)
         pending += [path.parent / name for name in re.findall(r"(?m)^import\??\s+['\"]([^'\"]+)['\"]", text)]
+        pending += _module_files(path.parent, text) if modules else []
     return "\n".join(texts)
 
 
