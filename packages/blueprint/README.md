@@ -221,3 +221,5 @@ fills it into `docs/blueprint/survey.md` after every run. There is no verb for i
 A new checkpoint is one decorated function in the module of the plugin that owns it, `blueprint/concerns/<plugin>/<module>.py`
 (each plugin is a manifest, `blueprint/plugins/<id>.toml`, listing its rows and modules; a repo switches one off in
 `[plugins]` of `.config/blueprint.toml`), returning a `Finding`, with a passing test and a planted-violation test (`blueprint.testing.Repo`).
+Before it merges, review it against the false pass the planted test does not plant:
+[docs/runbooks/review-a-blueprint-row.md](../../docs/runbooks/review-a-blueprint-row.md).

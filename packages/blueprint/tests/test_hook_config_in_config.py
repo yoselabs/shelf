@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -177,3 +180,45 @@ def test_a_gate_that_runs_the_hooks_with_a_config_flag_still_counts_as_running_t
 )
 def test_the_install_types_are_read_as_prek_reads_them(text: str, types: tuple[str, ...]) -> None:
     assert hook_config.install_types(text) == types
+
+
+def _push(repo: Repo, env: dict[str, str]) -> None:
+    repo.write("change.txt", repo.root.joinpath("change.txt").read_text() + "x" if repo.root.joinpath("change.txt").exists() else "x")
+    repo.commit()
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
+
+
+@pytest.mark.skipif(shutil.which("prek") is None, reason="prek is not installed")
+@pytest.mark.parametrize(("types", "runs"), [("[pre-commit]", False), ("[pre-commit, pre-push]", True)])
+def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, tmp_path: Path, types: str, runs: bool) -> None:
+    # Contract with real prek and git: the rows read the config and the installed shims; this proves what they read is what a
+    # push does. `[pre-commit]` alone passed every row until 0.37.0, and no push ever ran the gate (yosefactory, 2026-12-07).
+    marker = tmp_path / "gate-ran"
+    gate = _GATE_HOOK.split("\n", 1)[1].replace("name: gate", "name: just check").replace("uv run just check", f"touch {marker}")
+    repo.write(MOVED, f"default_install_hook_types: {types}\n{gate}")
+    env = {**repo.env, "PREK_HOME": str(tmp_path / "prek-home"), "GIT_CONFIG_GLOBAL": os.devnull}
+    subprocess.run(["prek", "install", "-c", MOVED], cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
+    subprocess.run(["git", "init", "-q", "--bare", str(tmp_path / "remote.git")], check=True, capture_output=True, timeout=60)
+    repo.git("remote", "add", "origin", str(tmp_path / "remote.git"))
+    _push(repo, env)
+    assert marker.exists() is runs
+    rows = {r: _row(repo, "gate", r, audit=True) for r in ("gate.hooks-recipe", "gate.hooks-installed")}
+    assert {r: row.verdict is Verdict.PASSING for r, row in rows.items()} == dict.fromkeys(rows, runs)
+    if not runs:  # the remediation the row hands out makes the next push run the gate
+        fix = rows["gate.hooks-installed"].remediation
+        subprocess.run(fix.split(), cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
+        _push(repo, env)
+        assert marker.exists()
+
+
+def test_config_based_hooks_count_as_installed(repo: Repo) -> None:
+    # prek 0.6 on git 2.54 registers `hook.<name>.event`/`.command` in .git/config and writes no script: the row read only
+    # .git/hooks and said "no pre-commit hook installed" on a repo whose every commit and push ran prek.
+    repo.write(MOVED, _GATE_HOOK)
+    for event in ("pre-commit", "pre-push"):
+        repo.git("config", f"hook.prek-managed-{event}.event", event)
+        repo.git("config", f"hook.prek-managed-{event}.command", f"exec prek hook-impl --hook-type={event} --config={MOVED} --")
+    row = _row(repo, "gate", "gate.hooks-installed", audit=True)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    repo.git("config", "hook.prek-managed-pre-push.command", "exec prek hook-impl --hook-type=pre-push --")
+    assert "pre-push" in _row(repo, "gate", "gate.hooks-installed", audit=True).evidence

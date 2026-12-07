@@ -870,3 +870,30 @@ def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: R
     repo.env.update({"BEADS_DIR": "/elsewhere/.beads", "BD_ACTOR": "someone", "BEADS_DB": "/elsewhere/db", "SEEN": str(seen)})
     assert _verdict(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
     assert set(seen.read_text().split()) == {"BD_DISABLE_METRICS=1"}
+
+
+def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path) -> None:
+    # Every trap of a real workstation at once (NixOS + an owner's dotfiles + another checkout's shell): signed commits, failing
+    # global hooks, BEADS_DIR and BD_* in the env, a HOME whose mise config pins `latest`. The verdict must be the repo's own.
+    repo.write("justfile", "check:\n\ttest -f generated.txt\n")
+    repo.write("mise.toml", '[tools]\nprek = "0.6.1"\n')
+    repo.write(".beads/config.yaml", "")
+    repo.commit()
+    repo.write("generated.txt", "only on this machine")
+    _hostile_git(repo, tmp_path)
+    seen = repo.bin_dir / "seen.log"
+    for tool in ("bd", "mise"):
+        (repo.bin_dir / tool).write_text(
+            f'#!/bin/sh\necho "{tool} $MISE_IGNORED_CONFIG_PATHS $MISE_SYSTEM_CONFIG_FILE $(env | grep -cE \'^(BD|BEADS)_\')" >> "{seen}"\n'
+        )
+        (repo.bin_dir / tool).chmod(0o755)
+    home = tmp_path / "home"
+    (home / ".config/mise").mkdir(parents=True)
+    (home / ".config/mise/config.toml").write_text('[tools]\nnode = "latest"\n')
+    repo.env.update({"HOME": str(home), "BEADS_DIR": "/elsewhere/.beads", "BD_ACTOR": "someone"})
+    verdict, evidence = _verdict(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.NOT_CHECKED, evidence
+    assert "commit to verify" in evidence
+    calls = seen.read_text().splitlines()
+    assert {line.split()[0] for line in calls} == {"bd", "mise"}
+    assert all(line.split()[1:] == [f"{home}/.config/mise", os.devnull, "1"] for line in calls), calls
