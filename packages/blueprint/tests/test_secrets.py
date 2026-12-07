@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -199,3 +200,16 @@ def test_a_scanner_named_only_in_a_comment_or_a_manual_hook_runs_nothing(repo: R
     repo.write("mise.toml", _PIN)
     repo.write(name, text)
     assert _rows(repo)["secrets.scanner"][0] is Verdict.FAILING
+
+
+_REAL = Path(__file__).parent / "fixtures" / "sops"
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in _REAL.iterdir()))
+def test_files_sops_itself_sealed_pass(repo: Repo, name: str) -> None:
+    # Real sops 3.13.3 output (throwaway age key): empty strings and nulls stay plain, a key may hold `:`, lists nest.
+    # Kept under names that are no sops name, so the shelf's own audit does not take them for its secrets.
+    stem, ext = name.rsplit(".", 1)
+    repo.write(".sops.yaml", "creation_rules:\n  - path_regex: \\.sops\n    age: age1xyz\n")
+    repo.write(f"conf/{stem}.{ext}.sops" if ext == "env" else f"conf/{stem}.sops.{ext}", (_REAL / name).read_text())
+    assert _rows(repo)["secrets.encrypted"] == (Verdict.PASSING, "1 sops file, every value ENC[...] with a MAC")

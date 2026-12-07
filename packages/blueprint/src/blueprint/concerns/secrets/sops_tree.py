@@ -16,8 +16,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 _RULE_KEYS = ("unencrypted_suffix", "encrypted_suffix", "unencrypted_regex", "encrypted_regex")
-_LINE = re.compile(r"^(?P<indent>\s*)(?P<dash>-\s+)?(?:(?P<key>[^\s#:][^:#]*?|\"[^\"]*\"|'[^']*'):(?:\s+|$))?(?P<value>.*)$")
-_EMPTY = {"", "{}", "[]", "null", "~"}
+_LINE = re.compile(
+    r"^(?P<indent>\s*)(?P<dash>(?:-(?:\s+|$))*)"
+    r"(?:(?P<key>\"[^\"]*\"|'[^']*'|[^\s#\"'][^#]*?):(?:\s+|$))?(?P<value>.*)$"
+)
+# Nothing to seal: sops leaves an empty string, a null and an empty collection as they are.
+_EMPTY = {"", '""', "''", "{}", "[]", "null", "~"}
 
 
 def _rules(meta: dict[str, str]) -> Callable[[str, bool], bool]:
@@ -60,7 +64,7 @@ def plain_json(text: str) -> list[str] | None:
         elif isinstance(node, list):
             for i, v in enumerate(node):
                 yield from walk(v, f"{path}[{i}]", sealed=sealed)
-        elif sealed and node is not None and not (isinstance(node, str) and _is_enc(node)):
+        elif sealed and node not in (None, "") and not (isinstance(node, str) and _is_enc(node)):
             yield path
 
     return list(walk(tree, "", sealed=_sealed_by_default(meta)))

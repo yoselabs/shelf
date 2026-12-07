@@ -1,0 +1,22 @@
+kind: Secret
+metadata:
+    name: x
+data:
+    token: ENC[AES256_GCM,data:Ej/r,iv:9T8ygdROdwVG6C0bQDNkgdi1R+KgMcZIUjwENVyasbA=,tag:pmtvIj7l81hJ/f1cucEL4w==,type:str]
+    more:
+        - ENC[AES256_GCM,data:Zw==,iv:FEQlbSmLxElF3G95vC5XidfcXlsP4uiHtXknpOzD1DM=,tag:q/CLrln56tHCuH/iGa3OKQ==,type:int]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBDU0MxM08wSWZGZjJUdGMv
+            TFl0cFVuNGpJczdXQ0k4ZFhESUt5UXZUV2swCjBqNjlMak9uVUZhaHNRN1M2ZFZT
+            OFhuTFZmWGxMNnM2ckVMbU1UanpWWk0KLS0tIEkyRFRtNnowMmgxUzdYRFNnYnJL
+            aWZDakxBcmNVRzB4NndKTEliWU1JWjAKf/OfufCYt55oPv9n5Rn9iZDIietSbsyY
+            EHsddAQWxkzVaWMij/drimNmgZVb3gRZkVHjDremcPO7Wn76aybC2g==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1ywupm7439cdyr6r9c4f8gjwn5nl4lal034avc0vy40lvrnm74a2sahknlm
+    encrypted_regex: ^(data)$
+    lastmodified: "2026-12-07T20:55:11Z"
+    mac: ENC[AES256_GCM,data:4jyT92/76MOiJg9MAE6PxBu2FDelv+sQbR1AJ0gzcbzay3wpObuDPua1OeK49ZkcyReVQQmrdrRd6RisDyfo3dkINMHuQpQ9tk/4ZHsq0Wo5Tkil7+SaLEK5iyozrE4XOGMRM/X8XsnABbYL4fbSymVNuCwOCGSJWjpJNJJG8NY=,iv:z5LKqcKLycq5te5PtEpGE4oJ9o4p6tf3ragkx0Eg1MA=,tag:xE616gg1+/PXXTUClkw1+A==,type:str]
+    version: 3.13.3

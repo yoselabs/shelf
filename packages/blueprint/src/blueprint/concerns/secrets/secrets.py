@@ -41,7 +41,7 @@ def _sops_files(ctx: Context) -> list[str] | None:
 def _plain(text: str) -> list[str]:
     """dotenv: the keys whose value is not ENC[...]; comments and sops's own trailer keys hold no secret."""
     lines = (ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#") and not _DOTENV_META.match(ln))
-    return [ln.split("=", 1)[0] for ln in lines if not re.match(r"[^=]+=ENC\[", ln)]
+    return [ln.split("=", 1)[0] for ln in lines if not re.match(r"[^=]+=(ENC\[|$)", ln)]  # sops leaves `KEY=` empty
 
 
 def _sealed(text: str) -> bool:
