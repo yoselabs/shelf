@@ -21,6 +21,7 @@ import sys
 import tomllib
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from blueprint import (
     adr_index,
@@ -38,6 +39,9 @@ from blueprint import (
     workflows_gate,
 )
 from blueprint.gate_graph import JUSTFILES
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 from blueprint.profile import detect_stacks, detected_stack_roots
 
 FOLDER = parts_folder.FOLDER
@@ -287,7 +291,7 @@ def _quote(text: str) -> str:
 def _release_gate(repo: Path) -> bool:
     """The release gate is rendered when the repo opts in, or when a recipe of its own needs `check-all` (`tag: check-all`):
     dropping it then left just refusing the whole justfile ("unknown dependency")."""
-    return gate_py.release_gate(repo) or "check-all" in _referenced_recipes(own_recipe_text(repo, modules=True))
+    return gate_py.release_gate(repo) or "check-all" in _referenced_recipes(own_recipe_text_with_modules(repo))
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
@@ -295,7 +299,7 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
     optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "size-all"}
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
-    references = set(steps) | _referenced_recipes(own_recipe_text(repo, modules=True))
+    references = set(steps) | _referenced_recipes(own_recipe_text_with_modules(repo))
     for groups in blocks.values():
         references |= _referenced_recipes("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
     retained: set[str] = set()
@@ -321,18 +325,26 @@ def _referenced_recipes(text: str) -> set[str]:
 _MOD = re.compile(r"(?m)^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?")
 
 
-def _module_files(base: Path, text: str) -> list[Path]:
-    found = []
+def _mod_sources(base: Path, text: str) -> list[Path]:
+    found: list[Path] = []
     for name, given in _MOD.findall(text):
         place = base / (given or name)
         found += [place] if given and not place.is_dir() else [base / f"{name}.just", *(place / f for f in ("mod.just", *JUSTFILES))]
     return found
 
 
-def own_recipe_text(repo: Path, *, modules: bool = False) -> str:
-    """The consumer's just sources, following nested imports (and `mod` modules when asked) but excluding rendered blueprint parts.
+def own_recipe_text(repo: Path) -> str:
+    """The consumer's just sources, following nested imports but excluding rendered blueprint parts."""
+    return _own_text(repo, lambda _base, _text: [])
 
-    Modules are read only for recipe references: a module's own `set` lines are its own, never the root justfile's settings."""
+
+def own_recipe_text_with_modules(repo: Path) -> str:
+    """`own_recipe_text` plus the repo's `mod` modules: read only for recipe references, never for settings (a module's `set`
+    lines are its own, never the root justfile's)."""
+    return _own_text(repo, _mod_sources)
+
+
+def _own_text(repo: Path, more: Callable[[Path, str], list[Path]]) -> str:
     pending = [repo / name for name in JUSTFILES]
     seen: set[Path] = set()
     texts: list[str] = []
@@ -345,7 +357,7 @@ def own_recipe_text(repo: Path, *, modules: bool = False) -> str:
         text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
         texts.append(text)
         pending += [path.parent / name for name in re.findall(r"(?m)^import\??\s+['\"]([^'\"]+)['\"]", text)]
-        pending += _module_files(path.parent, text) if modules else []
+        pending += more(path.parent, text)
     return "\n".join(texts)
 
 
