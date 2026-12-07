@@ -117,15 +117,17 @@ class Repo:
         """A `mise` that does nothing and says nothing, so `mise lock` costs no network."""
         self.fake_tool(self.bin_dir / "mise", "")
 
-    def fake_bd(self, config: dict[str, str], *, lint_exit: int = 0, lint_out: str = "") -> None:
-        """A `bd` on PATH: `config show --json` reports `config` from config.yaml; `lint` exits `lint_exit`."""
+    def fake_bd(self, config: dict[str, str], *, lint_exit: int = 0, lint_out: str = "", remotes: tuple[str, ...] = ("origin",)) -> None:
+        """A `bd` on PATH: `config show --json` reports `config`; `lint` exits `lint_exit`; `dolt remote list --json` names `remotes`."""
         shown = json.dumps([{"key": k, "value": v, "source": "config.yaml"} for k, v in config.items()])
         (self.bin_dir / "bd.json").write_text(shown)
         (self.bin_dir / "bd.lint").write_text(lint_out + "\n")
+        (self.bin_dir / "bd.remotes").write_text(json.dumps([{"name": r, "url": f"git+https://example.test/{r}.git"} for r in remotes]))
         (self.bin_dir / "bd").write_text(
             "#!/bin/sh\n"
             f'if [ "$1" = config ]; then cat "{self.bin_dir}/bd.json"; exit 0; fi\n'
             f'if [ "$1" = lint ]; then cat "{self.bin_dir}/bd.lint"; exit {lint_exit}; fi\n'
+            f'if [ "$1" = dolt ]; then cat "{self.bin_dir}/bd.remotes"; exit 0; fi\n'
             "exit 0\n"
         )
         (self.bin_dir / "bd").chmod(0o755)

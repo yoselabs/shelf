@@ -296,10 +296,12 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
         retained |= found
         added = "\n".join(b for groups in blocks.values() for b in groups if (m := recipe.search(b)) and m[1] in found)
         references |= _referenced_recipes(added)
-    return {
+    kept = {
         path: "\n\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional - retained)
         for path, groups in blocks.items()
     }
+    # Dropping the last block drops the file's final newline with it (guards.just without size-all failed gate.just-fmt).
+    return {path: text.rstrip("\n") + "\n" if rendered[path].endswith("\n") else text for path, text in kept.items()}
 
 
 def _referenced_recipes(text: str) -> set[str]:

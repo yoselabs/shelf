@@ -374,3 +374,12 @@ def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_
     repo.write(".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')  # the consumer's own list
     allowed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
     assert allowed.returncode == 0, allowed.stderr
+
+
+def test_a_part_whose_last_recipe_is_release_only_still_ends_in_one_newline(repo: Repo) -> None:
+    # yosefactory on 0.35.0: guards.just lost size-all, its last recipe, and its final newline with it (gate.just-fmt failed).
+    repo.write("pyproject.toml", '[project]\nname = "x"\n\n[tool.shelf-size]\ncode-file = 300\nfunction = 40\ntest-file = 500\n')
+    repo.write("uv.lock", "")
+    guards = render.parts(repo.root)[".config/blueprint/guards.just"]
+    assert "size-all" not in guards
+    assert guards.endswith("}}\n")

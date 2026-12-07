@@ -338,3 +338,24 @@ def test_the_main_checkout_may_hold_the_database(repo: Repo) -> None:
     _beads(repo)
     (repo.root / ".beads" / "embeddeddolt").mkdir(parents=True)
     assert _verdicts(repo)["backlog.worktree-database"] is Verdict.PASSING
+
+
+def test_a_database_with_a_dolt_remote_passes_sync_remote(repo: Repo) -> None:
+    _beads(repo)
+    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.sync-remote")
+    assert row.verdict is Verdict.PASSING
+    assert "origin" in row.evidence
+
+
+def test_a_database_with_no_dolt_remote_fails_sync_remote(repo: Repo) -> None:
+    # yosefactory 2026-12-07: a fresh database had no remote and every git push failed in the pre-push `bd sync`.
+    _beads(repo)
+    repo.fake_bd(STRICT, remotes=())
+    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.sync-remote")
+    assert row.verdict is Verdict.FAILING
+    assert "bd sync --yes" in row.remediation
+
+
+def test_sync_remote_is_left_out_of_the_gate_run(repo: Repo) -> None:
+    _beads(repo)
+    assert "backlog.sync-remote" not in {r.id for r in run(repo.root, concern="backlog", env=repo.env).rows}
