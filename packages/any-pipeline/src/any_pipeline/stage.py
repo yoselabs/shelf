@@ -92,6 +92,11 @@ class Flow[I, O](ABC):
     @abstractmethod
     async def execute(self, item: I, run: Run) -> O: ...
 
+    def _input_is_invariant(self, item: I) -> I:
+        """Makes `I` invariant. Inferred, it is contravariant, and pyrefly 1.5 then solves `gather(a, b)` of flows with
+        different inputs as `Audio | Words` instead of rejecting it. Drop this once pyrefly rejects that again (bead shelf-usek)."""
+        return item
+
     def __rshift__[P](self, nxt: Flow[O, P]) -> Flow[I, P]:
         return _Chain(self, nxt)
 
