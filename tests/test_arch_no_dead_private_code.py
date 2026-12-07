@@ -19,6 +19,7 @@ _KINDS = {"function", "method", "class", "attribute", "variable", "property"}
 _ALLOWED = {
     "packages/a2effect/src/a2effect/errors.py:_abstract": "kept: read by string key, cls.__dict__.get('_abstract'), not inherited",
     "packages/any-net/src/any_net/probe.py:_StoredProbe": "kept: named in a quoted cast(), which vulture does not read",
+    "packages/any-pipeline/src/any_pipeline/stage.py:_input_is_invariant": "kept: never called, its signature makes `I` invariant",
     "packages/any-stt/src/any_stt/format.py:_StoredTranscript": "kept: named in a quoted cast(), which vulture does not read",
     "packages/mutation-prune/src/mutation_prune/mutants.py:_LibcstBlock": "kept: named in a quoted cast(), which vulture does not read",
     "packages/mutation-prune/src/mutation_prune/mutants.py:_LibcstClassDef": "kept: named in a quoted cast(), which vulture does not read",

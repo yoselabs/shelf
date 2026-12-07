@@ -8,13 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import any_pipeline
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "wrong_programs.txt"
 _MARK = re.compile(r"# ERROR (?P<code>[a-z-]+)\s*$")
-_GAP = re.compile(r"# GAP (?P<code>[a-z-]+)\s*$")  # a guarantee the checker no longer enforces (see the xfail test below)
 
 
 def _pyrefly(tmp_path: Path) -> list[tuple[int, str]]:
@@ -40,16 +37,5 @@ def test_each_wrong_program_is_rejected_with_its_code_and_nothing_else_is(tmp_pa
     for number, line in enumerate(_FIXTURE.read_text(encoding="utf-8").splitlines(), 1):
         if marked := _MARK.search(line):
             expected.append((number, marked["code"]))
-    assert len(expected) == 5
+    assert len(expected) == 6
     assert sorted(_pyrefly(tmp_path)) == sorted(expected)
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="pyrefly 1.5 solves `gather(H, C)` with other inputs as I = Audio | Words, not an error; strict: a fix flips it red",
-)
-def test_gather_of_flows_with_different_inputs_is_rejected(tmp_path: Path) -> None:
-    lines = _FIXTURE.read_text(encoding="utf-8").splitlines()
-    gaps = [(n, m["code"]) for n, line in enumerate(lines, 1) if (m := _GAP.search(line))]
-    assert len(gaps) == 1
-    assert set(gaps) <= set(_pyrefly(tmp_path))
