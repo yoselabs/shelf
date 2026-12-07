@@ -833,3 +833,40 @@ def test_a_hand_written_pre_push_hook_is_not_prek(repo: Repo) -> None:
     _prek_hook(repo)
     repo.write_executable(".git/hooks/pre-push", "#!/bin/sh\nexit 0\n")
     assert _verdict(repo, "gate.hooks-installed")[0] is Verdict.FAILING
+
+
+def _hostile_git(repo: Repo, tmp_path: Path) -> None:
+    """The machine's own git config: every commit signed by a signer that refuses, and global hooks that fail."""
+    hooks = tmp_path / "global-hooks"
+    hooks.mkdir()
+    for hook in ("pre-commit", "post-checkout"):  # a failing post-checkout fails `git clone` itself
+        (hooks / hook).write_text("#!/bin/sh\necho 'global hook says no' >&2\nexit 1\n")
+        (hooks / hook).chmod(0o755)
+    config = tmp_path / "gitconfig"
+    config.write_text(f"[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[core]\n\thooksPath = {hooks}\n")
+    repo.env["GIT_CONFIG_GLOBAL"] = str(config)
+
+
+def test_clean_clone_snapshot_survives_commit_signing_and_global_hooks(repo: Repo, tmp_path: Path) -> None:
+    # The snapshot is a throwaway one-commit repo: the owner's signing key or global hooks must not lose the "commit to verify".
+    repo.write("justfile", "check:\n\ttest -f generated.txt\n")
+    repo.commit()
+    repo.write("generated.txt", "only on this machine")
+    _hostile_git(repo, tmp_path)
+    verdict, evidence = _verdict(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.NOT_CHECKED
+    assert "commit to verify" in evidence
+
+
+def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: Repo) -> None:
+    # BEADS_DIR (or any BD_*) from the shell points bd at another checkout's database: the clone must bootstrap its own.
+    repo.write("justfile", "check:\n\tenv | grep -E '^(BD|BEADS)_' | sort >> \"$SEEN\" || true\n")
+    repo.write(".beads/config.yaml", "")
+    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.commit()
+    seen = repo.bin_dir / "seen.log"
+    (repo.bin_dir / "bd").write_text(f"#!/bin/sh\nenv | grep -E '^(BD|BEADS)_' | sort >> \"{seen}\"\nexit 0\n")
+    (repo.bin_dir / "bd").chmod(0o755)
+    repo.env.update({"BEADS_DIR": "/elsewhere/.beads", "BD_ACTOR": "someone", "BEADS_DB": "/elsewhere/db", "SEEN": str(seen)})
+    assert _verdict(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
+    assert set(seen.read_text().split()) == {"BD_DISABLE_METRICS=1"}
