@@ -104,15 +104,15 @@ dev = [
     "pytest-cov>=6,<8",       # coverage measurement + floor
     "ruff>=0.17.6,<1",           # lint + format
     "pyrefly>=1.5.2,<2",        # type checking
-    "codespell>=2.3,<3",      # typos in code, docstrings, and docs
+    "codespell>=2.4.3,<3",      # typos in code, docstrings, and docs
     "deptry>=0.20,<1",        # dependency hygiene: unused / missing / transitive
     "pytest-asyncio>=1.3,<2",  # async test support (the first async packages: sqlite-resource, http-*)
-    "hypothesis>=6.100,<7",   # property-based testing — invariant-rich packages get a property suite alongside their example tests, never instead of. See docs/runbooks/property-based-testing.md.
+    "hypothesis>=6.170,<7",   # property-based testing — invariant-rich packages get a property suite alongside their example tests, never instead of. See docs/runbooks/property-based-testing.md.
     "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
     "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
     "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
     "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
-    "zendriver>=0.15,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
+    "zendriver>=0.18,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
     "pyrefly>=1.5.2,<2",
     "types-openpyxl>=3.1.5.20260827",
     "types-croniter>=6.2.4.20260711",  # due-schedule imports croniter, which ships no types; pyrefly's untyped-import is an error
@@ -120,10 +120,10 @@ dev = [
     "httpx>=0.27,<1",     # the client half of that lane: a real request over the real socket
     "anyembed[llamacpp,transformers]",  # anyembed's two backend extras — installed here so `llama_cpp`, `torch` and `transformers` resolve for its tests + deptry (base anyembed carries neither backend; each is opt-in)
     "any-frontmatter[merge]",  # with_frontmatter's comment-keeping merge (yaml-merge) — an extra so a consumer that pins yaml-merge itself is not handed a second source for it
-    "sse-starlette>=2,<4",  # NOT an async-scope dependency — the library whose unreset module-global the asgi lane exists to defend against, installed so that defence is actually exercised rather than suppressed away
+    "sse-starlette>=3.7,<4",  # NOT an async-scope dependency — the library whose unreset module-global the asgi lane exists to defend against, installed so that defence is actually exercised rather than suppressed away
     "pytest-xdist>=3.6,<4",
     "pytest-timeout>=2.3,<3",  # a hung test fails the run instead of hanging the gate (no repository has CI to kill it)
-    "prek>=0.6,<1",
+    "prek>=0.6.1,<1",
     "import-linter>=2.17,<3",
     "rust-just>=1.59,<2",  # the gate runner (ADR 0023): `uv run just check`
     "vulture>=2.14,<3",        # dead private code (tests/test_arch_no_dead_private_code.py)
