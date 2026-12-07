@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0
 
 - Fix: a rendered part whose last recipe is release-only (`guards.just` ending in `size-all`, a repo with no release gate) lost its final newline with it and failed `gate.just-fmt`.
 - New audit row `backlog.sync-remote`: bd's database must have a Dolt remote (`bd dolt remote list --json`). Without one `dolt.auto-push` writes nowhere and the pre-push `bd sync` refuses every git push; no row named it (yosefactory, 2026-12-07).
