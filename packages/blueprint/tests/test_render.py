@@ -383,3 +383,22 @@ def test_a_part_whose_last_recipe_is_release_only_still_ends_in_one_newline(repo
     guards = render.parts(repo.root)[".config/blueprint/guards.just"]
     assert "size-all" not in guards
     assert guards.endswith("}}\n")
+
+
+@needs_just
+def test_a_repo_recipe_that_needs_check_all_gets_the_release_gate(repo: Repo) -> None:
+    # `tag: check-all` with no release-gate setting: check-all was dropped and just said "unknown dependency" on every recipe.
+    _python(repo)
+    repo.write("justfile", "tag: check-all\n    git tag v1\n")
+    render.write(repo.root)
+    done = _just(repo, "--dry-run", "tag")
+    assert done.returncode == 0, done.stderr
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    assert '"test-all"' in base.split("\ncheck-all:")[1].splitlines()[0]
+
+
+def test_a_whole_recipe_called_only_from_a_just_module_stays(repo: Repo) -> None:
+    _python(repo)
+    repo.write("justfile", "mod ops\n")
+    repo.write("ops/mod.just", "ship:\n    just test-all\n")
+    assert "\ntest-all *args:" in render.parts(repo.root)[".config/blueprint/python.just"]
