@@ -113,16 +113,38 @@ class Repo:
         self.git("add", "-A")
         self.git("commit", "-qm", "test", "--no-verify")
 
+    def _bare_remote(self) -> Path:
+        """An empty bare git repository, written as files (no `git init` process: every test repo makes one)."""
+        bare = self.bin_dir.parent / "dolt-remote.git"
+        if not bare.is_dir():
+            for folder in ("objects", "refs/heads", "refs/tags"):
+                (bare / folder).mkdir(parents=True)
+            (bare / "HEAD").write_text("ref: refs/heads/main\n")
+            (bare / "config").write_text("[core]\n\trepositoryformatversion = 0\n\tbare = true\n")
+        return bare
+
     def fake_mise(self) -> None:
         """A `mise` that does nothing and says nothing, so `mise lock` costs no network."""
         self.fake_tool(self.bin_dir / "mise", "")
 
-    def fake_bd(self, config: dict[str, str], *, lint_exit: int = 0, lint_out: str = "", remotes: tuple[str, ...] = ("origin",)) -> None:
-        """A `bd` on PATH: `config show --json` reports `config`; `lint` exits `lint_exit`; `dolt remote list --json` names `remotes`."""
+    def fake_bd(
+        self,
+        config: dict[str, str],
+        *,
+        lint_exit: int = 0,
+        lint_out: str = "",
+        remotes: tuple[str, ...] = ("origin",),
+        remote_url: str | None = None,
+    ) -> None:
+        """A `bd` on PATH: `config show --json` reports `config`; `lint` exits `lint_exit`; `dolt remote list --json` names `remotes`.
+
+        Each remote's url is `remote_url`, by default an empty bare git repo beside the test repo, so the reachability probe
+        (`git ls-remote`) answers without a network."""
         shown = json.dumps([{"key": k, "value": v, "source": "config.yaml"} for k, v in config.items()])
         (self.bin_dir / "bd.json").write_text(shown)
         (self.bin_dir / "bd.lint").write_text(lint_out + "\n")
-        (self.bin_dir / "bd.remotes").write_text(json.dumps([{"name": r, "url": f"git+https://example.test/{r}.git"} for r in remotes]))
+        url = remote_url or f"git+file://{self._bare_remote()}"
+        (self.bin_dir / "bd.remotes").write_text(json.dumps([{"name": r, "url": url} for r in remotes]))
         (self.bin_dir / "bd").write_text(
             "#!/bin/sh\n"
             f'if [ "$1" = config ]; then cat "{self.bin_dir}/bd.json"; exit 0; fi\n'
