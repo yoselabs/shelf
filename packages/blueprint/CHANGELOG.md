@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0
+
+- The python-uv profile now tells consumers to pin `import-linter>=2.17,<3` and names two new things it brings: the `private_modules` contract (a `_module` is imported only inside its own package) and `broken_contract_guidance` (a fix hint printed on every broken contract). No consumer breaks; a repo on an older import-linter is judged as before on the contracts it has.
+- `preset.toml` (the linter snapshot) is regenerated from the shelf's own pins: ruff 0.17.6, pyrefly 1.5.2 and the rules adopted with them (`ASYNC401`, `PLE0211`, `RUF202`; pyrefly `redundant-cast`, `unreachable-except-clause`, `unexpected-never`, `untyped-function-decorator`, `invalid-format-spec`). A consumer re-running the preset check sees these as drift to adopt.
+- Hook config: prek 0.6.0 was probed (2026-12-05): it still finds no config in `.config/` by itself, so `prek install -c .config/pre-commit-config.yaml` stays the install command.
+- Constitution Article XI (shelf-side, not shipped): every pin bump is read, not just taken; `just version-watch` lists newer releases of the shelf's pins.
+
 ## 0.34.0
 
 - New `[[values]]` and `[[protected]]` in `.config/blueprint.toml` (task-loop's AGENTS.md "Values" and "Protected files"): `blueprint gate render` writes a ranked-values block ("if two clash, the lower number loses", a mark per value) and a protected-files table (file, what an agent may do, when it must stop for the owner) into AGENTS.md between `<!-- blueprint:values:begin -->` and `<!-- blueprint:values:end -->`; `render --check` names drift. The state file that holds the list is always a table row. No `[[values]]`, no `[[protected]]`: nothing is written.
