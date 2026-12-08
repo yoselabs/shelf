@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Node stack `spell` slot: a typos config in the repo's `.config/` (where `layout.root-files-in-config` puts it) is found and passed as `typos --config <relative path>`; 0.39.0 looked only in the folder and above, so ogy's `.config/typos.toml` rendered no spell step.
+
 ## 0.39.0
 
 - Node stack: a `spell` slot (`ui::spell`, flat `ui-spell`): `typos` run from the node folder, rendered when a `typos.toml`, `_typos.toml` or `.typos.toml` sits in the folder or any folder above it (typos reads it from there). Its default inputs are the folder, the typos config and mise. It replaces a hand-written `ui-typos` recipe; a repo with its own `spell` recipe in `<folder>/mod.just` declares the override as before.
