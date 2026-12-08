@@ -16,7 +16,6 @@ Stack: python-uv. Gate: `just check`.
 | tests | pytest, strict markers, xdist | `just test` (the tests the change reaches; `just test-all` runs every one) |
 | coverage | pytest-cov with a floor just below current | in `just test` |
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
-| blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
 | hooks | prek: ruff check and ruff format on staged `.py` | [gate.md](gate.md) |
 
 One tool per role, strictest preset.

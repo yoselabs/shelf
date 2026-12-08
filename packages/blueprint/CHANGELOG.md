@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.40.0
+
+- Breaking (a consumer's gate changes, once): the `blind-spots` gate step is gone (`uv run python -I -m blueprint.blind_spots`, the recipe, its step-input entry, the `check` and `check-all` step, the `stack.python-uv.blind-spots` row). It planted a defect in a temp copy of every tracked `*.py` and ran pyrefly and ruff over the copies: ~26 s a run on the shelf (21 s inside the gate), rerun on any `*.py` change, for a list that moves a few times a year. Re-run `blueprint gate render` once.
+- New audit row `stack.hidden-files` (audit-only: `/blueprint` audit runs it, `just check` never does; ~0.6 s on the shelf): lists every ignore that keeps a file out of the lint and type gates and fails each one with no written reason. It reads ruff `exclude`/`extend-exclude`/`lint.exclude`/`format.exclude` and `per-file-ignores` of `ALL`, pyrefly `project-excludes` and the tracked `*.py` files no `project-includes` entry reaches (the class the canary caught: `tests/*`, `conftest.py`), Biome `files.includes` negations and the files its positive `includes` miss, tsconfig `exclude` and the `*.ts`/`*.tsx` its `include` misses, and, with one `git grep`, bare `# ruff: noqa`, `# pyrefly: ignore-errors`, `// @ts-nocheck` and `biome-ignore-all` headers. No canary and no node twin of one: only config and headers. The lesson of shelf beads j4qq and 66d2 (the type gate skipped 312 production files, unseen) is the row's reason to exist.
+- The justification record moves: `.config/blind-spots/allow.toml` becomes `.config/hidden-files/allow.toml`. A key is what the audit lists (a glob, a folder as `tests/*`, a file) or an fnmatch pattern over it, each with a reason and optionally `until`; an entry with no reason, past its `until`, or hiding nothing any more fails. Migration for a repo that has the old file: move it, and rewrite each key to the glob or `<folder>/*` the audit names (run the audit once; it prints them).
+
 ## 0.39.1
 
 - Node stack `spell` slot: a typos config in the repo's `.config/` (where `layout.root-files-in-config` puts it) is found and passed as `typos --config <relative path>`; 0.39.0 looked only in the folder and above, so ogy's `.config/typos.toml` rendered no spell step.

@@ -56,7 +56,7 @@ _HEADER = (
 
 # stack -> (part name, the gate steps it adds to `check`, in order). A stack with no row has no recipes to render.
 _STACKS = {
-    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit", "blind-spots")),
+    "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
 }

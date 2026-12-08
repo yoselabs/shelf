@@ -1,0 +1,38 @@
+"""`stack.hidden-files`: every ignore that keeps a file out of the lint and type gates has a written reason (audit-only)."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import TYPE_CHECKING
+
+from blueprint import hidden_files
+from blueprint.model import FixedBy, check, failing, not_applicable, passing
+from blueprint.profile import load_state
+
+if TYPE_CHECKING:
+    from blueprint.model import Context, Finding
+
+
+@check(
+    "stack.hidden-files",
+    "every ignore, exclude and skip-header that hides files from the lint and type gates has a written reason",
+    audit_only=True,
+    layer="stack",
+)
+def hidden_files_row(ctx: Context) -> Finding:
+    """List what hides files (ruff, pyrefly, Biome, tsconfig, file headers) and name each with no reason in the allow file.
+
+    Audit-only: it replaced the `blind-spots` gate step (canary copies of every tracked file, ~26 s a run) with a read of the config and
+    one `git grep`. The lesson stays: shelf beads j4qq and 66d2 had 312 production files skipped by the type gate, unseen.
+    """
+    nodes = any(m.stack == "node" for m in load_state(ctx.repo).modules)
+    if "python-uv" not in ctx.profile.stacks and not nodes:
+        return not_applicable("no python or node stack, so no lint or type gate to hide a file from")
+    lines = hidden_files.problems(ctx.repo, ctx.today or date.today())  # noqa: DTZ011 -- a calendar date in the owner's zone
+    if not lines:
+        return passing(f"{len(hidden_files.found(ctx.repo))} hidden by an ignore, each with a reason in {hidden_files.ALLOW_FILE}")
+    return failing(
+        hidden_files.summary(lines),
+        f"close the exclusion, or give it a one-line reason in {hidden_files.ALLOW_FILE}",
+        FixedBy.OWNER,
+    )

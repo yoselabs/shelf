@@ -12,12 +12,12 @@ set script-interpreter := ['bash', '-euo', 'pipefail']
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "blind-spots" "arch" "size" "scripts" "tag-check") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "size" "scripts" "tag-check") check-extra
     uv run python -m gate_runner passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "blind-spots" "arch" "size-all" "scripts-all" "tag-check") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "size-all" "scripts-all" "tag-check") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]

@@ -258,7 +258,6 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
         "test",
         "stdlib-shadow",
         "dep-audit",
-        "blind-spots",
     }
     assert "*.py" in table["typecheck"]
 
@@ -332,9 +331,9 @@ def test_a_python_uv_repo_renders_the_stdlib_shadow_and_dep_audit_steps_after_th
     inputs = tomllib.loads(parts[".config/blueprint/step-inputs.toml"])
     assert inputs["dep-audit"] == ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
-    assert '"dep-audit" "blind-spots"' in _base_steps(repo)
-    assert "\nblind-spots:\n    uv run python -I -m blueprint.blind_spots --repo {{ justfile_directory() }}\n" in python
-    assert "*.config/blind-spots/*" in inputs["blind-spots"]
+    assert "blind-spots" not in _base_steps(repo)  # removed 2026-12-08: the hidden-files audit replaced the canary step
+    assert "blind-spots" not in python
+    assert "blind-spots" not in inputs
 
 
 def test_a_python_folder_below_the_root_scopes_dep_audit_to_it_and_leaves_stdlib_shadow_the_whole_repo(repo: Repo) -> None:

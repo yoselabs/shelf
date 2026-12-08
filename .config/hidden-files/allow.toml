@@ -1,8 +1,12 @@
-# Files the type checker or the linter is blind to on purpose (blueprint.blind_spots): each key is a path or an fnmatch pattern, each with its reason.
-# An entry that no longer matches a blind file fails, so this list only shrinks.
+# Every ignore, exclude and skip-header that hides a file from the lint or type gate, each with its reason (blueprint.hidden_files, audit row
+# `stack.hidden-files`). A key is the glob or path the audit lists, or an fnmatch pattern over it. An entry that no longer hides anything
+# fails the audit, so this list only shrinks. Why it exists: the type gate once skipped 312 production files unseen (beads j4qq, 66d2).
 [allow]
 "conftest.py" = "root test support: outside pyrefly project-includes (packages, tools); including tests/ and conftest.py reports 112 strict errors (2026-12-02), a decision for the owner"
 "tests/*" = "root architecture tests: outside pyrefly project-includes; the same 112 strict errors as conftest.py"
 "evals/*" = "eval fixtures are sample repos fed to blueprint, never the shelf's own code: ruff excludes them and pyrefly does not include them"
+"*.md" = "ruff 0.17 formats python fenced in markdown; the READMEs' snippets are hand-aligned illustrations the catalog projects (pyproject [tool.ruff.format] exclude)"
 "packages/convert-md/bench/engines/run_*.py" = "bench probes whose engines are never installed in the shared venv (pyproject [tool.pyrefly] project-excludes)"
 "packages/convert-md/bench/corpus/docx/_generate.py" = "fixture generator doing low-level oxml surgery, run isolated (pyproject [tool.pyrefly] project-excludes)"
+"**/__pycache__" = "bytecode caches, not source"
+"**/.[!/.]*" = "dot-folders (.venv, .git, caches), not source"
