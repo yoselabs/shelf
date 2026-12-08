@@ -42,6 +42,7 @@ _MODULE_HEADER = (
     "# vitest), after one locked install. A module recipe runs in its folder.\n"
 )
 SLOTS = ("lint", "spell", "types", "deps", "arch", "test")
+RELEASE_ONLY = ("test-all",)  # a recipe, never a step of `check`: the release gate's whole form of `test`
 # The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
@@ -55,6 +56,11 @@ class NodePlan:
     steps: tuple[str, ...]
     files: dict[str, str]
     module: str = ""
+
+    @property
+    def whole(self) -> dict[str, str]:
+        """The release gate's step in place of a step (`ui::test` runs as `ui::test-all`): every test, with the coverage floor."""
+        return {step: f"{step}-all" for step in self.steps if step.rsplit("::", 1)[-1] in {"test", "ui-test"}}
 
     @property
     def inputs_keys(self) -> dict[str, str]:
@@ -98,8 +104,9 @@ def plan(repo: Path) -> NodePlan | None:
             continue
         install = _install("." if module else folder, "install" if module else "ui-install")
         body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
+        stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY]
         if not module:
-            return NodePlan(folder, tuple(f"ui-{slot}" for slot, _ in chosen), {NODE_PART: _HEADER + "\n" + body})
+            return NodePlan(folder, tuple(f"ui-{slot}" for slot in stepped), {NODE_PART: _HEADER + "\n" + body})
         name = module_name(folder)
         mod_path = os.path.relpath(module_justfile(folder), FOLDER)
         mod = (
@@ -116,7 +123,7 @@ def plan(repo: Path) -> NodePlan | None:
         setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"  # just rejects a second one in the module
         body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{setting}" + body
         body += f"\n{composed}\n" if composed else ""
-        steps = tuple(f"{name}::{slot}" for slot, _ in chosen)
+        steps = tuple(f"{name}::{slot}" for slot in stepped)
         return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
     return None
 
@@ -207,9 +214,12 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple
     """`(slot, recipe text)` of each tool the folder configures; a module's recipes are the bare slot, a flat folder's `ui-<slot>`."""
     install = "install" if module else "ui-install"
 
-    def recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
+    def command_recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
         name = slot if module else f"ui-{slot}"
-        return slot, f"# {doc}\n[group('gate')]\n{name}: {install}\n    {_in(folder, f'{RUN} {command}')}"
+        return slot, f"# {doc}\n[group('gate')]\n{name}: {install}\n    {_in(folder, command)}"
+
+    def recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
+        return command_recipe(slot, doc, f"{RUN} {command}")
 
     out: list[tuple[str, str]] = []
     if _has(root, "biome.json", "biome.jsonc"):
@@ -231,5 +241,11 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple
         )
     if _package_mentions(root, "vitest"):
         coverage = " --coverage" if _package_mentions(root, "coverage") else ""
-        out.append(recipe("test", "vitest, headless, run once.", f"vitest run{coverage}"))
+        planner = f"uv run python -I -m blueprint.node_test{coverage}"
+        doc = (
+            "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
+        )
+        out.append(command_recipe("test", doc, planner))
+        whole = command_recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"{planner} --all")
+        out.append(whole)
     return out

@@ -67,7 +67,7 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "    pnpm exec tsc --noEmit" in module
     assert "    pnpm exec knip" in module
     assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
-    assert "    pnpm exec vitest run --coverage" in module
+    assert "    uv run python -I -m blueprint.node_test --coverage\n" in module  # the planner runs vitest: related files, or every one
 
 
 def test_the_install_takes_an_atomic_mkdir_lock_so_parallel_steps_install_once(repo: Repo) -> None:
@@ -219,3 +219,52 @@ def test_the_stack_node_rows_accept_what_the_render_wrote(repo: Repo) -> None:
     }
     assert judged
     assert {k: v for k, v in judged.items() if v is not Verdict.PASSING} == {}
+
+
+def _release(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n[tool.blueprint.gate]\nrelease-gate = true\n')
+
+
+def test_the_test_step_has_a_whole_form_in_the_release_gate_and_only_there(repo: Repo) -> None:
+    _node(repo)
+    _release(repo)
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    assert '"ui::test-all"' in base.split("check-all:")[1].split("\n")[0]
+    assert '"ui::test"' in base.split("check:")[1].split("\n")[0]
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    without = render.parts(repo.root)
+    assert "test-all" not in without[MODULE]  # release-only: dropped with the release gate, like python's
+
+
+def test_a_folder_without_a_coverage_setup_plans_without_the_coverage_flag(repo: Repo) -> None:
+    _node(repo)
+    repo.write("ui/package.json", '{"name":"ui","devDependencies":{"vitest":"1"}}')
+    module = render.parts(repo.root)[MODULE]
+    assert "    uv run python -I -m blueprint.node_test\n" in module
+    assert "--coverage" not in module
+
+
+def test_a_flat_node_folder_renders_the_same_planner_under_flat_names(repo: Repo) -> None:
+    _node(repo, folder=".")
+    _release(repo)
+    parts = render.parts(repo.root)
+    flat = parts[NODE]
+    assert "\nui-test: ui-install\n    uv run python -I -m blueprint.node_test --coverage\n" in flat
+    assert "\nui-test-all: ui-install\n    uv run python -I -m blueprint.node_test --coverage --all\n" in flat
+    assert '"ui-test-all"' in parts[".config/blueprint/base.just"].split("check-all:")[1].split("\n")[0]
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    assert "ui-test-all" not in render.parts(repo.root)[NODE]
+
+
+def test_the_rendered_test_recipe_satisfies_the_tests_and_coverage_rows(repo: Repo) -> None:
+    _node(repo)
+    repo.write(
+        "ui/package.json",
+        '{"name":"ui","engines":{"node":">=24"},"packageManager":"pnpm@10.0.0",'
+        '"scripts":{"test":"vitest run --coverage"},"devDependencies":{"vitest":"1","typescript":"5","@vitest/coverage-v8":"1"}}',
+    )
+    repo.write("ui/vitest.config.js", "export default { test: { coverage: { thresholds: { lines: 80 } } } }")
+    render.write(repo.root)
+    rows = _audit_rows(repo, "stack.node.")
+    assert rows["stack.node.tests"] is Verdict.PASSING
+    assert rows["stack.node.coverage"] is Verdict.PASSING

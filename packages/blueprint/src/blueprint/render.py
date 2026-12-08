@@ -149,7 +149,8 @@ def parts(repo: Path) -> dict[str, str]:
     ]
     steps = list(dict.fromkeys(steps))
     release = _release_gate(repo)
-    whole: list[str] = [_WHOLE.get(s, s) for s in steps] if release else []
+    node_whole = node.whole if node else {}
+    whole: list[str] = [_WHOLE.get(s, node_whole.get(s, s)) for s in steps] if release else []
     base = (_TEMPLATES / "base.just").read_text()
     py_steps = [step for name, group in stack_parts if name == "python" for step in (*group, *(("arch",) if contracts else ()))]
     owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
@@ -296,7 +297,7 @@ def _release_gate(repo: Path) -> bool:
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
     """Drop release-only recipes, retaining any that the repo or another retained recipe references."""
-    optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "size-all"}
+    optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "size-all", "ui-test-all"}
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
     references = set(steps) | _referenced_recipes(own_recipe_text_with_modules(repo))
