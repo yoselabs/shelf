@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0
 
 - Node stack: a `spell` slot (`ui::spell`, flat `ui-spell`): `typos` run from the node folder, rendered when a `typos.toml`, `_typos.toml` or `.typos.toml` sits in the folder or any folder above it (typos reads it from there). Its default inputs are the folder, the typos config and mise. It replaces a hand-written `ui-typos` recipe; a repo with its own `spell` recipe in `<folder>/mod.just` declares the override as before.
 - Checked, no change: `stack.node.coverage` already judges the node folder's own `vitest.config.*` (ec2d7fe7); ogy's root pointer `vitest.config.ts` is no longer needed, and the audit of ogy at origin/main passes without it.
