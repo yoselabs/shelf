@@ -403,8 +403,12 @@ class Marker:
         return found.parent.parent if found.parent.name == self.folder else None
 
 
-# Godot's marker sits in the project folder, Unity's one folder down (ProjectSettings/).
-FRAMEWORK_MARKERS = {"godot": Marker("project.godot"), "unity": Marker("ProjectVersion.txt", "ProjectSettings")}
+# Godot's marker sits in the project folder, Unity's one folder down (ProjectSettings/); Vite's is its config, whatever the extension.
+FRAMEWORK_MARKERS = {
+    "godot": Marker("project.godot"),
+    "unity": Marker("ProjectVersion.txt", "ProjectSettings"),
+    "vite": Marker("vite.config.*"),
+}
 
 
 @dataclass(frozen=True)

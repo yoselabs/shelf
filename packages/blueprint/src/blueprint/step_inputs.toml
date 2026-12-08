@@ -25,6 +25,7 @@ images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.ha
 # The workflows step reads the workflows and the pinned actionlint.
 workflows = [".github/workflows/*", "mise.*", "*config/mise.*"]
 ui-lint = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-spell = ["@NODE@/*", "*typos.toml", "mise.*", "*config/mise.*"]
 ui-types = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]

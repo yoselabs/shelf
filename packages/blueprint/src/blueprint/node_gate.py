@@ -41,7 +41,7 @@ _MODULE_HEADER = (
     "# The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,\n"
     "# vitest), after one locked install. A module recipe runs in its folder.\n"
 )
-SLOTS = ("lint", "types", "deps", "arch", "test")
+SLOTS = ("lint", "spell", "types", "deps", "arch", "test")
 # The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
@@ -93,7 +93,7 @@ def plan(repo: Path) -> NodePlan | None:
         if not (repo / folder / LOCKFILE).is_file():
             continue
         module = folder != "."
-        chosen = _recipes(repo / folder, "." if module else folder, module=module)
+        chosen = _recipes(repo, repo / folder, "." if module else folder, module=module)
         if not chosen:
             continue
         install = _install("." if module else folder, "install" if module else "ui-install")
@@ -136,6 +136,20 @@ def _in(folder: str, command: str) -> str:
 
 def _has(root: Path, *names: str) -> bool:
     return any((root / name).is_file() for name in names)
+
+
+_TYPOS_CONFIGS = ("typos.toml", "_typos.toml", ".typos.toml")
+
+
+def _typos_config(repo: Path, root: Path) -> bool:
+    """A typos config in the folder or any folder above it up to the repo root: where `typos` run from the folder finds one."""
+    top = repo.resolve()
+    for folder in (root.resolve(), *root.resolve().parents):
+        if _has(folder, *_TYPOS_CONFIGS):
+            return True
+        if folder == top:
+            break
+    return False
 
 
 def _package_mentions(root: Path, word: str) -> bool:
@@ -182,7 +196,7 @@ def _install(folder: str, name: str) -> str:
     [ -d "$root/{modules}" ] || {run}"""
 
 
-def _recipes(root: Path, folder: str, *, module: bool) -> list[tuple[str, str]]:
+def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple[str, str]]:
     """`(slot, recipe text)` of each tool the folder configures; a module's recipes are the bare slot, a flat folder's `ui-<slot>`."""
     install = "install" if module else "ui-install"
 
@@ -193,6 +207,11 @@ def _recipes(root: Path, folder: str, *, module: bool) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if _has(root, "biome.json", "biome.jsonc"):
         out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
+    if _typos_config(repo, root):
+        # No install: typos is a mise-pinned binary, not a node package; it reads its config from the folder upward.
+        name = "spell" if module else "ui-spell"
+        doc = "# typos over the folder, with the repo's committed config."
+        out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, 'typos')}"))
     if _has(root, "tsconfig.json"):
         out.append(recipe("types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
     if _has(root, "knip.json", "knip.jsonc") or _package_mentions(root, '"knip"'):

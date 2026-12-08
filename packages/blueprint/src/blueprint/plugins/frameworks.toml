@@ -1,6 +1,6 @@
 id = "frameworks"
-title = "Frameworks (godot, mcp, unity)"
+title = "Frameworks (godot, mcp, unity, vite)"
 default = "detected"
 requires = ["stacks"]
-rows = ["framework.godot.*", "framework.mcp.*", "framework.unity.*"]
+rows = ["framework.godot.*", "framework.mcp.*", "framework.unity.*", "framework.vite.*"]
 modules = ["frameworks.framework"]
