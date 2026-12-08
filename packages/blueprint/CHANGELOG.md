@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.1
 
 - Node stack `spell` slot: a typos config in the repo's `.config/` (where `layout.root-files-in-config` puts it) is found and passed as `typos --config <relative path>`; 0.39.0 looked only in the folder and above, so ogy's `.config/typos.toml` rendered no spell step.
 
