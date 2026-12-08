@@ -1,11 +1,11 @@
 # Stack profile (see python-uv.toml for the format). Node with TypeScript, late 2026.
 # Research: docs/research/blueprint-skill/research/node-go-rust-layering.md (architecture: tool, evidence URL, date, verdict).
-# The other roles are the current defaults, documented but never run here: provisional until a consumer runs the set red and green.
+# The other roles are the current defaults: provisional until a consumer runs the set red and green through its own gate.
 stack = "node"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "language"
 status = "provisional"
-source = "node-go-rust-layering.md (2026-11-20, web research only, nothing run); no consumer yet"
+source = "node-go-rust-layering.md (2026-11-20, web research); a2kay ui/ (the hand-written set the renders follow); ogy ui/ (2026-12-08: the roles audited on origin/main, all 11 rows passing with no root vitest config; red with the vitest thresholds renamed and knip's config removed: coverage failing, dependencies not set up). Not yet run: ogy's own `just check` over the rendered ui:: steps"
 
 [[role]]
 role = "toolchain"

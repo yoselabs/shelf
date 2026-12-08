@@ -87,6 +87,32 @@ def test_a_step_is_rendered_only_for_a_tool_the_folder_configures(repo: Repo, mi
     assert f"\n{slot}:" not in render.parts(repo.root)[MODULE]
 
 
+def test_a_spell_step_runs_typos_from_the_folder_when_a_typos_config_is_committed(repo: Repo) -> None:
+    _node(repo)
+    repo.write("ui/typos.toml", "[default]\n")
+    assert "ui::spell" in _steps(repo)
+    assert "\nspell:\n    typos\n" in render.parts(repo.root)[MODULE]
+    assert tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["ui::spell"] == ["ui/*", "*typos.toml", "mise.*", "*config/mise.*"]
+
+
+def test_the_typos_config_may_sit_above_the_folder_where_typos_finds_it(repo: Repo) -> None:
+    _node(repo)
+    repo.write("typos.toml", "[default]\n")  # ogy keeps it at the repo root; `cd ui && typos` reads it from there
+    assert "ui::spell" in _steps(repo)
+
+
+def test_no_typos_config_renders_no_spell_step(repo: Repo) -> None:
+    _node(repo)
+    assert "ui::spell" not in _steps(repo)
+    assert "\nspell:" not in render.parts(repo.root)[MODULE]
+
+
+def test_a_flat_node_folder_names_its_spell_recipe_with_the_prefix(repo: Repo) -> None:
+    _node(repo, folder=".")
+    repo.write("_typos.toml", "[default]\n")
+    assert "\nui-spell:\n    typos\n" in render.parts(repo.root)[NODE]
+
+
 def test_knip_in_package_json_counts_as_its_config(repo: Repo) -> None:
     _node(repo, config={})
     repo.write("ui/package.json", '{"knip":{},"devDependencies":{"vitest":"1"}}')

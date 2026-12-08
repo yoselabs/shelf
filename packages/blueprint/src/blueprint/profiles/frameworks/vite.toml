@@ -1,0 +1,33 @@
+# Framework profile (see ../python-uv.toml for the format). Layers on node.toml for a Vite front end: every node.toml rule applies
+# (Biome, tsc, knip, dependency-cruiser, vitest and its coverage floor, typos, the pnpm lockfile); the rows here add what is Vite's.
+# `{root}` is the folder holding vite.config.* (ogy: ui). Detection (profile.py FRAMEWORK_MARKERS): a `vite.config.*` file.
+# Extracted, not invented: every row is something ogy's ui/ already does and its gate runs. a2kay's frontend/ has no Vite (vitest and
+# a hand-served page), so it is no evidence for any row here.
+# Left out as one consumer's own choice (see the CHANGELOG entry): the plugin list (react, tailwindcss), the happy-dom docblock environment,
+# `mergeConfig(viteConfig, ...)` in vitest.config, `allowBuilds` in pnpm-workspace.yaml (needed only when a dependency has a build script).
+stack = "vite"
+status = "provisional"
+source = "ogy ui/ (vite 8.4.0, vitest 5.1.2, pnpm 12), read 2026-12-08: build.outDir into a committed folder, rebuilt into a temp dir and diffed by ogy's ui-build-check; .npmrc engine-strict=true; ogy is the only consumer"
+
+[[role]]
+role = "build"
+tool = "`vite build` runs inside just check, so a config or plugin that no longer builds fails the gate, not a deploy"
+install = "a recipe in `check` that runs `pnpm exec vite build` (into a temp dir when the build folder is committed: see surface-integrity)"
+config = [{ path = "{root}/vite.config.*" }]
+gate = "vite build"
+
+[[role]]
+role = "surface-integrity"
+tool = """a committed build cannot go stale: when build.outDir is a committed folder (ogy: ../src/ogy/web/static, served by the Python app), the gate rebuilds into a temp dir and diffs it against the committed folder. \
+Judged by the gate running `vite build --emptyOutDir` (the flag a rebuild into another folder needs). A repo whose build folder is ignored, not committed, waives this row with an [[override]]"""
+install = """a `[script]` recipe in `check` (the node folder's mod.just): `built=$(mktemp -d); trap 'rm -rf "$built"' EXIT`, \
+`pnpm exec vite build --outDir "$built" --emptyOutDir --logLevel error`, then `diff -r "$built" <committed folder> >/dev/null || { echo 'stale build -- run the build recipe' >&2; exit 1; }`. \
+A second recipe builds into the committed folder for the developer"""
+config = [{ path = "{root}/vite.config.*", contains = "outDir" }]
+gate = "--emptyOutDir"
+
+[[role]]
+role = "project-hygiene"
+tool = ".npmrc with engine-strict=true in the Vite folder, so a Node or pnpm outside package.json's engines range refuses to install"
+install = "{root}/.npmrc holding the line `engine-strict=true`; package.json already carries `engines.node` and `packageManager` (node.toml toolchain)"
+config = [{ path = "{root}/.npmrc", contains = "engine-strict=true" }]

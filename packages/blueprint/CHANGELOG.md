@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Node stack: a `spell` slot (`ui::spell`, flat `ui-spell`): `typos` run from the node folder, rendered when a `typos.toml`, `_typos.toml` or `.typos.toml` sits in the folder or any folder above it (typos reads it from there). Its default inputs are the folder, the typos config and mise. It replaces a hand-written `ui-typos` recipe; a repo with its own `spell` recipe in `<folder>/mod.just` declares the override as before.
+- Checked, no change: `stack.node.coverage` already judges the node folder's own `vitest.config.*` (ec2d7fe7); ogy's root pointer `vitest.config.ts` is no longer needed, and the audit of ogy at origin/main passes without it.
+- New framework profile `vite` (`profiles/frameworks/vite.toml`, found by a `vite.config.*` file), on top of the node stack, extracted from ogy's `ui/` (a2kay's frontend has no Vite). Rows: `build` (the gate runs `vite build`), `surface-integrity` (a committed build cannot go stale: the gate rebuilds with `--emptyOutDir` into a temp dir and diffs it; a repo with an ignored build folder waives it by `[[override]]`), `project-hygiene` (`.npmrc` with `engine-strict=true`). Provisional: ogy is the only consumer. Left out as one repo's own choice: the plugin list, the happy-dom docblock environment, `mergeConfig(viteConfig, ...)` in vitest.config, `allowBuilds` (only a dependency with a build script needs it); vitest coverage thresholds and the lockfile are already node-stack rows.
+- `profiles/node.toml` stays `provisional`: its source now records the ogy audit (green and red); ogy's own gate over the rendered steps is not yet run.
+
 ## 0.38.0
 
 - `stack.shelf-sources` knows renamed and removed shelf packages (`shelf_sources.toml` `[renamed]`, `[removed]`): a consumer 20 releases behind is told `any-gate was renamed gate-runner` or `argparse-mcp was removed at 0.32.0 (use verbs)` instead of meeting a raw `uv lock` error. A removed package held at its own last tag no longer counts as a second snapshot tag (it still fails the row, naming what to move to, until the consumer moves or waives it). `blueprint init` renames the dependency, its source key, its `packages/<name>` folder and list items. Breaking only for a repo that holds a removed package: its row now names the package.
