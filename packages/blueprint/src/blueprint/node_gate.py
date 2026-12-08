@@ -141,15 +141,22 @@ def _has(root: Path, *names: str) -> bool:
 _TYPOS_CONFIGS = ("typos.toml", "_typos.toml", ".typos.toml")
 
 
-def _typos_config(repo: Path, root: Path) -> bool:
-    """A typos config in the folder or any folder above it up to the repo root: where `typos` run from the folder finds one."""
+def _typos_command(repo: Path, root: Path) -> str | None:
+    """How to run `typos` over the folder, or None when no config is committed.
+
+    A config in the folder or any folder above it up to the repo root is found by `typos` itself, so the bare command. One in the
+    repo's `.config/` (where the layout rule `layout.root-files-in-config` puts it) is passed with `--config`, relative to the folder.
+    """
     top = repo.resolve()
     for folder in (root.resolve(), *root.resolve().parents):
         if _has(folder, *_TYPOS_CONFIGS):
-            return True
+            return "typos"
         if folder == top:
             break
-    return False
+    for name in _TYPOS_CONFIGS:
+        if (top / ".config" / name).is_file():
+            return f"typos --config {shlex.quote(os.path.relpath(top / '.config' / name, root.resolve()))}"
+    return None
 
 
 def _package_mentions(root: Path, word: str) -> bool:
@@ -207,11 +214,11 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple
     out: list[tuple[str, str]] = []
     if _has(root, "biome.json", "biome.jsonc"):
         out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
-    if _typos_config(repo, root):
+    if typos := _typos_command(repo, root):
         # No install: typos is a mise-pinned binary, not a node package; it reads its config from the folder upward.
         name = "spell" if module else "ui-spell"
         doc = "# typos over the folder, with the repo's committed config."
-        out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, 'typos')}"))
+        out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, typos)}"))
     if _has(root, "tsconfig.json"):
         out.append(recipe("types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
     if _has(root, "knip.json", "knip.jsonc") or _package_mentions(root, '"knip"'):

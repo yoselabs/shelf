@@ -101,6 +101,12 @@ def test_the_typos_config_may_sit_above_the_folder_where_typos_finds_it(repo: Re
     assert "ui::spell" in _steps(repo)
 
 
+def test_a_typos_config_in_the_repos_config_folder_is_passed_to_typos(repo: Repo) -> None:
+    _node(repo)
+    repo.write(".config/typos.toml", "[default]\n")  # where `layout.root-files-in-config` puts it: typos does not look there itself
+    assert "\nspell:\n    typos --config ../.config/typos.toml\n" in render.parts(repo.root)[MODULE]
+
+
 def test_no_typos_config_renders_no_spell_step(repo: Repo) -> None:
     _node(repo)
     assert "ui::spell" not in _steps(repo)
