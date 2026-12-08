@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.42.0
+
+- Vite recipes are rendered now (they only audited): a node folder with a `vite.config.*` gets the `build` recipe (`pnpm exec vite build`). With `build = "<folder>"` on its `[[module]]` in `.config/blueprint.toml` (the committed build folder, relative to the repo root; a node module only, inside the repo), it also gets `build-check` (`ui::build-check`, flat `ui-build-check`), a `[script]` step: rebuild with `vite build --outDir <temp> --emptyOutDir --logLevel error`, `diff -r` against the declared folder, a stale build fails naming `just ui::build`. Same as ogy's hand-written `ui-build-check`, which it can delete together with `ui-build`. The folder is declared, never parsed from `vite.config.ts`.
+- With a declared build folder `build-check` is the gate step and `build` the developer's recipe; without one, `build` is the step (the gate runs `vite build`). New step-input keys `ui-build` and `ui-build-check`: the latter also reads the declared folder, so a hand edit of the committed build starts it.
+- `blueprint init` writes the Vite folder's `.npmrc` (`engine-strict=true`): created, or the line appended to what is there (a stale `engine-strict=false` is replaced, nothing else touched). The audit row `framework.vite.project-hygiene` reads the file; it is no recipe. A repo with no Vite config gets none.
+- Test: the `framework.vite.build` and `surface-integrity` rows pass on the rendered module and flat output.
+- Adopting (ogy): add `build = "src/ogy/web/static"` to its `ui` `[[module]]`, run `blueprint gate render` and `blueprint init`, then delete `ui-build`, `ui-build-check`, `ui-ready` uses of them and `ui-build-check` from `check-extra`.
+- The `vite` framework profile stays provisional (ogy is the only consumer).
+
 ## 0.41.0
 
 - Node stack: `ui::test` runs only the vitest files the change reaches. The rendered recipe is `uv run python -I -m blueprint.node_test [--coverage]` (module `test`, flat `ui-test`): it takes the changed files against the upstream merge-base (the base the Python planner, the guards and the secret scan use) and runs `vitest related --run --passWithNoTests <changed source files>`. It runs every test (`vitest run`, with `--coverage` when the folder has a coverage setup, as before) when: the base is unknown (`base unknown: every test`, the Python planner's rule); a `package.json`, lockfile, `pnpm-workspace.yaml`, `.npmrc`, vitest/vite/tsconfig config, `.nvmrc`/`.node-version` changed in the folder or above it, or a `mise.*` anywhere; a setup file changed; a source file was deleted or moved; or a file in the folder is neither source nor a note (`.md`, `.txt`): the import graph cannot see a fixture. A change of notes only runs nothing.

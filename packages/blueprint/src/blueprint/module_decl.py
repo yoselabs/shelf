@@ -19,6 +19,11 @@ class Module:
     path: str
     stack: str
     frameworks: tuple[str, ...] = ()
+    build: str = ""  # a node module's committed build folder, relative to the repo root: `ui::build-check` diffs a rebuild against it
+
+
+def _outside(build: str) -> bool:
+    return build in (".", "") or build.startswith(("/", ".."))
 
 
 def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple[Module, ...]:
@@ -35,6 +40,8 @@ def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple
             problems.append(f"module {path!r} stack {stack!r} must be one of {', '.join(MODULE_STACKS)}")
         elif not isinstance(frameworks, list) or not all(isinstance(f, str) for f in frameworks):
             problems.append(f"module {path!r} frameworks must be a list of names")
+        elif raw.build.strip() and (stack != "node" or _outside(posixpath.normpath(raw.build.strip()))):
+            problems.append(f"module {path!r} build {raw.build!r} must be a folder inside the repo, on a node module")
         elif raw.name.strip():
             own = posixpath.basename(path)
             problems.append(f"module {path!r} has a name: a module is named by its folder ({own!r}), never by its stack; delete `name`")
@@ -46,5 +53,7 @@ def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple
             own = posixpath.basename(path)
             problems.append(f"modules {twin!r} and {path!r} are both named {own!r}: a module is named by its folder, so rename one folder")
         else:
-            modules.append(Module(path, stack, tuple(str(f) for f in frameworks)))
+            modules.append(
+                Module(path, stack, tuple(str(f) for f in frameworks), posixpath.normpath(raw.build.strip()) if raw.build.strip() else "")
+            )
     return tuple(modules)

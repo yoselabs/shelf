@@ -56,6 +56,7 @@ class NodePlan:
     steps: tuple[str, ...]
     files: dict[str, str]
     module: str = ""
+    build: str = ""  # the committed build folder the module declares (repo-relative), "" when none
 
     @property
     def whole(self) -> dict[str, str]:
@@ -99,14 +100,18 @@ def plan(repo: Path) -> NodePlan | None:
         if not (repo / folder / LOCKFILE).is_file():
             continue
         module = folder != "."
-        chosen = _recipes(repo, repo / folder, "." if module else folder, module=module)
+        build = next((m.build for m in load_state(repo).modules if m.path == folder), "")
+        chosen = _recipes(
+            repo, repo / folder, "." if module else folder, module=module, build=os.path.relpath(build, folder) if build else ""
+        )
         if not chosen:
             continue
         install = _install("." if module else folder, "install" if module else "ui-install")
         body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
-        stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY]
+        # `test-all` is the release gate's form; with a committed build, `build-check` is the step and `build` the developer's recipe.
+        stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY and not (slot == "build" and build)]
         if not module:
-            return NodePlan(folder, tuple(f"ui-{slot}" for slot in stepped), {NODE_PART: _HEADER + "\n" + body})
+            return NodePlan(folder, tuple(f"ui-{slot}" for slot in stepped), {NODE_PART: _HEADER + "\n" + body}, build=build)
         name = module_name(folder)
         mod_path = os.path.relpath(module_justfile(folder), FOLDER)
         mod = (
@@ -124,7 +129,7 @@ def plan(repo: Path) -> NodePlan | None:
         body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{setting}" + body
         body += f"\n{composed}\n" if composed else ""
         steps = tuple(f"{name}::{slot}" for slot in stepped)
-        return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name)
+        return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): body}, name, build)
     return None
 
 
@@ -210,7 +215,19 @@ def _install(folder: str, name: str) -> str:
     [ -d "$root/{modules}" ] || {run}"""
 
 
-def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple[str, str]]:
+_VITE_CONFIGS = tuple(f"vite.config.{ext}" for ext in ("ts", "js", "mts", "mjs", "cts", "cjs"))
+
+
+def vite_folders(repo: Path) -> list[str]:
+    """The declared node folders that hold a `vite.config.*`: the folders `.npmrc` hygiene and the build recipes concern."""
+    return [f for f in node_folders(repo) if _has(repo / f, *_VITE_CONFIGS)]
+
+
+def _quoted(path: str) -> str:
+    return "'" + path.replace("'", "'\\''") + "'"
+
+
+def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = "") -> list[tuple[str, str]]:
     """`(slot, recipe text)` of each tool the folder configures; a module's recipes are the bare slot, a flat folder's `ui-<slot>`."""
     install = "install" if module else "ui-install"
 
@@ -248,4 +265,23 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool) -> list[tuple
         out.append(command_recipe("test", doc, planner))
         whole = command_recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"{planner} --all")
         out.append(whole)
+    if _has(root, *_VITE_CONFIGS):
+        out.append(
+            recipe(
+                "build",
+                "vite build: the app, into the folder the Vite config names (the developer's recipe when the build is committed).",
+                "vite build",
+            )
+        )
+        if build:
+            name = "build-check" if module else "ui-build-check"
+            fix = f"just {root.name}::build" if module else "just ui-build"
+            body = (
+                "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
+                f"[group('gate')]\n[script]\n{name}: {install}\n"
+                f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
+                f'    {RUN} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
+                f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
+            )
+            out.append(("build-check", body))
     return out

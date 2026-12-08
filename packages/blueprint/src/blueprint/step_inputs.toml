@@ -28,6 +28,9 @@ ui-types = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
+# Vite: `build` is the step of a folder with no committed build; `build-check` also reads the committed folder (`@BUILD@/*`, the module's `build`), so a hand edit of it starts the step.
+ui-build = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-build-check = ["@NODE@/*", "@BUILD@/*", "mise.*", "*config/mise.*"]
 
 # Why a default step runs on any change (kind: why), the kinds of the audit row gate.wide-inputs-have-a-reason.
 [wide]
