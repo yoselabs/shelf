@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.1
 
 - Fix: `gate.clean-clone`, `just tools` and `just doctor` point `MISE_SYSTEM_CONFIG_FILE` at a missing path (`/nonexistent/mise/config.toml`), not the null device: mise 2026.12 refuses `/dev/null` ("unknown config file type"), so `mise install --locked` failed on every clean clone and every `just tools`. A consumer re-runs `blueprint gate render` once.
 
