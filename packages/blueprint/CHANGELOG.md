@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `gate.clean-clone`, `just tools` and `just doctor` point `MISE_SYSTEM_CONFIG_FILE` at a missing path (`/nonexistent/mise/config.toml`), not the null device: mise 2026.12 refuses `/dev/null` ("unknown config file type"), so `mise install --locked` failed on every clean clone and every `just tools`. A consumer re-runs `blueprint gate render` once.
+
 ## 0.37.0
 
 - Fix: `secrets.scanner` reads the gate as just does, imports included: a repo with the rendered gate and no scanner hook failed although `check` steps `secrets` (`secret_scan range`) from the imported `base.just`. It no longer counts `gitleaks` named in a comment, or in a hook staged only `manual`, as the scanner being run.
