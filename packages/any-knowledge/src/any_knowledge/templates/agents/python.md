@@ -15,7 +15,6 @@ Stack: python-uv. Gate: `just check`.
 | tests | {{tests_tool}} | {{tests_run}} |
 | coverage | {{coverage_tool}} | {{coverage_run}} |
 | architecture | {{architecture_tool}} | {{architecture_run}} |
-| blind spots | blueprint `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly and ruff; exceptions in `.config/blind-spots/allow.toml`, each with a reason | `just blind-spots` |
 | hooks | {{hooks_tool}} | {{hooks_run}} |
 
 One tool per role, strictest preset.

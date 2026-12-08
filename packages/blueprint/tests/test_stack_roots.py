@@ -130,7 +130,7 @@ def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
     python = parts[".config/blueprint/python.just"]
     assert "[working-directory('backend')]" in python
     assert "@PY@" not in python
-    assert python.count("[working-directory('backend')]") == 13  # every recipe but `deps-all` (no body) and `test-all` (release gate)
+    assert python.count("[working-directory('backend')]") == 12  # every recipe but `deps-all` (no body) and `test-all` (release gate)
     assert "mod frontend '../../frontend/mod.just'" in parts[".config/blueprint/node.just"]
     assert "cd " not in parts[".config/blueprint/modules/frontend.just"].replace("( cd", "")  # the module runs in its folder
     base = parts[".config/blueprint/base.just"]

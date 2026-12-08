@@ -211,9 +211,3 @@ tool = "blueprint's `dep-audit` step: pip-audit (a dev dependency, pinned by uv.
 install = "`uv add --dev pip-audit`, then `uv run blueprint gate render` adds the `dep-audit` step (python -I -m blueprint.dep_audit); an exception is `[[exception]] package, version, ids, reason, until` in .config/dep-audit/exceptions.toml"
 config = [{ path = "{py}pyproject.toml", contains = "pip-audit" }]
 gate = "blueprint.dep_audit"
-
-[[role]]
-role = "blind-spots"
-tool = "blueprint's `blind-spots` step: a defect planted in a temp copy of every tracked `*.py` must be reported by pyrefly (a type error) and by ruff (an unused import, explicit file list with `--force-exclude`); a file either tool passes unread (an exclude too wide, an `ignore-errors` header, a rule ignored per file, a folder never included) fails unless `.config/blind-spots/allow.toml` allows it with a reason"
-install = "`uv run blueprint gate render` adds the `blind-spots` step (python -I -m blueprint.blind_spots); close the blind spot, or allow the file or pattern in .config/blind-spots/allow.toml with a reason"
-gate = "blueprint.blind_spots"

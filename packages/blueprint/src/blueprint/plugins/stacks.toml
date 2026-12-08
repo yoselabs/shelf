@@ -2,5 +2,5 @@ id = "stacks"
 title = "The stack machinery shared by every language"
 default = "on"
 requires = []
-rows = ["stack.roles", "stack.one-owner", "stack.shelf-sources", "framework.roles"]
-modules = ["stacks.stack", "stacks.profile_data", "stacks.owners", "stacks.shelf_sources", "stacks.cli_parse"]
+rows = ["stack.roles", "stack.hidden-files", "stack.one-owner", "stack.shelf-sources", "framework.roles"]
+modules = ["stacks.stack", "stacks.hidden_files", "stacks.profile_data", "stacks.owners", "stacks.shelf_sources", "stacks.cli_parse"]

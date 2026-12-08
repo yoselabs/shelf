@@ -25,6 +25,7 @@ MODULES = (
     "python.pytest_temp",
     "python.verifiable",
     "stacks.cli_parse",
+    "stacks.hidden_files",
     "shell.shell",
     "uv.uv_tool",
     "tools.banned",
