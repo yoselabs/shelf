@@ -62,6 +62,11 @@ class Table:
         value = self._take(key)
         return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
+    def count(self, key: str) -> int | None:
+        """A whole number of 1 or more, else None (an absent, fractional, boolean or non-positive value caps nothing)."""
+        value = self._take(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
     def day(self, key: str) -> date | None:
         value = self._take(key)
         return value if isinstance(value, date) else None
@@ -141,6 +146,7 @@ class TestConfig:
     env: dict[str, str] = field(default_factory=dict[str, str])
     marks: str = ""
     randomize: bool = False
+    workers: int | None = None
     units: dict[str, UnitConfig] = field(default_factory=dict[str, UnitConfig])
 
 
@@ -372,6 +378,7 @@ def _test_table(t: Table) -> TestConfig:
         t.texts_map("env"),
         t.text("marks"),
         t.flag("randomize"),
+        t.count("workers"),
         {name: _unit(units.table(name)) for name in units.names()},
     )
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0
+
+- `stack.shelf-sources` knows renamed and removed shelf packages (`shelf_sources.toml` `[renamed]`, `[removed]`): a consumer 20 releases behind is told `any-gate was renamed gate-runner` or `argparse-mcp was removed at 0.32.0 (use verbs)` instead of meeting a raw `uv lock` error. A removed package held at its own last tag no longer counts as a second snapshot tag (it still fails the row, naming what to move to, until the consumer moves or waives it). `blueprint init` renames the dependency, its source key, its `packages/<name>` folder and list items. Breaking only for a repo that holds a removed package: its row now names the package.
+- New `[tool.blueprint.test] workers = N` (a workspace repo): `gate test` runs the staged runner with `--workers N` instead of letting it size the pool to the box. A repo whose budgeted tests trip when the pool shares a busy host caps it; absent, nothing changes. A value that is not a positive whole number caps nothing.
+- `docs/consuming-the-shelf.md` § 7: moving a repo many releases at once (judge the pins with the target tag's engine before `uv lock`).
+
 ## 0.37.1
 
 - Fix: `gate.clean-clone`, `just tools` and `just doctor` point `MISE_SYSTEM_CONFIG_FILE` at a missing path (`/nonexistent/mise/config.toml`), not the null device: mise 2026.12 refuses `/dev/null` ("unknown config file type"), so `mise install --locked` failed on every clean clone and every `just tools`. A consumer re-runs `blueprint gate render` once.

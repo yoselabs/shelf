@@ -3,3 +3,20 @@
 # different source and `uv lock` fails with conflicting URLs. Plain text on purpose: any reader needs no Python.
 url = "https://github.com/yoselabs/shelf"  # the one spelling: no `.git`, no trailing slash
 tag = "blueprint-v{version}"  # the one snapshot tag: every package at the tag of the blueprint release the repo audits with
+
+# A package that changed its name: a consumer still on the old name is told the new one, and `init` renames it. Add a row in the change that renames a package.
+[renamed]
+any-gate = "gate-runner"
+any-gate-python = "gate-runner-python"
+any-structure = "coupling-report"
+asgi-token-gate = "asgi-gate"
+any-speech = "any-stt"
+anyllm = "any-llm"
+
+# A package removed from the shelf with no successor of the same name (constitution Article III: removal, no deprecation; its own tag stays).
+# A consumer may hold it at that tag until it moves to `use`; it then does not count as a second snapshot tag. Add a row in the removing change.
+[removed]
+argparse-mcp = { at = "0.32.0", use = "verbs" }
+mcp-arg-errors = { at = "0.32.0", use = "verbs" }
+mcp-feedback = { at = "0.32.0", use = "verbs" }
+mcp-result-wire = { at = "0.32.0", use = "verbs" }

@@ -1,8 +1,8 @@
-"""`blueprint gate render` over every combination of its optional parts, and of the repo's own justfile.
+"""`blueprint gate render` over a covering set of combinations (every three values together) of its optional parts and the repo's justfile.
 
 Each render test picks its parts by hand, so a defect that only shows when two parts meet stayed unseen: `guards.just` lost its
-final newline only without a release gate (0.36.0), and `check-all` vanished only when the repo's own recipe needed it. Here the
-whole product is rendered and written, and just itself judges the result: it parses the gate (an unknown recipe or a broken
+final newline only without a release gate (0.36.0), and `check-all` vanished only when the repo's own recipe needed it. Here a
+covering set of the product is rendered and written, and just itself judges the result: it parses the gate (an unknown recipe or a broken
 import fails), and `just --fmt --check` passes on every file. Text rules no runner checks: one final newline, no placeholder left.
 """
 
@@ -48,7 +48,34 @@ AXES = {
     "generated": (False, True),
     "own": tuple(_OWN),
 }
-COMBINATIONS = [dict(zip(AXES, values, strict=True)) for values in itertools.product(*AXES.values())]
+
+
+def _covering(axes: Mapping[str, tuple[object, ...]], strength: int) -> list[dict[str, object]]:
+    """Few combinations, every value of every `strength` axes together at least once.
+
+    The defects this test hunts are parts meeting (the final newline only without a release gate; `check-all` only with an own
+    recipe that needs it), and one axis can mask another (an own recipe that needs `check-all` turns the release gate on), so
+    pairs alone miss a defect: 3-wise caught it, where the full product (576 renders, a dozen just launches each) only repeated it.
+    Greedy: take, again and again, the product row that covers the most tuples not yet covered. Deterministic.
+    """
+    names = list(axes)
+    rows = list(itertools.product(*axes.values()))
+    groups = list(itertools.combinations(range(len(names)), strength))
+
+    def tuples(row: tuple[object, ...]) -> set[tuple[tuple[int, object], ...]]:
+        return {tuple((i, row[i]) for i in group) for group in groups}
+
+    owed = set().union(*(tuples(row) for row in rows))
+    chosen: list[dict[str, object]] = []
+    while owed:
+        best = max(rows, key=lambda row: len(tuples(row) & owed))
+        owed -= tuples(best)
+        chosen.append(dict(zip(names, best, strict=True)))
+    return chosen
+
+
+STRENGTH = 3
+COMBINATIONS = _covering(AXES, STRENGTH)
 
 
 def _repo(root: Path, bin_dir: Path, combo: Mapping[str, object]) -> Repo:
@@ -84,7 +111,10 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["just", *args], cwd=repo.root, capture_output=True, text=True, check=False, timeout=60)
 
 
-@pytest.mark.slow(budget=120, reason="every combination of the optional parts, each written and parsed by just (~600 renders)")
+@pytest.mark.slow(
+    budget=120,
+    reason="every triple of the optional parts' values, each rendered, written and parsed by just (a dozen just launches each)",
+)
 def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
     formatted: dict[str, str] = {}  # rendered text -> just's complaint ("" when `just --fmt --check` passes): parts repeat a lot
     problems: list[str] = []
@@ -115,3 +145,15 @@ def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
         problems.extend(f"{label}: the repo calls `just {c}`, which the render left out" for c in missing)
         shutil.rmtree(tmp_path / f"c{n}")
     assert not problems, f"{len(problems)} problem(s):\n" + "\n".join(problems[:20])
+
+
+def test_the_combinations_cover_every_triple_of_values_and_are_few() -> None:
+    names = list(AXES)
+    covered = {tuple((n, c[n]) for n in group) for c in COMBINATIONS for group in itertools.combinations(names, STRENGTH)}
+    owed = {
+        tuple(zip(group, values, strict=True))
+        for group in itertools.combinations(names, STRENGTH)
+        for values in itertools.product(*(AXES[n] for n in group))
+    }
+    assert owed <= covered
+    assert len(COMBINATIONS) < 150

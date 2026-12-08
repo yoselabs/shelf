@@ -46,6 +46,7 @@ floor = 90                 # whole-repo percent, over every unit's data (cached 
 pytest-args = ["-n", "auto", "--dist", "loadgroup", "-q"]
 marks = "not slow"         # pytest's -m expression
 env = { COVERAGE_CORE = "sysmon" }
+workers = 4                # a workspace: the xdist pool, instead of the runner sizing it to the box; budgeted tests stop competing on a busy host
 
 [tool.blueprint.test.units.ui]
 paths = ["tests/ui"]

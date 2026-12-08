@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, unit_runner
+from blueprint.config import tool as blueprint_tool
 
 # Coverage is a whole-repo measure: a partial run cannot meet a floor, so the default run turns the plugin off (`just cov` measures).
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -93,7 +94,16 @@ def commands(
         settings = gate_units.read_config(repo)
         base = settings.every_mark() if whole or only else settings.arguments()
         pytest_args = shlex.join([*base, *(["-m", only] if only else []), *shlex.split(pytest_args)])
-        test += ["--", py, "-m", "gate_runner_python", "run", f"--pytest-args={pytest_args}"]
+        workers = blueprint_tool(repo)[0].test.workers  # a repo on a busy host caps the pool: budgeted tests stop competing
+        test += [
+            "--",
+            py,
+            "-m",
+            "gate_runner_python",
+            "run",
+            *(["--workers", str(workers)] if workers else []),
+            f"--pytest-args={pytest_args}",
+        ]
     return plan, test
 
 
