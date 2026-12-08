@@ -1,0 +1,149 @@
+"""Affected-test selection for the node stack: `blueprint gate node-test` runs the vitest files the change reaches, else every one.
+
+The planner is pure (changed paths in, a plan out), so every fallback is tested without node. It mirrors the Python planner's rule
+(gate-runner-python `affected: base unknown: every suite`): when the change cannot be told, or touches what the import graph cannot see,
+run everything; run too much rather than too little.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from blueprint import node_test
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+_ROOT = Path("/repo")
+
+
+def _plan(changed: Iterable[str] | None, folder: str = "ui", *, existing: Iterable[str] | None = None) -> node_test.Plan:
+    kept = None if existing is None else set(existing)
+    return node_test.plan(None if changed is None else list(changed), folder, exists=lambda p: kept is None or p in kept)
+
+
+def test_a_source_change_runs_the_tests_related_to_it() -> None:
+    plan = _plan(["ui/src/a.ts", "ui/src/b.tsx"])
+    assert plan.mode == "related"
+    assert plan.files == ("ui/src/a.ts", "ui/src/b.tsx")
+
+
+def test_an_unknown_base_runs_every_test() -> None:
+    plan = _plan(None)
+    assert plan.mode == "all"
+    assert "base unknown" in plan.reason
+
+
+def test_a_change_to_a_manifest_lock_or_config_runs_every_test() -> None:
+    for name in (
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".npmrc",
+        "vitest.config.ts",
+        "vite.config.ts",
+        "vitest.workspace.ts",
+        "tsconfig.json",
+        "tsconfig.node.json",
+    ):
+        plan = _plan([f"ui/{name}", "ui/src/a.ts"])
+        assert plan.mode == "all", name
+        assert name in plan.reason
+
+
+def test_a_lockfile_above_the_folder_counts_too() -> None:
+    assert _plan(["pnpm-lock.yaml"]).mode == "all"
+    assert _plan(["package.json"]).mode == "all"
+
+
+def test_a_config_name_in_an_unrelated_folder_does_not() -> None:
+    assert _plan(["services/api/package.json", "ui/src/a.ts"]).mode == "related"
+
+
+def test_a_pinned_tool_version_change_runs_every_test() -> None:
+    for path in ("mise.toml", "mise.lock", ".config/mise.toml", ".node-version", "ui/.nvmrc"):
+        assert _plan([path]).mode == "all", path
+
+
+def test_a_setup_file_runs_every_test() -> None:
+    assert _plan(["ui/src/test-setup.ts"]).mode == "all"
+    assert _plan(["ui/tests/setup/env.ts"]).mode == "all"
+
+
+def test_a_non_source_file_in_the_folder_runs_every_test() -> None:
+    plan = _plan(["ui/tests/fixtures/entries.json"])
+    assert plan.mode == "all"
+    assert "entries.json" in plan.reason
+
+
+def test_notes_in_the_folder_run_nothing() -> None:
+    assert _plan(["ui/README.md", "ui/ARCHITECTURE.md"]).mode == "none"
+
+
+def test_a_deleted_or_moved_source_file_runs_every_test() -> None:
+    plan = _plan(["ui/src/old.ts", "ui/src/new.ts"], existing=["ui/src/new.ts"])
+    assert plan.mode == "all"
+    assert "old.ts" in plan.reason
+
+
+def test_a_source_file_outside_the_folder_is_still_asked_about() -> None:
+    plan = _plan(["docs/design/qa/a.ts", "ui/src/a.ts"])
+    assert plan.mode == "related"
+    assert plan.files == ("docs/design/qa/a.ts", "ui/src/a.ts")
+
+
+def test_files_that_are_no_node_source_outside_the_folder_are_ignored() -> None:
+    plan = _plan(["src/app/main.py", "docs/x.md", "ui/src/a.ts"])
+    assert plan.mode == "related"
+    assert plan.files == ("ui/src/a.ts",)
+
+
+def test_a_change_the_node_tests_cannot_read_runs_nothing() -> None:
+    assert _plan(["src/app/main.py", "docs/x.md"]).mode == "none"
+
+
+def test_a_folder_at_the_root_reads_every_path_as_its_own() -> None:
+    assert node_test.plan(["src/a.ts", "package.json"], ".", exists=lambda _: True).mode == "all"
+    assert node_test.plan(["src/a.ts"], ".", exists=lambda _: True).files == ("src/a.ts",)
+
+
+def test_every_test_measures_coverage_only_where_the_folder_has_a_floor() -> None:
+    every = node_test.Plan("all", (), "base unknown")
+    assert node_test.command(every, coverage=True, root=_ROOT) == ["pnpm", "exec", "vitest", "run", "--coverage"]
+    assert node_test.command(every, coverage=False, root=_ROOT) == ["pnpm", "exec", "vitest", "run"]
+
+
+def test_related_tests_never_measure_coverage() -> None:
+    # vitest scopes coverage to the changed files, so the folder's whole-run floor fails a partial run (measured on ogy: tone.ts alone).
+    plan = node_test.Plan("related", ("ui/src/a.ts",), "")
+    cmd = node_test.command(plan, coverage=True, root=_ROOT)
+    assert cmd[:5] == ["pnpm", "exec", "vitest", "related", "--run"]
+    assert "--passWithNoTests" in cmd
+    assert "--coverage" not in cmd
+    assert cmd[-1] == str(_ROOT / "ui/src/a.ts")
+
+
+def test_run_executes_the_command_the_plan_names_in_the_folder(tmp_path: Path) -> None:
+    calls: list[tuple[list[str], Path]] = []
+
+    def execute(cmd: list[str], cwd: Path) -> int:
+        calls.append((cmd, cwd))
+        return 0
+
+    code = node_test.run(tmp_path, "ui", coverage=True, whole=True, changed=None, execute=execute)
+    assert code == 0
+    assert calls == [(["pnpm", "exec", "vitest", "run", "--coverage"], tmp_path / "ui")]
+
+
+def test_the_release_run_is_every_test_whatever_changed(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    node_test.run(tmp_path, "ui", coverage=True, whole=True, changed=["ui/src/a.ts"], execute=lambda c, _: calls.append(c) or 0)
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
+
+
+def test_a_plan_of_nothing_runs_no_vitest(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    code = node_test.run(tmp_path, "ui", coverage=True, whole=False, changed=["ui/README.md"], execute=lambda c, _: calls.append(c) or 0)
+    assert code == 0
+    assert calls == []

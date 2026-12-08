@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.0
+
+- Node stack: `ui::test` runs only the vitest files the change reaches. The rendered recipe is `uv run python -I -m blueprint.node_test [--coverage]` (module `test`, flat `ui-test`): it takes the changed files against the upstream merge-base (the base the Python planner, the guards and the secret scan use) and runs `vitest related --run --passWithNoTests <changed source files>`. It runs every test (`vitest run`, with `--coverage` when the folder has a coverage setup, as before) when: the base is unknown (`base unknown: every test`, the Python planner's rule); a `package.json`, lockfile, `pnpm-workspace.yaml`, `.npmrc`, vitest/vite/tsconfig config, `.nvmrc`/`.node-version` changed in the folder or above it, or a `mise.*` anywhere; a setup file changed; a source file was deleted or moved; or a file in the folder is neither source nor a note (`.md`, `.txt`): the import graph cannot see a fixture. A change of notes only runs nothing.
+- Measured on ogy's `ui/` (31 vitest files): all tests with coverage 20.6 s, all without coverage 3.5 s, related to one source file 1.7 s warm (5 of 31 files). Selection saves ~2 s; dropping coverage on a partial run saves ~17 s, so the saving is mostly the floor not being measured.
+- Coverage floor: a partial run never passes `--coverage`: vitest scopes coverage to the changed files on a partial run, so the folder's whole-run `thresholds` fail it (ogy: `tone.ts` alone, branches 50% against 84%). The floor is judged on every full run: the fallbacks above and the release gate. New recipe `test-all` (flat `ui-test-all`), rendered only with `[tool.blueprint.gate] release-gate = true` like python's, is the step `check-all` runs in place of `ui::test`. A repo without the release gate gets the floor only on a fallback run: a floor can slip on a partial-run branch and shows at the next full run.
+- Rows `stack.node.tests` and `stack.node.coverage` read the rendered `blueprint.node_test` call as the gate running vitest.
+- Re-run `blueprint gate render` once: the `test` recipe changes. ogy needs `uv` on the PATH of the node recipe (every consumer already has it: the gate runs `uv run`).
+
 ## 0.40.0
 
 - Breaking (a consumer's gate changes, once): the `blind-spots` gate step is gone (`uv run python -I -m blueprint.blind_spots`, the recipe, its step-input entry, the `check` and `check-all` step, the `stack.python-uv.blind-spots` row). It planted a defect in a temp copy of every tracked `*.py` and ran pyrefly and ruff over the copies: ~26 s a run on the shelf (21 s inside the gate), rerun on any `*.py` change, for a list that moves a few times a year. Re-run `blueprint gate render` once.
