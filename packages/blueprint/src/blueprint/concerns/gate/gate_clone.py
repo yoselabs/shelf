@@ -133,13 +133,17 @@ def _clone_env(ctx: Context) -> dict[str, str]:
     return {**kept, "BD_DISABLE_METRICS": "1"}
 
 
+NO_SYSTEM_MISE_CONFIG = "/nonexistent/mise/config.toml"
+
+
 def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
     """Run each step the clone's files call for; the first that fails is the finding."""
     # The user's and the machine's mise configs (`/etc/mise/config.toml` on NixOS) pin `latest` tools that `--locked` refuses.
+    # A missing path, not the null device: mise 2026.12 refuses `/dev/null` as "unknown config file type".
     env = {
         **_clone_env(ctx),
         "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"),
-        "MISE_SYSTEM_CONFIG_FILE": os.devnull,
+        "MISE_SYSTEM_CONFIG_FILE": NO_SYSTEM_MISE_CONFIG,
     }
     for marker, argv in _FRESH_CLONE_STEPS:
         # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).

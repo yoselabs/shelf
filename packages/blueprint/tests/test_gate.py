@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-import os
 import shutil
 import subprocess
 from datetime import date
@@ -528,7 +527,7 @@ def test_clean_clone_ignores_the_injected_homes_and_the_system_mise_config(repo:
     (repo.bin_dir / "mise").chmod(0o755)
     repo.env["HOME"] = "/injected/home"
     assert _verdict(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
-    assert set(seen.read_text().split()) == {"/injected/home/.config/mise", os.devnull}
+    assert set(seen.read_text().split()) == {"/injected/home/.config/mise", "/nonexistent/mise/config.toml"}
 
 
 def test_clean_clone_names_a_fresh_clone_step_that_failed(repo: Repo) -> None:
@@ -896,4 +895,4 @@ def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path)
     assert "commit to verify" in evidence
     calls = seen.read_text().splitlines()
     assert {line.split()[0] for line in calls} == {"bd", "mise"}
-    assert all(line.split()[1:] == [f"{home}/.config/mise", os.devnull, "1"] for line in calls), calls
+    assert all(line.split()[1:] == [f"{home}/.config/mise", "/nonexistent/mise/config.toml", "1"] for line in calls), calls

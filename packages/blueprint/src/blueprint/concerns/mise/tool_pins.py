@@ -48,8 +48,8 @@ VERSION_ARGV = {
 }
 _TOOLS = Path(__file__).resolve().parent.parent.parent / "tools.toml"
 _INSTALL = (
-    'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/dev/null '
-    "mise install --locked`"
+    'a recipe (`just tools`) that runs `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" '
+    "MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml mise install --locked`"
 )
 
 
