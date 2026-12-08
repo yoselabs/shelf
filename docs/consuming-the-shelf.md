@@ -146,3 +146,14 @@ now rendered only when `.config/blueprint.toml` declares it. A repo that does no
 **Bash recipes are `[script]`, not shebangs.** The rendered base sets `script-interpreter`; `gate.just-script` fails a bash shebang recipe or `[script('bash')]` without it.
 Re-run `blueprint gate render` to replace the rendered parts; convert your own recipes by dropping the `#!/usr/bin/env bash` and `set -euo pipefail` lines and adding `[script]` above the recipe.
 Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compares against fixed words (`gate.just-arg`).
+
+## 7. Moving a repo many releases at once
+
+`uv lock` fails on a shelf package that no longer exists at the new tag, before the new engine can say why. So judge the pins first, with the engine at the target tag:
+
+1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint check --repo . --concern stack`: `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`.
+2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `packages/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint init` rewrites the pyproject lines.
+3. A removed package: move off it. Until then hold it at its own last tag (`argparse-mcp-v0.1.0`); a held removed package is not counted as a second snapshot tag.
+4. Then set every other shelf source to `blueprint-vX.Y.Z`, `uv lock`, `uv sync --locked`, `uv run blueprint gate render`, and audit.
+
+A change that renames or removes a shelf package adds its row to `shelf_sources.toml` in the same commit.

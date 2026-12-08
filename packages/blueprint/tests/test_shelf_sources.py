@@ -72,3 +72,47 @@ def test_init_writes_every_shelf_source_at_the_snapshot_tag_and_canonical_spelli
     written = tomllib.loads((repo.root / "pyproject.toml").read_text())["tool"]["uv"]["sources"]
     assert {(s["git"], s["tag"]) for s in written.values()} == {(_URL, shelf_sources.snapshot_tag())}
     assert written["any-a"]["subdirectory"] == "packages/any-a"
+
+
+def test_a_renamed_shelf_package_fails_naming_its_new_name(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("any-gate", "blueprint-v0.7.0"), _src("any-b", "blueprint-v0.7.0")))
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "any-gate was renamed gate-runner" in evidence
+
+
+def test_a_removed_package_held_at_its_own_tag_is_not_a_second_snapshot(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("any-a", "blueprint-v0.7.0"), _src("argparse-mcp", "argparse-mcp-v0.1.0")))
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "argparse-mcp was removed at 0.32.0 (use verbs)" in evidence
+    assert "2 tags" not in evidence
+
+
+def test_a_removed_package_alone_is_still_named_and_no_tag_complaint_follows(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("argparse-mcp", "argparse-mcp-v0.1.0")))
+    _, evidence = _row(repo)
+    assert "no tag" not in evidence
+    assert "argparse-mcp was removed" in evidence
+
+
+def test_normalize_renames_the_dependency_and_its_folder_and_leaves_the_rest() -> None:
+    old = _src("any-gate-python", "t") + _src("any-b", "t")
+    new = shelf_sources.normalize(old)
+    assert "gate-runner-python = { git" in new
+    assert 'packages/gate-runner-python"' in new
+    assert "any-gate" not in new
+    assert "any-b" in new
+
+
+def test_the_map_has_no_name_that_is_both_renamed_and_removed() -> None:
+    table = tomllib.loads(shelf_sources.TABLE.read_text())
+    assert not set(table["renamed"]) & set(table["removed"])
+
+
+def test_normalize_renames_a_dependency_list_item_but_not_prose() -> None:
+    text = '[project]\ndependencies = [\n    "any-gate-python[pytest]",\n    "any-gate",\n]\ndescription = "any-gate stays in prose"\n'
+    new = shelf_sources.normalize(text)
+    assert '"gate-runner-python[pytest]",' in new
+    assert '    "gate-runner",' in new
+    assert 'description = "any-gate stays in prose"' in new

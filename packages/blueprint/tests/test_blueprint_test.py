@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import gate_test, unit_runner
+from blueprint import config, gate_test, unit_runner
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
@@ -354,3 +354,29 @@ def test_editing_a_slow_test_runs_it_in_check_and_a_docs_change_does_not(repo: R
     repo.write("tests/packaging/test_wheel_ui.py", marker + "# edited\n")
     assert check() == 0
     assert count.read_text() == "ss"  # editing the slow test runs it in check
+
+
+def _runner_command(seen: list[tuple[list[str], str | None]]) -> list[str]:
+    return next(c for c, stdin in seen if stdin is not None and "gate_runner" in c)
+
+
+def test_the_runner_sizes_its_own_pool_unless_the_repo_caps_the_workers(repo: Repo) -> None:
+    repo.write("pyproject.toml", _WORKSPACE)
+    seen: list[tuple[list[str], str | None]] = []
+    assert _whole(repo, seen) == 0
+    assert "--workers" not in _runner_command(seen)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nworkers = 4\n")
+    seen.clear()
+    assert _whole(repo, seen) == 0
+    cmd = _runner_command(seen)
+    assert cmd[cmd.index("--workers") + 1] == "4"
+    seen.clear()
+    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
+    cmd = _runner_command(seen)
+    assert cmd[cmd.index("--workers") + 1] == "4"
+
+
+def test_a_workers_value_that_is_not_a_positive_whole_number_caps_nothing(repo: Repo) -> None:
+    for bad in ("0", "-2", "2.5", '"four"', "true"):
+        repo.write("pyproject.toml", _WORKSPACE + f"[tool.blueprint.test]\nworkers = {bad}\n")
+        assert config.tool(repo.root)[0].test.workers is None, bad

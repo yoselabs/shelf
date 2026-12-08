@@ -1193,6 +1193,8 @@ steps = ["scripts", "tag-check"]
 
 [tool.blueprint.test]
 floor = 65
+# Budgeted tests (`@pytest.mark.slow`, 20s default) tripped when 8 workers shared a busy Mac with Chrome, Defender and other sessions (2026-12-08); 4 does not.
+workers = 4
 # `just check-all` runs the suite in random order (pytest-randomly, seed printed): an order dependency fails the release run, not a task's gate.
 randomize = true
 
