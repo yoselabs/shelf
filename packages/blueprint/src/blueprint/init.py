@@ -23,7 +23,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import facts, hook_config, preset, render, shelf_sources
+from blueprint import facts, hook_config, node_gate, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context
@@ -192,6 +192,33 @@ def _shelf_sources_drift(repo: Path) -> bool:
     return shelf_sources.normalize(text) != text
 
 
+_ENGINE_STRICT = re.compile(r"^\s*engine-strict\s*=\s*(\S*)", re.MULTILINE)
+
+
+def npmrc_missing(repo: Path) -> list[str]:
+    """The `.npmrc` of each Vite folder that does not say `engine-strict=true` (the `framework.vite.project-hygiene` row reads the same)."""
+    found: list[str] = []
+    for folder in node_gate.vite_folders(repo):
+        path = repo / folder / ".npmrc"
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        values = _ENGINE_STRICT.findall(text)
+        if not values or values[-1] != "true":
+            found.append(path.relative_to(repo).as_posix())
+    return found
+
+
+def write_npmrc(repo: Path) -> list[str]:
+    """Make each Vite folder's `.npmrc` say `engine-strict=true`: create it, or append the line; never overwrite what else it holds."""
+    written: list[str] = []
+    for rel in npmrc_missing(repo):
+        path = repo / rel
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        kept = [line for line in text.splitlines() if not _ENGINE_STRICT.match(line)]  # a stale `engine-strict=false` is replaced
+        path.write_text("".join(f"{line}\n" for line in kept) + "engine-strict=true\n", encoding="utf-8")
+        written.append(rel)
+    return written
+
+
 def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
@@ -203,6 +230,8 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
         steps.append("the shelf git sources at one tag and one spelling (pyproject.toml)")
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
+    if npmrc_missing(repo):
+        steps.append("the .npmrc of a Vite folder (engine-strict=true)")
     if hooks and _hook_config_missing(repo):
         steps.append("the hook config, then the git hooks")
     if beads and not (repo / ".beads").is_dir():
@@ -224,6 +253,8 @@ def _apply(repo: Path, stacks: tuple[str, ...], steps: list[str], env: Mapping[s
         written.append("pyproject.toml (the shelf git sources)")
     if any(s.startswith("the stack's recipe") for s in steps):
         written += _write_recipes(repo, _kinds(detect(repo, load_state(repo))))
+    if any(s.startswith("the .npmrc") for s in steps):
+        written += write_npmrc(repo)
     if hooks and any(s.startswith("the hook") for s in steps):
         written += _write_hooks(repo, env)
     if any(s.startswith("beads") for s in steps):

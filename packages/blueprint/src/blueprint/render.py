@@ -181,7 +181,12 @@ def parts(repo: Path) -> dict[str, str]:
         rendered[f"{FOLDER}/generated.just"] = _generated_part(generated)
     py_folder = _python_folder(repo)
     if inputs := _step_inputs(
-        steps, node.folder if node else ".", generated, py_folder, node.inputs_keys if node and node.module else None
+        steps,
+        node.folder if node else ".",
+        generated,
+        py_folder,
+        node.inputs_keys if node and node.module else None,
+        node_build=node.build if node else "",
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stack_parts:
@@ -257,6 +262,8 @@ def _step_inputs(
     generated: tuple[config.Generated, ...] = (),
     py_folder: str = ".",
     node_keys: dict[str, str] | None = None,
+    *,
+    node_build: str = "",
 ) -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
     table = tomllib.loads(_STEP_DEFAULTS.read_text())
@@ -274,7 +281,9 @@ def _step_inputs(
         "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
     ]
     glob = node_gate.inputs_folder(node_folder)
-    scoped = {s: _scoped(s, list(dict.fromkeys(glob if g == "@NODE@/*" else g for g in table[s])), py_folder) for s in known}
+    build = f"{node_build}/*" if node_build else ""
+    expanded = {s: [glob if g == "@NODE@/*" else build if g == "@BUILD@/*" else g for g in table[s]] for s in known}
+    scoped = {s: _scoped(s, [g for g in dict.fromkeys(expanded[s]) if g], py_folder) for s in known}
     for s in known:
         globs = scoped[s]
         lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")

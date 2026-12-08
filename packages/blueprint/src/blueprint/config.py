@@ -231,6 +231,7 @@ class ModuleEntry:
     stack: str
     frameworks: object
     name: str
+    build: str = ""
 
 
 @dataclass(frozen=True)
@@ -341,7 +342,9 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(EdgeEntry(e.text("from"), e.text("to"), e.text("via"), e.text("reason")) for e in t.tables("edge")),
         {k: str(agents.raw(k)) for k in agents.names()},
         _waivers(t.table("tool").table("blueprint")),
-        tuple(ModuleEntry(m.text("path"), m.text("stack"), m.raw("frameworks"), m.text("name")) for m in t.tables("module")),
+        tuple(
+            ModuleEntry(m.text("path"), m.text("stack"), m.raw("frameworks"), m.text("name"), m.text("build")) for m in t.tables("module")
+        ),
         tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
         tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
     )
