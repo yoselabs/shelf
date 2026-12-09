@@ -41,7 +41,7 @@ _MODULE_HEADER = (
     "# The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,\n"
     "# vitest), after one locked install. A module recipe runs in its folder.\n"
 )
-SLOTS = ("lint", "spell", "types", "deps", "arch", "test")
+SLOTS = ("lint", "spell", "types", "deps", "arch", "test", "dep-audit")
 RELEASE_ONLY = ("test-all",)  # a recipe, never a step of `check`: the release gate's whole form of `test`
 # The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
@@ -265,6 +265,13 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
         out.append(command_recipe("test", doc, planner))
         whole = command_recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"{planner} --all")
         out.append(whole)
+    # No config file picks this one: the lockfile the folder is rendered for is the whole condition. It needs no install (pnpm audit reads
+    # the lockfile), so it does not wait for one; the repo root is where the repo's dated exceptions live.
+    name = "dep-audit" if module else "ui-dep-audit"
+    doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
+    repo_root = os.path.relpath(repo.resolve(), root.resolve())
+    audit = f"uv run python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
+    out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, audit)}"))
     if _has(root, *_VITE_CONFIGS):
         out.append(
             recipe(

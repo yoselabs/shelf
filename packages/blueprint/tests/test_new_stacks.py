@@ -37,6 +37,7 @@ _NODE_STEPS = [
     "knip",
     "vitest run --coverage",
     "depcruise src --config .dependency-cruiser.cjs",
+    "python -I -m blueprint.node_audit",
     "typos",
 ]
 _NODE_GATE = "\n".join(_NODE_STEPS)

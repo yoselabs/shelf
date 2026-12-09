@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.43.0
+
+## 0.43.0
+
+- Node stack: new step `dep-audit` (`ui::dep-audit`, flat `ui-dep-audit`), the twin of python's. It runs `uv run python -I -m blueprint.node_audit --repo <repo root>` in the node folder, which runs `pnpm audit --json` over `pnpm-lock.yaml` (pnpm only, no install: the step does not wait for `ui::install`) and judges the report like `dep_audit` does: an advisory fails unless an `[[exception]]` names its `package`, `version` and `ids` (GHSA ids) with a `reason` and an `until` date; past `until` the entry covers nothing and is named; an entry whose advisory is no longer reported at the floor fails too. Rendered for every node folder with a lockfile, whatever tools it configures. Same format and rules as python's, in its own file: `.config/dep-audit/node.toml` (python's `exceptions.toml` would flag every npm entry as stale).
+- Severity floor: top-level `level` in that file, `info|low|moderate|high|critical`, default `moderate` (a front-end tool chain reports low and info noise nobody acts on; python's step has no floor, pip-audit has no severity). The failing output names the floor. An unknown severity in the report is never skipped.
+- Offline, as python's: when `pnpm audit` prints no report (registry unreachable, HTTP error, 120 s timeout) the step says so, passes, and writes `gate-unjudged` so the tree is not recorded green; a `pnpm` that is not installed is exit 2.
+- Reruns (step-input key `ui-dep-audit`): `pnpm-lock.yaml`, `package.json`, `pnpm-workspace.yaml`, `.npmrc` of the folder, `.config/dep-audit/*`, `mise.*`; every `check-all`. Why that set: the advisory list moves daily but a rerun on every push would make the gate depend on the network and the clock; python's step has the same cheap rule (lock, manifests, exceptions). A new advisory against an unchanged lock shows at the next lock change or `check-all`.
+- Audit row `stack.node.dep-audit` (profile `node`, still provisional): the lockfile exists and the render's `blueprint.node_audit` step is in the gate.
+- `step_inputs.toml`: a `@NODE@/<file>` glob now expands to `<folder>/<file>` (or the bare file name for a folder at the root), not only `@NODE@/*`. `dep_audit._mark_unjudged` is public (`mark_unjudged`), shared by both steps.
+- Measured on ogy's `ui/` (377 packages, no advisory): 0.8 s wall through `uv run`, of which `pnpm audit` is 0.5 s.
+- Adopting (ogy): run `blueprint gate render`; a first red lists what to allow or upgrade, an exception goes in `.config/dep-audit/node.toml`. Nothing else: pnpm is already pinned.
+
 ## 0.42.0
 
 - Vite recipes are rendered now (they only audited): a node folder with a `vite.config.*` gets the `build` recipe (`pnpm exec vite build`). With `build = "<folder>"` on its `[[module]]` in `.config/blueprint.toml` (the committed build folder, relative to the repo root; a node module only, inside the repo), it also gets `build-check` (`ui::build-check`, flat `ui-build-check`), a `[script]` step: rebuild with `vite build --outDir <temp> --emptyOutDir --logLevel error`, `diff -r` against the declared folder, a stale build fails naming `just ui::build`. Same as ogy's hand-written `ui-build-check`, which it can delete together with `ui-build`. The folder is declared, never parsed from `vite.config.ts`.

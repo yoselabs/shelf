@@ -94,7 +94,8 @@ _SET_UP = {
     "docs/agents/node.md": "node\n",
     "AGENTS.md": "docs/agents/node.md\n",
     "justfile": (
-        "check:\n\tpnpm install --frozen-lockfile\n\tbiome ci .\n\tknip\n\tdepcruise src --config .dependency-cruiser.cjs\n\ttypos\n"
+        "check:\n\tpnpm install --frozen-lockfile\n\tbiome ci .\n\tknip\n\tdepcruise src --config .dependency-cruiser.cjs\n"
+        "\tpython -I -m blueprint.node_audit\n\ttypos\n"
     ),
 }
 

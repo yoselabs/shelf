@@ -282,7 +282,12 @@ def _step_inputs(
     ]
     glob = node_gate.inputs_folder(node_folder)
     build = f"{node_build}/*" if node_build else ""
-    expanded = {s: [glob if g == "@NODE@/*" else build if g == "@BUILD@/*" else g for g in table[s]] for s in known}
+    prefix = glob.removesuffix("*")  # `ui/`, or nothing for a folder at the repo root: a file name is then the root's own
+
+    def expand(g: str) -> str:
+        return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
+
+    expanded = {s: [expand(g) for g in table[s]] for s in known}
     scoped = {s: _scoped(s, [g for g in dict.fromkeys(expanded[s]) if g], py_folder) for s in known}
     for s in known:
         globs = scoped[s]

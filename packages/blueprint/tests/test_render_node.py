@@ -268,3 +268,54 @@ def test_the_rendered_test_recipe_satisfies_the_tests_and_coverage_rows(repo: Re
     rows = _audit_rows(repo, "stack.node.")
     assert rows["stack.node.tests"] is Verdict.PASSING
     assert rows["stack.node.coverage"] is Verdict.PASSING
+
+
+def test_a_node_folder_renders_the_dep_audit_step_beside_its_tools(repo: Repo) -> None:
+    _node(repo)
+    module = render.parts(repo.root)[MODULE]
+    assert "\ndep-audit:\n    uv run python -I -m blueprint.node_audit --repo ..\n" in module  # no install: pnpm audit reads the lockfile
+    assert "ui::dep-audit" in _steps(repo)
+
+
+def test_a_node_folder_with_no_tool_config_still_gets_the_dep_audit_step(repo: Repo) -> None:
+    _node(repo, config={})
+    assert "ui::dep-audit" in _steps(repo)
+    assert "ui::lint" not in _steps(repo)
+
+
+def test_a_flat_node_folder_names_the_dep_audit_recipe_with_the_prefix(repo: Repo) -> None:
+    _node(repo, folder=".")
+    assert "\nui-dep-audit:\n    uv run python -I -m blueprint.node_audit --repo .\n" in render.parts(repo.root)[NODE]
+    assert "ui-dep-audit" in _steps(repo)
+
+
+def test_a_module_two_folders_deep_points_the_audit_at_the_repo_root(repo: Repo) -> None:
+    _node(repo, folder="apps/ui")
+    assert "    uv run python -I -m blueprint.node_audit --repo ../..\n" in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
+
+
+def test_dep_audit_reruns_only_when_the_lock_the_manifest_or_the_exceptions_change(repo: Repo) -> None:
+    _node(repo)
+    inputs = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["ui::dep-audit"]
+    assert inputs == [
+        "ui/pnpm-lock.yaml",
+        "ui/package.json",
+        "ui/pnpm-workspace.yaml",
+        "ui/.npmrc",
+        "*.config/dep-audit/*",
+        "mise.*",
+        "*config/mise.*",
+    ]
+
+
+def test_the_flat_dep_audit_inputs_are_the_root_files(repo: Repo) -> None:
+    _node(repo, folder=".")
+    inputs = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["ui-dep-audit"]
+    assert inputs[:4] == ["pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml", ".npmrc"]
+
+
+def test_the_dep_audit_row_passes_on_the_render_and_fails_without_the_step(repo: Repo) -> None:
+    _node(repo)
+    assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is not Verdict.PASSING  # nothing rendered yet
+    render.write(repo.root)
+    assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is Verdict.PASSING

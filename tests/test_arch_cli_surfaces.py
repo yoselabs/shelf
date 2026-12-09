@@ -41,6 +41,7 @@ _ALLOWED = {
             "packages/blueprint/src/blueprint/workflow_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/generated.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/node_test.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
+            "packages/blueprint/src/blueprint/node_audit.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/unit_runner.py": "the runner gate-runner spawns: blueprint is stdlib only, no verb-cli",
             "packages/stream-proc/src/stream_proc/_exec_gate.py": "a child-side gate script run by path: stdlib only, no shelf import",
             "tools/api_surface/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
