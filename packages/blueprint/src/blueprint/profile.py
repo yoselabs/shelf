@@ -385,6 +385,12 @@ def detected_stack_roots(repo: Path) -> tuple[tuple[str, str], ...]:
     return _stack_roots(_stack_files(repo, ()))
 
 
+def python_stack_folder(repo: Path) -> str:
+    """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034), as detection finds it."""
+    roots = dict(detected_stack_roots(repo))
+    return roots.get("python-uv") or roots.get("python") or "."
+
+
 def _evidence_files(files: list[str]) -> str:
     return ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 

@@ -42,7 +42,7 @@ from blueprint.gate_graph import JUSTFILES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-from blueprint.profile import detect_stacks, detected_stack_roots
+from blueprint.profile import detect_stacks, python_stack_folder
 
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
@@ -83,8 +83,7 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
 
 def _python_folder(repo: Path) -> str:
     """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034), as detection finds it."""
-    roots = dict(detected_stack_roots(repo))
-    return roots.get("python-uv") or roots.get("python") or "."
+    return python_stack_folder(repo)
 
 
 _UV_RUN = re.compile(r"\buv run (?!--project)")

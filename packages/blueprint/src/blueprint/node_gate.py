@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, snippets
 from blueprint.parts_folder import FOLDER
-from blueprint.profile import load_state
+from blueprint.profile import load_state, python_stack_folder
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -146,6 +146,18 @@ def _in(folder: str, command: str) -> str:
     return command if folder == "." else f"cd {shlex.quote(folder)} && {command}"
 
 
+def _uv_run(repo: Path, root: Path) -> str:
+    """`uv run` for a recipe that runs in `root`: it names the Python project by its path from there.
+
+    A module recipe runs in the node folder, so a Python folder beside it is `../backend`, not the repo-root `backend` the gate's
+    other recipes use. With Python at the repo root no project is named: `uv` finds it in a parent folder.
+    """
+    py = python_stack_folder(repo)
+    if py == ".":
+        return "uv run"
+    return f"uv run --project {shlex.quote(os.path.relpath((repo / py).resolve(), root.resolve()))}"
+
+
 def _has(root: Path, *names: str) -> bool:
     return any((root / name).is_file() for name in names)
 
@@ -258,7 +270,7 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
         )
     if _package_mentions(root, "vitest"):
         coverage = " --coverage" if _package_mentions(root, "coverage") else ""
-        planner = f"uv run python -I -m blueprint.node_test{coverage}"
+        planner = f"{_uv_run(repo, root)} python -I -m blueprint.node_test{coverage}"
         doc = (
             "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
         )
@@ -270,7 +282,7 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
     name = "dep-audit" if module else "ui-dep-audit"
     doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
     repo_root = os.path.relpath(repo.resolve(), root.resolve())
-    audit = f"uv run python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
+    audit = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
     out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, audit)}"))
     if _has(root, *_VITE_CONFIGS):
         out.append(

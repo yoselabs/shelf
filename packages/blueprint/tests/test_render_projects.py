@@ -73,3 +73,26 @@ def test_a_multi_project_gate_is_told_where_it_was_started(repo: Repo) -> None:
     _node(repo, "frontend")
     base = render.parts(repo.root)[".config/blueprint/base.just"]
     assert "--invoked-from {{ invocation_directory() }} --label" in base
+
+
+def _module_body(repo: Repo, folder: str = "frontend") -> str:
+    return render.parts(repo.root)[f".config/blueprint/modules/{folder}.just"]
+
+
+def test_a_node_module_names_the_python_project_from_its_own_folder(repo: Repo) -> None:
+    """A module recipe runs in the node folder, so a sibling python folder is `../backend`, never the repo-root `backend`."""
+    _python(repo, "backend")
+    _node(repo, "frontend")
+    body = _module_body(repo)
+    assert "uv run --project ../backend python -I -m blueprint.node_test" in body
+    assert "uv run --project ../backend python -I -m blueprint.node_audit --repo .." in body
+    assert "--project backend" not in body
+
+
+def test_a_node_module_beside_a_root_python_project_names_no_project(repo: Repo) -> None:
+    """With python at the repo root, `uv run` finds the project in a parent folder by itself."""
+    _python(repo, "")
+    _node(repo, "ui")
+    body = _module_body(repo, "ui")
+    assert "uv run python -I -m blueprint.node_test" in body
+    assert "--project" not in body

@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.43.0
+## 0.43.1
+
+- Fix: a node module's recipes name the Python project by its path from the node folder. With `backend/` and `frontend/` as siblings, the rendered `test`, `test-all` and `dep-audit` ran `uv run --project backend` inside `frontend/` and failed with `Project directory backend does not exist` (found by a2kay on 0.43.0). They now render `--project ../backend`; Python at the repo root still names no project. New helper `profile.python_stack_folder`, shared with `render`. A consumer with a Python folder below the root runs `blueprint gate render` once.
 
 ## 0.43.0
 
