@@ -98,7 +98,7 @@ def audit(repo: Path) -> dict[str, object] | Offline:
     return report if isinstance(report, dict) else Offline("pip-audit printed no report")
 
 
-def _mark_unjudged(repo: Path, reason: str) -> None:
+def mark_unjudged(repo: Path, reason: str) -> None:
     """Tell the gate this pass depends on the network, not on the tree: `gate_runner passed` then records nothing
     (gate_runner.state.UNJUDGED)."""
     found = subprocess.run(
@@ -126,7 +126,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return NOT_INSTALLED
     if isinstance(report, Offline):
         sys.stderr.write("dep-audit: could not ask the advisory service (offline?); nothing checked\n")
-        _mark_unjudged(args.repo, "dep-audit could not ask the advisory service")
+        mark_unjudged(args.repo, "dep-audit could not ask the advisory service")
         return 0
     exceptions = args.exceptions or args.repo / EXCEPTIONS
     table = tomllib.loads(exceptions.read_text(encoding="utf-8")) if exceptions.is_file() else {}

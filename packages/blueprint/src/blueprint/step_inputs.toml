@@ -28,6 +28,8 @@ ui-types = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
+# dep-audit asks the registry about the lock: the lock, the manifest and what shapes the resolution (workspace file, .npmrc), the repo's dated exceptions (also run on `check-all`).
+ui-dep-audit = ["@NODE@/pnpm-lock.yaml", "@NODE@/package.json", "@NODE@/pnpm-workspace.yaml", "@NODE@/.npmrc", "*.config/dep-audit/*", "mise.*", "*config/mise.*"]
 # Vite: `build` is the step of a folder with no committed build; `build-check` also reads the committed folder (`@BUILD@/*`, the module's `build`), so a hand edit of it starts the step.
 ui-build = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-build-check = ["@NODE@/*", "@BUILD@/*", "mise.*", "*config/mise.*"]
