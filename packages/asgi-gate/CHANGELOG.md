@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.3.0
+
+- added (no existing call changes; `asgi-gate>=0.2` ⇒ `>=0.3` only to use it): `BrowserGuard(app, allowed_hosts=(), *, link_paths=(), link_prefixes=())`: Host not loopback / bound non-wildcard address / `allowed_hosts` fnmatch name (port ignored) ⇒ `421` text; `Origin` not own origin, loopback↔loopback or `https://<allowed host>` ⇒ `403`; `Sec-Fetch-Site: cross-site` ⇒ `403` unless `GET`/`HEAD` + `Sec-Fetch-Mode: navigate` to a `link_paths` path or `link_prefixes` prefix; non-HTTP passes through. Replaces a hand-written guard over fastmcp's `HostOriginGuardMiddleware`: `BrowserGuard(app, hosts)` ⇒ `BrowserGuard(app, hosts, link_paths=..., link_prefixes=...)` (links were hard-coded before)
+
 ## 0.2.0
 
 - BREAKING: renamed `asgi-token-gate` to `asgi-gate` (it now gates the Host as well as tokens): distribution `asgi-gate`, import `asgi_gate`, tags `asgi-gate-v*` (the `asgi-token-gate-v*` tags stay as history); no API change to the token gates. Consumer: `asgi-token-gate>=0.1` ⇒ `asgi-gate>=0.2`, `from asgi_token_gate import X` ⇒ `from asgi_gate import X`

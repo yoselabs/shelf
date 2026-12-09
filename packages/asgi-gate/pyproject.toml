@@ -1,7 +1,7 @@
 [project]
 name = "asgi-gate"
-version = "0.2.0"
-description = "ASGI gates: a header token (a static secret compared in constant time, or a live set of minted leases revoked instantly) and a local-host gate against DNS rebinding; non-HTTP scopes pass through."
+version = "0.3.0"
+description = "ASGI gates: a header token (a static secret compared in constant time, or a live set of minted leases revoked instantly) a local-host gate against DNS rebinding, and a browser-page guard (Host, Origin, Sec-Fetch-Site); non-HTTP scopes pass through."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"

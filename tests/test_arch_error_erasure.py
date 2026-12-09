@@ -148,7 +148,7 @@ _ALLOWED = {
         ("packages/mcp-clients/src/mcp_clients/__init__.py:configured_servers", 1),
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:unreadable", 1),
     ),
-    # --- outcome-parse: 18 rows, 19 hits ---
+    # --- outcome-parse: 20 rows, 21 hits ---
     **rows(
         _OUTCOME_PARSE,
         ("packages/any-agent/src/any_agent/activity.py:decode", 2),
@@ -157,6 +157,8 @@ _ALLOWED = {
         ("packages/any-agent/src/any_agent/harnesses/opencode.py:OpenCodeHarness.parse_line", 1),
         ("packages/any-proc/src/any_proc/run.py:parse_result", 1),
         ("packages/asgi-gate/src/asgi_gate/__init__.py:TokenGate._token", 1),
+        ("packages/asgi-gate/src/asgi_gate/__init__.py:_ip", 1),
+        ("packages/asgi-gate/src/asgi_gate/__init__.py:_split", 1),
         ("packages/blueprint/src/blueprint/concerns/beads/agents.py:_settings", 1),
         ("packages/blueprint/src/blueprint/model.py:Context.toml", 1),
         ("packages/content-extract/src/content_extract/__init__.py:_parse_date", 1),

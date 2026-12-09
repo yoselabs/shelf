@@ -26,9 +26,18 @@ app = tg.TokenGate(inner, header="X-App-Token", accepts=lambda t: t in allowed)
 # DNS rebinding: answer only requests addressed to this server's own host and port.
 app = tg.HostGate(inner, tg.local_hosts(IPv4Address("127.0.0.1"), 8080))   # else 403 {"error": "forbidden_host"}
 tg.local_hosts(IPv4Address("127.0.0.1"), 8080)   # {"127.0.0.1:8080", "localhost:8080"}
+
+# A page from elsewhere: the whole browser rule for a server a browser can reach.
+app = tg.BrowserGuard(inner, ["app.example"], link_paths=["/"], link_prefixes=["/e/"])
 ```
 
 ## Rules
+
+- `BrowserGuard`: `Host` must be loopback, the bound address (never a wildcard) or match `allowed_hosts` (`fnmatch`, port
+  ignored), else `421`. A browser `Origin` must be the request's own, loopback to loopback, or `https://` + an allowed host (the
+  page behind a TLS proxy), else `403`. `Sec-Fetch-Site: cross-site` is `403`, except a `GET`/`HEAD` navigation
+  (`Sec-Fetch-Mode: navigate`) to a `link_paths` path or `link_prefixes` prefix. It stops pages, not programs: a caller that is
+  not a browser sends any header it likes.
 
 - Every `http` request must carry the header; a missing or refused token gets `401` with a
   JSON body `{"error": <deny_message>}` and the wrapped app is never called.

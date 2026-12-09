@@ -1,4 +1,4 @@
-"""ASGI gates in front of an app: a header token, or the Host the request was addressed to.
+"""ASGI gates in front of an app: a header token, the Host the request was addressed to, or a page from elsewhere.
 
 Two ways to know a token sit behind the one gate:
 
@@ -10,6 +10,10 @@ Two ways to know a token sit behind the one gate:
 - :class:`HostGate` — only a request addressed to an allowed ``Host`` (port included) is
   answered, which stops DNS rebinding on a loopback server; :func:`local_hosts` builds the set.
 
+- :class:`BrowserGuard` — the whole browser-page rule for a server on a port a browser can reach: a
+  Host that is no name of this server (``421``), an Origin that is not its own (``403``) and a
+  ``Sec-Fetch-Site: cross-site`` request (``403``, except a top-level ``GET`` navigation to configured pages).
+
 Missing or refused token → ``401``, refused host → ``403``, each with a JSON body. Non-HTTP scopes (``lifespan``,
 ``websocket``) pass straight through so the wrapped app's own lifecycle still runs.
 """
@@ -19,8 +23,10 @@ from __future__ import annotations
 import json
 import secrets
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
-from ipaddress import IPv4Address, IPv6Address
+from fnmatch import fnmatchcase
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from urllib.parse import SplitResult, urlsplit
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -152,6 +158,150 @@ class HostGate:
         await self._app(scope, receive, send)
 
 
+_LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1")
+_LINK_METHODS = frozenset({"GET", "HEAD"})
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+class BrowserGuard:
+    """ASGI middleware refusing a request that comes from a web page elsewhere; non-HTTP scopes pass through.
+
+    - ``Host`` must be loopback, the address the server is bound to (``scope["server"]``, never a
+      wildcard) or match a name in ``allowed_hosts`` (``fnmatch`` patterns, port ignored); else ``421``.
+    - ``Origin``, when a browser sends one, must be the request's own origin, loopback to loopback, or
+      ``https://`` plus a name in ``allowed_hosts`` (the page behind a TLS proxy: the server sees ``http``,
+      the browser sends its page's ``https`` origin); else ``403``.
+    - ``Sec-Fetch-Site: cross-site`` is refused, ``403``: a page on another site cannot even make the call
+      it cannot read the reply of. Exception: a ``GET``/``HEAD`` with ``Sec-Fetch-Mode: navigate`` (a
+      click on a link) to a path in ``link_paths`` or under a prefix in ``link_prefixes``. The Host rule
+      still holds for it.
+
+    A caller that is not a browser sends whatever headers it likes: this stops pages, not programs; who may
+    reach the port at all is the bind and the network in front of it.
+    """
+
+    def __init__(
+        self, app: ASGIApp, allowed_hosts: Iterable[str] = (), *, link_paths: Iterable[str] = (), link_prefixes: Iterable[str] = ()
+    ) -> None:
+        self._app = app
+        self._hosts = tuple(allowed_hosts)
+        self._origins = tuple(f"https://{name}" for name in self._hosts)
+        self._link_paths = frozenset(link_paths)
+        self._link_prefixes = tuple(link_prefixes)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        headers = _headers(scope)
+        if headers.get("sec-fetch-site", "").strip().lower() == "cross-site" and not self._link_click(scope, headers):
+            await _text(send, 403, b"Forbidden cross-site request")
+            return
+        host = headers.get("host", "")
+        if not any(fnmatchcase(_host_name(host), _host_name(allowed)) for allowed in self._allowed_hosts(scope)):
+            await _text(send, 421, b"Misdirected Request")
+            return
+        origin = headers.get("origin")
+        if origin and not self._origin_allowed(origin, f"{scope.get('scheme', 'http')}://{host}", host):
+            await _text(send, 403, b"Forbidden Origin")
+            return
+        await self._app(scope, receive, send)
+
+    def _allowed_hosts(self, scope: Scope) -> tuple[str, ...]:
+        bound = cast("tuple[str, int] | None", scope.get("server"))
+        names = [*_LOOPBACK_NAMES, *self._hosts]
+        if bound and not _is_unspecified(bound[0]):
+            names.append(bound[0])
+        return tuple(names)
+
+    def _origin_allowed(self, origin: str, request_origin: str, host: str) -> bool:
+        normalized = _normalize_origin(origin)
+        if any(fnmatchcase(normalized, _normalize_origin(allowed)) for allowed in self._origins):
+            return True
+        if _is_loopback(_origin_host(origin)) and _is_loopback(host):
+            return True
+        return normalized == _normalize_origin(request_origin)
+
+    def _link_click(self, scope: Scope, headers: dict[str, str]) -> bool:
+        """A top-level ``GET``/``HEAD`` navigation to a configured page: what a link click sends, never a script's fetch."""
+        path = str(scope.get("path", ""))
+        return (
+            scope.get("method") in _LINK_METHODS
+            and headers.get("sec-fetch-mode", "").strip().lower() == "navigate"
+            and (path in self._link_paths or path.startswith(self._link_prefixes))
+        )
+
+
+def _headers(scope: Scope) -> dict[str, str]:
+    raw = cast("Iterable[tuple[bytes, bytes]]", scope.get("headers") or ())
+    return {name.decode("latin-1").lower(): value.decode("latin-1") for name, value in raw}
+
+
+async def _text(send: Send, status: int, body: bytes) -> None:
+    headers = [(b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(body)).encode())]
+    await send({"type": "http.response.start", "status": status, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
+def _host_name(host: str) -> str:
+    """The name in a ``Host`` value, lower-cased, without its port or brackets."""
+    host = host.strip().lower()
+    if host.startswith("["):
+        end = host.find("]")
+        return host[1:end] if end != -1 else host
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def _ip(name: str) -> IPv4Address | IPv6Address | None:
+    try:
+        return ip_address(name)
+    except ValueError:
+        return None
+
+
+def _is_loopback(host: str) -> bool:
+    name = _host_name(host)
+    address = _ip(name)
+    return name == "localhost" or (address is not None and address.is_loopback)
+
+
+def _is_unspecified(host: str) -> bool:
+    name = _host_name(host)
+    address = _ip(name)
+    return not name or (address is not None and address.is_unspecified)
+
+
+def _split(origin: str) -> tuple[SplitResult, int | None] | None:
+    """The parts of ``origin`` and its port; ``None`` when it does not parse."""
+    try:
+        parsed = urlsplit(origin)
+        port = parsed.port
+    except ValueError:
+        return None
+    return parsed, port
+
+
+def _origin_host(origin: str) -> str:
+    split = _split(origin)
+    return (split[0].hostname or "") if split else ""
+
+
+def _normalize_origin(origin: str) -> str:
+    """``scheme://host:port`` with the scheme's default port spelled out, lower-cased; anything else, lower-cased as is."""
+    origin = origin.strip().rstrip("/")
+    split = _split(origin)
+    if split is None:
+        return origin.lower()
+    parsed, port = split
+    if not parsed.scheme or not parsed.hostname or parsed.path or parsed.query or parsed.fragment:
+        return origin.lower()
+    scheme = parsed.scheme.lower()
+    name = _host_name(parsed.hostname)
+    host = f"[{name}]" if ":" in name else name
+    port = port or _DEFAULT_PORTS.get(scheme)
+    return f"{scheme}://{host}" if port is None else f"{scheme}://{host}:{port}"
+
+
 def local_hosts(host: IPv4Address | IPv6Address, port: int) -> frozenset[str]:
     """The ``Host`` values a client of a server bound to ``host:port`` sends: ``127.0.0.1``, ``localhost`` and the literal."""
     authority = f"[{host}]" if isinstance(host, IPv6Address) else str(host)
@@ -174,6 +324,7 @@ def stable_token(path: Path) -> str:
 
 __all__ = [
     "ASGIApp",
+    "BrowserGuard",
     "HostGate",
     "LeaseSet",
     "LeaseTokenGate",
