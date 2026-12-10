@@ -14,6 +14,9 @@ Two ways to know a token sit behind the one gate:
   Host that is no name of this server (``421``), an Origin that is not its own (``403``) and a
   ``Sec-Fetch-Site: cross-site`` request (``403``, except a top-level ``GET`` navigation to configured pages).
 
+- :class:`ResponseOnceMiddleware` — a request is answered once: the second response an MCP SDK sends after its
+  ``202`` already went out (and the closed-stream error after it) is dropped instead of logged as a traceback.
+
 Missing or refused token → ``401``, refused host → ``403``, each with a JSON body. Non-HTTP scopes (``lifespan``,
 ``websocket``) pass straight through so the wrapped app's own lifecycle still runs.
 """
@@ -322,6 +325,52 @@ def stable_token(path: Path) -> str:
     return token
 
 
+_STREAM_CLOSED = "ClosedResourceError"
+
+
+class ResponseOnceMiddleware:
+    """Answer an HTTP request once: swallow what the MCP SDK does after its reply went out.
+
+    The SDK's streamable-HTTP transport answers a POST that carries a notification with ``202`` *first* and only then
+    hands the message to the session's reader. When the session ends in between (a client that sends
+    ``notifications/initialized`` and closes at once, as a health probe does), the hand-over raises
+    ``ClosedResourceError``; the SDK catches it and sends a ``500`` on top of the reply already out, so the server logs
+    ``Unexpected ASGI message 'http.response.start' sent, after response already completed`` with a traceback.
+
+    The client already has its ``202``; nothing is wrong. This drops the second response, and the closed-stream error
+    that follows it, only once the first response has gone out. A request with no response yet, and any other error,
+    pass through untouched. Non-HTTP scopes pass through.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+
+        started = False
+        dropping = False
+
+        async def once(message: MutableMapping[str, object]) -> None:
+            nonlocal started, dropping
+            if message["type"] == "http.response.start":
+                if started:
+                    dropping = True  # a second response: the first one is already out
+                    return
+                started = True
+            elif dropping:
+                return  # the body of the dropped second response
+            await send(message)
+
+        try:
+            await self._app(scope, receive, once)
+        except Exception as exc:
+            if not (started and any(c.__name__ == _STREAM_CLOSED for c in type(exc).__mro__)):
+                raise
+
+
 __all__ = [
     "ASGIApp",
     "BrowserGuard",
@@ -330,6 +379,7 @@ __all__ = [
     "LeaseTokenGate",
     "Receive",
     "Resolver",
+    "ResponseOnceMiddleware",
     "Scope",
     "Send",
     "StaticTokenGate",

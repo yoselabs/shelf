@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.4.0
+
+- added (no existing call changes; `asgi-gate>=0.3` ⇒ `>=0.4` only to use it): `ResponseOnceMiddleware(app)`: after a first `http.response.start`, a second `http.response.start` and its body are dropped, and a `ClosedResourceError` (matched by class name through the MRO, no anyio import) raised after the first response is swallowed; before any response, or any other error, it propagates; non-HTTP passes through. Replaces a hand-written copy: `from a2kay.transport.response_once import ResponseOnceMiddleware` ⇒ `from asgi_gate import ResponseOnceMiddleware`
+
 ## 0.3.0
 
 - added (no existing call changes; `asgi-gate>=0.2` ⇒ `>=0.3` only to use it): `BrowserGuard(app, allowed_hosts=(), *, link_paths=(), link_prefixes=())`: Host not loopback / bound non-wildcard address / `allowed_hosts` fnmatch name (port ignored) ⇒ `421` text; `Origin` not own origin, loopback↔loopback or `https://<allowed host>` ⇒ `403`; `Sec-Fetch-Site: cross-site` ⇒ `403` unless `GET`/`HEAD` + `Sec-Fetch-Mode: navigate` to a `link_paths` path or `link_prefixes` prefix; non-HTTP passes through. Replaces a hand-written guard over fastmcp's `HostOriginGuardMiddleware`: `BrowserGuard(app, hosts)` ⇒ `BrowserGuard(app, hosts, link_paths=..., link_prefixes=...)` (links were hard-coded before)

@@ -38,6 +38,9 @@ app = tg.BrowserGuard(inner, ["app.example"], link_paths=["/"], link_prefixes=["
   page behind a TLS proxy), else `403`. `Sec-Fetch-Site: cross-site` is `403`, except a `GET`/`HEAD` navigation
   (`Sec-Fetch-Mode: navigate`) to a `link_paths` path or `link_prefixes` prefix. It stops pages, not programs: a caller that is
   not a browser sends any header it likes.
+- `ResponseOnceMiddleware`: the MCP SDK answers a notification `202` first, then a closed session makes it send a `500` on top
+  and raise `ClosedResourceError`; this drops that second response and the error, only after the first response went out. A
+  request with no response yet, and any other error, pass through.
 
 - Every `http` request must carry the header; a missing or refused token gets `401` with a
   JSON body `{"error": <deny_message>}` and the wrapped app is never called.
