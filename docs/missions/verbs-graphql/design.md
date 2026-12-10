@@ -117,7 +117,7 @@ After a mutation the request's loaders are cleared. Verify before spec: absent v
 
 - `application/json` required, `application/graphql-response+json` accepted; no GET operations; HTTP status per the
   GraphQL-over-HTTP spec for the negotiated type (verify the exact table at spec time).
-- Limits: `first` required with a max, depth, multiplicative cost, alias cap, timeout.
+- Limits (owner): `first` required with a max, depth, multiplicative cost, alias cap, timeout, introspection on. The numbers are unset; they are measured at the spec step.
 - Two channels, by rule: an expected domain outcome the verb's contract names (`VersionConflict`, not found on a lookup) is a
   payload union member; everything else (defects, argument validation, limits, elicitation unavailable, untyped) is
   `errors[].extensions {code, type, http_status, detail}`, the problem+json vocabulary.
@@ -139,11 +139,20 @@ Trigger: the app's ontology-change event (YAML edits and MCP writes too).
 
 ## Surface default and verb list
 
-`verbs` puts every verb on every surface unless `surfaces=` limits it. `graphql` is **opt-in** [proposed]: a verb is on it
-only when its tag lists it; the package lists no names. Proposed list: entity, ontology, feedback, `reindex`, `reconcile`,
-`run_job`, `sync` in; `trust_vault`, `export_vault` out (owner named entity ops, `reindex`, `reconcile`, maybe `run_job`).
+`verbs` puts every verb on every surface unless `surfaces=` limits it. `graphql` is **opt-in** (owner): a verb is on it
+only when its tag lists it; the package lists no names. Staging (owner: "for 2 ship entity and feedback first"):
 
-## Names [proposed]
+| stage | verbs |
+|---|---|
+| 1, first release | entity verbs, `feedback` |
+| 2, next | ontology writes: register, update, delete type, constitution set |
+| 3, after, each by its own owner decision | `reindex`, `reconcile`, `run_job`, `sync` |
+| never | `trust_vault`, `export_vault` |
+
+Why: the admin verbs are tagged CLI-only in a2kay today, so MCP does not expose them; GraphQL would give a logged-in caller
+more than MCP does. The opt-in tag makes adding them later free.
+
+## Names (owner)
 
 Deterministic type names from kind names; a collision or reserved name gets a short suffix from the hash of the original
 name (never iteration order); reverse map and original name in each description; a build never fails on names.
