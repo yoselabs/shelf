@@ -54,6 +54,10 @@ tag-check:
 version-watch *args:
     uv run python tools/version_watch/version_watch.py {{ args }}
 
+# Per consumer repo: blueprint pin lag, exceptions, CI left over (constitution Article XI). Files only; not part of `check`.
+fleet-report *args:
+    uv run python tools/fleet_report/fleet_report.py {{ args }}
+
 # The real-launch browser gate (any-browser), deselected from the default `test`.
 # Launches each real engine against a local JS page and asserts a render. Run
 # this with SHELF_REQUIRE_BROWSER=1 (after installing Chromium: `patchright
