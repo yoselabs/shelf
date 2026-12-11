@@ -213,7 +213,7 @@ Subscriptions (a2kay-ilo9 paused; leave a seam), multipart uploads, persisted qu
 ## Verify before the spec
 
 - graphql-core current version and `@oneOf`/`Undefined` behaviour; GraphQL-over-HTTP status table.
-- Whether `graph_query` can batch backlinks per id (today ≤10 `queries`).
+- Backlinks per parent: `find(backlinks_of=)` takes one ref and `queries` is capped at 10, so nested backlinks are N+1; the adapter adds an app-side batch read. Confirm in R0 whether `where` takes a list of values and whether a range works on ids.
 - Real kind and field names across packs and plugins (the owner's vault: 0 of 42 kinds, 0 of 285 fields break the name rule).
 - Rebuild time at pack scale.
 - Whether the in-process verb hook can carry a2kay's call context (`current_call`, principal, sensitivity) so `audited` and visibility still work.

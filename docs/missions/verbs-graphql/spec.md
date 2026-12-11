@@ -33,7 +33,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
 
 1. graphql-core: current version; `@oneOf` support; how absent vs null reaches a resolver (`Undefined`).
 2. GraphQL-over-HTTP: the status table per media type (`application/json`, `application/graphql-response+json`).
-3. a2kay `graph_query`: can it batch backlinks per id (today ≤10 `queries`)? If not, the `find` callback needs chunking.
+3. a2kay `graph_query` and backlinks (answered from a read of a2kay, 2026-12-11): the N+1 is narrow. A filtered or searched list is one `find` (up to `limit` rows, default 20). A forward link is `read(refs=[...])`, at most 20 per call (`MAX_REFS`), and the loader dedups. Only a backlink or children list per parent is a problem: `find(backlinks_of=...)` takes one ref, and `find(queries=[...])` takes at most 10 (`MAX_QUESTIONS`, built for LLM agents on MCP), so 50 parents cost 50 queries in 5 calls. The graph store has the primitives (`match_uris`, `backlinks`, `contains`); the visibility filter stays in the app. **Still to confirm in R0:** whether `where` accepts a list of values, and whether a range works on ids. Outcome: the a2kay adapter gets an app-side batch read (see the adapter ticket); MCP's `find` and its cap do not change.
 4. Real kind and field names across packs and plugins (the owner's vault: 0 of 42 kinds, 0 of 285 fields break the name rule).
 5. Schema rebuild time at pack scale (hundreds of kinds); decides whether "atomic after every ontology change" holds.
 6. Can the in-process verb hook carry a2kay's call context (`current_call`, principal, sensitivity) so `audited` and visibility still work?
@@ -106,7 +106,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
 - **Transport:** `application/json` required, `application/graphql-response+json` accepted, no GET operations, introspection on.
 - **Auth:** none of its own; mounted under the app's guard (ADR 0040 decision 6).
 - **a2kay adapter (outside this repo, a later ticket):** `UiModel` conversion, `fetch`/`find` over `entity_read` and
-  `graph_query` with visibility and chunking, the verb-name map, `graphql` tags on the stage-one verbs, one enabling call.
+  `graph_query` with visibility and chunking, an app-side batch read (many parents in, backlinks or children per parent out, one call, visibility applied) behind the loader's `find` callback, the verb-name map, `graphql` tags on the stage-one verbs, one enabling call.
 
 ## Testing Decisions
 
