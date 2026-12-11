@@ -69,3 +69,4 @@ the file holds the reasons, the rejected options and the history.
 ## Proposed, not in force
 
 - [0032](0032-one-local-service-domain-package.md) **Local serving belongs to one held service**: Group local ASGI access, readiness, serving and discovery in any-local-service; reuse token and scope primitives and keep consumer policy in the apps.
+- [0040](0040-graphql-is-a-surface-of-the-verb-registry.md) **GraphQL is a surface of the verb registry, built by verbs-graphql**: Any verbs app gets POST /graphql from verbs-graphql: each opted-in verb is projected from its annotations; an optional resource model adds native types. Supersedes the GraphQL refusal in 0037.
