@@ -214,6 +214,6 @@ Subscriptions (a2kay-ilo9 paused; leave a seam), multipart uploads, persisted qu
 
 - graphql-core current version and `@oneOf`/`Undefined` behaviour; GraphQL-over-HTTP status table.
 - Backlinks per parent: `find(backlinks_of=)` takes one ref and `queries` is capped at 10, so nested backlinks are N+1; the adapter adds an app-side batch read. Confirm in R0 whether `where` takes a list of values and whether a range works on ids.
-- Real kind and field names across packs and plugins (the owner's vault: 0 of 42 kinds, 0 of 285 fields break the name rule).
+- Real kind and field names across packs and plugins (answered in `research.md`: the a2kay checkout's ontology YAML has 27 distinct kind names and 260 fields, 0 invalid; external packs and the owner's live vault not seen).
 - Rebuild time at pack scale.
 - Whether the in-process verb hook can carry a2kay's call context (`current_call`, principal, sensitivity) so `audited` and visibility still work.
