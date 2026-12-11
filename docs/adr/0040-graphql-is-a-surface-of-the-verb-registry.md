@@ -29,7 +29,8 @@ only what is its own.
 
 1. **Package `verbs-graphql`**, depends on `verbs` and graphql-core. `verbs` stays free of GraphQL.
    `verbs` gains three small hooks and nothing else: (a) mount extra routes under the same `auth` wrapper as `app.api()`;
-   (b) call a verb in-process through the guarded path (wire errors, audit, `read_only`, surface tags), no HTTP loopback;
+   (b) call a verb in-process through the guarded path (wire errors, audit, `read_only`, surface tags), no HTTP loopback, taking a call
+   context from the app (the app sets principal and visibility; the package never picks a default that widens it);
    (c) a public read of its operations (today the private `_ops.operations`, the reader OpenAPI already uses).
 2. **Two layers in one package.**
    - *Layer 1, generic, no adapter:* `await app.graphql(auth=...)` derives the schema from the registry alone. A
@@ -64,7 +65,10 @@ only what is its own.
    a deployment with no proxy. A deployment that publishes the port with no login in front is outside the model, as it
    already is for MCP writes. Visibility follows the vault setting, not the caller (single owner).
 7. **Sensitivity:** every link field is nullable even when required; counts and filters run inside the app's read
-   callbacks, never in a resolver; visibility rides the request context into every loader.
+   callbacks, never in a resolver; visibility rides the request context into every loader. **Owner ruling (2026-12-11):** an
+   in-process verb call made for GraphQL runs under a job-style principal with NORMAL visibility by default. A wider view
+   (private, restricted) exists only through an explicit opt-in the app grants; GraphQL never defaults to the CLI's full
+   visibility. Restricted-consent elicitation stays `consent_unavailable` over GraphQL, as on `/v1`.
 8. **Schema is rebuilt atomically on an ontology change; the surface never vetoes the ontology.** The app's ontology
    code knows nothing of GraphQL. Each request pins its schema; the schema hash is returned in `extensions`. If a build
    fails for any reason, the ontology write still succeeds, the previous schema stays live, and the failure is reported as a finding the
@@ -123,3 +127,4 @@ One schema builder passes both. A real third consumer closes the claim; until th
 - 2026-12-11: owner corrections: GraphQL sits beside `/v1`, no privileged client; auth is a2kay's existing no-token network boundary (0066 decision 6); uploads and downloads serve every client; the ontology write is never vetoed by a build; `graphql` is opt-in; unratified rulings marked `[proposed]`.
 - 2026-12-11: owner ratified opt-in, names, the two error channels and the limits list (numbers set at the spec step); decision 5 became three stages (entity + `feedback`, then ontology writes, then admin verbs one by one) because the admin verbs are CLI-only in a2kay today. Still `[proposed]`: enums on input and strings on output.
 - 2026-12-11: owner confirmed enums on input and filters with plain strings on output; no `[proposed]` marker remains. The status stays `proposed` until the ADR as a whole is accepted.
+- 2026-12-11: owner ruled on R0 item 6: an in-process call for GraphQL runs under a job-style principal with normal visibility; wider only by an explicit app opt-in; the hook takes the call context from the app. Cause: a2kay resolves a call with no request context as the CLI principal, which sees everything.
