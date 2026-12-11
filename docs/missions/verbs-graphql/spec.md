@@ -79,7 +79,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
 - **Packages:** new `verbs-graphql` (depends on `verbs` and graphql-core); a batching loader as a module of it (owner, 2026-12-11:
   first a module, no standalone package now; no GraphQL imports, per request, keyed, so it can be extracted later); `verbs` gains exactly three hooks: (a) mount extra routes under
   the same `auth` wrapper as `app.api()`, (b) call a verb in-process through the guarded path (wire errors, audit,
-  `read_only`, surface tags) with no HTTP loopback, (c) a public read of its operations (today the private `_ops.operations`).
+  `read_only`, surface tags) with no HTTP loopback, taking a call context from the app (principal and visibility; owner-ruled: job-style principal, normal visibility by default; the package never widens it), (c) a public read of its operations (today the private `_ops.operations`).
   Hook (a)'s final shape (extra routes vs `app.serve()`) is settled after R0 item 6.
 - **Modules inside `verbs-graphql`:** `generic` (layer 1), `schema` (entity layer, imports no `verbs`), `transport`, `names`,
   `errors`, `limits`, `testing`.
@@ -87,7 +87,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
   returns object types; `Reply[T]` is `T`; overloads follow `_ops` naming (`name`, `name_2`); loose objects are a `JSON`
   scalar; a verb bound to a resource leaves layer 1.
 - **Neutral model (frozen types the package owns):** a resource has a name, typed fields (string, int, datetime, bool,
-  object, link, inline; `many`; enum; required), edges (target resource, several, or any), optional capabilities (set
+  object, link, inline; `many`; enum; required; the operators the field supports, e.g. text and links `=` and `!=`, ordered values ranges), edges (target resource, several, or any), optional capabilities (set
   fields, `version`). Two producers: static (pydantic classes marked `@resource`) and dynamic (the app converts its ontology).
   Containers, inline kinds, `time`, `summary`, `ui` are not in the model (see `design.md`, flagged table).
 - **Callbacks the app owns, each applying visibility:** `fetch(ctx, ids)` (batch, hidden absent) and `find(ctx, [FindArgs])`
@@ -143,9 +143,10 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
   | S19 | Given a new kind, Then no existing type is renamed | dynamic |
   | S20 | Given a query over the depth, cost or alias limit, or past the timeout, Then it is refused or cut with the limit named | both |
   | S21 | Given a non-JSON content type or a GET operation, Then the transport refuses it per the status table | both |
+  | S22 | Given an in-process GraphQL call under the app's default context, When I reach a `private` or `restricted` entity by any route (link, backlink, count, filter, search, `node`, mutation payload, generic verb), Then it never appears; only an explicit app opt-in widens the view, and restricted consent answers `consent_unavailable` | dynamic |
 
 - **Golden SDL:** one sorted snapshot per fixture; the determinism test builds twice, in two verb orders, and compares bytes.
-- **Leak matrix:** S6 over every route, table-driven.
+- **Leak matrix:** S6 and S22 over every route, table-driven.
 - **Parity:** each mutation and its verb return the same result and error class.
 - **Degradation:** the existing verb x surface test gains the `graphql` surface.
 - **Prior art:** `verbs` `testing_degradation`, `testing_query`, `testing_stale304` (a `testing` module per surface), the
@@ -170,8 +171,12 @@ POST, ontology writes and the four admin verbs (stages 2 and 3), any a2kay-side 
 |---|---|---|
 | 1 | Seam: `POST /graphql` through an in-process test client | settled |
 | 2 | Enums on input and filters, plain string on output (ADR 0040 decision 9) | settled |
-| 3 | Scenarios S1 to S21 are plain pytest named by the scenario; no pytest-bdd | settled |
+| 3 | Scenarios S1 to S22 are plain pytest named by the scenario; no pytest-bdd | settled |
 | 4 | Loader: a module of `verbs-graphql` first, no GraphQL imports so it can be extracted later; no standalone package now | settled |
 | 5 | Hook (a): extra routes under `auth`, or a composed `app.serve()` over MCP, API, GraphQL and UI | open; its own ticket, settled after R0 item 6 |
 | 6 | Trust: the epic and its tickets stay `trust=proposed`; the owner raises them separately | left as filed |
 | 7 | Third consumer: the real app that proves the model is not a2kay-shaped (a2web covers layer 1 only) | open; its own ticket |
+| 8 | Visibility of an in-process call: job-style principal, NORMAL by default; wider only by an explicit app opt-in; restricted consent stays `consent_unavailable`; the hook takes the call context from the app (owner: "Yes, normal visibility") | settled |
+| 9 | Marker for an expected domain outcome (decision 10): none exists; build it on `a2effect`'s `Refused`/`refusal_of`, or another mark | open (R0 item 7) |
+| 10 | Status for data with errors: 200, or the draft spec's 294 (and what `application/json` clients get) | open (R0 item 2) |
+| 11 | Limits numbers, proposed in `research.md`: `first` 20 default / 100 max, cost 10,000 estimated objects, 50 aliases, depth 8, timeout 10 s (the timeout is unmeasured) | open (R0 item 8) |

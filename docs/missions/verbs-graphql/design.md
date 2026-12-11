@@ -45,7 +45,7 @@ It is native for an app whose domain is its verbs (a2web: `query(url) -> Page`, 
 | set fields with `add`/`remove`/`replace` | yes as a field capability, off by default |
 | optimistic `version` | yes as a resource capability, off by default |
 | sensitivity visibility | no: the callbacks' business; the package only guarantees nullable edges and context pass-through |
-| `where` operators of `graph_query` | no: the package defines typed filters; the adapter maps them to `find` |
+| `where` operators of `graph_query` | no: the package builds typed filters per field from the model's `operators`; the adapter maps them to `find` |
 
 Proof: the package tests carry two fixture apps (an a2kay-like dynamic ontology; a static books/authors/loans app with no
 versions, sets or sensitivity). One builder passes both. A real third consumer closes the claim; until then unproven.
@@ -75,7 +75,7 @@ The package owns frozen types; the app converts into them.
 | type | holds |
 |---|---|
 | `Kind` | name, storage (file or inline), parents, children, time fields, summary fields, `Field` list, `ui` passthrough |
-| `Field` | name, type family (string, int, datetime, bool, object, link, inline), `many`, enum values, required, `link_to` (empty = any) |
+| `Field` | name, type family (string, int, datetime, bool, object, link, inline), `many`, enum values, required, `link_to` (empty = any), `operators` (what a filter on it may use; a2kay: `=`/`!=` on text and links, ranges on datetime, int, float and ordered enums, no list or `in`) |
 
 Source in a2kay: `UiModel` from the ontology `ui` verb (`wire/models/ontology.py`); the adapter maps it.
 
@@ -83,9 +83,9 @@ Source in a2kay: `UiModel` from the ontology `ui` verb (`wire/models/ontology.py
 
 | callback | contract |
 |---|---|
-| `fetch(ctx, ids)` | entities by id, batch; hidden ones absent |
+| `fetch(ctx, ids)` | entities by id, batch; hidden ones absent; `ctx` is the app's call context (job-style principal, normal visibility unless the app opts in) |
 | `find(ctx, [FindArgs])` | batch of page requests: kind, `where`, order, cursor, parent, backlinks_of, outgoing_of, counts; hidden filtered inside |
-| verb names | `{create, update, delete}`; called in-process through the verbs hook |
+| verb names | `{create, update, delete}`; called in-process through the verbs hook, which takes the call context from the app |
 
 ## Schema shape
 
@@ -196,7 +196,7 @@ Target: small; the size is measured when the adapter lands, not promised.
 | piece | home | why |
 |---|---|---|
 | dataloader | shelf, module `loader` of `verbs-graphql` first (owner) | no GraphQL imports so it can be extracted later; keyed per request |
-| cursor codec + connection/edge/PageInfo builders | shelf, `verbs-graphql` | identical in every app; check the catalog for an existing cursor package first |
+| connection/edge/PageInfo builders | shelf, `verbs-graphql` | identical in every app; no cursor codec (the app's opaque cursor passes through `after`/`endCursor`; no cursor package exists in the catalog) |
 | error mapping (`a2effect` to `extensions`) | shelf, `verbs-graphql` | a2effect already types errors for every app |
 | depth, cost, alias, timeout limits | shelf, `transport` (later `asgi-graphql`) | pure function over the parsed document and schema |
 | name mapper | shelf, `verbs-graphql` | layer 1 needs it too: snake_case verbs to camelCase fields, overload names |
@@ -216,4 +216,4 @@ Subscriptions (a2kay-ilo9 paused; leave a seam), multipart uploads, persisted qu
 - Backlinks per parent: `find(backlinks_of=)` takes one ref and `queries` is capped at 10, so nested backlinks are N+1; the adapter adds an app-side batch read. Confirm in R0 whether `where` takes a list of values and whether a range works on ids.
 - Real kind and field names across packs and plugins (answered in `research.md`: the a2kay checkout's ontology YAML has 27 distinct kind names and 260 fields, 0 invalid; external packs and the owner's live vault not seen).
 - Rebuild time at pack scale.
-- Whether the in-process verb hook can carry a2kay's call context (`current_call`, principal, sensitivity) so `audited` and visibility still work.
+- Answered in `research.md`: the hook takes the call context from the app; a2kay needs a job-style principal (`as_job`) or a request context, else a call with none resolves as the CLI (full view). Owner-ruled: normal visibility by default.
