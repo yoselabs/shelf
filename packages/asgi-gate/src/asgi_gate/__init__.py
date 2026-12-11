@@ -176,21 +176,29 @@ class BrowserGuard:
       the browser sends its page's ``https`` origin); else ``403``.
     - ``Sec-Fetch-Site: cross-site`` is refused, ``403``: a page on another site cannot even make the call
       it cannot read the reply of. Exception: a ``GET``/``HEAD`` with ``Sec-Fetch-Mode: navigate`` (a
-      click on a link) to a path in ``link_paths`` or under a prefix in ``link_prefixes``. The Host rule
-      still holds for it.
+      click on a link) to a path in ``link_paths``, under a prefix in ``link_prefixes``, or one that
+      ``link_match(path)`` accepts (for a route set no prefix can say, such as a single-page app's routes
+      but not its files). The Host rule still holds for it.
 
     A caller that is not a browser sends whatever headers it likes: this stops pages, not programs; who may
     reach the port at all is the bind and the network in front of it.
     """
 
     def __init__(
-        self, app: ASGIApp, allowed_hosts: Iterable[str] = (), *, link_paths: Iterable[str] = (), link_prefixes: Iterable[str] = ()
+        self,
+        app: ASGIApp,
+        allowed_hosts: Iterable[str] = (),
+        *,
+        link_paths: Iterable[str] = (),
+        link_prefixes: Iterable[str] = (),
+        link_match: Callable[[str], bool] | None = None,
     ) -> None:
         self._app = app
         self._hosts = tuple(allowed_hosts)
         self._origins = tuple(f"https://{name}" for name in self._hosts)
         self._link_paths = frozenset(link_paths)
         self._link_prefixes = tuple(link_prefixes)
+        self._link_match = link_match
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -231,8 +239,11 @@ class BrowserGuard:
         return (
             scope.get("method") in _LINK_METHODS
             and headers.get("sec-fetch-mode", "").strip().lower() == "navigate"
-            and (path in self._link_paths or path.startswith(self._link_prefixes))
+            and (path in self._link_paths or path.startswith(self._link_prefixes) or self._matches(path))
         )
+
+    def _matches(self, path: str) -> bool:
+        return self._link_match is not None and self._link_match(path)
 
 
 def _headers(scope: Scope) -> dict[str, str]:

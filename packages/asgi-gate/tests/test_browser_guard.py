@@ -9,7 +9,7 @@ import pytest
 from asgi_gate import BrowserGuard
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, MutableMapping
+    from collections.abc import Callable, Iterable, MutableMapping
 
     from asgi_gate import Receive, Scope, Send
 
@@ -32,6 +32,7 @@ def _status(
     path: str = "/v1/entity_read",
     link_paths: Iterable[str] = _LINK_PATHS,
     link_prefixes: Iterable[str] = _LINK_PREFIXES,
+    link_match: Callable[[str], bool] | None = None,
 ) -> int:
     sent: list[dict[str, object]] = []
 
@@ -49,7 +50,7 @@ def _status(
         "server": (bound, 7842),
         "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
     }
-    guard = BrowserGuard(_inner, hosts, link_paths=link_paths, link_prefixes=link_prefixes)
+    guard = BrowserGuard(_inner, hosts, link_paths=link_paths, link_prefixes=link_prefixes, link_match=link_match)
     asyncio.run(guard(scope, receive, send))
     status = sent[0]["status"]
     assert isinstance(status, int)
@@ -161,3 +162,23 @@ def test_a_cross_site_click_reaches_the_configured_pages_only(method: str, path:
 
 def test_with_no_link_pages_configured_every_cross_site_request_is_refused() -> None:
     assert _status(_NAVIGATE, method="GET", path="/", link_paths=(), link_prefixes=()) == 403
+
+
+def _is_route(path: str) -> bool:
+    """A single-page app's routes: what has no file extension under ``/ui/``."""
+    return path.startswith("/ui/") and "." not in path.rpartition("/")[2]
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/ui/kit", 200), ("/ui/k/doc", 200), ("/ui/app.js", 403), ("/v1/entity_read", 403)],
+)
+def test_a_link_match_predicate_admits_the_routes_it_accepts_and_no_others(path: str, status: int) -> None:
+    assert _status(_NAVIGATE, method="GET", path=path, link_paths=(), link_prefixes=(), link_match=_is_route) == status
+
+
+def test_a_link_match_never_lets_through_a_cross_site_post_or_a_fetch() -> None:
+    only_match = {"link_paths": (), "link_prefixes": (), "link_match": _is_route}
+    post = _status(_NAVIGATE, method="POST", path="/ui/kit", **only_match)
+    fetch = _status({**_NAVIGATE, "sec-fetch-mode": "cors"}, method="GET", path="/ui/kit", **only_match)
+    assert (post, fetch) == (403, 403)

@@ -36,7 +36,7 @@ app = tg.BrowserGuard(inner, ["app.example"], link_paths=["/"], link_prefixes=["
 - `BrowserGuard`: `Host` must be loopback, the bound address (never a wildcard) or match `allowed_hosts` (`fnmatch`, port
   ignored), else `421`. A browser `Origin` must be the request's own, loopback to loopback, or `https://` + an allowed host (the
   page behind a TLS proxy), else `403`. `Sec-Fetch-Site: cross-site` is `403`, except a `GET`/`HEAD` navigation
-  (`Sec-Fetch-Mode: navigate`) to a `link_paths` path or `link_prefixes` prefix. It stops pages, not programs: a caller that is
+  (`Sec-Fetch-Mode: navigate`) to a `link_paths` path, a `link_prefixes` prefix or a path `link_match(path)` accepts (a single-page app's routes, not its files). It stops pages, not programs: a caller that is
   not a browser sends any header it likes.
 - `ResponseOnceMiddleware`: the MCP SDK answers a notification `202` first, then a closed session makes it send a `500` on top
   and raise `ClosedResourceError`; this drops that second response and the error, only after the first response went out. A

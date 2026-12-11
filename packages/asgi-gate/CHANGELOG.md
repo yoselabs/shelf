@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.5.0
+
+- added (no existing call changes; `asgi-gate>=0.4` ⇒ `>=0.5` only to use it): `BrowserGuard(..., link_match: Callable[[str], bool] | None = None)`: a cross-site `GET`/`HEAD` `navigate` is also allowed to a path `link_match(path)` accepts, beside `link_paths` and `link_prefixes` (for routes no prefix can say: a single-page app's routes but not its files). Consumer: `link_prefixes=("/ui/",)` loosened to files ⇒ `link_match=is_page_route`
+
 ## 0.4.0
 
 - added (no existing call changes; `asgi-gate>=0.3` ⇒ `>=0.4` only to use it): `ResponseOnceMiddleware(app)`: after a first `http.response.start`, a second `http.response.start` and its body are dropped, and a `ClosedResourceError` (matched by class name through the MRO, no anyio import) raised after the first response is swallowed; before any response, or any other error, it propagates; non-HTTP passes through. Replaces a hand-written copy: `from a2kay.transport.response_once import ResponseOnceMiddleware` ⇒ `from asgi_gate import ResponseOnceMiddleware`

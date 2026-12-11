@@ -2,7 +2,7 @@
 name = "asgi-gate"
 kind = "primitive"
 tier = "T1"
-release = "asgi-gate-v0.4.0"
+release = "asgi-gate-v0.5.0"
 capability = "Stop hand-writing ASGI gates — a header-token gate over a static secret (minted once to a 0600 file, compared in constant time) or a live set of minted leases (no TTL, revoke fails the next call), a local-host gate against DNS rebinding (whole Host header incl. port), and a browser-page guard (Host 421, Origin 403, Sec-Fetch-Site cross-site 403 except configured link navigations); 401/403 with a JSON body, a response middleware that drops the MCP SDK's late second response after its 202; non-HTTP scopes passed through."
 implementation = "ours"
 status = "candidate"
