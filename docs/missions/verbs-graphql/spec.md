@@ -71,13 +71,13 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
 26. As an owner, I want kinds and fields with odd names to map to stable GraphQL names with the original in the description, so that nothing is silently renamed.
 27. As an app author with no ontology, I want typed resources from pydantic classes and two bound callbacks, so that I get edges and connections without a dynamic model.
 28. As a package maintainer, I want a golden SDL snapshot per fixture, so that a schema change is a visible diff.
-29. As a package maintainer, I want the batching loader as its own package, so that REST handlers reuse it.
+29. As a package maintainer, I want the batching loader as a module with no GraphQL imports, so that it can be extracted later for REST handlers.
 30. As a later maintainer, I want a seam for a Subscription root, so that subscriptions need no rewrite.
 
 ## Implementation Decisions
 
-- **Packages:** new `verbs-graphql` (depends on `verbs` and graphql-core); new standalone batching loader (working name
-  `batch-loader`, no GraphQL imports, per request, keyed); `verbs` gains exactly three hooks: (a) mount extra routes under
+- **Packages:** new `verbs-graphql` (depends on `verbs` and graphql-core); a batching loader as a module of it (owner, 2026-12-11:
+  first a module, no standalone package now; no GraphQL imports, per request, keyed, so it can be extracted later); `verbs` gains exactly three hooks: (a) mount extra routes under
   the same `auth` wrapper as `app.api()`, (b) call a verb in-process through the guarded path (wire errors, audit,
   `read_only`, surface tags) with no HTTP loopback, (c) a public read of its operations (today the private `_ops.operations`).
   Hook (a)'s final shape (extra routes vs `app.serve()`) is settled after R0 item 6.
@@ -102,7 +102,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
   vetoes an ontology write; a failed build keeps the old schema and is reported as a finding the app surfaces.
 - **Names:** deterministic; a collision or reserved name gets a short suffix from the hash of the original name; reverse map;
   original name in each description; a build never fails on names. Enums on input and filters, strings on output
-  (still `[proposed]` in ADR 0040).
+  (owner, ratified).
 - **Transport:** `application/json` required, `application/graphql-response+json` accepted, no GET operations, introspection on.
 - **Auth:** none of its own; mounted under the app's guard (ADR 0040 decision 6).
 - **a2kay adapter (outside this repo, a later ticket):** `UiModel` conversion, `fetch`/`find` over `entity_read` and
@@ -155,7 +155,7 @@ Each item ends in a comment on R0 with the finding and the decision it changes; 
 ## Out of Scope
 
 Subscriptions (a2kay-ilo9 paused; leave a seam), multipart uploads, persisted queries, per-user roles, federation, ETag/304 on
-POST, ontology writes and the four admin verbs (stages 2 and 3), any a2kay-side change in this epic.
+POST, ontology writes and the four admin verbs (stages 2 and 3), any a2kay-side change except the adapter ticket, which lands in a2kay's own repository.
 
 ## Further Notes
 
@@ -164,12 +164,14 @@ POST, ontology writes and the four admin verbs (stages 2 and 3), any a2kay-side 
   helpers, fixtures, a2kay adapter. Blockers created first.
 - Nothing here lists a2kay verb names in the package; tags do that.
 
-## Decisions the owner still owes
+## Decisions (owner, 2026-12-11: "let's do it all", "I agree with your approaches")
 
-1. **Seam:** one seam, `POST /graphql` through an in-process test client. Confirm, or name a different highest seam.
-2. **Enums:** enum on input and filters, plain string on output (ADR 0040 decision 9, still `[proposed]`).
-3. **Scenario format:** plain pytest named by the scenario (the shelf's rule: Gherkin only where steps are shared) or `pytest-bdd` for S1 to S21.
-4. **Loader package:** standalone `batch-loader` now (the ledger's ADR 0006 reading) or a module of `verbs-graphql` until a second user appears; the name.
-5. **Hook (a):** extra routes under `auth`, or a composed `app.serve()` over MCP, API, GraphQL and UI; settled after R0 item 6.
-6. **Trust:** the epic is filed `trust=proposed`; the owner raises it to `owned` before an engine may pick tickets under it.
-7. **Third consumer:** which real app proves the model is not a2kay-shaped (a2web covers layer 1 only).
+| # | decision | state |
+|---|---|---|
+| 1 | Seam: `POST /graphql` through an in-process test client | settled |
+| 2 | Enums on input and filters, plain string on output (ADR 0040 decision 9) | settled |
+| 3 | Scenarios S1 to S21 are plain pytest named by the scenario; no pytest-bdd | settled |
+| 4 | Loader: a module of `verbs-graphql` first, no GraphQL imports so it can be extracted later; no standalone package now | settled |
+| 5 | Hook (a): extra routes under `auth`, or a composed `app.serve()` over MCP, API, GraphQL and UI | open; its own ticket, settled after R0 item 6 |
+| 6 | Trust: the epic and its tickets stay `trust=proposed`; the owner raises them separately | left as filed |
+| 7 | Third consumer: the real app that proves the model is not a2kay-shaped (a2web covers layer 1 only) | open; its own ticket |

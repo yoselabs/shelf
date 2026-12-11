@@ -11,8 +11,8 @@ distilled_into: N/A — self-enforcing via the verbs-graphql golden-SDL, leak-ma
 
 # 0040 — GraphQL is a verbs surface; verbs-graphql builds it
 
-Draft. **[proposed]** marks a ruling that came from the session or the Fable opinion and is not yet ratified by the owner;
-the owner ratifies them one by one. Ratified 2026-12-11: opt-in, the verb staging, names, the two error channels, the limits list. Supersedes the line "Pure REST, JSON:API, GraphQL, tRPC, protobuf, OpenRPC" in 0037's Rejected list (GraphQL only).
+Draft. **[proposed]** would mark a ruling that came from the session or the Fable opinion and is not yet ratified by the
+owner; none remains. Ratified 2026-12-11: opt-in, the verb staging, names, enums, the two error channels, the limits list. Supersedes the line "Pure REST, JSON:API, GraphQL, tRPC, protobuf, OpenRPC" in 0037's Rejected list (GraphQL only).
 Design: `docs/missions/verbs-graphql/design.md`.
 
 ## Context
@@ -72,8 +72,8 @@ only what is its own.
 9. **Names (owner):** type names derive deterministically from kind names; a collision (two kinds, a generated name
    such as `ProjectEdge`, a reserved name such as `Query`) gets a short suffix derived from the original name's hash, never
    from iteration order, so adding a kind never renames another. The reverse map and the original name in each
-   description keep it from being silent. A build never fails on names. **[proposed]** Enums on input and filters, plain
-   strings on output (legacy stored values must not fail a read); not yet ratified.
+   description keep it from being silent. A build never fails on names. Enums on input and filters, plain
+   strings on output (owner; legacy stored values must not fail a read).
 10. **Two error channels, by rule (owner):**
     - *Payload member:* an expected domain outcome the caller is meant to branch on and the verb's contract names
       (`VersionConflict {currentVersion}`, not found on a lookup). A union member of the mutation or field payload.
@@ -122,3 +122,4 @@ One schema builder passes both. A real third consumer closes the claim; until th
   the package needs `verbs`' operation reader, invoke path, error classes and surface tags.
 - 2026-12-11: owner corrections: GraphQL sits beside `/v1`, no privileged client; auth is a2kay's existing no-token network boundary (0066 decision 6); uploads and downloads serve every client; the ontology write is never vetoed by a build; `graphql` is opt-in; unratified rulings marked `[proposed]`.
 - 2026-12-11: owner ratified opt-in, names, the two error channels and the limits list (numbers set at the spec step); decision 5 became three stages (entity + `feedback`, then ontology writes, then admin verbs one by one) because the admin verbs are CLI-only in a2kay today. Still `[proposed]`: enums on input and strings on output.
+- 2026-12-11: owner confirmed enums on input and filters with plain strings on output; no `[proposed]` marker remains. The status stays `proposed` until the ADR as a whole is accepted.

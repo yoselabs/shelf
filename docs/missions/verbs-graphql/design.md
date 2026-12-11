@@ -183,7 +183,7 @@ Target: small; the size is measured when the adapter lands, not promised.
 | verbs to GraphQL by annotations (generic layer) | every verbs app (a2web too) | `verbs-graphql` | already generic |
 | in-process guarded verb call | tests, other projectors | `verbs` hook | already generic |
 | mount extra routes under `auth` | any extra surface | `verbs` hook | already generic |
-| per-request batching loader | REST handlers, any async code; knows no GraphQL | module `loader` | now: no GraphQL imports, so a standalone package passes the ADR 0006 test |
+| per-request batching loader | REST handlers, any async code; knows no GraphQL | module `loader` (owner, 2026-12-11: a module first) | extract to its own package when a second user appears; it imports no GraphQL, so extraction is a move |
 | GraphQL-over-HTTP ASGI transport (negotiation, status, limits) | any ASGI app with a graphql-core schema | module `transport` | when a non-verbs app wants it; names `asgi-graphql` beside `asgi-gate` |
 | JSON-schema to GraphQL type converter | generic layer, OpenRPC-like needs | module `generic` | when a second caller appears |
 | deterministic name mapper with reverse map | any projection to a stricter namespace | module `names` | when a second caller appears |
@@ -195,7 +195,7 @@ Target: small; the size is measured when the adapter lands, not promised.
 
 | piece | home | why |
 |---|---|---|
-| dataloader | shelf, own package (working name `batch-loader`) | no GraphQL imports; REST handlers use it; keyed per request |
+| dataloader | shelf, module `loader` of `verbs-graphql` first (owner) | no GraphQL imports so it can be extracted later; keyed per request |
 | cursor codec + connection/edge/PageInfo builders | shelf, `verbs-graphql` | identical in every app; check the catalog for an existing cursor package first |
 | error mapping (`a2effect` to `extensions`) | shelf, `verbs-graphql` | a2effect already types errors for every app |
 | depth, cost, alias, timeout limits | shelf, `transport` (later `asgi-graphql`) | pure function over the parsed document and schema |
