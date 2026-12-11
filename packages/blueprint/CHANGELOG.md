@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.4
+
+- No change to blueprint. Cut so a consumer can pin every shelf source at one tag that carries `asgi-gate` 0.5.0 (`BrowserGuard` `link_match`).
+
 ## 0.43.3
 
 - No change to blueprint. Cut so a consumer can pin every shelf source at one tag that carries `asgi-gate` 0.4.0 (`ResponseOnceMiddleware`).
