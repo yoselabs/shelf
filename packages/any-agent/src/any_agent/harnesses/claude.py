@@ -36,7 +36,6 @@ CLAUDE_ERROR_RE = re.compile(
     re.IGNORECASE,
 )  # how `claude -p` words its own failures; anything else in a result is the model talking
 BAD_REQUEST_PATTERNS = (r"No conversation found with session ID",)  # a --resume session claude does not know
-LIMITS = Limits(first_event_s=120, silence_s=600, grace_s=5)  # its `result` event is an explicit end marker, so the tail after it is short
 # The launch rules, in one place. `--bare` makes claude skip OAuth and the keychain and read an API key only, so a subscription lane would
 # bill the API; and an ANTHROPIC_API_KEY left in the child's environment does the same without it.
 FORBIDDEN_FLAGS = ("--bare",)
@@ -185,7 +184,7 @@ CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # `claude --help`: -
 
 class ClaudeHarness(Quiet):
     kind = "claude"
-    limits = LIMITS
+    limits = Limits.for_harness("claude")
     secret_event: type | None = None  # its PreToolUse hook blocks the call
     EXE = "claude"
 

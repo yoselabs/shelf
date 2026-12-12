@@ -19,7 +19,6 @@ from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.watch import Limits
 
-LIMITS = Limits(first_event_s=120, silence_s=900)
 FINAL_REASONS = ("stop", "end_turn", "end-turn")  # step_finish part.reason of a step that ends the turn (not "tool-calls")
 SHELL_TOOLS = ("bash", "shell")
 ARG_KEYS = ("file_path", "filePath", "path", "pattern", "url", "query", "description", "command")
@@ -100,7 +99,7 @@ def acct_fold(steps: list[dict[str, Json]]) -> dict[str, Json] | None:
 
 class OpenCodeHarness(Quiet):
     kind = "opencode"
-    limits = LIMITS
+    limits = Limits.for_harness("opencode")
     secret_event = ev.CmdEnd  # a declined or failed call still ran no further than its end row
 
     def __init__(

@@ -19,7 +19,7 @@ spec = h.launch_spec(LaunchInputs(exe="claude", cwd=".", model="m", effort="high
 out = run(h, spec, timeout=3600, hooks=RunHooks(ref=save_ref, beat=stamp_lease), policy=secret_path_of, gone=lane_marked_out)
 
 s = out.summary                                   # text, rc, res (ref, tokens, turns, acct...), vendor, stderr, work
-why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out.watch.why and "hung"})
+why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out.watch.why, "msg": out.watch.msg})
 ```
 
 ## Rules
@@ -50,8 +50,8 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
   for the network past 15 s), `log` (a `LogWatcher` over the CLI's own log: opencode retries a limit forever without exiting), and
   `RunHooks` (`started`, `ref`, `beat`, `idle_s`, `unattended`, `stops`).
 - **What stops a worker.** The deadline (`timeout`), `Watchdog` (no first line within `first_event_s`; silence past `silence_s`;
-  both on a clock that skips a sleeping laptop), `Turn` (a final message then `grace_s` of quiet = `answer`; the model owed a
-  response and nothing printed for 900 s = `stall`), the lane check, the log watcher, the network. The whole process tree is
+  both on a monotonic clock that skips a sleeping laptop), `Turn` (a final message then `grace_s` of quiet = `answer`),
+  the lane check, the log watcher, the network. The whole process tree is
   stopped (SIGTERM, grace, SIGKILL); each stop is a `StopReport` in `hooks.stops`. A caller that dies takes its worker along
   (`unattended`).
 - **Activity is the display form of the events.** `any_agent.activity.Timeline().add(event, now)` folds the typed events of any harness (and the
@@ -63,8 +63,13 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
   bad request, network), then the exit code. The model's answer is never an argument, so a worker that says "rate limit" cannot
   take its lane out. The ladder merges `common`, every registered vendor (or the ones named in `only=`) and the CLIs' own words. A
   `None` result means the run is done.
-- **Limits are the harness's.** `harness.limits` holds the measured first-event, silence and grace seconds; the caller overrides
-  with `run(limits=Limits(...))` and `RunHooks(idle_s=)`.
+- **Limits are caller data.** `HARNESS_LIMITS` is the one defaults table: Codex 2400 s, Claude 600 s, OpenCode/PI 900 s,
+  and `default` 900 s for unknown harnesses. `Limits.for_harness(kind)` looks up that table; each harness uses it for
+  `harness.limits`. Override with `run(limits=Limits(first_event_s=120, silence_s=2400))` or `RunHooks(idle_s=)`.
+  The 120 s first-event deadline applies only before any activity; every stdout/stderr chunk or delta, including reasoning
+  start, resets inactivity. There is no separate stall deadline. Expiry yields `hung` and
+  `no activity for <N> s (limit <M> s)` in `out.watch.msg` and `out.watch.words`; `attempt_outcome(out)` and
+  `finish_attempt` preserve it in `outcome.detail`. Direct `classify` callers pass `structured={"watchdog": "hung", "msg": out.watch.msg}`.
 - **Sandboxed opencode.** `OpenCodeHarness(profile, root, sandbox=Sandbox(readable=..., scratch=..., runners=...))` writes a
   `sandbox-exec` shell (macOS) and a permission table; the caller names what it adds.
 - **Stops, answers, usage, pin.** `StopReason` (what `StopIntent.reason` holds) maps to a `StopCause`; `describe_stop` says a stop in one sentence and
