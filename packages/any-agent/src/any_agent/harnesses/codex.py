@@ -18,14 +18,13 @@ from any_agent import events as ev
 from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
 from any_agent.harnesses import codex_rollout as rollout
+from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.sealed import SealedDir
 from any_agent.watch import Limits
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-
-    from any_agent.harnesses.codex_overlay import CodexOverlay
 
 RECONNECT_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*(\d+)/(\d+)")  # codex retrying its stream: progress until n == of
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -77,7 +76,7 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
 class CodexHarness(Quiet):
     kind = "codex"
     limits = LIMITS
-    secret_event = ev.Cmd  # no hook under `codex exec`: stop the worker before it can use what it read
+    secret_event = ev.Cmd  # stream observation; synchronous prevention is the caller's CodexAccess.policy_hook
     EXE = "codex"
 
     def __init__(self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str]) -> None:
@@ -121,7 +120,24 @@ class CodexHarness(Quiet):
             self.overlay = None
 
     # -- launch ----------------------------------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _access(i: LaunchInputs) -> CodexAccess | None:
+        """Refuse combinations that could discard the supplied hook or load unvetted sources."""
+        access = i.access_policy
+        if access is not None and not isinstance(access, CodexAccess):
+            refuse("codex", access)
+        hook = access.policy_hook if access is not None else None
+        if hook is not None and i.sealed:
+            msg = "sealed Codex launches cannot take a policy hook"
+            raise ValueError(msg)
+        if hook is not None and any(arg != "--skip-git-repo-check" for arg in [*i.access, *i.isolation]):
+            msg = "policy hooks cannot combine with raw Codex flags except --skip-git-repo-check"
+            raise ValueError(msg)
+        return access
+
     def launch_spec(self, i: LaunchInputs) -> LaunchSpec:
+        access = self._access(i)
+        hook = access.policy_hook if access is not None else None
         if i.sealed:
             return self._sealed_spec(i)
         for name, value in (("exe", i.exe), ("cwd", i.cwd)):
@@ -134,9 +150,6 @@ class CodexHarness(Quiet):
         self.out_file = i.out_file
         self.sessions = self._home({**self.env, **i.env}) / "sessions"
         self.began = time.time() if i.resume is not None else 0.0
-        access = i.access_policy
-        if access is not None and not isinstance(access, CodexAccess):
-            refuse("codex", access)
         sandbox = str(access.sandbox) if access is not None else i.sandbox
         argv = [i.exe, "exec", *(["resume"] if i.resume is not None else [])]
         if i.model:
@@ -154,7 +167,12 @@ class CodexHarness(Quiet):
         if i.resume is not None:
             argv.append(i.resume)
         argv.append("-")
-        return LaunchSpec(argv=argv, env=i.env, cwd=i.cwd, stdin=i.prompt)
+        env = dict(i.env)
+        if hook is not None:
+            self.cleanup()
+            self.overlay = CodexOverlay(self._home({**self.env, **i.env}))
+            env["CODEX_HOME"] = str(self.overlay.root)
+        return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     def _sealed_spec(self, i: LaunchInputs) -> LaunchSpec:
         """A pure completion: the user's config and exec rules ignored, a read-only sandbox, no session file, an empty cwd (so no AGENTS.md
@@ -347,7 +365,7 @@ class CodexHarness(Quiet):
         """The rollout file of thread `ref`, or None."""
         if not ref:
             return None
-        hits = sorted((self._home(self.env) / "sessions").rglob(f"*{ref}.jsonl"))
+        hits = sorted((self.sessions or self._home(self.env) / "sessions").rglob(f"*{ref}.jsonl"))
         return str(hits[0]) if hits else None
 
     def login_probe(self, timeout: float) -> tuple[bool | None, str]:
