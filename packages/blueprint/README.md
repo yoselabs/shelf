@@ -31,6 +31,10 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 
 ## Verdicts
 
+`agents.instructions`: keep instructions in `AGENTS.md` as the single source. An optional regular `CLAUDE.md`
+may contain only the single line `@AGENTS.md`, followed by a newline or blank lines. Copies, symlinks, extra text
+and an import without `AGENTS.md` fail; a repo with `AGENTS.md` and no `CLAUDE.md` still passes.
+
 `not set up` · `failing` · `passing` · `not applicable` · `not checked`, from two answers per
 checkpoint: *set up?* and *working?* A check that crashes, or passes with no evidence, is
 `not checked`.
