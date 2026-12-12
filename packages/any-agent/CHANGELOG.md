@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.28.0: additive: `finish_attempt(harness, execute, env, *, answer=None, persist=None) -> AttemptResult` retains summary/raw evidence, typed done/failed/stopped/interrupted outcome, transcript and staged problems; final answers survive summary/export/cleanup/persistence failures; interruption persists then re-raises; `attempt_outcome(raw)` applies the shared ladder and answer grace; `readiness.readiness(harness, env, *, model="", pin=None, timeout=5) -> Readiness` reports executable/version, typed login ok/unverified/not_ready, OpenCode sandbox/vendor preflight and exact free-model check; PI defaults to the documented 1.8.0 pin
+
 - 0.27.0: additive: `rollout_turns(path) -> tuple[RolloutTurn, ...]` (Codex request usage, model, timestamp, report interval, incomplete; repeated totals deduplicated), `quota_windows(path_or_events) -> tuple[QuotaReading, ...]` / `QuotaWindow` (finite nonnegative percent, positive whole window minutes; bounded file tail); `sum_usage(Iterable[Usage | None]) -> Usage` propagates unknown fields and completeness; `Summary.usage()` retains a standalone incomplete marker
 
 - 0.26.0: additive: `PiHarness(env=...)`, `PiAccess(trust_project=False)` ⇒ explicit unsandboxed launch only, fixed tool allowlist, explicit project trust and resume; constrained lanes unsupported; completed assistant usage counted once (`cacheRead` → cached, `cacheWrite` → cache_write), `agent_settled` authoritative, native JSONL transcript lookup; login probe ⇒ cannot tell; CLI version queried at launch
