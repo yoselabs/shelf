@@ -71,6 +71,55 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
 - **Beside the harnesses.** `reset_parse` reads a limit message into a reset time (`parse_reset`, `limit_until`);
   `drops.looks_dropped` says a stream broke; `CodexOverlay` is a generated Codex home with an auth symlink.
 
+## Synchronous Codex policy hooks (0.30.0)
+
+```python
+from any_agent import CodexAccess, CodexApproval, CodexSandbox, PolicyHook
+
+access = CodexAccess(
+    sandbox=CodexSandbox.READ_ONLY,
+    approval=CodexApproval.NEVER,
+    policy_hook=PolicyHook(command=(absolute_python, absolute_policy_script), timeout=10),
+)
+# Pass access_policy=access in LaunchInputs, then harness.cleanup() after the run.
+```
+
+Codex CLI **0.177.3** supports blocking `PreToolUse` hooks in fresh and resumed
+`exec`. A supplied hook receives JSON on stdin before a tool executes. Use
+`hook_input(raw_json) -> HookCall(tool, command, paths)` and write `deny(reason)`
+to stdout, exiting zero, to refuse a call; empty stdout with exit zero allows it.
+`PolicyHook.on_failure` is always `"block"`: crashes, timeout and malformed JSON
+block the pending tool. Timeout is a whole number of seconds, 1–600.
+
+The launch emits `features.hooks=true`, `features.plugins=false`, and
+`hooks.PreToolUse=[{hooks=[{type="command",command="<shell-quoted argv>",timeout=10,onFailure="block"}]}]`
+as invocation-local `-c` TOML, plus `--dangerously-bypass-hook-trust` and
+`--ignore-user-config`. It creates an isolated `CODEX_HOME`, linking authentication
+without reading it and retaining the original session storage for resume/export.
+User configuration and hooks are not copied; project configuration stays untrusted.
+The supplied script and interpreter must remain available at their absolute paths.
+Sealed launches, `sandbox_argv` probes and raw access/isolation flags (except
+`--skip-git-repo-check`) refuse this combination. The old CodexOverlay shim/rule
+constructor is removed; `CodexOverlay(real_home)` owns the isolated home only.
+
+Captured inputs use `tool_name="Bash"` or `"apply_patch"`, with the shell command
+or patch text in `tool_input.command`. Intercepted shell patches also carry
+`parent_tool_use_id` and `workspace_cwd`. `HookCall.paths` includes add, update,
+delete and move paths, lexically made absolute against the hook's `cwd` without
+filesystem reads. Shell paths stay empty; other tools retain their input as JSON
+in `command`. Invalid shapes raise TypeError or ValueError; remote patches raise ValueError.
+
+Live verification covered denied/allowed shell commands, direct patches, shell
+patch interception, fresh/resumed sessions, and failure blocking. A trusted
+project's `.codex/hooks.json` ran alongside other hooks; the isolated launch did
+not load it. Managed system/enterprise hooks remain authoritative and must be
+vetted separately. On a host without those sources this isolates the supplied
+hook. Hosted tools and some specialized paths have no hook coverage; later
+`write_stdin` input does not get another PreToolUse call. Use sandboxing for effect
+prevention and pin/canary checks when upgrading the CLI. Stream policies remain
+observations after execution. See the [Codex hook reference](https://learn.chatgpt.com/docs/hooks)
+for tool coverage and managed sources.
+
 ## What it is not
 
 A router, a lane or lease table, a health or hold record, a cockpit, a publisher or a settler: those stay with the app, which

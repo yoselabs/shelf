@@ -12,6 +12,7 @@ from typing import NoReturn
 
 from any_agent import probe
 from any_agent._json import record
+from any_agent.policy_hook import PolicyHook
 
 
 class ClaudePermissionMode(enum.StrEnum):
@@ -76,6 +77,7 @@ class CodexAccess:
     ignore_user_config: bool = False  # `exec` only: the person's config.toml is not read
     ignore_rules: bool = False  # `exec` only: the person's exec rules are not read
     shell_env: tuple[tuple[str, str], ...] = ()  # variables only the agent's shell commands get (shell_environment_policy.set)
+    policy_hook: PolicyHook | None = None
 
     def __post_init__(self) -> None:
         CodexSandbox(self.sandbox)  # a plain string must be one of the closed vocabulary
@@ -97,7 +99,15 @@ class CodexAccess:
 
     def flags(self) -> list[str]:
         """The `codex exec` options of this policy (`codex sandbox` takes none of them)."""
-        return [f for f, on in (("--ignore-user-config", self.ignore_user_config), ("--ignore-rules", self.ignore_rules)) if on]
+        flags = [
+            f
+            for f, on in (
+                ("--ignore-user-config", self.ignore_user_config or self.policy_hook is not None),
+                ("--ignore-rules", self.ignore_rules),
+            )
+            if on
+        ]
+        return flags + (["--dangerously-bypass-hook-trust"] if self.policy_hook is not None else [])
 
     def config(self) -> list[str]:
         """The `-c key=value` flags the choices beyond the sandbox mode itself need; `exec` and `sandbox` both take them."""
@@ -107,7 +117,9 @@ class CodexAccess:
         pairs += [("sandbox_workspace_write." + k, v) for k, v in self._write_keys()]
         pairs += [(k, v) for k, v in self._tuning() if v is not None]
         pairs += [("shell_environment_policy.set." + k, v) for k, v in self.shell_env]
-        return [part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}")]
+        return [part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}")] + (
+            self.policy_hook.config() if self.policy_hook is not None else []
+        )
 
     def _tuning(self) -> list[tuple[str, object]]:
         # keys: https://developers.openai.com/codex/config-reference; `codex features list` names the features
@@ -132,6 +144,9 @@ class CodexAccess:
         """`codex sandbox` running `command` under this policy: the mode as a config key, then `config()`. The person's Codex config is
         read beneath these keys, as `codex sandbox` has no `--ignore-user-config`; the use of this to prove the host can enforce the
         policy before a launch is `probe_argv`."""
+        if self.policy_hook is not None:
+            msg = "policy hooks apply to codex exec, not codex sandbox probes"
+            raise ValueError(msg)
         return [exe, "sandbox", "-c", "sandbox_mode=" + json.dumps(str(self.sandbox)), *self.config(), "--", *command]
 
     def probe_argv(self, exe: str, roots: Sequence[str], expect_env: Mapping[str, str] | None = None) -> list[str]:
