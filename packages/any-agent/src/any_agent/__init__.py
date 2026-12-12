@@ -5,7 +5,7 @@ A harness builds the launch and parses the CLI's stream into typed events once; 
 vendor said into one reason. Callers inject what they own: the live sink, the lane-gone check, the secret policy, the network probe.
 """
 
-from any_agent import access, activity, credentials, events, probe, stoplog, vendors
+from any_agent import access, activity, credentials, events, probe, readiness, stoplog, vendors
 from any_agent.access import (
     AccessPolicy,
     ClaudeAccess,
@@ -17,6 +17,7 @@ from any_agent.access import (
 )
 from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
 from any_agent.answer_schema import strict_problems, strict_schema
+from any_agent.attempt import AttemptOutcome, AttemptProblem, AttemptResult, Transcript, attempt_outcome, finish_attempt
 from any_agent.classify import Outcome, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
@@ -26,6 +27,7 @@ from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, ch
 from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.quota import QuotaReading, QuotaWindow, quota_windows
+from any_agent.readiness import LoginState, Readiness
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.stop import StopCause, StopReason, describe_stop
 from any_agent.supervisor import (
@@ -48,6 +50,9 @@ __all__ = [
     "AccessPolicy",
     "Answer",
     "AnyAgentError",
+    "AttemptOutcome",
+    "AttemptProblem",
+    "AttemptResult",
     "CanaryError",
     "ClaudeAccess",
     "ClaudeHarness",
@@ -68,6 +73,7 @@ __all__ = [
     "Limits",
     "LiveSink",
     "LogWatcher",
+    "LoginState",
     "MissingAnswer",
     "NullSink",
     "OpenCodeHarness",
@@ -78,6 +84,7 @@ __all__ = [
     "Profile",
     "QuotaReading",
     "QuotaWindow",
+    "Readiness",
     "RolloutTurn",
     "RuleBrokenError",
     "RunHooks",
@@ -88,9 +95,11 @@ __all__ = [
     "StopReason",
     "Summary",
     "Supervisor",
+    "Transcript",
     "Usage",
     "access",
     "activity",
+    "attempt_outcome",
     "canary",
     "check_stream",
     "classify",
@@ -99,9 +108,11 @@ __all__ = [
     "describe_stop",
     "events",
     "exact_keys",
+    "finish_attempt",
     "installed_version",
     "probe",
     "quota_windows",
+    "readiness",
     "repair_prompt",
     "require_pin",
     "rollout_turns",

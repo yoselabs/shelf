@@ -254,7 +254,68 @@ and exit status was 1. The successful `pi_session.jsonl` fixture uses documented
 event shapes; it is not an authenticated capture. No working credentials were found
 by readiness checks for OpenAI, Anthropic, OpenAI Codex or Google.
 
-Release after coordinator review/gates with the immutable tag `any-agent-v0.27.0`.
+Release after coordinator review/gates with the immutable tag `any-agent-v0.28.0`.
+
+## Single-attempt finalization and readiness (0.28.0)
+
+```python
+from any_agent import finish_attempt, readiness, run
+
+ready = readiness.readiness(harness, environment, model=model)
+# ready.state: ready | unverified | not_ready; inspect reason, stage and login.state.
+result = finish_attempt(
+    harness,
+    lambda: run(harness, build_spec(), timeout, hooks, live=sink, policy=guard),
+    environment,
+    answer=lambda: sink.final_text,
+    persist=save_attempt,
+)
+```
+
+`finish_attempt(harness, execute, env, *, answer=None, persist=None) -> AttemptResult`
+calls execute once (include launch setup there), exports/locates the transcript,
+attempts cleanup, then calls persist once. Pass the launch environment used for
+transcript export. The result keeps `raw`, `summary`, `outcome`, `transcript` and
+all staged `AttemptProblem(stage, error)` records with original exceptions.
+Inspect problems even when outcome.state is done. A persistence failure is returned
+as a problem; it is never retried, and an uncertain write must be reconciled by
+the app. The persistence callback sees cleanup problems, but cannot see its own
+subsequent failure. Callback bodies own serialization of exceptions and registry
+schema. Registration/ref/stop persistence still uses RunHooks inside execute.
+
+`attempt_outcome(raw) -> AttemptOutcome` applies the shared classifier to measured
+supervisor facts, including network/secret/watchdog and the answer-grace `stands`
+exception. Its state is done, failed, stopped or interrupted; reason, detail and
+the original classification are retained. Execution classification is independent
+of answer validity and workflow acceptance. A returned failed run stays failed,
+even if it contains a partial answer or transcript export later fails.
+
+When summary construction raises, `answer()` supplies an independently observed
+final message, preserving it alongside a typed execute problem. Never supply
+the last commentary message or unvalidated stream tail. An app policy that
+disallows preserving an answer should return an empty string from this callback.
+Without a final answer, an execution exception stays failed. Cleanup is attempted
+even on BaseException. Cancellation/exit is persisted as interrupted, then the
+original exception is re-raised; multiple interruption/finalization failures form
+a BaseExceptionGroup. Fallback, quota, role policy, stop reconciliation and final
+registry publication remain with the app.
+
+`readiness.readiness(harness, env, *, model="", pin=None, timeout=5) -> Readiness`
+finds the executable, queries its version and probes login without a model call.
+Use the same injected environment for the harness and this call. `login.state`
+is ok, unverified or not_ready, regardless of diagnostic wording. Unverified is
+never implicitly admitted: callers may admit PI with a visible warning while
+requiring verified login for other harnesses. This API performs the harness's
+existing login probe; it does not establish an authenticated canary.
+
+PI requires the documented 1.8.0 exact pin by default; pass a HarnessPin to name
+another verified contract. A pin's kind must match. Other CLIs report version
+evidence without claiming compatibility unless given a pin; a missing report
+is None. OpenCode also requires its sandbox and vendor preflight, and free
+profiles require the exact zero-price model check. PI readiness does not claim
+sandbox support; launching it still requires explicit PiAccess. A not_ready
+result identifies the failed stage and reason. Unexpected programming errors
+propagate. Tests use local fake executables and sanitized stream shapes only.
 
 ## Semantic Codex launch (0.4.0 API cut)
 

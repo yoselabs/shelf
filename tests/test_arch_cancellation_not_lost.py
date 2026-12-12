@@ -62,6 +62,11 @@ def _lost(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
+        "outcome: finish_attempt stores execution, cleanup and persistence cancellation, persists interrupted evidence, then "
+        "re-raises the original exception or a BaseExceptionGroup; test_attempt exercises propagation after cleanup",
+        ("packages/any-agent/src/any_agent/attempt.py", 3),
+    ),
+    **rows(
         "outcome: the exception is kept and raised after the stop finished (`_try` returns it, `_stop_error` raises it), "
         "so the cancel is delayed by the stop, not lost",
         ("packages/any-agent/src/any_agent/supervisor.py", 1),
