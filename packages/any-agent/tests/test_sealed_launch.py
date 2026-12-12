@@ -1,14 +1,18 @@
 """A sealed launch is a pure completion: only the caller's system and user text reach the model, whatever the host has configured.
 
 Asserted on the final LaunchSpec each harness returns, with a hostile fictional HOME and project that carry a hook which must never run.
-No child process, no model.
+Only the fixed denial command executes; no model.
 """
 
 import dataclasses
+import json
+import shlex
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import stream_proc
 
 from any_agent import ClaudeHarness, CodexHarness, LaunchInputs, OpenCodeHarness
 
@@ -148,6 +152,39 @@ def test_codex_sealed_argv_ignores_user_config_and_rules(tmp_path):
         harness.cleanup()
 
 
+def test_codex_sealed_closes_shell_and_hosted_tools_and_blocks_patches(tmp_path):
+    """Given a sealed completion, its launch removes optional tools and denies remaining tool calls before execution."""
+    home, project, _ = hostile(tmp_path)
+    harness = CodexHarness(env={"HOME": str(home)})
+    try:
+        spec = harness.launch_spec(codex_inputs(project, env={"HOME": str(home)}))
+        config = [spec.argv[i + 1] for i, arg in enumerate(spec.argv) if arg == "-c"]
+        assert "features.shell_tool=false" in config
+        assert 'web_search="disabled"' in config
+        assert "features.image_generation=false" in config
+        assert "features.multi_agent=false" in config
+        assert "features.multi_agent_v2=false" in config
+        assert "features.plugins=false" in config
+        assert "skills.include_instructions=false" in config
+        assert "tools.update_plan.enabled=false" in config
+        assert "--dangerously-bypass-hook-trust" in spec.argv
+        hook_config = next(value for value in config if value.startswith("hooks.PreToolUse="))
+        rule = tomllib.loads(hook_config)["hooks"]["PreToolUse"][0]
+        assert "matcher" not in rule  # every tool, including ones added by a later model catalog
+        hook = rule["hooks"][0]
+        assert hook["onFailure"] == "block"
+        result = stream_proc.capture(shlex.split(hook["command"]), env={}, timeout=10)
+        assert result.exit == 0
+        assert json.loads(result.text)["hookSpecificOutput"]["permissionDecision"] == "deny"
+        isolated = Path(spec.env["CODEX_HOME"])
+        assert isolated != home / ".codex"
+        assert (isolated / "auth.json").is_symlink()
+        assert not (isolated / "config.toml").exists()
+    finally:
+        harness.cleanup()
+    assert not isolated.exists()
+
+
 @pytest.mark.parametrize(("effort", "schema"), [("low", None), ("high", "/s.json"), ("", "/s.json"), ("", None)])
 def test_codex_sealed_honours_effort_and_schema_when_given(tmp_path, effort, schema):
     _, project, _ = hostile(tmp_path)
@@ -156,7 +193,10 @@ def test_codex_sealed_honours_effort_and_schema_when_given(tmp_path, effort, sch
         argv = harness.launch_spec(codex_inputs(project, effort=effort, schema=schema)).argv
     finally:
         harness.cleanup()
-    assert (argv[argv.index("-c") + 1] if "-c" in argv else None) == (f'model_reasoning_effort="{effort}"' if effort else None)
+    config = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-c"]
+    assert [value for value in config if value.startswith("model_reasoning_effort=")] == (
+        [f'model_reasoning_effort="{effort}"'] if effort else []
+    )
     assert (argv[argv.index("--output-schema") + 1] if "--output-schema" in argv else None) == schema
     assert all(flag in argv for flag in SEALED_CODEX)
 

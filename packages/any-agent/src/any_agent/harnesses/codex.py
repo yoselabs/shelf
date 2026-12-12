@@ -19,6 +19,7 @@ from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
 from any_agent.harnesses import codex_rollout as rollout
 from any_agent.harnesses.codex_overlay import CodexOverlay
+from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.sealed import SealedDir
 from any_agent.watch import Limits
@@ -86,6 +87,7 @@ class CodexHarness(Quiet):
         self.out_file = ""
         self.overlay: CodexOverlay | None = None
         self.sealed_dir: SealedDir | None = None
+        self.sealed_home: SealedDir | None = None
         self.sessions: Path | None = None  # where this run's rollout lives (CODEX_HOME of the launch, else the process's)
         self.began = 0.0  # epoch seconds: a resumed thread's earlier requests are not this run's
 
@@ -112,6 +114,9 @@ class CodexHarness(Quiet):
 
     @override
     def cleanup(self) -> None:
+        if self.sealed_home is not None:
+            self.sealed_home.cleanup()
+            self.sealed_home = None
         if self.sealed_dir is not None:
             self.sealed_dir.cleanup()
             self.sealed_dir = None
@@ -175,18 +180,41 @@ class CodexHarness(Quiet):
         return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     def _sealed_spec(self, i: LaunchInputs) -> LaunchSpec:
-        """A pure completion: the user's config and exec rules ignored, a read-only sandbox, no session file, an empty cwd (so no AGENTS.md
-        is discovered), the answer file inside that directory."""
+        """A completion with optional tools disabled and remaining calls denied synchronously (Codex 0.177.3)."""
         self.cleanup()
         self.sealed_dir = SealedDir("codex-sealed-")
+        self.sealed_home = SealedDir("codex-sealed-home-")
+        # Link authentication without reading it; no user hooks, skills, plugins or session storage are inherited.
+        (self.sealed_home.path / "auth.json").symlink_to(self._home({**self.env, **i.env}) / "auth.json")
         self.out_file = str(self.sealed_dir.path / "answer.txt")
         argv = [i.exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral"]
         argv += ["--model", i.model] if i.model else []
         argv += ["-c", "model_reasoning_effort=" + json.dumps(i.effort)] if i.effort else []
         self.evidence.effort = i.effort
+        # apply_patch remains model-selected in 0.177.3; a blocking hook closes it even when the model exposes it.
+        hook = PolicyHook(command=("/usr/bin/printf", "%s", deny("sealed completion: tools disabled")))
+        argv += ["--dangerously-bypass-hook-trust", *hook.config()]
+        for feature in (
+            "shell_tool",
+            "multi_agent",
+            "multi_agent_v2",
+            "image_generation",
+            "browser_use",
+            "browser_use_external",
+            "in_app_browser",
+            "apps",
+            "goals",
+            "memories",
+            "recommended_plugins",
+            "tool_suggest",
+            "sleep_tool",
+            "view_image",
+        ):
+            argv += ["-c", f"features.{feature}=false"]
+        argv += ["-c", 'web_search="disabled"', "-c", "skills.include_instructions=false", "-c", "tools.update_plan.enabled=false"]
         argv += ["--output-schema", i.schema] if i.schema else []
         argv += ["--json", "-o", self.out_file, "-"]
-        return LaunchSpec(argv=argv, env=i.env, cwd=str(self.sealed_dir.path), stdin=i.prompt)
+        return LaunchSpec(argv=argv, env={**i.env, "CODEX_HOME": str(self.sealed_home.path)}, cwd=str(self.sealed_dir.path), stdin=i.prompt)
 
     # -- the event stream, parsed once -----------------------------------------------------------------------------------------------------
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
