@@ -107,7 +107,7 @@ def canary(
     require_pin(pin, inputs.exe, inputs.env)
     out = runner(harness, harness.launch_spec(inputs), timeout, None)
     s = out.summary
-    verdict = classify(out.rc, s.vendor, s.stderr, out.timed_out, s.work, {})
+    verdict = classify(out.rc, s.vendor, s.stderr, out.timed_out, s.work, {}, harness=harness.kind)
     if verdict is not None:
         raise CanaryError(pin, verdict.reason, verdict.detail)
     if not s.text.strip():

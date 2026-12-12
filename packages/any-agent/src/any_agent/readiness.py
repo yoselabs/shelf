@@ -12,11 +12,13 @@ from any_agent.harnesses.opencode import OpenCodeHarness
 from any_agent.harnesses.opencode_sandbox import preflight
 from any_agent.harnesses.pi import PiHarness
 from any_agent.pin import HarnessPin, installed_version
+from any_agent.version_check import FetchVersion, check_version, fetch_latest
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from any_agent.protocol import Harness
+    from any_agent.version import HarnessVersion
 
 
 @record
@@ -36,6 +38,7 @@ class Readiness:
     stage: Literal["executable", "version", "sandbox", "preflight", "login", "vendor"] | None = None
     executable: str | None = None
     version: str | None = None
+    harness_version: HarnessVersion | None = None
     login: LoginState = LoginState(state="unverified", reason="not probed")
 
 
@@ -65,12 +68,14 @@ def readiness(
     model: str = "",
     pin: HarnessPin | None = None,
     timeout: float = 5.0,
+    fetch: FetchVersion = fetch_latest,
 ) -> Readiness:
     """Probe without a model request. PI requires its documented 1.8.0 pin; other exact pins are caller supplied.
 
     No pin means the reported version is evidence, not a compatibility claim. OpenCode requires its command sandbox,
     vendor preflight and (for a free profile) the exact zero-price model. Login None remains unverified for every harness;
     the caller owns whether that evidence is sufficient. Unexpected programming failures propagate.
+    `harness_version` is advisory: a cached public release check (injected `fetch`) never changes admission.
     """
     if pin is not None and pin.kind != harness.kind:
         msg = "pin kind must match harness kind"
@@ -85,17 +90,21 @@ def readiness(
         version = installed_version(exe, env, timeout)
     except OSError as exc:
         return Readiness(state="not_ready", stage="version", executable=exe, reason=str(exc))
+    versions = check_version(harness.kind, version, env, fetch=fetch, timeout=min(timeout, 1.0))
     if pin is not None and version != pin.version:
         return Readiness(
             state="not_ready",
             stage="version",
             executable=exe,
             version=version,
+            harness_version=versions,
             reason=f"{pin.kind} version drifted: pinned {pin.version}, found {version or 'no version reported'}",
         )
     if isinstance(harness, OpenCodeHarness):
         harness.exe = exe
         if issue := _sandbox_problem(harness):
             stage, reason = issue
-            return Readiness(state="not_ready", stage=stage, executable=exe, version=version, reason=reason)
-    return _provider_readiness(harness, env, model, timeout, Readiness(state="ready", executable=exe, version=version))
+            return Readiness(state="not_ready", stage=stage, executable=exe, version=version, harness_version=versions, reason=reason)
+    return _provider_readiness(
+        harness, env, model, timeout, Readiness(state="ready", executable=exe, version=version, harness_version=versions)
+    )

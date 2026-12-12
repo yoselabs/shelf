@@ -441,3 +441,41 @@ LaunchInputs.cli and arbitrary full-command replacement are removed. Old nonseal
 skip-Git extraction is also removed; no replacement skip flag was added. Existing
 sealed completion retains its own skip-Git behavior and ignores nonsealed choices
 as before. This is an opt-in pre-1.0 breaking release; previous tags are immutable.
+
+## Harness release evidence
+
+`readiness(harness, env, fetch=fetch_latest)` retains its installed `version` string and adds
+`harness_version: HarnessVersion | None` with `installed`, `latest`, `behind`, and `upgrade`.
+`harness_version(kind, installed, latest)` is the pure numeric comparison; `check_version(kind, installed, env, *, fetch=,
+now=, ttl=3600, timeout=1)` owns `$XDG_CACHE_HOME/any-agent/<kind>-version.json` (fallback `~/.cache/any-agent`).
+Offline misses are cached too. Missing curl, offline, malformed metadata and cache I/O failures cannot change readiness.
+Exact pins still fail on drift. A cold check adds at most about one second per harness; cached evidence lasts one hour.
+Grok and ZAI profiles report the OpenCode release and share that cache.
+
+| CLI | read-only latest source | upgrade command |
+|---|---|---|
+| codex | [npm @openai/codex](https://registry.npmjs.org/@openai/codex/latest) | `codex update` |
+| claude | [native release check](https://downloads.claude.ai/claude-code-releases/latest) | `claude update` |
+| opencode | [npm opencode-ai](https://registry.npmjs.org/opencode-ai/latest) | `opencode upgrade` |
+| pi | [npm @earendil-works/pi-coding-agent](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest) | `pi update --self` |
+
+Commands checked 2026-12-12 through local `--help` and update/upgrade subcommand help: Codex 0.177.3, Claude 2.1.345,
+OpenCode 1.19.4, PI 1.8.0. No updater was executed. Claude's `update` installs too, so the check reads the public release
+feed used by its [native installer](https://claude.ai/install.sh). CLI-native commands may direct package-manager installs
+to their owning manager. Re-probe and re-verify any exact pin after an upgrade.
+
+`classify(..., harness="codex") -> Outcome | UnsupportedModel | None` recognizes terminal model errors before generic 4xx.
+`UnsupportedModel(reason="model_unsupported", detail, source, harness, upgrade)` retains the error and adds
+`model unsupported: upgrade <harness> (<command>)`. Authentication, quota and supervisor facts keep priority.
+`finish_attempt` and `canary` supply the harness kind. Advice does not assert the model exists or the account has access.
+No automatic upgrade or new MCP tool.
+
+Live evidence: in `/tmp`, `codex exec --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json
+--sandbox read-only -m gpt-9-nonexistent 'Reply OK only.'` exited 1 with `error` and `turn.failed` events saying
+`The 'gpt-9-nonexistent' model is not supported when using Codex with a ChatGPT account.` Captured events:
+`tests/fixtures/codex_unsupported_model.jsonl`. Its earlier `Model metadata ... not found. Defaulting to fallback metadata`
+warning is excluded. OpenCode's equivalent `run --pure --format json -m opencode/gpt-9-nonexistent` probe returned only
+`UnknownError: Unexpected server error. Check server logs for details.`; no model-specific live evidence. Claude and PI
+model-error wording is unverified; their patterns and `model_not_found` coverage are synthetic, not captured goldens.
+Claude was not invoked for a model request.
+

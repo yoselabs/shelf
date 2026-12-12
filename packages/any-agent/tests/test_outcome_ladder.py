@@ -6,9 +6,41 @@ from pathlib import Path
 import pytest
 
 from any_agent import classify
-from any_agent.classify import Outcome, limit_words, network_stop, says_login, says_spend, with_network
+from any_agent.classify import Outcome, UnsupportedModel, limit_words, network_stop, says_login, says_spend, with_network
 
 FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("*.json"))
+
+
+def test_captured_codex_unsupported_model_is_actionable():
+    lines = (Path(__file__).parent / "fixtures" / "codex_unsupported_model.jsonl").read_text().splitlines()
+    for line in lines:
+        event = json.loads(line)
+        message = event.get("message") or event["error"]["message"]
+        result = classify(1, message, harness="codex")
+        assert isinstance(result, UnsupportedModel)
+        assert result.reason == "model_unsupported"
+        assert result.upgrade == "codex update"
+        assert result.detail.startswith("model unsupported: upgrade codex (codex update)")
+        assert message in result.detail
+
+
+@pytest.mark.parametrize("harness", ["codex", "claude", "opencode", "pi"])
+def test_model_error_code_and_auth_priority(harness):
+    assert isinstance(classify(1, "404: model_not_found", harness=harness), UnsupportedModel)
+    login = classify(1, "model_not_found", structured={"http_status": 401}, harness=harness)
+    quota = classify(1, "model_not_found", structured={"http_status": 429}, harness=harness)
+    assert login is not None and login.reason == "logged_out"
+    assert quota is not None and quota.reason == "rate_limited"
+    denied = classify(1, "model_not_found: Not logged in", harness=harness)
+    assert denied is not None and denied.reason == "logged_out"
+
+
+def test_codex_metadata_warning_is_not_an_unsupported_model_failure():
+    warning = (
+        "Model metadata for `gpt-9-nonexistent` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."
+    )
+    assert not isinstance(classify(1, warning, harness="codex"), UnsupportedModel)
+    assert classify(0, stderr="model_not_found", harness="codex") is None
 
 
 def rows():

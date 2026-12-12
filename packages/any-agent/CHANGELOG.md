@@ -1,5 +1,10 @@
 # any-agent — changelog
 
+- 0.31.0: readiness adds optional `harness_version: HarnessVersion` (installed/latest/behind/upgrade), backed by injected,
+  bounded public release checks and a one-hour XDG cache including offline misses; `harness_version` is the pure comparison,
+  `check_version` the cache owner. No upgrade is executed. `classify(..., harness=)` returns typed `UnsupportedModel` with
+  upgrade advice and original evidence; `finish_attempt` and `canary` supply the harness kind. Exact pin admission is unchanged.
+
 - 0.30.1: fix: sealed Codex launches disable optional tools and deny all remaining calls through a built-in failure-blocking PreToolUse hook; isolated temporary CODEX_HOME links authentication only and is removed by cleanup. Verified live on Codex CLI 0.177.3: shell unavailable, patch/clock/resource calls denied; read-only alone previously allowed shell reads.
 
 - 0.30.0: `CodexAccess(policy_hook=PolicyHook(command: tuple[str, ...], timeout=10, on_failure="block"))` installs a synchronous per-run PreToolUse policy for fresh and resumed exec, in an isolated Codex home with authentication/session links; `hook_input(raw_json) -> HookCall` normalizes captured shell and patch inputs, `deny(reason) -> str` emits denial JSON. Verified live on Codex CLI 0.177.3, including failure blocking and project-hook isolation. Sealed launches, sandbox probes and raw flags that could override policy refuse. `CodexOverlay(real_home)` now owns only the isolated home and links; unused shim/rule generation removed.
