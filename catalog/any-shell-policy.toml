@@ -2,7 +2,7 @@
 name = "any-shell-policy"
 kind = "any-lib"
 tier = "T1"
-release = "any-shell-policy-v0.2.0"
+release = "any-shell-policy-v0.2.1"
 capability = "Stop hand-rolling shell-text guards: quote-aware parsing, recursive executable substitutions, typed read-only classification, candidate path operands, and a first-block-wins rule runner."
 implementation = "ours"
 status = "candidate"

@@ -24,7 +24,7 @@ class Raw:
     redirects: list[tuple[str, str]] = field(default_factory=list)
     stdin: str | None = None
     ending: str = ""
-    quoted_head: bool = False
+    quoted_words: set[int] = field(default_factory=set)
 
     def empty(self) -> bool:
         return not (self.words or self.redirects)
@@ -158,6 +158,7 @@ def lex(text: str) -> Lexed | None:
         elif c in "<>":
             fd = ""
             if cur.words and cur.words[-1].isdigit() and text[i - 1].isdigit():
+                cur.quoted_words.discard(len(cur.words) - 1)
                 fd = cur.words.pop()
             i = _redirect(text, i, fd, cur, pending)
             if i < 0:
@@ -166,8 +167,8 @@ def lex(text: str) -> Lexed | None:
             word = _read_word(text, i)
             if word is None:
                 return None
-            if not cur.words:
-                cur.quoted_head = word[1]
+            if word[1]:
+                cur.quoted_words.add(len(cur.words))
             cur.words.append(word[0])
             i = word[2]
     end_command()

@@ -1,0 +1,10 @@
+seq = 223
+date = "2026-12-12"
+event = "delivery"
+software = "any-shell-policy"
+release = "any-shell-policy-v0.2.1"
+actor = "shelf"
+consumer = "delegate"
+verdict = "pass"
+cost = ""
+note = """Fixed reserved timing prefixes before brace groups, preserving per-word quoting after grammar prefixes. Regression scenarios cover negation, timing options, braces, subshells, nesting, donor control grammar, enclosed readers/unknown programs/writes and quoted reserved command names. Adoption and release tagging belong to the coordinator."""
