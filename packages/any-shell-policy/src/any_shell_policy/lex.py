@@ -23,6 +23,8 @@ class Raw:
     words: list[str] = field(default_factory=list)
     redirects: list[tuple[str, str]] = field(default_factory=list)
     stdin: str | None = None
+    ending: str = ""
+    quoted_head: bool = False
 
     def empty(self) -> bool:
         return not (self.words or self.redirects)
@@ -116,9 +118,10 @@ def lex(text: str) -> Lexed | None:
     n = len(text)
     i = 0
 
-    def end_command() -> None:
+    def end_command(ending: str = "") -> None:
         nonlocal cur
-        if not cur.empty():
+        cur.ending = ending
+        if not cur.empty() or ending == ";;":
             commands.append(cur)
         cur = Raw()
 
@@ -127,7 +130,7 @@ def lex(text: str) -> Lexed | None:
         if c in _SPACE:
             i += 1
         elif c == "\n":
-            end_command()
+            end_command("\n")
             i += 1
             for owner, delim, strip_tabs in pending:
                 start, end, i = _heredoc_body(text, i, delim, strip_tabs=strip_tabs)
@@ -140,7 +143,7 @@ def lex(text: str) -> Lexed | None:
             end = text.find("\n", i)
             i = n if end < 0 else end
         elif c == "$" and text[i + 1 : i + 2] == "(":
-            end_command()
+            end_command("$(")
             i += 2
         elif c in ";|&()`":
             if c == "&" and text[i + 1 : i + 2] == ">":
@@ -148,7 +151,7 @@ def lex(text: str) -> Lexed | None:
                 if i < 0:
                     return None
                 continue
-            end_command()
+            end_command(text[i : i + 2] if text[i : i + 2] in {";;", "&&", "||", "|&"} else c)
             i += 1
             if (c in ";|&" and text[i : i + 1] == c) or (c == "|" and text[i : i + 1] == "&"):
                 i += 1
@@ -163,6 +166,8 @@ def lex(text: str) -> Lexed | None:
             word = _read_word(text, i)
             if word is None:
                 return None
+            if not cur.words:
+                cur.quoted_head = word[1]
             cur.words.append(word[0])
             i = word[2]
     end_command()

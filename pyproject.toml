@@ -1154,7 +1154,8 @@ unannotated-return = false
 # fixture is authoritative and the linter yields to it, never the reverse.
 #
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html"
+# Shell activity corpus is captured source: search expressions must retain their original spelling.
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/any-shell-policy/tests/read_only_corpus.jsonl"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.

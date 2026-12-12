@@ -29,7 +29,7 @@ def argvs(text: str) -> list[tuple[str, ...]] | None:
         ("echo a#b # comment ; pkill x", [("echo", "a#b")]),
         ("echo a\\\nb", [("echo", "ab")]),
         ('echo "a\\"b" "c\\d"', [("echo", 'a"b', "c\\d")]),
-        ("f() { pkill x; }", [("f",), ("pkill", "x")]),
+        ("f() { pkill x; }", [("pkill", "x")]),
         ("for f in a b; do rm $f; done", [("rm", "$f")]),
         ("while read x; do echo $x; done < in", [("read", "x"), ("echo", "$x"), ()]),
         ("if test -f x; then echo y; else echo n; fi", [("test", "-f", "x"), ("echo", "y"), ("echo", "n")]),

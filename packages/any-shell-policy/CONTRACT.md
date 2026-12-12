@@ -1,32 +1,27 @@
-# Shell command parsing and rule running
+# Shell command parsing, classification and rule running
 
-Status: **candidate**. Shape: flexible. Protection is not yet earned by a live consumer.
+Status: **candidate**. Shape is flexible; no consumer protection claimed.
 
-`parse(text) -> list[Command] | None` lexes shell text quote-aware into simple commands, in order.
-Unquoted `| || & && ; ;;` newline, parens, backticks and `$(` separate commands; a separator inside
-quotes stays in its word. `Command` holds `argv`, leading `NAME=value` `assigns`, non-quiet `redirects`
-(`>out`, `2>>log`, `<in`) and `stdin` (here-document or here-string text). `for/while/if ... do ... done`
-keywords reduce to the commands inside. A shell run with `-c` (also `eval`, or a shell fed by a
-here-document) is replaced by the commands of its script, nested to depth 3; deeper nesting, an
-unclosed quote or `$'...'` returns `None` (the caller decides: fail closed). `parse` never raises;
-`parse(shlex.join(argv))` yields exactly `argv`; a quoted separator never splits.
+The public surface and limitations are specified in [README.md](README.md).
+`parse` retains arguments, assignments, non-quiet redirects and heredoc data, recursively looking
+through shell scripts and executable substitutions to depth 3. Outer commands precede substitution
+commands. Quoted separators and comparison operators remain data. Function/case/glob grammar is
+consumed without becoming unknown command names. Malformed or unsupported regions return `None`.
 
-`Command.name` is the program with wrappers (`sudo env nohup time timeout xargs nice ...`, their options
-and `NAME=v` words) and path stripped. `has_write_syntax(text)` is a quote-blind text check for output
-redirects and substitutions. `strip_heredocs`, `strip_excluded(argv)` and `strip_wrappers(argv)` are pure.
+`read_only_check` returns a frozen `ReadOnlyCheck`: known writes or malformed/unsupported syntax
+are `fatal`; unknown programs are `unclassified`, deduplicated in `.words`; known readers are `ok`.
+Fatal findings override unknown programs. Executable substitutions use the same classifier recursively.
+`shell_text` returns a frozen `ShellText` with transformed source, exposed operators and immediate
+substitution source. `has_write_syntax` flags exposed writes, substitutions and malformed syntax.
 
-`judge(rules, tool, tool_input) -> Verdict(blocked, reason)` runs rules in order; a rule answers a
-`Verdict`, a non-empty reason string (blocks) or `None`/`""` (allows). The first block wins.
+`Command.path_arguments` projects candidate path operands, removing search expressions, printed
+data and exclusions. Positive selectors remain. `git_write` detects recognized changing Git forms;
+its absence is not proof of safety. Apps own credential rules, actor permissions, process ownership,
+and pre-execution versus after-execution enforcement. No consumer imports, third-party dependencies,
+filesystem reads, expansion or command execution.
 
-**Not a security boundary.** A rule over `parse` is a tripwire, not a sandbox. Not covered: a shell fed
-by a pipe (`echo 'git push' | sh`, here-document into `| sh`), a substitution inside double quotes
-(`echo "$(git push)"`), variable expansion, `$'...'` decoding, launchers such as `busybox`, `coproc`,
-`find -exec`, `ssh host`, and wrapper options outside `WRAPPERS`. A `None` from `parse` must be treated
-as a block. No consumer app is imported; stdlib only.
+`judge` is first-block-wins; rule exceptions propagate. These APIs are accident filters, not isolation.
 
-Public surface: `parse`, `Command`, `judge`, `Rule`, `Verdict`, `has_write_syntax`, `strip_excluded`.
-Unstable (submodule helpers, may change): `strip_wrappers`, `name_of`, `is_assign`, `strip_heredocs`,
-`WRAPPERS`, `SHELLS`, `MAX_DEPTH`.
-
-Executable acceptance: `tests/test_parse.py` (bypass corpus), `tests/test_command.py`,
-`tests/test_judge.py`, `tests/test_property_parse.py` and `tests/test_boundary_any_shell_policy.py`.
+Executable acceptance: `tests/test_read_only.py` with all 138 donor corpus commands and independently
+captured classifications, `tests/test_regions.py`, `tests/test_parse.py`, `tests/test_command.py`,
+`tests/test_judge.py`, `tests/test_property_parse.py`, `tests/test_boundary_any_shell_policy.py`.
