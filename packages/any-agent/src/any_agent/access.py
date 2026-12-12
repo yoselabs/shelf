@@ -140,7 +140,17 @@ class CodexAccess:
         return self.sandbox_argv(exe, probe.command(roots, expect_env or {}))
 
 
-type AccessPolicy = ClaudeAccess | CodexAccess
+@record
+class PiAccess:
+    """Explicitly accept PI's unsandboxed process. Tool allowlists and project trust do not constrain filesystem or shell access.
+
+    Constrained lanes must refuse PI until an external sandbox is enforced and probed. This policy grants no sandbox guarantee.
+    """
+
+    trust_project: bool = False
+
+
+type AccessPolicy = ClaudeAccess | CodexAccess | PiAccess
 
 
 def refuse(kind: str, access: AccessPolicy) -> NoReturn:

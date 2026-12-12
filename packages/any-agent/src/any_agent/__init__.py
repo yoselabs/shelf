@@ -1,4 +1,4 @@
-"""Headless agent CLIs (claude, codex, opencode) behind one Harness protocol, supervised to a classified outcome.
+"""Headless agent CLIs (claude, codex, opencode, pi) behind one Harness protocol, supervised to a classified outcome.
 
 A harness builds the launch and parses the CLI's stream into typed events once; `run` spawns it in a session of its own, watches it
 (silence, first event, answer grace, stall, a limit its own log reports, the network) and stops its whole tree; `classify` turns what the
@@ -13,6 +13,7 @@ from any_agent.access import (
     CodexAccess,
     CodexApproval,
     CodexSandbox,
+    PiAccess,
 )
 from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
 from any_agent.answer_schema import strict_problems, strict_schema
@@ -20,6 +21,7 @@ from any_agent.classify import Outcome, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
+from any_agent.harnesses.pi import PiHarness
 from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
 from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
@@ -68,6 +70,8 @@ __all__ = [
     "NullSink",
     "OpenCodeHarness",
     "Outcome",
+    "PiAccess",
+    "PiHarness",
     "ProbeExit",
     "Profile",
     "RuleBrokenError",

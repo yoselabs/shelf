@@ -148,13 +148,14 @@ _ALLOWED = {
         ("packages/mcp-clients/src/mcp_clients/__init__.py:configured_servers", 1),
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:unreadable", 1),
     ),
-    # --- outcome-parse: 20 rows, 21 hits ---
+    # --- outcome-parse: 21 rows, 22 hits ---
     **rows(
         _OUTCOME_PARSE,
         ("packages/any-agent/src/any_agent/activity.py:decode", 2),
         ("packages/any-agent/src/any_agent/harnesses/claude.py:ClaudeHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/opencode.py:OpenCodeHarness.parse_line", 1),
+        ("packages/any-agent/src/any_agent/harnesses/pi.py:PiHarness.parse_line", 1),
         ("packages/any-proc/src/any_proc/run.py:parse_result", 1),
         ("packages/asgi-gate/src/asgi_gate/__init__.py:TokenGate._token", 1),
         ("packages/asgi-gate/src/asgi_gate/__init__.py:_ip", 1),

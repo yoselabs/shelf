@@ -165,6 +165,51 @@ publication/reconciliation and custody remain outside this package. For a surviv
 attempt process, explicitly use RunHooks(unattended=False): True watches its parent
 and stops work when that parent changes, including coordinator death.
 
+## PI JSON harness (0.26.0)
+
+`PiHarness(env=environment)` implements the same Harness protocol for PI 1.8.0.
+Pass `access_policy=PiAccess()` in LaunchInputs to explicitly accept an unsandboxed
+process. PI has **no built-in sandbox**: `supported()` returns False for constrained
+lanes, and sandbox flags, read roots and other harness access policies are refused.
+The default launch refuses without PiAccess. Tool allowlists and project trust
+provide no filesystem, network or process isolation; read-only tools can still read
+any file the process can access. Secret observation cannot prevent or undo reads.
+
+The invocation uses `pi --mode json -p`, stdin for the prompt, explicit
+`--no-approve` (or `PiAccess(trust_project=True)` → `--approve`), and disables
+extensions, MCP, skills, prompt templates and themes. `write=False` selects
+`read,grep,find,ls`; `write=True` selects `read,bash,edit,write,grep,find,ls`.
+`resume` emits `--session <ref>`; `session` fixes a new ID with `--session-id`.
+Model, thinking effort and appended system instructions use PI's native flags.
+Sealed launches and native schema enforcement are unsupported.
+
+Completed assistant `message_end` records supply text, thinking, model and usage;
+streaming updates and repeated usage in `turn_end` are not counted. Input includes
+fresh input plus cache reads and writes; cached and cache_write remain separate.
+Raw usage including provider cost is retained in evidence steps and summary steps.
+`turn_end` counts turns; only successful `agent_settled` establishes `answered` and
+`stands`. Aborted, interrupted or unsettled streams report incomplete usage.
+`agent_end` alone is insufficient ([PI JSON reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md)).
+Bash results preserve output for Timeline's command classification and output tails;
+unreported exit/output remain None. Other tools retain their complete JSON arguments.
+
+`transcript(ref)` locates native JSONL files under the injected
+PI_CODING_AGENT_SESSION_DIR, PI_CODING_AGENT_DIR/sessions, or HOME/.pi/agent/sessions;
+an explicit existing JSONL path also works. No authentication files are inspected.
+`login_probe` returns `(None, "Cannot tell: ...")`: use provider readiness plus
+`require_pin(HarnessPin("pi", "1.8.0"), exe, env)` and a cheap canary to establish
+readiness. Launch queries `--version`; a session header's version is a storage
+format version, never a CLI version. Deadlines are conservative initial values,
+not measured authenticated performance.
+
+The golden `pi_no_credentials.jsonl` is a real PI 1.8.0 tool-free gpt-4o-mini attempt:
+stdout contained only the session header, stderr said `No API key found for openai.`,
+and exit status was 1. The successful `pi_session.jsonl` fixture uses documented
+event shapes; it is not an authenticated capture. No working credentials were found
+by readiness checks for OpenAI, Anthropic, OpenAI Codex or Google.
+
+Release after coordinator review/gates with the immutable tag `any-agent-v0.26.0`.
+
 ## Semantic Codex launch (0.4.0 API cut)
 
 Fresh and resumed nonsealed launches both use declared LaunchInputs choices:

@@ -1,0 +1,201 @@
+"""PI's documented JSONL lifecycle and the locally captured 1.8.0 missing-login header."""
+
+import json
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+from any_agent import PiAccess, PiHarness
+from any_agent import events as ev
+from any_agent.activity import Timeline
+from any_agent.command import CommandReason
+from any_agent.protocol import Harness, LaunchInputs
+
+GOLD = Path(__file__).parent / "golden"
+
+
+def feed(h, kind, **fields):
+    return h.parse_line(json.dumps({"type": kind, **fields}))
+
+
+def inputs(**kw):
+    return LaunchInputs(exe="pi", cwd="/work", model="openai/gpt-4o-mini", effort="off", prompt="OK", env={}, **kw)
+
+
+def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():
+    h: Harness = PiHarness(env={})
+    with pytest.raises(ValueError, match="no built-in sandbox"):
+        h.launch_spec(inputs())
+    with mock.patch("any_agent.harnesses.pi.installed_version", return_value="1.8.0"):
+        spec = h.launch_spec(inputs(access_policy=PiAccess(), resume="session-1"))
+    assert spec.argv == [
+        "pi",
+        "--mode",
+        "json",
+        "-p",
+        "--no-approve",
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--tools",
+        "read,grep,find,ls",
+        "--model",
+        "openai/gpt-4o-mini",
+        "--thinking",
+        "off",
+        "--session",
+        "session-1",
+    ]
+    assert (spec.stdin, spec.cwd, spec.env) == ("OK", "/work", {})
+    assert h.evidence.harness_version == "1.8.0"
+    assert not PiHarness(env={}).supported()
+
+
+@pytest.mark.parametrize("fields", [{"sandbox": "read-only"}, {"sealed": True}, {"access": ["--foo"]}, {"read_roots": ("/x",)}])
+def test_constrained_or_unimplemented_launch_choices_are_refused(fields):
+    with pytest.raises(ValueError):
+        PiHarness(env={}).launch_spec(inputs(access_policy=PiAccess(), **fields))
+
+
+def test_write_tools_and_project_trust_are_deliberate():
+    with mock.patch("any_agent.harnesses.pi.installed_version", return_value=None):
+        spec = PiHarness(env={}).launch_spec(inputs(access_policy=PiAccess(trust_project=True), write=True))
+    assert "--approve" in spec.argv
+    assert spec.argv[spec.argv.index("--tools") + 1] == "read,bash,edit,write,grep,find,ls"
+
+
+def test_golden_messages_tools_usage_and_authoritative_settlement():
+    h = PiHarness(env={})
+    events = [event for line in (GOLD / "pi_session.jsonl").read_text().splitlines() for event in h.parse_line(line)]
+    assert [type(e).__name__ for e in events] == ["Started", "Think", "Tokens", "Cmd", "CmdEnd", "TurnDone", "Msg", "Tokens", "TurnDone"]
+    assert events[3] == ev.Cmd(id="b1", text="echo OK", cwd="/work")
+    assert events[4] == ev.CmdEnd(id="b1", text="echo OK", exit=None, out="OK", secs=0.025)
+    s = h.summary(0, "", "", None, False)
+    assert (s.text, s.model, s.res["answered"], s.res["usage_incomplete"]) == ("OK", "openai/gpt-4o-mini", True, False)
+    assert (s.res["requests"], s.res["turns"], s.res["tokens"]) == (2, 2, {"in": 37, "cached": 5, "cache_write": 2, "out": 7})
+    assert s.cost == pytest.approx(0.003)
+    assert len(h.evidence.steps) == 2
+
+
+def test_turn_and_agent_end_do_not_establish_a_settled_answer():
+    h = PiHarness(env={})
+    message = {"role": "assistant", "timestamp": 1, "content": [{"type": "text", "text": "draft"}], "stopReason": "stop"}
+    feed(h, "message_end", message=message)
+    feed(h, "turn_end", message=message)
+    feed(h, "agent_end", willRetry=True)
+    s = h.summary(0, "", "", None, False)
+    assert not s.stands and not s.res["answered"] and s.res["usage_incomplete"]
+    assert s.vendor
+    feed(h, "agent_settled", aborted=True)
+    assert not h.summary(0, "", "", None, False).res["answered"]
+
+
+def test_completed_usage_is_counted_once_without_collapsing_identical_requests():
+    h = PiHarness(env={})
+    for timestamp in (1, 1, 2):
+        feed(h, "message_end", message={"role": "assistant", "timestamp": timestamp, "content": [], "usage": {"input": 2, "output": 1}})
+    assert h.evidence.requests == 2
+    assert h.evidence.tokens == {"in": 4, "cached": None, "cache_write": None, "out": 2}
+
+
+def test_tool_call_ids_preserve_arguments_and_unknown_output():
+    h = PiHarness(env={})
+    feed(h, "tool_execution_start", toolCallId="r", toolName="read", args={"path": "a.py", "offset": 3})
+    feed(h, "tool_execution_start", toolCallId="w", toolName="write", args={"path": "b.py"})
+    done = feed(h, "tool_execution_end", toolCallId="r", result={})[0]
+    assert isinstance(done, ev.ToolEnd) and done.name == "read" and done.out is None
+    assert json.loads(done.arg) == {"path": "a.py", "offset": 3}
+
+
+@pytest.mark.parametrize(
+    "output,reason", [("Permission denied", CommandReason.DENIED), ("command not found", CommandReason.MISSING_TOOL), ("", None)]
+)
+def test_command_output_reaches_typed_reason_and_tail(output, reason):
+    h = PiHarness(env={})
+    timeline = Timeline(output_cap=4)
+    feed(h, "tool_execution_start", toolCallId="b", toolName="bash", args={"command": "x"})
+    event = feed(h, "tool_execution_end", toolCallId="b", result={"content": [{"type": "text", "text": output}]}, isError=bool(output))[0]
+    activity = timeline.add(event, 1)[0]
+    assert activity.reason == reason
+    assert activity.output == output[-4:]
+    assert activity.output_truncated == (len(output) > 4)
+
+
+def test_error_recovery_and_unknown_events():
+    h = PiHarness(env={})
+    assert feed(h, "future") == [ev.Unknown(type="future")]
+    assert all(h.parse_line(line) == [] for line in ("oops", "[]", "null"))
+    events = feed(h, "message_end", message={"role": "assistant", "stopReason": "error", "errorMessage": "429 rate limit"})
+    assert events == [ev.HarnessError(text="429 rate limit")]
+    feed(h, "auto_retry_start", errorMessage="429", attempt=1, maxAttempts=2)
+    feed(h, "auto_retry_end", success=True)
+    assert h.vendor_error(0) == ""
+    feed(h, "error", message="failed")
+    assert h.summary(1, "", "stderr", None, False).vendor == "failed"
+
+
+def test_transcripts_use_injected_store_without_reading_auth(tmp_path):
+    store = tmp_path / "sessions"
+    folder = store / "--work--"
+    folder.mkdir(parents=True)
+    transcript = folder / "time_session-1.jsonl"
+    transcript.write_text('{"type":"session","id":"session-1"}\n')
+    h = PiHarness(env={"PI_CODING_AGENT_SESSION_DIR": str(store)})
+    assert h.transcript("session-1") == str(transcript)
+    assert h.transcript(str(transcript)) == str(transcript)
+    assert h.transcript("missing") is None
+    assert h.transcript(None) is None
+    assert h.login_probe(1)[0] is None
+
+
+def test_real_missing_provider_capture_is_a_session_header_only():
+    h = PiHarness(env={})
+    lines = (GOLD / "pi_no_credentials.jsonl").read_text().splitlines()
+    assert len(lines) == 1
+    assert isinstance(h.parse_line(lines[0])[0], ev.Started)
+    s = h.summary(1, "", "No API key found for openai.", None, False)
+    assert not s.res["answered"] and s.vendor == "No API key found for openai."
+
+
+@pytest.mark.parametrize("code", [0, 2, 137])
+def test_installed_pi_bash_structured_content_preserves_measured_exit(code):
+    h = PiHarness(env={})
+    feed(h, "tool_execution_start", toolCallId="b", toolName="bash", args={"command": "x"})
+    event = feed(
+        h,
+        "tool_execution_end",
+        toolCallId="b",
+        toolName="bash",
+        result={"content": [{"type": "text", "text": "short"}], "structuredContent": {"output": "full output", "exit_code": code}},
+    )[0]
+    assert isinstance(event, ev.CmdEnd)
+    assert (event.exit, event.out) == (code, "full output")
+
+
+def test_bash_text_only_exit_fallback_does_not_invent_status_from_is_error():
+    h = PiHarness(env={})
+    event = feed(
+        h, "tool_execution_end", toolName="bash", result={"content": [{"type": "text", "text": "oops\nCommand exited with code 7"}]}
+    )[0]
+    assert isinstance(event, ev.CmdEnd) and event.exit == 7
+
+
+def test_partial_summary_keeps_usage_and_cost_after_timeout():
+    h = PiHarness(env={})
+    for line in (GOLD / "pi_session.jsonl").read_text().splitlines():
+        h.parse_line(line)
+    s = h.summary(-9, "", "killed", None, True)
+    assert s.res["usage_incomplete"] and not s.stands and not s.res["answered"]
+    assert s.res["requests"] == 2 and s.cost == pytest.approx(0.003)
+
+
+def test_a_later_empty_assistant_reply_cannot_reuse_an_earlier_answer():
+    h = PiHarness(env={})
+    feed(h, "message_end", message={"role": "assistant", "timestamp": 1, "content": [{"type": "text", "text": "draft"}]})
+    feed(h, "message_end", message={"role": "assistant", "timestamp": 2, "content": []})
+    feed(h, "agent_settled", aborted=False)
+    s = h.summary(0, "", "", None, False)
+    assert s.text == "" and not s.res["answered"] and not s.stands
