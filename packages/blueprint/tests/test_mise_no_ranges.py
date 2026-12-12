@@ -51,6 +51,16 @@ def test_exact_versions_pass_in_every_file(repo: Repo) -> None:
     assert _verdict(repo)[0] is Verdict.PASSING
 
 
+def test_exact_python_pins_pass_as_tables_and_lists_in_nested_configs(repo: Repo) -> None:
+    repo.write(
+        "images/devbox/mise-config.toml",
+        '[tools]\n"pipx:import-linter" = { version = "2.15" }\n"uv:example" = ["2", "1.2.3.4"]\n',
+    )
+    assert _verdict(repo)[0] is Verdict.PASSING
+    repo.write("images/devbox/mise-config.toml", '[tools]\n"uv:example" = ["2.15", "2.15.*"]\n')
+    assert _verdict(repo)[0] is Verdict.FAILING
+
+
 def test_a_toml_without_a_tools_table_is_not_a_mise_config(repo: Repo) -> None:
     repo.write("settings/app.toml", '[server]\nversion = "latest"\n[tool.x]\nfoo = "latest"\n')
     repo.write("pyproject.toml", '[project]\nname = "a"\nversion = "0"\n')

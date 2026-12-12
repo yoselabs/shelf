@@ -24,6 +24,15 @@ if TYPE_CHECKING:
 _MISE, _LOCK = "mise.toml", "mise.lock"
 # An exact version: three numbers, then anything (`4.7.2-stable`); `latest`, `1.58` or `^1` are ranges to mise.
 _EXACT = re.compile(r"^v?\d+\.\d+\.\d+")
+# PEP 440 release segments have no fixed component count. Full matching keeps selectors out of suffixes too.
+_PYTHON_EXACT = re.compile(
+    r"v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
+    r"(?:[-_.]?(?:alpha|beta|preview|pre|a|b|rc|c)[-_.]?[0-9]*)?"
+    r"(?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?"
+    r"(?:[-_.]?dev[-_.]?[0-9]*)?"
+    r"(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?",
+    re.IGNORECASE | re.ASCII,
+)
 _NUMBERS = re.compile(r"\d+(?:\.\d+)*")
 # The first x.y.z a tool prints is its own version (`bd version 1.3.1 (c1c4b642a)`, `git-lfs/3.7.1 (...; go 1.25.3)`).
 _SAID = re.compile(r"\d+\.\d+\.\d+")
@@ -95,6 +104,13 @@ def agent_clis() -> dict[str, str]:
 def floored() -> frozenset[str]:
     """The machine-owned tools mise.toml states a minimum for, not an exact pin."""
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("floor", {}).get("tools", []))
+
+
+def exact_version(key: str, version: str) -> bool:
+    """Whether a mise tool names an exact version under its ecosystem's release scheme."""
+    if key.startswith(("pipx:", "uv:")):
+        return _PYTHON_EXACT.fullmatch(version) is not None
+    return _EXACT.match(version) is not None
 
 
 def _name(key: str, spec: object) -> str:
@@ -180,8 +196,8 @@ def tool_pins(ctx: Context) -> Finding:
     machine_owned = floored()
     problems += [
         f"{tool} {version!r} is not an exact version"
-        for tool, (_, version) in pins.items()
-        if not _EXACT.match(version) and not (tool in machine_owned and _FLOOR.match(version))
+        for tool, (key, version) in pins.items()
+        if not exact_version(key, version) and not (tool in machine_owned and _FLOOR.match(version))
     ]
     problems += _cross_file(ctx, pins)
     if "git-lfs" in pins:
