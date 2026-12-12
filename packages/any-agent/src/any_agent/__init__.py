@@ -1,7 +1,7 @@
 """Headless agent CLIs (claude, codex, opencode, pi) behind one Harness protocol, supervised to a classified outcome.
 
 A harness builds the launch and parses the CLI's stream into typed events once; `run` spawns it in a session of its own, watches it
-(silence, first event, answer grace, stall, a limit its own log reports, the network) and stops its whole tree; `classify` turns what the
+(silence, first event, answer grace, a limit its own log reports, the network) and stops its whole tree; `classify` turns what the
 vendor said into one reason. Callers inject what they own: the live sink, the lane-gone check, the secret policy, the network probe.
 """
 
@@ -47,9 +47,10 @@ from any_agent.supervisor import (
 from any_agent.usage import Usage, sum_usage
 from any_agent.version import HarnessVersion, harness_version
 from any_agent.version_check import check_version
-from any_agent.watch import Limits
+from any_agent.watch import HARNESS_LIMITS, Limits
 
 __all__ = [
+    "HARNESS_LIMITS",
     "AccessPolicy",
     "Answer",
     "AnyAgentError",

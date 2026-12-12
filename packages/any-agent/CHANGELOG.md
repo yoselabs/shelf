@@ -1,5 +1,11 @@
 # any-agent — changelog
 
+- 0.32.0: `HARNESS_LIMITS` and `Limits.for_harness(kind)` centralize silence defaults (Codex 2400 s, Claude 600 s,
+  OpenCode/PI/unknown 900 s); override with `run(limits=Limits(first_event_s=120, silence_s=...))`.
+  Remove the overriding 900 s stall rule. First-event (120 s) and silence deadlines expire at the limit on the
+  monotonic, suspend-adjusted clock; every stream chunk counts as activity. Hung diagnostics retain measured inactivity
+  and the limit through `RunOutcome.watch`, `classify` and `AttemptResult.outcome.detail`.
+
 - 0.31.0: readiness adds optional `harness_version: HarnessVersion` (installed/latest/behind/upgrade), backed by injected,
   bounded public release checks and a one-hour XDG cache including offline misses; `harness_version` is the pure comparison,
   `check_version` the cache owner. No upgrade is executed. `classify(..., harness=)` returns typed `UnsupportedModel` with

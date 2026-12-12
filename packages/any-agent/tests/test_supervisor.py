@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from any_agent import ClaudeHarness, CodexHarness, LaunchSpec, Limits, LogWatcher, NullSink, RunHooks, run
+from any_agent import ClaudeHarness, CodexHarness, LaunchSpec, Limits, LogWatcher, NullSink, RunHooks, attempt_outcome, run
 from any_agent import events as ev
 from any_agent.procs import StopReport, Worker
 from any_agent.supervisor import IntentNotRecordedError, StopIntent, Supervisor, end_status
@@ -52,6 +52,29 @@ def printing(*lines, then="true"):
 
 FAST = Limits(first_event_s=30, silence_s=30, grace_s=30)  # nothing here is stopped by the grace unless a test shortens it
 SHORT_GRACE = Limits(first_event_s=30, silence_s=30, grace_s=0.4)
+
+
+@pytest.mark.parametrize(("harness", "limit"), [(CodexHarness, 2400), (ClaudeHarness, 600), (CodexHarness, 3000)])
+def test_reasoning_activity_gets_the_full_silence_limit(harness, limit):
+    now = [0.0]
+    sup = Supervisor(harness(env={}), clock=lambda: now[0], limits=Limits(first_event_s=120, silence_s=limit))
+    sup.dog.touch()
+    sup.feed([ev.Think(text="reasoning")])
+    for second in range(1, limit):
+        now[0] = float(second)
+        assert not sup.poll()
+    if harness is CodexHarness:
+        sup.dog.touch()  # another stream delta resets the deadline
+        sup.feed([ev.Think(text="more")])
+        for second in range(limit, 2 * limit - 1):
+            now[0] = float(second)
+            assert not sup.poll()
+    now[0] += 2
+    assert sup.poll()
+    raw = sup.finish(-15, "", "", True)
+    outcome = attempt_outcome(raw)
+    assert raw.watch.why == outcome.reason == "hung"
+    assert raw.watch.msg == raw.watch.words == outcome.detail == f"no activity for {limit + 1} s (limit {limit} s)"
 
 
 def test_a_worker_that_exits_is_summarised_by_its_harness(tmp_path):
@@ -213,7 +236,9 @@ def test_the_timeout_stops_the_tree(tmp_path):
 def test_a_silent_worker_is_hung_at_its_first_event_deadline(tmp_path):
     out = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 30, limits=Limits(first_event_s=1, silence_s=60))
     assert (out.watch.why, out.watch.kind) == ("hung", "first_event")
-    assert "printed nothing within 1" in out.watch.words
+    assert out.watch.words.startswith("no activity for ")
+    assert out.watch.words.endswith(" s (limit 1 s)")
+    assert attempt_outcome(out).detail == out.watch.words
 
 
 def test_a_secret_path_in_a_command_stops_the_worker_before_it_goes_on(tmp_path):

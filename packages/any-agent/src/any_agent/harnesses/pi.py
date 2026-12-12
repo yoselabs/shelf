@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 # Conservative initial deadlines, not a measured speed claim: no authenticated timing sample is available yet.
-LIMITS = Limits(first_event_s=120, silence_s=900)
 READ_TOOLS = "read,grep,find,ls"
 WRITE_TOOLS = "read,bash,edit,write,grep,find,ls"
 
@@ -34,7 +33,7 @@ def content_text(value: Json) -> str | None:
 
 class PiHarness(Quiet):
     kind = "pi"
-    limits = LIMITS
+    limits = Limits.for_harness("pi")
     secret_event = ev.Tool  # observation only: a tool-start event cannot undo a file read or enforce a sandbox
 
     def __init__(self, *, env: Mapping[str, str]) -> None:

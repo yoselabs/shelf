@@ -4,7 +4,7 @@ every half second and stops the worker's tree when one fires, on the call's time
 hear comes in a `RunHooks` for this run (no process-wide callback lists); what happened comes back as a `RunOutcome`.
 
 Watchers (each `poll() -> Stop | None`): the lane marked out under the worker, the harness's own log (OpenCode retries a limit forever
-without exiting), the silence/first-event deadlines, the turn rules (answer then grace, stall), the wait for the network (one probe past a
+without exiting), the silence/first-event deadlines, the turn rules (answer then grace), the wait for the network (one probe past a
 grace).
 """
 
@@ -160,7 +160,7 @@ class RunOutcome:
     out: str = ""
     err: str = ""
     timed_out: bool = False
-    stop: str | None = None  # the turn rules' verdict: "answer" | "stall"
+    stop: str | None = None  # the turn rules' verdict: "answer"
     watch: Stop = field(default_factory=Stop)
     secret: str | None = None  # the secret path a command named (the worker was stopped before it could use what it read)
     net: bool = False  # stopped because the network is down
@@ -228,7 +228,7 @@ class Supervisor:
     ) -> None:
         lim, hooks = limits or harness.limits, hooks or RunHooks()
         self.hx, self.hooks, self.live, self.policy, self.net_up, self.clock = harness, hooks, live or NullSink(), policy, net_up, clock
-        self.dog = watch.Watchdog(lim.first_event_s, hooks.idle_s or lim.silence_s, clock=clock, beat=hooks.beat)
+        self.dog = watch.Watchdog(lim.first_event_s, lim.silence_s if hooks.idle_s is None else hooks.idle_s, clock=clock, beat=hooks.beat)
         self.turn = watch.Turn(lim.grace_s, clock=clock)
         self.gone = LaneGoneWatcher(gone) if gone else None
         self.log, self.lock, self.out = log, threading.RLock(), RunOutcome()
@@ -268,19 +268,18 @@ class Supervisor:
 
     # -- the watchers --------------------------------------------------------------------------------------------------------------------
     def poll(self) -> bool:
-        """True when the worker must be stopped: lane gone, harness log, hung, the turn's answer or stall, the network down for good."""
+        """True when the worker must be stopped: lane gone, harness log, hung, the turn's answer, the network down for good."""
         for w in (self.gone, self.log):
             s = w.poll() if w else None
             if s:
                 self.now = s
                 return True
         if self.dog.poll():
-            self.now = Stop(why="hung", kind=self.dog.why, words=self.dog.describe())
+            detail = self.dog.describe()
+            self.now = Stop(why="hung", kind=self.dog.why, msg=detail, words=detail)
             return True
         self.live.poll(self.dog.idle_s)
         verdict = self.turn.verdict(self.dog)
-        if verdict == "stall":
-            self.now = Stop(why="hung", kind="stall", words=self.turn.stall_words())
         if verdict:
             return True
         e = self.hx.evidence

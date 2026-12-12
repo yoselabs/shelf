@@ -37,7 +37,6 @@ STATUS_4XX_RE = re.compile(
     r'"status":\s*4(?!29)\d\d'
 )  # codex puts the HTTP status inside its error JSON; 429 is a limit, not a bad request
 BAD_REQUEST_PATTERNS = (STATUS_4XX_RE.pattern, r"no rollout found for thread")  # a 4xx body, a --resume thread codex does not know
-LIMITS = Limits(first_event_s=120, silence_s=3600)  # `codex exec --json` is silent during pure reasoning (rollout gaps up to 2,298 s)
 SHELL_ITEM = "command_execution"
 TOOL_ITEMS = ("mcp_tool_call", "file_change", "web_search", "collab_tool_call")
 WORK_ITEMS = (SHELL_ITEM, "file_change", "agent_message", "mcp_tool_call")  # a finished one of these: the worker did something
@@ -76,7 +75,7 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
 
 class CodexHarness(Quiet):
     kind = "codex"
-    limits = LIMITS
+    limits = Limits.for_harness("codex")
     secret_event = ev.Cmd  # stream observation; synchronous prevention is the caller's CodexAccess.policy_hook
     EXE = "codex"
 

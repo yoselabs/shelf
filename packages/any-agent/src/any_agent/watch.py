@@ -1,12 +1,11 @@
 """Idle watchdog for a worker: first-event and silence deadlines, on a clock that does not run while the laptop sleeps.
 
-Pure but for the clock it is given. `Watchdog.touch()` is called for every line the worker prints (stdout or stderr: any stream delta is
+Pure but for the clock it is given. `Watchdog.touch()` is called for every chunk the worker prints (stdout or stderr: any stream delta is
 activity); `poll()` is called about every half second and is truthy once the worker is hung. The Supervisor stops a hung worker's whole
 tree.
 
-Each harness carries its own `Limits` (measured: Claude's longest healthy gap was 225 s, so 600; `codex exec --json` is silent during pure
-reasoning, rollout gaps up to 2,298 s, so 3600; opencode 900; a first event within 120 s, longest seen 35 s). Every gap over LONG_GAP_S is
-kept in `Watchdog.gaps` for the caller to learn the real distribution.
+`HARNESS_LIMITS` supplies the defaults; callers pass `Limits` to override them. Every gap over LONG_GAP_S is kept in
+`Watchdog.gaps` for the caller to learn the real distribution.
 """
 
 from __future__ import annotations
@@ -32,22 +31,31 @@ class Limits:
     silence_s: float
     grace_s: float = ANSWER_GRACE_S
 
+    @classmethod
+    def for_harness(cls, kind: str) -> Limits:
+        """Default deadlines for a harness; unlisted harnesses use the table's default row."""
+        return HARNESS_LIMITS.get(kind, HARNESS_LIMITS["default"])
+
+
+HARNESS_LIMITS = {
+    "default": Limits(first_event_s=120, silence_s=900),
+    "codex": Limits(first_event_s=120, silence_s=2400),
+    "claude": Limits(first_event_s=120, silence_s=600, grace_s=5),  # result is an explicit end marker
+    "opencode": Limits(first_event_s=120, silence_s=900),
+    "pi": Limits(first_event_s=120, silence_s=900),
+}
+
 
 SLEEP_GAP_S = 15  # poll() runs every 0.5 s: a gap this long between two polls is a suspended machine, not a quiet worker
 LONG_GAP_S = 1800  # an inter-event gap longer than this is kept in `Watchdog.gaps`
-# the worker owes a model response (no tool running) and printed nothing this long: the model stream is stalled, stop it (rollout 01a177fc
-# stalled 22 min).
-STALL_S = 900
-# Effective bound = min(STALL_S, the CLI's silence_s): claude 600 and opencode 900 already stop earlier or at the same time.
 BEAT_S = 30  # at most one heartbeat callback per this many seconds
 
 
 class Turn:
     """One worker's turn as the three harnesses report it (Codex exec --json, claude -p stream-json, opencode run --format json): one rule
     set. `apply` maps a parsed line's HarnessEvents to `finished()` (a turn end or a final message), `more()` (anything
-    else: the turn goes on) and `tool(id, open_)` (a tool call in flight keeps the long silence limit). `verdict(wd)` -> "answer" once
-    finished and quiet for the grace, "stall" once the model
-    owes a response and the stream has printed nothing for STALL_S, else None. Only the clock is injected."""
+    else: the turn goes on) and `tool(id, open_)` (a tool call in flight). `verdict(wd)` -> "answer" once
+    finished and quiet for the grace, else None. Only the clock is injected."""
 
     def __init__(self, grace_s: float = ANSWER_GRACE_S, clock: Callable[[], float] = time.monotonic) -> None:
         self.grace_s, self.clock = grace_s, clock
@@ -82,12 +90,7 @@ class Turn:
     def verdict(self, wd: Watchdog) -> str | None:
         if self.done_t is not None and self.clock() - self.done_t >= self.grace_s:
             self.stop = "answer"
-        elif wd.events and not self.open and self.done_t is None and wd.idle_s > STALL_S:
-            self.stop = "stall"
         return self.stop
-
-    def stall_words(self) -> str:
-        return f"owed a model response and printed nothing for {STALL_S}s"
 
 
 def tail(out: str, n: int = 20, width: int = 2000) -> list[str]:
@@ -140,14 +143,13 @@ class Watchdog:
             self.start += gap
             self.last += gap
         self.idle_s = now - self.last
-        if not self.events and now - self.start > self.first_event_s:
+        if not self.events and now - self.start >= self.first_event_s:
             self.why = "first_event"
-        elif self.events and self.idle_s > self.silence_s:
+        elif self.events and self.idle_s >= self.silence_s:
             self.why = "silence"
         return self.why
 
     def describe(self) -> str:
         """Words for the answer: which deadline fired."""
-        if self.why == "first_event":
-            return f"printed nothing within {self.first_event_s}s"
-        return f"was silent for {self.silence_s}s"
+        limit = self.first_event_s if self.why == "first_event" else self.silence_s
+        return f"no activity for {self.idle_s:g} s (limit {limit:g} s)"

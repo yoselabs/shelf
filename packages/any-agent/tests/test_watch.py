@@ -1,7 +1,9 @@
 """The idle watchdog and the turn rules, on a clock the test drives."""
 
+import pytest
+
 from any_agent import events as ev
-from any_agent.watch import ANSWER_GRACE_S, LONG_GAP_S, SLEEP_GAP_S, STALL_S, Turn, Watchdog
+from any_agent.watch import ANSWER_GRACE_S, LONG_GAP_S, SLEEP_GAP_S, Limits, Turn, Watchdog
 
 
 class Clock:
@@ -26,7 +28,7 @@ def test_no_line_within_the_first_event_deadline_is_hung():
     w = Watchdog(10, 100, clock=c)
     assert walk(c, w, 5) is None
     assert walk(c, w, 11) == "first_event"
-    assert w.describe() == "printed nothing within 10s"
+    assert w.describe() == "no activity for 11 s (limit 10 s)"
     c.t = 12
     w.touch()
     assert w.poll() == "first_event"  # sticky
@@ -36,9 +38,9 @@ def test_silence_after_the_first_line_is_hung():
     c = Clock()
     w = Watchdog(10, 100, clock=c)
     w.touch()
-    assert walk(c, w, 90) is None
+    assert walk(c, w, 99) is None
     assert walk(c, w, 101) == "silence"
-    assert w.describe() == "was silent for 100s"
+    assert w.describe() == "no activity for 101 s (limit 100 s)"
 
 
 def test_a_suspended_machine_is_not_silence():
@@ -49,6 +51,10 @@ def test_a_suspended_machine_is_not_silence():
     w.poll()
     c.t = 5 + SLEEP_GAP_S + 1000  # the laptop slept
     assert w.poll() is None
+    assert w.idle_s == 5
+    assert walk(c, w, c.t + 94) is None
+    assert walk(c, w, c.t + 1) == "silence"
+    assert w.describe() == "no activity for 100 s (limit 100 s)"
 
 
 def test_a_long_gap_is_kept_and_the_beat_is_at_most_every_30_s():
@@ -86,14 +92,25 @@ def test_the_default_grace_is_two_minutes():
     assert Turn().grace_s == ANSWER_GRACE_S == 120
 
 
-def test_a_model_owing_a_response_and_silent_is_a_stall_unless_a_tool_runs():
+@pytest.mark.parametrize(("harness", "limit"), [("codex", 2400), ("claude", 600), ("opencode", 900), ("pi", 900), ("unknown", 900)])
+def test_silence_expires_at_the_harness_limit(harness, limit):
+    limits = Limits.for_harness(harness)
     c = Clock()
-    w = Watchdog(10, 10_000, clock=c)
-    t = Turn(5, clock=c)
+    w = Watchdog(limits.first_event_s, limits.silence_s, clock=c)
     w.touch()
-    t.apply([ev.Cmd(id="c1", text="sleep 99")])
-    walk(c, w, STALL_S + 5)
-    assert t.verdict(w) is None  # a tool is in flight: the long silence limit holds
-    t.apply([ev.CmdEnd(id="c1", text="sleep 99", exit=0)])
-    assert t.verdict(w) == "stall"
-    assert "owed a model response" in t.stall_words()
+    assert walk(c, w, limit - 1) is None
+    assert walk(c, w, limit) == "silence"
+    assert w.describe() == f"no activity for {limit} s (limit {limit} s)"
+
+
+def test_first_event_limit_applies_only_before_activity():
+    c = Clock()
+    limits = Limits.for_harness("codex")
+    w = Watchdog(limits.first_event_s, limits.silence_s, clock=c)
+    assert walk(c, w, 119) is None
+    assert walk(c, w, 120) == "first_event"
+    c = Clock()
+    w = Watchdog(limits.first_event_s, limits.silence_s, clock=c)
+    walk(c, w, 119)
+    w.touch()
+    assert walk(c, w, 1800) is None

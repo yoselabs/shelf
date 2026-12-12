@@ -83,7 +83,7 @@ def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome |
     if marked:  # another process marked the lane out: its own words, not a guess from text
         return Outcome(marked, str(s.get("msg") or ""), "ours")
     if s.get("watchdog") == "hung":
-        return Outcome("network" if s.get("net_up") is False else "hung", "", "ours")
+        return Outcome("network" if s.get("net_up") is False else "hung", str(s.get("msg") or ""), "ours")
     return Outcome("timeout", "", "ours") if timed_out else None
 
 
