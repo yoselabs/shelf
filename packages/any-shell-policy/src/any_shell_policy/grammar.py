@@ -12,6 +12,13 @@ _PREFIXES = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!"
 _CLOSERS = frozenset({"done", "fi"})
 
 
+def _timing_options_end(words: list[str], i: int) -> int:
+    for option in ("-p", "--"):
+        if words[i : i + 1] == [option]:
+            i += 1
+    return i
+
+
 @dataclass
 class Grammar:
     cases: list[bool] = field(default_factory=list)
@@ -25,7 +32,7 @@ class Grammar:
     def _pattern(self, raw: Raw) -> bool:
         if not self.cases or not self.cases[-1]:
             return False
-        if not raw.quoted_head and raw.words and raw.words[0] in {"case", "esac"}:
+        if 0 not in raw.quoted_words and raw.words and raw.words[0] in {"case", "esac"}:
             return False
         if raw.ending == ")":
             self.cases[-1] = False
@@ -35,23 +42,26 @@ class Grammar:
         words = list(raw.words)
         if self._pattern(raw):
             return []
-        if raw.quoted_head:
-            return words
-        while words:
-            head = words[0]
+        i = 0
+        while i < len(words):
+            head = words[i]
+            if i in raw.quoted_words:
+                break
             if head == "esac":
                 if self.cases:
                     self.cases.pop()
-                words.pop(0)
+                i += 1
             elif head == "case":
                 self.cases.append(raw.ending != ")")
                 return []
-            elif head in _PREFIXES or (head in _CLOSERS and len(words) == 1):
-                words.pop(0)
+            elif head in _PREFIXES or (head in _CLOSERS and i + 1 == len(words)):
+                i += 1
+            elif head == "time" and (i + 1 == len(words) or not words[i + 1].startswith("-") or words[i + 1] in {"-p", "--"}):
+                i = _timing_options_end(words, i + 1)
             elif head == "function":
-                words = words[2:]
+                i += 2
             elif head in {"for", "select"} or raw.ending == "(" or (any(c in head for c in "*?[") and head != "["):
                 return []
             else:
                 break
-        return words
+        return words[i:]

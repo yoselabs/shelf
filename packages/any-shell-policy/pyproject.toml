@@ -1,6 +1,6 @@
 [project]
 name = "any-shell-policy"
-version = "0.2.0"
+version = "0.2.1"
 description = "Quote-aware shell command parsing and a first-block-wins rule runner for tool-call guards."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

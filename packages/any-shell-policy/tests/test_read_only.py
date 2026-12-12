@@ -63,6 +63,37 @@ def test_classify_executable_regions(text: str, kind: str, words: tuple[str, ...
     assert check.words == words
 
 
+@pytest.mark.parametrize(
+    "form",
+    [
+        "! {cmd}",
+        "time {cmd}",
+        "time -p {cmd}",
+        "time -- {cmd}",
+        "{{ {cmd}; }}",
+        "( {cmd} )",
+        "! time {{ {cmd}; }}",
+        "time -p {{ {cmd}; }}",
+        "! time ( {{ {cmd}; }} )",
+        "{{ ( ! time -p {{ {cmd}; }} ); }}",
+        "if true; then {cmd}; elif false; then echo x; else echo y; fi",
+        "until true; do {cmd}; done",
+        "for f in a b; do {cmd}; done",
+        "select f in a b; do {cmd}; done",
+    ],
+)
+@pytest.mark.parametrize("cmd,kind,words", [("python3 -V", "unclassified", ("python3",)), ("cat f", "ok", ()), ("rm f", "fatal", ())])
+def test_reserved_words_expose_the_grouped_command(form: str, cmd: str, kind: str, words: tuple[str, ...]) -> None:
+    check = read_only_check(form.format(cmd=cmd))
+    assert (check.kind, check.words) == (kind, words)
+
+
+@pytest.mark.parametrize("word", ["!", "{", "}", "if", "then", "done", "(", ")"])
+def test_quoted_reserved_words_remain_program_names(word: str) -> None:
+    check = read_only_check(f"! '{word}'")
+    assert (check.kind, check.words) == ("unclassified", (word,))
+
+
 @pytest.mark.parametrize("header,terminator", [("<<EOF", "EOF"), ("<<'EOF'", "EOF"), ('<<"EOF"', "EOF"), ("<<-EOF", "\tEOF")])
 def test_heredoc_body_is_data_and_following_commands_execute(header: str, terminator: str) -> None:
     text = f"cat {header}\n\trm x; > f; $(rm x)\n{terminator}\n"
