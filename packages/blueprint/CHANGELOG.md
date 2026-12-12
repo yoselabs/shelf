@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.5
+
+- No change to blueprint. Cut so a consumer can pin every shelf source at one tag that carries `verbs` 0.5.0 (`verbs.contract`) and `lean-wire` 0.6.0 (`lean_openapi`).
+
 ## 0.43.4
 
 - No change to blueprint. Cut so a consumer can pin every shelf source at one tag that carries `asgi-gate` 0.5.0 (`BrowserGuard` `link_match`).
