@@ -4,7 +4,13 @@ import signal
 
 import pytest
 
-from any_agent.command import CommandReason, classify_command
+from any_agent.command import CommandReason, ExitMeaning, classify_command, command_exit, command_word
+
+
+def known_exit(command: str | list[str], code: int, output: str | None = None, *, signal: int | None = None) -> ExitMeaning:
+    found = command_exit(command, code, output, signal=signal)
+    assert found is not None
+    return found
 
 
 @pytest.mark.parametrize(
@@ -55,3 +61,93 @@ from any_agent.command import CommandReason, classify_command
 )
 def test_finished_command_reason(code, output, sig, reason):
     assert classify_command(code, output, signal=sig) is reason
+
+
+# Ported from delegate tests/rebuild/evidence_cases.py; no shell is executed.
+@pytest.mark.parametrize(
+    ("tool", "reason"),
+    [
+        ("rg", "no_match"),
+        ("grep", "no_match"),
+        ("egrep", "no_match"),
+        ("fgrep", "no_match"),
+        ("diff", "differs"),
+        ("cmp", "differs"),
+        ("test", "false"),
+        ("[", "false"),
+    ],
+)
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{tool} x",
+        "cd 'a b' && {tool} x",
+        "cat x && {tool} x",
+        "false; {tool} x",
+        "cd a && printf x; /usr/bin/{tool} x",
+        '{tool} "&&"',
+        '{tool} ";"',
+        '{tool} --regexp="a && b"',
+        "{tool} x;",
+        "{tool};",
+        "{tool} x; # comment",
+        "{tool} x # comment && make",
+        r"{tool} \; x",
+        r"{tool} \&\& x",
+    ],
+)
+def test_command_aware_benign_exits(tool, reason, template):
+    text = template.format(tool=tool)
+    meaning = command_exit(text, 1)
+    assert meaning is not None and (meaning.kind, meaning.reason) == ("benign", reason)
+    assert command_word(text) == tool
+    assert known_exit(text, 2).kind == "failed"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "echo rg",
+        "printf grep",
+        "rg x && make",
+        "grep x; false",
+        "test x && cd a",
+        "rg x | cat",
+        "rg x || false",
+        "rg 'unterminated",
+        "rg x &&",
+        "diffuser a b",
+        "rg x &",
+        "rg x\nmake",
+        "rg $(make)",
+        "rg `make`",
+    ],
+)
+def test_ambiguous_shell_status_is_not_benign(text):
+    assert known_exit(text, 1).kind == "failed"
+
+
+@pytest.mark.parametrize(
+    "output,reason",
+    [
+        ("Operation not permitted", "denied"),
+        ("SIGABRT", "crashed"),
+        ("command not found", "missing_tool"),
+        ("No such file or directory", "missing_file"),
+        ("connection refused", "network"),
+    ],
+)
+def test_diagnostics_beat_benign_status(output, reason):
+    meaning = command_exit("rg x", 1, output)
+    assert meaning is not None and (meaning.kind, meaning.reason) == ("failed", reason)
+
+
+def test_argv_is_not_shell_text_and_unknown_stays_unknown():
+    assert known_exit(["/fixture/bin/rg", "x; make"], 1).kind == "benign"
+    assert known_exit(["echo", "rg"], 1).kind == "failed"
+    assert known_exit(["/fixture/bin/bash", "-lc", "cd a && rg x"], 1).kind == "benign"
+    assert known_exit("sh -c 'rg x'", 1).kind == "benign"
+    assert command_exit("rg x", None) is None
+    assert known_exit([], 1).kind == "failed"
+    assert known_exit("rg x", 0, "permission denied").kind == "ok"
+    assert known_exit("rg x", 1, signal=9).reason is CommandReason.CRASHED

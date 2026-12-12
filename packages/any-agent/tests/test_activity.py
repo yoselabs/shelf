@@ -6,12 +6,41 @@ from pathlib import Path
 import pytest
 
 from any_agent import events as ev
-from any_agent.activity import Activity, Timeline, decode, encode
+from any_agent.activity import Activity, Timeline, decode, encode, fold_commands
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
+
+
+def test_command_folding_retains_latest_finished_evidence_in_first_seen_order():
+    timeline = Timeline("attempt:", output_cap=8)
+    items = timeline.add(ev.Cmd(id="a", text="rg needle"), 1.0)
+    items += timeline.add(ev.Msg(text="permission denied"), 2.0)
+    items += timeline.add(ev.CmdEnd(id="a", text="rg needle", exit=1, out=""), 3.0)
+    items += timeline.add(ev.CmdEnd(id=None, text="make", exit=None), 4.0)
+    items += timeline.add(ev.CmdEnd(id="b", text="rg needle", exit=1, out="Permission denied" + "x" * 20), 5.0)
+    items += timeline.add(ev.Cmd(id="open", text="make"), 6.0)
+    items += timeline.add(ev.CmdEnd(id=None, text="test -f a", exit=1), 7.0)
+    folded = fold_commands(iter([*items, items[2]]))
+    assert len(folded) == 4
+    assert [a.id for a in folded] == ["attempt:a", None, "attempt:b", None]
+    first, unknown, denied, predicate = folded
+    assert first.exit_meaning is not None
+    assert (first.duration_ms, first.output, first.exit_meaning.kind, first.exit_meaning.reason) == (2000, "", "benign", "no_match")
+    assert unknown.exit_meaning is None and unknown.output is None
+    assert denied.output == "x" * 8 and denied.output_truncated
+    assert denied.exit_meaning is not None
+    assert denied.exit_meaning.kind == "failed" and denied.reason == "denied"
+    assert predicate.exit_meaning is not None and predicate.exit_meaning.kind == "benign"
+    assert [decode(encode(a)) for a in folded] == list(folded)
+
+
+def test_command_meaning_uses_full_command_before_display_cut():
+    text = "printf '" + "x" * 700 + "'; rg needle"
+    (done,) = Timeline().add(ev.CmdEnd(id="a", text=text, exit=1), 1.0)
+    assert done.text.endswith("…") and done.exit_meaning is not None and done.exit_meaning.kind == "benign"
 
 
 def replay(harness, name, step=2.0):

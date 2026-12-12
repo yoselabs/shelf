@@ -6,13 +6,14 @@ command or tool is written twice, `running` then `finished` with the same `id`, 
 import json
 import math
 import shlex
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import PurePath
 from typing import Literal
 
 from any_agent import events as ev
 from any_agent._json import Json, opt_int, opt_str, record
-from any_agent.command import CommandReason, classify_command
+from any_agent.command import CommandReason, ExitMeaning, command_exit
 
 Kind = Literal["command", "tool", "message", "think", "error", "waiting"]
 State = Literal["running", "finished"]
@@ -37,6 +38,24 @@ class Activity:
     output: str | None = None  # a finished command's output tail; None = unreported, "" = reported empty
     output_truncated: bool = False
     reason: CommandReason | None = None
+
+    @property
+    def exit_meaning(self) -> ExitMeaning | None:
+        """Recorded command meaning, without reinterpreting a truncated command or output tail."""
+        return None if self.reason is None else ExitMeaning(reason=self.reason)
+
+
+def fold_commands(activities: Iterable[Activity]) -> tuple[Activity, ...]:
+    """Latest finished command per id, in first-seen order; id-less records stay distinct.
+
+    Running-only commands and noncommands are omitted. Scoped timeline ids keep resumed attempts
+    separate. Tail, truncation, duration and precomputed meaning remain on each complete Activity.
+    """
+    commands: dict[str | int, Activity] = {}
+    for index, item in enumerate(activities):
+        if item.kind == "command":
+            commands[item.id or index] = item
+    return tuple(item for item in commands.values() if item.state == "finished")
 
 
 def _cut(kind: str, text: str) -> str:
@@ -113,11 +132,12 @@ class Timeline:
             case ev.Cmd():
                 found = self._begin("command", event.id, now, shown(event.text))
             case ev.CmdEnd():
+                meaning = command_exit(event.text, event.exit, event.out)
                 found = replace(
                     self._finish("command", event.id, now, shown(event.text), event.secs, exit_code=event.exit),
                     output=None if event.out is None else event.out[-self._output_cap :],
                     output_truncated=event.out is not None and len(event.out) > self._output_cap,
-                    reason=classify_command(event.exit, event.out),
+                    reason=None if meaning is None else meaning.reason,
                 )
             case ev.Tool():
                 found = self._begin("tool", event.id, now, event.arg, event.name)
