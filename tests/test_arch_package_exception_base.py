@@ -90,8 +90,10 @@ _ALLOWED: dict[str, Row] = {
         "outcome: `DeclarationError` (root of the undeclared, ungrouped, unknown-surface and unbound-verb "
         "errors) is a build-time "
         "defect in the app's own declarations, raised before any request; none must be "
-        "caught as a wire error (`except McpHttpError` handles what a caller sent, this is what the programmer wrote)",
-        ("packages/verbs", 2),
+        "caught as a wire error (`except McpHttpError` handles what a caller sent, this is what the programmer wrote); "
+        "`ContractError` (`verbs.contract`) is the same kind: a contract build that names a call its own API refuses, a "
+        "defect in the generator's argument table, never a reply",
+        ("packages/verbs", 3),
     ),
     **rows(
         "outcome: `EntrySignal` and `ParentGone` are SystemExit signals (control flow that ends the process), apart from the "

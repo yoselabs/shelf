@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.5.0
+
+- new: `verbs.contract` (a submodule, not re-exported): `async with session(api) as http` (`api` from `App.api`/`mount`, served in memory) with `await http.reply(verb, args)`, `await http.replies({verb: args})`, `await http.refusal(verb, args, status=)`, `http.openapi()` (copy, `info.version` `"0"`); `GET` for an operation the document gives `get`, else `POST` JSON; a refused call or another status raises `ContractError`; `steady(value, roots=, marks=)` (roots ⇒ `/example`, timestamps ⇒ `2026-01-15T09:30:00Z`, days ⇒ `2026-01-15`, then `(pattern, replacement)` marks); `dumps(value)`; `write_samples(directory, samples)`. Replaces a consumer's hand-written contract generator: its in-process call loop, sample normalizer and file writer ⇒ these
+
 ## 0.4.0
 
 - new: `verbs.shared()` (the parsed shared options inside a CLI hook); `App.cli(shortcuts={spelling: (group, leaf)})`; `Cli.resolve(argv)` (the registry name and kwargs a command line asks for, nothing run)

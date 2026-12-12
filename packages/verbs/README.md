@@ -37,6 +37,25 @@ A verb picks surfaces with `surfaces=("mcp", "cli")`; the set is open (`App(surf
 A tag outside the built-ins and the declared ones fails the build. `include(Owner)` also takes a class (signature-only tools for
 `--help`; give `CliHooks.call` to run them).
 
+## The committed contract
+
+`verbs.contract` takes what a front end and the backend commit from the running app: the served OpenAPI document and one real
+reply per call, over a throwaway store. The project writes its calls and arguments; the mechanism is here.
+
+```python
+from verbs.contract import dumps, session, steady, write_samples
+
+async with session(await app.api(auth=..., read_only=True)) as http:
+    samples = await http.replies({"find": {"text": "rollout", "limit": 5}, "read": {"ref": "project/acme"}})
+    withheld = await http.refusal("read", {"ref": "person/ada"}, status=403)
+    document = http.openapi()                         # info.version is "0"
+write_samples(contract_dir, steady(samples | {"read_withheld": withheld}, roots=[tmp]))
+```
+
+A flat read goes by `GET`, the rest by `POST`, as the document says. A call the API refuses raises `ContractError`, so a stale
+argument table cannot commit an error as a reply. For an OpenAPI whose replies leave out empty values, run
+`lean_wire.lean_openapi(document)` on the copy first.
+
 ## Policy is a parameter, mechanism is the package
 
 | what an app decides | where | default |

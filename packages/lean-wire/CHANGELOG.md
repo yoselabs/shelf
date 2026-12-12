@@ -2,6 +2,7 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- 0.6.0: additive  ⇒  new `lean_openapi(document)`, `lean_required(nodes, defs)`, `can_be_empty(schema, defs)`: a field whose value can be empty (`is_empty`) is dropped from `required`, in place, over the schemas a `200` reaches (`$defs` or `components/schemas`); an enum of words is a present value (a hand-written origin treated every enum as empty-able: `required` keeps those fields now); wire bytes unchanged. Replaces a consumer's hand-written copy
 - 0.5.0: additive  ⇒  new `fence(label, text, *, notice="")` and `fence_tail(label, text, *, cap_bytes, notice="", cut_notice)`; `encode_tsv` bytes unchanged
 - 0.4.0: breaking (types only)  ⇒  `prune_dict()`, `dump_model_for_wire()` `dict[str, Any]` ⇒ `dict[str, object]`
 

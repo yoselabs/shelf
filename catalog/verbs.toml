@@ -2,7 +2,7 @@
 name = "verbs"
 kind = "package"
 tier = "T2"
-release = "verbs-v0.4.0"
+release = "verbs-v0.5.0"
 capability = "Stop hand-writing the MCP, CLI and API layers of an app: declare each verb once on a FastMCP registry with its four hints explicit, and every app gets the same tool names, hint flags, error shapes, CLI flags and HTTP caching. Slice A is the API half (a built server in, OpenAPI 3.1 and Starlette routes out)."
 implementation = "ours"
 status = "candidate"
