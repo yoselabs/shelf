@@ -109,7 +109,6 @@ _ALLOWED = {
         ("any-plugin-cache", 2),
         ("any-proc", 2),
         ("any-recorded-fixture", 2),
-        ("any-shell-policy", 2),
         ("any-ttl-cache", 2),
         ("any-versioned", 2),
         ("any-yaml", 2),

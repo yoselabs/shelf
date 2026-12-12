@@ -8,6 +8,8 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from any_shell_policy.paths import path_arguments
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -58,6 +60,8 @@ def strip_wrappers(argv: Sequence[str], wrappers: Mapping[str, tuple[frozenset[s
     i = 0
     while i < len(words) and name_of(words[i]) in wrappers:
         name = name_of(words[i])
+        if name == "command" and _queries_program(words[i + 1 :]):
+            break
         takes_value, positionals = wrappers[name]
         i += 1
         while i < len(words):
@@ -77,6 +81,15 @@ def strip_wrappers(argv: Sequence[str], wrappers: Mapping[str, tuple[frozenset[s
                 break
         i = 0 if i < 0 else i + positionals
     return words[i:]
+
+
+def _queries_program(words: tuple[str, ...]) -> bool:
+    for word in words:
+        if word == "--" or not word.startswith("-"):
+            break
+        if not word.startswith("--") and any(c in word for c in "vV"):
+            return True
+    return False
 
 
 def _split_string(words: tuple[str, ...], i: int) -> tuple[tuple[str, ...], int] | None:
@@ -124,3 +137,11 @@ class Command:
     def output_redirects(self) -> tuple[str, ...]:
         """The redirects that write: output operators (`>`, `>>`, `&>`, `<>`), not input ones."""
         return tuple(r for r in self.redirects if _OUTPUT_OP_RE.match(r))
+
+    @property
+    def path_arguments(self) -> tuple[str, ...]:
+        """Candidate path operands and redirect targets, without search patterns, exclusions or printed data.
+
+        No expansion, resolution or filesystem access; command-specific option parsing is heuristic.
+        """
+        return path_arguments(self.name, self.words, self.redirects)

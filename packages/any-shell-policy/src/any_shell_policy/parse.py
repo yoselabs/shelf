@@ -5,18 +5,14 @@ from __future__ import annotations
 import re
 
 from any_shell_policy.command import SHELLS, Command, is_assign, name_of, strip_wrappers
+from any_shell_policy.grammar import Grammar
 from any_shell_policy.lex import Lexed, Raw, lex
+from any_shell_policy.regions import shell_text
 
 MAX_DEPTH = 3  # sh -c nested deeper than this is not looked into: parse returns None (fail closed)
 
 _SHELL_C_RE = re.compile(r"[-+][a-z]*c[a-z]*")
 _SHELL_VALUE_OPTS = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
-_LEADING_KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"})
-_HEADERS = frozenset({"for", "select", "case"})
-_CLOSERS = frozenset({"done", "fi", "esac"})
-# A quote-blind view, so a quoted word cannot hide a write from the text check.
-_QUIET_RE = re.compile(r"\d?>&(?:\d|-)(?![\w])|&?\d?>\s*/dev/null(?![\w./-])")
-_WRITES_RE = re.compile(r"`|\$\(|[<>]\(|>")
 
 
 def _shell_script(words: tuple[str, ...], stdin: str | None) -> str | None:
@@ -38,12 +34,8 @@ def _shell_script(words: tuple[str, ...], stdin: str | None) -> str | None:
     return stdin if i >= len(words) else None
 
 
-def _command(raw: Raw) -> Command | None:
-    words = list(raw.words)
-    while words and words[0] in _LEADING_KEYWORDS:
-        words.pop(0)
-    if words and (words[0] in _HEADERS or (words[0] in _CLOSERS and len(words) == 1)):
-        words = list[str]()
+def _command(raw: Raw, grammar: Grammar) -> Command | None:
+    words = grammar.words(raw)
     n = next((k for k, w in enumerate(words) if not is_assign(w)), len(words))
     redirects = tuple(f"{op}{target}" if target != "(" else op for op, target in raw.redirects)
     if not words and not redirects:
@@ -53,8 +45,9 @@ def _command(raw: Raw) -> Command | None:
 
 def _commands(lexed: Lexed, depth: int) -> list[Command] | None:
     out: list[Command] = []
+    grammar = Grammar()
     for raw in lexed.commands:
-        cmd = _command(raw)
+        cmd = _command(raw, grammar)
         if cmd is None:
             continue
         words = strip_wrappers(cmd.argv)
@@ -78,17 +71,28 @@ def _commands(lexed: Lexed, depth: int) -> list[Command] | None:
 def _parse(text: str, depth: int) -> list[Command] | None:
     if depth > MAX_DEPTH:
         return None
-    lexed = lex(text)
-    return None if lexed is None else _commands(lexed, depth)
+    regions = shell_text(text)
+    if regions is None:
+        return None
+    lexed = lex(regions.text)
+    commands = None if lexed is None else _commands(lexed, depth)
+    if commands is None:
+        return None
+    for body in regions.substitutions:
+        inner = _parse(body, depth + 1)
+        if inner is None:
+            return None
+        commands.extend(inner)
+    return commands
 
 
 def parse(text: str) -> list[Command] | None:
     """The simple commands in `text`, in order, or None when it cannot be understood.
 
-    Splits on unquoted `| || & && ; ;;` newline, subshell parens, backticks and `$(`; a separator inside
-    quotes stays in its word. `for/while/if ... do ... done` reduce to the commands inside. A shell run
-    with `-c` (also `eval`, or a shell fed by a here-document) is replaced by the commands of its script,
-    nested to depth 3. None means: an unclosed quote, `$'...'`, or `sh -c` nested deeper than 3. Never raises.
+    Consumes control grammar, looks through shell scripts and executable substitutions, including
+    inside double quotes. Outer commands precede substitution commands; substitution output is unknown
+    and removed from arguments. Quotes retain literal data, heredoc input remains in `stdin`.
+    Unsupported syntax, unclosed regions or execution nesting deeper than 3 returns None. Never raises.
     """
     return _parse(text, 0)
 
@@ -108,9 +112,6 @@ def strip_heredocs(text: str) -> str:
 
 
 def has_write_syntax(text: str) -> bool:
-    """True when the text redirects output to a file or substitutes a command (backtick, `$(`, `<(`, `>(`).
-
-    A quote-blind regex over the text, here-document bodies excluded: a `>` inside quotes counts, a
-    substitution inside double quotes counts. Redirects to /dev/null and between descriptors do not.
-    """
-    return _WRITES_RE.search(_QUIET_RE.sub(" ", strip_heredocs(text))) is not None
+    """Exposed writes, executable substitutions or malformed syntax; quoted literals are data."""
+    regions = shell_text(text)
+    return regions is None or regions.writes or bool(regions.substitutions)

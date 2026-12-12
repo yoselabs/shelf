@@ -1,0 +1,10 @@
+seq = 222
+date = "2026-12-12"
+event = "delivery"
+software = "any-shell-policy"
+release = "any-shell-policy-v0.2.0"
+actor = "shelf"
+consumer = "delegate"
+verdict = "pass"
+cost = ""
+note = """Extended the candidate contract for delegate-9vc phase 1: typed fatal/unclassified/ok read-only classification, executable substitutions inside double quotes, quote-aware write syntax, case/function/glob grammar and candidate path operands. Ported all 138 donor corpus commands with independently captured kind/unknown-word expectations. Delegate policy, source and dependency pins remain unchanged; adoption and release tagging belong to the coordinator. Delivery is the local implementation with just check validation, not an adoption verdict."""
