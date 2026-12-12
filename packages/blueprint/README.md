@@ -35,6 +35,12 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 checkpoint: *set up?* and *working?* A check that crashes, or passes with no evidence, is
 `not checked`.
 
+`stack.tool-pins` and `stack.mise-no-ranges` accept exact Python distribution versions for `pipx:` and `uv:` tools,
+with any number of release components (`2`, `2.15`, `2.15.0`, `1.2.3.4`) and exact PEP 440 pre/post/dev/local suffixes.
+Keep the published spelling: `"pipx:import-linter" = "2.15"` needs no invented `.0`. Both checks reject Python ranges,
+wildcards and `latest`; npm and other tools keep the existing three-component version rule. These checks validate
+exactness offline; they do not query a registry to prove that a version was published.
+
 ## Test units: a repo that is not a uv workspace (`pyproject.toml`)
 
 A workspace is planned per `packages/*`. Any other repo declares units, so `just test` reruns only what a change reaches:

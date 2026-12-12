@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.6
+
+- Fix: `stack.tool-pins` and `stack.mise-no-ranges` share one version-exactness helper and accept `pipx:`/`uv:` Python pins with any number of release components, including the published `pipx:import-linter = "2.15"`. Exact PEP 440 pre/post/dev/local versions are accepted; ranges, wildcards, `latest` and empty versions fail. Other ecosystems keep their existing three-component rule. No dependency added; checks stay offline.
+
 ## 0.43.5
 
 - No change to blueprint. Cut so a consumer can pin every shelf source at one tag that carries `verbs` 0.5.0 (`verbs.contract`) and `lean-wire` 0.6.0 (`lean_openapi`).

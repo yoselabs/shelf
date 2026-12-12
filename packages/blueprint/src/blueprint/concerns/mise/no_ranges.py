@@ -15,13 +15,12 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.concerns.mise.tool_pins import floored
+from blueprint.concerns.mise.tool_pins import exact_version, floored
 from blueprint.model import check, failing, not_applicable, passing, toml_table
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
-_EXACT = re.compile(r"^v?\d+\.\d+\.\d+")
 _FLOOR = re.compile(r"^>=\s*\d")
 # Config files of other tools: never a mise config, so never opened.
 _NOT_MISE = frozenset(
@@ -63,7 +62,7 @@ def _versions(spec: object) -> list[str]:
 
 def _unpinned(key: str, spec: object, machine_owned: frozenset[str]) -> list[str]:
     tail = re.split(r"[:/]", key)[-1]
-    return [v for v in _versions(spec) if not _EXACT.match(v) and not (tail in machine_owned and _FLOOR.match(v))]
+    return [v for v in _versions(spec) if not exact_version(key, v) and not (tail in machine_owned and _FLOOR.match(v))]
 
 
 @check(
@@ -88,7 +87,8 @@ def mise_no_ranges(ctx: Context) -> Finding:
         shown = "; ".join(found[:_SHOWN]) + (f"; and {len(found) - _SHOWN} more" if len(found) > _SHOWN else "")
         return failing(
             f"{len(found)} tool(s) not pinned exactly: {shown}. Why it matters: {_WHY}",
-            "pin each to an exact x.y.z (`mise latest <tool>` prints the current one), then `mise lock` and commit; "
+            "pin each to an exact published version (x.y.z for non-Python tools; `mise latest <tool>` prints the current one), "
+            "then `mise lock` and commit; "
             "a file installed outside the repo (an image's `/etc/mise/config.toml`) is judged here too",
         )
     return passing(f"{files} mise config file(s), every tool pinned exactly")

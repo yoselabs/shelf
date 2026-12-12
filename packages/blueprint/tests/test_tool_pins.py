@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,8 +11,6 @@ from blueprint.model import FixedBy, Verdict
 from blueprint.runner import Row, run, run_audit
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from blueprint.testing import Repo
 
 _LOCK = """lockfile_version = 3
@@ -89,6 +89,59 @@ def test_the_new_place_wins_over_the_root(repo: Repo) -> None:
 def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
     _tools_repo(repo)
     assert _pins(repo)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("backend", ["pipx", "uv"])
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("2", Verdict.PASSING),
+        ("2.15", Verdict.PASSING),
+        ("2.15.0", Verdict.PASSING),
+        ("1.2.3.4", Verdict.PASSING),
+        ("v2.15", Verdict.PASSING),
+        ("1!2.15", Verdict.PASSING),
+        ("2.15rc1", Verdict.PASSING),
+        ("2.15.post1", Verdict.PASSING),
+        ("2.15.dev1", Verdict.PASSING),
+        ("2.15+local.1", Verdict.PASSING),
+        ("latest", Verdict.FAILING),
+        ("*", Verdict.FAILING),
+        ("^2.15", Verdict.FAILING),
+        ("~2.15", Verdict.FAILING),
+        (">=2.15", Verdict.FAILING),
+        ("==2.15", Verdict.FAILING),
+        ("2.*", Verdict.FAILING),
+        ("2.15.*", Verdict.FAILING),
+        ("2.15.0.*", Verdict.FAILING),
+        ("2.15.0 || 3.0.0", Verdict.FAILING),
+        ("2.15.0garbage", Verdict.FAILING),
+        ("", Verdict.FAILING),
+    ],
+)
+def test_python_pins_agree_across_both_checkpoints(repo: Repo, backend: str, version: str, expected: Verdict) -> None:
+    """shelf-gjbm: a published Python release needs no invented third component."""
+    key = f"{backend}:import-linter"
+    _tools_repo(repo, _PINS + f'"{key}" = "{version}"\n', _LOCK + f'\n[[tools."{key}"]]\nversion = "{version}"\n')
+    rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
+    assert rows["stack.tool-pins"] is expected
+    assert rows["stack.mise-no-ranges"] is expected
+
+
+def test_import_linter_published_version_from_mise_fixture_passes(repo: Repo) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "import-linter"
+    shutil.copytree(fixture, repo.root, dirs_exist_ok=True)
+    rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
+    assert rows["stack.tool-pins"] is Verdict.PASSING
+    assert rows["stack.mise-no-ranges"] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("key", ["npm:example", "example"])
+def test_two_component_pins_still_fail_for_other_ecosystems(repo: Repo, key: str) -> None:
+    _tools_repo(repo, _PINS + f'"{key}" = "2.15"\n', _LOCK + f'\n[[tools."{key}"]]\nversion = "2.15"\n')
+    rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
+    assert rows["stack.tool-pins"] is Verdict.FAILING
+    assert rows["stack.mise-no-ranges"] is Verdict.FAILING
 
 
 def test_latest_or_a_prefix_is_not_a_pin(repo: Repo) -> None:
