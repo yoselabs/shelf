@@ -6,11 +6,13 @@ command or tool is written twice, `running` then `finished` with the same `id`, 
 import json
 import math
 import shlex
+from dataclasses import replace
 from pathlib import PurePath
 from typing import Literal
 
 from any_agent import events as ev
 from any_agent._json import Json, opt_int, opt_str, record
+from any_agent.command import CommandReason, classify_command
 
 Kind = Literal["command", "tool", "message", "think", "error", "waiting"]
 State = Literal["running", "finished"]
@@ -32,6 +34,9 @@ class Activity:
     waited_ms: int | None = None  # the agent's gap: the previous action's end to this one's start
     duration_ms: int | None = None  # only when finished
     exit_code: int | None = None  # a finished command's, when the harness reported one
+    output: str | None = None  # a finished command's output tail; None = unreported, "" = reported empty
+    output_truncated: bool = False
+    reason: CommandReason | None = None
 
 
 def _cut(kind: str, text: str) -> str:
@@ -56,9 +61,13 @@ class Timeline:
     """One run's folding state: the open commands and tools by id and the end of the last action. Feed events in order with the time
     each arrived; the result of `add` is the records to append."""
 
-    def __init__(self, scope: str = "") -> None:
+    def __init__(self, scope: str = "", *, output_cap: int = 1500) -> None:
         """`scope` prefixes every id: two runs that append to one file (a resumed session) give it different scopes, since a vendor
-        restarts its ids (`item_1`) with each process."""
+        restarts its ids (`item_1`) with each process. `output_cap` is a positive character count for command output tails."""
+        if output_cap <= 0:
+            msg = "output_cap must be positive"
+            raise ValueError(msg)
+        self._output_cap = output_cap
         self._scope = scope
         self._open: dict[str, tuple[float, int | None]] = {}
         self._end: float | None = None
@@ -104,7 +113,12 @@ class Timeline:
             case ev.Cmd():
                 found = self._begin("command", event.id, now, shown(event.text))
             case ev.CmdEnd():
-                found = self._finish("command", event.id, now, shown(event.text), event.secs, exit_code=event.exit)
+                found = replace(
+                    self._finish("command", event.id, now, shown(event.text), event.secs, exit_code=event.exit),
+                    output=None if event.out is None else event.out[-self._output_cap :],
+                    output_truncated=event.out is not None and len(event.out) > self._output_cap,
+                    reason=classify_command(event.exit, event.out),
+                )
             case ev.Tool():
                 found = self._begin("tool", event.id, now, event.arg, event.name)
             case ev.ToolEnd():
@@ -133,6 +147,12 @@ def encode(a: Activity) -> str:
     )
     fields: dict[str, Json] = {"k": a.kind, "s": a.state, "at": a.at, "t": a.text}
     fields.update({k: v for k, v in optional if v not in (None, "")})
+    if a.output is not None:
+        fields["out"] = a.output
+    if a.output_truncated:
+        fields["out_cut"] = True
+    if a.reason is not None:
+        fields["reason"] = a.reason
     return json.dumps(fields, separators=(",", ":"))
 
 
@@ -170,4 +190,7 @@ def decode(line: str) -> Activity | None:
         waited_ms=_count(raw.get("w")),
         duration_ms=_count(raw.get("d")),
         exit_code=opt_int(raw.get("x")),
+        output=opt_str(raw.get("out")),
+        output_truncated=raw.get("out_cut") is True,
+        reason=next((reason for reason in CommandReason if reason == raw.get("reason")), None),
     )

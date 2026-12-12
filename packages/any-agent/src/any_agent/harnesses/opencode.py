@@ -293,7 +293,9 @@ class OpenCodeHarness(Quiet):
         began, ended = tm.get("start"), tm.get("end")
         secs = (ended - began) / 1000.0 if isinstance(began, int | float) and isinstance(ended, int | float) else None
         code = md.get("exit")
-        out_text = st.get("output") or st.get("error")
+        out_text = opt_str(st.get("output"))
+        if out_text is None:
+            out_text = opt_str(st.get("error"))
         closed = self._close_prov(name, what, shell)
         ids = closed or [(ident, what)]
         if closed:

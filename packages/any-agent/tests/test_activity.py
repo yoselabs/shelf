@@ -1,11 +1,15 @@
 """Activity: recorded Codex and Claude Code streams folded into display records with durations and waits, and the line codec."""
 
+import json
 from pathlib import Path
+
+import pytest
 
 from any_agent import events as ev
 from any_agent.activity import Activity, Timeline, decode, encode
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
+from any_agent.harnesses.opencode import OpenCodeHarness
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 
@@ -57,6 +61,38 @@ class TestClaude:
 
 
 class TestTimeline:
+    @pytest.mark.parametrize("cap", [1, 8, 1500, 2000])
+    def test_finished_command_keeps_a_bounded_tail_and_classifies_the_full_output(self, cap):
+        output = "zsh: operation not permitted\n" + "字" * 2000
+        timeline = Timeline(output_cap=cap)
+        timeline.add(ev.Cmd(id="a", text="make"), 10.0)
+        (done,) = timeline.add(ev.CmdEnd(id="a", text="make", exit=1, out=output), 12.5)
+        assert done.output == output[-cap:]
+        assert done.output_truncated is True
+        assert done.reason == "denied"  # the diagnostic was outside the retained tail
+        assert (done.duration_ms, done.exit_code) == (2500, 1)
+        assert decode(encode(done)) == done
+
+    @pytest.mark.parametrize("output", [None, "", "x" * 1500])
+    def test_absent_empty_and_exactly_at_cap_output_remain_distinct(self, output):
+        (done,) = Timeline().add(ev.CmdEnd(id="a", text="make", exit=None, out=output), 1.0)
+        assert done.output == output and not done.output_truncated
+        assert done.reason is None and done.exit_code is None
+        encoded = json.loads(encode(done))
+        assert ("out" in encoded) == (output is not None)
+        assert "x" not in encoded and "reason" not in encoded
+        assert decode(encode(done)) == done
+
+    def test_the_default_output_tail_is_1500_characters(self):
+        (done,) = Timeline().add(ev.CmdEnd(id=None, text="make", exit=0, out="prefix" + "x" * 1500), 1.0)
+        assert done.output == "x" * 1500 and done.output_truncated
+        assert done.reason == "ok" and json.loads(encode(done))["x"] == 0
+
+    @pytest.mark.parametrize("cap", [0, -1])
+    def test_a_nonpositive_output_cap_is_refused(self, cap):
+        with pytest.raises(ValueError, match="output_cap"):
+            Timeline(output_cap=cap)
+
     def test_a_harness_measured_duration_wins_over_ours(self):
         timeline = Timeline()
         timeline.add(ev.Cmd(id="a", text="make"), 10.0)
@@ -83,6 +119,21 @@ class TestTimeline:
 
 
 class TestCodec:
+    def test_old_records_and_unknown_new_keys_decode_without_invented_evidence(self):
+        a = decoded('{"k":"command","s":"finished","at":1,"t":"make","future":42}')
+        assert a.output is None and not a.output_truncated and a.reason is None
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"out": 42, "out_cut": "true", "reason": "future"},
+            {"out": None, "out_cut": 1, "reason": ["denied"]},
+        ],
+    )
+    def test_malformed_optional_command_evidence_is_unknown(self, fields):
+        a = decoded(json.dumps({"k": "command", "s": "finished", "at": 1, "t": "make", **fields}))
+        assert a.output is None and not a.output_truncated and a.reason is None
+
     def test_a_record_round_trips(self):
         a = Activity(kind="tool", state="finished", at=12.5, text="x.py", id="t", name="Edit", waited_ms=7, duration_ms=9, exit_code=0)
         assert decode(encode(a)) == a
@@ -133,3 +184,38 @@ class TestScope:
         assert one.id == "a:item_1" and two.id == "b:item_1"
         (done,) = second.add(ev.CmdEnd(id="item_1", text="pwd", exit=0), 3.0)
         assert done.id == "b:item_1" and done.duration_ms == 1000
+
+
+@pytest.mark.parametrize(
+    ("harness", "name", "expected"),
+    [
+        (CodexHarness, "codex_session.jsonl", [("a b", 0, "ok")]),
+        (ClaudeHarness, "claude_session.jsonl", [("a b", None, None), ("denied", 1, "failed")]),
+        (OpenCodeHarness, "opencode_session.jsonl", [("done", 0, "ok"), ("cat: Operation not permitted", 1, "denied")]),
+    ],
+)
+def test_each_harness_command_output_reaches_the_activity_reader(harness, name, expected):
+    commands = [a for a in replay(harness(env={}), name) if a.kind == "command" and a.state == "finished"]
+    assert [(a.output, a.exit_code, a.reason) for a in commands] == expected
+    assert [decode(encode(a)) for a in commands] == commands
+
+
+@pytest.mark.parametrize("output", [None, "", "diagnostic"])
+def test_claude_preserves_absent_and_empty_command_output(output):
+    harness, timeline = ClaudeHarness(env={}), Timeline()
+    start = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "make"}}]}}
+    result = {"type": "tool_result", "tool_use_id": "a", **({} if output is None else {"content": output})}
+    for event in harness.parse_line(json.dumps(start)):
+        timeline.add(event, 1.0)
+    (event,) = harness.parse_line(json.dumps({"type": "user", "message": {"content": [result]}}))
+    (done,) = timeline.add(event, 2.0)
+    assert done.output == output
+
+
+@pytest.mark.parametrize("output", [None, "", "diagnostic"])
+def test_opencode_preserves_absent_and_empty_command_output(output):
+    state = {"status": "completed", "input": {"command": "make"}, **({} if output is None else {"output": output})}
+    line = {"type": "tool_use", "part": {"callID": "a", "tool": "bash", "state": state}}
+    (event,) = OpenCodeHarness(env={}).parse_line(json.dumps(line))
+    (done,) = Timeline().add(event, 1.0)
+    assert done.output == output
