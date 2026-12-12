@@ -25,18 +25,28 @@ def _lines(n: int) -> str:
     return f"{n} line{'' if n == 1 else 's'}"
 
 
+def _imports_agents(text: str | None) -> bool:
+    lines = (text or "").splitlines()
+    return bool(lines) and lines[0] == "@AGENTS.md" and not any(line.strip() for line in lines[1:])
+
+
 def _no_agents_md(claude_text: str | None) -> Finding:
+    if _imports_agents(claude_text):
+        return not_set_up("CLAUDE.md imports AGENTS.md, but AGENTS.md is missing", "write AGENTS.md (the single source of instructions)")
     if claude_text is not None:
-        return not_set_up("CLAUDE.md is the only instructions file; AGENTS.md is the one", "git mv CLAUDE.md AGENTS.md")
+        return not_set_up(
+            "CLAUDE.md is the only instructions file; AGENTS.md is the one",
+            "git mv CLAUDE.md AGENTS.md; then write CLAUDE.md containing only `@AGENTS.md`",
+        )
     return not_set_up("no AGENTS.md", "write AGENTS.md (the map and the working agreement)")
 
 
-# Claude Code reads AGENTS.md only when none of these exists (code.claude.com/docs/en/memory.md, 2026-12-04).
+# Additional shared instruction homes would bypass AGENTS.md as the single source.
 _HIDERS = (".claude/CLAUDE.md", "CLAUDE.local.md")
 
 
 def _hiders(ctx: Context) -> list[str]:
-    """The files besides CLAUDE.md that stop Claude Code from loading AGENTS.md; a git-ignored CLAUDE.local.md is a personal file."""
+    """Additional shared instructions; a git-ignored CLAUDE.local.md is a personal file."""
     found = [rel for rel in _HIDERS if ctx.path(rel).exists() or ctx.path(rel).is_symlink()]
     if "CLAUDE.local.md" in found:
         shared = ctx.git("ls-files", "--cached", "--others", "--exclude-standard", "--", "CLAUDE.local.md")
@@ -45,31 +55,48 @@ def _hiders(ctx: Context) -> list[str]:
     return found
 
 
-@check("agents.instructions", "AGENTS.md is the only instructions file; there is no CLAUDE.md", layer="agent", version=4)
+@check(
+    "agents.instructions",
+    "AGENTS.md is the single source of instructions; CLAUDE.md may only import it with @AGENTS.md",
+    layer="agent",
+    version=5,
+)
 def instructions(ctx: Context) -> Finding:
-    """AGENTS.md exists and CLAUDE.md does not (owner, 2026-11-20): a CLAUDE.md in any form, file, copy or symlink, is a second home."""
+    """AGENTS.md owns instructions; an optional regular CLAUDE.md contains only its import, then blank lines."""
     agents = ctx.read("AGENTS.md")
+    claude = ctx.path("CLAUDE.md")
+    if claude.is_symlink():
+        return failing(
+            "CLAUDE.md is a symlink, not an import-only file",
+            "git rm CLAUDE.md; then write CLAUDE.md containing only `@AGENTS.md` (AGENTS.md is the single source)",
+        )
     claude_text = ctx.read("CLAUDE.md")
     if agents is None:
         return _no_agents_md(claude_text)
-    claude = ctx.path("CLAUDE.md")
-    if not claude.exists() and not claude.is_symlink():
-        if hiders := _hiders(ctx):
-            names = ", ".join(hiders)
-            return failing(
-                f"{names}: while it exists Claude Code never loads AGENTS.md, so its agents miss the repo's rules",
-                f"move what {names} holds into AGENTS.md, then `git rm {' '.join(hiders)}`",
-            )
+    if hiders := _hiders(ctx):
+        names = ", ".join(hiders)
+        return failing(
+            f"{names}: additional shared instructions besides AGENTS.md",
+            f"move what {names} holds into AGENTS.md, then `git rm {' '.join(hiders)}`; CLAUDE.md may contain only `@AGENTS.md`",
+        )
+    if not claude.exists():
         return passing("AGENTS.md is the only instructions file (no CLAUDE.md, .claude/CLAUDE.md or shared CLAUDE.local.md)")
-    if claude.is_symlink():
-        return failing("CLAUDE.md is a symlink to AGENTS.md: the repo has one instructions file", "git rm CLAUDE.md", FixedBy.AUTO)
+    if _imports_agents(claude_text):
+        return passing("CLAUDE.md only imports @AGENTS.md; AGENTS.md is the single source of instructions")
+    return _second_instructions(agents, claude_text)
+
+
+def _second_instructions(agents: str, claude_text: str | None) -> Finding:
     theirs, ours = _only_in(claude_text or "", agents), _only_in(agents, claude_text or "")
     if not theirs and not ours:
-        return failing("CLAUDE.md is a copy of AGENTS.md: it drifts at the next edit", "git rm CLAUDE.md", FixedBy.AUTO)
+        return failing(
+            "CLAUDE.md is a copy of AGENTS.md: it drifts at the next edit",
+            "replace CLAUDE.md with only `@AGENTS.md` (AGENTS.md is the single source)",
+        )
     return failing(
         f"CLAUDE.md is a second instructions file: {_lines(theirs)} only in CLAUDE.md, {_lines(ours)} only in AGENTS.md, "
         "so agents reading one get different rules than agents reading the other",
-        "move what only CLAUDE.md holds into AGENTS.md (`diff AGENTS.md CLAUDE.md`), then `git rm CLAUDE.md`",
+        "move what only CLAUDE.md holds into AGENTS.md (`diff AGENTS.md CLAUDE.md`), then replace CLAUDE.md with only `@AGENTS.md`",
     )
 
 

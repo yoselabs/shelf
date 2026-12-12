@@ -47,6 +47,38 @@ def test_a_separate_claude_md_fails(repo: Repo) -> None:
     assert _verdicts(repo)["agents.instructions"] is Verdict.FAILING
 
 
+@pytest.mark.parametrize("pointer", ["@AGENTS.md", "@AGENTS.md\n", "@AGENTS.md\n\n", "@AGENTS.md\n \t\n"])
+def test_claude_md_only_importing_agents_md_passes(repo: Repo, pointer: str) -> None:
+    _sound(repo)
+    repo.write("CLAUDE.md", pointer)
+    assert _verdicts(repo)["agents.instructions"] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("text", ["@AGENTS.md\nextra rules\n", "# rules\n@AGENTS.md\n", "@AGENTS.md\n@AGENTS.md\n", " @AGENTS.md\n"])
+def test_claude_md_import_with_other_content_fails(repo: Repo, text: str) -> None:
+    _sound(repo)
+    repo.write("CLAUDE.md", text)
+    verdict, _, remediation = _evidence(repo, "agents.instructions")
+    assert verdict is Verdict.FAILING
+    assert "@AGENTS.md" in remediation
+
+
+def test_claude_md_import_without_agents_md_is_not_set_up(repo: Repo) -> None:
+    repo.write("CLAUDE.md", "@AGENTS.md\n")
+    verdict, _, remediation = _evidence(repo, "agents.instructions")
+    assert verdict is Verdict.NOT_SET_UP
+    assert "write AGENTS.md" in remediation
+    assert "git mv" not in remediation
+
+
+@pytest.mark.parametrize("target", ["pointer.md", "missing.md"])
+def test_claude_md_symlink_cannot_pass_as_an_import(repo: Repo, target: str) -> None:
+    _sound(repo)
+    repo.write("pointer.md", "@AGENTS.md\n")
+    repo.root.joinpath("CLAUDE.md").symlink_to(target)
+    assert _verdicts(repo)["agents.instructions"] is Verdict.FAILING
+
+
 def test_no_claude_md_passes_and_a_symlink_to_agents_md_fails(repo: Repo) -> None:
     _sound(repo)
     assert _verdicts(repo)["agents.instructions"] is Verdict.PASSING
@@ -54,7 +86,8 @@ def test_no_claude_md_passes_and_a_symlink_to_agents_md_fails(repo: Repo) -> Non
     verdict, evidence, remediation = _evidence(repo, "agents.instructions")
     assert verdict is Verdict.FAILING
     assert "symlink" in evidence
-    assert remediation == "git rm CLAUDE.md"
+    assert "git rm CLAUDE.md" in remediation
+    assert "@AGENTS.md" in remediation
 
 
 def _evidence(repo: Repo, check_id: str) -> tuple[Verdict, str, str]:
@@ -72,16 +105,16 @@ def test_two_diverging_instruction_files_fail_with_what_differs_and_how_to_merge
     assert "1 line only in CLAUDE.md" in evidence
     assert "2 lines only in AGENTS.md" in evidence
     assert "diff AGENTS.md CLAUDE.md" in remediation
-    assert "git rm CLAUDE.md" in remediation
+    assert "replace CLAUDE.md with only `@AGENTS.md`" in remediation
 
 
-def test_an_identical_copy_is_fixed_by_removing_it(repo: Repo) -> None:
+def test_an_identical_copy_is_fixed_by_replacing_it_with_an_import(repo: Repo) -> None:
     _sound(repo)
     repo.write("CLAUDE.md", "# map\n")
     verdict, evidence, remediation = _evidence(repo, "agents.instructions")
     assert verdict is Verdict.FAILING
     assert "copy" in evidence
-    assert remediation == "git rm CLAUDE.md"
+    assert "replace CLAUDE.md with only `@AGENTS.md`" in remediation
 
 
 def test_only_a_claude_md_is_renamed_to_agents_md(repo: Repo) -> None:
@@ -92,14 +125,16 @@ def test_only_a_claude_md_is_renamed_to_agents_md(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("hider", [".claude/CLAUDE.md", "CLAUDE.local.md"])
-def test_a_claude_file_claude_code_reads_instead_of_agents_md_fails(repo: Repo, hider: str) -> None:
-    # Claude Code loads AGENTS.md only when no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists (memory docs, 2026-12-04).
+@pytest.mark.parametrize("claude", [None, "@AGENTS.md\n"])
+def test_additional_shared_claude_instructions_fail(repo: Repo, hider: str, claude: str | None) -> None:
     _sound(repo)
+    if claude is not None:
+        repo.write("CLAUDE.md", claude)
     repo.write(hider, "other rules\n")
     verdict, evidence, remediation = _evidence(repo, "agents.instructions")
     assert verdict is Verdict.FAILING
     assert hider in evidence
-    assert "never loads AGENTS.md" in evidence
+    assert "additional shared instructions" in evidence
     assert f"git rm {hider}" in remediation
 
 
