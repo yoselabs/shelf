@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.29.0: `command.command_exit(command: str | Sequence[str], exit_code, output=None, *, signal=None) -> ExitMeaning | None` (`kind`: ok/benign/failed, typed `reason`), `command_word(command) -> str`; rc=1 search/diff/predicate meanings (`no_match`, `differs`, `false`) join `CommandReason` and Timeline's codec; diagnostics win, classification precedes truncation; `Activity.exit_meaning`, `activity.fold_commands(Iterable[Activity]) -> tuple[Activity, ...]` retain latest finished command per scoped id, distinct id-less records, duration and bounded output tails.
+
 - 0.28.1: summary failures return `RunOutcome.problems` (`AttemptProblem(stage="summary")`) with raw rc, output tail, stderr, vendor diagnostics, reference and usage retained; `finish_attempt` carries those problems and an independently observed final answer. Unknown, unreadable or malformed Codex model caches return None (including malformed effort entries); requested effort passes through sealed and regular launches.
 
 AI-facing only: one line per contract-shape change, arrow notation. No prose, no rationale

@@ -133,6 +133,37 @@ and readers that ignore unknown keys keep working. Existing `duration_ms` uses t
 harness's measurement when present, otherwise the paired start/end arrival times.
 An unreported exit remains `None`, distinct from zero.
 
+Structured command evidence uses the same `Activity` value, including its output tail,
+truncation marker, duration, exit code and typed reason:
+
+```python
+from any_agent.activity import decode, fold_commands
+from any_agent.command import command_exit
+
+meaning = command_exit("cd project && rg needle", 1)  # kind="benign", reason="no_match"
+commands = fold_commands(item for line in activity_lines if (item := decode(line)) is not None)
+failures = [item for item in commands if item.exit_meaning is not None and item.exit_meaning.kind == "failed"]
+```
+
+`command_exit(command: str | Sequence[str], exit_code: int | None, output=None, *, signal=None)`
+returns `ExitMeaning | None`. Its `kind` is `ok`, `benign`, or `failed`; its `reason`
+is a `CommandReason`. Exit 1 means `no_match` for rg/grep/egrep/fgrep, `differs` for
+diff/cmp, and `false` for test/[. Measured signals and diagnostic failures take
+precedence. Unknown status without diagnostics stays None. `command_word(command)`
+returns the executable basename: argv arguments stay literal, while shell text uses
+the last simple &&/; segment. Quoting, escapes and comments are respected;
+pipelines, background jobs, substitutions, multiline programs and malformed quotes
+receive no benign inference. Three-word sh/bash/zsh -c/-lc wrappers are unwrapped.
+This is conservative status interpretation, not shell execution or a full shell parser.
+
+`fold_commands(activities: Iterable[Activity]) -> tuple[Activity, ...]` keeps the
+latest finished command per id, in first-seen order. Id-less records remain distinct;
+running-only commands and other activities are omitted. Use Timeline scopes for
+separate attempts. `Activity.exit_meaning` reads the recorded reason, preserving
+diagnostics and command meanings computed before text or output was cut. Old records
+without reasons stay unknown; folding never reclassifies truncated evidence.
+Run summaries, problem wording, retention and recovery decisions belong to the caller.
+
 `from any_agent.command import CommandReason, classify_command` gives the pure command
 classifier: `classify_command(exit_code, output=None, *, signal=None)`.
 Its closed reasons are `denied`, `crashed`, `missing_tool`, `missing_file`, `network`,
