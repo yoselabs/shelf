@@ -148,9 +148,12 @@ _ALLOWED = {
         ("packages/mcp-clients/src/mcp_clients/__init__.py:configured_servers", 1),
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:unreadable", 1),
     ),
-    # --- outcome-parse: 21 rows, 22 hits ---
+    # --- outcome-parse: 24 rows, 25 hits ---
     **rows(
         _OUTCOME_PARSE,
+        ("packages/any-agent/src/any_agent/_telemetry.py:decode", 1),
+        ("packages/any-agent/src/any_agent/_telemetry.py:finite", 1),
+        ("packages/any-agent/src/any_agent/_telemetry.py:timestamp", 1),
         ("packages/any-agent/src/any_agent/activity.py:decode", 2),
         ("packages/any-agent/src/any_agent/harnesses/claude.py:ClaudeHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.parse_line", 1),
