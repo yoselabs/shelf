@@ -165,6 +165,52 @@ publication/reconciliation and custody remain outside this package. For a surviv
 attempt process, explicitly use RunHooks(unattended=False): True watches its parent
 and stops work when that parent changes, including coordinator death.
 
+## Vendor telemetry (0.27.0)
+
+```python
+from any_agent import quota_windows, rollout_turns, sum_usage
+
+turns = rollout_turns(transcript_path)
+total = sum_usage(turn.usage for turn in turns)
+latest_quota = max(quota_windows(transcript_path), key=lambda reading: reading.at, default=None)
+```
+
+`rollout_turns(path: Path) -> tuple[RolloutTurn, ...]` reads Codex `token_count`
+records, nested under `event_msg` or at the top level. Each typed turn holds `at`
+(epoch seconds), `usage: Usage` (input includes cached input, output includes
+reasoning), `model` from its own preceding `turn_context`, `duration` and
+`incomplete`. These are model requests, not user turns. Duration is the positive
+interval since the previous valid usage report, in seconds; the first report and
+nonpositive intervals have None. It includes idle/tool time and is not inference
+latency. Repeated running totals count once; records without totals are distinct.
+Missing, negative, boolean or noninteger token counts remain None. Missing core
+input/cached/output counts set incomplete; missing reasoning alone does not.
+This reports completed request evidence, not an estimate for a request in flight.
+
+`quota_windows(source: Path | Iterable[Json]) -> tuple[QuotaReading, ...]` reads
+Codex primary/secondary quota windows from a file's last 262144 bytes or decoded
+events. Each reading holds `at`, `windows` and vendor `reached`; each window holds
+`name`, `used_percent`, `window_minutes` and optional `resets_at` (epoch seconds).
+Percent must be finite and nonnegative (values above 100 are preserved), minutes
+positive whole integers representable as finite floats, and reset timestamps
+finite or None. Invalid windows are omitted independently; reports without valid
+windows are omitted. Reports stay in file/input order: choose the newest by event
+time, not filename or mtime. Labels and file discovery belong to the caller.
+
+Both readers ignore malformed/nonobject records and torn final lines; timestamps
+require a timezone offset. Missing/unreadable files raise OSError for the caller
+to handle. They perform no network, home-directory or account discovery.
+Golden shapes come from delegate's `tests/test_quota.py` and
+`tests/rebuild/console_cases.py`, not authenticated telemetry captures.
+
+`sum_usage(usages: Iterable[Usage | None]) -> Usage` sums independent attempts
+field by field. A field is None if any attempt lacks it; an empty series is
+unknown. Cumulative thread totals are not summed. Explicit incomplete runs retain
+their reported counts as lower bounds with incomplete=True; a missing attempt
+also sets True. Otherwise unknown completeness stays None and all-False stays
+False. `Summary.usage()` preserves an incomplete marker even without counts.
+Persist that marker per attempt when projecting records for later aggregation.
+
 ## PI JSON harness (0.26.0)
 
 `PiHarness(env=environment)` implements the same Harness protocol for PI 1.8.0.
@@ -208,7 +254,7 @@ and exit status was 1. The successful `pi_session.jsonl` fixture uses documented
 event shapes; it is not an authenticated capture. No working credentials were found
 by readiness checks for OpenAI, Anthropic, OpenAI Codex or Google.
 
-Release after coordinator review/gates with the immutable tag `any-agent-v0.26.0`.
+Release after coordinator review/gates with the immutable tag `any-agent-v0.27.0`.
 
 ## Semantic Codex launch (0.4.0 API cut)
 

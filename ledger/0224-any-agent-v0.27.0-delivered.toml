@@ -1,0 +1,10 @@
+seq = 224
+date = "2026-12-12"
+event = "delivery"
+software = "any-agent"
+release = "any-agent-v0.27.0"
+actor = "shelf"
+consumer = "iorlas-delegate"
+verdict = ""
+cost = ""
+note = "Typed Codex rollout requests (usage, model, report interval, completeness), validated quota windows from bounded file tails or decoded events, and usage aggregation that propagates unknown counts and incomplete markers. Golden shapes extracted from delegate quota/console fixtures; delegate remains unchanged for coordinator adoption. No release tag created."

@@ -25,6 +25,8 @@ from any_agent.harnesses.pi import PiHarness
 from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
 from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
+from any_agent.quota import QuotaReading, QuotaWindow, quota_windows
+from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.stop import StopCause, StopReason, describe_stop
 from any_agent.supervisor import (
     AnyAgentError,
@@ -39,7 +41,7 @@ from any_agent.supervisor import (
     Supervisor,
     run,
 )
-from any_agent.usage import Usage
+from any_agent.usage import Usage, sum_usage
 from any_agent.watch import Limits
 
 __all__ = [
@@ -74,6 +76,9 @@ __all__ = [
     "PiHarness",
     "ProbeExit",
     "Profile",
+    "QuotaReading",
+    "QuotaWindow",
+    "RolloutTurn",
     "RuleBrokenError",
     "RunHooks",
     "RunOutcome",
@@ -96,11 +101,14 @@ __all__ = [
     "exact_keys",
     "installed_version",
     "probe",
+    "quota_windows",
     "repair_prompt",
     "require_pin",
+    "rollout_turns",
     "run",
     "stoplog",
     "strict_problems",
     "strict_schema",
+    "sum_usage",
     "vendors",
 ]
