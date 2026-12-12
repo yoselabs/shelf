@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from any_agent._json import record
-from any_agent.classify import Outcome, classify
+from any_agent.classify import Outcome, UnsupportedModel, classify
 from any_agent.protocol import Harness, Summary
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ class AttemptOutcome:
     state: Literal["done", "failed", "stopped", "interrupted"]
     reason: str = ""
     detail: str = ""
-    classification: Outcome | None = None
+    classification: Outcome | UnsupportedModel | None = None
 
 
 @record
@@ -53,13 +53,15 @@ class AttemptResult:
     problems: tuple[AttemptProblem, ...] = ()
 
 
-def attempt_outcome(raw: RunOutcome) -> AttemptOutcome:
+def attempt_outcome(raw: RunOutcome, *, harness: str = "") -> AttemptOutcome:
     """Apply the supervisor's facts and answer-grace exception to the shared classification ladder."""
     summary = raw.summary
     facts = summary.facts | {"secret": raw.secret, "net_up": not raw.net}
     if raw.watch.why or raw.stop == "stall":
         facts.update(watchdog=raw.watch.why or "hung", msg=raw.watch.msg)
-    why = classify(summary.rc, summary.vendor, summary.stderr, raw.timed_out, summary.work, facts) if summary.check else None
+    why = (
+        classify(summary.rc, summary.vendor, summary.stderr, raw.timed_out, summary.work, facts, harness=harness) if summary.check else None
+    )
     if raw.stop == "answer" and why and why.reason == "killed" and summary.stands and not raw.timed_out:
         why = None
     if raw.stop in ("caller", "interrupt", "entry_signal", "parent_gone"):
@@ -128,7 +130,7 @@ def finish_attempt(
         try:
             raw = execute()
             problems.extend(raw.problems)
-            result = replace(result, raw=raw, summary=raw.summary, outcome=attempt_outcome(raw))
+            result = replace(result, raw=raw, summary=raw.summary, outcome=attempt_outcome(raw, harness=harness.kind))
             result = _recover_summary(result, answer, problems)
         except Exception as exc:
             problems.append(AttemptProblem(stage="execute", error=exc))

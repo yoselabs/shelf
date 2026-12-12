@@ -6,7 +6,19 @@ from typing import override
 
 import pytest
 
-from any_agent import ClaudeHarness, LaunchSpec, NullSink, RunOutcome, Stop, Summary, attempt_outcome, finish_attempt, run
+from any_agent import (
+    ClaudeHarness,
+    CodexHarness,
+    LaunchSpec,
+    NullSink,
+    RunOutcome,
+    Stop,
+    Summary,
+    UnsupportedModel,
+    attempt_outcome,
+    finish_attempt,
+    run,
+)
 from any_agent.events import Msg
 
 
@@ -24,6 +36,18 @@ from any_agent.events import Msg
 def test_classified_attempt(raw, state, reason):
     verdict = attempt_outcome(raw)
     assert (verdict.state, verdict.reason) == (state, reason)
+
+
+def test_failed_model_launch_carries_upgrade_advice_through_finalization(tmp_path, monkeypatch):
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    monkeypatch.setattr(harness, "transcript", lambda ref: None)
+    for line in (Path(__file__).parent / "fixtures" / "codex_unsupported_model.jsonl").read_text().splitlines():
+        harness.parse_line(line)
+    raw = RunOutcome(rc=1, summary=Summary(rc=1, vendor=harness.vendor_error(1)))
+    result = finish_attempt(harness, lambda: raw, {})
+    assert result.outcome.state == "failed"
+    assert isinstance(result.outcome.classification, UnsupportedModel)
+    assert result.outcome.classification.upgrade == "codex update"
 
 
 @pytest.mark.parametrize("stage", ["execute", "export", "transcript", "cleanup", "persist"])

@@ -110,6 +110,12 @@ _OUTCOME_ADVERT = (
 _OUTCOME_ABSENT = "outcome: a file, record or value that is absent or unreadable is the answer of a read-only lookup typed `T | None`"
 
 _ALLOWED = {
+    **rows(
+        "outcome: release advice is optional; offline or malformed public metadata is unknown (None), and an unwritable disposable "
+        "cache is a failed best-effort store (False); neither may prevent a harness launch",
+        ("packages/any-agent/src/any_agent/version_check.py:fetch_latest", 2),
+        ("packages/any-agent/src/any_agent/version_check.py:_store", 1),
+    ),
     # --- debt-defect: 17 rows, 19 hits ---
     **rows(
         _DEBT_DEFECT,

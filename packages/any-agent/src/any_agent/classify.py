@@ -10,7 +10,7 @@ error event, or the CLI's own error result) and `stderr`; the model's answer tex
 import re
 from collections.abc import Callable, Mapping
 from functools import cache
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from any_agent import drops, vendors
 from any_agent._json import Json
@@ -41,6 +41,32 @@ class Outcome(NamedTuple):
     reason: str
     detail: str
     source: str  # ours | event | stderr | exit
+
+
+class UnsupportedModel(NamedTuple):
+    """The requested model is unavailable; upgrading is advice, not proof the model exists or is entitled."""
+
+    reason: Literal["model_unsupported"]
+    detail: str
+    source: str
+    harness: str
+    upgrade: str | None
+
+
+def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
+    from any_agent.version import UPGRADES  # noqa: PLC0415 - pin imports the ladder; resolve release advice only on a failure
+
+    patterns = {
+        "codex": r"model_not_found|The ['\"][^'\"\n]+['\"] model is not supported when using Codex",
+        "claude": r"model_not_found|There's an issue with the selected model|invalid model name",
+        "opencode": r"ProviderModelNotFoundError|model_not_found|Model not found:",
+        "pi": r"model_not_found|Unknown model:|Model .* not found",
+    }
+    pattern = patterns.get(harness)
+    if not pattern or not re.search(pattern, text, re.IGNORECASE):
+        return None
+    command = UPGRADES.get(harness)
+    return UnsupportedModel("model_unsupported", f"model unsupported: upgrade {harness} ({command})\n{text}", src, harness, command)
 
 
 def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome | None:
@@ -107,7 +133,9 @@ def classify(
     work_seen: bool = False,
     structured: Mapping[str, Json] | None = None,
     only: tuple[str, ...] = (),
-) -> Outcome | None:
+    *,
+    harness: str = "",
+) -> Outcome | UnsupportedModel | None:
     """-> Outcome, or None when the run is done. First match wins.
 
     rc: exit code (negative = a signal); vendor_err: the vendor's error text from its event stream; stderr: the CLI's stderr; timed_out: our
@@ -115,7 +143,8 @@ def classify(
     {"secret": cmd, "watchdog": "limit"|"credit"|"logged_out"|"hung", "msg": log line, "http_status": int, "net_up": False,
     "setup_failed"|"crashed"|"signal"|"free_model_gone": the caller's words};
     only: vendor names whose words count
-    beside `common` and the CLIs' own (none = every registered vendor)."""
+    beside `common` and the CLIs' own (none = every registered vendor).
+    harness: the actual CLI kind, for typed unsupported-model upgrade advice; OpenCode profiles use `opencode`."""
     s = structured or {}
     vendor_event, code = (vendor_err or "").strip(), rc or 0
     w = _ladder_words(tuple(sorted(only)))
@@ -124,12 +153,16 @@ def classify(
         return ours
     text = vendor_event + ("\n" + (stderr or "") if code != 0 else "")
     src = "event" if vendor_event else "stderr"
+    status = s.get("http_status")
+    if status in (401, 403, 429):
+        return _by_status(status, text, src)
+    unsupported = None if w.credit.search(text) or w.limit.search(text) or w.login.search(text) else _unsupported(text, src, harness)
     return (
-        _by_status(s.get("http_status"), text, src) or _by_text(text, src, work_seen, w) or _by_exit(code, vendor_event, stderr, work_seen)
+        unsupported or _by_status(status, text, src) or _by_text(text, src, work_seen, w) or _by_exit(code, vendor_event, stderr, work_seen)
     )
 
 
-def with_network(o: Outcome, net_up: Callable[[], bool]) -> Outcome:
+def with_network(o: Outcome | UnsupportedModel, net_up: Callable[[], bool]) -> Outcome | UnsupportedModel:
     """`o`, or the network outcome when it was the network. `classify` trusts network words only before the worker did anything, and a
     silent hang is only a network drop if the net is down: a failure with no cause of its own is checked against the words of a dropped
     connection, then against one probe (`net_up`). Limits, logins, bad requests, secrets and timeouts are never second-guessed."""

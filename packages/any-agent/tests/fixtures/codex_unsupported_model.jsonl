@@ -1,0 +1,2 @@
+{"type":"error","message":"The 'gpt-9-nonexistent' model is not supported when using Codex with a ChatGPT account."}
+{"type":"turn.failed","error":{"message":"The 'gpt-9-nonexistent' model is not supported when using Codex with a ChatGPT account."}}

@@ -18,7 +18,7 @@ from any_agent.access import (
 from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
 from any_agent.answer_schema import strict_problems, strict_schema
 from any_agent.attempt import AttemptOutcome, AttemptProblem, AttemptResult, Transcript, attempt_outcome, finish_attempt
-from any_agent.classify import Outcome, classify
+from any_agent.classify import Outcome, UnsupportedModel, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
@@ -45,6 +45,8 @@ from any_agent.supervisor import (
     run,
 )
 from any_agent.usage import Usage, sum_usage
+from any_agent.version import HarnessVersion, harness_version
+from any_agent.version_check import check_version
 from any_agent.watch import Limits
 
 __all__ = [
@@ -67,6 +69,7 @@ __all__ = [
     "Harness",
     "HarnessDriftError",
     "HarnessPin",
+    "HarnessVersion",
     "HookCall",
     "IntentNotRecordedError",
     "InvalidAnswer",
@@ -99,12 +102,14 @@ __all__ = [
     "Summary",
     "Supervisor",
     "Transcript",
+    "UnsupportedModel",
     "Usage",
     "access",
     "activity",
     "attempt_outcome",
     "canary",
     "check_stream",
+    "check_version",
     "classify",
     "credentials",
     "decode_answer",
@@ -113,6 +118,7 @@ __all__ = [
     "events",
     "exact_keys",
     "finish_attempt",
+    "harness_version",
     "hook_input",
     "installed_version",
     "probe",

@@ -60,3 +60,20 @@ def test_opencode_readiness_owns_provider_preflight(problem, tmp_path, monkeypat
 def test_pin_kind_must_match_harness(tmp_path):
     with pytest.raises(ValueError, match="kind"):
         readiness(ClaudeHarness(env={}), {}, pin=HarnessPin(kind="codex", version="1.2.3"))
+
+
+@pytest.mark.parametrize("latest", ["3.0.0", None])
+def test_release_advice_never_blocks_login_or_pin_evidence(latest, tmp_path, monkeypatch):
+    executable(tmp_path, "claude", "echo '2.1.0'")
+    env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
+    harness = ClaudeHarness(env=env)
+    monkeypatch.setattr(harness, "login_probe", lambda timeout: (True, "logged in"))
+    result = readiness(harness, env, fetch=lambda *a: latest)
+    assert result.state == "ready"
+    assert result.harness_version is not None
+    assert result.harness_version.installed == "2.1.0"
+    assert result.harness_version.latest == latest
+    assert result.harness_version.behind is (latest is not None)
+    drift = readiness(harness, env, pin=HarnessPin(kind="claude", version="2.0.0"), fetch=lambda *a: latest)
+    assert drift.state == "not_ready"
+    assert drift.harness_version == result.harness_version

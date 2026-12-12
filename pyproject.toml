@@ -952,6 +952,11 @@ ignore_imports = [
     "any_agent.readiness -> child_env",
     "any_agent.probe -> stream_proc",
     "any_agent.pin -> stream_proc",
+    # Read-only release checks use bounded process capture and the shared XDG cache convention.
+    "any_agent.version_check -> stream_proc",
+    "any_agent.version_check -> app_dirs",
+    # Disposable release evidence is replaced atomically so concurrent readiness calls never see a torn cache.
+    "any_agent.version_check -> atomic_io",
     "any_proc.run -> stream_proc",
     "any_proc.testing -> stream_proc",
     "git_porcelain.real -> stream_proc",
