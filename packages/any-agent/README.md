@@ -107,6 +107,16 @@ valid JSON does not establish execution success, and existing answer-grace/stand
 facts must not be replaced with an rc-only decision. Usage absent from the harness
 remains unknown; Summary.cost's default zero is not measured free cost.
 
+If harness summary construction fails, `RunOutcome.problems` retains an
+`AttemptProblem(stage="summary")` with the original exception. The result keeps
+the exit code, output, stderr, stream tail and observed reference, vendor diagnostic
+and usage. `finish_attempt` carries that raw result and problem into `AttemptResult`;
+its `answer` callback can supply an independently observed final answer.
+
+`harness.effort_levels(model)` returns `None` when local model information is
+unknown or unreadable. Callers accept the requested effort in that case; Codex
+launches pass the requested value through, including for models absent from its cache.
+
 `Summary.model` is the model id that actually answered (resolved, not the requested
 alias) and `Summary.harness_version` the CLI's own version; both are typed `str` fields (not `res` keys), `""` when the
 harness cannot tell. Claude reads them from the stream's `system/init` event, codex from

@@ -45,6 +45,13 @@ and process substitutions. `has_write_syntax` also flags executable substitution
 `Command.path_arguments` drops search expressions and printed text, and includes redirect targets.
 It is a heuristic projection, with no path expansion or filesystem resolution. The app owns path policy.
 
+Wrapper writes remain visible: `time -o FILE` (including attached/clustered short options) and
+`--output=FILE` contribute output targets. `nohup` is conservatively a potential `nohup.out` write,
+since terminal attachment is unknown. Plain `time` and `time -p` remain reads. Wrapper operands for
+`env -C`, `sudo`/`doas` select directories or read configuration; `xargs -a` reads input.
+`sudo -e` / `--edit` instead writes its file operands and is classified as a write.
+`nice`, `ionice`, `timeout`, `setsid` and `stdbuf` have no file-writing options in the wrapper table.
+
 `git_write(text)` returns a short description of the first recognized ref/index/worktree-changing
 Git command, or `None`. Unknown Git subcommands and malformed shell are outside that narrow detector;
 `None` is not authorization. Use `read_only_check` for read-only decisions, and keep actor permissions local.

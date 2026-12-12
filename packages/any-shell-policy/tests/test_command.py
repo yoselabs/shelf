@@ -46,6 +46,14 @@ def test_command_name_and_words() -> None:
     assert Command().name == ""
 
 
+@pytest.mark.parametrize("options", [("-o", "timing.txt"), ("-aotiming.txt",), ("--output=timing.txt",)])
+def test_wrapper_output_is_a_path_operand(options: tuple[str, ...]) -> None:
+    cmd = Command(argv=("env", "A=1", "time", *options, "cat", "input"))
+    assert cmd.words == ("cat", "input")
+    assert cmd.output_redirects == (">timing.txt",)
+    assert cmd.path_arguments == ("input", "timing.txt")
+
+
 def test_name_of_and_is_assign() -> None:
     assert name_of("/a/b/git") == "git"
     assert is_assign("A_1=x") and is_assign("A+=x") and is_assign("A=")
@@ -56,6 +64,13 @@ def test_name_of_and_is_assign() -> None:
     ("text", "writes"),
     [
         ("ls", False),
+        ("time -o timing.txt cat input", True),
+        ("time -a -o timing.txt cat input", True),
+        ("time --output=timing.txt cat input", True),
+        ("env -S 'time -otiming.txt cat input'", True),
+        ("nohup cat input", True),
+        ("time -p cat input", False),
+        ("time cat input", False),
         ("echo x > f", True),
         ("echo x >> f", True),
         ("echo x &> f", True),

@@ -1,6 +1,6 @@
 [project]
 name = "any-agent"
-version = "0.28.0"
+version = "0.28.1"
 description = "Headless agent CLIs (claude, codex, opencode, pi) behind one Harness protocol: launch spec, each stream line parsed once into typed events, a supervisor that spawns in a session of its own, watches silence, answer grace, stall, the CLI's own log and the network, stops the whole tree, and one outcome ladder from vendor words to a reason."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -33,4 +33,6 @@ extend = "../../pyproject.toml"
 "src/**" = ["FBT001", "FBT002", "FBT003", "ARG002", "PLR0917"]
 # The attempt boundary retains arbitrary execution/callback failures as typed problems and re-raises cancellation after cleanup.
 "src/any_agent/attempt.py" = ["BLE001"]
+# Summary failures retain the completed execution and original exception as a typed problem.
+"src/any_agent/supervisor.py" = ["BLE001"]
 "tests/**" = ["ANN", "ARG", "S101", "S104", "S105", "S106", "PLR2004", "PLR0915", "PYI034", "TRY300", "TRY301", "FBT", "SLF", "INP", "T201"]

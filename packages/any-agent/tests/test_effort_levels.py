@@ -3,6 +3,9 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from any_agent import LaunchInputs
 from any_agent.harnesses import ClaudeHarness, CodexHarness, OpenCodeHarness
 from any_agent.testing import FakeEffortLevels
 
@@ -37,3 +40,36 @@ def test_claude_names_the_cli_levels_and_opencode_cannot_tell():
 def test_the_fake_answers_per_model():
     fake = FakeEffortLevels({"m": ("low", "high"), "n": None})
     assert (fake.effort_levels("m"), fake.effort_levels("n"), fake.effort_levels("z")) == (("low", "high"), None, None)
+
+
+@pytest.mark.parametrize("body", [None, "{not json", '{"models": []}'])
+@pytest.mark.parametrize("sealed", [False, True])
+def test_unknown_levels_preserve_requested_effort_on_launch(tmp_path, body, sealed):
+    h = codex(tmp_path, body)
+    assert h.effort_levels("new-model") is None
+    spec = h.launch_spec(
+        LaunchInputs(
+            exe="codex",
+            cwd=str(tmp_path),
+            model="new-model",
+            effort="ultra",
+            prompt="brief",
+            env={"HOME": str(tmp_path)},
+            sealed=sealed,
+        )
+    )
+    try:
+        assert 'model_reasoning_effort="ultra"' in spec.argv
+    finally:
+        h.cleanup()
+
+
+def test_unreadable_cache_is_unknown(tmp_path):
+    (tmp_path / "models_cache.json").mkdir()
+    assert codex(tmp_path, None).effort_levels("new-model") is None
+
+
+@pytest.mark.parametrize("levels", [[{"effort": 42}], [{"effort": "high"}, None], "high", []])
+def test_malformed_cached_levels_are_unknown(tmp_path, levels):
+    body = json.dumps({"models": [{"slug": "new-model", "supported_reasoning_levels": levels}]})
+    assert codex(tmp_path, body).effort_levels("new-model") is None
