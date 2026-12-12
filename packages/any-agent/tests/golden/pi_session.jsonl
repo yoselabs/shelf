@@ -1,0 +1,13 @@
+{"type":"session","version":3,"id":"session-1","cwd":"/work"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_update","usage":{"input":1000,"output":1000}}
+{"type":"message_end","message":{"role":"assistant","timestamp":1,"provider":"openai","model":"gpt-4o-mini","content":[{"type":"thinking","thinking":"Check the command"},{"type":"toolCall","id":"b1","name":"bash","arguments":{"command":"echo OK"}}],"stopReason":"toolUse","usage":{"input":10,"output":3,"cacheRead":2,"cacheWrite":1,"cost":{"total":0.001}}}}
+{"type":"tool_execution_start","toolCallId":"b1","toolName":"bash","args":{"command":"echo OK"}}
+{"type":"tool_execution_end","toolCallId":"b1","toolName":"bash","result":{"content":[{"type":"text","text":"OK"}],"details":{}},"durationMs":25,"isError":false}
+{"type":"turn_end","message":{"role":"assistant","usage":{"input":10,"output":3}}}
+{"type":"turn_start"}
+{"type":"message_end","message":{"role":"assistant","timestamp":2,"provider":"openai","model":"gpt-4o-mini","content":[{"type":"text","text":"OK"}],"stopReason":"stop","usage":{"input":20,"output":4,"cacheRead":3,"cacheWrite":1,"cost":{"total":0.002}}}}
+{"type":"turn_end","message":{"role":"assistant","usage":{"input":20,"output":4}}}
+{"type":"agent_end","willRetry":false}
+{"type":"agent_settled","aborted":false}
