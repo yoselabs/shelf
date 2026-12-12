@@ -62,8 +62,8 @@ def _commands(lexed: Lexed, depth: int) -> list[Command] | None:
         inner = _parse(script, depth + 1)
         if inner is None:
             return None
-        if cmd.redirects:
-            out.append(Command(redirects=cmd.redirects))
+        if cmd.redirects or cmd.output_redirects:
+            out.append(Command(redirects=tuple(dict.fromkeys(cmd.redirects + cmd.output_redirects))))
         out.extend(inner)
     return out
 
@@ -114,4 +114,7 @@ def strip_heredocs(text: str) -> str:
 def has_write_syntax(text: str) -> bool:
     """Exposed writes, executable substitutions or malformed syntax; quoted literals are data."""
     regions = shell_text(text)
-    return regions is None or regions.writes or bool(regions.substitutions)
+    if regions is None or regions.writes or regions.substitutions:
+        return True
+    commands = parse(text)
+    return commands is None or any(cmd.output_redirects for cmd in commands)

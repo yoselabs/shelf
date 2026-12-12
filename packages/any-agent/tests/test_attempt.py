@@ -115,6 +115,8 @@ def test_golden_final_answer_survives_real_run_postprocessing_failure(stage, tmp
     stream = (Path(__file__).parent / "golden" / "attempt_answer.jsonl").read_text()
     env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
     harness = ClaudeHarness(env=env)
+    harness.evidence.ref = "vendor-session"
+    harness.evidence.tokens = {"input_tokens": 12, "output_tokens": 4}
 
     class Sink(NullSink):
         final_text = ""
@@ -141,7 +143,47 @@ def test_golden_final_answer_survives_real_run_postprocessing_failure(stage, tmp
     assert result.outcome.state == "done"
     assert result.summary.text == "fake answer"
     assert result.problems[0].error is error
-    assert result.problems[0].stage == ("execute" if stage == "summary" else "export")
+    assert result.problems[0].stage == stage
+    assert result.raw is not None
+    assert result.raw.rc == 0
+    assert "fake answer" in result.raw.out
+    if stage == "summary":
+        assert result.raw.stream_tail
+        assert result.summary.res["ref"] == harness.evidence.ref
+        assert result.summary.res["tokens"] == harness.evidence.tokens
+        assert result.summary.res["ref"] == "vendor-session"
+        assert result.summary.tail == result.raw.out
+
+
+@pytest.mark.parametrize("rc", [0, 7])
+def test_summary_failure_retains_execution_without_an_answer(rc, tmp_path, monkeypatch):
+    harness = ClaudeHarness(env={"HOME": str(tmp_path)})
+    harness.evidence.ref = "session"
+    harness.evidence.tokens = {"input_tokens": 9}
+    harness.evidence.error = "vendor diagnostic"
+    error = RuntimeError("summary failed")
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(harness, "summary", fail)
+    spec = LaunchSpec(
+        argv=[sys.executable, "-c", f"import sys; print('raw output'); print('raw error', file=sys.stderr); sys.exit({rc})"],
+        cwd=str(tmp_path),
+        env={"HOME": str(tmp_path)},
+        stdin="",
+    )
+    result = finish_attempt(harness, lambda: run(harness, spec, 10), {})
+    assert result.outcome.state == "failed"
+    assert result.raw is not None
+    assert result.raw.rc == result.summary.rc == rc
+    assert result.raw.out == result.summary.tail == "raw output\n"
+    assert result.raw.err == result.summary.stderr == "raw error\n"
+    assert result.summary.vendor == "vendor diagnostic"
+    assert result.summary.res["ref"] == "session"
+    assert result.summary.res["tokens"] == {"input_tokens": 9}
+    assert result.problems[0].stage == "summary"
+    assert result.problems[0].error is error
 
 
 def test_cancellation_and_cleanup_failure_both_propagate_after_persistence(tmp_path, monkeypatch):

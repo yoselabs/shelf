@@ -30,7 +30,7 @@ class AttemptOutcome:
 class AttemptProblem:
     """An operation that failed, with its original exception and traceback preserved."""
 
-    stage: Literal["execute", "answer", "export", "transcript", "cleanup", "persist"]
+    stage: Literal["execute", "summary", "answer", "export", "transcript", "cleanup", "persist"]
     error: Exception
 
 
@@ -86,6 +86,26 @@ def _transcript(harness: Harness, env: dict[str, str], ref: str | None, problems
         return Transcript(reason=f"transcript: {exc}")
 
 
+def _recover_summary(result: AttemptResult, answer: Callable[[], str] | None, problems: list[AttemptProblem]) -> AttemptResult:
+    if not problems:
+        return result
+    if answer is not None:
+        try:
+            result.summary.text = answer()
+        except Exception as exc:
+            problems.append(AttemptProblem(stage="answer", error=exc))
+    if result.outcome.state != "done":
+        return result
+    return replace(
+        result,
+        outcome=AttemptOutcome(
+            state="done" if result.summary.text else "failed",
+            reason="" if result.summary.text else "summary",
+            detail=str(problems[0].error),
+        ),
+    )
+
+
 def finish_attempt(
     harness: Harness,
     execute: Callable[[], RunOutcome],
@@ -107,7 +127,9 @@ def finish_attempt(
     try:
         try:
             raw = execute()
+            problems.extend(raw.problems)
             result = replace(result, raw=raw, summary=raw.summary, outcome=attempt_outcome(raw))
+            result = _recover_summary(result, answer, problems)
         except Exception as exc:
             problems.append(AttemptProblem(stage="execute", error=exc))
             text = ""

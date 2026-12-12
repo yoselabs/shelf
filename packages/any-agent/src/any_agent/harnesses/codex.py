@@ -104,7 +104,10 @@ class CodexHarness(Quiet):
             return None
         for m in objs(obj(raw).get("models")):
             if m.get("slug") == model:
-                levels = tuple(text(x.get("effort")) for x in objs(m.get("supported_reasoning_levels")))
+                cached = m.get("supported_reasoning_levels")
+                if not isinstance(cached, list):
+                    return None
+                levels = tuple(opt_str(obj(x).get("effort")) or "" for x in cached)
                 return levels if levels and all(levels) else None
         return None
 

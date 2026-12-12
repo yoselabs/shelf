@@ -24,6 +24,7 @@ from stream_proc import Pump
 from any_agent import events as ev
 from any_agent import procs, watch
 from any_agent._json import mutable, record
+from any_agent.attempt import AttemptProblem
 from any_agent.errors import AnyAgentError
 from any_agent.protocol import Harness, LaunchSpec, Summary
 from any_agent.stop import StopReason
@@ -166,6 +167,7 @@ class RunOutcome:
     summary: Summary = field(default_factory=Summary)
     stream_tail: list[str] = field(default_factory=list)
     worker: procs.Worker | None = None
+    problems: tuple[AttemptProblem, ...] = ()
 
 
 class LaneGoneWatcher:
@@ -332,7 +334,7 @@ class Supervisor:
             return None
         try:
             hook(*args)
-        except BaseException as e:  # noqa: BLE001 - kept to be raised after the stop, which a hook never forbids
+        except BaseException as e:  # kept to be raised after the stop, which a hook never forbids
             return e
         return None
 
@@ -457,9 +459,33 @@ class Supervisor:
         ):  # we stopped it, but a shell wrapper can exit 0 in the instant its child dies, before our kill lands: it was killed all the same
             rc = -signal.SIGKILL
         o.rc, o.out, o.err, o.stop, o.watch = rc, out, err, self.turn.stop, self.now
-        o.summary = self.hx.summary(rc, out, err, self.turn.stop, o.timed_out)
+        try:
+            o.summary = self.hx.summary(rc, out, err, self.turn.stop, o.timed_out)
+        except Exception as exc:
+            o.problems = (AttemptProblem(stage="summary", error=exc),)
+            e = self.hx.evidence
+            o.summary = Summary(
+                rc=rc,
+                stderr=err,
+                tail=out,
+                vendor=e.error,
+                work=e.work,
+                res={
+                    "ref": e.ref,
+                    "tokens": e.tokens,
+                    "cumulative": e.cumulative,
+                    "turns": e.turns,
+                    "requests": e.requests,
+                    "context_k": e.context_k,
+                    "usage_incomplete": True,
+                },
+                model=e.model,
+                harness_version=e.harness_version,
+                harness=self.hx.kind,
+                effort=e.effort,
+            )
         if (
-            self.now.why or self.turn.stop or o.timed_out
+            self.now.why or self.turn.stop or o.timed_out or o.problems
         ):  # the raw tail of the stream, so the call record shows what the CLI last said before it was stopped
             o.stream_tail = watch.tail(out)
         self.live.end(end_status(o.timed_out, self.now.why if self.now.why == "hung" else None, self.turn.stop, rc), o.summary.cost or None)

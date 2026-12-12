@@ -57,7 +57,10 @@ class Grammar:
             elif head in _PREFIXES or (head in _CLOSERS and i + 1 == len(words)):
                 i += 1
             elif head == "time" and (i + 1 == len(words) or not words[i + 1].startswith("-") or words[i + 1] in {"-p", "--"}):
-                i = _timing_options_end(words, i + 1)
+                end = _timing_options_end(words, i + 1)
+                if words[i + 1 : i + 2] != ["--"] and end < len(words) and words[end].startswith("-"):
+                    break
+                i = end
             elif head == "function":
                 i += 2
             elif head in {"for", "select"} or raw.ending == "(" or (any(c in head for c in "*?[") and head != "["):

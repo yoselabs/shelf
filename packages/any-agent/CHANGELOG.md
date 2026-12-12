@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.28.1: summary failures return `RunOutcome.problems` (`AttemptProblem(stage="summary")`) with raw rc, output tail, stderr, vendor diagnostics, reference and usage retained; `finish_attempt` carries those problems and an independently observed final answer. Unknown, unreadable or malformed Codex model caches return None (including malformed effort entries); requested effort passes through sealed and regular launches.
+
 AI-facing only: one line per contract-shape change, arrow notation. No prose, no rationale
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
