@@ -114,6 +114,42 @@ the thread's rollout file, opencode always reports `""`. `Summary.harness` names
 reasoning effort the run used (codex: the rollout's own value, else what the launch asked for;
 `""` for none). Store them per attempt to compare workflows.
 
+Finished command activities carry `output` (the last 1500 characters by default),
+`output_truncated`, and a typed `reason`. Set `Timeline(output_cap=3000)` for a larger
+tail; the cap must be positive. Classification uses the full output before cutting.
+`None` output means unreported; `""` means reported empty. The JSON codec adds optional
+`out`, `out_cut` (true when cut), and `reason` keys; old lines decode with unknown evidence,
+and readers that ignore unknown keys keep working. Existing `duration_ms` uses the
+harness's measurement when present, otherwise the paired start/end arrival times.
+An unreported exit remains `None`, distinct from zero.
+
+`from any_agent.command import CommandReason, classify_command` gives the pure command
+classifier: `classify_command(exit_code, output=None, *, signal=None)`.
+Its closed reasons are `denied`, `crashed`, `missing_tool`, `missing_file`, `network`,
+`failed`, `ok`. A measured signal or negative exit wins; zero is ok despite diagnostic
+words in successful output. Otherwise first diagnostic wins in the order above;
+exit >= 128 needs signal words for a crash. Shell/env executable lookup and missing
+Python modules identify missing tools; other ENOENT text identifies missing path
+arguments. These are text heuristics, never authorization to retry. Unknown exit with
+no diagnostic returns `None`. This classification describes one command; the run's
+`classify` remains the vendor/supervisor outcome ladder.
+
+All three harnesses provide output when their stream carries it: Codex
+`aggregated_output`, Claude Bash `tool_result.content`, OpenCode shell `state.output`
+or `state.error`. No harness promises every command has output. Claude does not report
+a numeric successful command exit; its `is_error` becomes 1 on error, otherwise unknown.
+OpenCode's extra provisional subcommand rows have no separate output; only the first
+completed row gets the tool's output. Vendor selection (DeepSeek, Grok, ZAI) uses the
+same OpenCode stream parser.
+
+Per-run usage already shares `Summary.usage()` (`input`, `cached`, `output`, `requests`,
+`cumulative`, `incomplete`) and `Summary.res["turns"]` across all three harnesses.
+Turns count Claude's `num_turns`, Codex's completed turns, or OpenCode's token-bearing
+steps; these units differ. Unreported counts remain unknown. A killed Claude run can
+retain per-message token usage without a result/turn count; a killed Codex run can
+retain rollout usage without a completed turn. OpenCode needs a token-bearing
+`step_finish` to report counts; no provider's missing counts are estimated.
+
 `any_agent.testing.FakeRun(outcome, refs=())` substitutes for the four-positional-
 argument `run(harness, spec, timeout, hooks)` call. Supply an explicit outcome.worker;
 the fake calls started, delivers refs, then returns that same raw outcome. It records

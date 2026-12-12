@@ -290,7 +290,7 @@ class ClaudeHarness(Quiet):
             if b.get("type") != "tool_result" or ident not in self.open:
                 continue
             shell, name, arg = self.open.pop(ident)
-            res = text_of(b.get("content"))
+            res = None if b.get("content") is None else text_of(b.get("content"))
             out.append(
                 ev.CmdEnd(id=ident, text=arg, exit=1 if b.get("is_error") else None, out=res)
                 if shell
