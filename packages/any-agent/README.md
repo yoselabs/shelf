@@ -36,9 +36,14 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
   subscription run would need an API key) and raises `ValueError` if it would. `LaunchInputs.auth` picks exactly one of two modes:
   `subscription` (default; `claude.launch_env` drops `ANTHROPIC_API_KEY` so the run stays on the login) or `api_key` (the key must be in
   the environment, else `ValueError`). `ClaudeHarness.launch_spec` applies both.
-- **A sealed launch is a pure completion.** `LaunchInputs.sealed=True` makes claude and codex take only `system` and `prompt`: no tools, MCP,
-  skills, hooks, memory, user or project instructions, one turn, an empty temp cwd. The default for completions (any-llm); an agent leaves it
-  off. Call `harness.cleanup()` afterwards to remove the directory.
+- **A sealed launch is a completion without usable tools.** `LaunchInputs.sealed=True` uses an empty temp cwd and ignores ambient
+  configuration. Claude disables tools directly. Codex CLI **0.177.3** disables shell, web, image, browser, agent and plugin tools;
+  a built-in, failure-blocking `PreToolUse` hook denies every remaining call, including model-exposed `apply_patch` and resource tools.
+  Tool definitions may remain visible; their calls are refused. An isolated `CODEX_HOME` links authentication without reading it and
+  inherits no user hooks, skills or session storage. The default for completions (any-llm); an agent leaves it off.
+  Call `harness.cleanup()` afterwards to remove both temporary directories. Reverify the CLI pin when upgrading; managed hooks
+  remain authoritative. Live probes confirmed shell reads before the fix, then absent shell access and hook-denied patch, clock
+  and resource-list calls after it.
 - **`run` supervises, the caller injects.** What it needs from the caller comes as callables, never as imports: `live` (a
   `LiveSink`: `started/feed/poll/end`), `gone() -> (why, msg) | None` (the lane was marked out, why = limit|credit|logged_out: stop and say why), `policy(event) -> str | None`
   (a command names a secret path: stop before it uses what it read), `net_up() -> bool` (one probe once the worker has waited

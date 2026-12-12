@@ -238,9 +238,16 @@ def test_claude_child_gets_an_allow_list_not_the_whole_environment(monkeypatch, 
 
 def test_codex_child_gets_an_allow_list_not_the_whole_environment(monkeypatch, tmp_path):
     provider = importlib.import_module("any_llm.providers.codex_cli")
-    kept = {"HTTPS_PROXY": "p", "CODEX_HOME": "/codex", "LANG": "C"}
-    env = _launched_env(provider, monkeypatch, provider.CodexCliAdapter(env={**_env(tmp_path, "codex"), **kept, **_AMBIENT}))
+    kept = {"HTTPS_PROXY": "p", "LANG": "C"}
+    original_home = str(tmp_path / "codex-home")
+    env = _launched_env(
+        provider,
+        monkeypatch,
+        provider.CodexCliAdapter(env={**_env(tmp_path, "codex"), **kept, "CODEX_HOME": original_home, **_AMBIENT}),
+    )
     assert {k: env[k] for k in kept} == kept
+    assert env["CODEX_HOME"] != original_home  # sealed completion isolates configuration, retaining authentication by link
+    assert not Path(env["CODEX_HOME"]).exists()  # the adapter cleaned up its temporary home
     assert "HOME" in env
     assert not set(_AMBIENT) & set(env)
 
