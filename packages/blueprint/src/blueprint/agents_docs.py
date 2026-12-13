@@ -7,6 +7,7 @@ repo moves its own text to AGENTS.md (outside the markers) or to `[agents]`, and
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from hashlib import sha256
@@ -34,6 +35,20 @@ HAND_WRITTEN = (
 )
 _LINK = re.compile(r"docs/agents/([a-z0-9-]+)\.md")
 _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
+
+
+def _failure(path: str, action: str, exc: UnicodeDecodeError | OSError) -> ModuleNotFoundError:
+    reason = "invalid UTF-8" if isinstance(exc, UnicodeDecodeError) else (exc.strerror or type(exc).__name__).lower()
+    return ModuleNotFoundError(f"cannot {action} agent doc {path}: {reason}", path=path)
+
+
+def _read_doc(repo: Path, path: str) -> str | None:
+    try:
+        return (repo / path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except (UnicodeDecodeError, OSError) as exc:
+        raise _failure(path, "read", exc) from exc
 
 
 def names(repo: Path) -> list[str]:
@@ -88,7 +103,12 @@ def require_templates(repo: Path) -> Path:
     # Only declared retirements may disappear from the old block; the new block always needs its templates.
     linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
     folder = template.require_templates(f"agents/{name}.md" for name in linked)
-    _unlinked(repo, {f"{template.FOLDER}/{name}.md" for name in names(repo)})
+    known = {f"{template.FOLDER}/{name}.md" for name in names(repo)}
+    for doc in sorted(known):
+        _read_doc(repo, doc)
+    for doc, edited in _unlinked(repo, known).items():
+        if not edited and not os.access((repo / doc).parent, os.W_OK | os.X_OK):
+            raise _failure(doc, "remove", PermissionError(13, "permission denied"))
     return folder
 
 
@@ -119,13 +139,8 @@ def _unlinked(repo: Path, known: set[str]) -> dict[str, bool]:
             path = f"{template.FOLDER}/{target.name}"
             if path in known:
                 continue
-            try:
-                current = target.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError) as exc:
-                reason = "invalid UTF-8" if isinstance(exc, UnicodeDecodeError) else str(exc)
-                message = f"cannot read agent doc {path}: {reason}"
-                raise ModuleNotFoundError(message) from exc
-            if current.startswith(HEADER):
+            current = _read_doc(repo, path)
+            if current is not None and current.startswith(HEADER):
                 stale[path] = _edited(current)
     return stale
 
@@ -159,10 +174,14 @@ def drift(repo: Path) -> list[str]:
         return [str(exc)]
     found = [f"{path}: set `{key}` under [agents] in {STATE_FILE}" for path, keys in missing.items() for key in keys]
     for path, text in texts.items():
-        target = repo / path
-        if not target.is_file():
+        try:
+            current = _read_doc(repo, path)
+        except ModuleNotFoundError as exc:
+            found.append(str(exc))
+            continue
+        if current is None:
             found.append(f"{path}: missing")
-        elif (current := target.read_text(encoding="utf-8")) != text:
+        elif current != text:
             if current.startswith(_LEGACY_HEADER):
                 why = _LEGACY_DRIFT
             else:
@@ -183,16 +202,24 @@ def write(repo: Path) -> list[str]:
     changed: list[str] = []
     for path, text in texts.items():
         target = repo / path
-        if target.is_file():
-            current = target.read_text(encoding="utf-8")
-            if current == text or not _ours(current, text):
-                continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        current = _read_doc(repo, path)
+        if current is not None and (current == text or not _ours(current, text)):
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            raise _failure(path, "write", exc) from exc
         changed.append(path)
     for path, edited in stale.items():
         if edited:
             continue
-        (repo / path).unlink()
+        current = _read_doc(repo, path)
+        if current is None or not current.startswith(HEADER) or _edited(current):
+            continue
+        try:
+            (repo / path).unlink(missing_ok=True)
+        except OSError as exc:
+            raise _failure(path, "remove", exc) from exc
         changed.append(f"{path} (removed)")
     return changed

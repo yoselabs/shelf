@@ -269,7 +269,7 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     repo = repo.expanduser().resolve()
     if agents_block.on(repo):
         try:
-            agents_docs.require_templates(repo)
+            agents_docs.rendered(repo)
         except ModuleNotFoundError as exc:
             sys.stderr.write(f"init: {exc}\n")
             return 2
@@ -287,7 +287,11 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
     steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
-    written = _apply(repo, profile.stacks, steps, env, hooks=hooks)
+    try:
+        written = _apply(repo, profile.stacks, steps, env, hooks=hooks)
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"init: {exc}\n")
+        return 2
     _out("apply: " + (", ".join(written) if written else "nothing to write"))
     has_beads = beads or (repo / ".beads").is_dir()
     # Beads is the owner's choice: until it is made, its rows are a suggestion, not something init failed to set up.

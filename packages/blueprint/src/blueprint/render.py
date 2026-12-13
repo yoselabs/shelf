@@ -409,7 +409,7 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
 def write(repo: Path) -> list[str]:
     """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest)."""
     if agents_block.on(repo):
-        agents_docs.require_templates(repo)
+        agents_docs.rendered(repo)
     rendered = parts(repo)
     (repo / FOLDER).mkdir(parents=True, exist_ok=True)
     changed: list[str] = []
@@ -468,7 +468,7 @@ def drift(repo: Path) -> list[str]:
         try:
             agents_docs.require_templates(repo)
         except ModuleNotFoundError as exc:
-            return [f"  AGENTS.md: {exc}"]
+            return [f"  {exc}" if exc.path else f"  AGENTS.md: {exc}"]
     rendered = parts(repo)
     found: list[str] = []
     for name, text in rendered.items():

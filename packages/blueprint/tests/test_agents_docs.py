@@ -345,12 +345,115 @@ def test_unreadable_stale_doc_refuses_before_any_write(
                 assert len(message.splitlines()) == 1
         assert "docs/agents/stale.md" in message
         assert "cannot read" in message
-        assert ("invalid UTF-8" if unreadable == "utf-8" else "Permission denied") in message
+        assert ("invalid UTF-8" if unreadable == "utf-8" else "permission denied") in message
         assert "Traceback" not in message
     finally:
         stale.chmod(mode)
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("command", ["render", "init", "check"])
+@pytest.mark.parametrize("problem", ["utf-8", "permission", "directory", "unlink"])
+def test_agent_doc_io_failure_is_clean_and_preserves_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, problem: str
+) -> None:
+    """shelf-nbmm.31: bad linked targets and unremovable stale docs refuse before writes."""
+    if problem in {"permission", "unlink"} and os.geteuid() == 0:
+        pytest.skip("root bypasses mode permissions")
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    (root / ".config/blueprint/base.just").unlink()
+    target = root / "docs/agents/gate.md"
+    if problem == "utf-8":
+        target.write_bytes(b"\xff")
+    elif problem == "directory":
+        target.unlink()
+        target.mkdir()
+    elif problem == "unlink":
+        target = root / "docs/agents/stale.md"
+        target.write_text(LEGACY_HEADER + "stale\n")
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+    restricted = target.parent if problem == "unlink" else target
+    mode = restricted.stat().st_mode
+    if problem in {"permission", "unlink"}:
+        restricted.chmod(0 if problem == "permission" else 0o555)
+    try:
+        if command == "init":
+            code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+        else:
+            code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
+        assert code == (1 if command == "check" else 2)
+        message = capsys.readouterr().err
+        assert str(target.relative_to(root)) in message
+        reason = {"utf-8": "invalid UTF-8", "directory": "is a directory", "permission": "permission denied", "unlink": "permission denied"}
+        assert reason[problem] in message
+        assert "Traceback" not in message
+        assert str(root) not in message
+        assert "[Errno" not in message
+        assert "AGENTS.md:" not in message
+        if command != "check":
+            assert len(message.splitlines()) == 1
+    finally:
+        restricted.chmod(mode)
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize("change", ["edited", "hand-written", "gone", "denied"])
+def test_stale_doc_changes_during_render_are_handled_safely(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, change: str
+) -> None:
+    """shelf-nbmm.31: cleanup preserves concurrent edits and diagnoses late unlink failures."""
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    stale = root / "docs/agents/stale.md"
+    linked = root / "docs/agents/gate.md"
+    content = linked.read_text()
+    stale.write_text(content)
+    linked.write_text(LEGACY_HEADER + "outdated\n")
+    part = root / ".config/blueprint/base.just"
+    part.unlink()
+    original_write = type(part).write_text
+    original_unlink = type(stale).unlink
+
+    def write(path: Path, text: str, encoding: str | None = None, errors: str | None = None, newline: str | None = None) -> int:
+        if path == linked and change in {"edited", "hand-written"}:
+            stale.write_text(content + "owner's edit\n" if change == "edited" else "owner's replacement\n")
+        return original_write(path, text, encoding=encoding, errors=errors, newline=newline)
+
+    def unlink(path: Path, *, missing_ok: bool = False) -> None:
+        if path == stale:
+            if change == "denied":
+                raise PermissionError(13, "Permission denied", str(path))
+            if change == "gone":
+                original_unlink(path)
+        original_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(type(part), "write_text", write)
+    monkeypatch.setattr(type(stale), "unlink", unlink)
+    if command == "init":
+        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+    else:
+        code = main(["gate", "render", "--repo", str(root)])
+    message = capsys.readouterr().err
+    assert "Traceback" not in message
+    if change == "denied":
+        assert code == 2
+        assert message.strip() == f"{command}: cannot remove agent doc docs/agents/stale.md: permission denied"
+        assert stale.read_text() == content
+    else:
+        assert code == (1 if command == "init" else 0)
+        if change == "gone":
+            assert not stale.exists()
+        else:
+            assert stale.read_text() == (content + "owner's edit\n" if change == "edited" else "owner's replacement\n")
 
 
 @pytest.mark.parametrize("command", [("gate", "render"), ("init",)])
