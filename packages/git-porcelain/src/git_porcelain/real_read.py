@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final
 
 from git_porcelain import ignore_rules, real_cache, real_env, real_parse
 from git_porcelain.api import Diff, Dirty, Health, LogEntry, Relation, RepoIdentity, Sha, Snapshot, Tree, TreeId, WorktreeInfo
-from git_porcelain.errors import MissingRemote, MissingRevision, NotRegularFile
+from git_porcelain.errors import GitUnavailable, MissingRemote, MissingRevision, NotRegularFile
 from git_porcelain.real_done import unavailable
 from git_porcelain.repo_paths import unsafe_repo_path
 from git_porcelain.revision_validation import validate_revisions
@@ -34,6 +34,7 @@ __all__ = [
     "landed",
     "read_objects",
     "read_regular",
+    "read_regular_many",
     "relate",
     "snapshot",
     "tree",
@@ -149,8 +150,8 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
             if "\n" in rev:
                 return None
             done = repo.run(repo.path, "cat-file", "--batch-check", stdin=f"{rev}\n")
-            oid, _, kind = done.out.partition(" ")
-            return Sha(oid) if kind.startswith("tree ") else None
+            entry = real_parse.parse_cat_file_check(done.raw, rev)
+            return entry[0] if entry is not None and entry[1] == "tree" else None
         for kind in ("commit", "tree"):
             done = repo.try_run(repo.path, "rev-parse", "--verify", "-q", "--end-of-options", f"{rev}^{{{kind}}}")
             if done.rc == 0 and done.out.strip():
@@ -163,7 +164,8 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
 
     def build() -> Tree:
         def lister() -> dict[str, tuple[str, Sha]]:
-            return real_parse.parse_ls_tree(repo.run(repo.path, "ls-tree", "-r", "-z", sha).out)
+            listing = repo.run(repo.path, "ls-tree", "-r", "-z", sha).raw
+            return real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"), sha)
 
         def reader(path: str) -> bytes | None:
             done = repo.try_run(repo.path, "cat-file", "blob", f"{sha}:{path}")
@@ -183,7 +185,7 @@ def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
     parts = path.split("/")
     for depth, part in enumerate(parts):
         listing = repo.run(repo.path, "--literal-pathspecs", "ls-tree", "-z", current, "--", part).raw
-        entries = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"))
+        entries = real_parse.parse_ls_tree_root(listing.decode("utf-8", "surrogateescape"), current)
         entry = entries.get(part)
         if entry is None:
             return None
@@ -194,6 +196,72 @@ def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
         elif mode not in {"100644", "100755"}:
             raise NotRegularFile(path, rev, resolved, mode)
     return repo.run(repo.path, "cat-file", "blob", current).raw
+
+
+def read_regular_many(repo: RealRepo, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
+    """Read regular entries in at most d + 2 Git calls for d path components; refuse in input order."""
+    for path in paths:
+        if why := unsafe_repo_path(path):
+            raise ValueError(why)
+    resolved = repo.commit(rev)
+    if not paths:
+        return {}
+    entries, failures = _regular_entries(repo, rev, resolved, paths)
+    blobs: dict[str, Sha] = {}
+    for path in paths:
+        if path in failures:
+            break
+        if (entry := entries.get(path)) is not None:
+            blobs[path] = entry[1]
+    contents: dict[str, bytes | GitUnavailable] = {}
+    if blobs:
+        names = list(dict.fromkeys(blobs.values()))
+        done = repo.run(repo.path, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in names))
+        contents = real_parse.parse_cat_file_object_outcomes(done.raw, names, b"blob")
+    result: dict[str, bytes | None] = {}
+    for path in paths:
+        if path in failures:
+            raise failures[path]
+        content = contents[blobs[path]] if path in blobs else None
+        if isinstance(content, GitUnavailable):
+            raise content
+        result[path] = content
+    return result
+
+
+def _regular_entries(
+    repo: RealRepo, rev: str, resolved: Sha, paths: Sequence[str]
+) -> tuple[dict[str, tuple[str, Sha]], dict[str, GitUnavailable | NotRegularFile]]:
+    listing = repo.run(repo.path, "--literal-pathspecs", "ls-tree", "-z", resolved).raw
+    root = real_parse.parse_ls_tree_root(listing.decode("utf-8", "surrogateescape"), resolved)
+    trees: dict[str, dict[str, tuple[str, Sha]] | GitUnavailable] = {}
+    frontier: dict[str, tuple[dict[str, tuple[str, Sha]] | GitUnavailable, list[str]]] = {
+        path: (root, path.split("/")) for path in dict.fromkeys(paths)
+    }
+    entries: dict[str, tuple[str, Sha]] = {}
+    failures: dict[str, GitUnavailable | NotRegularFile] = {}
+    while frontier:
+        descend: dict[str, tuple[Sha, list[str]]] = {}
+        for path, (tree_entries, parts) in frontier.items():
+            if isinstance(tree_entries, GitUnavailable):
+                failures[path] = tree_entries
+                continue
+            entry = tree_entries.get(parts[0])
+            if entry is None:
+                continue
+            mode, oid = entry
+            if len(parts) > 1 and mode == "040000":
+                descend[path] = (oid, parts[1:])
+            elif len(parts) > 1 or mode not in {"100644", "100755"}:
+                failures[path] = NotRegularFile(path, rev, resolved, mode)
+            else:
+                entries[path] = entry
+        names = list(dict.fromkeys(oid for oid, _ in descend.values() if oid not in trees))
+        if names:
+            done = repo.run(repo.path, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in names))
+            trees.update(real_parse.parse_cat_file_tree_outcomes(done.raw, names))
+        frontier = {path: (trees[oid], parts) for path, (oid, parts) in descend.items()}
+    return entries, failures
 
 
 def read_objects(repo: RealRepo, names: Sequence[str]) -> list[bytes | None]:
@@ -321,7 +389,8 @@ def diff(wt: RealWorktree, a: str, b: str, *, include: tuple[str, ...], exclude:
 
 def dirty(wt: RealWorktree, base: str | None, ignored_under: tuple[str, ...]) -> Dirty:
     validate_revisions(*([base] if base is not None else []))
-    state = real_parse.parse_status(wt.run(_NO_LOCK, "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames").out)
+    status = wt.run(_NO_LOCK, "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames").raw
+    state = real_parse.parse_status(status.decode("utf-8", "surrogateescape"))
     ignored_by_base = _base_ignored(wt, base, state.untracked) if base is not None and state.untracked else frozenset()
     ignored: tuple[str, ...] = ()
     if ignored_under:
@@ -336,7 +405,7 @@ def _base_ignored(wt: RealWorktree, base: str, untracked: Sequence[str]) -> froz
         return frozenset()
     with tempfile.TemporaryDirectory() as folder:
         rules_file = Path(folder) / "rules"
-        rules_file.write_text("\n".join(rules) + "\n", encoding="utf-8")
+        rules_file.write_text("\n".join(rules) + "\n", encoding="utf-8", errors="surrogateescape")
         done = wt.try_run(
             "-c",
             f"core.excludesFile={rules_file}",
@@ -348,16 +417,19 @@ def _base_ignored(wt: RealWorktree, base: str, untracked: Sequence[str]) -> froz
         )
     if done.rc not in (0, 1):
         raise unavailable(("check-ignore",), done)
-    return frozenset(p for p in done.out.split("\0") if p)
+    return frozenset(p for p in done.raw.decode("utf-8", "surrogateescape").split("\0") if p)
 
 
 def _base_rules(wt: RealWorktree, base: str) -> tuple[str, ...]:
-    listing = wt.run("ls-tree", "-r", "--name-only", "-z", "--", base).out
+    tree = wt.repo.tree(base)
+    if tree is None:
+        msg = f"git ls-tree: missing revision {base}"
+        raise MissingRevision(msg)
     texts: dict[str, str] = {}
-    for path in (p for p in listing.split("\0") if ignore_rules.is_ignore_file(p)):
-        shown = wt.try_run("cat-file", "blob", f"{base}:{path}")
+    for path in (p for p in tree.files if ignore_rules.is_ignore_file(p)):
+        shown = wt.try_run("cat-file", "blob", f"{tree.sha}:{path}")
         if shown.rc == 0:
-            texts[path] = shown.out
+            texts[path] = shown.raw.decode("utf-8", "surrogateescape")
     return tuple(ignore_rules.flatten(texts))
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0
+
+- Fix 0.34.0 behaviour: base ignore rules now escape directory prefixes literally, including glob characters, backslashes, leading `!`/`#` and trailing spaces. UTF-8 names were affected too. A nested `.gitignore` directory containing CR or LF raises `GitUnavailable` naming the path, since a gitignore line cannot represent it.
+- Fix 0.34.0 behaviour: `read_regular` and `Tree.files` now refuse malformed `ls-tree` listings with `GitUnavailable`, including duplicate names, invalid modes, incomplete records and hashes of the wrong width. Recursive listings preserve distinct non-UTF-8 names with `surrogateescape` instead of lossy decoding.
+- New `Repo.read_regular_many(rev, paths) -> dict[str, bytes | None]`: the same mode checks, exact bytes, missing-path results and typed refusals as `read_regular`, with the first refusal or unavailable object raised in input order. Every path is validated before resolving the revision once; duplicate paths collapse, and empty input still validates the revision. Malformed subtree entries (including duplicate, empty or slash-containing names) raise `GitUnavailable` naming the tree object.
+- At most d + 2 Git calls regardless of path count, where d is the maximum number of path components: one revision resolution, one immediate root listing, at most d - 1 subtree batches, and one blob batch. Paths stay out of argv, avoiding argument-size limits for large batches; each needed subtree object is read once through batch stdin and unrelated subtrees stay unopened. Empty input needs only resolution; no regular blobs means no blob read. `FakeRepo` supports the same method within its existing mode fidelity.
+
 ## 0.34.0
 
 - New `Repo.read_regular(rev, path) -> bytes | None`: exact bytes of `100644` and `100755` entries from a resolved commit, including annotated tags; no working-tree access. Missing paths retain `Tree.read`'s `None` result.

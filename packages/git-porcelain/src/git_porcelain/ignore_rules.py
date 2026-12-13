@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from git_porcelain.errors import GitUnavailable
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -26,6 +28,9 @@ def flatten(files: Mapping[str, str]) -> list[str]:
     rules: list[str] = []
     for path in sorted(files, key=lambda p: (p.count("/"), p)):
         folder = path.removesuffix(".gitignore").rstrip("/")
+        if "\n" in folder or "\r" in folder:
+            msg = f"cannot represent ignore directory containing CR or LF in a gitignore line: {path!r}"
+            raise GitUnavailable(msg)
         for raw in files[path].splitlines():
             line = raw.rstrip()
             if not line or line.startswith("#"):
@@ -35,10 +40,11 @@ def flatten(files: Mapping[str, str]) -> list[str]:
 
 
 def _prefixed(line: str, folder: str) -> str:
+    prefix = literal_pattern(folder)
     negated = line.startswith("!")
     body = line.removeprefix("!")
     inner = body.rstrip("/")
-    rooted = f"/{folder}/{inner.removeprefix('/')}" if "/" in inner else f"/{folder}/**/{inner}"
+    rooted = f"{prefix}/{inner.removeprefix('/')}" if "/" in inner else f"{prefix}/**/{inner}"
     tail = "/" if body.endswith("/") else ""
     return ("!" if negated else "") + rooted + tail
 
