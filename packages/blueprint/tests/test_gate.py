@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from blueprint.concerns.gate import gate_clone
+from blueprint.config import SettingsConfig
 from blueprint.init import RECIPES
-from blueprint.model import FixedBy, Verdict
+from blueprint.model import Context, FixedBy, Profile, Verdict
 from blueprint.report import gate as gate_report
 from blueprint.report import markdown as markdown_report
 from blueprint.runner import run, run_audit
@@ -225,6 +226,113 @@ def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
     repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     assert _verdict(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("failed", "timed_out", "budget", "lfs", "verdict", "prefix"),
+    [
+        ("", False, 1204, True, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
+        ("", False, 1204, False, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
+        ("", False, 60, True, Verdict.FAILING, "fresh-clone gate took 207s, budget 60s"),
+        ("", False, None, False, Verdict.NOT_SET_UP, "fresh-clone gate passed in 207s; no budget recorded"),
+        ("clone", False, 1204, True, Verdict.NOT_CHECKED, "could not clone the repository"),
+        ("lfs", False, 1204, True, Verdict.NOT_CHECKED, "the repo uses LFS and `git lfs pull` in the fresh clone failed:"),
+        ("mise trust", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise trust --yes .` failed:"),
+        ("mise install", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise install --locked` failed:"),
+        ("uv sync", True, 1204, True, Verdict.FAILING, "fresh-clone step `uv sync --locked` failed: not installed or timed out"),
+        ("bd bootstrap", False, 1204, True, Verdict.FAILING, "fresh-clone step `bd bootstrap --yes` failed:"),
+        ("gate", False, 1204, True, Verdict.FAILING, "`just check` step lint fails in a fresh clone (207s):"),
+        ("gate", True, 1204, True, Verdict.FAILING, "`just check` in a fresh clone did not finish within an hour"),
+    ],
+)
+def test_clean_clone_reports_ordered_stage_timings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    failed: str,
+    timed_out: bool,
+    budget: int | None,
+    lfs: bool,
+    verdict: Verdict,
+    prefix: str,
+) -> None:
+    # shelf-nbmm.30: a long bootstrap or failed gate must identify where the clone spent its budget.
+    ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=budget))
+    if lfs:
+        (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
+    clock = [0.0]
+    ran: list[str] = []
+    durations = {"clone": 2, "lfs": 3, "mise trust": 1, "mise install": 40, "uv sync": 12, "bd bootstrap": 4, "gate": 150}
+
+    def run_stage(
+        self: Context, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str] | None:
+        if argv == ("git", "lfs", "version"):
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv == ("uptime",):
+            return subprocess.CompletedProcess(argv, 0, "load averages: 2.31 2.05 1.90", "")
+        stage = (
+            "clone"
+            if "clone" in argv
+            else "lfs"
+            if argv[:3] == ("git", "lfs", "pull")
+            else "gate"
+            if argv[-1] == "check"
+            else " ".join(argv[:2])
+        )
+        ran.append(stage)
+        clock[0] += durations[stage]
+        if stage == "clone":
+            folder = tmp_path / argv[-1]
+            for marker in ("mise.toml", "uv.lock", ".beads/config.yaml"):
+                path = folder / marker
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+        if stage == failed and timed_out:
+            return None
+        return subprocess.CompletedProcess(argv, int(stage == failed), "gate: failed: lint\n--- lint\ninvalid syntax\n", "")
+
+    monkeypatch.setattr(Context, "run", run_stage)
+    monkeypatch.setattr(Context, "run_fresh", run_stage)
+    monkeypatch.setattr(Context, "git", lambda self, *argv: "HEAD" if argv == ("rev-parse", "HEAD") else "")
+    monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    finding = gate_clone.clean_clone(ctx)
+    assert finding.verdict is verdict
+    assert finding.evidence.startswith(prefix)
+    # Retries belong to the same bootstrap stage; stages that never started are absent.
+    ordered = [stage for stage in durations if lfs or stage != "lfs"]
+    if failed:
+        ordered = ordered[: ordered.index(failed) + 1]
+    assert list(dict.fromkeys(ran)) == ordered
+    expected = ", ".join(f"{stage} {durations[stage] * ran.count(stage)}s" for stage in ordered)
+    assert finding.evidence.endswith(f"; stages: {expected}")
+
+
+@pytest.mark.parametrize("clone_seconds", [2, 3000])
+def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone_seconds: int) -> None:
+    # shelf-nbmm.30: slow cloning and LFS are evidence, without changing recorded budget semantics.
+    ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=7))
+    (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
+    clock = [0.0]
+
+    def run_stage(
+        self: Context, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        if "clone" in argv:
+            clock[0] += clone_seconds
+        elif argv[:3] == ("git", "lfs", "pull"):
+            clock[0] += 900
+        elif argv[-1] == "check":
+            clock[0] += 7
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(Context, "run", run_stage)
+    monkeypatch.setattr(Context, "run_fresh", run_stage)
+    monkeypatch.setattr(Context, "git", lambda self, *argv: "HEAD" if argv == ("rev-parse", "HEAD") else "")
+    monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    finding = gate_clone.clean_clone(ctx)
+    assert finding.verdict is Verdict.PASSING
+    assert finding.evidence == f"fresh-clone gate passed in 7s (budget 7s); stages: clone {clone_seconds}s, lfs 900s, gate 7s"
 
 
 def _runaway_clock(monkeypatch: pytest.MonkeyPatch) -> None:

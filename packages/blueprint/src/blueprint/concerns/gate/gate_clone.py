@@ -7,6 +7,8 @@ import re
 import shutil
 import tempfile
 import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,6 +28,24 @@ from blueprint.model import (
 
 if TYPE_CHECKING:
     import subprocess
+    from collections.abc import Generator
+
+
+@dataclass
+class _CloneTimings:
+    stages: list[tuple[str, float]] = field(default_factory=list)
+
+    @contextmanager
+    def stage(self, name: str) -> Generator[None]:
+        start = time.monotonic()
+        try:
+            yield
+        finally:
+            self.stages.append((name, time.monotonic() - start))
+
+    def finding(self, finding: Finding) -> Finding:
+        stages = ", ".join(f"{name} {round(seconds)}s" for name, seconds in self.stages)
+        return replace(finding, evidence=f"{finding.evidence}; stages: {stages}")
 
 
 # The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause.
@@ -136,7 +156,7 @@ def _clone_env(ctx: Context) -> dict[str, str]:
 NO_SYSTEM_MISE_CONFIG = "/nonexistent/mise/config.toml"
 
 
-def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
+def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Finding | None:
     """Run each step the clone's files call for; the first that fails is the finding."""
     # The user's and the machine's mise configs (`/etc/mise/config.toml` on NixOS) pin `latest` tools that `--locked` refuses.
     # A missing path, not the null device: mise 2026.12 refuses `/dev/null` as "unknown config file type".
@@ -150,13 +170,14 @@ def _fresh_clone_steps(ctx: Context, clone: Path) -> Finding | None:
         folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
         if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
-        done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
-        if argv[0] == "bd" and done is not None and done.returncode != 0:
-            # The committed sync.remote may name the transport this machine lacks (https on an SSH-only box, ssh in CI).
-            for rewrite in _OTHER_TRANSPORT:
-                done = ctx.run(*argv, cwd=folder, timeout=600, env={**env, **rewrite})
-                if done is not None and done.returncode == 0:
-                    break
+        with timings.stage(" ".join(argv[:2])):
+            done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
+            if argv[0] == "bd" and done is not None and done.returncode != 0:
+                # The committed sync.remote may name the transport this machine lacks (https on an SSH-only box, ssh in CI).
+                for rewrite in _OTHER_TRANSPORT:
+                    done = ctx.run(*argv, cwd=folder, timeout=600, env={**env, **rewrite})
+                    if done is not None and done.returncode == 0:
+                        break
         if done is None or done.returncode != 0:
             why = "not installed or timed out" if done is None else _cause(done)
             return failing(f"fresh-clone step `{' '.join(argv)}` failed: {why}", _step_fix(argv))
@@ -173,23 +194,29 @@ def clean_clone(ctx: Context) -> Finding:
         return not_checked("no commit to clone")
     seconds = ctx.settings.clean_clone_seconds
     budget = round(seconds) if seconds is not None else None
+    timings = _CloneTimings()
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
         # core.hooksPath: a clone has no hooks of its own, and a global post-checkout that fails fails `git clone` itself.
-        clone = ctx.run_fresh(
-            "git",
-            "-c",
-            f"core.hooksPath={os.devnull}",
-            "clone",
-            "--quiet",
-            str(ctx.repo),
-            tmp,
-            timeout=300,
-            env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
-        )
+        with timings.stage("clone"):
+            clone = ctx.run_fresh(
+                "git",
+                "-c",
+                f"core.hooksPath={os.devnull}",
+                "clone",
+                "--quiet",
+                str(ctx.repo),
+                tmp,
+                timeout=300,
+                env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
+            )
         if clone is None or clone.returncode != 0:
-            return not_checked("could not clone the repository")
-        judged = (_pull_lfs(ctx, Path(tmp)) if uses_lfs(ctx) else None) or _gate_in(ctx, Path(tmp), budget)
+            return timings.finding(not_checked("could not clone the repository"))
+        lfs_failed = None
+        if uses_lfs(ctx):
+            with timings.stage("lfs"):
+                lfs_failed = _pull_lfs(ctx, Path(tmp))
+        judged = timings.finding(lfs_failed) if lfs_failed is not None else _gate_in(ctx, Path(tmp), budget, timings)
     uncommitted = [
         line[3:] for line in (ctx.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all") or "").splitlines()
     ]
@@ -222,13 +249,15 @@ def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:
     return None
 
 
-def _gate_in(ctx: Context, folder: Path, budget: object) -> Finding:
+def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings | None = None) -> Finding:
     """The after-clone steps, then the gate, in `folder`, timed against the recorded budget."""
-    start = time.monotonic()
-    if (failed := _fresh_clone_steps(ctx, folder)) is not None:
-        return failed
-    done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
-    return _judge_clone(done, round(time.monotonic() - start), budget, ctx)
+    timings = timings or _CloneTimings()
+    start = time.monotonic()  # the budget covers the after-clone steps and the gate, as recorded before stage timings existed
+    if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
+        return timings.finding(failed)
+    with timings.stage("gate"):
+        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
+    return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
 
 
 def _snapshot(ctx: Context, folder: Path) -> bool:
