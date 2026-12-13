@@ -57,6 +57,8 @@ pl.probe(path)              # Probe(held=True, holder=Holder(...)) -- is it held
 - **Not inherited.** The descriptor is close-on-exec, so a child process does not keep the
   lock after its parent lets go.
 - **Failed acquisition.** Until the registry owns the descriptor, refusal and any failure close it, including holder observation, metadata serialization/write/truncate and registry adoption. The original error propagates; no inaccessible kernel lock remains.
-- The lock file is created `0600`, with its parent folders.
+- The lock file is created `0600`, with its parent folders by default. Both `acquire` and `acquire_exclusive`
+  accept `create_parent=False`: a missing parent raises `FileNotFoundError` naming the lock path immediately,
+  without creating folders; an existing parent allows normal locking.
 
 POSIX only (`fcntl`). Stdlib only.

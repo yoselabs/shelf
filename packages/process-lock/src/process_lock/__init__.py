@@ -155,14 +155,26 @@ class ProcessLock:
         label: str | None = None,
         meta: Mapping[str, object] | None = None,
         break_stale: bool = False,
+        create_parent: bool = True,
     ) -> ProcessLock:
         """Lock ``path`` for this process; a second acquire in this process shares the lock (re-entrant).
 
         ``timeout`` is seconds to wait (0: refuse at once, None: wait forever); on expiry raise
         :class:`LockHeldError`. ``on_wait`` is called on every poll while waiting.
         ``break_stale``: take a lock whose recorded holder is dead (see the module docstring).
+        ``create_parent=False``: never create parent folders; a missing parent raises
+        :class:`FileNotFoundError` naming the lock path, without waiting.
         """
-        return cls._take(path, reentrant=True, timeout=timeout, on_wait=on_wait, label=label, meta=meta, break_stale=break_stale)
+        return cls._take(
+            path,
+            reentrant=True,
+            timeout=timeout,
+            on_wait=on_wait,
+            label=label,
+            meta=meta,
+            break_stale=break_stale,
+            create_parent=create_parent,
+        )
 
     @classmethod
     def acquire_exclusive(
@@ -174,10 +186,20 @@ class ProcessLock:
         label: str | None = None,
         meta: Mapping[str, object] | None = None,
         break_stale: bool = False,
+        create_parent: bool = True,
     ) -> ProcessLock:
         """:meth:`acquire` that is not re-entrant: a second acquire of ``path`` in this process waits or raises
         :class:`LockHeldError` (pid = own), like any other holder. Re-entry needs both acquirers re-entrant."""
-        return cls._take(path, reentrant=False, timeout=timeout, on_wait=on_wait, label=label, meta=meta, break_stale=break_stale)
+        return cls._take(
+            path,
+            reentrant=False,
+            timeout=timeout,
+            on_wait=on_wait,
+            label=label,
+            meta=meta,
+            break_stale=break_stale,
+            create_parent=create_parent,
+        )
 
     @classmethod
     def _take(
@@ -190,13 +212,14 @@ class ProcessLock:
         label: str | None,
         meta: Mapping[str, object] | None,
         break_stale: bool,
+        create_parent: bool,
     ) -> ProcessLock:
         key = path.resolve()
         record: dict[str, object] = {"label": label, "meta": dict(meta or {})}
         json.dumps(record)  # refuse an unserializable record before taking anything
         began = time.monotonic()
         while True:
-            seen = _try(key, record, reentrant=reentrant, break_stale=break_stale)
+            seen = _try(key, record, reentrant=reentrant, break_stale=break_stale, create_parent=create_parent)
             if seen is None:
                 return cls(path=key)
             elapsed = time.monotonic() - began
@@ -233,15 +256,15 @@ class _Refused:
     stale: bool = False  # the holder was dead and the lock file was replaced: try again
 
 
-def _try(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool) -> _Refused | None:
+def _try(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool, create_parent: bool) -> _Refused | None:
     """One attempt: None when this process now holds ``key``, else who refused."""
-    refused = _try_once(key, record, reentrant=reentrant, break_stale=break_stale)
+    refused = _try_once(key, record, reentrant=reentrant, break_stale=break_stale, create_parent=create_parent)
     if refused is not None and refused.stale:
-        return _try_once(key, record, reentrant=reentrant, break_stale=False)  # the path is a fresh file now
+        return _try_once(key, record, reentrant=reentrant, break_stale=False, create_parent=create_parent)  # the path is a fresh file now
     return refused
 
 
-def _try_once(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool) -> _Refused | None:
+def _try_once(key: Path, record: dict[str, object], *, reentrant: bool, break_stale: bool, create_parent: bool) -> _Refused | None:
     with _REGISTRY_LOCK:
         entry = _REGISTRY.get(key)
         if entry is not None:
@@ -249,7 +272,8 @@ def _try_once(key: Path, record: dict[str, object], *, reentrant: bool, break_st
                 entry.count += 1
                 return None
             return _Refused(holder(key))
-        key.parent.mkdir(parents=True, exist_ok=True)
+        if create_parent:
+            key.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(key, os.O_RDWR | os.O_CREAT, 0o600)  # non-inheritable (PEP 446)
         try:
             try:

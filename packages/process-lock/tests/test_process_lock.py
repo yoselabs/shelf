@@ -135,6 +135,39 @@ def test_held_names_what_this_process_holds(tmp_path: Path) -> None:
     lock.release()  # a released handle stays released
 
 
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_acquire_creates_missing_parent_by_default(tmp_path: Path, exclusive: bool) -> None:
+    path = tmp_path / "missing" / ".git" / "owner.lock"
+    acquire = ProcessLock.acquire_exclusive if exclusive else ProcessLock.acquire
+    with acquire(path) as lock:
+        assert path.parent.is_dir()
+        assert lock.path in held()
+
+
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_acquire_without_parent_creation_refuses_missing_parent(tmp_path: Path, exclusive: bool) -> None:
+    path = tmp_path / "missing" / ".git" / "owner.lock"
+    acquire = ProcessLock.acquire_exclusive if exclusive else ProcessLock.acquire
+    with pytest.raises(FileNotFoundError) as caught:
+        acquire(path, create_parent=False, timeout=None)
+    assert caught.value.filename == str(path)
+    assert str(path.parent) in str(caught.value)
+    assert not (tmp_path / "missing").exists()
+    assert path.resolve() not in held()
+
+
+@pytest.mark.parametrize("exclusive", [False, True])
+def test_acquire_without_parent_creation_locks_in_existing_parent(tmp_path: Path, exclusive: bool) -> None:
+    path = tmp_path / "owner.lock"
+    acquire = ProcessLock.acquire_exclusive if exclusive else ProcessLock.acquire
+    with acquire(path, create_parent=False) as lock:
+        assert path.is_file()
+        assert lock.path in held()
+        assert not _can_acquire_elsewhere(path)
+    assert lock.path not in held()
+    assert _can_acquire_elsewhere(path)
+
+
 def test_a_failure_while_locking_closes_the_descriptor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(_fd: int, _op: int) -> None:
         msg = "no locks here"
