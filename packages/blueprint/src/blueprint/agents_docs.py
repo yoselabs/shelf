@@ -8,6 +8,7 @@ AGENTS.md (outside the markers) or to `[agents]`, and deletes it. A rendered fil
 from __future__ import annotations
 
 import re
+import tomllib
 from typing import TYPE_CHECKING
 
 from blueprint import agents_block, config, template
@@ -38,10 +39,13 @@ def values(repo: Path) -> dict[str, str]:
 
 def require_templates(repo: Path) -> Path:
     """Validate templates for both the current managed block and the block about to replace it."""
-    template.require_templates(["agents-md-block.md"])
+    folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
+    manifest = tomllib.loads((folder / "agent-docs.toml").read_text(encoding="utf-8"))
+    retired = set(manifest["retired"]) - set(manifest["required"])
     path = repo / agents_block.FILE
     current = agents_block.region(path.read_text(encoding="utf-8"), agents_block.BEGIN, agents_block.END) if path.is_file() else None
-    linked = set(names(repo)) | set(_LINK.findall(current or ""))
+    # Only declared retirements may disappear from the old block; the new block always needs its templates.
+    linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
     return template.require_templates(f"agents/{name}.md" for name in linked)
 
 

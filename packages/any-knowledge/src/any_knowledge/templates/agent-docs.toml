@@ -1,0 +1,23 @@
+required = [
+    "architecture",
+    "compose",
+    "constitution",
+    "domain",
+    "dotnet",
+    "editing",
+    "gate",
+    "godot",
+    "health",
+    "issue-tracker",
+    "mcp",
+    "nix",
+    "python",
+    "shell",
+    "testing",
+    "unity",
+    "working-with-agents",
+    "writing-for-agents",
+]
+
+# Move names here only when a previously managed doc loses its template and block link.
+retired = []
