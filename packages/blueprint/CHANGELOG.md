@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add pure snapshot patches that verify selected TOML string tokens and preserve every byte outside approved spans (shelf-nbmm.37).
+
 - Validate migration entry kinds, statuses and approval decisions; freeze supplied lists and skip migration work for legacy empty output.
 
 - Add typed migration plan entries, blockers and a deterministic digest for supplied proposals; empty plan output stays identical (shelf-nbmm.35).

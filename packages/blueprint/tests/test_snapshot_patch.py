@@ -1,0 +1,222 @@
+"""Approved snapshot edits preserve every byte outside selected TOML string tokens."""
+
+from __future__ import annotations
+
+import copy
+import signal
+import tomllib
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint.migration import Entry
+from blueprint.snapshot_patch import Edit, PatchError, edits_from_entries, patch
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+if TYPE_CHECKING:
+    from types import FrameType
+
+OLD = "blueprint-v0.43.4"
+NEW = "blueprint-v0.43.10"
+TABLE = ("tool", "uv", "sources", "any-agent")
+
+
+def test_backend_snapshot_preserves_all_unapproved_byte_ranges() -> None:
+    lines = [f"# café snapshot {OLD}", "[tool.uv.sources]"]
+    spans: list[tuple[int, int]] = []
+    edits = []
+    for index in range(49):
+        name = f"any-source-{index}"
+        gap = " " * (index % 4)
+        line = (
+            f'{name}{gap}= {{ git = "https://github.com/yoselabs/shelf", '
+            f'tag{gap}= "{OLD}", subdirectory = "packages/{name}" }} # keep {index}'
+        )
+        start = len(("\r\n".join(lines) + "\r\n").encode()) + line.index(f'"{OLD}"')
+        spans.append((start, start + len(f'"{OLD}"')))
+        lines.append(line)
+        edits.append(Edit(("tool", "uv", "sources", name), "tag", OLD, NEW))
+    lines.extend(
+        [
+            f'foreign = {{ git = "https://example.org/foreign", tag = "{OLD}" }}',
+            "[tool.x]",
+            f'array = ["{OLD}", "雪"] # {OLD}',
+            'custom = { tag = "untouched", enabled = true }',
+            "",
+        ]
+    )
+    text = "\r\n".join(lines)
+    result = patch(text, edits)
+    original_bytes, result_bytes = text.encode(), result.encode()
+    previous_old = previous_new = 0
+    for start, end in spans:
+        new_start = previous_new + start - previous_old
+        assert original_bytes[previous_old:start] == result_bytes[previous_new:new_start]
+        replacement = f'"{NEW}"'.encode()
+        assert result_bytes[new_start : new_start + len(replacement)] == replacement
+        previous_old, previous_new = end, new_start + len(replacement)
+    assert original_bytes[previous_old:] == result_bytes[previous_new:]
+    assert len(spans) == result.count(f'"{NEW}"') == 49
+    expected = copy.deepcopy(tomllib.loads(text))
+    for index in range(49):
+        expected["tool"]["uv"]["sources"][f"any-source-{index}"]["tag"] = NEW
+    assert tomllib.loads(result) == expected
+    assert patch(text, ()) is text
+    with pytest.raises(PatchError, match=r"expected.*blueprint-v0.43.4.*found.*blueprint-v0.43.10"):
+        patch(result, edits)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[tool.uv.sources.any-agent]\ntag = "old"\n',
+        "[tool.uv.sources]\nany-agent = {tag = 'old'}\n",
+        'tool.uv.sources.any-agent.tag = "old"\n',
+        '[tool.uv]\nsources.any-agent = { tag = "old" }\n',
+        '["tool".uv.sources."any-agent"]\n"tag" = "old"\n',
+    ],
+)
+def test_table_inline_and_dotted_forms(text: str) -> None:
+    assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace("old", "new")
+
+
+def test_nested_arrays_multiline_strings_and_unicode_are_untouched() -> None:
+    text = (
+        """[tool.x]
+values = [
+  { tag = "old", nested = ["雪", "old"] }, # tag = "old"
+  """
+        "'''[tool.uv.sources.any-agent]\ntag = 'old' '''"
+        ''' ,
+  """escaped \\" and closing quotes """"",
+]
+[tool.uv.sources]
+any-agent = { git = "雪", tag = "old", extras = [
+ "雪", "old", # old
+] }
+'''
+    )
+    assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace('tag = "old", extras', 'tag = "new", extras')
+
+
+@pytest.mark.parametrize(
+    ("text", "edits", "message"),
+    [
+        ('[tool.uv.sources.any-agent]\ntag = "wrong"', [Edit(TABLE, "tag", "old", "new")], "expected.*old.*found.*wrong"),
+        ('[tool.uv.sources.any-agent]\ntag = "old"', [Edit(TABLE, "tag", "old", "new")] * 2, "duplicate"),
+        ('[tool.x]\ntag = "old"', [Edit(TABLE, "tag", "old", "new")], "0.*span"),
+        ("[tool.uv.sources.any-agent]\ntag = 123", [Edit(TABLE, "tag", "old", "new")], "span"),
+        ('[tool.uv.sources.any-agent]\ntag = "old"\ntag = "old"', [], "malformed"),
+        ('tag = "unterminated', [], "malformed"),
+        (
+            '[[tool.uv.sources.any-agent]]\ntag = "old"\n[[tool.uv.sources.any-agent]]\ntag = "old"',
+            [Edit(TABLE, "tag", "old", "new")],
+            "2.*span",
+        ),
+        ('[[tool.uv.sources.any-agent]]\ntag = "old"', [Edit(TABLE, "tag", "old", "new")], "table"),
+    ],
+)
+def test_invalid_requests_fail_loudly(text: str, edits: list[Edit], message: str) -> None:
+    with pytest.raises(PatchError, match=message):
+        patch(text, edits)
+
+
+def test_mismatch_names_the_selector() -> None:
+    with pytest.raises(PatchError, match=r"tool\.uv\.sources\.any-agent\.tag"):
+        patch('[tool.uv.sources.any-agent]\ntag = "wrong"', [Edit(TABLE, "tag", "old", "new")])
+
+
+@pytest.mark.parametrize("token", ['"o\\u006cd"', "'''old'''", '"""old"""', "'old'"])
+def test_string_values_are_decoded_and_replacements_are_toml_strings(token: str) -> None:
+    text = f"[tool.uv.sources.any-agent]\ntag = {token}\n"
+    after = '雪\n"quoted" \\ path\t\x01\x7f'
+    result = patch(text, [Edit(TABLE, "tag", "old", after)])
+    assert tomllib.loads(result)["tool"]["uv"]["sources"]["any-agent"]["tag"] == after
+    assert result.startswith("[tool.uv.sources.any-agent]\ntag = ")
+    assert result.endswith("\n")
+
+
+def test_deterministic_layout_variations() -> None:
+    state = 37
+    for _ in range(80):
+        # A fixed linear congruential sequence makes layout fuzzing repeatable without a dependency.
+        state = (1664525 * state + 1013904223) % 2**32
+        gap = ["", " ", "\t", "  "][state % 4]
+        prefix = ["", "# tag = 'old'\n", "\n\n# 雪\n"][(state >> 4) % 3]
+        suffix = ["", " # old", "\t# { tag = 'old' }"][(state >> 8) % 3]
+        text = f'{prefix}[tool.uv.sources]\n{prefix}any-agent{gap}={gap}{{tag{gap}={gap}"old"}}{suffix}\n'
+        assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace('"old"', '"new"')
+
+
+def entry() -> Entry:
+    return Entry(
+        "pin",
+        "backend",
+        "dependency",
+        "backend/pyproject.toml",
+        "tool.uv.sources.any-agent.tag",
+        OLD,
+        NEW,
+        "snapshot",
+        True,
+        "backend/snapshot",
+        "ready",
+    )
+
+
+def test_entries_become_edits_without_io_or_implicit_approval() -> None:
+    assert edits_from_entries([entry()]) == (Edit(TABLE, "tag", OLD, NEW),)
+    assert edits_from_entries([]) == ()
+
+
+def test_quoted_selector_components_are_unambiguous() -> None:
+    proposal = replace(entry(), selector='tool.uv.sources."any.agent".tag')
+    edits = edits_from_entries([proposal])
+    text = f'[tool.uv.sources]\n"any.agent" = {{tag = "{OLD}"}}\n'
+    assert edits == (Edit(("tool", "uv", "sources", "any.agent"), "tag", OLD, NEW),)
+    assert patch(text, edits) == text.replace(OLD, NEW)
+
+
+@settings(derandomize=True, max_examples=60, deadline=None)
+@given(st.one_of(st.text(max_size=80), st.sampled_from(["tool.uv.sources.any-agent.tag", 'tool.uv.sources."雪.agent".tag'])))
+def test_arbitrary_entry_selectors_terminate_and_either_refuse_or_patch(selector: str) -> None:
+    def timed_out(signum: int, frame: FrameType | None) -> None:
+        message = "TOML selector parsing exceeded its hard timeout"
+        raise TimeoutError(message)
+
+    previous = signal.signal(signal.SIGALRM, timed_out)
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    try:
+        try:
+            edits = edits_from_entries([replace(entry(), selector=selector)])
+        except PatchError:
+            return
+        text = f'{selector} = "{OLD}"\n'
+        assert patch(text, edits) == f'{selector} = "{NEW}"\n'
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def test_unrelated_toml_nan_does_not_invalidate_semantic_verification() -> None:
+    text = '[tool.x]\nnumber = nan\nnested = [nan, {n = nan}]\n[tool.uv.sources.any-agent]\ntag = "old"'
+    assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace('"old"', '"new"')
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        replace(entry(), status="blocked"),
+        replace(entry(), status="informational"),
+        replace(entry(), before=None),
+        replace(entry(), after=None),
+        replace(entry(), selector="tag"),
+        replace(entry(), selector="tool.uv..tag"),
+        replace(entry(), selector="tool.uv.tag = 1"),
+        replace(entry(), kind="runtime"),
+    ],
+)
+def test_entry_conversion_refuses_unsupported_entries(changed: Entry) -> None:
+    with pytest.raises(PatchError):
+        edits_from_entries([changed])
