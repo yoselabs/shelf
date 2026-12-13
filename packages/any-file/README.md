@@ -55,7 +55,7 @@ af.ensure_private_dir(scratch)         # exists with mode 0700, or OSError
   tail starts at a line boundary (a cut first line is dropped, so one line longer than the cap
   comes back empty and `cut`); `lines=` keeps the last N. A head drops a character the cap cut.
 - `unsafe_path` / `repo_path` judge a path an agent or user proposed as a repo file: at most
-  255 UTF-8 bytes, no NUL, newline or backslash, under `root`, under no `excluded` prefix
+  255 UTF-8 bytes per segment (`max_bytes`), no whole-path cap, no NUL, newline or backslash, under `root`, under no `excluded` prefix
   (case-folded), something below the root, no absolute path or empty, `.` or `..` part, and no
   Git metadata directory part: `.git` after dropping format characters, case folding and
   trimming trailing dots/spaces, or NTFS's `git~1` alias (including alternate data streams).

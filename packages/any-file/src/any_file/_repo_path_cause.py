@@ -8,7 +8,7 @@ import enum
 class RepoPathCause(enum.Enum):
     """Why a repo path is refused."""
 
-    TOO_LONG = "too long"
+    TOO_LONG = "path segment over the UTF-8 byte limit"
     FORBIDDEN_CHARACTER = "holds a NUL, newline or backslash"
     OUTSIDE_ROOT = "is not under the root"
     EXCLUDED = "is under an excluded prefix"

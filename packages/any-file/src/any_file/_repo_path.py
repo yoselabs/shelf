@@ -8,6 +8,7 @@ from pathlib import PureWindowsPath
 from any_file._errors import AnyFileError
 from any_file._repo_path_cause import RepoPathCause
 
+#: Per-segment UTF-8 byte limit on common file systems (NAME_MAX).
 MAX_PATH_BYTES = 255
 _FORBIDDEN = "\0\n\\"
 
@@ -37,14 +38,14 @@ def dot_git(name: str) -> bool:
 def unsafe_path(path: str, *, root: str = "", excluded: tuple[str, ...] = (), max_bytes: int = MAX_PATH_BYTES) -> RepoPathCause | None:
     """The first reason ``path`` is not a safe repo-relative file path, or ``None`` when it is safe.
 
-    Safe means: at most ``max_bytes`` UTF-8 bytes, no NUL, newline or backslash, under ``root`` (a prefix such as
+    Safe means: at most ``max_bytes`` UTF-8 bytes per segment, no NUL, newline or backslash, under ``root`` (a prefix such as
     ``"docs/"``), under no ``excluded`` prefix (compared case-folded: macOS ignores case), something below the root, and
     no empty, ``.`` or ``..`` part nor a part that :func:`dot_git` matches.
     """
     parts = path.split("/")
     folded = path.casefold()
     checks = (
-        (RepoPathCause.TOO_LONG, len(path.encode("utf-8", "surrogatepass")) > max_bytes),
+        (RepoPathCause.TOO_LONG, any(len(part.encode("utf-8", "surrogatepass")) > max_bytes for part in parts)),
         (RepoPathCause.POSIX_ABSOLUTE, path.startswith("/")),
         (RepoPathCause.WINDOWS_ABSOLUTE, PureWindowsPath(path).is_absolute()),
         (RepoPathCause.FORBIDDEN_CHARACTER, any(c in path for c in _FORBIDDEN)),

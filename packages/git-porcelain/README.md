@@ -512,7 +512,7 @@ child_env = git.push_barred_env()                                       # an age
 ```
 
 `observe_delivery` is the read-only half (what a crash reconciliation asks). `unsafe_repo_path` judges inspection paths:
-relative, at most 255 UTF-8 bytes, without NUL, newline, backslash, empty, `.` or `..` segments, or `.git` metadata segments
+relative, at most 255 UTF-8 bytes per segment with no whole-path cap, without NUL, newline, backslash, empty, `.` or `..` segments, or `.git` metadata segments
 (including filesystem aliases such as `git~1`). `.github`, `.gitignore`, `.gitmodules` and other names merely starting with
 `.git` are accepted. `unsafe_checkout_file` and `unsafe_checkout_deletion` keep the stricter commit guards, reserving the
 entire normalized `.git` prefix and checking the checkout. `Worktree.inspect()` reads a linked worktree behind a verified `.git` pointer.
