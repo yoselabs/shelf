@@ -33,6 +33,7 @@ __all__ = [
     "identity",
     "is_ancestor",
     "read_regular",
+    "read_regular_many",
     "relate",
     "resolve_commit",
     "snapshot",
@@ -251,16 +252,24 @@ def tree(repo: RepoState, wt: CheckoutState, rev: str) -> Tree | None:
 
 
 def read_regular(repo: RepoState, wt: CheckoutState, rev: str, path: str) -> bytes | None:
-    if why := unsafe_repo_path(path):
-        raise ValueError(why)
+    return read_regular_many(repo, wt, rev, [path])[path]
+
+
+def read_regular_many(repo: RepoState, wt: CheckoutState, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
+    for path in paths:
+        if why := unsafe_repo_path(path):
+            raise ValueError(why)
     resolved = resolve_commit(repo, wt, rev)
     files = repo.store.commits[resolved].files
-    if any(p.startswith(path + "/") for p in files):
-        raise NotRegularFile(path, rev, resolved, "040000")
-    parts = path.split("/")
-    if any("/".join(parts[:depth]) in files for depth in range(1, len(parts))):
-        raise NotRegularFile(path, rev, resolved, "100644")
-    return repo.store.blobs[files[path]] if path in files else None
+    found: dict[str, bytes | None] = {}
+    for path in paths:
+        if any(p.startswith(path + "/") for p in files):
+            raise NotRegularFile(path, rev, resolved, "040000")
+        parts = path.split("/")
+        if any("/".join(parts[:depth]) in files for depth in range(1, len(parts))):
+            raise NotRegularFile(path, rev, resolved, "100644")
+        found[path] = repo.store.blobs[files[path]] if path in files else None
+    return found
 
 
 def worktrees(repo: RepoState, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:

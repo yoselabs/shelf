@@ -288,6 +288,14 @@ class Repo(Protocol):
         """
         ...
 
+    def read_regular_many(self, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
+        """``read_regular`` for many paths; raise the first refusal or unavailable object in input order.
+
+        Validate every path before resolving the commit once, including for empty input. Duplicate paths collapse.
+        At most d + 2 Git calls for maximum path depth d: resolve, root listing, up to d - 1 subtree batches, blob batch.
+        """
+        ...
+
     def worktrees(self, *, with_dirty: bool = False) -> tuple[WorktreeInfo, ...]:
         """Every worktree, the main one first; ``dirty`` is filled only with ``with_dirty``."""
         ...

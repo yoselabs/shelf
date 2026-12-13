@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final, Literal
 
-from git_porcelain import real_checkout, real_observe, real_read, real_remote
+from git_porcelain import real_checkout, real_observe, real_parse, real_read, real_remote
 from git_porcelain.api import (
     BranchHeld,
     BranchTaken,
@@ -23,7 +23,7 @@ from git_porcelain.api import (
     Synced,
     UpToDate,
 )
-from git_porcelain.errors import IgnoredFilesWouldBeOverwritten, some
+from git_porcelain.errors import GitUnavailable, IgnoredFilesWouldBeOverwritten, some
 from git_porcelain.git_messages import NOT_A_HOOK
 from git_porcelain.ignore_rules import literal_pattern
 from git_porcelain.real_done import unavailable
@@ -96,12 +96,12 @@ def exclude_locally(repo: RealRepo, patterns: Sequence[str]) -> None:
 
 def exclude_worktree(wt: RealWorktree, patterns: Sequence[str]) -> None:
     target = real_read.git_dir_of(wt) / "worktree-exclude"
-    text = target.read_text(encoding="utf-8") if target.exists() else ""
+    text = target.read_text(encoding="utf-8", errors="surrogateescape") if target.exists() else ""
     have = text.splitlines()
     missing = [p for p in dict.fromkeys(patterns) if p not in have]
     if missing:
         keep = "\n" if text and not text.endswith("\n") else ""
-        with target.open("a", encoding="utf-8") as handle:
+        with target.open("a", encoding="utf-8", errors="surrogateescape") as handle:
             handle.write(keep + "\n".join(missing) + "\n")
     try:
         wt.run("config", "extensions.worktreeConfig", "true")
@@ -290,11 +290,18 @@ def release_branch(wt: RealWorktree, holder: Path) -> Released | StillHeld:
 
 
 def _keep_ignored(wt: RealWorktree, base: str) -> None:
-    listed = wt.run("ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory").out
-    ignored = sorted(p for p in listed.split("\0") if p)
-    if not ignored:
+    listed = wt.run("ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory").raw.decode("utf-8", "surrogateescape")
+    if not listed:
         return
-    tracked = [p for p in wt.run("ls-tree", "-r", "-z", "--name-only", "--end-of-options", base).out.split("\0") if p]
+    if not listed.endswith("\0"):
+        msg = "git ls-files: incomplete ignored-file listing"
+        raise GitUnavailable(msg)
+    ignored = sorted(listed[:-1].split("\0"))
+    if any(not p.strip("/") or "\0" in p for p in ignored):
+        msg = "git ls-files: malformed ignored-file name"
+        raise GitUnavailable(msg)
+    listing = wt.run("ls-tree", "-r", "-z", "--end-of-options", base).raw
+    tracked = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"), base)
     clash = tuple(i for i in ignored if any(t == i or (i.endswith("/") and t.startswith(i)) for t in tracked))
     if clash:
         msg = f"{base} tracks files that are ignored here and would be overwritten: {', '.join(clash)}"

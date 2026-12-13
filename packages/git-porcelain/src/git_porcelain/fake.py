@@ -254,6 +254,9 @@ class FakeRepo(DerivedRepo):
     def read_regular(self, rev: str, path: str) -> bytes | None:
         return read.read_regular(self._state, self._anchor(), rev, path)
 
+    def read_regular_many(self, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
+        return read.read_regular_many(self._state, self._anchor(), rev, paths)
+
     def worktrees(self, *, with_dirty: bool = False) -> tuple[WorktreeInfo, ...]:
         self._anchor()
         return read.worktrees(self._state, with_dirty=with_dirty)

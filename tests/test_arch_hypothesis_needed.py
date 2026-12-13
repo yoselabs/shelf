@@ -138,7 +138,6 @@ NEEDS_A_PROPERTY = rule(
             "packages/git-porcelain/src/git_porcelain/fake_merge.py:merge_trees#P1",
             "packages/git-porcelain/src/git_porcelain/fake_merge.py:replay_list#P1",
             "packages/git-porcelain/src/git_porcelain/fake_store.py:ancestors#P1",
-            "packages/git-porcelain/src/git_porcelain/real_parse.py:parse_cat_file_batch#P5",
             "packages/git-porcelain/src/git_porcelain/real_parse.py:parse_config_origin#P5",
             "packages/git-porcelain/src/git_porcelain/real_parse.py:parse_diff#P1",
             "packages/git-porcelain/src/git_porcelain/real_parse.py:parse_diff#P5",

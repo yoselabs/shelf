@@ -6,19 +6,26 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from git_porcelain.api import Change, Sha
 from git_porcelain.errors import GitUnavailable
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 __all__ = [
     "PushLine",
     "StatusV2",
     "parse_cat_file_batch",
+    "parse_cat_file_blobs",
+    "parse_cat_file_check",
+    "parse_cat_file_trees",
     "parse_config_origin",
     "parse_diff",
     "parse_log",
     "parse_ls_tree",
+    "parse_ls_tree_root",
     "parse_push",
     "parse_status",
     "parse_worktrees",
@@ -128,31 +135,193 @@ def parse_diff(text: str) -> tuple[Change, ...]:
     return tuple(changes)
 
 
-def parse_ls_tree(text: str) -> dict[str, tuple[str, Sha]]:
-    """``ls-tree -r -z``: ``<mode> <type> <sha>\\t<path>`` records."""
-    files: dict[str, tuple[str, Sha]] = {}
-    for rec in text.split("\0"):
-        meta, tab, path = rec.partition("\t")
-        if tab:
-            mode, _, sha = meta.split(" ")
-            files[path] = (mode, Sha(sha))
-    return files
+def parse_ls_tree(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
+    """Require valid recursive ``ls-tree -r -z`` entries in emitted order, preserving full relative paths."""
+    directories: dict[str, dict[str, tuple[str, Sha]]] = {}
+    entries: dict[str, tuple[str, Sha]] = {}
+    ancestors: set[str] = set()
+    for meta, path in _ls_tree_records(text, oid):
+        parent, slash, name = path.rpartition("/")
+        if slash and any(not part for part in parent.split("/")):
+            msg = f"git ls-tree: malformed tree path in {oid}"
+            raise GitUnavailable(msg)
+        siblings = directories.setdefault(parent, {})
+        entry = _ls_tree_entry(siblings, oid, meta, name)
+        if path in ancestors and entry[0] != "040000":
+            msg = f"git ls-tree: non-tree ancestor in {oid}"
+            raise GitUnavailable(msg)
+        ancestor = parent
+        while ancestor:
+            if ancestor in entries and entries[ancestor][0] != "040000":
+                msg = f"git ls-tree: non-tree ancestor in {oid}"
+                raise GitUnavailable(msg)
+            ancestors.add(ancestor)
+            ancestor = ancestor.rpartition("/")[0]
+        siblings[name] = entries[path] = entry
+    return entries
+
+
+def parse_ls_tree_root(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
+    """Require complete, unique immediate entries from ``ls-tree -z`` at the object's hash width."""
+    entries: dict[str, tuple[str, Sha]] = {}
+    for meta, name in _ls_tree_records(text, oid):
+        entries[name] = _ls_tree_entry(entries, oid, meta, name)
+    return entries
+
+
+def _ls_tree_entry(entries: dict[str, tuple[str, Sha]], oid: str, meta: str, name: str) -> tuple[str, Sha]:
+    fields = meta.split(" ")
+    if len(fields) != 3:
+        msg = f"git ls-tree: malformed tree entry in {oid}"
+        raise GitUnavailable(msg)
+    mode, kind, sha = fields
+    entry = _tree_entry(entries, oid, mode, name, sha)
+    expected_kind = "tree" if entry[0] == "040000" else "commit" if entry[0] == "160000" else "blob"
+    if kind != expected_kind:
+        msg = f"git ls-tree: wrong object type in {oid}"
+        raise GitUnavailable(msg)
+    return entry
+
+
+def _ls_tree_records(text: str, oid: str) -> list[tuple[str, str]]:
+    if not text:
+        return []
+    if not text.endswith("\0"):
+        msg = f"git ls-tree: incomplete tree listing for {oid}"
+        raise GitUnavailable(msg)
+    records: list[tuple[str, str]] = []
+    for record in text[:-1].split("\0"):
+        meta, tab, name = record.partition("\t")
+        if not tab:
+            msg = f"git ls-tree: malformed tree entry in {oid}"
+            raise GitUnavailable(msg)
+        records.append((meta, name))
+    return records
+
+
+def _tree_entry(entries: dict[str, tuple[str, Sha]], oid: str, mode: str, name: str, sha: str) -> tuple[str, Sha]:
+    if (
+        mode not in {"40000", "040000", "100644", "100755", "120000", "160000"}
+        or not name
+        or "/" in name
+        or "\0" in name
+        or name in entries
+        or not re.fullmatch(rf"[0-9a-f]{{{len(oid)}}}", sha)
+    ):
+        msg = f"git: malformed tree entry in {oid}"
+        raise GitUnavailable(msg)
+    return mode.zfill(6), Sha(sha)
+
+
+def parse_cat_file_check(raw: bytes, name: str) -> tuple[Sha, str] | None:
+    """Require one complete ``cat-file --batch-check`` reply; only an exact missing reply is absent."""
+    if raw == f"{name} missing\n".encode("utf-8", "surrogateescape"):
+        return None
+    match = re.fullmatch(rb"([0-9a-f]{40}|[0-9a-f]{64}) (blob|tree|commit|tag) [0-9]+\n", raw)
+    if match is None:
+        msg = f"git cat-file: malformed batch-check reply for {name}"
+        raise GitUnavailable(msg)
+    return Sha(match[1].decode("ascii")), match[2].decode("ascii")
 
 
 def parse_cat_file_batch(raw: bytes, count: int) -> list[bytes | None]:
     """``cat-file --batch``: per name ``<oid> <type> <size>\\n<content>\\n`` or ``<name> missing\\n``; only blobs are kept."""
-    found: list[bytes | None] = []
+    return [content for _, content in _cat_file_records(raw, count)]
+
+
+def parse_cat_file_blobs(raw: bytes, names: Sequence[str]) -> dict[str, bytes]:
+    """Require exactly one blob reply for every distinct requested object id, in any order."""
+    return _cat_file_objects(raw, names, b"blob")
+
+
+def parse_cat_file_trees(raw: bytes, names: Sequence[str]) -> dict[str, dict[str, tuple[str, Sha]]]:
+    """Require one tree per requested id; decode literal names without losing bytes."""
+    trees: dict[str, dict[str, tuple[str, Sha]]] = {}
+    for oid, outcome in parse_cat_file_tree_outcomes(raw, names).items():
+        if isinstance(outcome, GitUnavailable):
+            raise outcome
+        trees[oid] = outcome
+    return trees
+
+
+def parse_cat_file_tree_outcomes(raw: bytes, names: Sequence[str]) -> dict[str, dict[str, tuple[str, Sha]] | GitUnavailable]:
+    """Account for every tree reply, retaining object failures for ordered path resolution."""
+    trees: dict[str, dict[str, tuple[str, Sha]] | GitUnavailable] = {}
+    for oid, content in parse_cat_file_object_outcomes(raw, names, b"tree").items():
+        if isinstance(content, GitUnavailable):
+            trees[oid] = content
+            continue
+        try:
+            trees[oid] = _parse_tree(oid, content)
+        except GitUnavailable as error:
+            trees[oid] = error
+    return trees
+
+
+def _parse_tree(oid: str, content: bytes) -> dict[str, tuple[str, Sha]]:
+    entries: dict[str, tuple[str, Sha]] = {}
+    at = 0
+    width = len(oid) // 2
+    while at < len(content):
+        space = content.find(b" ", at)
+        end = content.find(b"\0", space + 1)
+        if space < at or end < space or end + 1 + width > len(content):
+            msg = f"git cat-file: malformed tree entry in {oid}"
+            raise GitUnavailable(msg)
+        mode = content[at:space].decode("utf-8", "surrogateescape")
+        name = content[space + 1 : end].decode("utf-8", "surrogateescape")
+        sha = content[end + 1 : end + 1 + width].hex()
+        entries[name] = _tree_entry(entries, oid, mode, name, sha)
+        at = end + 1 + width
+    return entries
+
+
+def _cat_file_objects(raw: bytes, names: Sequence[str], kind: bytes) -> dict[str, bytes]:
+    found: dict[str, bytes] = {}
+    for name, outcome in parse_cat_file_object_outcomes(raw, names, kind).items():
+        if isinstance(outcome, GitUnavailable):
+            raise outcome
+        found[name] = outcome
+    return found
+
+
+def parse_cat_file_object_outcomes(raw: bytes, names: Sequence[str], kind: bytes) -> dict[str, bytes | GitUnavailable]:
+    """Require exactly one reply per object, retaining missing or wrong-kind object failures."""
+    pending = set(names)
+    found: dict[str, bytes | GitUnavailable] = {}
+    for name, content in _cat_file_records(raw, len(pending), kind):
+        if name not in pending:
+            msg = f"git cat-file: unexpected, duplicate or unavailable {kind.decode()} {name}"
+            raise GitUnavailable(msg)
+        pending.remove(name)
+        found[name] = content if content is not None else GitUnavailable(f"git cat-file: unavailable {kind.decode()} {name}")
+    return found
+
+
+def _cat_file_records(raw: bytes, count: int, kind: bytes = b"blob") -> list[tuple[str, bytes | None]]:
+    found: list[tuple[str, bytes | None]] = []
     at = 0
     for _ in range(count):
-        end = raw.index(b"\n", at)
-        header = raw[at:end].rsplit(b" ", 2)
+        end = raw.find(b"\n", at)
+        if end < 0:
+            msg = "git cat-file: incomplete batch header"
+            raise GitUnavailable(msg)
+        line = raw[at:end]
+        header = line.rsplit(b" ", 2)
         at = end + 1
         if len(header) != 3 or not header[2].isdigit():  # "<name> missing" or "<name> ambiguous"
-            found.append(None)
+            name = line.rsplit(b" ", 1)[0]
+            found.append((name.decode("utf-8", "surrogateescape"), None))
             continue
         size = int(header[2])
-        found.append(raw[at : at + size] if header[1] == b"blob" else None)
+        if at + size >= len(raw) or raw[at + size : at + size + 1] != b"\n":
+            msg = "git cat-file: incomplete batch content"
+            raise GitUnavailable(msg)
+        found.append((header[0].decode("utf-8", "surrogateescape"), raw[at : at + size] if header[1] == kind else None))
         at += size + 1
+    if at != len(raw):
+        msg = "git cat-file: unexpected trailing batch data"
+        raise GitUnavailable(msg)
     return found
 
 

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from git_porcelain.api import Pick, Sha
 from git_porcelain.errors import GitReadFailure, GitUnavailable, MissingRemote, MissingRevision
 from git_porcelain.real_done import unavailable
+from git_porcelain.real_parse import parse_cat_file_check
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
@@ -40,8 +41,12 @@ def _missing_revision(repo: RealRepo, a: str, b: str) -> str | None:
         done = _read(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
         if done.rc == 1 and not done.raw and not done.err:
             probe = _read(repo, "cat-file", "--batch-check", stdin=f"{rev}\n")
-            if probe.rc == 0 and probe.out == f"{rev} missing\n" and not probe.err:
-                return rev
+            if probe.rc == 0 and not probe.err:
+                try:
+                    if parse_cat_file_check(probe.raw, rev) is None:
+                        return rev
+                except GitUnavailable as exc:
+                    raise GitReadFailure(str(exc), retryable=exc.retryable) from exc
             msg = f"cannot verify missing revision {rev}: {probe.out}{probe.err}"
             raise GitReadFailure(msg)
         if done.rc or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", done.out.strip()):
