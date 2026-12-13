@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint.errors import BlueprintError
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -38,7 +40,7 @@ def _config(repo: Path) -> list[str]:
     return ["--config", str(found)] if found else []
 
 
-class ScanError(RuntimeError):
+class ScanError(BlueprintError, RuntimeError):
     """The scan could not run (no scanner, a git or scanner failure); never to be read as clean."""
 
 
