@@ -162,7 +162,7 @@ def test_a_dependency_named_like_ty_but_not_ty_passes(repo: Repo) -> None:
 def test_a_waiver_is_the_only_way_out(repo: Repo) -> None:
     _node(repo, lock="package-lock.json")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[tool.blueprint.waivers]]\nid = "tools.pnpm-only"\nreason = "vendor build needs npm"\n'
         'since = "2026-11-28"\nuntil = "2026-12-20"\n',
     )

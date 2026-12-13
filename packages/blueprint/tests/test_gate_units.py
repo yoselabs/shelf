@@ -330,7 +330,7 @@ def test_check_extra_is_the_declared_extension_point_and_is_not_shadowing(repo: 
 
 def test_a_declared_override_for_the_recipe_passes_and_says_why(repo: Repo) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "gate.recipe-shadowing"\nscope = "test"\nreason = "runs the duckdb-safe coverage form"\nexpires = 2099-01-01\n',
     )
     verdict, evidence = _gate(repo, "import '.config/blueprint/base.just'\nimport '.config/blueprint/python.just'\n\ntest:\n    pytest\n")
@@ -632,7 +632,7 @@ def test_a_module_may_add_its_own_recipes(repo: Repo) -> None:
 
 def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "gate.recipe-shadowing"\nscope = "ui::lint"\nreason = "Biome needs the project flag"\nexpires = 2099-01-01\n',
     )
     verdict, evidence = _module_repo(repo, "lint:\n    biome check --project x\n")

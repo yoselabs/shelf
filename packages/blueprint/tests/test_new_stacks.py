@@ -102,7 +102,7 @@ def _mixed(repo: Repo, *, node_steps: bool = True, edge: bool = True, contract: 
         repo.write("schema/api.json", "{}")
     if edge:
         repo.write(
-            "docs/blueprint/blueprint.toml",
+            ".config/blueprint.toml",
             '[[edge]]\nfrom = "node"\nto = "python-uv"\nvia = "schema/api.json"\nreason = "the web client reads the API schema"\n',
         )
 
@@ -153,7 +153,7 @@ def test_python_and_scripts_only_node_edges_resolve_only_present_stacks(repo: Re
     repo.write("package.json", '{"scripts": {"build": "tailwindcss -i in.css -o out.css"}}')
     repo.write("schema/api.json", "{}")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[edge]]\nfrom = "{source}"\nto = "{target}"\nvia = "schema/api.json"\nreason = "shared schema"\n',
     )
     assert set(detect_stacks(repo.root)) == {"python-uv", "node-tooling"}
@@ -182,7 +182,7 @@ def test_an_edge_whose_contract_file_is_missing_fails(repo: Repo) -> None:
 
 def test_an_edge_naming_a_stack_the_repo_lacks_fails(repo: Repo) -> None:
     _mixed(repo)
-    repo.write("docs/blueprint/blueprint.toml", '[[edge]]\nfrom = "dotnet"\nto = "python-uv"\nvia = "schema/api.json"\nreason = "x"\n')
+    repo.write(".config/blueprint.toml", '[[edge]]\nfrom = "dotnet"\nto = "python-uv"\nvia = "schema/api.json"\nreason = "x"\n')
     row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == "stack.edges")
     assert row.verdict is Verdict.FAILING
     assert "dotnet" in row.evidence

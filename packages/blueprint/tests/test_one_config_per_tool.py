@@ -89,7 +89,7 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     repo.write("backend/ruff.toml", _RUFF)
     repo.write("tools/ruff.toml", _RUFF)
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "the projects split next quarter"\n'
         f'since = "2026-12-01"\nuntil = "2026-12-31"\n',
     )

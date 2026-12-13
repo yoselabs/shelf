@@ -1,6 +1,6 @@
 ---
 name: blueprint
-description: The shelf's standard for every software repository — start a new repo, or audit an existing one, against it. Runs the blueprint check engine over the repo, writes a summary and a verdict table per concern to docs/blueprint/, proposes a remediation per finding (auto, agent or owner), and applies them only after the owner's yes. Invoke as /blueprint in the repository to judge.
+description: The shelf's standard for every software repository — start a new repo, or audit an existing one, against it. Runs the blueprint check engine over the repo, writes a summary and a verdict table per concern to .config/blueprint/reports/, proposes a remediation per finding (auto, agent or owner), and applies them only after the owner's yes. Invoke as /blueprint in the repository to judge.
 disable-model-invocation: true
 ---
 
@@ -30,14 +30,15 @@ statement, the fact that turns it on.
 1. `check --repo . --audit --write`. Read the README and `--audit` only; open a concern's file only to remediate it.
 2. A `not checked` row that is not a blueprint gap → find why (a missing tool, no commits).
 3. `plan --repo . --audit` is the plan: summary, rows by who fixes them, facts to classify. Judge each fact first, in
-   `docs/blueprint/blueprint.toml`: `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
+   `.config/blueprint.toml`: `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
    = `agent`, or `owner` with the reason in their words. Accept facts and high-confidence evidence; judge low-confidence
    evidence yourself; ask the owner what nothing detects: one numbered question round, grouped, each with your recommended
    answer.
 4. Reply as §4 says and stop.
 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
-`[[tool.blueprint.waivers]]` with `id`, `reason`, `until`. Never suggest a waiver yourself.
+`[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml` or `pyproject.toml`.
+`since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
 
 ## 3. Remediate (after the owner's yes)
 
@@ -46,7 +47,7 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - `auto` rows: run the remediation as written. `agent` rows: do it, or delegate (§4).
 - `owner` rows: one decision per row, asked by name; a blanket yes never applies an owner row. An `unproven-standard:` row is
   a provisional profile's recipe: show its evidence with the question.
-- A row right to leave failing → an `[[override]]` in `docs/blueprint/blueprint.toml`, only on the owner's yes: `id`,
+- A row right to leave failing → an `[[override]]` in `.config/blueprint.toml`, only on the owner's yes: `id`,
   optional `scope`, `reason`, `decided_by`, `expires` or `adr`. `check --list` names the ids.
 - Re-run `check --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
@@ -87,7 +88,7 @@ end your last message with it, or send it to the shelf's session when the harnes
 - Never let bd install its own hooks (`bd init --skip-hooks`; never `bd hooks install`).
 - `--audit` adds audit-only rows (slow, or reading this clone's state); the repo's `just blueprint` skips them.
 - Decision records, glossary: not blueprint's → `python -m any_knowledge`. Agent docs: `blueprint gate render`.
-- A repo with no code yet declares its stack (`[profile] stacks = ["python-uv"]` in `docs/blueprint/blueprint.toml`). Never
+- A repo with no code yet declares its stack (`[profile] stacks = ["python-uv"]` in `.config/blueprint.toml`). Never
   invent rows for what the engine does not check.
 - On request ("audit how agents build and test here"): judge against [agentic-delivery.md](agentic-delivery.md) by evidence,
   row by row; its ❌ rows → beads.

@@ -99,7 +99,7 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     _python(repo)
     _node(repo, "ui")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the a2kay split"\nsince = "2026-12-01"\nuntil = "2026-12-31"\n',
     )
     row = _row(repo)

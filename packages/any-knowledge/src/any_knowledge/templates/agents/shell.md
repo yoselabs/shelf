@@ -18,7 +18,7 @@ Both tools pinned in `.config/mise.toml`.
 
 - `set -euo pipefail` on the line after the header comment.
 - A script that must run on after a failure (a probe, a report) keeps `-u` and `pipefail`, excused by an `[[override]]` in
-  `docs/blueprint/blueprint.toml` (`id = "stack.shell.strict-mode"`, `scope` = the script path, a reason, `expires` or
+  `.config/blueprint.toml` (`id = "stack.shell.strict-mode"`, `scope` = the script path, a reason, `expires` or
   `adr`). The old `# strict: no -e` comment still works for now; it is reported with the override to write instead.
 - Quote every expansion: `"$var"`, `"$@"`; `rm -rf "${dir:?}"/*` (an empty variable → `rm -rf /*`).
 - A library meant to be sourced: not executable (mode 644), sets no modes.

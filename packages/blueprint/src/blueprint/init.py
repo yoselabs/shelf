@@ -23,17 +23,19 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, facts, hook_config, node_gate, preset, render, shelf_sources
+from blueprint import agents_block, agents_docs, config, facts, hook_config, node_gate, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table
 from blueprint.profile import detect, load_state
+from blueprint.protected import APPROVED_ENV
 from blueprint.runner import run as audit_run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from blueprint.model import Profile
+    from blueprint.profile import State
 
 RECIPES = Path(__file__).resolve().parent / "recipes"
 # What a stack or framework needs beside the justfile: the recipe file, and where the repo keeps its own copy of it. A copy the repo
@@ -221,6 +223,8 @@ def write_npmrc(repo: Path) -> list[str]:
 def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
+    if any(name != config.STATE_FILE for name in config.state_files(repo)):
+        steps.append("the blueprint state file in .config/blueprint.toml")
     if render.drift(repo):
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
@@ -240,8 +244,10 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
     return steps
 
 
-def _apply(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]], *, hooks: bool) -> list[str]:
-    written: list[str] = []
+def _apply(
+    repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]], *, moved: list[str], hooks: bool
+) -> list[str]:
+    written = list(moved)
     text, names = planned_preset
     if names:
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
@@ -266,12 +272,18 @@ def _apply(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset:
 
 
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
+    config.validate_state_move(repo)
     # The preset's only rendering input is shelf-size: it adds a guard and changes the step list and input defaults.
     parts = (
         (f"{render.FOLDER}/guards.just", f"{render.FOLDER}/base.just", render.INPUTS_PART) if "tool.shelf-size" in planned_preset[1] else ()
     )
     render.preflight(repo, planned_parts=parts)
     targets: list[str] = []
+    if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
+        targets.append(config.STATE_FILE)
+        agents_docs.require_removable(repo, legacy[0])
+        if config.state(repo)[0].protected:
+            targets.append(agents_block.FILE)  # moving the state changes its own row even when the old table is current
     if planned_preset[1] or any(s.startswith("the shelf git") for s in steps):
         targets.append("pyproject.toml")
     if any(s.startswith("the stack's recipe") for s in steps):
@@ -323,15 +335,56 @@ def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[
     return [".config/mise.toml", *([".config/mise.lock"] if shutil.which("mise", path=env.get("PATH")) is not None else [])]
 
 
+def _validate(repo: Path) -> State | int:
+    try:
+        config.validate_state_move(repo)
+        state = load_state(repo)
+        render.preflight(repo)
+    except (ValueError, ModuleNotFoundError) as exc:
+        sys.stderr.write(f"init: {exc}\n")
+        return 2
+    return state
+
+
+def _move_and_apply(
+    repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool
+) -> tuple[list[str], bool, str] | int:
+    try:
+        planned_preset = _planned_preset(repo) if _PYTHON & set(profile.stacks) else ("", [])
+        _preflight(repo, steps, env, planned_preset)
+        source = next(iter(config.state_files(repo)), config.STATE_FILE)
+        try:
+            moved = config.move_state(repo)
+        except OSError as exc:
+            msg = f"cannot move blueprint state to {config.STATE_FILE}: {exc.strerror or exc}"
+            raise ValueError(msg) from exc
+        written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks)
+    except ValueError as exc:
+        sys.stderr.write(f"init: {exc}\n")
+        return 2
+    except ModuleNotFoundError as exc:
+        if not str(exc).startswith("agent-doc templates unavailable:") and not (
+            exc.path and str(exc).startswith(("cannot read ", "cannot write ", "cannot remove "))
+        ):
+            raise
+        sys.stderr.write(f"init: {exc}\n")
+        return 2
+    return written, bool(moved), source
+
+
+def _report_move(*, moved: bool, source: str, repo: Path) -> None:
+    if moved and config.state(repo)[0].protected:
+        _out("protected: the owner must approve both state paths when running the gate:")
+        _out(f"{APPROVED_ENV}={source},{config.STATE_FILE}")
+
+
 def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     """detect, audit, plan, apply, then list what is left; the exit code of `blueprint init`."""
     repo = repo.expanduser().resolve()
-    try:
-        render.preflight(repo)
-    except ModuleNotFoundError as exc:
-        sys.stderr.write(f"init: {exc}\n")
-        return 2
-    profile = detect(repo, load_state(repo))
+    state = _validate(repo)
+    if isinstance(state, int):
+        return state
+    profile = detect(repo, state)
     if not profile.stacks:
         sys.stderr.write(f"init: no stack detected in {repo} (no manifest found); declare one in .config/blueprint.toml\n")
         return 2
@@ -345,18 +398,12 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
     steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
-    try:
-        planned_preset = _planned_preset(repo) if _PYTHON & set(profile.stacks) else ("", [])
-        _preflight(repo, steps, env, planned_preset)
-        written = _apply(repo, steps, env, planned_preset, hooks=hooks)
-    except ModuleNotFoundError as exc:
-        if not str(exc).startswith("agent-doc templates unavailable:") and not (
-            exc.path and str(exc).startswith(("cannot read ", "cannot write ", "cannot remove "))
-        ):
-            raise
-        sys.stderr.write(f"init: {exc}\n")
-        return 2
+    applied = _move_and_apply(repo, steps, env, profile, hooks=hooks)
+    if isinstance(applied, int):
+        return applied
+    written, moved, source = applied
     _out("apply: " + (", ".join(written) if written else "nothing to write"))
+    _report_move(moved=moved, source=source, repo=repo)
     has_beads = beads or (repo / ".beads").is_dir()
     # Beads is the owner's choice: until it is made, its rows are a suggestion, not something init failed to set up.
     left = [r for r in audit_run(repo, env=dict(env)).rows if r.verdict.is_bad and (has_beads or r.concern != "backlog")]

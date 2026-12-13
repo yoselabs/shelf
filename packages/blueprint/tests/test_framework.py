@@ -67,7 +67,7 @@ def test_two_projects_get_one_table_each_and_a_declared_one_wins(repo: Repo) -> 
     _godot(repo, "prototype/spike")
     ids = set(_rows(repo))
     assert {"framework.godot@src/Game.profile", "framework.godot@prototype/spike.profile"} <= ids
-    repo.write("docs/blueprint/blueprint.toml", '[profile.frameworks]\ngodot = "src/Game"\n')
+    repo.write(".config/blueprint.toml", '[profile.frameworks]\ngodot = "src/Game"\n')
     assert "framework.godot.profile" in _rows(repo)
 
 
@@ -137,13 +137,13 @@ def test_a_workspace_with_an_entry_point_is_an_application_and_still_detects_its
 
 def test_a_declared_framework_wins_over_detection(repo: Repo) -> None:
     _mcp(repo)
-    repo.write("docs/blueprint/blueprint.toml", '[profile.frameworks]\nmcp = "elsewhere"\n')
+    repo.write(".config/blueprint.toml", '[profile.frameworks]\nmcp = "elsewhere"\n')
     assert "in elsewhere" in _rows(repo)["framework.mcp.profile"][1]
 
 
 def test_a_declared_framework_is_judged_even_when_nothing_is_detected(repo: Repo) -> None:
     _mcp(repo, source=_CLIENT)
-    repo.write("docs/blueprint/blueprint.toml", '[profile.frameworks]\nmcp = "."\n')
+    repo.write(".config/blueprint.toml", '[profile.frameworks]\nmcp = "."\n')
     assert "framework.mcp.profile" in _rows(repo)
 
 

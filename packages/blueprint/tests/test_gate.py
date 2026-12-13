@@ -73,7 +73,7 @@ def test_no_ci_is_excused_per_workflow_by_a_justified_override(repo: Repo) -> No
     repo.write(".github/workflows/deploy.yml", "on: [push]\n")
     repo.write(".github/workflows/lint.yml", "on: [push]\n")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "gate.no-ci"\nscope = ".github/workflows/deploy.yml"\nreason = "deploys the stack"\nexpires = 2099-01-01\n',
     )
     verdict, evidence = _verdict(repo, "gate.no-ci")
@@ -106,7 +106,7 @@ def test_the_brief_form_clips_long_evidence_and_points_to_the_full_report(repo: 
 
 
 def test_a_leftover_override_of_a_removed_ci_checkpoint_is_a_notice_not_a_failure(repo: Repo) -> None:
-    repo.write("docs/blueprint/blueprint.toml", '[[override]]\nid = "gate.ci"\nreason = "no CI here"\nexpires = 2099-01-01\n')
+    repo.write(".config/blueprint.toml", '[[override]]\nid = "gate.ci"\nreason = "no CI here"\nexpires = 2099-01-01\n')
     result = run(repo.root, env=repo.env)
     assert any("`gate.ci` names no checkpoint" in n for n in result.notices)
     assert not any("gate.ci" in p for p in result.problems)
@@ -223,7 +223,7 @@ def test_clean_clone_is_audit_only_and_left_out_of_the_gate_run(repo: Repo) -> N
 
 def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     assert _verdict(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
 
@@ -344,7 +344,7 @@ def _runaway_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_clean_clone_over_budget_reports_this_machines_load_average(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _runaway_clock(monkeypatch)
     repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     repo.fake_tool(repo.bin_dir / "uptime", " 12:00  up 2 days, 1 user, load averages: 2.31 2.05 1.90")
     verdict, evidence = _verdict(repo, "gate.clean-clone", audit=True)
@@ -356,7 +356,7 @@ def test_clean_clone_over_budget_reports_this_machines_load_average(repo: Repo, 
 def test_clean_clone_over_budget_without_a_load_reading_still_fails_and_says_so(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _runaway_clock(monkeypatch)
     repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     (repo.bin_dir / "uptime").write_text("#!/bin/sh\nexit 1\n")
     (repo.bin_dir / "uptime").chmod(0o755)
@@ -418,7 +418,7 @@ def test_a_decided_gap_is_judged_as_before_without_an_override(repo: Repo) -> No
 
 def test_a_settled_decision_is_an_adr_backed_override_that_never_expires(repo: Repo) -> None:
     _owner_hooks_shaped(repo)
-    repo.write("docs/blueprint/blueprint.toml", _HOOKS_OVERRIDE)
+    repo.write(".config/blueprint.toml", _HOOKS_OVERRIDE)
     result = run(repo.root, concern="gate", env=repo.env, today=date(2099, 1, 1))
     rows = {r.id: r for r in result.rows}
     assert rows["gate.hooks-recipe"].verdict is Verdict.PASSING
@@ -616,7 +616,7 @@ def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> N
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
     repo.write(".beads/config.yaml", "")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     _recording_tool(repo, "mise")
     _recording_tool(repo, "bd")
@@ -628,7 +628,7 @@ def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> N
 def test_clean_clone_ignores_the_injected_homes_and_the_system_mise_config(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     seen = repo.bin_dir / "seen.log"
     (repo.bin_dir / "mise").write_text(f'#!/bin/sh\necho "$MISE_IGNORED_CONFIG_PATHS $MISE_SYSTEM_CONFIG_FILE" >> "{seen}"\nexit 0\n')
@@ -653,7 +653,7 @@ def test_clean_clone_retries_bd_bootstrap_over_the_other_transport(repo: Repo) -
     # a2kay: its committed remote is https, the devbox has only an SSH key; CI is the reverse.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     (repo.bin_dir / "bd").write_text('#!/bin/sh\n[ -n "$GIT_CONFIG_COUNT" ] && exit 0\necho "Error: auth" >&2; exit 1\n')
     (repo.bin_dir / "bd").chmod(0o755)
@@ -735,7 +735,7 @@ def test_clean_clone_is_not_failed_by_an_lfs_smudge_filter(repo: Repo, tmp_path:
     repo.env |= {"GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
     repo.write(".gitattributes", "*.bin filter=lfs\n")
     repo.write("a.bin", "x")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.write("justfile", "check:\n\ttrue\n")
     repo.git("-c", "filter.lfs.clean=cat", "add", "-A")
     repo.git("-c", "filter.lfs.clean=cat", "commit", "-qm", "x")
@@ -774,7 +774,7 @@ def _lfs_gate_repo(repo: Repo, lfs_script: str | None) -> None:
         (repo.bin_dir / "git-lfs").write_text(lfs_script)
         (repo.bin_dir / "git-lfs").chmod(0o755)
     repo.write(".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.write("justfile", "check:\n\ttrue\n")
     repo.commit()
 
@@ -866,7 +866,7 @@ def test_a_retired_script_kept_on_purpose_is_excused_by_a_scoped_override(repo: 
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("tools/gate_state.py", "")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "gate.superseded-scripts"\nscope = "tools/gate_state.py"\nreason = "x"\nexpires = 2099-01-01\n',
     )
     assert _verdict(repo, "gate.superseded-scripts")[0] is Verdict.PASSING
@@ -969,7 +969,7 @@ def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: R
     # BEADS_DIR (or any BD_*) from the shell points bd at another checkout's database: the clone must bootstrap its own.
     repo.write("justfile", "check:\n\tenv | grep -E '^(BD|BEADS)_' | sort >> \"$SEEN\" || true\n")
     repo.write(".beads/config.yaml", "")
-    repo.write("docs/blueprint/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     seen = repo.bin_dir / "seen.log"
     (repo.bin_dir / "bd").write_text(f"#!/bin/sh\nenv | grep -E '^(BD|BEADS)_' | sort >> \"{seen}\"\nexit 0\n")

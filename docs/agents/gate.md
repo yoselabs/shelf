@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=e88d4732f7d9e8fb: never edit -->
+<!-- rendered by `blueprint gate render` sha256=c99bc2d97e353187: never edit -->
 # The gate
 
 One command decides done; humans, agents and hooks call the same one.
@@ -173,7 +173,7 @@ workflow for it.
 
 ## Exceptions
 
-An exception to a blueprint rule (an override, an ignored path in `docs/blueprint/blueprint.toml`) carries a reason + either
+An exception to a blueprint rule (an override, an ignored path in `.config/blueprint.toml`) carries a reason + either
 `expires = <date>` or `adr = "NNNN"` (an accepted ADR in `docs/adr/`). The gate reports one with neither, or naming a missing
 or unaccepted ADR.
 
