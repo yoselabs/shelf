@@ -9,13 +9,15 @@ import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from blueprint.errors import BlueprintError
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from blueprint.migration import Entry
 
 
-class PatchError(ValueError):
+class PatchError(BlueprintError, ValueError):
     """The requested edits cannot be applied exactly to this TOML text."""
 
 
@@ -246,11 +248,45 @@ def _same_toml_value(left: object, right: object) -> bool:
     return left == right
 
 
+def _encode_utf8(value: str, label: str) -> bytes:
+    try:
+        return value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        message = f"{label} cannot be encoded as UTF-8"
+        raise PatchError(message) from error
+
+
+def _verify_untouched_bytes(original: bytes, result: bytes, replacements: Sequence[tuple[_Token, str]]) -> None:
+    # UTF-8 continuation bytes do not start a character; token offsets count characters, not bytes.
+    offsets = [index for index, byte in enumerate(original) if byte & 0xC0 != 0x80]
+    offsets.append(len(original))
+    old_cursor = new_cursor = 0
+    for token, replacement in replacements:
+        start, end = offsets[token.start], offsets[token.end]
+        new_start = new_cursor + start - old_cursor
+        if original[old_cursor:start] != result[new_cursor:new_start]:
+            message = "bytes outside approved TOML spans changed"
+            raise PatchError(message)
+        old_cursor, new_cursor = end, new_start + len(replacement.encode("utf-8"))
+    if original[old_cursor:] != result[new_cursor:]:
+        message = "bytes after approved TOML spans changed"
+        raise PatchError(message)
+
+
 def patch(text: str, edits: Sequence[Edit]) -> str:
-    """Replace exactly selected quoted values, refusing stale, ambiguous or malformed inputs."""
+    """Replace exactly selected quoted values, refusing stale, ambiguous, no-op or malformed inputs.
+
+    Triple-quoted values become single-line string tokens, with escaped content when needed.
+    """
+    original_bytes = _encode_utf8(text, "TOML text")
     original = _parse_toml(text)
     if not edits:
         return text
+    for edit in edits:
+        if edit.before == edit.after:
+            message = f"{'.'.join(edit.selector)}: no-op edit is not allowed"
+            raise PatchError(message)
+        _encode_utf8(edit.after, f"{'.'.join(edit.selector)} replacement")
     spans = _Spans(text).values
     expected = copy.deepcopy(original)
     seen: set[tuple[str, ...]] = set()
@@ -277,9 +313,6 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
     pieces = []
     cursor = 0
     for token, replacement in replacements:
-        if token.start < cursor:
-            message = "overlapping TOML value spans"
-            raise PatchError(message)
         pieces.extend((text[cursor : token.start], replacement))
         cursor = token.end
     pieces.append(text[cursor:])
@@ -287,16 +320,5 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
     if not _same_toml_value(_parse_toml(result), expected):
         message = "patched TOML differs from the approved semantic result"
         raise PatchError(message)
-    # Verify UTF-8 bytes as well as semantic values, with offsets adjusted for changed token lengths.
-    old_cursor = new_cursor = 0
-    for token, replacement in replacements:
-        unchanged = text[old_cursor : token.start].encode("utf-8")
-        end = new_cursor + token.start - old_cursor
-        if result[new_cursor:end].encode("utf-8") != unchanged:
-            message = "bytes outside approved TOML spans changed"
-            raise PatchError(message)
-        old_cursor, new_cursor = token.end, end + len(replacement)
-    if text[old_cursor:].encode("utf-8") != result[new_cursor:].encode("utf-8"):
-        message = "bytes after approved TOML spans changed"
-        raise PatchError(message)
+    _verify_untouched_bytes(original_bytes, _encode_utf8(result, "patched TOML"), replacements)
     return result

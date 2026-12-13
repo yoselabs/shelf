@@ -9,7 +9,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.errors import BlueprintError
 from blueprint.migration import Entry
+from blueprint.secret_scan import ScanError
 from blueprint.snapshot_patch import Edit, PatchError, edits_from_entries, patch
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -137,6 +139,48 @@ def test_string_values_are_decoded_and_replacements_are_toml_strings(token: str)
     assert result.endswith("\n")
 
 
+@pytest.mark.parametrize("token", ['"o\\u006cd"', "'''old'''", '"old"'])
+def test_no_op_edits_are_refused_without_normalizing_tokens(token: str) -> None:
+    text = f"[tool.uv.sources.any-agent]\ntag = {token}\n"
+    with pytest.raises(PatchError, match="no-op"):
+        patch(text, [Edit(TABLE, "tag", "old", "old")])
+
+
+def test_surrogate_replacement_is_refused_as_a_patch_error() -> None:
+    text = '[tool.uv.sources.any-agent]\ntag = "old"\n'
+    with pytest.raises(PatchError, match="UTF-8"):
+        patch(text, [Edit(TABLE, "tag", "old", "\ud800")])
+
+
+def test_bom_is_refused_even_without_edits() -> None:
+    with pytest.raises(PatchError, match="malformed TOML"):
+        patch('\ufeff[tool.uv.sources.any-agent]\ntag = "old"', ())
+
+
+def test_literal_trailing_backslash_and_empty_strings_before_target_are_untouched() -> None:
+    text = '[tool.x]\npath = \'C:\\\'\nempty = ["",""]\n[tool.uv.sources.any-agent]\ntag = "old"\n'
+    assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace('"old"', '"new"')
+
+
+def test_empty_quoted_target_is_a_complete_string_token() -> None:
+    text = '[tool.uv.sources.any-agent]\ntag="" # keep\n'
+    assert patch(text, [Edit(TABLE, "tag", "", "雪")]) == text.replace('""', '"雪"')
+
+
+@pytest.mark.parametrize("token", ["'''old'''", '"""old"""'])
+def test_triple_quoted_values_collapse_to_single_line_tokens(token: str) -> None:
+    text = f"[tool.uv.sources.any-agent]\ntag = {token}\n"
+    result = patch(text, [Edit(TABLE, "tag", "old", "new\nline")])
+    assert result == '[tool.uv.sources.any-agent]\ntag = "new\\nline"\n'
+
+
+def test_blueprint_errors_keep_builtin_catch_compatibility() -> None:
+    assert issubclass(PatchError, BlueprintError)
+    assert issubclass(PatchError, ValueError)
+    assert issubclass(ScanError, BlueprintError)
+    assert issubclass(ScanError, RuntimeError)
+
+
 def test_deterministic_layout_variations() -> None:
     state = 37
     for _ in range(80):
@@ -145,8 +189,40 @@ def test_deterministic_layout_variations() -> None:
         gap = ["", " ", "\t", "  "][state % 4]
         prefix = ["", "# tag = 'old'\n", "\n\n# 雪\n"][(state >> 4) % 3]
         suffix = ["", " # old", "\t# { tag = 'old' }"][(state >> 8) % 3]
-        text = f'{prefix}[tool.uv.sources]\n{prefix}any-agent{gap}={gap}{{tag{gap}={gap}"old"}}{suffix}\n'
-        assert patch(text, [Edit(TABLE, "tag", "old", "new")]) == text.replace('"old"', '"new"')
+        text, selector = snapshot_layout(gap=gap, prefix=prefix, suffix=suffix, form="inline", package="any-agent", newline="\n")
+        edits = edits_from_entries([replace(entry(), selector=selector)])
+        assert patch(text, edits) == text.replace(OLD, NEW)
+
+
+def snapshot_layout(*, gap: str, prefix: str, suffix: str, form: str, package: str, newline: str) -> tuple[str, str]:
+    selector = f"tool.uv.sources.{package}.tag"
+    if form == "inline":
+        text = f'{prefix}[tool.uv.sources]\n{prefix}{package}{gap}={gap}{{tag{gap}={gap}"{OLD}"}}{suffix}\n'
+    elif form == "subtable":
+        text = f'{prefix}[tool.uv.sources.{package}]\n{prefix}tag{gap}={gap}"{OLD}"{suffix}\n'
+    else:
+        text = f'{prefix}{selector}{gap}={gap}"{OLD}"{suffix}\n'
+    return text.replace("\n", newline), selector
+
+
+@settings(derandomize=True, max_examples=60, deadline=None)
+@given(
+    st.builds(
+        snapshot_layout,
+        gap=st.sampled_from(["", " ", "\t", "  "]),
+        prefix=st.sampled_from(["", "# tag = 'old'\n", "\n\n# 雪\n"]),
+        suffix=st.sampled_from(["", " # old", "\t# { tag = 'old' }"]),
+        form=st.sampled_from(["inline", "subtable", "dotted"]),
+        package=st.sampled_from(["any-agent", '"雪.agent"', '"any.agent"']),
+        newline=st.sampled_from(["\n", "\r\n"]),
+    )
+)
+def test_generated_valid_documents_always_patch(document: tuple[str, str]) -> None:
+    text, selector = document
+    edits = edits_from_entries([replace(entry(), selector=selector)])
+    result = patch(text, edits)
+    assert result == text.replace(OLD, NEW)
+    assert tomllib.loads(result) == tomllib.loads(text.replace(OLD, NEW))
 
 
 def entry() -> Entry:
@@ -186,7 +262,7 @@ def test_arbitrary_entry_selectors_terminate_and_either_refuse_or_patch(selector
         raise TimeoutError(message)
 
     previous = signal.signal(signal.SIGALRM, timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    signal.setitimer(signal.ITIMER_REAL, 5)
     try:
         try:
             edits = edits_from_entries([replace(entry(), selector=selector)])

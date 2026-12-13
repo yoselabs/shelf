@@ -87,13 +87,6 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
 
 _ALLOWED: dict[str, Row] = {
     **rows(
-        "outcome: `PatchError` (ValueError) refuses stale, malformed or ambiguous TOML edits at the pure patch boundary; "
-        "callers catching ValueError must keep catching it. `ScanError` (RuntimeError) reports secret-scanner or git "
-        "execution failures at the scan boundary; those failures must not be caught as invalid patch input. "
-        "These separate entry points retain distinct error hierarchies",
-        ("packages/blueprint", 2),
-    ),
-    **rows(
         "outcome: `DeclarationError` (root of the undeclared, ungrouped, unknown-surface and unbound-verb "
         "errors) is a build-time "
         "defect in the app's own declarations, raised before any request; none must be "

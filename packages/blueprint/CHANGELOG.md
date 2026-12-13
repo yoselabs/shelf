@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse no-op and invalid UTF-8 snapshot edits, verify original byte ranges, and share a Blueprint exception base (shelf-nbmm.37).
+
 - Add pure snapshot patches that verify selected TOML string tokens and preserve every byte outside approved spans (shelf-nbmm.37).
 
 - Validate migration entry kinds, statuses and approval decisions; freeze supplied lists and skip migration work for legacy empty output.
