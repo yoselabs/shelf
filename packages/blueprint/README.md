@@ -103,7 +103,15 @@ moves with whatever any session has checked out there. `gate.recipe-calls` fails
 
 ## State: `.config/blueprint.toml`
 
-The audit reads `.config/blueprint.toml` first, then `docs/blueprint/blueprint.toml`, then `blueprint.toml` at the root (a repo that has not moved yet still audits). Two of them present is a problem that names the `git mv`; row `layout.blueprint-toml-in-config` fails a root file.
+The canonical location is `.config/blueprint.toml`. The audit still reads a single legacy `docs/blueprint/blueprint.toml` or root `blueprint.toml`; row `layout.blueprint-toml-in-config` fails either legacy location with the exact move (enforced from the pin, ADR 0018). `blueprint init` moves one valid legacy file without changing its bytes. Multiple locations or malformed TOML stop init before it writes anything. A second run on a configured repo writes nothing.
+
+Waiver, override, plugin and edge findings remain audit problems; they do not block init. Init refuses non-regular state paths,
+symlinks and a `.config` symlink resolving outside the repo. A failed move exits 2 before any later setup write.
+
+When a moved state file declares `[[protected]]`, the owner must approve both paths for the migration's gate run. Init prints the
+exact assignment, for example `BLUEPRINT_PROTECTED_APPROVED=docs/blueprint/blueprint.toml,.config/blueprint.toml` (or
+`BLUEPRINT_PROTECTED_APPROVED=blueprint.toml,.config/blueprint.toml` for the root file). The owner supplies that assignment when
+running the gate; init does not grant approval or exempt moved files from protection.
 
 ```toml
 [profile]                 # overrides what detection finds

@@ -70,7 +70,7 @@ def test_the_report_and_the_json_carry_the_section(repo: Repo) -> None:
     ]
 
 
-_STATE = "docs/blueprint/blueprint.toml"
+_STATE = ".config/blueprint.toml"
 _MCP_DEP = '[project]\nname = "x"\ndependencies = [\n  "fastmcp>=1",\n]\n'
 
 

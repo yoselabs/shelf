@@ -423,6 +423,63 @@ def state_files(repo: Path) -> list[str]:
     return [n for n in STATE_FILES if (repo / n).is_file()]
 
 
+def state_paths(repo: Path) -> list[str]:
+    """Occupied state locations, including directories and dangling symlinks, newest place first."""
+    return [n for n in STATE_FILES if (repo / n).exists() or (repo / n).is_symlink()]
+
+
+def validate_state_move(repo: Path) -> None:
+    """Refuse occupied, linked or malformed state locations before init writes anything."""
+    parent = (repo / STATE_FILE).parent
+    if parent.is_symlink() and not parent.resolve().is_relative_to(repo.resolve()):
+        msg = "state conflict: .config is a symlink resolving outside the repo; keep the state inside the repo"
+        raise ValueError(msg)
+    present = state_paths(repo)
+    for name in present:
+        path = repo / name
+        if path.is_symlink():
+            msg = f"state conflict: {name} is a symlink; use a regular state file in {STATE_FILE}"
+            raise ValueError(msg)
+        if not path.is_file():
+            msg = f"state conflict: {name} is not a regular file; keep one state file in {STATE_FILE}"
+            raise ValueError(msg)
+    if len(present) > 1:
+        msg = f"state conflict: {' and '.join(present)} both exist; keep one in {STATE_FILE}"
+        raise ValueError(msg)
+    if not present:
+        return
+    name = present[0]
+    data = _read(repo / name)
+    match data:
+        case Exception():
+            msg = f"state conflict: {name} is not valid TOML: {data}"
+            raise ValueError(msg) from data
+
+
+def move_state(repo: Path) -> list[str]:
+    """Move one valid legacy state file losslessly; refuse conflicting locations or malformed TOML before writing."""
+    validate_state_move(repo)
+    if not (present := state_files(repo)):
+        return []
+    name = present[0]
+    if name == STATE_FILE:
+        return []
+    target = repo / STATE_FILE
+    try:
+        target.parent.mkdir()
+    except FileExistsError:
+        created = False
+    else:
+        created = True
+    try:
+        (repo / name).rename(target)
+    except OSError:
+        if created:
+            target.parent.rmdir()
+        raise
+    return [f"{name} -> {STATE_FILE}"]
+
+
 def state(repo: Path) -> tuple[StateConfig, list[str], str | None]:
     """The repo's blueprint.toml, its unknown keys and its repo-relative name; defaults when absent or unreadable."""
     name = next(iter(state_files(repo)), None)

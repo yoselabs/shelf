@@ -142,7 +142,7 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     _python(repo)
     repo.write(".gitleaks.toml", "")
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the next a2kay change"\n'
         f'since = "2026-12-01"\nuntil = "2026-12-31"\n',
     )

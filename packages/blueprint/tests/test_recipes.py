@@ -205,7 +205,7 @@ def test_a_clean_compose_file_passes_the_policy(repo: Repo) -> None:
 _BAD_COMPOSE = _CLEAN_COMPOSE.replace('    ports: ["127.0.0.1:8080:80"]\n', '    ports: ["8080:80"]\n    privileged: true\n').replace(
     '    healthcheck: {test: ["CMD", "true"]}\n', "    volumes: [/var/run/docker.sock:/var/run/docker.sock]\n"
 )
-_OVERRIDES = "docs/blueprint/blueprint.toml"
+_OVERRIDES = ".config/blueprint.toml"
 
 
 def _override_toml(rule: str, service: str, reason: str = "the exporter reads host counters") -> str:

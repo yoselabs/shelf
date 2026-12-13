@@ -32,7 +32,7 @@ def red_check() -> Iterator[None]:
 
 def _waive(repo: Repo, fields: str, wid: str = "scratch.red") -> None:
     since = "" if "since" in fields else 'since = "2026-12-01"\n'
-    repo.write("docs/blueprint/blueprint.toml", f'[[tool.blueprint.waivers]]\nid = "{wid}"\n{since}{fields}\n')
+    repo.write(".config/blueprint.toml", f'[[tool.blueprint.waivers]]\nid = "{wid}"\n{since}{fields}\n')
 
 
 def _scratch(repo: Repo) -> Run:
@@ -51,7 +51,7 @@ def test_a_waiver_passes_the_row_and_shows_the_days_left(repo: Repo, red_check: 
 
 def test_the_waiver_table_form_in_the_toml_also_loads(repo: Repo, red_check: None) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[tool.blueprint]\nwaivers = [{ id = "scratch.red", reason = "r", since = 2026-12-01, until = 2026-12-31 }]\n',
     )
     assert _scratch(repo).rows[0].verdict is Verdict.PASSING
@@ -136,7 +136,7 @@ def test_a_datetime_until_parses_instead_of_crashing(repo: Repo, red_check: None
 
 
 def test_a_waiver_without_since_fails(repo: Repo, red_check: None) -> None:
-    repo.write("docs/blueprint/blueprint.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\nreason = "r"\nuntil = "2026-12-31"\n')
+    repo.write(".config/blueprint.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\nreason = "r"\nuntil = "2026-12-31"\n')
     result = _scratch(repo)
     assert result.rows[0].verdict is Verdict.FAILING
     assert any("since" in p for p in result.problems)

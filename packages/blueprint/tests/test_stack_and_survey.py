@@ -193,7 +193,7 @@ def test_a_stack_without_a_profile_fails_blueprint_with_a_clear_error(repo: Repo
 def test_a_justified_override_is_the_only_way_past_a_stack_without_a_profile(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "stack.python.profile"\nreason = "legacy script folder"\ndecided_by = "owner"\nexpires = 2099-01-01\n',
     )
     row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == "stack.python.profile")

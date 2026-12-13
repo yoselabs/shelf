@@ -58,7 +58,7 @@ def _rows_with(repo: Repo, toml: str | None, *, concern: str | None = None) -> t
     repo.write(".beads/config.yaml", "no-git-ops: true\n")
     repo.write(".pre-commit-config.yaml", "repos: []\n")
     if toml is not None:
-        repo.write("docs/blueprint/blueprint.toml", toml)
+        repo.write(".config/blueprint.toml", toml)
     repo.commit()
     result = run(repo.root, concern=concern, env=repo.env)
     return {r.id for r in result.rows}, result.notices, result.problems

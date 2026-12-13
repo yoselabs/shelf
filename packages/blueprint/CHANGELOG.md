@@ -6,6 +6,8 @@
 
 - Add pure snapshot patches that verify selected TOML string tokens and preserve every byte outside approved spans (shelf-nbmm.37).
 
+- Breaking change: `.config/blueprint.toml` is the canonical state location. `blueprint init` moves a single valid legacy file losslessly as its first write, after every preflight passes, so protected-file tables name the canonical path on the first run. It refuses symlinks, non-regular state paths, conflicting locations, malformed TOML, unwritable move targets and a `.config` symlink resolving outside the repo, with exit 2; move I/O failures also exit 2 before later setup writes. Waiver, override, plugin and edge audit problems do not block init. When moving state with `[[protected]]`, init prints `BLUEPRINT_PROTECTED_APPROVED=<old path>,.config/blueprint.toml` for the owner to supply when running the gate; protection is unchanged. `layout.blueprint-toml-in-config` now also fails `docs/blueprint/blueprint.toml` and non-regular or symlinked state paths (enforced from the pin, ADR 0018); consumers must move state or waive the checkpoint when bumping. Skill and agent templates name the canonical path; waiver instructions include `since`, and the skill catalog names `.config/blueprint/reports/`.
+
 - Validate migration entry kinds, statuses and approval decisions; freeze supplied lists and skip migration work for legacy empty output.
 
 - Add typed migration plan entries, blockers and a deterministic digest for supplied proposals; empty plan output stays identical (shelf-nbmm.35).
