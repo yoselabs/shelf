@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: invalid UTF-8 in the agent-doc manifest raises `ModuleNotFoundError` with the invalid-manifest diagnostic; `gate render` and `init` exit 2 before any write (shelf-nbmm.27).
+- Fix: drift for legacy agent-doc headers warns that hand edits cannot be distinguished from template updates and asks for reconciliation before rendering. One-time adoption is unchanged. Regression coverage verifies damaged hash headers are reported and preserved, whether linked or unlinked (shelf-nbmm.28).
+
 - Fix: agent docs carry the first 16 hex characters of their rendered body's SHA-256 in the header. `gate render` preserves files edited since rendering, including unlinked files; `gate render --check` reports reconciliation instructions and fails. Unedited template updates are reported as outdated and rewritten; unedited unlinked docs are removed. One-time adoption: legacy headers without a hash retain the old overwrite/removal behaviour on the first render, which adds hashes to linked docs. Reconcile any existing hand edits before that first render. Headerless hand-written files remain untouched (shelf-nbmm.19).
 
 ## 0.43.8

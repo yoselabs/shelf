@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
 LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
+LEGACY_DRIFT = (
+    "legacy header, cannot tell a hand edit from a template update; "
+    "reconcile any edit (move its text to AGENTS.md or [agents]), then run blueprint gate render"
+)
 EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
 VALUES = """[agents]
 scenario_dir = "tests/features/"
@@ -89,11 +93,38 @@ def test_legacy_headers_are_adopted_once_even_if_the_body_was_edited(tmp_path: P
     render.write(root)
     gate = root / "docs/agents/gate.md"
     gate.write_text(LEGACY_HEADER + "legacy content\n")
-    assert "  docs/agents/gate.md: outdated: run blueprint gate render" in _lines(root)
+    assert f"  docs/agents/gate.md: {LEGACY_DRIFT}" in _lines(root)
     assert render.write(root) == ["docs/agents/gate.md"]
     assert "sha256=" in gate.read_text().splitlines()[0]
     assert not _lines(root)
     assert render.write(root) == []
+
+
+@pytest.mark.parametrize("damage", ["short", "uppercase", "missing-suffix", "header-only"])
+@pytest.mark.parametrize("linked", [False, True])
+def test_damaged_hash_headers_are_reported_and_preserved(tmp_path: Path, damage: str, *, linked: bool) -> None:
+    """shelf-nbmm.28: damaged provenance cannot authorize overwriting or deleting a doc."""
+    root = _repo(tmp_path)
+    render.write(root)
+    gate = root / "docs/agents/gate.md"
+    header, body = gate.read_text().split("\n", 1)
+    digest = sha256(body.encode()).hexdigest()[:16]
+    if damage == "short":
+        content = header.replace(digest, digest[:8]) + "\n" + body
+    elif damage == "uppercase":
+        content = header.replace(digest, digest.upper()) + "\n" + body
+    elif damage == "missing-suffix":
+        content = header.removesuffix(": never edit -->") + "\n" + body
+    else:
+        content = header
+    target = gate if linked else root / "docs/agents/old.md"
+    target.write_text(content)
+    before = target.read_bytes()
+    reason = f"  {target.relative_to(root)}: {EDITED}"
+    assert reason in _lines(root)
+    assert render.write(root) == []
+    assert target.read_bytes() == before
+    assert reason in _lines(root)
 
 
 def test_render_hashes_the_substituted_body_stably_and_does_not_rewrite_it(tmp_path: Path) -> None:
@@ -291,6 +322,7 @@ def test_incomplete_templates_fail_before_any_write(
 @pytest.mark.parametrize(
     ("manifest", "problem"),
     [
+        (b"\xff", "invalid UTF-8"),
         ("required = [\n", "invalid TOML"),
         ("required = []\n", "missing `retired`"),
         ("retired = []\n", "missing `required`"),
@@ -304,9 +336,15 @@ def test_incomplete_templates_fail_before_any_write(
     ],
 )
 def test_invalid_manifest_refuses_commands_before_any_write(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, command: str, manifest: str, problem: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    command: str,
+    manifest: str | bytes,
+    problem: str,
 ) -> None:
-    """shelf-nbmm.25: a malformed manifest cannot authorize writes or retirement of generated docs."""
+    """shelf-nbmm.25, shelf-nbmm.27: a malformed manifest cannot authorize writes or retirement of generated docs."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)
@@ -317,7 +355,7 @@ def test_invalid_manifest_refuses_commands_before_any_write(
     (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "keep\n")
     folder = tmp_path / "templates"
     shutil.copytree(template.require_templates(), folder)
-    (folder / "agent-docs.toml").write_text(manifest)
+    (folder / "agent-docs.toml").write_bytes(manifest.encode("utf-8") if isinstance(manifest, str) else manifest)
     monkeypatch.setattr(template, "templates_dir", lambda: folder)
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
@@ -330,7 +368,7 @@ def test_invalid_manifest_refuses_commands_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
     assert code == 2
     message = capsys.readouterr().err
-    assert "agent-doc templates unavailable" in message
+    assert "agent-doc templates unavailable: invalid manifest " in message
     assert "agent-docs.toml" in message
     assert problem in message
 
