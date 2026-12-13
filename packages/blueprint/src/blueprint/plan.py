@@ -50,7 +50,8 @@ def _item(row: Row) -> dict[str, str]:
 def as_json(run: Run) -> str:
     grouped = groups(run)
     data = {kind.value: [_item(r) for r in grouped[kind]] for kind in _KINDS}
-    return json.dumps({**data, "to_classify": pending(run), "set_hash": run.set_hash}, indent=2, ensure_ascii=False)
+    notices = {"notices": run.notices} if run.notices else {}
+    return json.dumps({**data, **notices, "to_classify": pending(run), "set_hash": run.set_hash}, indent=2, ensure_ascii=False)
 
 
 _ABOUT = {
@@ -64,6 +65,8 @@ def text(run: Run) -> str:
     """The summary table, then the rows by fixer, the facts to classify, and the owner's decisions (at most three asked at once)."""
     grouped = groups(run)
     out = [f"plan: checkpoint set `{run.set_hash}`", "", report.summary(run), ""]
+    if run.notices:
+        out += [f"note: {n}" for n in run.notices] + [""]
     for kind in _KINDS:
         rows = grouped[kind]
         out.append(f"{kind.value} ({len(rows)}): {_ABOUT[kind]}")

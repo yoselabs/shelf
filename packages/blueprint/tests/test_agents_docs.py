@@ -5,6 +5,7 @@ Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy
 
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import shutil
@@ -13,7 +14,7 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, template
+from blueprint import agents_docs, init, render, runner, template
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
@@ -46,6 +47,105 @@ def _repo(root: Path, *, values: str = VALUES) -> Path:
 
 def _lines(root: Path) -> list[str]:
     return [line for line in render.drift(root) if "docs/agents/" in line]
+
+
+@pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
+@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json"), ("plan",), ("plan", "--json")])
+def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdicts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    unavailable: str,
+    command: tuple[str, ...],
+) -> None:
+    """shelf-nbmm.21: the audit and plan retain the exact template diagnostic, with no new checkpoint."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root, values=VALUES + "\n[plugins]\nbeads = false\n")
+    baseline = runner.run(root)
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    if unavailable in {"block", "doc", "manifest"}:
+        (folder / {"block": "agents-md-block.md", "doc": "agents/gate.md", "manifest": "agent-docs.toml"}[unavailable]).unlink()
+    elif unavailable in {"invalid", "utf8"}:
+        (folder / "agent-docs.toml").write_bytes(b"required = [\n" if unavailable == "invalid" else b"\xff")
+    if unavailable == "off":
+        (root / "AGENTS.md").write_text("# Instructions\n")
+    monkeypatch.setattr(template, "templates_dir", lambda: None if unavailable in {"package", "off"} else folder)
+    expected = ""
+    if unavailable not in {"available", "off"}:
+        with pytest.raises(ModuleNotFoundError) as stopped:
+            agents_docs.require_templates(root)
+        expected = str(stopped.value)
+    result = runner.run(root)
+    assert result.rows == baseline.rows
+    assert result.exit_code == baseline.exit_code
+    assert result.set_hash == baseline.set_hash
+    capsys.readouterr()
+    main([command[0], "--repo", str(root), *command[1:]])
+    output = capsys.readouterr().out
+    existing = next(n for n in baseline.notices if n.startswith("plugin `beads` is not asked:"))
+    if "--json" in command:
+        assert json.loads(output)["notices"].count(existing) == 1
+    else:
+        assert output.count(existing) == 1
+    if expected:
+        # JSON escapes newlines and quotes in parser diagnostics; decode it before comparing.
+        if "--json" in command:
+            assert json.loads(output)["notices"].count(expected) == 1
+        else:
+            assert output.count(expected) == 1
+    else:
+        assert "agent-doc templates unavailable:" not in output
+
+
+@pytest.mark.parametrize("command", ["check", "plan"])
+@pytest.mark.parametrize("unreadable", ["utf-8", "permission"])
+def test_check_and_plan_do_not_crash_on_unreadable_agents(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, unreadable: str
+) -> None:
+    """shelf-nbmm.21: template notices cannot bypass the checkpoint crash guard."""
+    if unreadable == "permission" and os.geteuid() == 0:
+        pytest.skip("root can read files with no read permission")
+    root = _repo(tmp_path)
+    agents = root / "AGENTS.md"
+    mode = agents.stat().st_mode
+    if unreadable == "utf-8":
+        agents.write_bytes(b"\xff")
+    else:
+        agents.chmod(0)
+    try:
+        result = runner.run(root)
+        assert result.rows
+        notice = f"cannot read AGENTS.md: {'invalid UTF-8' if unreadable == 'utf-8' else 'Permission denied'}"
+        assert result.notices.count(notice) == 1
+        assert main([command, "--repo", str(root)]) == (result.exit_code if command == "check" else 0)
+        captured = capsys.readouterr()
+        assert captured.out.count(notice) == 1
+        assert "Traceback" not in captured.out + captured.err
+    finally:
+        agents.chmod(mode)
+
+
+def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-nbmm.21: template callers receive the same diagnostic for manifest read errors."""
+    if os.geteuid() == 0:
+        pytest.skip("root can read files with no read permission")
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    manifest = folder / "agent-docs.toml"
+    mode = manifest.stat().st_mode
+    manifest.chmod(0)
+    try:
+        with pytest.raises(ModuleNotFoundError) as stopped:
+            agents_docs.require_templates(root)
+        assert str(stopped.value) == f"agent-doc templates unavailable: invalid manifest {manifest}: cannot read: Permission denied"
+    finally:
+        manifest.chmod(mode)
 
 
 def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passes(tmp_path: Path) -> None:

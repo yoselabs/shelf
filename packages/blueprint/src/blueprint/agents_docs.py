@@ -54,6 +54,9 @@ def _retired(path: Path) -> set[str]:
     except UnicodeDecodeError as exc:
         message = f"{prefix}invalid UTF-8: {exc}"
         raise ModuleNotFoundError(message) from exc
+    except OSError as exc:
+        message = f"{prefix}cannot read: {exc.strerror or type(exc).__name__}"
+        raise ModuleNotFoundError(message) from exc
     except tomllib.TOMLDecodeError as exc:
         message = f"{prefix}invalid TOML: {exc}"
         raise ModuleNotFoundError(message) from exc
