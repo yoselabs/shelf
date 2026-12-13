@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: unreadable stale agent docs (invalid UTF-8 or read errors) are reported with the filename before render or init writes anything. Drift reports the same error without a traceback; readable stale docs retain their existing removal and edit-preservation behaviour (shelf-nbmm.26).
+- Fix: `blueprint check` and `blueprint plan` report the exact unavailable agent-doc template diagnostic when the agents block is on, including missing packages, missing files and invalid manifests. These notices leave checkpoint verdicts, exit codes and the checkpoint set unchanged (shelf-nbmm.21).
 
 ## 0.43.9
 

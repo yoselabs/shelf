@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import concerns, config, waivers
+from blueprint import agents_block, agents_docs, concerns, config, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -100,6 +100,15 @@ def waiver_notices(ws: tuple[waivers.Waiver, ...], today: date) -> tuple[str, ..
         for w in ws
         if w.problem is None and w.until is not None
     )
+
+
+def _agent_template_notices(repo: Path) -> tuple[str, ...]:
+    if agents_block.on(repo):
+        try:
+            agents_docs.require_templates(repo)
+        except ModuleNotFoundError as exc:
+            return (str(exc),)
+    return ()
 
 
 def known_ids() -> set[str]:
@@ -331,6 +340,7 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
         overrides=state.overrides,
         notices=(
             *state.notices,
+            *_agent_template_notices(repo),
             *notices_for(not_asked, load_plugins()),
             *ctx.notices,
             *expiry_notices(state.overrides, today),

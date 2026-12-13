@@ -211,6 +211,7 @@ def markdown(run: Run) -> str:
         "",
     ]
     out += [f"⚠️ {p}" for p in run.problems]
+    out += [f"⚠️ {n}" for n in run.notices]
     out += [summary(run), ""]
     last_layer = ""
     for layer, concern in _concerns(run):
