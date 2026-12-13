@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add typed migration plan entries, blockers and a deterministic digest for supplied proposals; empty plan output stays identical (shelf-nbmm.35).
+
 ## 0.43.10
 
 - Fix: init preflights preset-dependent gate parts and every later setup target before its first write, refusing read-only targets with a relative-path diagnostic and no tree changes (shelf-nbmm.33).
