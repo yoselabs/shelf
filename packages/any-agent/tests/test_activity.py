@@ -40,7 +40,19 @@ def test_command_folding_retains_latest_finished_evidence_in_first_seen_order():
 def test_command_meaning_uses_full_command_before_display_cut():
     text = "printf '" + "x" * 700 + "'; rg needle"
     (done,) = Timeline().add(ev.CmdEnd(id="a", text=text, exit=1), 1.0)
-    assert done.text.endswith("…") and done.exit_meaning is not None and done.exit_meaning.kind == "benign"
+    assert done.text.endswith("; rg needle") and done.exit_meaning is not None and done.exit_meaning.kind == "benign"
+
+
+def test_heredoc_keeps_both_ends_and_module_evidence_through_codec():
+    text = "python3 <<'PY'\n" + "# filler\n" * 100 + "import PIL\nPY"
+    timeline = Timeline(output_cap=1)
+    (started,) = timeline.add(ev.Cmd(id="a", text=text), 1.0)
+    (done,) = timeline.add(ev.CmdEnd(id="a", text=text, exit=1, out="ModuleNotFoundError: No module named 'PIL'"), 2.0)
+    assert started.text == done.text
+    assert len(done.text) == 600 and done.text.startswith("python3 <<'PY'\n") and done.text.endswith("import PIL\nPY")
+    assert "…" in done.text and done.module == "PIL"
+    back = decode(encode(done))
+    assert back == done and back.exit_meaning is not None and back.exit_meaning.module == "PIL"
 
 
 def replay(harness, name, step=2.0):
