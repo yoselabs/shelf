@@ -156,7 +156,6 @@ _ALLOWED = {
         ("sqlite-store/src/sqlite_store/connections.py", 1),
         ("sqlite-store/src/sqlite_store/store.py", 1),
         ("stream-proc/src/stream_proc/_exec_gate.py", 1),
-        ("stream-proc/src/stream_proc/runner.py", 1),
         ("stream-proc/src/stream_proc/hold.py", 1),
         ("stream-proc/src/stream_proc/registered.py", 1),
     ),

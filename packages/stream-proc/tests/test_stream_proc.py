@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 import stream_proc
@@ -258,16 +258,18 @@ def test_table_rows_carry_cpu_and_command() -> None:
 
 
 class _Child:
-    """A Popen stand-in: running for `polls` polls, its wait(timeout) recording each timeout it was given."""
+    """A Popen stand-in: time out `polls` waits, recording each timeout it was given."""
 
     def __init__(self, polls: int) -> None:
         self.polls, self.waits = polls, []
 
     def poll(self) -> int | None:
-        self.polls -= 1
-        return None if self.polls >= 0 else 0
+        return None
 
     def wait(self, timeout: float) -> int:
+        if self.polls == 0:
+            return 0
+        self.polls -= 1
         self.waits.append(timeout)
         cmd = "child"
         raise subprocess.TimeoutExpired(cmd, timeout)
@@ -280,6 +282,136 @@ def test_waiting_for_a_child_starts_short_and_doubles_up_to_20_ms(monkeypatch: p
     now = time.monotonic()
     assert runner._wait(child, t0=now, last=[now], timeout=None, idle=None, stop=None) is None  # type: ignore[arg-type]
     assert child.waits == [0.001, 0.002, 0.004, 0.008, 0.016, 0.02, 0.02, 0.02]
+
+
+class _TimedChild:
+    """Exit time belongs to the child; a successful wait may return to its caller later."""
+
+    pid = 123
+    stdin = stdout = stderr = None
+    peak_rss = None
+
+    def __init__(self, now: list[float], exit_at: float) -> None:
+        self.now, self.exit_at = now, exit_at
+        self.returncode: int | None = None
+        self.waits: list[tuple[float, float]] = []
+
+    def poll(self) -> int | None:
+        if self.now[0] >= self.exit_at:
+            self.returncode = 0
+        return self.returncode
+
+    def wait(self, timeout: float) -> int:
+        self.waits.append((self.now[0], timeout))
+        end = self.now[0] + timeout
+        if self.exit_at <= end:
+            self.now[0] = self.exit_at + 0.011
+            self.returncode = 0
+            return 0
+        self.now[0] = end
+        cmd = "child"
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+
+@pytest.mark.parametrize("limit", ["wall", "idle"])
+@pytest.mark.parametrize("with_stop", [False, True])
+@pytest.mark.parametrize("already_exited", [False, True])
+def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
+    monkeypatch: pytest.MonkeyPatch, limit: str, with_stop: bool, already_exited: bool
+) -> None:
+    """Wait expires at 10 ms, child exits at 12 ms, a subsequent poll would see it at 13 ms."""
+    now = [0.0]
+
+    class Child(_TimedChild):
+        @override
+        def poll(self) -> int | None:
+            if now[0] >= 0.010:
+                now[0] = 0.013
+            return super().poll()
+
+    child = Child(now, exit_at=0.0 if already_exited else 0.012)
+    process = cast("subprocess.Popen[bytes]", child)
+
+    def spawn(*_args: object, **_kwargs: object) -> tuple[subprocess.Popen[bytes], TermHold]:
+        return process, TermHold()
+
+    def stop_tree(_p: object, **_kwargs: object) -> tuple[int, ...]:
+        child.poll()
+        return ()
+
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(runner, "popen_held", spawn)
+    monkeypatch.setattr(runner.proctable, "proc_start", lambda _pid: "start")
+    monkeypatch.setattr(runner, "stop_tree", stop_tree)
+    result = run(
+        ["child"],
+        timeout=0.010 if limit == "wall" else None,
+        idle=0.010 if limit == "idle" else None,
+        stop=threading.Event() if with_stop else None,
+    )
+    assert result.timed_out == (None if already_exited else limit)
+    assert result.returncode == 0
+    if already_exited:
+        assert child.waits == []
+    else:
+        assert sum(duration for _, duration in child.waits) == pytest.approx(0.010)
+        assert now[0] == 0.013
+
+
+@pytest.mark.parametrize(
+    ("entry", "limit", "with_stop"),
+    [
+        ("run", "wall", False),
+        ("run", "wall", True),
+        ("run", "idle", False),
+        ("run", "idle", True),
+        ("run_registered", "wall", False),
+        ("run_registered", "wall", True),
+        ("capture", "wall", False),
+        ("run_inherited", "wall", False),
+    ],
+)
+@pytest.mark.parametrize("exit_at", [0.040, 0.047, 0.052], ids=["early", "just-before", "late"])
+def test_exit_before_the_deadline_succeeds_even_when_observed_after_it(
+    monkeypatch: pytest.MonkeyPatch, entry: str, limit: str, with_stop: bool, exit_at: float
+) -> None:
+    """Every entry point waits only to the nearest limit and accepts an exit returned by that wait."""
+    now = [0.0]
+    child = _TimedChild(now, exit_at)
+    process = cast("subprocess.Popen[bytes]", child)
+
+    def spawn(*_args: object, **_kwargs: object) -> tuple[subprocess.Popen[bytes], TermHold]:
+        return process, TermHold()
+
+    def stop_tree(_p: object, **_kwargs: object) -> tuple[int, ...]:
+        child.returncode = -signal.SIGTERM
+        return ()
+
+    monkeypatch.setattr(runner.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(runner, "popen_held", spawn)
+    monkeypatch.setattr(runner, "popen_registered", spawn)
+    monkeypatch.setattr(runner.proctable, "proc_start", lambda _pid: "start")
+    monkeypatch.setattr(runner, "stop_tree", stop_tree)
+    monkeypatch.setattr(sys.modules["stream_proc.capture"], "popen_held", spawn)
+    monkeypatch.setattr(sys.modules["stream_proc.capture"], "stop_tree", stop_tree)
+    flag = threading.Event() if with_stop else None
+    if flag is not None:
+        monkeypatch.setattr(flag, "wait", lambda _timeout: pytest.fail("wait on the process, not the stop event"))
+    late = exit_at > 0.05
+    if entry == "run":
+        result = run(["child"], timeout=0.05 if limit == "wall" else 0.08, idle=0.05 if limit == "idle" else 0.08, stop=flag)
+        assert (result.returncode, result.timed_out) == ((None, limit) if late else (0, None))
+    elif entry == "run_registered":
+        result = stream_proc.run_registered(["child"], registered=lambda _who: None, env={}, timeout=0.05, stop=flag)
+        assert (result.returncode, result.timed_out) == ((None, "wall") if late else (0, None))
+    elif entry == "capture":
+        captured = stream_proc.capture(["child"], timeout=0.05)
+        assert (captured.exit, captured.timed_out) == (124 if late else 0, late)
+    else:
+        assert stream_proc.run_inherited(["child"], timeout=0.05) == (124 if late else 0)
+    assert child.waits
+    assert all(0 <= duration <= min(0.02, 0.05 - start) for start, duration in child.waits)
+    assert now[0] == pytest.approx(0.05 if late else exit_at + 0.011)
 
 
 def test_a_newline_less_stream_is_emitted_in_capped_pieces() -> None:

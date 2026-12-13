@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import errno
 import subprocess
 import time
@@ -67,23 +66,29 @@ def _wait(
     idle: float | None,
     stop: threading.Event | None,
 ) -> Kind | None:
+    if p.poll() is not None:
+        return None
     nap = _FIRST_NAP_S
-    while p.poll() is None:
+    while True:
         now = time.monotonic()
+        if timeout is not None and now >= t0 + timeout:
+            return "wall"
+        if idle is not None and now >= last[0] + idle:
+            return "idle"
         if stop is not None and stop.is_set():
             return "stopped"
-        if timeout is not None and now - t0 >= timeout:
-            return "wall"
-        if idle is not None and now - last[0] >= idle:
-            return "idle"
-        if stop is not None:
-            stop.wait(nap)
+        wait = nap
+        if timeout is not None:
+            wait = min(wait, t0 + timeout - now)
+        if idle is not None:
+            wait = min(wait, last[0] + idle - now)
+        try:
+            p.wait(max(0.0, wait))
+        except subprocess.TimeoutExpired:
+            nap = min(nap * 2, _NAP_S)
         else:
-            # returns the moment the child exits: a fixed 20 ms sleep made every short child cost 20 ms of wall
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                p.wait(nap)
-        nap = min(nap * 2, _NAP_S)
-    return None
+            # A bounded wait that reaped the child succeeded, even if we resume after the deadline.
+            return None
 
 
 def run(
@@ -106,8 +111,11 @@ def run(
 
     ``pass_fds`` are descriptors the child inherits (everything else is closed), e.g. the terminal a step writes a notice to.
 
-    ``timeout`` is the wall limit, ``idle`` the longest silence on both streams, ``stop`` a flag checked while
-    the child runs. A limit or the flag stops the whole tree (``stop_tree``: SIGTERM, ``grace``, SIGKILL, proof
+    ``timeout`` is the wall limit, ``idle`` the longest silence on both streams. ``stop`` is observed between
+    bounded waits, so observation can take up to the nap interval (20 ms). An already exited child succeeds;
+    otherwise an exit succeeds only when a bounded wait sees it before the deadline, even if we resume later.
+    A wait that times out at the deadline returns ``wall`` or ``idle`` before polling again.
+    A limit or the flag stops the whole tree (``stop_tree``: SIGTERM, ``grace``, SIGKILL, proof
     for ``prove`` seconds). If anything unwinds the wait (KeyboardInterrupt, a SIGTERM handler that raises, even
     one landing during the spawn) the tree is stopped first and the exception goes on. ``env`` is used as given
     (None inherits); stdin is /dev/null. ``drain`` bounds the wait for the last output after the child exited.
