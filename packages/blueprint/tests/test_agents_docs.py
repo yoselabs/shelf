@@ -390,7 +390,15 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
         message = capsys.readouterr().err
         assert str(target.relative_to(root)) in message
         reason = {"utf-8": "invalid UTF-8", "directory": "is a directory", "permission": "permission denied", "unlink": "permission denied"}
-        assert reason[problem] in message
+        if command == "check" and problem == "unlink":
+            assert "docs/agents/stale.md: no longer rendered" in message
+            assert ".config/blueprint/base.just: missing" in message
+            assert "permission denied" not in message
+        else:
+            assert reason[problem] in message
+        if command == "check" and problem != "unlink":
+            assert "Run `uv run blueprint gate render`" not in message
+            assert ".config/blueprint/base.just: missing" in message
         assert "Traceback" not in message
         assert str(root) not in message
         assert "[Errno" not in message
@@ -401,6 +409,136 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
         restricted.chmod(mode)
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize("blocked", ["linked", "new-doc", "part", "justfile", "agents", "new-parts", "new-parent", "stale-part"])
+def test_render_checks_write_permissions_before_mutation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, blocked: str
+) -> None:
+    """shelf-nbmm.31: readable but unwritable render targets refuse before the first write."""
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses mode permissions")
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    linked = root / "docs/agents/gate.md"
+    linked.write_text(LEGACY_HEADER + "outdated\n")
+    part = root / ".config/blueprint/base.just"
+    part.write_text("# outdated\n")
+    agents = root / "AGENTS.md"
+    agents.write_text(f"# Instructions\n{BEGIN}\n{END}\n")
+    justfile = root / "justfile"
+    justfile.write_text("# owner's recipe\n")
+    target = {
+        "linked": linked,
+        "new-doc": linked,
+        "part": part,
+        "justfile": justfile,
+        "agents": agents,
+        "new-parts": part,
+        "new-parent": part,
+        "stale-part": root / ".config/blueprint/old.just",
+    }[blocked]
+    restricted = target
+    if blocked == "new-parent":
+        shutil.rmtree(part.parent)
+        restricted = part.parent.parent
+    elif blocked in {"new-doc", "new-parts"}:
+        target.unlink()
+        restricted = target.parent
+    elif blocked == "stale-part":
+        target.write_text("# stale\n")
+        restricted = target.parent
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+    mode = restricted.stat().st_mode
+    restricted.chmod(0o555 if restricted.is_dir() else 0o444)
+    try:
+        code = (
+            init.run(root, hooks=False, beads=False, env={"PATH": ""})
+            if command == "init"
+            else main(["gate", "render", "--repo", str(root)])
+        )
+        assert code == 2
+        message = capsys.readouterr().err
+        assert "permission denied" in message
+        assert str(target.relative_to(root)) in message
+        assert str(root) not in message
+        assert len(message.splitlines()) == 1
+    finally:
+        restricted.chmod(mode)
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("content", ["current", "hand-written", "edited"])
+def test_render_does_not_require_write_access_to_preserved_docs(tmp_path: Path, content: str) -> None:
+    """shelf-nbmm.31: permission preflight checks only files the render intends to change."""
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses mode permissions")
+    root = _repo(tmp_path)
+    render.write(root)
+    linked = root / "docs/agents/gate.md"
+    if content == "hand-written":
+        linked.write_text("owner's rule\n")
+    elif content == "edited":
+        linked.write_text(linked.read_text() + "owner's rule\n")
+    before = linked.read_bytes()
+    mode = linked.stat().st_mode
+    linked.chmod(0o444)
+    try:
+        assert render.write(root) == []
+        assert linked.read_bytes() == before
+    finally:
+        linked.chmod(mode)
+
+
+@pytest.mark.parametrize("command", ["check", "plan"])
+def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str) -> None:
+    """shelf-nbmm.31: write permissions are irrelevant to read-only reporting."""
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses mode permissions")
+    root = _repo(tmp_path)
+    render.write(root)
+    (root / "docs/agents/stale.md").write_text(LEGACY_HEADER + "stale\n")
+    (root / ".config/blueprint/base.just").unlink()
+    before = render.drift(root)
+    main([command, "--repo", str(root)])
+    expected = capsys.readouterr()
+    folder = root / "docs/agents"
+    mode = folder.stat().st_mode
+    folder.chmod(0o555)
+    try:
+        assert render.drift(root) == before
+        assert "  docs/agents/stale.md: no longer rendered" in before
+        assert "  .config/blueprint/base.just: missing" in before
+        main([command, "--repo", str(root)])
+        actual = capsys.readouterr()
+        assert actual == expected
+    finally:
+        folder.chmod(mode)
+
+
+@pytest.mark.parametrize("module_path", [None, "missing/package.py"])
+def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module_path: str | None) -> None:
+    """shelf-nbmm.31: expected render refusals must not mask a programming error in apply."""
+    root = _repo(tmp_path)
+    project = root / "pyproject.toml"
+    project.write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    original = type(project).write_text
+
+    def write(path: Path, text: str, encoding: str | None = None, errors: str | None = None, newline: str | None = None) -> int:
+        if path == project:
+            message = "unrelated missing module"
+            raise ModuleNotFoundError(message, path=module_path)
+        return original(path, text, encoding=encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(type(project), "write_text", write)
+    with pytest.raises(ModuleNotFoundError, match="unrelated missing module"):
+        init.run(root, hooks=False, beads=False, env={"PATH": ""})
 
 
 @pytest.mark.parametrize("command", ["render", "init"])

@@ -23,7 +23,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, facts, hook_config, node_gate, preset, render, shelf_sources
+from blueprint import facts, hook_config, node_gate, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context
@@ -267,12 +267,11 @@ def _apply(repo: Path, stacks: tuple[str, ...], steps: list[str], env: Mapping[s
 def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     """detect, audit, plan, apply, then list what is left; the exit code of `blueprint init`."""
     repo = repo.expanduser().resolve()
-    if agents_block.on(repo):
-        try:
-            agents_docs.rendered(repo)
-        except ModuleNotFoundError as exc:
-            sys.stderr.write(f"init: {exc}\n")
-            return 2
+    try:
+        render.preflight(repo)
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"init: {exc}\n")
+        return 2
     profile = detect(repo, load_state(repo))
     if not profile.stacks:
         sys.stderr.write(f"init: no stack detected in {repo} (no manifest found); declare one in .config/blueprint.toml\n")
@@ -290,6 +289,10 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     try:
         written = _apply(repo, profile.stacks, steps, env, hooks=hooks)
     except ModuleNotFoundError as exc:
+        if not str(exc).startswith("agent-doc templates unavailable:") and not (
+            exc.path and str(exc).startswith(("cannot read ", "cannot write ", "cannot remove "))
+        ):
+            raise
         sys.stderr.write(f"init: {exc}\n")
         return 2
     _out("apply: " + (", ".join(written) if written else "nothing to write"))

@@ -39,7 +39,31 @@ _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 
 def _failure(path: str, action: str, exc: UnicodeDecodeError | OSError) -> ModuleNotFoundError:
     reason = "invalid UTF-8" if isinstance(exc, UnicodeDecodeError) else (exc.strerror or type(exc).__name__).lower()
-    return ModuleNotFoundError(f"cannot {action} agent doc {path}: {reason}", path=path)
+    subject = f"agent doc {path}" if path.startswith(f"{template.FOLDER}/") else path
+    return ModuleNotFoundError(f"cannot {action} {subject}: {reason}", path=path)
+
+
+def _writable_container(target: Path) -> bool:
+    parent = target.parent
+    while not parent.exists():
+        parent = parent.parent
+    return parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
+
+
+def require_writable(repo: Path, path: str) -> None:
+    """Refuse an unwritable render target before any mutation, including missing parent folders."""
+    target = repo / path
+    if target.is_dir():
+        raise _failure(path, "write", IsADirectoryError(21, "is a directory"))
+    writable = os.access(target, os.W_OK) if target.exists() else _writable_container(target)
+    if not writable:
+        raise _failure(path, "write", PermissionError(13, "permission denied"))
+
+
+def require_removable(repo: Path, path: str) -> None:
+    """Refuse a render target whose parent does not permit removal."""
+    if not _writable_container(repo / path):
+        raise _failure(path, "remove", PermissionError(13, "permission denied"))
 
 
 def _read_doc(repo: Path, path: str) -> str | None:
@@ -106,9 +130,7 @@ def require_templates(repo: Path) -> Path:
     known = {f"{template.FOLDER}/{name}.md" for name in names(repo)}
     for doc in sorted(known):
         _read_doc(repo, doc)
-    for doc, edited in _unlinked(repo, known).items():
-        if not edited and not os.access((repo / doc).parent, os.W_OK | os.X_OK):
-            raise _failure(doc, "remove", PermissionError(13, "permission denied"))
+    _unlinked(repo, known)
     return folder
 
 
@@ -163,6 +185,21 @@ def _ours(current: str, text: str) -> bool:
     return (current.startswith(HEADER) and not _edited(current)) or current == text.partition("\n")[2]
 
 
+def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Validate every planned agent-doc write and removal before anything is written."""
+    if not agents_block.on(repo):
+        return {}, {}
+    texts, missing = rendered(repo)
+    for path, text in texts.items():
+        current = _read_doc(repo, path)
+        if current is None or (current != text and _ours(current, text)):
+            require_writable(repo, path)
+    for path, edited in _unlinked(repo, set(texts) | set(missing)).items():
+        if not edited:
+            require_removable(repo, path)
+    return texts, missing
+
+
 def drift(repo: Path) -> list[str]:
     """One line per docs/agents file that differs from what renders, lacks a value, is hand-written, or is stale."""
     if not agents_block.on(repo):
@@ -197,7 +234,7 @@ def write(repo: Path) -> list[str]:
     """Write each renderable doc that is missing or rendered before, remove stale ones; return what changed."""
     if not agents_block.on(repo):
         return []
-    texts, missing = rendered(repo)
+    texts, missing = preflight(repo)
     stale = _unlinked(repo, set(texts) | set(missing))
     changed: list[str] = []
     for path, text in texts.items():
