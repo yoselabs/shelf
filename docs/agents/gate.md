@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=e88d4732f7d9e8fb: never edit -->
 # The gate
 
 One command decides done; humans, agents and hooks call the same one.

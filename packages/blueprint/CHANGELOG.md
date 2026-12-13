@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: agent docs carry the first 16 hex characters of their rendered body's SHA-256 in the header. `gate render` preserves files edited since rendering, including unlinked files; `gate render --check` reports reconciliation instructions and fails. Unedited template updates are reported as outdated and rewritten; unedited unlinked docs are removed. One-time adoption: legacy headers without a hash retain the old overwrite/removal behaviour on the first render, which adds hashes to linked docs. Reconcile any existing hand edits before that first render. Headerless hand-written files remain untouched (shelf-nbmm.19).
+
 ## 0.43.8
 
 - Fix: an override cannot turn a not-checked checkpoint into a pass. Unscoped overrides now excuse only failing or not-set-up rows; unchecked rows keep their verdict and, unless they are a blueprint gap (which never counts), make the exit code 2 when no other failures are present. Scoped overrides, expiry and ADR justification rules are unchanged.

@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=f236befc0b256252: never edit -->
 # Editing many files
 
 Read before changing more than three sites at once. Every bulk edit gets a check.

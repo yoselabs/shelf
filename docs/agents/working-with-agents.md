@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=bd623bd26071cefe: never edit -->
 # Working with agents
 
 Session start → handoff, for agents and people.

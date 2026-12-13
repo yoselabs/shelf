@@ -8,6 +8,7 @@ from __future__ import annotations
 import runpy
 import shutil
 import sys
+from hashlib import sha256
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
+LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
+EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
 VALUES = """[agents]
 scenario_dir = "tests/features/"
 unit_dir = "tests/"
@@ -51,16 +54,76 @@ def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passe
     assert not _lines(root)
 
 
-def test_a_modified_rendered_doc_is_reported_and_rewritten(tmp_path: Path) -> None:
+def test_a_modified_rendered_doc_is_reported_and_preserved(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = _repo(tmp_path)
     render.write(root)
     gate = root / "docs/agents/gate.md"
-    before = gate.read_bytes()
     gate.write_text(gate.read_text() + "edited\n")
-    assert "  docs/agents/gate.md: differs from what the blueprint renders (never edit it)" in _lines(root)
-    assert "docs/agents/gate.md" in render.write(root)
+    before = gate.read_bytes()
+    assert f"  docs/agents/gate.md: {EDITED}" in _lines(root)
+    assert main(["gate", "render", "--repo", str(root), "--check"]) == 1
+    assert EDITED in capsys.readouterr().err
+    assert "docs/agents/gate.md" not in render.write(root)
     assert gate.read_bytes() == before
+    assert f"  docs/agents/gate.md: {EDITED}" in _lines(root)
+
+
+def test_a_template_update_rewrites_only_an_unedited_render(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    render.write(root)
+    source = folder / "agents/gate.md"
+    source.write_text(source.read_text() + "\nNew template rule.\n")
+    assert "  docs/agents/gate.md: outdated: run blueprint gate render" in _lines(root)
+    assert render.write(root) == ["docs/agents/gate.md"]
+    assert (root / "docs/agents/gate.md").read_text().endswith("\nNew template rule.\n")
     assert not _lines(root)
+
+
+def test_legacy_headers_are_adopted_once_even_if_the_body_was_edited(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    gate = root / "docs/agents/gate.md"
+    gate.write_text(LEGACY_HEADER + "legacy content\n")
+    assert "  docs/agents/gate.md: outdated: run blueprint gate render" in _lines(root)
+    assert render.write(root) == ["docs/agents/gate.md"]
+    assert "sha256=" in gate.read_text().splitlines()[0]
+    assert not _lines(root)
+    assert render.write(root) == []
+
+
+def test_render_hashes_the_substituted_body_stably_and_does_not_rewrite_it(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    gate = root / "docs/agents/testing.md"
+    before = gate.read_bytes()
+    header, body = before.decode().split("\n", 1)
+    digest = sha256(body.encode()).hexdigest()[:16]
+    assert header == f"<!-- rendered by `blueprint gate render` sha256={digest}: never edit -->"
+    modified = gate.stat().st_mtime_ns
+    assert render.write(root) == []
+    assert gate.read_bytes() == before
+    assert gate.stat().st_mtime_ns == modified
+    assert agents_docs.rendered(root)[0]["docs/agents/testing.md"].encode() == before
+
+
+def test_render_recognizes_body_edits_without_reading_mtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    gate = root / "docs/agents/gate.md"
+    before = gate.read_text()
+    # A stat result fixed at its pre-edit value also preserves is_file/is_dir behaviour.
+    original_stat = type(gate).stat
+    fixed = gate.stat()
+    gate.write_text(before + "owner's rule\n")
+    monkeypatch.setattr(type(gate), "stat", lambda path, **kwargs: fixed if path == gate else original_stat(path, **kwargs))
+    assert f"  docs/agents/gate.md: {EDITED}" in _lines(root)
+    assert render.write(root) == []
+    assert gate.read_text() == before + "owner's rule\n"
 
 
 def test_a_missing_value_names_the_key_and_the_file_is_not_written(tmp_path: Path) -> None:
@@ -82,7 +145,7 @@ def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_pat
 def test_an_unlinked_header_marked_doc_is_reported_and_removed(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     render.write(root)
-    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "gone\n")
+    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "gone\n")
     assert "  docs/agents/old.md: no longer rendered" in _lines(root)
     hand_written = root / "docs/agents/own.md"
     hand_written.write_text("# Our own rule\n")
@@ -90,6 +153,25 @@ def test_an_unlinked_header_marked_doc_is_reported_and_removed(tmp_path: Path) -
     assert not (root / "docs/agents/old.md").exists()
     assert hand_written.read_text() == "# Our own rule\n"
     assert not _lines(root)
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_unlinked_hashed_docs_are_removed_only_if_unedited(tmp_path: Path, *, edited: bool) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    old = root / "docs/agents/old.md"
+    content = (root / "docs/agents/gate.md").read_text() + ("owner's rule\n" if edited else "")
+    old.write_text(content)
+    reason = EDITED if edited else "no longer rendered"
+    assert f"  docs/agents/old.md: {reason}" in _lines(root)
+    changed = render.write(root)
+    assert ("docs/agents/old.md (removed)" in changed) is not edited
+    if edited:
+        assert old.read_text() == content
+        assert f"  docs/agents/old.md: {EDITED}" in _lines(root)
+    else:
+        assert not old.exists()
+        assert not _lines(root)
 
 
 @pytest.mark.parametrize("command", [("gate", "render"), ("init",)])
@@ -103,7 +185,7 @@ def test_missing_templates_refuse_commands_before_any_mutation(
     (root / "uv.lock").write_text("")
     render.write(root)
     (root / "justfile").write_text("# keep this gate\n")
-    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "owner's edits\n")
+    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "owner's edits\n")
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
 
@@ -171,13 +253,13 @@ def test_incomplete_templates_fail_before_any_write(
     render.write(root)
     (root / "justfile").write_text("# keep this gate\n")
     (root / ".config/blueprint/base.just").unlink()
-    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "stale\n")
+    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "stale\n")
     folder = tmp_path / "templates"
     shutil.copytree(template.require_templates(), folder)
     if missing == "agents/unknown.md":
         block = root / "AGENTS.md"
         block.write_text(block.read_text().replace(END, f"[unknown](docs/agents/unknown.md)\n{END}"))
-        (root / "docs/agents/unknown.md").write_text(agents_docs.HEADER + "keep\n")
+        (root / "docs/agents/unknown.md").write_text(LEGACY_HEADER + "keep\n")
     else:
         (folder / missing).unlink()
     monkeypatch.setattr(template, "templates_dir", lambda: folder)
@@ -232,7 +314,7 @@ def test_invalid_manifest_refuses_commands_before_any_write(
     (root / "uv.lock").write_text("")
     render.write(root)
     (root / ".config/blueprint/base.just").unlink()
-    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "keep\n")
+    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "keep\n")
     folder = tmp_path / "templates"
     shutil.copytree(template.require_templates(), folder)
     (folder / "agent-docs.toml").write_text(manifest)
@@ -318,7 +400,7 @@ def test_an_old_copy_equal_to_its_template_is_adopted(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     render.write(root)
     editing = root / "docs/agents/editing.md"
-    editing.write_text(editing.read_text().removeprefix(agents_docs.HEADER))
+    editing.write_text(editing.read_text().split("\n", 1)[1])
     assert render.write(root) == ["docs/agents/editing.md"]
     assert editing.read_text().startswith(agents_docs.HEADER)
 

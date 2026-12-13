@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=4db5828dccbedfb0: never edit -->
 # Domain language and decisions
 
 | what | where | rule |

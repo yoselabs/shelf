@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=40d50d2bdbe239b6: never edit -->
 # Architecture
 
 Layers: declared once, in one place, enforced by a tool that fails the gate. Prose-only is not a rule.

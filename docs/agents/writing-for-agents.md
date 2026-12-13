@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=e8efa85fb66fd819: never edit -->
 # Writing for agents
 
 Applies to every text an agent reads: AGENTS.md, `docs/agents/`, a skill, a prompt, a brief for a helper. Each token is paid on
