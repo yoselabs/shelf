@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: an override cannot turn a not-checked checkpoint into a pass. Unscoped overrides now excuse only failing or not-set-up rows; unchecked rows keep their verdict and, unless they are a blueprint gap (which never counts), make the exit code 2 when no other failures are present. Scoped overrides, expiry and ADR justification rules are unchanged.
+
 ## 0.43.7
 
 - Fix: `agents.instructions` accepts an optional regular `CLAUDE.md` containing only `@AGENTS.md` and trailing blank lines, with `AGENTS.md` remaining the single source of instructions. Extra text, copies, symlinks and a missing `AGENTS.md` still fail. Remediation now prescribes the import-only pattern; no `CLAUDE.md` remains valid.
