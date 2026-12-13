@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.43.10
 
 - Fix: init preflights preset-dependent gate parts and every later setup target before its first write, refusing read-only targets with a relative-path diagnostic and no tree changes (shelf-nbmm.33).
 - Fix: keep stale-doc drift visible regardless of write permissions. Preflight planned agent-doc, gate-part, justfile and AGENTS.md writes before render or init mutates the tree; I/O diagnostics no longer recommend rendering, and init preserves unrelated import failures (shelf-nbmm.31).
