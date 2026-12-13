@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.7.0: `acquire`/`acquire_exclusive(..., break_stale=False)` ⇒ `+ create_parent=True`; False + missing parent ⇒ `FileNotFoundError` naming the lock path, no folders created, no wait; default unchanged
 - 0.6.0: new `probe(path) -> Probe(held, holder=None)` (frozen, exported): shared non-blocking flock on a separate descriptor, dropped at once; takes and creates nothing; missing file ⇒ `Probe(False)`; other OSError raised (unknown, not free); `holder` is the record read from the held file; no breaking change
 - 0.5.0: `acquire`/`acquire_exclusive(path, *, timeout, on_wait, label, meta)`  ⇒  `+ break_stale=False`; True ⇒ a held lock whose recorded holder (pid, start) is dead gets its lock file replaced and is taken; live holder never broken; default unchanged
 - 0.4.0: breaking  ⇒  `acquire(path, *, timeout, on_wait, label, meta)` loses `reentrant=` (always re-entrant); new `ProcessLock.acquire_exclusive(path, *, timeout, on_wait, label, meta)` (the old `reentrant=False`: a second acquire in this process waits or raises `LockHeldError`)

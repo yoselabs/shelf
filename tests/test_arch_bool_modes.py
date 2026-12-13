@@ -66,6 +66,13 @@ _ALLOWED = {
         "process-lock:acquire:break_stale",
         "process-lock:acquire_exclusive:break_stale",
     ),
+    **rows(
+        "split: create parent folders before locking, or require existing folders and raise FileNotFoundError; "
+        "create_parent=True by default keeps consumers that rely on directory creation while ogy "
+        "can refuse it for a dangling Git directory (process-lock 0.7.0); separate functions would double both acquire entry points",
+        "process-lock:acquire:create_parent",
+        "process-lock:acquire_exclusive:create_parent",
+    ),
     # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",
