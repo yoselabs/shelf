@@ -24,6 +24,10 @@ _HASH_HEADER = re.compile(rf"{re.escape(HEADER)} sha256=([0-9a-f]{{16}}): never 
 _EDITED = (
     "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
 )
+_LEGACY_DRIFT = (
+    "legacy header, cannot tell a hand edit from a template update; "
+    "reconcile any edit (move its text to AGENTS.md or [agents]), then run blueprint gate render"
+)
 HAND_WRITTEN = (
     "hand-written, never overwritten: move the repo's own text to AGENTS.md outside the blueprint markers "
     "or to [agents] values, delete the file, run `blueprint gate render`"
@@ -47,6 +51,9 @@ def _retired(path: Path) -> set[str]:
     prefix = f"agent-doc templates unavailable: invalid manifest {path}: "
     try:
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        message = f"{prefix}invalid UTF-8: {exc}"
+        raise ModuleNotFoundError(message) from exc
     except tomllib.TOMLDecodeError as exc:
         message = f"{prefix}invalid TOML: {exc}"
         raise ModuleNotFoundError(message) from exc
@@ -143,7 +150,10 @@ def drift(repo: Path) -> list[str]:
         if not target.is_file():
             found.append(f"{path}: missing")
         elif (current := target.read_text(encoding="utf-8")) != text:
-            why = _EDITED if _edited(current) else "outdated: run blueprint gate render" if _ours(current, text) else HAND_WRITTEN
+            if current.startswith(_LEGACY_HEADER):
+                why = _LEGACY_DRIFT
+            else:
+                why = _EDITED if _edited(current) else "outdated: run blueprint gate render" if _ours(current, text) else HAND_WRITTEN
             found.append(f"{path}: {why}")
     for path in _unlinked(repo, texts, missing):
         why = _EDITED if _edited((repo / path).read_text(encoding="utf-8")) else "no longer rendered"
