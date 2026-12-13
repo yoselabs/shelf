@@ -406,11 +406,38 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
     return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
 
 
+def preflight(repo: Path, *, planned_parts: tuple[str, ...] = ()) -> dict[str, str]:
+    """Validate the enumerable render targets before render or init makes its first write."""
+    if agents_block.on(repo):
+        agents_docs.preflight(repo)
+    rendered = parts(repo)
+    added = set(planned_parts)
+    for name in sorted(added):
+        agents_docs.require_writable(repo, name)
+    for name, text in rendered.items():
+        target = repo / name
+        if not target.is_file() or target.read_text() != text:
+            agents_docs.require_writable(repo, name)
+    for stale in sorted(set(_present(repo)) - (set(rendered) | added)):
+        agents_docs.require_removable(repo, stale)
+    for folder in module_parts.own_folders(repo):
+        name = node_gate.module_justfile(folder)
+        if not (repo / name).exists():
+            agents_docs.require_writable(repo, name)
+    justfile = _justfile(repo)
+    existing = justfile.read_text() if justfile.is_file() else ""
+    moved = _legacy_imports(existing)
+    root_parts = _root_parts(dict.fromkeys([*rendered, *sorted(added)], ""))
+    if moved != existing or not existing or _SETTING not in moved or any(_imports(name) not in moved for name in root_parts):
+        agents_docs.require_writable(repo, justfile.relative_to(repo).as_posix())
+    if agents_block.drift(repo) or values.drift(repo):
+        agents_docs.require_writable(repo, agents_block.FILE)
+    return rendered
+
+
 def write(repo: Path) -> list[str]:
     """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest)."""
-    if agents_block.on(repo):
-        agents_docs.require_templates(repo)
-    rendered = parts(repo)
+    rendered = preflight(repo)
     (repo / FOLDER).mkdir(parents=True, exist_ok=True)
     changed: list[str] = []
     for name, text in rendered.items():
@@ -468,7 +495,9 @@ def drift(repo: Path) -> list[str]:
         try:
             agents_docs.require_templates(repo)
         except ModuleNotFoundError as exc:
-            return [f"  AGENTS.md: {exc}"]
+            # File diagnostics come from agents_docs.drift below, alongside the other drift lines.
+            if not exc.path:
+                return [f"  AGENTS.md: {exc}"]
     rendered = parts(repo)
     found: list[str] = []
     for name, text in rendered.items():
@@ -503,5 +532,6 @@ def check(repo: Path) -> int:
         return 0
     sys.stderr.write(f"render: {len(found)} difference(s) from what the blueprint renders:\n")
     sys.stderr.write("".join(f"{line}\n" for line in found))
-    sys.stderr.write("\nRun `uv run blueprint gate render` and commit the result.\n")
+    if not any(line.lstrip().startswith("cannot ") for line in found):
+        sys.stderr.write("\nRun `uv run blueprint gate render` and commit the result.\n")
     return 1
