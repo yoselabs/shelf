@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from typing import TYPE_CHECKING
 
 from any_knowledge import adr, templates
@@ -85,6 +86,16 @@ def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None
 def test_editing_is_listed_in_the_block() -> None:
     block = (templates.TEMPLATES / "agents-md-block.md").read_text()
     assert "[docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once" in block
+
+
+def test_the_agent_docs_manifest_matches_the_shipped_templates() -> None:
+    manifest = tomllib.loads((templates.TEMPLATES / "agent-docs.toml").read_text())
+    shipped = {path.stem for path in (templates.TEMPLATES / "agents").glob("*.md")}
+    required, retired = manifest["required"], manifest["retired"]
+    assert set(required) == shipped
+    assert set(retired).isdisjoint(shipped)
+    assert len(required) == len(set(required))
+    assert len(retired) == len(set(retired))
 
 
 def test_editing_names_only_tools_every_blueprint_repo_has() -> None:

@@ -157,12 +157,12 @@ def test_missing_templates_check_reports_unavailability_without_stale_docs(
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
 
 
-@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents-md-block.md"])
+@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents/unknown.md", "agents-md-block.md", "agent-docs.toml"])
 @pytest.mark.parametrize("command", ["render", "init", "docs", "cli", "check"])
 def test_incomplete_templates_fail_before_any_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
 ) -> None:
-    """shelf-nbmm.1: a missing linked template cannot delete its doc or leave a partial gate."""
+    """shelf-nbmm.1, shelf-nbmm.25: missing required or unknown templates cannot leave a partial gate."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)
@@ -174,7 +174,12 @@ def test_incomplete_templates_fail_before_any_write(
     (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "stale\n")
     folder = tmp_path / "templates"
     shutil.copytree(template.require_templates(), folder)
-    (folder / missing).unlink()
+    if missing == "agents/unknown.md":
+        block = root / "AGENTS.md"
+        block.write_text(block.read_text().replace(END, f"[unknown](docs/agents/unknown.md)\n{END}"))
+        (root / "docs/agents/unknown.md").write_text(agents_docs.HEADER + "keep\n")
+    else:
+        (folder / missing).unlink()
     monkeypatch.setattr(template, "templates_dir", lambda: folder)
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
@@ -200,11 +205,104 @@ def test_incomplete_templates_fail_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
+@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize(
+    ("manifest", "problem"),
+    [
+        ("required = [\n", "invalid TOML"),
+        ("required = []\n", "missing `retired`"),
+        ("retired = []\n", "missing `required`"),
+        ("required = []\nretired = {gate = false}\n", "`retired` must be an array of strings"),
+        ("required = {gate = false}\nretired = []\n", "`required` must be an array of strings"),
+        ("required = [1]\nretired = []\n", "`required` must be an array of strings"),
+        ("required = []\nretired = [false]\n", "`retired` must be an array of strings"),
+        ('required = ["gate", "gate"]\nretired = []\n', "`required` must contain unique strings"),
+        ('required = []\nretired = ["gate", "gate"]\n', "`retired` must contain unique strings"),
+        ('required = ["gate"]\nretired = ["gate"]\n', "required and retired must be disjoint"),
+    ],
+)
+def test_invalid_manifest_refuses_commands_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, command: str, manifest: str, problem: str
+) -> None:
+    """shelf-nbmm.25: a malformed manifest cannot authorize writes or retirement of generated docs."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    (root / ".config/blueprint/base.just").unlink()
+    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "keep\n")
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / "agent-docs.toml").write_text(manifest)
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+
+    if command == "init":
+        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+    else:
+        code = main(["gate", "render", "--repo", str(root)])
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+    assert code == 2
+    message = capsys.readouterr().err
+    assert "agent-doc templates unavailable" in message
+    assert "agent-docs.toml" in message
+    assert problem in message
+
+
 def test_render_library_preserves_missing_templates_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _repo(tmp_path)
     monkeypatch.setattr(template, "templates_dir", lambda: None)
     with pytest.raises(ModuleNotFoundError, match="templates unavailable"):
         render.write(root)
+
+
+@pytest.mark.parametrize("hand_written", [False, True])
+@pytest.mark.parametrize("command", ["render", "init", "cli"])
+def test_a_retired_link_is_dropped_and_only_its_generated_doc_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hand_written: bool, command: str
+) -> None:
+    """shelf-nbmm.25: a declared retirement must not look like an incomplete install."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    roles = ("toolchain", "formatter", "linter", "types", "spelling", "dependencies", "tests", "coverage", "architecture", "hooks")
+    tools = "".join(f'{role}_{field} = "example"\n' for role in roles for field in ("tool", "run"))
+    _repo(root, values=VALUES + tools + 'inner_loop = "just test"\nglossary_file = "CONTEXT.md"\n')
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    gate = root / "docs/agents/gate.md"
+    content = "# Our own gate\n"
+    if hand_written:
+        gate.write_text(content)
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / "agents/gate.md").unlink()
+    block = folder / "agents-md-block.md"
+    block.write_text("\n".join(line for line in block.read_text().splitlines() if "docs/agents/gate.md" not in line) + "\n")
+    required = ", ".join(f'"{p.stem}"' for p in sorted((folder / "agents").glob("*.md")))
+    (folder / "agent-docs.toml").write_text(f'required = [{required}]\nretired = ["gate"]\n')
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+
+    assert not any("templates unavailable" in line for line in render.drift(root))
+    if command == "init":
+        # This minimal repo still has audit findings (1); a template refusal returns 2 before applying anything.
+        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 1
+    elif command == "cli":
+        assert main(["gate", "render", "--repo", str(root)]) == 0
+    else:
+        changed = render.write(root)
+        assert ("docs/agents/gate.md (removed)" in changed) is not hand_written
+    assert "docs/agents/gate.md" not in (root / "AGENTS.md").read_text()
+    if hand_written:
+        assert gate.read_text() == content
+    else:
+        assert not gate.exists()
+    assert not render.drift(root)
+    assert render.write(root) == []
 
 
 def test_render_cli_reports_missing_templates_with_exit_two(
