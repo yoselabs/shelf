@@ -55,3 +55,11 @@ def write(path: Path, data: object) -> None:
     text = merge_text(existing, data) if existing.strip() else dump(data)
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_replace_text(path, text)
+
+
+def replace(path: Path, data: object) -> None:
+    """Atomically store exactly `dump(data).encode('utf-8')`, creating parents and keeping existing permission bits.
+
+    The destination is never parsed or merged, even if it contains malformed YAML or invalid UTF-8.
+    """
+    atomic_replace_text(path, dump(data))
