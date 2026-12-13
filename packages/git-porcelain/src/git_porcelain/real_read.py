@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING, Final
 
 from git_porcelain import ignore_rules, real_cache, real_env, real_parse
 from git_porcelain.api import Diff, Dirty, Health, LogEntry, Relation, RepoIdentity, Sha, Snapshot, Tree, TreeId, WorktreeInfo
-from git_porcelain.errors import MissingRemote, MissingRevision
+from git_porcelain.errors import MissingRemote, MissingRevision, NotRegularFile
 from git_porcelain.real_done import unavailable
+from git_porcelain.repo_paths import unsafe_repo_path
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ __all__ = [
     "identity",
     "landed",
     "read_objects",
+    "read_regular",
     "relate",
     "snapshot",
     "tree",
@@ -170,6 +172,28 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
         return Tree(sha, lister, reader, batch=lambda paths: read_objects(repo, [f"{sha}:{p}" for p in paths]))
 
     return repo.memo(("tree", sha), build)
+
+
+def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
+    """Read only a regular entry from the resolved commit, refusing non-tree ancestors."""
+    if why := unsafe_repo_path(path):
+        raise ValueError(why)
+    resolved = repo.commit(rev)
+    current = resolved
+    parts = path.split("/")
+    for depth, part in enumerate(parts):
+        listing = repo.run(repo.path, "--literal-pathspecs", "ls-tree", "-z", current, "--", part).raw
+        entries = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"))
+        entry = entries.get(part)
+        if entry is None:
+            return None
+        mode, current = entry
+        if depth < len(parts) - 1:
+            if mode != "040000":
+                raise NotRegularFile(path, rev, resolved, mode)
+        elif mode not in {"100644", "100755"}:
+            raise NotRegularFile(path, rev, resolved, mode)
+    return repo.run(repo.path, "cat-file", "blob", current).raw
 
 
 def read_objects(repo: RealRepo, names: Sequence[str]) -> list[bytes | None]:

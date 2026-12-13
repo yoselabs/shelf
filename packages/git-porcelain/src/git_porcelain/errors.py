@@ -60,6 +60,17 @@ class MissingRevision(GitUnavailable):
     """A revision does not identify a git object."""
 
 
+class NotRegularFile(GitError):
+    """A revision read found a nonregular entry, including an ancestor of the requested path."""
+
+    def __init__(self, path: str, revision: str, commit: str, mode: str) -> None:
+        super().__init__(f"{path!r} is not a regular file (mode {mode}) at requested revision {revision!r} (commit {commit})")
+        self.path = path
+        self.revision = revision
+        self.commit = commit
+        self.mode = mode
+
+
 class MissingRemote(GitUnavailable):
     """The requested named remote is not configured."""
 
@@ -223,6 +234,7 @@ __all__ = [
     "MissingRevision",
     "NotARepo",
     "NotFastForward",
+    "NotRegularFile",
     "RefRace",
     "TagExists",
     "UnmergedPaths",
