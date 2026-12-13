@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, override
@@ -191,7 +192,9 @@ class CodexHarness(Quiet):
         argv += ["-c", "model_reasoning_effort=" + json.dumps(i.effort)] if i.effort else []
         self.evidence.effort = i.effort
         # apply_patch remains model-selected in 0.177.3; a blocking hook closes it even when the model exposes it.
-        hook = PolicyHook(command=("/usr/bin/printf", "%s", deny("sealed completion: tools disabled")))
+        hook = PolicyHook(
+            command=(sys.executable, "-I", "-c", "import sys; sys.stdout.write(sys.argv[1])", deny("sealed completion: tools disabled"))
+        )
         argv += ["--dangerously-bypass-hook-trust", *hook.config()]
         for feature in (
             "shell_tool",
