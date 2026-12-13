@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING
 
 from git_porcelain import ignore_rules
 from git_porcelain.api import Change, Diff, Dirty, Health, LogEntry, Pick, Relation, RepoIdentity, Sha, Snapshot, Tree, TreeId, WorktreeInfo
-from git_porcelain.errors import GitUnavailable, MissingRevision
+from git_porcelain.errors import GitUnavailable, MissingRevision, NotRegularFile
 from git_porcelain.fake_diff import diff_stat, diff_text, grep_files, status_entries
 from git_porcelain.fake_ignore import Ignore
 from git_porcelain.fake_ops import ignore_of, is_clean
 from git_porcelain.fake_store import ancestors, tree_sha
+from git_porcelain.repo_paths import unsafe_repo_path
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
@@ -31,6 +32,7 @@ __all__ = [
     "history",
     "identity",
     "is_ancestor",
+    "read_regular",
     "relate",
     "resolve_commit",
     "snapshot",
@@ -71,7 +73,7 @@ def health(repo: RepoState, wt: CheckoutState | None, path: Path) -> Health:
 def resolve_commit(repo: RepoState, wt: CheckoutState, rev: str) -> str:
     validate_revisions(rev)
     sha = repo.commit_named(rev, wt)
-    if sha is None:
+    if sha is None or sha not in repo.store.commits:
         msg = f"git: bad revision '{rev}'"
         raise MissingRevision(msg)
     return sha
@@ -246,6 +248,19 @@ def tree(repo: RepoState, wt: CheckoutState, rev: str) -> Tree | None:
         lambda: {p: ("100644", Sha(b)) for p, b in files.items()},
         lambda path: repo.store.blobs[files[path]] if path in files else None,
     )
+
+
+def read_regular(repo: RepoState, wt: CheckoutState, rev: str, path: str) -> bytes | None:
+    if why := unsafe_repo_path(path):
+        raise ValueError(why)
+    resolved = resolve_commit(repo, wt, rev)
+    files = repo.store.commits[resolved].files
+    if any(p.startswith(path + "/") for p in files):
+        raise NotRegularFile(path, rev, resolved, "040000")
+    parts = path.split("/")
+    if any("/".join(parts[:depth]) in files for depth in range(1, len(parts))):
+        raise NotRegularFile(path, rev, resolved, "100644")
+    return repo.store.blobs[files[path]] if path in files else None
 
 
 def worktrees(repo: RepoState, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:

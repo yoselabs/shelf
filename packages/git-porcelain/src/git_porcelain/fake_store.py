@@ -201,6 +201,8 @@ class RepoState:
         if match is None:  # pragma: no cover - the pattern matches every string
             return None
         sha = self._base(match["base"], wt)
+        if sha not in self.store.commits:
+            return None
         for step in re.findall(r"~(\d+)|\^", match["steps"]):
             for _ in range(int(step) if step else 1):
                 parents = self.store.commits[sha].parents if sha else ()

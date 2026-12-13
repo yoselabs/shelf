@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.0
+
+- New `Repo.read_regular(rev, path) -> bytes | None`: exact bytes of `100644` and `100755` entries from a resolved commit, including annotated tags; no working-tree access. Missing paths retain `Tree.read`'s `None` result.
+- New `NotRegularFile(path, revision, commit, mode)`: symlinks (`120000`), gitlinks (`160000`), trees (`040000`) and non-tree ancestors are refused before reading bytes. The error carries all four fields and names them in its message. Unsafe repository paths raise `ValueError`; missing revisions retain `MissingRevision`.
+
 ## 0.33.0
 
 - New `RealRepo.index_from_env(environ) -> RealIndex`: bind a hook's relative `GIT_INDEX_FILE` before chdir; absent selects the usual index, external paths accepted.

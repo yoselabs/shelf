@@ -325,6 +325,9 @@ class RealRepo(DerivedRepo):
     def tree(self, rev: str) -> Tree | None:
         return real_read.tree(self, rev)
 
+    def read_regular(self, rev: str, path: str) -> bytes | None:
+        return real_read.read_regular(self, rev, path)
+
     def worktrees(self, *, with_dirty: bool = False) -> tuple[WorktreeInfo, ...]:
         return real_read.worktrees(self, with_dirty=with_dirty)
 

@@ -280,6 +280,14 @@ class Repo(Protocol):
         names nothing."""
         ...
 
+    def read_regular(self, rev: str, path: str) -> bytes | None:
+        """Exact bytes from a commit's 100644 or 100755 entry; None for a missing path.
+
+        ``NotRegularFile`` for other modes or a non-tree ancestor; carries path, revision, commit and mode.
+        ``ValueError`` for ``unsafe_repo_path``; ``MissingRevision`` when rev names no commit. No checkout access.
+        """
+        ...
+
     def worktrees(self, *, with_dirty: bool = False) -> tuple[WorktreeInfo, ...]:
         """Every worktree, the main one first; ``dirty`` is filled only with ``with_dirty``."""
         ...
