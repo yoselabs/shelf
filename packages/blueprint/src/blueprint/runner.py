@@ -103,11 +103,14 @@ def waiver_notices(ws: tuple[waivers.Waiver, ...], today: date) -> tuple[str, ..
 
 
 def _agent_template_notices(repo: Path) -> tuple[str, ...]:
-    if agents_block.on(repo):
-        try:
+    try:
+        if agents_block.on(repo):
             agents_docs.require_templates(repo)
-        except ModuleNotFoundError as exc:
-            return (str(exc),)
+    except ModuleNotFoundError as exc:
+        return (str(exc),)
+    except (OSError, UnicodeDecodeError) as exc:
+        reason = (exc.strerror or type(exc).__name__) if isinstance(exc, OSError) else "invalid UTF-8"
+        return (f"cannot read AGENTS.md: {reason}",)
     return ()
 
 
