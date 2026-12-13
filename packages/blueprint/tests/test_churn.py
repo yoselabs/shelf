@@ -81,7 +81,7 @@ def test_an_override_expiring_soon_is_named_and_one_far_off_is_not(repo: Repo, s
         return failing("blue", "fix")
 
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "scratch.red"\ncode = "not-applicable"\nreason = "x"\nexpires = 2026-11-30\n'
         '[[override]]\nid = "scratch.blue"\ncode = "not-applicable"\nreason = "x"\nexpires = 2027-06-01\n',
     )
@@ -101,7 +101,7 @@ def test_an_expired_override_is_named_too(repo: Repo, scratch: None) -> None:
         return failing("red", "fix")
 
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         '[[override]]\nid = "scratch.red"\ncode = "not-applicable"\nreason = "x"\nexpires = 2026-11-11\n',
     )
     result = run(repo.root, concern="scratch", env=repo.env, today=date(2026, 11, 20))
@@ -125,7 +125,7 @@ def test_converge_is_one_batch_in_a_stable_order_not_one_per_checkpoint() -> Non
 
 def _override(repo: Repo, check_id: str, expires: str = "2027-06-01") -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[override]]\nid = "{check_id}"\ncode = "not-applicable"\nreason = "x"\nexpires = {expires}\n',
     )
 
@@ -163,7 +163,7 @@ def test_an_override_for_a_checkpoint_that_did_not_run_is_not_judged(repo: Repo,
 
 def _scoped(repo: Repo, check_id: str, scope: str) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[override]]\nid = "{check_id}"\nscope = "{scope}"\nreason = "x"\nexpires = 2027-06-01\n',
     )
 

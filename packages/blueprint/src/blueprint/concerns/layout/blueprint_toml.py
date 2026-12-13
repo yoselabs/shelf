@@ -1,26 +1,35 @@
-"""`layout.blueprint-toml-in-config`: the repo's `blueprint.toml` lives in `.config/`, not at the root (ADR 0035).
+"""`layout.blueprint-toml-in-config`: the repo's `blueprint.toml` lives in `.config/` (ADR 0035).
 
 The audit reads `.config/blueprint.toml` first, then `docs/blueprint/blueprint.toml`, then the root file, so a repo that has not moved
-still audits; this row asks for the move. Only a root file fails: the `docs/blueprint/` place is judged by no row.
+still audits; this row asks for either legacy file to move. The pin enforces the row (ADR 0018).
 """
 
 from __future__ import annotations
 
+from blueprint.config import STATE_FILE, state_paths
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
-from blueprint.profile import ROOT_STATE_FILE, STATE_FILE
 
 _ID = "layout.blueprint-toml-in-config"
-_STATEMENT = "the repo's blueprint.toml sits in .config/, not at the repo root (ADR 0035)"
+_STATEMENT = "the repo's blueprint.toml sits in .config/, not at the root or in docs/blueprint/ (ADR 0035)"
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when there is no `blueprint.toml` at the root."""
-    if not (ctx.repo / ROOT_STATE_FILE).is_file():
-        return passing("no blueprint.toml at the root")
+    """Pass when no legacy state file is present; name the exact move for each older place."""
+    paths = state_paths(ctx.repo)
+    invalid = [name for name in paths if (ctx.repo / name).is_symlink() or not (ctx.repo / name).is_file()]
+    if invalid:
+        return failing(
+            "; ".join(f"{name} is not a regular state file (symlinks are refused)" for name in invalid),
+            f"replace invalid state paths with one regular state file in {STATE_FILE}",
+            FixedBy.OWNER,
+        )
+    legacy = [name for name in paths if name != STATE_FILE]
+    if not legacy:
+        return passing("no blueprint.toml outside .config/")
     return failing(
-        f"{ROOT_STATE_FILE} at the root",
-        f"git mv {ROOT_STATE_FILE} {STATE_FILE} (the audit reads the new place first; "
-        f"if {STATE_FILE} exists already, merge the two and delete the root one)",
+        "; ".join(f"{name} outside .config/" for name in legacy),
+        "; ".join(f"git mv {name} {STATE_FILE}" for name in legacy)
+        + " (blueprint init moves one valid legacy file; conflicting files must be merged into one first)",
         FixedBy.OWNER,
     )
 

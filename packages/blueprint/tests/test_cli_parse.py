@@ -127,7 +127,7 @@ def test_a_script_with_an_argument_parser_is_a_command_and_needs_the_help_test(r
 
 def _override(repo: Repo, scope: str) -> None:
     repo.write(
-        "docs/blueprint/blueprint.toml",
+        ".config/blueprint.toml",
         f'[[override]]\nid = "{_HELP_ROW}"\nscope = "{scope}"\nreason = "archived"\ndecided_by = "owner"\nexpires = 2099-01-01\n',
     )
 

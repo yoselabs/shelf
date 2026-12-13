@@ -172,7 +172,7 @@ workflow for it.
 
 ## Exceptions
 
-An exception to a blueprint rule (an override, an ignored path in `docs/blueprint/blueprint.toml`) carries a reason + either
+An exception to a blueprint rule (an override, an ignored path in `.config/blueprint.toml`) carries a reason + either
 `expires = <date>` or `adr = "NNNN"` (an accepted ADR in `docs/adr/`). The gate reports one with neither, or naming a missing
 or unaccepted ADR.
 

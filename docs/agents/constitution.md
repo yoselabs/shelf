@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=b9cc31d0249945b2: never edit -->
+<!-- rendered by `blueprint gate render` sha256=2f553cdeac14f0f9: never edit -->
 # Constitution
 
 Rules for this repo. Extends the shelf constitution (https://github.com/yoselabs/shelf/blob/main/docs/constitution.md), never
@@ -21,7 +21,7 @@ copies it. On conflict this file wins and says why.
 9. **Reversible → decide yourself**, record it as a bead comment starting `Assumption:`. Ask the owner only before a step that
    cannot be undone.
 10. **Decisions → ADRs** ([domain.md](domain.md)). Chat is not a record.
-11. **Compatibility is a declared phase**: `docs/blueprint/blueprint.toml` `phase = "early"` | `"released"`. `early` → nothing
+11. **Compatibility is a declared phase**: `.config/blueprint.toml` `phase = "early"` | `"released"`. `early` → nothing
     is precious (code, saves, screenshots): no migrations, shims or compatibility tests.
 12. **Slice by feature.** One bead = one checkable behaviour in one feature folder + its Core contract. More behaviours or
     folders → child beads, each landing alone and unwired; the last child wires the entry point. No feature flags. Why: small
