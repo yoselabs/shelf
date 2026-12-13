@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: unreadable stale agent docs (invalid UTF-8 or read errors) are reported with the filename before render or init writes anything. Drift reports the same error without a traceback; readable stale docs retain their existing removal and edit-preservation behaviour (shelf-nbmm.26).
+
 ## 0.43.9
 
 - Fix: fresh-clone findings include ordered wall timings for cloning, LFS, each bootstrap command, and the gate, including failed or timed-out stages. The budget still covers only the after-clone steps and gate; clone and LFS timings are additional evidence. Bootstrap retries count toward their stage (shelf-nbmm.30).

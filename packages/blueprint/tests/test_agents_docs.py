@@ -5,6 +5,7 @@ Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy
 
 from __future__ import annotations
 
+import os
 import runpy
 import shutil
 import sys
@@ -203,6 +204,53 @@ def test_unlinked_hashed_docs_are_removed_only_if_unedited(tmp_path: Path, *, ed
     else:
         assert not old.exists()
         assert not _lines(root)
+
+
+@pytest.mark.parametrize("command", ["render", "init", "check", "docs", "drift"])
+@pytest.mark.parametrize("unreadable", ["utf-8", "permission"])
+def test_unreadable_stale_doc_refuses_before_any_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, unreadable: str
+) -> None:
+    """shelf-nbmm.26: stale-file classification must finish before any render writes."""
+    if unreadable == "permission" and os.geteuid() == 0:
+        pytest.skip("root can read files with mode 000")
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    (root / "docs/agents").mkdir(parents=True)
+    stale = root / "docs/agents/stale.md"
+    stale.write_bytes(LEGACY_HEADER.encode() + (b"\xff" if unreadable == "utf-8" else b"stale\n"))
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+    mode = stale.stat().st_mode
+    if unreadable == "permission":
+        stale.chmod(0)
+    try:
+        if command == "docs":
+            with pytest.raises(ModuleNotFoundError) as stopped:
+                agents_docs.write(root)
+            message = str(stopped.value)
+        elif command == "drift":
+            lines = agents_docs.drift(root)
+            assert len(lines) == 1
+            message = lines[0]
+        else:
+            if command == "init":
+                code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+            else:
+                code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
+            assert code == (1 if command == "check" else 2)
+            message = capsys.readouterr().err
+            if command != "check":
+                assert len(message.splitlines()) == 1
+        assert "docs/agents/stale.md" in message
+        assert "cannot read" in message
+        assert ("invalid UTF-8" if unreadable == "utf-8" else "Permission denied") in message
+        assert "Traceback" not in message
+    finally:
+        stale.chmod(mode)
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
 @pytest.mark.parametrize("command", [("gate", "render"), ("init",)])

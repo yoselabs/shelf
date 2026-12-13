@@ -77,14 +77,16 @@ def _retired(path: Path) -> set[str]:
 
 
 def require_templates(repo: Path) -> Path:
-    """Validate templates for both the current managed block and the block about to replace it."""
+    """Validate templates and stale docs before render or init can write anything."""
     folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
     retired = _retired(folder / "agent-docs.toml")
     path = repo / agents_block.FILE
     current = agents_block.region(path.read_text(encoding="utf-8"), agents_block.BEGIN, agents_block.END) if path.is_file() else None
     # Only declared retirements may disappear from the old block; the new block always needs its templates.
     linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
-    return template.require_templates(f"agents/{name}.md" for name in linked)
+    folder = template.require_templates(f"agents/{name}.md" for name in linked)
+    _unlinked(repo, {f"{template.FOLDER}/{name}.md" for name in names(repo)})
+    return folder
 
 
 def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -105,17 +107,24 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     return texts, missing
 
 
-def _unlinked(repo: Path, texts: dict[str, str], missing: dict[str, list[str]]) -> list[str]:
-    """Rendered files on disk that no linked doc accounts for: stale."""
+def _unlinked(repo: Path, known: set[str]) -> dict[str, bool]:
+    """Stale rendered files and whether their bodies were edited; unreadable candidates raise."""
     folder = repo / template.FOLDER
-    if not folder.is_dir():
-        return []
-    known = set(texts) | set(missing)
-    return sorted(
-        f"{template.FOLDER}/{p.name}"
-        for p in folder.glob("*.md")
-        if f"{template.FOLDER}/{p.name}" not in known and p.read_text(encoding="utf-8").startswith(HEADER)
-    )
+    stale: dict[str, bool] = {}
+    if folder.is_dir():
+        for target in sorted(folder.glob("*.md")):
+            path = f"{template.FOLDER}/{target.name}"
+            if path in known:
+                continue
+            try:
+                current = target.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError) as exc:
+                reason = "invalid UTF-8" if isinstance(exc, UnicodeDecodeError) else str(exc)
+                message = f"cannot read agent doc {path}: {reason}"
+                raise ModuleNotFoundError(message) from exc
+            if current.startswith(HEADER):
+                stale[path] = _edited(current)
+    return stale
 
 
 def _digest(body: str) -> str:
@@ -142,6 +151,7 @@ def drift(repo: Path) -> list[str]:
         return []
     try:
         texts, missing = rendered(repo)
+        stale = _unlinked(repo, set(texts) | set(missing))
     except ModuleNotFoundError as exc:
         return [str(exc)]
     found = [f"{path}: set `{key}` under [agents] in {STATE_FILE}" for path, keys in missing.items() for key in keys]
@@ -155,8 +165,8 @@ def drift(repo: Path) -> list[str]:
             else:
                 why = _EDITED if _edited(current) else "outdated: run blueprint gate render" if _ours(current, text) else HAND_WRITTEN
             found.append(f"{path}: {why}")
-    for path in _unlinked(repo, texts, missing):
-        why = _EDITED if _edited((repo / path).read_text(encoding="utf-8")) else "no longer rendered"
+    for path, edited in stale.items():
+        why = _EDITED if edited else "no longer rendered"
         found.append(f"{path}: {why}")
     return found
 
@@ -166,6 +176,7 @@ def write(repo: Path) -> list[str]:
     if not agents_block.on(repo):
         return []
     texts, missing = rendered(repo)
+    stale = _unlinked(repo, set(texts) | set(missing))
     changed: list[str] = []
     for path, text in texts.items():
         target = repo / path
@@ -176,8 +187,8 @@ def write(repo: Path) -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
         changed.append(path)
-    for path in _unlinked(repo, texts, missing):
-        if _edited((repo / path).read_text(encoding="utf-8")):
+    for path, edited in stale.items():
+        if edited:
             continue
         (repo / path).unlink()
         changed.append(f"{path} (removed)")
