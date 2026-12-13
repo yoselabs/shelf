@@ -5,11 +5,17 @@ Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy
 
 from __future__ import annotations
 
+import runpy
+import shutil
+import sys
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, render
+import pytest
+from blueprint import agents_docs, init, render, template
+from blueprint.__main__ import main
 
 if TYPE_CHECKING:
+    from importlib.machinery import ModuleSpec
     from pathlib import Path
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
@@ -45,13 +51,15 @@ def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passe
     assert not _lines(root)
 
 
-def test_a_stale_rendered_doc_fails_the_check_and_render_fixes_it(tmp_path: Path) -> None:
+def test_a_modified_rendered_doc_is_reported_and_rewritten(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     render.write(root)
     gate = root / "docs/agents/gate.md"
+    before = gate.read_bytes()
     gate.write_text(gate.read_text() + "edited\n")
-    assert _lines(root) == ["  docs/agents/gate.md: differs from what the blueprint renders (never edit it)"]
-    render.write(root)
+    assert "  docs/agents/gate.md: differs from what the blueprint renders (never edit it)" in _lines(root)
+    assert "docs/agents/gate.md" in render.write(root)
+    assert gate.read_bytes() == before
     assert not _lines(root)
 
 
@@ -71,13 +79,141 @@ def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_pat
     assert f"  docs/agents/gate.md: {agents_docs.HAND_WRITTEN}" in _lines(root)
 
 
-def test_a_rendered_doc_the_block_no_longer_links_is_removed(tmp_path: Path) -> None:
+def test_an_unlinked_header_marked_doc_is_reported_and_removed(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     render.write(root)
     (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "gone\n")
     assert "  docs/agents/old.md: no longer rendered" in _lines(root)
+    hand_written = root / "docs/agents/own.md"
+    hand_written.write_text("# Our own rule\n")
     assert "docs/agents/old.md (removed)" in render.write(root)
     assert not (root / "docs/agents/old.md").exists()
+    assert hand_written.read_text() == "# Our own rule\n"
+    assert not _lines(root)
+
+
+@pytest.mark.parametrize("command", [("gate", "render"), ("init",)])
+@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
+def test_missing_templates_refuse_commands_before_any_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: tuple[str, ...], unavailable: str
+) -> None:
+    """shelf-nbmm.1: unavailable any-knowledge must never turn the render set into a deletion plan."""
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    (root / "justfile").write_text("# keep this gate\n")
+    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "owner's edits\n")
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+
+    def find_spec(name: str) -> None:
+        assert name == "any_knowledge"
+        if unavailable == "import-error":
+            message = "any_knowledge"
+            raise ModuleNotFoundError(message)
+
+    monkeypatch.setattr(template.importlib.util, "find_spec", find_spec)
+    try:
+        code = main([*command, "--repo", str(root)])
+    except SystemExit as exc:
+        code = exc.code
+    evidence = code if isinstance(code, str) else capsys.readouterr().err
+    assert "any-knowledge" in evidence
+    assert "uv sync" in evidence
+    assert "uv run" in evidence
+    assert code != 0
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
+def test_missing_templates_check_reports_unavailability_without_stale_docs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], unavailable: str
+) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    original_find_spec = template.importlib.util.find_spec
+
+    def find_spec(name: str) -> ModuleSpec | None:
+        if name != "any_knowledge":
+            return original_find_spec(name)
+        if unavailable == "import-error":
+            message = "any_knowledge"
+            raise ModuleNotFoundError(message)
+        return None
+
+    monkeypatch.setattr(template.importlib.util, "find_spec", find_spec)
+    monkeypatch.setattr(sys, "argv", ["blueprint", "gate", "render", "--repo", str(root), "--check"])
+    monkeypatch.delitem(sys.modules, "blueprint.__main__")
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_module("blueprint", run_name="__main__")
+    assert stopped.value.code == 1
+    evidence = capsys.readouterr().err
+    assert "templates unavailable" in evidence
+    assert "no longer rendered" not in evidence
+    assert "uv add" not in evidence
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents-md-block.md"])
+@pytest.mark.parametrize("command", ["render", "init", "docs", "cli", "check"])
+def test_incomplete_templates_fail_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
+) -> None:
+    """shelf-nbmm.1: a missing linked template cannot delete its doc or leave a partial gate."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    (root / "justfile").write_text("# keep this gate\n")
+    (root / ".config/blueprint/base.just").unlink()
+    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "stale\n")
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / missing).unlink()
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+
+    if command == "init":
+        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+        message = capsys.readouterr().err
+    elif command == "cli":
+        assert main(["gate", "render", "--repo", str(root)]) == 2
+        message = capsys.readouterr().err
+    elif command == "check":
+        assert render.check(root) == 1
+        message = capsys.readouterr().err
+        assert "no longer rendered" not in message
+    else:
+        with pytest.raises(ModuleNotFoundError) as stopped:
+            (render.write if command == "render" else agents_docs.write)(root)
+        message = str(stopped.value)
+    assert missing in message
+    assert "uv sync --locked" in message
+    assert "uv run blueprint" in message
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+def test_render_library_preserves_missing_templates_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _repo(tmp_path)
+    monkeypatch.setattr(template, "templates_dir", lambda: None)
+    with pytest.raises(ModuleNotFoundError, match="templates unavailable"):
+        render.write(root)
+
+
+def test_render_cli_reports_missing_templates_with_exit_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _repo(tmp_path)
+    monkeypatch.setattr(template, "templates_dir", lambda: None)
+    assert main(["gate", "render", "--repo", str(root)]) == 2
+    assert template.UNAVAILABLE in capsys.readouterr().err
 
 
 def test_an_old_copy_equal_to_its_template_is_adopted(tmp_path: Path) -> None:

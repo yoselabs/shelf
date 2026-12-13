@@ -45,6 +45,7 @@ def block(repo: Path) -> str | None:
     folder = template.templates_dir()
     if folder is None:
         return None
+    template.require_templates([_TEMPLATE])
     rows = "\n".join(_ROW.format(n=n) for n in _doc_names(repo, folder))
     return (folder / _TEMPLATE).read_text(encoding="utf-8").replace("{{stack_rows}}", rows).strip()
 
