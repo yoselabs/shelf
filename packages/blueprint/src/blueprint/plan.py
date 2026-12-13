@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
-from importlib import metadata
 from typing import TYPE_CHECKING
 
-from blueprint import facts, report
+from blueprint import facts, report, shelf_sources
 from blueprint.migration import Entry, MigrationPlan
 from blueprint.model import FixedBy
 
@@ -53,12 +52,12 @@ def _item(row: Row) -> dict[str, str]:
 def build(run: Run, entries: list[Entry], *, target: str | None = None, projects: tuple[str, ...] | None = None) -> MigrationPlan:
     """Keep supplied entries in review order; the live planner supplies no entries until discovery is implemented."""
     scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_roots})) or (".",)
-    return MigrationPlan(run, target if target is not None else f"blueprint-v{metadata.version('blueprint')}", scope, tuple(entries))
+    return MigrationPlan(run, target if target is not None else shelf_sources.snapshot_tag(), scope, tuple(entries))
 
 
 def as_json(value: Run | MigrationPlan) -> str:
-    proposal = value if isinstance(value, MigrationPlan) else build(value, [])
-    run = proposal.run
+    proposal = value if isinstance(value, MigrationPlan) else None
+    run = value.run if isinstance(value, MigrationPlan) else value
     grouped = groups(run)
     data = {kind.value: [_item(r) for r in grouped[kind]] for kind in _KINDS}
     notices = {"notices": run.notices} if run.notices else {}
@@ -70,7 +69,7 @@ def as_json(value: Run | MigrationPlan) -> str:
             "blockers": [asdict(entry) for entry in proposal.blockers],
             "digest": proposal.digest,
         }
-        if proposal.entries
+        if proposal is not None and proposal.entries
         else {}
     )
     return json.dumps({**data, **notices, "to_classify": pending(run), "set_hash": run.set_hash, **migration}, indent=2, ensure_ascii=False)
@@ -85,8 +84,8 @@ _ABOUT = {
 
 def text(value: Run | MigrationPlan) -> str:
     """The summary table, then the rows by fixer, the facts to classify, and the owner's decisions (at most three asked at once)."""
-    proposal = value if isinstance(value, MigrationPlan) else build(value, [])
-    run = proposal.run
+    proposal = value if isinstance(value, MigrationPlan) else None
+    run = value.run if isinstance(value, MigrationPlan) else value
     grouped = groups(run)
     out = [f"plan: checkpoint set `{run.set_hash}`", "", report.summary(run), ""]
     if run.notices:
@@ -104,7 +103,7 @@ def text(value: Run | MigrationPlan) -> str:
     asks = grouped[FixedBy.OWNER]
     out += ["", f"need from the owner: {len(asks)} (ask at most {_MAX_ASKS} at once, each with your default)"]
     out += [f"- `{r.id}`" for r in asks[:_MAX_ASKS]] or ["- none"]
-    if proposal.entries:
+    if proposal is not None and proposal.entries:
         out += [
             "",
             f"migration: {proposal.target} (digest `{proposal.digest}`)",

@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from blueprint.runner import Run
 
 
@@ -27,6 +29,18 @@ class Entry:
     decision_id: str
     status: Literal["ready", "blocked", "informational"]
 
+    def __post_init__(self) -> None:
+        if self.kind not in ("file", "dependency", "runtime", "tool", "decision"):
+            message = f"unknown kind: {self.kind!r}"
+            raise ValueError(message)
+        if self.status not in ("ready", "blocked", "informational"):
+            message = f"unknown status: {self.status!r}"
+            raise ValueError(message)
+        changes = self.kind in ("file", "dependency", "tool") and self.before != self.after
+        if (self.requires_approval or changes) and not self.decision_id.strip():
+            message = f"decision_id must be non-empty for entry {self.id!r}: {self.decision_id!r}"
+            raise ValueError(message)
+
 
 @dataclass(frozen=True)
 class MigrationPlan:
@@ -34,12 +48,14 @@ class MigrationPlan:
 
     run: Run
     target: str
-    projects: tuple[str, ...]
-    entries: tuple[Entry, ...]
+    projects: Sequence[str]
+    entries: Sequence[Entry]
     blockers: tuple[Entry, ...] = field(init=False)
     digest: str = field(init=False)
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "projects", tuple(self.projects))
+        object.__setattr__(self, "entries", tuple(self.entries))
         object.__setattr__(self, "blockers", tuple(entry for entry in self.entries if entry.status == "blocked"))
         payload = {"target": self.target, "projects": self.projects, "entries": [asdict(entry) for entry in self.entries]}
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

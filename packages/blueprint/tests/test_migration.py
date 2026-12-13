@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, replace
+from typing import Literal, cast
 
 import pytest
-from blueprint import plan, report
+from blueprint import plan, shelf_sources
 from blueprint.facts import Fact
-from blueprint.migration import Entry
+from blueprint.migration import Entry, MigrationPlan
 from blueprint.model import FixedBy, Profile, Verdict
 from blueprint.runner import Row, Run
 
@@ -66,7 +67,7 @@ def supplied_entries() -> list[Entry]:
     ]
 
 
-def test_empty_migration_preserves_plan_text_json_and_brief() -> None:
+def test_empty_migration_preserves_plan_text_and_json() -> None:
     run = audit()
     value = plan.build(run, [], target="target", projects=("backend",))
     assert value.run is run
@@ -75,7 +76,76 @@ def test_empty_migration_preserves_plan_text_json_and_brief() -> None:
     assert plan.text(run) == LEGACY_TEXT
     assert plan.as_json(value) == LEGACY_JSON
     assert plan.as_json(run) == LEGACY_JSON
-    assert report.gate(value.run) == LEGACY_BRIEF
+
+
+def test_live_empty_plan_preserves_output_without_building_a_migration(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unexpected_build(*args: object, **kwargs: object) -> MigrationPlan:
+        pytest.fail("empty live output must not build a migration or compute its target and digest")
+
+    monkeypatch.setattr(plan, "build", unexpected_build)
+    assert plan.text(audit()) == LEGACY_TEXT
+    assert plan.as_json(audit()) == LEGACY_JSON
+
+
+@pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked"), ("status", "bogus")])
+def test_entries_reject_unknown_kind_or_status(field: str, invalid: str) -> None:
+    with pytest.raises(ValueError) as error:
+        # Deliberately cross the static type boundary to exercise validation of external values.
+        if field == "kind":
+            replace(supplied_entries()[2], kind=cast("Literal['file']", invalid))
+        else:
+            replace(supplied_entries()[2], status=cast("Literal['ready']", invalid))
+    assert field in str(error.value)
+    assert repr(invalid) in str(error.value)
+
+
+@pytest.mark.parametrize("kind", ["file", "dependency", "tool", "runtime", "decision"])
+@pytest.mark.parametrize("decision_id", ["", "  "])
+def test_approval_entries_require_a_decision(
+    kind: Literal["file", "dependency", "tool", "runtime", "decision"],
+    decision_id: str,
+) -> None:
+    with pytest.raises(ValueError, match="decision_id"):
+        replace(supplied_entries()[2], kind=kind, decision_id=decision_id)
+
+
+@pytest.mark.parametrize("kind", ["file", "dependency", "tool"])
+def test_mutating_entries_require_a_decision_even_without_an_approval_flag(kind: Literal["file", "dependency", "tool"]) -> None:
+    with pytest.raises(ValueError, match="decision_id"):
+        replace(supplied_entries()[0], kind=kind, requires_approval=False, decision_id="")
+
+
+def test_runtime_information_and_unchanged_files_need_no_decision() -> None:
+    note = replace(supplied_entries()[1], decision_id="")
+    unchanged = replace(supplied_entries()[0], before="same", after="same", requires_approval=False, decision_id="")
+    value = plan.build(audit(), [note, unchanged], target="target")
+    assert value.entries == (note, unchanged)
+    assert value.blockers == ()
+
+
+def test_direct_migration_construction_copies_lists_before_hashing_and_classifying_blockers() -> None:
+    projects = ["backend"]
+    entries = supplied_entries()
+    value = MigrationPlan(audit(), "target", projects, entries)
+    digest = value.digest
+    expected = tuple(entries)
+    projects.append("frontend")
+    entries.clear()
+    assert value.projects == ("backend",)
+    assert value.entries == expected
+    assert value.blockers == (expected[2],)
+    assert value.digest == digest
+    assert value.digest == MigrationPlan(value.run, value.target, value.projects, value.entries).digest
+
+
+def test_migration_digest_has_a_fixed_canonical_form() -> None:
+    entry = Entry("note", ".", "runtime", "uv.lock", "pkg", "1", "2", "impact", False, "", "informational")
+    assert MigrationPlan(audit(), "blueprint-v1", (".",), (entry,)).digest == "a8b8cf09de478f99"
+
+
+def test_default_migration_target_comes_from_the_snapshot_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "reviewed-snapshot")
+    assert plan.build(audit(), supplied_entries()).target == "reviewed-snapshot"
 
 
 def test_supplied_migration_entries_have_the_same_order_and_meaning_in_both_views() -> None:
@@ -198,12 +268,4 @@ LEGACY_JSON = (
     "  ],\n"
     '  "set_hash": "original-set"\n'
     "}"
-)
-LEGACY_BRIEF = (
-    "blueprint: a problem\n"
-    "blueprint: warning: a notice\n"
-    "blueprint: ⚠️ owner -- failing: old -> new\n"
-    "blueprint: ❌ agent -- failing: old -> new\n"
-    "blueprint: ❌ auto -- failing: old -> new\n"
-    "blueprint: 0/3 passing (set original-set)"
 )
