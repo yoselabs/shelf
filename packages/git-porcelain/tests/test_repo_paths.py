@@ -42,8 +42,8 @@ def test_dot_git_names_are_unsafe_whatever_their_case_or_format_characters(path:
         ("a\nb", "NUL, newline or backslash in path"),
         ("a\\b", "NUL, newline or backslash in path"),
         ("a\0b", "NUL, newline or backslash in path"),
-        ("x" * 256, "path over 255 bytes"),
-        ("é" * 128, "path over 255 bytes"),
+        ("x" * 256, "path segment over 255 bytes"),
+        ("é" * 128, "path segment over 255 bytes"),
     ],
 )
 def test_the_text_rules(path: str, why: str) -> None:

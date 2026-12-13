@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.2
+
+- Repo-path length limit: 255 UTF-8 bytes for the whole path → 255 bytes per segment (NAME_MAX), with no whole-path cap; overlong segments report `path segment over 255 bytes`. Applies to inspection and checkout guards.
+
 ## 0.32.1
 
 - Inspection (`unsafe_repo_path`, `dot_git`) accepts `.github`, `.gitignore`, `.gitmodules` and other names that merely start with `.git`; refuses `.git` segments and filesystem aliases. `git~1` aliases and Windows absolute paths are newly refused. Refusal reasons distinguish NTFS aliases, Windows/POSIX absolute paths, `..` and `.git` segments. Checkout guards (`unsafe_checkout_file`, `unsafe_checkout_deletion`) are unchanged and still reserve the entire normalized `.git` prefix.

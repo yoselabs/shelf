@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 __all__ = ["MAX_PATH_BYTES", "PLAIN_FILE_MODE", "dot_git", "unsafe_checkout_deletion", "unsafe_checkout_file", "unsafe_repo_path"]
 
-#: Longest path git tooling on common file systems accepts.
+#: Per-segment UTF-8 byte limit on common file systems (NAME_MAX).
 MAX_PATH_BYTES: Final = 255
 #: The one tree-entry mode a plain file has (``120000`` is a symlink, ``160000`` a submodule, ``100755`` executable).
 PLAIN_FILE_MODE: Final = "100644"
@@ -42,14 +42,15 @@ def dot_git(name: str) -> bool:
 
 
 def unsafe_repo_path(path: str) -> str | None:
-    """Why ``path`` may not be inspected, from its text alone: empty, absolute, over ``MAX_PATH_BYTES`` bytes, holding NUL, newline or a
-    backslash, an empty, ``.`` or ``..`` component, or a component that is ``.git``-like. ``None`` when it is safe."""
+    """Why ``path`` may not be inspected, from its text alone: empty, absolute, a segment over ``MAX_PATH_BYTES`` bytes,
+    holding NUL, newline or a backslash, an empty, ``.`` or ``..`` component, or a component that is ``.git``-like.
+    ``None`` when it is safe."""
     parts = path.split("/")
     rules = (
         (not path, "empty path"),
         (path.startswith("/"), "POSIX absolute path"),
         (PureWindowsPath(path).is_absolute(), "Windows absolute path"),
-        (len(path.encode("utf-8", "surrogatepass")) > MAX_PATH_BYTES, "path over 255 bytes"),
+        (any(len(part.encode("utf-8", "surrogatepass")) > MAX_PATH_BYTES for part in parts), "path segment over 255 bytes"),
         (any(c in path for c in "\0\n\\"), "NUL, newline or backslash in path"),
         (".." in parts, ".. component"),
         (any(part in {"", "."} for part in parts), "empty or . component"),

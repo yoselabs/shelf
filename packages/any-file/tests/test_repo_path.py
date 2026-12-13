@@ -88,3 +88,5 @@ def test_each_refusal_names_its_cause(path: str, kwargs: dict[str, object], caus
 def test_max_bytes_is_the_callers_to_set() -> None:
     assert unsafe_path("abcdef", max_bytes=5) is RepoPathCause.TOO_LONG
     assert unsafe_path("abcde", max_bytes=5) is None
+    assert repo_path("abcde/abcde", max_bytes=5) == "abcde/abcde"
+    assert unsafe_path("abcde/abcdef", max_bytes=5) is RepoPathCause.TOO_LONG
