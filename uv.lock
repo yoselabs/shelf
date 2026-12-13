@@ -585,7 +585,7 @@ dev = [
 
 [[package]]
 name = "any-file"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "packages/any-file" }
 dependencies = [
     { name = "anyascii" },
@@ -3291,7 +3291,7 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.32.0"
+version = "0.32.1"
 source = { editable = "packages/git-porcelain" }
 dependencies = [
     { name = "child-env" },

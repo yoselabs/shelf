@@ -1,0 +1,45 @@
+# Shared inspection contract for any-file and git-porcelain.
+accepted = [
+  "a.txt", "src/pkg/mod.py", "docs/.hidden",
+  ".github/workflows/x.yml", ".gitignore", ".gitattributes", "a/.github",
+  "a/.gitmodules", ".GITignore", ".gitkeep", "git", "git~2/config",
+]
+rejected = [
+  ".git", ".git/config", "a/.git/config", ".GIT/config", "a/.GiT",
+  ".g\u200bit/config", ".\u202egit", ".\ufeffgit",
+  ".git./config", ".git /config", "a/.GIT. /config",
+  "git~1/config", "a/GIT~1/config", ".git:stream", "a/git~1:stream",
+  "/absolute", "C:/absolute", "C:\\absolute", "//server/share/file",
+  "../outside", "a/../b", "a/..", "", "a//b", "./a", "dir/",
+  "a\u0000b", "a\nb", "a\\b",
+]
+
+[[refusals]]
+path = "git~1/config"
+any_file = "NTFS_ALIAS"
+any_file_reason = "has an NTFS short-name alias of '.git'"
+git_porcelain = "NTFS short-name alias of .git"
+
+[[refusals]]
+path = "C:/absolute"
+any_file = "WINDOWS_ABSOLUTE"
+any_file_reason = "is a Windows absolute path"
+git_porcelain = "Windows absolute path"
+
+[[refusals]]
+path = "/absolute"
+any_file = "POSIX_ABSOLUTE"
+any_file_reason = "is a POSIX absolute path"
+git_porcelain = "POSIX absolute path"
+
+[[refusals]]
+path = "a/../b"
+any_file = "PARENT_PART"
+any_file_reason = "has a '..' part"
+git_porcelain = ".. component"
+
+[[refusals]]
+path = "a/.git/config"
+any_file = "DOT_GIT"
+any_file_reason = "has a '.git' segment"
+git_porcelain = "dot-git name"

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import stat
 import unicodedata
+from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -27,24 +28,42 @@ MAX_PATH_BYTES: Final = 255
 PLAIN_FILE_MODE: Final = "100644"
 
 
+def _normalized_name(name: str) -> str:
+    return "".join(c for c in name if unicodedata.category(c) != "Cf").casefold()
+
+
+def _metadata_name(name: str) -> str:
+    return _normalized_name(name).split(":", 1)[0].rstrip(" .")
+
+
 def dot_git(name: str) -> bool:
-    """A name that starts with ``.git`` for git or for a file system that ignores case and format characters."""
-    return "".join(c for c in name if unicodedata.category(c) != "Cf").casefold().startswith(".git")
+    """A Git metadata directory name, including filesystem aliases and alternate data streams."""
+    return _metadata_name(name) in {".git", "git~1"}
 
 
 def unsafe_repo_path(path: str) -> str | None:
-    """Why ``path`` may not be committed, from its text alone: empty, absolute, over ``MAX_PATH_BYTES`` bytes, holding NUL, newline or a
+    """Why ``path`` may not be inspected, from its text alone: empty, absolute, over ``MAX_PATH_BYTES`` bytes, holding NUL, newline or a
     backslash, an empty, ``.`` or ``..`` component, or a component that is ``.git``-like. ``None`` when it is safe."""
     parts = path.split("/")
     rules = (
         (not path, "empty path"),
-        (path.startswith("/"), "absolute path"),
+        (path.startswith("/"), "POSIX absolute path"),
+        (PureWindowsPath(path).is_absolute(), "Windows absolute path"),
         (len(path.encode("utf-8", "surrogatepass")) > MAX_PATH_BYTES, "path over 255 bytes"),
         (any(c in path for c in "\0\n\\"), "NUL, newline or backslash in path"),
-        (any(part in {"", ".", ".."} for part in parts), "empty, . or .. component"),
+        (".." in parts, ".. component"),
+        (any(part in {"", "."} for part in parts), "empty or . component"),
+        (any(_metadata_name(part) == "git~1" for part in parts), "NTFS short-name alias of .git"),
         (any(dot_git(part) for part in parts), "dot-git name"),
     )
     return next((why for bad, why in rules if bad), None)
+
+
+def _unsafe_checkout_path(path: str) -> str | None:
+    """Checkout writes also reserve every normalized ``.git`` prefix, including Git configuration files."""
+    return unsafe_repo_path(path) or (
+        "dot-git name" if any(_normalized_name(part).startswith(".git") for part in path.split("/")) else None
+    )
 
 
 def _baseline_reason(path: str, baseline: Mapping[str, tuple[str, str]]) -> str | None:
@@ -83,13 +102,14 @@ def _file_reason(root: Path, path: str, file_cap: int) -> str | None:
 
 
 def unsafe_checkout_file(root: Path, path: str, *, file_cap: int, baseline: Mapping[str, tuple[str, str]] | None = None) -> str | None:
-    """Why the file ``path`` under checkout ``root`` may not be committed, or ``None``. The text rules of ``unsafe_repo_path`` first,
+    """Why the file ``path`` under checkout ``root`` may not be committed, or ``None``. The inspection text rules plus the reserved
+    normalized ``.git`` prefix first,
     then one ``lstat`` per component: every folder on the way is a real directory (never a symlink), the file is a regular file
     (``lstat``: a symlink is refused, never followed) without an execute bit and at most ``file_cap`` bytes. Given ``baseline`` (a
     tree's ``files``: path to mode and sha), the path must be absent there or a ``100644`` file, and no folder of it may be a file
     there: replacing a symlink, submodule or executable by a plain file is a type change."""
     return (
-        unsafe_repo_path(path)
+        _unsafe_checkout_path(path)
         or (None if baseline is None else _baseline_reason(path, baseline))
         or _folder_reason(root, path.split("/"))
         or _file_reason(root, path, file_cap)
@@ -97,9 +117,10 @@ def unsafe_checkout_file(root: Path, path: str, *, file_cap: int, baseline: Mapp
 
 
 def unsafe_checkout_deletion(root: Path, path: str, *, baseline: Mapping[str, tuple[str, str]]) -> str | None:
-    """Why deleting ``path`` may not be committed, or ``None``: the text rules, a ``100644`` file in ``baseline`` (a tree's ``files``),
+    """Why deleting ``path`` may not be committed, or ``None``: the checkout text rules (including the reserved ``.git`` prefix), a
+    ``100644`` file in ``baseline`` (a tree's ``files``),
     no folder of it a file there, nothing at the path in the checkout, and every folder on the way a real directory or absent."""
-    if (text := unsafe_repo_path(path)) is not None:
+    if (text := _unsafe_checkout_path(path)) is not None:
         return text
     if path not in baseline:
         return "path is not in the baseline"
