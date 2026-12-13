@@ -322,7 +322,7 @@ Persist that marker per attempt when projecting records for later aggregation.
 
 ## PI JSON harness (0.26.0)
 
-`PiHarness(env=environment)` implements the same Harness protocol for PI 1.8.0.
+`PiHarness(env=environment)` implements the same Harness protocol for PI 1.10.0.
 Pass `access_policy=PiAccess()` in LaunchInputs to explicitly accept an unsandboxed
 process. PI has **no built-in sandbox**: `supported()` returns False for constrained
 lanes, and sandbox flags, read roots and other harness access policies are refused.
@@ -352,7 +352,7 @@ unreported exit/output remain None. Other tools retain their complete JSON argum
 PI_CODING_AGENT_SESSION_DIR, PI_CODING_AGENT_DIR/sessions, or HOME/.pi/agent/sessions;
 an explicit existing JSONL path also works. No authentication files are inspected.
 `login_probe` returns `(None, "Cannot tell: ...")`: use provider readiness plus
-`require_pin(HarnessPin("pi", "1.8.0"), exe, env)` and a cheap canary to establish
+`require_pin(HarnessPin("pi", "1.10.0"), exe, env)` and a cheap canary to establish
 readiness. Launch queries `--version`; a session header's version is a storage
 format version, never a CLI version. Deadlines are conservative initial values,
 not measured authenticated performance.
@@ -417,7 +417,7 @@ never implicitly admitted: callers may admit PI with a visible warning while
 requiring verified login for other harnesses. This API performs the harness's
 existing login probe; it does not establish an authenticated canary.
 
-PI requires the documented 1.8.0 exact pin by default; pass a HarnessPin to name
+PI requires the documented 1.10.0 exact pin by default; pass a HarnessPin to name
 another verified contract. A pin's kind must match. Other CLIs report version
 evidence without claiming compatibility unless given a pin; a missing report
 is None. OpenCode also requires its sandbox and vendor preflight, and free
@@ -466,9 +466,10 @@ Offline misses are cached too. Missing curl, offline, malformed metadata and cac
 Exact pins still fail on drift. A cold check adds at most about one second per harness; cached evidence lasts one hour.
 Grok and ZAI profiles report the OpenCode release and share that cache.
 
-PI is pinned by any-agent to 1.8.0; a newer pi fails readiness. Its `pinned` field names the readiness pin,
+PI is pinned by any-agent to 1.10.0; a newer pi fails readiness. Its `pinned` field names the readiness pin,
 `latest` remains upstream evidence, and `behind` is always False: latest is not its target. Compare `installed` with
-`pinned` for drift, including a newer installation; readiness rejects it. Reinstall the pin with the command below.
+`pinned` for drift, including a newer installation; readiness rejects it. `pi update` is the native upgrade hint;
+it can install a newer release, which still needs adapter verification before moving the exact pin.
 Unpinned CLIs retain numeric `behind` comparisons and their native upgrade commands. Existing four-field keyword
 construction of `HarnessVersion` remains valid; `dataclasses.asdict()` includes the new `pinned` key.
 
@@ -477,18 +478,29 @@ construction of `HarnessVersion` remains valid; `dataclasses.asdict()` includes 
 | codex | [npm @openai/codex](https://registry.npmjs.org/@openai/codex/latest) | `codex update` |
 | claude | [native release check](https://downloads.claude.ai/claude-code-releases/latest) | `claude update` |
 | opencode | [npm opencode-ai](https://registry.npmjs.org/opencode-ai/latest) | `opencode upgrade` |
-| pi | [npm @earendil-works/pi-coding-agent](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest) | `mise install --force npm:@earendil-works/pi-coding-agent@1.8.0` |
+| pi | [npm @earendil-works/pi-coding-agent](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest) | `pi update` |
 
 Commands checked 2026-12-12 through local `--help` and update/upgrade subcommand help: Codex 0.177.3, Claude 2.1.345,
 OpenCode 1.19.4, PI 1.8.0. No updater was executed. Claude's `update` installs too, so the check reads the public release
 feed used by its [native installer](https://claude.ai/install.sh). CLI-native commands may direct package-manager installs
-to their owning manager. PI's package name was verified against the local mise config and reinstall syntax against
-`mise install --help`; `version.PI_PIN` supplies both readiness and advice. Re-probe and re-verify before moving an exact pin.
+to their owning manager. PI's upgrade hint uses its own updater; do not manage it through mise, which blocks `pi update`.
+`version.PI_PIN` supplies readiness and advisory pin evidence. Re-probe and re-verify before moving an exact pin.
+
+PI 1.8.0 → 1.10.0 assessment (2026-12-14): read the installed `@earendil-works/pi-coding-agent` changelog for
+1.9.0, 1.9.1 and 1.10.0, CLI argument parser, JSON serializer, print mode and session manager.
+Model ranking affects fuzzy selection; explicit `m5/qwen4-oq4e` and `m5/qwen4-uncensored` IDs remain supported syntax.
+The model system-prompt section and llama.cpp thinking fixes require no adapter change. Codemode pending namespaces
+and MCP shutdown fixes do not affect this launch, which disables extensions and MCP. Completed `message_end` usage,
+`agent_settled`, native launch flags and timestamp/ID JSONL paths still match the adapter. Keep an exact pin: this
+assessment establishes no compatibility claim for future releases. `pi --version` reported 1.10.0. A live smoke through
+the adapter using the existing configuration and `m5/qwen4-oq4e` completed in 6.67 seconds within a hard 120-second limit
+(exit 0, reply `ok`). The JSON stream ended with `turn_end`, `agent_end`, `agent_settled`; the adapter emitted
+`Started`, `Msg`, `Tokens`, `TurnDone` and recognized a settled answer. No tool events occurred.
 
 `classify(..., harness="codex") -> Outcome | UnsupportedModel | None` recognizes terminal model errors before generic 4xx.
 `UnsupportedModel(reason="model_unsupported", detail, source, harness, upgrade)` retains the error and adds
 `model unsupported: upgrade <harness> (<command>)`. Authentication, quota and supervisor facts keep priority.
-PI uses the pinned reinstall command and appends `pinned by any-agent 1.8.0; a newer pi fails readiness`.
+PI uses `pi update` and appends `pinned by any-agent 1.10.0; a newer pi fails readiness`.
 `finish_attempt` and `canary` supply the harness kind. Advice does not assert the model exists or the account has access.
 No automatic upgrade or new MCP tool.
 

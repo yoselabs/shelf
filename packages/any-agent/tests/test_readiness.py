@@ -27,19 +27,19 @@ def test_login_states_are_independent_of_reason(login, state, tmp_path, monkeypa
     assert result.state == {True: "ready", False: "not_ready", None: "unverified"}[login]
 
 
-@pytest.mark.parametrize("version", ["1.8.0", "1.10.0", "1.7.0", "unknown"])
+@pytest.mark.parametrize("version", ["1.8.0", "1.10.0", "1.11.0", "unknown"])
 def test_pi_requires_documented_version_and_retains_unverified_login(version, tmp_path):
     executable(tmp_path, "pi", "echo '" + version + "'")
     env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
     result = readiness(PiHarness(env=env), env, fetch=lambda *a: "1.10.0")
-    assert result.state == ("unverified" if version == "1.8.0" else "not_ready")
-    assert result.stage == ("login" if version == "1.8.0" else "version")
+    assert result.state == ("unverified" if version == "1.10.0" else "not_ready")
+    assert result.stage == ("login" if version == "1.10.0" else "version")
     assert result.harness_version is not None
-    assert result.harness_version.pinned == "1.8.0"
+    assert result.harness_version.pinned == "1.10.0"
     assert result.harness_version.behind is False
-    assert result.harness_version.upgrade == "mise install --force npm:@earendil-works/pi-coding-agent@1.8.0"
-    if version != "1.8.0":
-        assert "version drifted: pinned 1.8.0" in result.reason
+    assert result.harness_version.upgrade == "pi update"
+    if version != "1.10.0":
+        assert "version drifted: pinned 1.10.0" in result.reason
 
 
 def test_missing_executable_is_not_ready(tmp_path):

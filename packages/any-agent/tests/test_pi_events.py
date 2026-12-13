@@ -27,7 +27,7 @@ def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():
     h: Harness = PiHarness(env={})
     with pytest.raises(ValueError, match="no built-in sandbox"):
         h.launch_spec(inputs())
-    with mock.patch("any_agent.harnesses.pi.installed_version", return_value="1.8.0"):
+    with mock.patch("any_agent.harnesses.pi.installed_version", return_value="1.10.0"):
         spec = h.launch_spec(inputs(access_policy=PiAccess(), resume="session-1"))
     assert spec.argv == [
         "pi",
@@ -50,7 +50,7 @@ def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():
         "session-1",
     ]
     assert (spec.stdin, spec.cwd, spec.env) == ("OK", "/work", {})
-    assert h.evidence.harness_version == "1.8.0"
+    assert h.evidence.harness_version == "1.10.0"
     assert not PiHarness(env={}).supported()
 
 
