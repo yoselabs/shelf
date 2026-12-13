@@ -54,7 +54,7 @@ class UnsupportedModel(NamedTuple):
 
 
 def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
-    from any_agent.version import UPGRADES  # noqa: PLC0415 - pin imports the ladder; resolve release advice only on a failure
+    from any_agent.version import harness_version  # noqa: PLC0415 - pin imports the ladder; resolve release advice only on a failure
 
     patterns = {
         "codex": r"model_not_found|The ['\"][^'\"\n]+['\"] model is not supported when using Codex",
@@ -65,8 +65,11 @@ def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
     pattern = patterns.get(harness)
     if not pattern or not re.search(pattern, text, re.IGNORECASE):
         return None
-    command = UPGRADES.get(harness)
-    return UnsupportedModel("model_unsupported", f"model unsupported: upgrade {harness} ({command})\n{text}", src, harness, command)
+    version = harness_version(harness, None, None)
+    advice = f"model unsupported: upgrade {harness} ({version.upgrade})"
+    if version.pinned:
+        advice += f"; pinned by any-agent {version.pinned}; a newer {harness} fails readiness"
+    return UnsupportedModel("model_unsupported", f"{advice}\n{text}", src, harness, version.upgrade)
 
 
 def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome | None:

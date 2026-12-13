@@ -24,6 +24,15 @@ def test_captured_codex_unsupported_model_is_actionable():
         assert message in result.detail
 
 
+@pytest.mark.parametrize("message", ["404: model_not_found", "Unknown model: future-model", "Model future-model not found"])
+def test_pi_unsupported_model_advice_respects_the_readiness_pin(message):
+    result = classify(1, message, harness="pi")
+    assert isinstance(result, UnsupportedModel)
+    assert result.upgrade == "mise install --force npm:@earendil-works/pi-coding-agent@1.8.0"
+    assert "pinned by any-agent 1.8.0; a newer pi fails readiness" in result.detail
+    assert message in result.detail
+
+
 @pytest.mark.parametrize("harness", ["codex", "claude", "opencode", "pi"])
 def test_model_error_code_and_auth_priority(harness):
     assert isinstance(classify(1, "404: model_not_found", harness=harness), UnsupportedModel)

@@ -1,5 +1,9 @@
 # any-agent — changelog
 
+- 0.33.0: additive: `HarnessVersion.pinned: str | None = None`; PI readiness and advice share `version.PI_PIN`;
+  PI `upgrade` → `mise install --force npm:@earendil-works/pi-coding-agent@<PIN>`, `behind` → False,
+  `latest` remains upstream evidence; `UnsupportedModel.detail` names the pin and warns that a newer pi fails readiness.
+
 - 0.32.0: `HARNESS_LIMITS` and `Limits.for_harness(kind)` centralize silence defaults (Codex 2400 s, Claude 600 s,
   OpenCode/PI/unknown 900 s); override with `run(limits=Limits(first_event_s=120, silence_s=...))`.
   Remove the overriding 900 s stall rule. First-event (120 s) and silence deadlines expire at the limit on the
