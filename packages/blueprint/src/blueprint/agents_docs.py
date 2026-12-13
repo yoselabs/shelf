@@ -60,6 +60,16 @@ def require_writable(repo: Path, path: str) -> None:
         raise _failure(path, "write", PermissionError(13, "permission denied"))
 
 
+def require_writable_directory(repo: Path, path: str) -> None:
+    """Refuse a planned directory that cannot be created or populated."""
+    target = repo / path
+    if target.exists() and not target.is_dir():
+        raise _failure(path, "write", NotADirectoryError(20, "not a directory"))
+    writable = os.access(target, os.W_OK | os.X_OK) if target.exists() else _writable_container(target)
+    if not writable:
+        raise _failure(path, "write", PermissionError(13, "permission denied"))
+
+
 def require_removable(repo: Path, path: str) -> None:
     """Refuse a render target whose parent does not permit removal."""
     if not _writable_container(repo / path):

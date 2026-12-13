@@ -23,10 +23,10 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import facts, hook_config, node_gate, preset, render, shelf_sources
+from blueprint import agents_docs, facts, hook_config, node_gate, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
-from blueprint.model import Context
+from blueprint.model import Context, toml_table
 from blueprint.profile import detect, load_state
 from blueprint.runner import run as audit_run
 
@@ -86,17 +86,16 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     return "\n".join(chunks.values()), list(chunks)
 
 
-def _write_preset(repo: Path) -> list[str]:
+def _planned_preset(repo: Path) -> tuple[str, list[str]]:
     text, names = _preset_text(repo)
     if not names:
-        return []
-    path = repo / "pyproject.toml"
-    before = path.read_text(encoding="utf-8")
-    path.write_text(before.rstrip("\n") + "\n\n" + text, encoding="utf-8")
-    if not _tables(repo)[1]:  # an appended table that breaks the file is undone: the owner's file wins
-        path.write_text(before, encoding="utf-8")
-        return []
-    return [f"pyproject.toml ({', '.join(names)})"]
+        return "", []
+    planned = (repo / "pyproject.toml").read_text(encoding="utf-8").rstrip("\n") + "\n\n" + text
+    try:
+        tomllib.loads(planned)
+    except tomllib.TOMLDecodeError:  # the owner's file wins, without a write-and-undo
+        return "", []
+    return planned, names
 
 
 def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
@@ -241,10 +240,12 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
     return steps
 
 
-def _apply(repo: Path, stacks: tuple[str, ...], steps: list[str], env: Mapping[str, str], *, hooks: bool) -> list[str]:
+def _apply(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]], *, hooks: bool) -> list[str]:
     written: list[str] = []
-    if any(s.startswith("the linter") for s in steps) and _PYTHON & set(stacks):
-        written += _write_preset(repo)  # first: the preset's `[tool.shelf-size]` is what makes the gate render its `size` step
+    text, names = planned_preset
+    if names:
+        (repo / "pyproject.toml").write_text(text, encoding="utf-8")
+        written.append(f"pyproject.toml ({', '.join(names)})")
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo)
     if any(s.startswith("the shelf git") for s in steps):
@@ -262,6 +263,64 @@ def _apply(repo: Path, stacks: tuple[str, ...], steps: list[str], env: Mapping[s
     if any(s.startswith("mise.toml") for s in steps):  # last: the pins follow what the steps above made the repo run
         written += _write_mise(repo, detect(repo, load_state(repo)), env)
     return written
+
+
+def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
+    # The preset's only rendering input is shelf-size: it adds a guard and changes the step list and input defaults.
+    parts = (
+        (f"{render.FOLDER}/guards.just", f"{render.FOLDER}/base.just", render.INPUTS_PART) if "tool.shelf-size" in planned_preset[1] else ()
+    )
+    render.preflight(repo, planned_parts=parts)
+    targets: list[str] = []
+    if planned_preset[1] or any(s.startswith("the shelf git") for s in steps):
+        targets.append("pyproject.toml")
+    if any(s.startswith("the stack's recipe") for s in steps):
+        targets += [dst for _, dst in _recipes_missing(repo, _kinds(detect(repo, load_state(repo))))]
+    if any(s.startswith("the .npmrc") for s in steps):
+        targets += npmrc_missing(repo)
+    if any(s.startswith("the hook") for s in steps):
+        targets.append(hook_config.MOVED)
+        if shutil.which("prek", path=env.get("PATH")) is not None:
+            _preflight_hooks(repo)
+    if any(s.startswith("beads") for s in steps) and shutil.which("bd", path=env.get("PATH")) is not None:
+        _preflight_directory(repo, repo / ".beads")
+        targets += [".gitignore", ".gitattributes"]
+    if any(s.startswith("mise.toml") for s in steps):
+        targets += _mise_targets(repo, steps, env)
+    for target in targets:
+        agents_docs.require_writable(repo, target)
+
+
+def _preflight_directory(repo: Path, directory: Path) -> None:
+    agents_docs.require_writable_directory(repo, directory.resolve().relative_to(repo, walk_up=True).as_posix())
+
+
+def _preflight_hooks(repo: Path) -> None:
+    gitdir = repo / ".git"
+    if gitdir.is_file():
+        gitdir = repo / gitdir.read_text(encoding="utf-8").strip().removeprefix("gitdir: ")
+    common = gitdir / "commondir"
+    if common.is_file():
+        gitdir /= common.read_text(encoding="utf-8").strip()
+    folder = (gitdir / "hooks").resolve()
+    _preflight_directory(repo, folder)
+    recipe = (RECIPES / "pre-commit-config.yaml").read_text(encoding="utf-8")
+    for name in hook_config.install_types(recipe):
+        for target in (folder / name, folder / f"{name}.legacy"):
+            agents_docs.require_writable(repo, target.relative_to(repo, walk_up=True).as_posix())
+
+
+def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:
+    # Include tools introduced by render/hooks/beads, but a machine with no readable version writes no mise file.
+    tools = set(_mise_needed(repo, detect(repo, load_state(repo)), env))
+    groups = toml_table(_tables(repo)[0], "dependency-groups")
+    rust_just = any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
+    if not rust_just:
+        tools.add("just")
+    tools.update(tool for tool, prefix in (("prek", "the hook"), ("bd", "beads")) if any(s.startswith(prefix) for s in steps))
+    if not any(_installed_version(tool, env) for tool in sorted(tools)):
+        return []
+    return [".config/mise.toml", *([".config/mise.lock"] if shutil.which("mise", path=env.get("PATH")) is not None else [])]
 
 
 def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
@@ -287,7 +346,9 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
     try:
-        written = _apply(repo, profile.stacks, steps, env, hooks=hooks)
+        planned_preset = _planned_preset(repo) if _PYTHON & set(profile.stacks) else ("", [])
+        _preflight(repo, steps, env, planned_preset)
+        written = _apply(repo, steps, env, planned_preset, hooks=hooks)
     except ModuleNotFoundError as exc:
         if not str(exc).startswith("agent-doc templates unavailable:") and not (
             exc.path and str(exc).startswith(("cannot read ", "cannot write ", "cannot remove "))

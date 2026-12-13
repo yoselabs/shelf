@@ -541,6 +541,68 @@ def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypa
         init.run(root, hooks=False, beads=False, env={"PATH": ""})
 
 
+@pytest.mark.parametrize("blocked", ["new-size-part", "tools", "policy", "npmrc", "pyproject", "hooks", "beads", "mise"])
+def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: pytest.CaptureFixture[str], blocked: str) -> None:
+    """shelf-nbmm.33: preset-dependent render and later setup writes refuse without changing the tree."""
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses mode permissions")
+    root = _repo(
+        tmp_path,
+        values=VALUES + '\n[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n\n[[module]]\npath = "."\nstack = "node"\n',
+    )
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    (root / "Dockerfile").write_text("FROM python:3.14\n")
+    (root / "compose.yml").write_text("services:\n  db:\n    image: postgres:17\n")
+    (root / "package.json").write_text('{"name":"example","devDependencies":{"vite":"1"}}')
+    (root / "vite.config.js").write_text("export default {}\n")
+    (root / ".npmrc").write_text("engine-strict=false\n")
+    (root / "tools").mkdir()
+    (root / "policy").mkdir()
+    if blocked in {"hooks", "beads", "mise"}:
+        with (root / "pyproject.toml").open("a") as handle:
+            handle.write("\n[tool.shelf-size]\ncode-file = 400\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in {"beads": ("bd",), "mise": ("uv",)}.get(blocked, ()):
+        executable = bin_dir / tool
+        executable.write_text("#!/bin/sh\nprintf '1.2.3\\n'\n")
+        executable.chmod(0o755)
+    render.write(root)
+    if blocked == "new-size-part":
+        assert not (root / ".config/blueprint/guards.just").exists()
+    target = {
+        "new-size-part": ".config/blueprint/guards.just",
+        "tools": "tools/check_dockerfile_pins.py",
+        "policy": "policy/compose.rego",
+        "npmrc": ".npmrc",
+        "pyproject": "pyproject.toml",
+        "hooks": ".config/pre-commit-config.yaml",
+        "beads": ".beads",
+        "mise": ".config/mise.toml",
+    }[blocked]
+    restricted = root / target
+    if blocked in {"new-size-part", "tools", "policy", "hooks", "mise"}:
+        restricted = restricted.parent
+    elif blocked == "beads":
+        restricted = root
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+    mode = restricted.stat().st_mode
+    restricted.chmod(0o555 if restricted.is_dir() else 0o444)
+    try:
+        assert init.run(root, hooks=blocked == "hooks", beads=blocked == "beads", env={"PATH": str(bin_dir)}) == 2
+        message = capsys.readouterr().err
+        assert target in message
+        assert "permission denied" in message
+        assert str(root) not in message
+        assert len(message.splitlines()) == 1
+    finally:
+        restricted.chmod(mode)
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
 @pytest.mark.parametrize("command", ["render", "init"])
 @pytest.mark.parametrize("change", ["edited", "hand-written", "gone", "denied"])
 def test_stale_doc_changes_during_render_are_handled_safely(

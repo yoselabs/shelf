@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: init preflights preset-dependent gate parts and every later setup target before its first write, refusing read-only targets with a relative-path diagnostic and no tree changes (shelf-nbmm.33).
 - Fix: keep stale-doc drift visible regardless of write permissions. Preflight planned agent-doc, gate-part, justfile and AGENTS.md writes before render or init mutates the tree; I/O diagnostics no longer recommend rendering, and init preserves unrelated import failures (shelf-nbmm.31).
 - Fix: template notices cannot crash `check` or `plan` on unreadable AGENTS.md; manifest read errors use the unavailable-template diagnostic. Markdown reports each notice once, as plan output already does (shelf-nbmm.21).
 - Fix: preflight linked agent docs and stale-doc removal permissions before render or init writes. Report concise relative-path I/O errors without tracebacks, and recheck stale docs before deleting them to preserve intervening edits (shelf-nbmm.31).
