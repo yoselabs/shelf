@@ -1,5 +1,8 @@
 # any-agent — changelog
 
+- 0.33.1: sealed Codex denial hooks use the running Python interpreter instead of `/usr/bin/printf`;
+  the denial JSON bytes are unchanged, with no trailing newline.
+
 - 0.33.0: additive: `HarnessVersion.pinned: str | None = None`; PI readiness and advice share `version.PI_PIN`;
   PI `upgrade` → `mise install --force npm:@earendil-works/pi-coding-agent@<PIN>`, `behind` → False,
   `latest` remains upstream evidence; `UnsupportedModel.detail` names the pin and warns that a newer pi fails readiness.

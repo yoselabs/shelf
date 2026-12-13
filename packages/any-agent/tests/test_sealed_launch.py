@@ -7,6 +7,7 @@ Only the fixed denial command executes; no model.
 import dataclasses
 import json
 import shlex
+import sys
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -173,8 +174,15 @@ def test_codex_sealed_closes_shell_and_hosted_tools_and_blocks_patches(tmp_path)
         assert "matcher" not in rule  # every tool, including ones added by a later model catalog
         hook = rule["hooks"][0]
         assert hook["onFailure"] == "block"
-        result = stream_proc.capture(shlex.split(hook["command"]), env={}, timeout=10)
+        command = shlex.split(hook["command"])
+        assert command[0] == sys.executable  # use the running interpreter, without assuming a host utility's location
+        result = stream_proc.capture(command, env={"PATH": ""}, timeout=10)
         assert result.exit == 0
+        assert result.out == (
+            b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", '
+            b'"permissionDecisionReason": "sealed completion: tools disabled"}}'
+        )
+        assert result.err == b""
         assert json.loads(result.text)["hookSpecificOutput"]["permissionDecision"] == "deny"
         isolated = Path(spec.env["CODEX_HOME"])
         assert isolated != home / ".codex"
