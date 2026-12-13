@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=75839d67dde23db2: never edit -->
 # Python conventions
 
 Stack: python-uv. Gate: `just check`.

@@ -1,14 +1,15 @@
 """docs/agents/: every file the AGENTS.md block links, rendered whole by `blueprint gate render` (shelf-m9xf.2).
 
 The text is the any-knowledge template; each `{{name}}` comes from `[agents]` in the repo's blueprint.toml. A rendered file starts with
-`HEADER`; a file without it is hand-written and never overwritten: `render --check` names it until the repo moves its own text to
-AGENTS.md (outside the markers) or to `[agents]`, and deletes it. A rendered file the block no longer links is removed.
+`HEADER` with a body hash; edited bodies and files without the header are never overwritten. `render --check` names them until the
+repo moves its own text to AGENTS.md (outside the markers) or to `[agents]`, and deletes them. Unedited, unlinked renders are removed.
 """
 
 from __future__ import annotations
 
 import re
 import tomllib
+from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from blueprint import agents_block, config, template
@@ -17,7 +18,12 @@ from blueprint.profile import STATE_FILE
 if TYPE_CHECKING:
     from pathlib import Path
 
-HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
+HEADER = "<!-- rendered by `blueprint gate render`"
+_LEGACY_HEADER = f"{HEADER}: never edit -->\n"
+_HASH_HEADER = re.compile(rf"{re.escape(HEADER)} sha256=([0-9a-f]{{16}}): never edit -->")
+_EDITED = (
+    "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
+)
 HAND_WRITTEN = (
     "hand-written, never overwritten: move the repo's own text to AGENTS.md outside the blueprint markers "
     "or to [agents] values, delete the file, run `blueprint gate render`"
@@ -87,7 +93,8 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
         if lacking := [k for k in dict.fromkeys(_PLACEHOLDER.findall(body)) if k not in given]:
             missing[path] = lacking
             continue
-        texts[path] = HEADER + _PLACEHOLDER.sub(lambda m: given[m[1]], body)
+        body = _PLACEHOLDER.sub(lambda m: given[m[1]], body)
+        texts[path] = f"{HEADER} sha256={_digest(body)}: never edit -->\n{body}"
     return texts, missing
 
 
@@ -104,9 +111,22 @@ def _unlinked(repo: Path, texts: dict[str, str], missing: dict[str, list[str]]) 
     )
 
 
+def _digest(body: str) -> str:
+    return sha256(body.encode("utf-8")).hexdigest()[:16]
+
+
+def _edited(current: str) -> bool:
+    if not current.startswith(HEADER) or current.startswith(_LEGACY_HEADER):
+        return False
+    header, _, body = current.partition("\n")
+    hashed = _HASH_HEADER.fullmatch(header)
+    # A damaged hash header cannot grant permission to overwrite the body.
+    return hashed is None or hashed[1] != _digest(body)
+
+
 def _ours(current: str, text: str) -> bool:
-    """Whether blueprint may overwrite `current`: rendered before, or an old copy equal to the render without its header."""
-    return current.startswith(HEADER) or current == text.removeprefix(HEADER)
+    """Whether blueprint may overwrite an unedited render or adopt an exact, headerless copy."""
+    return (current.startswith(HEADER) and not _edited(current)) or current == text.partition("\n")[2]
 
 
 def drift(repo: Path) -> list[str]:
@@ -123,9 +143,11 @@ def drift(repo: Path) -> list[str]:
         if not target.is_file():
             found.append(f"{path}: missing")
         elif (current := target.read_text(encoding="utf-8")) != text:
-            why = "differs from what the blueprint renders (never edit it)" if _ours(current, text) else HAND_WRITTEN
+            why = _EDITED if _edited(current) else "outdated: run blueprint gate render" if _ours(current, text) else HAND_WRITTEN
             found.append(f"{path}: {why}")
-    found += [f"{path}: no longer rendered" for path in _unlinked(repo, texts, missing)]
+    for path in _unlinked(repo, texts, missing):
+        why = _EDITED if _edited((repo / path).read_text(encoding="utf-8")) else "no longer rendered"
+        found.append(f"{path}: {why}")
     return found
 
 
@@ -145,6 +167,8 @@ def write(repo: Path) -> list[str]:
         target.write_text(text, encoding="utf-8")
         changed.append(path)
     for path in _unlinked(repo, texts, missing):
+        if _edited((repo / path).read_text(encoding="utf-8")):
+            continue
         (repo / path).unlink()
         changed.append(f"{path} (removed)")
     return changed
