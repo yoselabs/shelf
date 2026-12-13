@@ -36,18 +36,23 @@ def values(repo: Path) -> dict[str, str]:
     return config.state(repo)[0].agents
 
 
+def require_templates(repo: Path) -> Path:
+    """Validate templates for both the current managed block and the block about to replace it."""
+    template.require_templates(["agents-md-block.md"])
+    path = repo / agents_block.FILE
+    current = agents_block.region(path.read_text(encoding="utf-8"), agents_block.BEGIN, agents_block.END) if path.is_file() else None
+    linked = set(names(repo)) | set(_LINK.findall(current or ""))
+    return template.require_templates(f"agents/{name}.md" for name in linked)
+
+
 def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """`({path: text}, {path: missing keys})` for every linked doc a template exists for."""
-    folder = template.templates_dir()
-    if folder is None:
-        return {}, {}
+    """`({path: text}, {path: missing keys})` for every linked doc; missing templates raise."""
+    folder = require_templates(repo)
     given = values(repo)
     texts: dict[str, str] = {}
     missing: dict[str, list[str]] = {}
     for name in names(repo):
         source = folder / "agents" / f"{name}.md"
-        if not source.is_file():
-            continue
         body = source.read_text(encoding="utf-8")
         path = f"{template.FOLDER}/{name}.md"
         if lacking := [k for k in dict.fromkeys(_PLACEHOLDER.findall(body)) if k not in given]:
@@ -79,7 +84,10 @@ def drift(repo: Path) -> list[str]:
     """One line per docs/agents file that differs from what renders, lacks a value, is hand-written, or is stale."""
     if not agents_block.on(repo):
         return []
-    texts, missing = rendered(repo)
+    try:
+        texts, missing = rendered(repo)
+    except ModuleNotFoundError as exc:
+        return [str(exc)]
     found = [f"{path}: set `{key}` under [agents] in {STATE_FILE}" for path, keys in missing.items() for key in keys]
     for path, text in texts.items():
         target = repo / path

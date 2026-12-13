@@ -237,7 +237,12 @@ def _render(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     if args.check:
         return render.check(repo)
-    for changed in render.write(repo):
+    try:
+        written = render.write(repo)
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"render: {exc}\n")
+        return 2
+    for changed in written:
         sys.stdout.write(f"wrote {changed}\n")
     return 0
 
