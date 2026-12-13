@@ -154,15 +154,19 @@ def test_public_names() -> None:
     assert sorted(any_yaml.__all__) == sorted(
         [
             "MergeConflictError",
+            "PlainValue",
+            "PlainValueError",
             "YAMLError",
             "append_item",
             "append_item_file",
             "dump",
             "flow_lines",
             "load",
+            "load_plain",
             "merge3_text",
             "merge_text",
             "read",
+            "replace",
             "write",
         ]
     )

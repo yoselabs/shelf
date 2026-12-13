@@ -111,7 +111,6 @@ _ALLOWED = {
         ("any-recorded-fixture", 2),
         ("any-ttl-cache", 2),
         ("any-versioned", 2),
-        ("any-yaml", 2),
         ("anyembed", 2),
         ("any-llm", 2),
         ("app-dirs", 2),
