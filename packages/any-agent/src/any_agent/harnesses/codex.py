@@ -23,6 +23,7 @@ from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.sealed import SealedDir
+from any_agent.usage import count
 from any_agent.watch import Limits
 
 if TYPE_CHECKING:
@@ -74,6 +75,17 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
     return t
 
 
+def _invocation_tokens(total: dict[str, Json] | None, used: rollout.RolloutUsage | None, since: float) -> dict[str, Json] | None:
+    if total is None or since == 0:
+        return total
+    delta: dict[str, Json] = {}
+    for key, vendor_key in zip(("in", "cached", "out", "reasoning"), rollout.KEYS, strict=True):
+        after = count(total.get(key))
+        before = used.before[vendor_key] if used else None
+        delta[key] = after - before if after is not None and before is not None and after >= before else None
+    return delta
+
+
 class CodexHarness(Quiet):
     kind = "codex"
     limits = Limits.for_harness("codex")
@@ -89,7 +101,7 @@ class CodexHarness(Quiet):
         self.sealed_dir: SealedDir | None = None
         self.sealed_home: SealedDir | None = None
         self.sessions: Path | None = None  # where this run's rollout lives (CODEX_HOME of the launch, else the process's)
-        self.began = 0.0  # epoch seconds: a resumed thread's earlier requests are not this run's
+        self.began = time.time() if resume is not None else 0.0  # epoch seconds: earlier thread requests are not this run's
 
     @staticmethod
     def _home(env: Mapping[str, str]) -> Path:
@@ -342,8 +354,8 @@ class CodexHarness(Quiet):
                     e.net_at = self.clock()
 
     def summary(self, rc: int | None, out: str, err: str, stop: str | None, timed_out: bool) -> Summary:
-        """The answer is the file `-o` wrote at the turn's end, else the last agent message; the usage is raw (the caller subtracts a
-        resumed thread's earlier total)."""
+        """The answer is the file `-o` wrote, else the last agent message. Usage is per invocation beside the thread's cumulative total;
+        missing resume baselines leave invocation token counts unknown."""
         e = self.evidence
         text = ""
         if self.out_file:
@@ -357,17 +369,18 @@ class CodexHarness(Quiet):
         text = text or e.last
         used = rollout.read(self.sessions or self._home(self.env) / "sessions", e.ref or "", self.began) if e.ref else None
         meta = rollout.meta(self.sessions or self._home(self.env) / "sessions", e.ref or "") if e.ref else rollout.Meta()
+        total = e.tokens or (used.tokens() if used and used.requests else None)
         res: dict[str, Json] = {
             "text": text,
             "ref": e.ref,
-            "tokens": e.tokens or (used.tokens() if used and used.requests else None),  # a turn that never ended: the rollout has it
+            "tokens": _invocation_tokens(total, used, self.began),
             "turns": e.turns or None,
-            "requests": used.requests if used else e.requests or e.turns or None,  # rollout: one record per request
+            "requests": used.requests if used and used.requests else e.requests or e.turns or None,
             "usage_incomplete": not e.turns,  # no turn.completed: the request in flight when the run ended is not in the usage
             "started": bool(e.ref),
             "partial": e.work,
             "answered": final,
-            "cumulative": e.cumulative or (used.tokens() if used and used.requests else None),
+            "cumulative": total,
         }
         return Summary(
             text=text,

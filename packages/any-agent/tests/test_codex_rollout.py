@@ -4,6 +4,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from any_agent.harnesses import codex_rollout
 from any_agent.harnesses.codex import CodexHarness
 
@@ -98,3 +100,75 @@ def test_reasoning_tokens_come_from_the_stream_turn_and_the_rollout_and_are_abse
     ]
     used = codex_rollout.read(rollout(tmp_path, rows), REF)
     assert used is not None and used.tokens() == {"in": 10, "cached": 0, "out": 8, "reasoning": 6}
+
+
+@pytest.mark.parametrize("prior", [0, 100, 300])
+@pytest.mark.parametrize("finished", [False, True])
+def test_summary_usage_is_invocation_delta_with_thread_total(tmp_path, prior, finished):
+    rows = [] if not prior else [count("2026-11-14T10:00:01Z", prior)]
+    rows += [count("2026-11-14T11:00:01Z", prior + 200)]
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, rows)
+    h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp() if prior else 0.0
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    if finished:
+        h.parse_line(
+            json.dumps(
+                {
+                    "type": "turn.completed",
+                    "usage": {
+                        "input_tokens": prior + 200,
+                        "cached_input_tokens": (prior + 200) // 2,
+                        "output_tokens": (prior + 200) // 10,
+                        "reasoning_output_tokens": 0,
+                    },
+                }
+            )
+        )
+    usage = h.summary(0 if finished else -15, "", "", None, not finished).usage()
+    assert usage is not None and usage.cumulative is not None
+    assert (usage.input, usage.cached, usage.output, usage.reasoning, usage.requests) == (200, 100, 20, 0, 1)
+    assert usage.cumulative.input == prior + 200 and usage.incomplete is not finished
+
+
+@pytest.mark.parametrize("with_rollout", [False, True])
+@pytest.mark.parametrize("resumed", [False, True])
+def test_missing_token_events_never_invent_resume_baseline(tmp_path, with_rollout, resumed):
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, [{"type": "turn_context", "payload": {}}]) if with_rollout else tmp_path
+    h.began = 1.0 if resumed else 0.0
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    h.parse_line(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 500, "output_tokens": 20}}))
+    usage = h.summary(0, "", "", None, False).usage()
+    assert usage is not None and usage.cumulative is not None
+    assert usage.input == (None if resumed else 500)
+    assert usage.cached is None and usage.cumulative.input == 500
+    assert usage.requests == 1
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+def test_partial_rollout_fields_stay_unknown(tmp_path, resumed):
+    before = count("2026-11-14T10:00:01Z", 100)
+    after = count("2026-11-14T11:00:01Z", 300)
+    del before["payload"]["info"]["total_token_usage"]["cached_input_tokens"]
+    del after["payload"]["info"]["total_token_usage"]["reasoning_output_tokens"]
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, [before, after] if resumed else [after])
+    h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp() if resumed else 0.0
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    usage = h.summary(-15, "", "", None, True).usage()
+    assert usage is not None and usage.cumulative is not None
+    assert usage.input == (200 if resumed else 300)
+    assert usage.cached == (None if resumed else 150)
+    assert usage.reasoning is None and usage.incomplete is True
+
+
+def test_resume_without_prior_token_events_cannot_infer_delta(tmp_path):
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, [count("2026-11-14T11:00:01Z", 300)])
+    h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp()
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    usage = h.summary(-15, "", "", None, True).usage()
+    assert usage is not None and usage.cumulative is not None
+    assert usage.input is None and usage.output is None and usage.requests == 1
+    assert usage.cumulative.input == 300 and usage.incomplete is True

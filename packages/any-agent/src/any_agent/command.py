@@ -20,6 +20,7 @@ class CommandReason(StrEnum):
     DENIED = "denied"
     CRASHED = "crashed"
     MISSING_TOOL = "missing_tool"
+    MISSING_MODULE = "missing_module"
     MISSING_FILE = "missing_file"
     NETWORK = "network"
     FAILED = "failed"
@@ -34,6 +35,7 @@ class ExitMeaning:
     """A command's typed reason and its success, benign nonzero, or failure category."""
 
     reason: CommandReason
+    module: str | None = None
 
     @property
     def kind(self) -> Literal["ok", "benign", "failed"]:
@@ -46,6 +48,7 @@ class ExitMeaning:
                 CommandReason.DENIED
                 | CommandReason.CRASHED
                 | CommandReason.MISSING_TOOL
+                | CommandReason.MISSING_MODULE
                 | CommandReason.MISSING_FILE
                 | CommandReason.NETWORK
                 | CommandReason.FAILED
@@ -112,17 +115,20 @@ def command_exit(
     reason = classify_command(exit_code, output, signal=signal)
     if exit_code == 1 and reason is CommandReason.FAILED:
         reason = _BENIGN.get(command_word(command), reason)
-    return None if reason is None else ExitMeaning(reason=reason)
+    module = _MODULE.search(output or "") if reason is CommandReason.MISSING_MODULE else None
+    return None if reason is None else ExitMeaning(reason=reason, module=module[1] if module else None)
 
 
 # First match wins, as in the run ladder; command diagnostics never enter that ladder.
+_MODULE = re.compile(r"\bNo module named\s+['\"]?([\w.]+)", re.IGNORECASE)
 _TEXT_REASONS = (
     (CommandReason.DENIED, r"operation not permitted|permission denied|read-only file system|\b(?:EPERM|EACCES)\b"),
     (CommandReason.CRASHED, r"\bSIG(?:ABRT|SEGV)\b|(?:killed|terminated) by (?:a )?signal\b"),
+    (CommandReason.MISSING_MODULE, _MODULE.pattern),
     (
         CommandReason.MISSING_TOOL,
         (
-            r"command not found|\bModuleNotFoundError\b|\bNo module named\b|\bspawn\b[^\n]*\bENOENT\b"
+            r"command not found|\bspawn\b[^\n]*\bENOENT\b"
             r"|(?:^|\n)(?:[^\n:]*/)?(?:ba|z|da|k)?sh:\s*(?:line \d+:\s*)?[^\n]*no such file or directory"
             r"|(?:^|\n)(?:[^\n:]*/)?env:\s*[^\n]*no such file or directory"
         ),
@@ -144,7 +150,7 @@ _SIGNAL_TEXT = (
 
 
 def classify_command(exit_code: int | None, output: str | None = None, *, signal: int | None = None) -> CommandReason | None:
-    """Classify measured signal/negative exit first, then zero as ok, then diagnostics (denial, crash, missing tool/file, network).
+    """Classify measured signal/negative exit first, then zero as ok, then diagnostics (denial, crash, missing module/tool/file, network).
 
     Shell/env launch diagnostics identify a missing executable; other ENOENT diagnostics identify a path argument. An exit >= 128
     needs signal words to count as a crash. Text is heuristic evidence, never permission to retry. Unknown exit with no diagnostic

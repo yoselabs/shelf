@@ -7,6 +7,15 @@ transcript and probes the login. `run` supervises any harness the same way, and 
 reason. A sibling of [any-llm](../any-llm/README.md), not a merge: any-llm is an async one-shot `complete()`; a harness is a
 supervised process.
 
+`Summary.usage() -> Usage | None` returns per-invocation tokens and requests; `.cumulative: Usage | None` retains Codex thread totals.
+Codex subtracts the resume baseline once; callers use these counts directly. Missing fields/baselines stay None; interrupted counts stay incomplete lower bounds.
+
+`command_exit(command, exit_code, output=None, *, signal=None) -> ExitMeaning | None` distinguishes `CommandReason.MISSING_MODULE` from `MISSING_TOOL`.
+`ExitMeaning.module: str | None` carries the missing Python module name; successful output never earns a failure classification.
+
+`Activity.module: str | None` preserves that diagnostic through `Timeline.add`, `encode` and `decode`, even when output is clipped.
+Command `Activity.text` retains the first 300 and last 297 characters around `\n…\n` within 600 characters; short commands stay intact.
+
 Stdlib plus [stream-proc](../stream-proc/README.md) (the shelf's one place that signals a process; itself stdlib-only), so a
 vendoring consumer copies both. POSIX only. No consumer's names (lanes, routers, state, holds) appear here: those are injected.
 
@@ -225,7 +234,7 @@ Run summaries, problem wording, retention and recovery decisions belong to the c
 
 `from any_agent.command import CommandReason, classify_command` gives the pure command
 classifier: `classify_command(exit_code, output=None, *, signal=None)`.
-Its closed reasons are `denied`, `crashed`, `missing_tool`, `missing_file`, `network`,
+Its closed reasons are `denied`, `crashed`, `missing_module`, `missing_tool`, `missing_file`, `network`,
 `failed`, `ok`. A measured signal or negative exit wins; zero is ok despite diagnostic
 words in successful output. Otherwise first diagnostic wins in the order above;
 exit >= 128 needs signal words for a crash. Shell/env executable lookup and missing

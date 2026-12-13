@@ -34,8 +34,8 @@ def known_exit(command: str | list[str], code: int, output: str | None = None, *
         (127, "zsh: no such file or directory: /opt/homebrew/bin/playwright", None, CommandReason.MISSING_TOOL),
         (127, "bash: line 1: /opt/homebrew/bin/playwright: No such file or directory", None, CommandReason.MISSING_TOOL),
         (127, "env: 'playwright': No such file or directory", None, CommandReason.MISSING_TOOL),
-        (1, "ModuleNotFoundError: No module named 'playwright'", None, CommandReason.MISSING_TOOL),
-        (1, "/usr/bin/python3: No module named pytest", None, CommandReason.MISSING_TOOL),
+        (1, "ModuleNotFoundError: No module named 'playwright'", None, CommandReason.MISSING_MODULE),
+        (1, "/usr/bin/python3: No module named pytest", None, CommandReason.MISSING_MODULE),
         (1, "Error: spawn playwright ENOENT", None, CommandReason.MISSING_TOOL),
         (1, "cat: /opt/homebrew/bin/playwright: No such file or directory", None, CommandReason.MISSING_FILE),
         (2, "ls: cannot access './results': No such file or directory", None, CommandReason.MISSING_FILE),
@@ -151,3 +151,15 @@ def test_argv_is_not_shell_text_and_unknown_stays_unknown():
     assert known_exit([], 1).kind == "failed"
     assert known_exit("rg x", 0, "permission denied").kind == "ok"
     assert known_exit("rg x", 1, signal=9).reason is CommandReason.CRASHED
+
+
+@pytest.mark.parametrize("module", ["PIL", "hermetic", "any_agent"])
+@pytest.mark.parametrize("error", ["ModuleNotFoundError", "ImportError"])
+def test_missing_python_module_retains_its_name(module, error):
+    output = f"Traceback (most recent call last):\n  File '<stdin>', line 1\n{error}: No module named '{module}'"
+    meaning = known_exit("python3", 1, output)
+    assert (meaning.kind, meaning.reason, meaning.module) == ("failed", "missing_module", module)
+    incidental = known_exit("printf", 0, output)
+    assert incidental.reason is CommandReason.OK and incidental.module is None
+    missing = known_exit("nonexistent-command", 127, "zsh: command not found: nonexistent-command")
+    assert missing.reason is CommandReason.MISSING_TOOL and missing.module is None

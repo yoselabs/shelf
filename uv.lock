@@ -263,7 +263,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.33.1"
+version = "0.34.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "app-dirs" },

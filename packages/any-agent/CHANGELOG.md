@@ -1,5 +1,9 @@
 # any-agent — changelog
 
+- 0.34.0: `Summary.usage()` → per-invocation Codex tokens beside `.cumulative` thread totals; unknown resume baselines/fields → None, interrupted usage → incomplete; fresh runs never subtract history.
+- 0.34.0: `CommandReason.MISSING_MODULE`, `ExitMeaning.module: str | None`, `Activity.module: str | None` → distinguish Python imports from missing executables, retain module names through activity codec; exit 0 → ok.
+- 0.34.0: command `Activity.text` → first 300 + elision + last 297 characters, total ≤600; full-command exit inference unchanged.
+
 - 0.33.1: sealed Codex denial hooks use the running Python interpreter instead of `/usr/bin/printf`;
   the denial JSON bytes are unchanged, with no trailing newline.
 

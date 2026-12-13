@@ -38,11 +38,12 @@ class Activity:
     output: str | None = None  # a finished command's output tail; None = unreported, "" = reported empty
     output_truncated: bool = False
     reason: CommandReason | None = None
+    module: str | None = None
 
     @property
     def exit_meaning(self) -> ExitMeaning | None:
         """Recorded command meaning, without reinterpreting a truncated command or output tail."""
-        return None if self.reason is None else ExitMeaning(reason=self.reason)
+        return None if self.reason is None else ExitMeaning(reason=self.reason, module=self.module)
 
 
 def fold_commands(activities: Iterable[Activity]) -> tuple[Activity, ...]:
@@ -60,6 +61,8 @@ def fold_commands(activities: Iterable[Activity]) -> tuple[Activity, ...]:
 
 def _cut(kind: str, text: str) -> str:
     cap = CAPS[kind]
+    if kind == "command" and len(text) > cap:
+        return text[:300] + "\n…\n" + text[-(cap - 303) :]
     return text if len(text) <= cap else text[: cap - 1] + "…"
 
 
@@ -138,6 +141,7 @@ class Timeline:
                     output=None if event.out is None else event.out[-self._output_cap :],
                     output_truncated=event.out is not None and len(event.out) > self._output_cap,
                     reason=None if meaning is None else meaning.reason,
+                    module=None if meaning is None else meaning.module,
                 )
             case ev.Tool():
                 found = self._begin("tool", event.id, now, event.arg, event.name)
@@ -164,6 +168,7 @@ def encode(a: Activity) -> str:
         ("w", a.waited_ms),
         ("d", a.duration_ms),
         ("x", a.exit_code),
+        ("module", a.module),
     )
     fields: dict[str, Json] = {"k": a.kind, "s": a.state, "at": a.at, "t": a.text}
     fields.update({k: v for k, v in optional if v not in (None, "")})
@@ -213,4 +218,5 @@ def decode(line: str) -> Activity | None:
         output=opt_str(raw.get("out")),
         output_truncated=raw.get("out_cut") is True,
         reason=next((reason for reason in CommandReason if reason == raw.get("reason")), None),
+        module=opt_str(raw.get("module")),
     )
