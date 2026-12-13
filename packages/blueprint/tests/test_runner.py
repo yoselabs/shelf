@@ -61,6 +61,27 @@ def test_a_crashing_check_and_an_evidence_free_pass_are_both_not_checked(repo: R
     assert rows["scratch.silent"].verdict is Verdict.NOT_CHECKED
 
 
+@pytest.mark.parametrize("scope", ["", "src/x.py"], ids=["unscoped", "scoped"])
+@pytest.mark.parametrize("outcome", ["unchecked", "crash", "no-evidence"])
+def test_an_override_preserves_not_checked_and_exit_code(repo: Repo, scratch_concern: None, scope: str, outcome: str) -> None:
+    # shelf-nbmm.13: an exception cannot supply a judgment the check never made.
+    @check("scratch.unchecked", "cannot judge")
+    def _unchecked(_ctx: object) -> Finding:
+        if outcome == "crash":
+            msg = "tool crashed"
+            raise RuntimeError(msg)
+        return passing("  ") if outcome == "no-evidence" else not_checked("tool unavailable")
+
+    repo.write(
+        ".config/blueprint.toml",
+        f'[[override]]\nid = "scratch.unchecked"\nscope = "{scope}"\nreason = "accepted exception"\nexpires = 2027-01-01\n',
+    )
+    result = run(repo.root, concern="scratch", env=repo.env, today=date(2026, 12, 31))
+    assert result.problems == ()
+    assert (result.rows[0].verdict, result.exit_code) == (Verdict.NOT_CHECKED, 2)
+    assert json.loads(report.as_json(result))["rows"][0]["verdict"] == "not checked"
+
+
 def test_an_override_passes_until_it_expires(repo: Repo, scratch_concern: None) -> None:
     @check("scratch.red", "always red")
     def _red(_ctx: object) -> Finding:

@@ -224,7 +224,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
     if override is not None and verdict.is_quiet and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
-    if override is not None and verdict is not Verdict.PASSING:
+    if override is not None and verdict.is_bad:
         problem = override.problem(today)
         if problem is None:
             verdict = Verdict.PASSING
