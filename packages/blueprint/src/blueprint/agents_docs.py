@@ -37,11 +37,36 @@ def values(repo: Path) -> dict[str, str]:
     return config.state(repo)[0].agents
 
 
+def _retired(path: Path) -> set[str]:
+    prefix = f"agent-doc templates unavailable: invalid manifest {path}: "
+    try:
+        manifest = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        message = f"{prefix}invalid TOML: {exc}"
+        raise ModuleNotFoundError(message) from exc
+    groups: dict[str, set[str]] = {}
+    for key in ("required", "retired"):
+        if key not in manifest:
+            message = f"{prefix}missing `{key}`"
+            raise ModuleNotFoundError(message)
+        items = manifest[key]
+        if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+            message = f"{prefix}`{key}` must be an array of strings"
+            raise ModuleNotFoundError(message)
+        groups[key] = set(items)
+        if len(groups[key]) != len(items):
+            message = f"{prefix}`{key}` must contain unique strings"
+            raise ModuleNotFoundError(message)
+    if groups["required"] & groups["retired"]:
+        message = f"{prefix}required and retired must be disjoint"
+        raise ModuleNotFoundError(message)
+    return groups["retired"]
+
+
 def require_templates(repo: Path) -> Path:
     """Validate templates for both the current managed block and the block about to replace it."""
     folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
-    manifest = tomllib.loads((folder / "agent-docs.toml").read_text(encoding="utf-8"))
-    retired = set(manifest["retired"]) - set(manifest["required"])
+    retired = _retired(folder / "agent-docs.toml")
     path = repo / agents_block.FILE
     current = agents_block.region(path.read_text(encoding="utf-8"), agents_block.BEGIN, agents_block.END) if path.is_file() else None
     # Only declared retirements may disappear from the old block; the new block always needs its templates.

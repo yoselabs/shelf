@@ -205,6 +205,54 @@ def test_incomplete_templates_fail_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
+@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize(
+    ("manifest", "problem"),
+    [
+        ("required = [\n", "invalid TOML"),
+        ("required = []\n", "missing `retired`"),
+        ("retired = []\n", "missing `required`"),
+        ("required = []\nretired = {gate = false}\n", "`retired` must be an array of strings"),
+        ("required = {gate = false}\nretired = []\n", "`required` must be an array of strings"),
+        ("required = [1]\nretired = []\n", "`required` must be an array of strings"),
+        ("required = []\nretired = [false]\n", "`retired` must be an array of strings"),
+        ('required = ["gate", "gate"]\nretired = []\n', "`required` must contain unique strings"),
+        ('required = []\nretired = ["gate", "gate"]\n', "`retired` must contain unique strings"),
+        ('required = ["gate"]\nretired = ["gate"]\n', "required and retired must be disjoint"),
+    ],
+)
+def test_invalid_manifest_refuses_commands_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, command: str, manifest: str, problem: str
+) -> None:
+    """shelf-nbmm.25: a malformed manifest cannot authorize writes or retirement of generated docs."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    (root / ".config/blueprint/base.just").unlink()
+    (root / "docs/agents/old.md").write_text(agents_docs.HEADER + "keep\n")
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / "agent-docs.toml").write_text(manifest)
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
+
+    if command == "init":
+        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+    else:
+        code = main(["gate", "render", "--repo", str(root)])
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+    assert code == 2
+    message = capsys.readouterr().err
+    assert "agent-doc templates unavailable" in message
+    assert "agent-docs.toml" in message
+    assert problem in message
+
+
 def test_render_library_preserves_missing_templates_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _repo(tmp_path)
     monkeypatch.setattr(template, "templates_dir", lambda: None)
