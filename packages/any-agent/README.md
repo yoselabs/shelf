@@ -450,28 +450,36 @@ as before. This is an opt-in pre-1.0 breaking release; previous tags are immutab
 ## Harness release evidence
 
 `readiness(harness, env, fetch=fetch_latest)` retains its installed `version` string and adds
-`harness_version: HarnessVersion | None` with `installed`, `latest`, `behind`, and `upgrade`.
-`harness_version(kind, installed, latest)` is the pure numeric comparison; `check_version(kind, installed, env, *, fetch=,
+`harness_version: HarnessVersion | None` with `installed`, `latest`, `behind`, `upgrade`, and optional `pinned` (default None).
+`harness_version(kind, installed, latest)` supplies pure version evidence and pin-aware advice; `check_version(kind, installed, env, *, fetch=,
 now=, ttl=3600, timeout=1)` owns `$XDG_CACHE_HOME/any-agent/<kind>-version.json` (fallback `~/.cache/any-agent`).
 Offline misses are cached too. Missing curl, offline, malformed metadata and cache I/O failures cannot change readiness.
 Exact pins still fail on drift. A cold check adds at most about one second per harness; cached evidence lasts one hour.
 Grok and ZAI profiles report the OpenCode release and share that cache.
+
+PI is pinned by any-agent to 1.8.0; a newer pi fails readiness. Its `pinned` field names the readiness pin,
+`latest` remains upstream evidence, and `behind` is always False: latest is not its target. Compare `installed` with
+`pinned` for drift, including a newer installation; readiness rejects it. Reinstall the pin with the command below.
+Unpinned CLIs retain numeric `behind` comparisons and their native upgrade commands. Existing four-field keyword
+construction of `HarnessVersion` remains valid; `dataclasses.asdict()` includes the new `pinned` key.
 
 | CLI | read-only latest source | upgrade command |
 |---|---|---|
 | codex | [npm @openai/codex](https://registry.npmjs.org/@openai/codex/latest) | `codex update` |
 | claude | [native release check](https://downloads.claude.ai/claude-code-releases/latest) | `claude update` |
 | opencode | [npm opencode-ai](https://registry.npmjs.org/opencode-ai/latest) | `opencode upgrade` |
-| pi | [npm @earendil-works/pi-coding-agent](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest) | `pi update --self` |
+| pi | [npm @earendil-works/pi-coding-agent](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest) | `mise install --force npm:@earendil-works/pi-coding-agent@1.8.0` |
 
 Commands checked 2026-12-12 through local `--help` and update/upgrade subcommand help: Codex 0.177.3, Claude 2.1.345,
 OpenCode 1.19.4, PI 1.8.0. No updater was executed. Claude's `update` installs too, so the check reads the public release
 feed used by its [native installer](https://claude.ai/install.sh). CLI-native commands may direct package-manager installs
-to their owning manager. Re-probe and re-verify any exact pin after an upgrade.
+to their owning manager. PI's package name was verified against the local mise config and reinstall syntax against
+`mise install --help`; `version.PI_PIN` supplies both readiness and advice. Re-probe and re-verify before moving an exact pin.
 
 `classify(..., harness="codex") -> Outcome | UnsupportedModel | None` recognizes terminal model errors before generic 4xx.
 `UnsupportedModel(reason="model_unsupported", detail, source, harness, upgrade)` retains the error and adds
 `model unsupported: upgrade <harness> (<command>)`. Authentication, quota and supervisor facts keep priority.
+PI uses the pinned reinstall command and appends `pinned by any-agent 1.8.0; a newer pi fails readiness`.
 `finish_attempt` and `canary` supply the harness kind. Advice does not assert the model exists or the account has access.
 No automatic upgrade or new MCP tool.
 

@@ -12,6 +12,7 @@ from any_agent.harnesses.opencode import OpenCodeHarness
 from any_agent.harnesses.opencode_sandbox import preflight
 from any_agent.harnesses.pi import PiHarness
 from any_agent.pin import HarnessPin, installed_version
+from any_agent.version import PI_PIN
 from any_agent.version_check import FetchVersion, check_version, fetch_latest
 
 if TYPE_CHECKING:
@@ -70,7 +71,7 @@ def readiness(
     timeout: float = 5.0,
     fetch: FetchVersion = fetch_latest,
 ) -> Readiness:
-    """Probe without a model request. PI requires its documented 1.8.0 pin; other exact pins are caller supplied.
+    """Probe without a model request. PI requires its bundled pin; other exact pins are caller supplied.
 
     No pin means the reported version is evidence, not a compatibility claim. OpenCode requires its command sandbox,
     vendor preflight and (for a free profile) the exact zero-price model. Login None remains unverified for every harness;
@@ -81,7 +82,7 @@ def readiness(
         msg = "pin kind must match harness kind"
         raise ValueError(msg)
     if pin is None and isinstance(harness, PiHarness):
-        pin = HarnessPin(kind="pi", version="1.8.0")
+        pin = HarnessPin(kind="pi", version=PI_PIN)
     try:
         exe = harness.find_exe() if isinstance(harness, OpenCodeHarness) else str(find(harness.kind, env).path)
     except (NotFound, OSError) as exc:

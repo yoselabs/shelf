@@ -5,7 +5,7 @@ import json
 import pytest
 from stream_proc import Captured
 
-from any_agent.version import harness_version
+from any_agent.version import HarnessVersion, harness_version
 from any_agent.version_check import SOURCES, check_version, fetch_latest
 
 
@@ -27,6 +27,26 @@ def test_version_comparison(installed, latest, behind):
     assert value.upgrade == "codex update"
 
 
+@pytest.mark.parametrize("installed", ["1.8.0", "1.10.0", "1.7.0", None])
+@pytest.mark.parametrize("latest", ["1.10.0", None])
+def test_pi_advice_restores_the_readiness_pin_instead_of_chasing_latest(installed, latest):
+    value = harness_version("pi", installed, latest)
+    assert value.installed == installed
+    assert value.latest == latest
+    assert value.pinned == "1.8.0"
+    assert value.behind is False
+    assert value.upgrade == "mise install --force npm:@earendil-works/pi-coding-agent@1.8.0"
+
+
+@pytest.mark.parametrize(("kind", "command"), [("codex", "codex update"), ("claude", "claude update"), ("opencode", "opencode upgrade")])
+def test_unpinned_harnesses_keep_their_native_upgrade_advice(kind, command):
+    value = harness_version(kind, "1.0.0", "2.0.0")
+    assert value.pinned is None
+    assert value.behind is True
+    assert value.upgrade == command
+    assert HarnessVersion(installed="1.0.0", latest="2.0.0", behind=True, upgrade=command).pinned is None
+
+
 @pytest.mark.parametrize("kind", ["claude", "codex", "opencode", "pi"])
 def test_cache_survives_calls_and_expires_including_offline_results(kind, tmp_path):
     env = {"HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path)}
@@ -37,7 +57,7 @@ def test_cache_survives_calls_and_expires_including_offline_results(kind, tmp_pa
         return "2.0.0" if len(calls) == 1 else None
 
     first = check_version(kind, "1.0.0", env, fetch=fetch, now=lambda: 100.0)
-    assert first.behind
+    assert first.behind is (kind != "pi")
     assert check_version(kind, "2.0.0", env, fetch=fetch, now=lambda: 101.0).behind is False
     assert len(calls) == 1
     assert check_version(kind, "1.0.0", env, fetch=fetch, now=lambda: 3701.0).latest is None
