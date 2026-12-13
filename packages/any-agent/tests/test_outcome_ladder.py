@@ -28,8 +28,8 @@ def test_captured_codex_unsupported_model_is_actionable():
 def test_pi_unsupported_model_advice_respects_the_readiness_pin(message):
     result = classify(1, message, harness="pi")
     assert isinstance(result, UnsupportedModel)
-    assert result.upgrade == "mise install --force npm:@earendil-works/pi-coding-agent@1.8.0"
-    assert "pinned by any-agent 1.8.0; a newer pi fails readiness" in result.detail
+    assert result.upgrade == "pi update"
+    assert "pinned by any-agent 1.10.0; a newer pi fails readiness" in result.detail
     assert message in result.detail
 
 

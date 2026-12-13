@@ -1,5 +1,9 @@
 # any-agent — changelog
 
+- 0.35.0: PI readiness exact pin → 1.10.0; upgrade advice → `pi update` (mise blocks the native updater).
+  Installed 1.9.0/1.9.1/1.10.0 notes and CLI/JSON/session sources preserve the adapter contract; no adapter changes.
+  Live Pi 1.10.0 smoke through the adapter with `m5/qwen4-oq4e` settled successfully (exit 0, reply `ok`).
+
 - 0.34.0: `Summary.usage()` → per-invocation Codex tokens beside `.cumulative` thread totals; unknown resume baselines/fields → None, interrupted usage → incomplete; fresh runs never subtract history.
 - 0.34.0: `CommandReason.MISSING_MODULE`, `ExitMeaning.module: str | None`, `Activity.module: str | None` → distinguish Python imports from missing executables, retain module names through activity codec; exit 0 → ok.
 - 0.34.0: command `Activity.text` → first 300 + elision + last 297 characters, total ≤600; full-command exit inference unchanged.

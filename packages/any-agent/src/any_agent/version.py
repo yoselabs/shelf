@@ -3,12 +3,12 @@
 from any_agent._json import record
 from any_agent.pin import parse_version
 
-PI_PIN = "1.8.0"
+PI_PIN = "1.10.0"
 UPGRADES = {
     "codex": "codex update",
     "claude": "claude update",
     "opencode": "opencode upgrade",
-    "pi": f"mise install --force npm:@earendil-works/pi-coding-agent@{PI_PIN}",
+    "pi": "pi update",
 }
 
 
