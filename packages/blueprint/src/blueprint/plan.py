@@ -7,9 +7,11 @@ concern, then id; the facts still to classify follow, since they are the agent's
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from blueprint import facts, report
+from blueprint import facts, report, shelf_sources
+from blueprint.migration import Entry, MigrationPlan
 from blueprint.model import FixedBy
 
 if TYPE_CHECKING:
@@ -47,11 +49,30 @@ def _item(row: Row) -> dict[str, str]:
     }
 
 
-def as_json(run: Run) -> str:
+def build(run: Run, entries: list[Entry], *, target: str | None = None, projects: tuple[str, ...] | None = None) -> MigrationPlan:
+    """Keep supplied entries in review order; the live planner supplies no entries until discovery is implemented."""
+    scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_roots})) or (".",)
+    return MigrationPlan(run, target if target is not None else shelf_sources.snapshot_tag(), scope, tuple(entries))
+
+
+def as_json(value: Run | MigrationPlan) -> str:
+    proposal = value if isinstance(value, MigrationPlan) else None
+    run = value.run if isinstance(value, MigrationPlan) else value
     grouped = groups(run)
     data = {kind.value: [_item(r) for r in grouped[kind]] for kind in _KINDS}
     notices = {"notices": run.notices} if run.notices else {}
-    return json.dumps({**data, **notices, "to_classify": pending(run), "set_hash": run.set_hash}, indent=2, ensure_ascii=False)
+    migration = (
+        {
+            "target": proposal.target,
+            "projects": proposal.projects,
+            "entries": [asdict(entry) for entry in proposal.entries],
+            "blockers": [asdict(entry) for entry in proposal.blockers],
+            "digest": proposal.digest,
+        }
+        if proposal is not None and proposal.entries
+        else {}
+    )
+    return json.dumps({**data, **notices, "to_classify": pending(run), "set_hash": run.set_hash, **migration}, indent=2, ensure_ascii=False)
 
 
 _ABOUT = {
@@ -61,8 +82,10 @@ _ABOUT = {
 }
 
 
-def text(run: Run) -> str:
+def text(value: Run | MigrationPlan) -> str:
     """The summary table, then the rows by fixer, the facts to classify, and the owner's decisions (at most three asked at once)."""
+    proposal = value if isinstance(value, MigrationPlan) else None
+    run = value.run if isinstance(value, MigrationPlan) else value
     grouped = groups(run)
     out = [f"plan: checkpoint set `{run.set_hash}`", "", report.summary(run), ""]
     if run.notices:
@@ -80,4 +103,23 @@ def text(run: Run) -> str:
     asks = grouped[FixedBy.OWNER]
     out += ["", f"need from the owner: {len(asks)} (ask at most {_MAX_ASKS} at once, each with your default)"]
     out += [f"- `{r.id}`" for r in asks[:_MAX_ASKS]] or ["- none"]
+    if proposal is not None and proposal.entries:
+        out += [
+            "",
+            f"migration: {proposal.target} (digest `{proposal.digest}`)",
+            f"projects: {', '.join(proposal.projects)}",
+            f"entries ({len(proposal.entries)}):",
+        ]
+        for entry in proposal.entries:
+            out += [
+                f"- `{entry.id}` ({entry.kind}, {entry.status}) project `{entry.project}`",
+                (
+                    f"  file `{entry.file}`, selector `{entry.selector}`: {json.dumps(entry.before, ensure_ascii=False)} -> "
+                    f"{json.dumps(entry.after, ensure_ascii=False)}"
+                ),
+                f"  reason: {entry.reason}",
+                f"  decision `{entry.decision_id}`, requires approval: {str(entry.requires_approval).lower()}",
+            ]
+        out += ["", f"blockers ({len(proposal.blockers)}):"]
+        out += [f"- `{entry.id}`: decision `{entry.decision_id}` — {entry.reason}" for entry in proposal.blockers] or ["- none"]
     return "\n".join(out)
