@@ -56,9 +56,11 @@ af.ensure_private_dir(scratch)         # exists with mode 0700, or OSError
   comes back empty and `cut`); `lines=` keeps the last N. A head drops a character the cap cut.
 - `unsafe_path` / `repo_path` judge a path an agent or user proposed as a repo file: at most
   255 UTF-8 bytes, no NUL, newline or backslash, under `root`, under no `excluded` prefix
-  (case-folded), something below the root, no empty, `.` or `..` part, and no part `dot_git`
-  matches (`.git*` after dropping Unicode format characters and case folding: HFS+ reads
-  `.G\u200bIT` as `.git`). `unsafe_path` returns the first `RepoPathCause`; `repo_path` raises
+  (case-folded), something below the root, no absolute path or empty, `.` or `..` part, and no
+  Git metadata directory part: `.git` after dropping format characters, case folding and
+  trimming trailing dots/spaces, or NTFS's `git~1` alias (including alternate data streams).
+  `.github`, `.gitignore` and `.gitattributes` are ordinary inspection paths. HFS+ reads
+  `.G\u200bIT` as `.git`. `unsafe_path` returns the first `RepoPathCause`; `repo_path` raises
   `UnsafeRepoPathError` naming the path and the cause.
 - `empty_dir(path, *, within)` removes every entry and keeps the directory. `path` must resolve
   inside `within` and be a real directory (not a link); a link inside is unlinked, never

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from pathlib import PureWindowsPath
 
 from any_file._errors import AnyFileError
 from any_file._repo_path_cause import RepoPathCause
@@ -19,13 +20,18 @@ class UnsafeRepoPathError(AnyFileError):
         super().__init__(f"unsafe repo path {value!r}: {why.value}", value)
 
 
+def _metadata_name(name: str) -> str:
+    normalized = "".join(c for c in name if unicodedata.category(c) != "Cf").casefold()
+    return normalized.split(":", 1)[0].rstrip(" .")
+
+
 def dot_git(name: str) -> bool:
-    """Whether ``name`` starts with ``.git`` to Git or to a file system that ignores case and some code points.
+    """Whether ``name`` is Git's metadata directory, including filesystem aliases and alternate data streams.
 
     HFS+ drops zero-width and bidi marks, so Unicode format characters (category Cf) are removed and the name is case
     folded before the test: ``.G\\u200bIT`` is ``.git``.
     """
-    return "".join(c for c in name if unicodedata.category(c) != "Cf").casefold().startswith(".git")
+    return _metadata_name(name) in {".git", "git~1"}
 
 
 def unsafe_path(path: str, *, root: str = "", excluded: tuple[str, ...] = (), max_bytes: int = MAX_PATH_BYTES) -> RepoPathCause | None:
@@ -39,11 +45,15 @@ def unsafe_path(path: str, *, root: str = "", excluded: tuple[str, ...] = (), ma
     folded = path.casefold()
     checks = (
         (RepoPathCause.TOO_LONG, len(path.encode("utf-8", "surrogatepass")) > max_bytes),
+        (RepoPathCause.POSIX_ABSOLUTE, path.startswith("/")),
+        (RepoPathCause.WINDOWS_ABSOLUTE, PureWindowsPath(path).is_absolute()),
         (RepoPathCause.FORBIDDEN_CHARACTER, any(c in path for c in _FORBIDDEN)),
         (RepoPathCause.OUTSIDE_ROOT, not path.startswith(root)),
         (RepoPathCause.EXCLUDED, any(folded.startswith(prefix.casefold()) for prefix in excluded)),
         (RepoPathCause.NO_FILE_NAME, len(path) <= len(root)),
-        (RepoPathCause.BAD_PART, any(part in {"", ".", ".."} for part in parts)),
+        (RepoPathCause.PARENT_PART, ".." in parts),
+        (RepoPathCause.BAD_PART, any(part in {"", "."} for part in parts)),
+        (RepoPathCause.NTFS_ALIAS, any(_metadata_name(part) == "git~1" for part in parts)),
         (RepoPathCause.DOT_GIT, any(dot_git(part) for part in parts)),
     )
     return next((cause for cause, hit in checks if hit), None)

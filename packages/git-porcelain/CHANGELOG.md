@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- Inspection (`unsafe_repo_path`, `dot_git`) accepts `.github`, `.gitignore`, `.gitmodules` and other names that merely start with `.git`; refuses `.git` segments and filesystem aliases. `git~1` aliases and Windows absolute paths are newly refused. Refusal reasons distinguish NTFS aliases, Windows/POSIX absolute paths, `..` and `.git` segments. Checkout guards (`unsafe_checkout_file`, `unsafe_checkout_deletion`) are unchanged and still reserve the entire normalized `.git` prefix.
+
 ## 0.32.0
 
 Additive (moved from task-loop and yosefactory; nothing removed).

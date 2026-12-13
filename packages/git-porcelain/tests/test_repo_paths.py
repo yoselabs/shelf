@@ -3,19 +3,29 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+import tomllib
+from pathlib import Path
 
 import pytest
 
 from git_porcelain import dot_git, unsafe_checkout_deletion, unsafe_checkout_file, unsafe_repo_path
 
-if TYPE_CHECKING:
-    from pathlib import Path
+_VECTORS = tomllib.loads((Path(__file__).resolve().parents[3] / "test-vectors/repo_paths.toml").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(("path", "accepted"), [(p, True) for p in _VECTORS["accepted"]] + [(p, False) for p in _VECTORS["rejected"]])
+def test_repository_inspection_paths(path: str, accepted: bool) -> None:
+    assert (unsafe_repo_path(path) is None) is accepted
+
+
+@pytest.mark.parametrize(("path", "why"), [(v["path"], v["git_porcelain"]) for v in _VECTORS["refusals"]])
+def test_inspection_refusal_names_the_rule(path: str, why: str) -> None:
+    assert unsafe_repo_path(path) == why
 
 
 @pytest.mark.parametrize(
     "path",
-    [".git/config", ".GIT/config", "a/.gitmodules", ".g\u200bit/config", ".\u202egit", ".\ufeffgit", "a/.GiT", ".github/x"],
+    [".git/config", ".GIT/config", ".g\u200bit/config", ".\u202egit", ".\ufeffgit", "a/.GiT"],
 )
 def test_dot_git_names_are_unsafe_whatever_their_case_or_format_characters(path: str) -> None:
     assert unsafe_repo_path(path) == "dot-git name"
@@ -25,10 +35,10 @@ def test_dot_git_names_are_unsafe_whatever_their_case_or_format_characters(path:
     ("path", "why"),
     [
         ("", "empty path"),
-        ("/etc/passwd", "absolute path"),
-        ("a/../b", "empty, . or .. component"),
-        ("a//b", "empty, . or .. component"),
-        ("./a", "empty, . or .. component"),
+        ("/etc/passwd", "POSIX absolute path"),
+        ("a/../b", ".. component"),
+        ("a//b", "empty or . component"),
+        ("./a", "empty or . component"),
         ("a\nb", "NUL, newline or backslash in path"),
         ("a\\b", "NUL, newline or backslash in path"),
         ("a\0b", "NUL, newline or backslash in path"),
@@ -42,7 +52,13 @@ def test_the_text_rules(path: str, why: str) -> None:
 
 def test_ordinary_paths_are_safe() -> None:
     assert [unsafe_repo_path(p) for p in ("a.txt", "src/pkg/mod.py", "x" * 255, "docs/.hidden")] == [None] * 4
-    assert dot_git(".gitignore") and not dot_git("gitignore")
+    assert not dot_git(".gitignore") and not dot_git("gitignore")
+
+
+@pytest.mark.parametrize("path", [".github/x", ".gitignore", "a/.gitmodules", ".g\u200bitattributes"])
+def test_checkout_keeps_the_dot_git_prefix_restriction(tmp_path: Path, path: str) -> None:
+    assert unsafe_checkout_file(tmp_path, path, file_cap=50) == "dot-git name"
+    assert unsafe_checkout_deletion(tmp_path, path, baseline={path: ("100644", "s")}) == "dot-git name"
 
 
 def _tree(root: Path) -> None:
