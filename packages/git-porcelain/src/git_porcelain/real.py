@@ -39,6 +39,7 @@ from git_porcelain.api import DEFAULT_TIMEOUT
 from git_porcelain.derived import DerivedRepo, DerivedWorktree
 from git_porcelain.errors import GitTimeout, GitUnavailable, NotARepo
 from git_porcelain.real_done import Done, unavailable
+from git_porcelain.real_index import RealIndex
 from git_porcelain.real_trace import trace_hooks
 from git_porcelain.remote_validation import validate_push
 
@@ -90,8 +91,8 @@ def _find_git(env: Mapping[str, str]) -> Path | None:
 class RealRepo(DerivedRepo):
     """The git binary behind :class:`~git_porcelain.api.Repo`. ``path`` is any checkout of the repository.
 
-    ``pins`` maps each checkout path this repo may run in (``path`` and every worktree view, keyed by the exact path
-    they are opened with) to the git directory the caller verified. Every call in a pinned checkout then sets
+    ``pins`` maps each checkout path this repo may run in (``path`` and every worktree view, made absolute at
+    construction) to the git directory the caller verified. Every call in a pinned checkout then sets
     ``GIT_DIR`` and ``GIT_WORK_TREE`` from that value and never reads ``<checkout>/.git``, so a pointer swapped after the
     caller's check is not followed; a call in a checkout with no pin raises :class:`NotARepo` before any git process
     runs (no discovery either). ``read_timeout`` (seconds; default none) bounds every read-only command (``real_reads``): on
@@ -115,7 +116,7 @@ class RealRepo(DerivedRepo):
         pins: Mapping[Path, Path] | None = None,
     ) -> None:
         self.path = path
-        self.pins = None if pins is None else dict(pins)
+        self.pins = None if pins is None else {checkout.absolute(): gitdir for checkout, gitdir in pins.items()}
         self.who = identity
         self.extra_env = dict(env or {})
         # A snapshot of the ambient environment, taken once by the caller at its edge: no call scans it again or
@@ -202,12 +203,12 @@ class RealRepo(DerivedRepo):
     def git_dir(self, checkout: Path) -> Path | None:
         """The git directory of ``checkout``: its pin when this repo has ``pins`` (None when it has none), else what its
         ``.git`` entry names now."""
-        return real_env.git_dir(checkout) if self.pins is None else self.pins.get(checkout)
+        return real_env.git_dir(checkout) if self.pins is None else self.pins.get(checkout.absolute())
 
     def _checkout_pin(self, cwd: Path) -> dict[str, str]:
         if self.pins is None:
             return real_env.pinned(cwd)
-        found = self.pins.get(cwd)
+        found = self.pins.get(cwd.absolute())
         if found is None:
             msg = f"{cwd}: no pinned git directory"
             raise NotARepo(msg, hint="open the RealRepo with pins={checkout: git_dir} for every checkout it runs in")
@@ -237,6 +238,11 @@ class RealRepo(DerivedRepo):
         self.refs_seen.clear()
 
     # -- Repo ------------------------------------------------------------------------------------------
+    def index_from_env(self, environ: Mapping[str, str]) -> RealIndex:
+        """Bind the hook's index before any chdir; only GIT_INDEX_FILE is taken from ``environ``.
+        Absent: this checkout's usual index. Relative: the current hook working directory."""
+        return RealIndex.from_env(self, environ)
+
     def tag(self, name: str, rev: str) -> None:
         real_operations.tag(self, name, rev)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.0
+
+- New `RealRepo.index_from_env(environ) -> RealIndex`: bind a hook's relative `GIT_INDEX_FILE` before chdir; absent selects the usual index, external paths accepted.
+- New `RealIndex.changed_paths(base=None, *, include=()) -> tuple[str, ...]`, `RealIndex.tree() -> TreeId`: cached diff and staged tree from the same bound index; identity, parents and refs remain caller-owned.
+
 ## 0.32.2
 
 - Repo-path length limit: 255 UTF-8 bytes for the whole path → 255 bytes per segment (NAME_MAX), with no whole-path cap; overlong segments report `path segment over 255 bytes`. Applies to inspection and checkout guards.

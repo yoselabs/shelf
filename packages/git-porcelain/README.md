@@ -69,6 +69,39 @@ if r.state == "conflict":                                        # markers left,
   re-reads them. `finish_merge` stages the conflicted paths as they now stand (edited or
   deleted) and commits once none holds a marker, so the person resolving never runs git.
 
+## A hook's index
+
+Bind the index while still in the hook's working directory, before changing directory:
+
+```python
+env = dict(os.environ)
+repo = git.RealRepo(root, ambient=env)
+index = repo.index_from_env(env)
+changed = index.changed_paths(include=["knowledge", "cited.md"])
+tree_id = index.tree()
+staged = repo.tree(tree_id)
+assert staged is not None
+contents = staged.read("knowledge/entry.md")
+```
+
+`RealIndex` holds one index path and repository directory for both operations. A relative `GIT_INDEX_FILE`
+is bound against the current working directory, which Git sets to the worktree root for pre-commit hooks
+(push hooks run in the Git directory). Absolute paths and paths outside the repository are accepted, just as
+Git accepts them. Only this variable is taken from the supplied mapping; the repo still isolates other hook
+variables. Without it, the handle selects the checkout's usual index. Ordinary repo operations still strip
+the ambient `GIT_INDEX_FILE` as before.
+
+`changed_paths(base=None, *, include=())` returns sorted repository-relative paths from a cached diff.
+The default base is HEAD, or the empty tree on an unborn branch; an explicit base is chosen by the caller.
+Includes are literal paths or directories, and renames appear as a deletion and an addition.
+`tree()` returns the existing `TreeId` value for the staged contents, without adding working files.
+It runs `write-tree`, which writes objects and may refresh the selected index's cache. Git failures raise
+the runner's typed exceptions. The handle is live: separate calls see later staging changes and do not
+provide an atomic snapshot across concurrent writers. Each returned tree id is immutable.
+
+To create a commit from the tree, use `RealRepo(identity=...)` and `repo.commit_tree(tree_id, parents, message)`
+with explicit identity and parents. The handle creates no commit and selects no refs or landing rules.
+
 ## Git LFS
 
 ```python
