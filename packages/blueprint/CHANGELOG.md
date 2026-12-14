@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Print fresh-clone stage results and elapsed seconds as each ends, with still-running notices every 30 seconds (shelf-nbmm.30).
+- Keep invalid UTF-8 agent-doc manifests on the exit-2 refusal path before render or init writes, with a concise manifest diagnostic (shelf-nbmm.27).
+- Refuse render and init before any write for ambiguous linked or stale legacy docs; adopt only exact matching legacy bodies (shelf-nbmm.28).
+- Name unreadable templates and directory AGENTS.md failures without tracebacks; keep unavailable-template notices out of check's exit-code problems (shelf-nbmm.32).
+- Read and validate every linked template before writes, including bad UTF-8, denied reads and missing stack templates absent from the manifest (shelf-nbmm.23).
+- Preserve scoped overrides when their checkpoint is unchecked instead of recommending deletion without a judgment (shelf-nbmm.22).
 
 - Rebuild migrations before approval, bind parsed bytes and file identities, reject linked paths and split workspace decisions, and remove init's obsolete pin writer (shelf-nbmm.39).
 

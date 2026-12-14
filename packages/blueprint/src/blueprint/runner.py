@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, concerns, config, waivers
+from blueprint import agents_block, agents_docs, concerns, config, template, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -103,15 +103,35 @@ def waiver_notices(ws: tuple[waivers.Waiver, ...], today: date) -> tuple[str, ..
 
 
 def _agent_template_notices(repo: Path) -> tuple[str, ...]:
+    notices: list[str] = []
     try:
-        if agents_block.on(repo):
-            agents_docs.require_templates(repo)
+        enabled = agents_block.on(repo)
     except ModuleNotFoundError as exc:
-        return (str(exc),)
+        notices.append(str(exc))
     except (OSError, UnicodeDecodeError) as exc:
         reason = (exc.strerror or type(exc).__name__) if isinstance(exc, OSError) else "invalid UTF-8"
-        return (f"cannot read AGENTS.md: {reason}",)
-    return ()
+        notices.append(f"cannot read AGENTS.md: {reason}")
+    else:
+        try:
+            if enabled:
+                agents_docs.require_templates(repo)
+        except ModuleNotFoundError as exc:
+            notices.append(str(exc))
+        except (OSError, UnicodeDecodeError) as exc:
+            reason = (exc.strerror or type(exc).__name__) if isinstance(exc, OSError) else "invalid UTF-8"
+            notices.append(f"agent-doc templates unavailable: cannot read docs/agents: {reason}")
+    return tuple(notices)
+
+
+def _configuration_problems(repo: Path) -> list[str]:
+    """Report template I/O failures that prevent config's agent-placeholder validation."""
+    try:
+        if (folder := template.templates_dir()) is not None:
+            for source in sorted(folder.rglob("*.md")):
+                agents_block.read_template(folder, source.relative_to(folder).as_posix())
+        return config.problems(repo)
+    except ModuleNotFoundError as exc:
+        return [str(exc)]
 
 
 def known_ids() -> set[str]:
@@ -329,6 +349,10 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
         if concern is None
         else ()
     )
+    template_notices = _agent_template_notices(repo)
+    configuration = [notice for notice in template_notices if notice.startswith("agent-doc templates unavailable:")] or (
+        _configuration_problems(repo)
+    )
     return Run(
         profile=profile,
         set_hash=set_hash(active(profile, None, not_asked)),
@@ -337,20 +361,25 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
             *state.problems,
             *waivers.unknown(state.waivers, known_ids()),
             *project_problems(state, rows, folders),
-            *config.problems(repo),
+            *(problem for problem in configuration if not problem.startswith("agent-doc templates unavailable:")),
         ),
         skipped_audit=skipped,
         overrides=state.overrides,
         notices=(
             *state.notices,
-            *_agent_template_notices(repo),
+            *template_notices,
+            *(
+                problem
+                for problem in configuration
+                if problem.startswith("agent-doc templates unavailable:") and problem not in template_notices
+            ),
             *notices_for(not_asked, load_plugins()),
             *ctx.notices,
             *expiry_notices(state.overrides, today),
             *dead,
             *waiver_notices(state.waivers, today),
             *(waivers.stray(repo) if concern is None else ()),
-            *scoped_dead_notices(ctx, {r.id for r in rows}),
+            *scoped_dead_notices(ctx, {r.id for r in rows} - {r.id for r in rows if r.verdict is Verdict.NOT_CHECKED}),
             *project_notices(state, rows, folders),
             *orphans,
         ),

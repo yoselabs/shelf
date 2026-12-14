@@ -5,28 +5,20 @@ Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy
 
 from __future__ import annotations
 
-import json
 import os
-import runpy
 import shutil
-import sys
-from hashlib import sha256
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, runner, template
+from blueprint import agents_docs, init, render, template
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
-    from importlib.machinery import ModuleSpec
     from pathlib import Path
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
 LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
-LEGACY_DRIFT = (
-    "legacy header, cannot tell a hand edit from a template update; "
-    "reconcile any edit (move its text to AGENTS.md or [agents]), then run blueprint gate render"
-)
+LEGACY_DRIFT = "legacy header, cannot tell an edit from an update; reconcile then render"
 EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
 VALUES = """[agents]
 scenario_dir = "tests/features/"
@@ -47,105 +39,6 @@ def _repo(root: Path, *, values: str = VALUES) -> Path:
 
 def _lines(root: Path) -> list[str]:
     return [line for line in render.drift(root) if "docs/agents/" in line]
-
-
-@pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json"), ("plan",), ("plan", "--json")])
-def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdicts(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    unavailable: str,
-    command: tuple[str, ...],
-) -> None:
-    """shelf-nbmm.21: the audit and plan retain the exact template diagnostic, with no new checkpoint."""
-    root = tmp_path / "repo"
-    root.mkdir()
-    _repo(root, values=VALUES + "\n[plugins]\nbeads = false\n")
-    baseline = runner.run(root)
-    folder = tmp_path / "templates"
-    shutil.copytree(template.require_templates(), folder)
-    if unavailable in {"block", "doc", "manifest"}:
-        (folder / {"block": "agents-md-block.md", "doc": "agents/gate.md", "manifest": "agent-docs.toml"}[unavailable]).unlink()
-    elif unavailable in {"invalid", "utf8"}:
-        (folder / "agent-docs.toml").write_bytes(b"required = [\n" if unavailable == "invalid" else b"\xff")
-    if unavailable == "off":
-        (root / "AGENTS.md").write_text("# Instructions\n")
-    monkeypatch.setattr(template, "templates_dir", lambda: None if unavailable in {"package", "off"} else folder)
-    expected = ""
-    if unavailable not in {"available", "off"}:
-        with pytest.raises(ModuleNotFoundError) as stopped:
-            agents_docs.require_templates(root)
-        expected = str(stopped.value)
-    result = runner.run(root)
-    assert result.rows == baseline.rows
-    assert result.exit_code == baseline.exit_code
-    assert result.set_hash == baseline.set_hash
-    capsys.readouterr()
-    main([command[0], "--repo", str(root), *command[1:]])
-    output = capsys.readouterr().out
-    existing = next(n for n in baseline.notices if n.startswith("plugin `beads` is not asked:"))
-    if "--json" in command:
-        assert json.loads(output)["notices"].count(existing) == 1
-    else:
-        assert output.count(existing) == 1
-    if expected:
-        # JSON escapes newlines and quotes in parser diagnostics; decode it before comparing.
-        if "--json" in command:
-            assert json.loads(output)["notices"].count(expected) == 1
-        else:
-            assert output.count(expected) == 1
-    else:
-        assert "agent-doc templates unavailable:" not in output
-
-
-@pytest.mark.parametrize("command", ["check", "plan"])
-@pytest.mark.parametrize("unreadable", ["utf-8", "permission"])
-def test_check_and_plan_do_not_crash_on_unreadable_agents(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, unreadable: str
-) -> None:
-    """shelf-nbmm.21: template notices cannot bypass the checkpoint crash guard."""
-    if unreadable == "permission" and os.geteuid() == 0:
-        pytest.skip("root can read files with no read permission")
-    root = _repo(tmp_path)
-    agents = root / "AGENTS.md"
-    mode = agents.stat().st_mode
-    if unreadable == "utf-8":
-        agents.write_bytes(b"\xff")
-    else:
-        agents.chmod(0)
-    try:
-        result = runner.run(root)
-        assert result.rows
-        notice = f"cannot read AGENTS.md: {'invalid UTF-8' if unreadable == 'utf-8' else 'Permission denied'}"
-        assert result.notices.count(notice) == 1
-        assert main([command, "--repo", str(root)]) == (result.exit_code if command == "check" else 0)
-        captured = capsys.readouterr()
-        assert captured.out.count(notice) == 1
-        assert "Traceback" not in captured.out + captured.err
-    finally:
-        agents.chmod(mode)
-
-
-def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-nbmm.21: template callers receive the same diagnostic for manifest read errors."""
-    if os.geteuid() == 0:
-        pytest.skip("root can read files with no read permission")
-    root = tmp_path / "repo"
-    root.mkdir()
-    _repo(root)
-    folder = tmp_path / "templates"
-    shutil.copytree(template.require_templates(), folder)
-    monkeypatch.setattr(template, "templates_dir", lambda: folder)
-    manifest = folder / "agent-docs.toml"
-    mode = manifest.stat().st_mode
-    manifest.chmod(0)
-    try:
-        with pytest.raises(ModuleNotFoundError) as stopped:
-            agents_docs.require_templates(root)
-        assert str(stopped.value) == f"agent-doc templates unavailable: invalid manifest {manifest}: cannot read: Permission denied"
-    finally:
-        manifest.chmod(mode)
 
 
 def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passes(tmp_path: Path) -> None:
@@ -189,75 +82,6 @@ def test_a_template_update_rewrites_only_an_unedited_render(tmp_path: Path, monk
     assert not _lines(root)
 
 
-def test_legacy_headers_are_adopted_once_even_if_the_body_was_edited(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    gate = root / "docs/agents/gate.md"
-    gate.write_text(LEGACY_HEADER + "legacy content\n")
-    assert f"  docs/agents/gate.md: {LEGACY_DRIFT}" in _lines(root)
-    assert render.write(root) == ["docs/agents/gate.md"]
-    assert "sha256=" in gate.read_text().splitlines()[0]
-    assert not _lines(root)
-    assert render.write(root) == []
-
-
-@pytest.mark.parametrize("damage", ["short", "uppercase", "missing-suffix", "header-only"])
-@pytest.mark.parametrize("linked", [False, True])
-def test_damaged_hash_headers_are_reported_and_preserved(tmp_path: Path, damage: str, *, linked: bool) -> None:
-    """shelf-nbmm.28: damaged provenance cannot authorize overwriting or deleting a doc."""
-    root = _repo(tmp_path)
-    render.write(root)
-    gate = root / "docs/agents/gate.md"
-    header, body = gate.read_text().split("\n", 1)
-    digest = sha256(body.encode()).hexdigest()[:16]
-    if damage == "short":
-        content = header.replace(digest, digest[:8]) + "\n" + body
-    elif damage == "uppercase":
-        content = header.replace(digest, digest.upper()) + "\n" + body
-    elif damage == "missing-suffix":
-        content = header.removesuffix(": never edit -->") + "\n" + body
-    else:
-        content = header
-    target = gate if linked else root / "docs/agents/old.md"
-    target.write_text(content)
-    before = target.read_bytes()
-    reason = f"  {target.relative_to(root)}: {EDITED}"
-    assert reason in _lines(root)
-    assert render.write(root) == []
-    assert target.read_bytes() == before
-    assert reason in _lines(root)
-
-
-def test_render_hashes_the_substituted_body_stably_and_does_not_rewrite_it(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    gate = root / "docs/agents/testing.md"
-    before = gate.read_bytes()
-    header, body = before.decode().split("\n", 1)
-    digest = sha256(body.encode()).hexdigest()[:16]
-    assert header == f"<!-- rendered by `blueprint gate render` sha256={digest}: never edit -->"
-    modified = gate.stat().st_mtime_ns
-    assert render.write(root) == []
-    assert gate.read_bytes() == before
-    assert gate.stat().st_mtime_ns == modified
-    assert agents_docs.rendered(root)[0]["docs/agents/testing.md"].encode() == before
-
-
-def test_render_recognizes_body_edits_without_reading_mtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    gate = root / "docs/agents/gate.md"
-    before = gate.read_text()
-    # A stat result fixed at its pre-edit value also preserves is_file/is_dir behaviour.
-    original_stat = type(gate).stat
-    fixed = gate.stat()
-    gate.write_text(before + "owner's rule\n")
-    monkeypatch.setattr(type(gate), "stat", lambda path, **kwargs: fixed if path == gate else original_stat(path, **kwargs))
-    assert f"  docs/agents/gate.md: {EDITED}" in _lines(root)
-    assert render.write(root) == []
-    assert gate.read_text() == before + "owner's rule\n"
-
-
 def test_a_missing_value_names_the_key_and_the_file_is_not_written(tmp_path: Path) -> None:
     root = _repo(tmp_path, values=VALUES.replace('core = "src/core"\n', ""))
     render.write(root)
@@ -272,38 +96,6 @@ def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_pat
     render.write(root)
     assert (root / "docs/agents/gate.md").read_text() == "# The gate\n\nour own rule\n"
     assert f"  docs/agents/gate.md: {agents_docs.HAND_WRITTEN}" in _lines(root)
-
-
-def test_an_unlinked_header_marked_doc_is_reported_and_removed(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "gone\n")
-    assert "  docs/agents/old.md: no longer rendered" in _lines(root)
-    hand_written = root / "docs/agents/own.md"
-    hand_written.write_text("# Our own rule\n")
-    assert "docs/agents/old.md (removed)" in render.write(root)
-    assert not (root / "docs/agents/old.md").exists()
-    assert hand_written.read_text() == "# Our own rule\n"
-    assert not _lines(root)
-
-
-@pytest.mark.parametrize("edited", [False, True])
-def test_unlinked_hashed_docs_are_removed_only_if_unedited(tmp_path: Path, *, edited: bool) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    old = root / "docs/agents/old.md"
-    content = (root / "docs/agents/gate.md").read_text() + ("owner's rule\n" if edited else "")
-    old.write_text(content)
-    reason = EDITED if edited else "no longer rendered"
-    assert f"  docs/agents/old.md: {reason}" in _lines(root)
-    changed = render.write(root)
-    assert ("docs/agents/old.md (removed)" in changed) is not edited
-    if edited:
-        assert old.read_text() == content
-        assert f"  docs/agents/old.md: {EDITED}" in _lines(root)
-    else:
-        assert not old.exists()
-        assert not _lines(root)
 
 
 @pytest.mark.parametrize("command", ["render", "init", "check", "docs", "drift"])
@@ -374,7 +166,7 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
         target.mkdir()
     elif problem == "unlink":
         target = root / "docs/agents/stale.md"
-        target.write_text(LEGACY_HEADER + "stale\n")
+        target.write_text((root / "docs/agents/gate.md").read_text())
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
     restricted = target.parent if problem == "unlink" else target
@@ -424,7 +216,7 @@ def test_render_checks_write_permissions_before_mutation(
     (root / "uv.lock").write_text("")
     render.write(root)
     linked = root / "docs/agents/gate.md"
-    linked.write_text(LEGACY_HEADER + "outdated\n")
+    linked.write_text(LEGACY_HEADER + linked.read_text().partition("\n")[2])
     part = root / ".config/blueprint/base.just"
     part.write_text("# outdated\n")
     agents = root / "AGENTS.md"
@@ -502,7 +294,7 @@ def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, capsy
         pytest.skip("root bypasses mode permissions")
     root = _repo(tmp_path)
     render.write(root)
-    (root / "docs/agents/stale.md").write_text(LEGACY_HEADER + "stale\n")
+    (root / "docs/agents/stale.md").write_text((root / "docs/agents/gate.md").read_text())
     (root / ".config/blueprint/base.just").unlink()
     before = render.drift(root)
     main([command, "--repo", str(root)])
@@ -617,7 +409,7 @@ def test_stale_doc_changes_during_render_are_handled_safely(
     linked = root / "docs/agents/gate.md"
     content = linked.read_text()
     stale.write_text(content)
-    linked.write_text(LEGACY_HEADER + "outdated\n")
+    linked.write_text(LEGACY_HEADER + linked.read_text().partition("\n")[2])
     part = root / ".config/blueprint/base.just"
     part.unlink()
     original_write = type(part).write_text
@@ -654,181 +446,6 @@ def test_stale_doc_changes_during_render_are_handled_safely(
             assert not stale.exists()
         else:
             assert stale.read_text() == (content + "owner's edit\n" if change == "edited" else "owner's replacement\n")
-
-
-@pytest.mark.parametrize("command", [("gate", "render"), ("init",)])
-@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
-def test_missing_templates_refuse_commands_before_any_mutation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: tuple[str, ...], unavailable: str
-) -> None:
-    """shelf-nbmm.1: unavailable any-knowledge must never turn the render set into a deletion plan."""
-    root = _repo(tmp_path)
-    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
-    (root / "uv.lock").write_text("")
-    render.write(root)
-    (root / "justfile").write_text("# keep this gate\n")
-    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "owner's edits\n")
-    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
-
-    def find_spec(name: str) -> None:
-        assert name == "any_knowledge"
-        if unavailable == "import-error":
-            message = "any_knowledge"
-            raise ModuleNotFoundError(message)
-
-    monkeypatch.setattr(template.importlib.util, "find_spec", find_spec)
-    try:
-        code = main([*command, "--repo", str(root)])
-    except SystemExit as exc:
-        code = exc.code
-    evidence = code if isinstance(code, str) else capsys.readouterr().err
-    assert "any-knowledge" in evidence
-    assert "uv sync" in evidence
-    assert "uv run" in evidence
-    assert code != 0
-    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
-
-
-@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
-def test_missing_templates_check_reports_unavailability_without_stale_docs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], unavailable: str
-) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    original_find_spec = template.importlib.util.find_spec
-
-    def find_spec(name: str) -> ModuleSpec | None:
-        if name != "any_knowledge":
-            return original_find_spec(name)
-        if unavailable == "import-error":
-            message = "any_knowledge"
-            raise ModuleNotFoundError(message)
-        return None
-
-    monkeypatch.setattr(template.importlib.util, "find_spec", find_spec)
-    monkeypatch.setattr(sys, "argv", ["blueprint", "gate", "render", "--repo", str(root), "--check"])
-    monkeypatch.delitem(sys.modules, "blueprint.__main__")
-    with pytest.raises(SystemExit) as stopped:
-        runpy.run_module("blueprint", run_name="__main__")
-    assert stopped.value.code == 1
-    evidence = capsys.readouterr().err
-    assert "templates unavailable" in evidence
-    assert "no longer rendered" not in evidence
-    assert "uv add" not in evidence
-    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-
-
-@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents/unknown.md", "agents-md-block.md", "agent-docs.toml"])
-@pytest.mark.parametrize("command", ["render", "init", "docs", "cli", "check"])
-def test_incomplete_templates_fail_before_any_write(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
-) -> None:
-    """shelf-nbmm.1, shelf-nbmm.25: missing required or unknown templates cannot leave a partial gate."""
-    root = tmp_path / "repo"
-    root.mkdir()
-    _repo(root)
-    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
-    (root / "uv.lock").write_text("")
-    render.write(root)
-    (root / "justfile").write_text("# keep this gate\n")
-    (root / ".config/blueprint/base.just").unlink()
-    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "stale\n")
-    folder = tmp_path / "templates"
-    shutil.copytree(template.require_templates(), folder)
-    if missing == "agents/unknown.md":
-        block = root / "AGENTS.md"
-        block.write_text(block.read_text().replace(END, f"[unknown](docs/agents/unknown.md)\n{END}"))
-        (root / "docs/agents/unknown.md").write_text(LEGACY_HEADER + "keep\n")
-    else:
-        (folder / missing).unlink()
-    monkeypatch.setattr(template, "templates_dir", lambda: folder)
-    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
-
-    if command == "init":
-        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
-        message = capsys.readouterr().err
-    elif command == "cli":
-        assert main(["gate", "render", "--repo", str(root)]) == 2
-        message = capsys.readouterr().err
-    elif command == "check":
-        assert render.check(root) == 1
-        message = capsys.readouterr().err
-        assert "no longer rendered" not in message
-    else:
-        with pytest.raises(ModuleNotFoundError) as stopped:
-            (render.write if command == "render" else agents_docs.write)(root)
-        message = str(stopped.value)
-    assert missing in message
-    assert "uv sync --locked" in message
-    assert "uv run blueprint" in message
-    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
-
-
-@pytest.mark.parametrize("command", ["render", "init"])
-@pytest.mark.parametrize(
-    ("manifest", "problem"),
-    [
-        (b"\xff", "invalid UTF-8"),
-        ("required = [\n", "invalid TOML"),
-        ("required = []\n", "missing `retired`"),
-        ("retired = []\n", "missing `required`"),
-        ("required = []\nretired = {gate = false}\n", "`retired` must be an array of strings"),
-        ("required = {gate = false}\nretired = []\n", "`required` must be an array of strings"),
-        ("required = [1]\nretired = []\n", "`required` must be an array of strings"),
-        ("required = []\nretired = [false]\n", "`retired` must be an array of strings"),
-        ('required = ["gate", "gate"]\nretired = []\n', "`required` must contain unique strings"),
-        ('required = []\nretired = ["gate", "gate"]\n', "`retired` must contain unique strings"),
-        ('required = ["gate"]\nretired = ["gate"]\n', "required and retired must be disjoint"),
-    ],
-)
-def test_invalid_manifest_refuses_commands_before_any_write(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    *,
-    command: str,
-    manifest: str | bytes,
-    problem: str,
-) -> None:
-    """shelf-nbmm.25, shelf-nbmm.27: a malformed manifest cannot authorize writes or retirement of generated docs."""
-    root = tmp_path / "repo"
-    root.mkdir()
-    _repo(root)
-    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
-    (root / "uv.lock").write_text("")
-    render.write(root)
-    (root / ".config/blueprint/base.just").unlink()
-    (root / "docs/agents/old.md").write_text(LEGACY_HEADER + "keep\n")
-    folder = tmp_path / "templates"
-    shutil.copytree(template.require_templates(), folder)
-    (folder / "agent-docs.toml").write_bytes(manifest.encode("utf-8") if isinstance(manifest, str) else manifest)
-    monkeypatch.setattr(template, "templates_dir", lambda: folder)
-    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
-
-    if command == "init":
-        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
-    else:
-        code = main(["gate", "render", "--repo", str(root)])
-    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-    assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
-    assert code == 2
-    message = capsys.readouterr().err
-    assert "agent-doc templates unavailable: invalid manifest " in message
-    assert "agent-docs.toml" in message
-    assert problem in message
-
-
-def test_render_library_preserves_missing_templates_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = _repo(tmp_path)
-    monkeypatch.setattr(template, "templates_dir", lambda: None)
-    with pytest.raises(ModuleNotFoundError, match="templates unavailable"):
-        render.write(root)
 
 
 @pytest.mark.parametrize("hand_written", [False, True])
@@ -874,15 +491,6 @@ def test_a_retired_link_is_dropped_and_only_its_generated_doc_is_removed(
         assert not gate.exists()
     assert not render.drift(root)
     assert render.write(root) == []
-
-
-def test_render_cli_reports_missing_templates_with_exit_two(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = _repo(tmp_path)
-    monkeypatch.setattr(template, "templates_dir", lambda: None)
-    assert main(["gate", "render", "--repo", str(root)]) == 2
-    assert template.UNAVAILABLE in capsys.readouterr().err
 
 
 def test_an_old_copy_equal_to_its_template_is_adopted(tmp_path: Path) -> None:

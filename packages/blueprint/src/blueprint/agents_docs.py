@@ -25,10 +25,7 @@ _HASH_HEADER = re.compile(rf"{re.escape(HEADER)} sha256=([0-9a-f]{{16}}): never 
 _EDITED = (
     "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
 )
-_LEGACY_DRIFT = (
-    "legacy header, cannot tell a hand edit from a template update; "
-    "reconcile any edit (move its text to AGENTS.md or [agents]), then run blueprint gate render"
-)
+_LEGACY_DRIFT = "legacy header, cannot tell an edit from an update; reconcile then render"
 HAND_WRITTEN = (
     "hand-written, never overwritten: move the repo's own text to AGENTS.md outside the blueprint markers "
     "or to [agents] values, delete the file, run `blueprint gate render`"
@@ -97,14 +94,14 @@ def values(repo: Path) -> dict[str, str]:
 
 
 def _retired(path: Path) -> set[str]:
-    prefix = f"agent-doc templates unavailable: invalid manifest {path}: "
+    prefix = f"agent-doc templates unavailable: invalid manifest {path.name}: "
     try:
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError as exc:
-        message = f"{prefix}invalid UTF-8: {exc}"
+        message = f"agent-doc templates unavailable: unreadable manifest {path.name}: invalid UTF-8"
         raise ModuleNotFoundError(message) from exc
     except OSError as exc:
-        message = f"{prefix}cannot read: {exc.strerror or type(exc).__name__}"
+        message = f"agent-doc templates unavailable: unreadable manifest {path.name}: {exc.strerror or type(exc).__name__}"
         raise ModuleNotFoundError(message) from exc
     except tomllib.TOMLDecodeError as exc:
         message = f"{prefix}invalid TOML: {exc}"
@@ -125,6 +122,7 @@ def _retired(path: Path) -> set[str]:
     if groups["required"] & groups["retired"]:
         message = f"{prefix}required and retired must be disjoint"
         raise ModuleNotFoundError(message)
+    template.require_templates(f"agents/{name}.md" for name in groups["required"])
     return groups["retired"]
 
 
@@ -137,6 +135,8 @@ def require_templates(repo: Path) -> Path:
     # Only declared retirements may disappear from the old block; the new block always needs its templates.
     linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
     folder = template.require_templates(f"agents/{name}.md" for name in linked)
+    for name in sorted(linked):
+        agents_block.read_template(folder, f"agents/{name}.md")
     known = {f"{template.FOLDER}/{name}.md" for name in names(repo)}
     for doc in sorted(known):
         _read_doc(repo, doc)
@@ -151,8 +151,7 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     texts: dict[str, str] = {}
     missing: dict[str, list[str]] = {}
     for name in names(repo):
-        source = folder / "agents" / f"{name}.md"
-        body = source.read_text(encoding="utf-8")
+        body = agents_block.read_template(folder, f"agents/{name}.md")
         path = f"{template.FOLDER}/{name}.md"
         if lacking := [k for k in dict.fromkeys(_PLACEHOLDER.findall(body)) if k not in given]:
             missing[path] = lacking
@@ -160,6 +159,17 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
         body = _PLACEHOLDER.sub(lambda m: given[m[1]], body)
         texts[path] = f"{HEADER} sha256={_digest(body)}: never edit -->\n{body}"
     return texts, missing
+
+
+def template_diagnostics(repo: Path) -> list[str]:
+    """Name template or AGENTS.md detection failures before projecting render drift."""
+    try:
+        if agents_block.on(repo):
+            require_templates(repo)
+    except ModuleNotFoundError as exc:
+        if not exc.path or exc.path == agents_block.FILE:
+            return [f"  {exc}"]
+    return []
 
 
 def _unlinked(repo: Path, known: set[str]) -> dict[str, bool]:
@@ -182,7 +192,7 @@ def _digest(body: str) -> str:
 
 
 def _edited(current: str) -> bool:
-    if not current.startswith(HEADER) or current.startswith(_LEGACY_HEADER):
+    if not current.startswith(HEADER):
         return False
     header, _, body = current.partition("\n")
     hashed = _HASH_HEADER.fullmatch(header)
@@ -192,7 +202,19 @@ def _edited(current: str) -> bool:
 
 def _ours(current: str, text: str) -> bool:
     """Whether blueprint may overwrite an unedited render or adopt an exact, headerless copy."""
-    return (current.startswith(HEADER) and not _edited(current)) or current == text.partition("\n")[2]
+    body = text.partition("\n")[2]
+    return (current.startswith(HEADER) and not _edited(current)) or current in {body, _LEGACY_HEADER + body}
+
+
+def _require_legacy_reconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> None:
+    for path in sorted(paths):
+        current = _read_doc(repo, path)
+        if current is None or not current.startswith(_LEGACY_HEADER):
+            continue
+        if path in texts and _ours(current, texts[path]):
+            continue
+        message = f"cannot write agent doc {path}: {_LEGACY_DRIFT}"
+        raise ModuleNotFoundError(message, path=path)
 
 
 def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -200,11 +222,13 @@ def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     if not agents_block.on(repo):
         return {}, {}
     texts, missing = rendered(repo)
+    stale = _unlinked(repo, set(texts) | set(missing))
+    _require_legacy_reconciled(repo, texts, set(texts) | set(missing) | set(stale))
     for path, text in texts.items():
         current = _read_doc(repo, path)
         if current is None or (current != text and _ours(current, text)):
             require_writable(repo, path)
-    for path, edited in _unlinked(repo, set(texts) | set(missing)).items():
+    for path, edited in stale.items():
         if not edited:
             require_removable(repo, path)
     return texts, missing
@@ -229,13 +253,14 @@ def drift(repo: Path) -> list[str]:
         if current is None:
             found.append(f"{path}: missing")
         elif current != text:
-            if current.startswith(_LEGACY_HEADER):
+            if current.startswith(_LEGACY_HEADER) and not _ours(current, text):
                 why = _LEGACY_DRIFT
             else:
-                why = _EDITED if _edited(current) else "outdated: run blueprint gate render" if _ours(current, text) else HAND_WRITTEN
+                why = "outdated: run blueprint gate render" if _ours(current, text) else _EDITED if _edited(current) else HAND_WRITTEN
             found.append(f"{path}: {why}")
     for path, edited in stale.items():
-        why = _EDITED if edited else "no longer rendered"
+        current = _read_doc(repo, path)
+        why = _LEGACY_DRIFT if current and current.startswith(_LEGACY_HEADER) else _EDITED if edited else "no longer rendered"
         found.append(f"{path}: {why}")
     return found
 
