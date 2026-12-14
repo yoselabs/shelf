@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Print fresh-clone stage results and elapsed seconds as each ends, with still-running notices every 30 seconds (shelf-nbmm.30).
+
 - Rebuild migrations before approval, bind parsed bytes and file identities, reject linked paths and split workspace decisions, and remove init's obsolete pin writer (shelf-nbmm.39).
 
 - Include discovered migrations and byte-bound approval digests in plans; add read-only patch preflight and preserve held pins in init (shelf-nbmm.39).
