@@ -7,6 +7,16 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 
 ## Run it
 
+`blueprint upgrade --repo .` prints the live digest and a usable approval command; blocked plans print their refusal instead.
+`--approve <digest>` verifies touched files are committed and clean against git HEAD before writing reviewed edits in place.
+Writes never truncate a file to empty; a kill mid-write can leave one file partly new. Recover with `git checkout -- <file>`
+(the verb never commits), then rerun `blueprint plan` to see the remaining plan. `--no-git-check` is unsafe: it skips the
+recovery-copy check, allowing dirty or non-git files whose original bytes may be lost on process kill. In-process failures
+roll back. Exit codes: 0 success/nothing to upgrade, 2 refusal with no changes retained, 3 failed restoration with files in an
+unknown state named in the error. A closed output pipe after success is reported on stderr and keeps exit 0. `--json` reports
+`wrote`, `target`, and `digest`, plus `approve` when a usable approval command is available. An approved empty plan is a no-op
+when its digest matches; informational-only plans need no approval. Lock, sync, render and validation join in slice 5b.
+
 Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
 
 `blueprint init` sets a repo up; `blueprint check` judges it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). From any repo, with a shelf clone beside it — no install:

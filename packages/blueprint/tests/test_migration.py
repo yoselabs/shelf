@@ -294,7 +294,7 @@ def test_text_counts_migration_decisions_with_audit_owner_requests() -> None:
     value = plan.build(audit(), supplied_entries()[:1], target="new-tag")
     output = plan.text(value)
     assert "need from the owner: 2 " in output
-    assert "blueprint plan prints the digest; the apply verb is slice .5" in output
+    assert "blueprint upgrade --approve <digest>" in output
 
 
 LEGACY_TEXT = (

@@ -1,0 +1,402 @@
+"""Reviewed upgrades publish together, refuse unsafe approval, and replay without writes."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import stat
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint import plan, shelf_sources, snapshot_patch, upgrade
+from blueprint.__main__ import main
+from blueprint.model import Profile
+from blueprint.runner import Run
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from blueprint.migration import MigrationPlan
+    from blueprint.migration_snapshot import Snapshot
+    from blueprint.testing import Repo
+
+
+@pytest.fixture(autouse=True)
+def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_COUNT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def _upgrade_fixture(repo: Path) -> MigrationPlan:
+    for folder in (repo, repo / "backend"):
+        folder.mkdir(exist_ok=True)
+        (folder / "pyproject.toml").write_bytes(
+            b'[tool.uv.sources]\r\nany-agent = { git = "https://github.com/yoselabs/shelf", '
+            b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" } # held\r\n'
+        )
+    (repo / "pyproject.toml").chmod(0o640)
+    return plan.build(Run(Profile("library", (), (), (), None), "", (), ()), repo=repo, target="blueprint-v1", projects=(".",))
+
+
+def _upgrade_tree(repo: Path) -> dict[str, bytes]:
+    return {p.relative_to(repo).as_posix(): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+
+
+def test_upgrade_applies_exact_snapshot_patch_and_preserves_mode(tmp_path: Path) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    expected = {
+        filename: snapshot_patch.patch(
+            data.decode(), snapshot_patch.edits_from_entries([e for e in proposal.entries if e.file == filename])
+        ).encode()
+        for filename, data in proposal.file_snapshots
+    }
+    outcome = upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert outcome.wrote == tuple(sorted(expected))
+    assert _upgrade_tree(tmp_path) == expected
+    assert stat.S_IMODE((tmp_path / "pyproject.toml").stat().st_mode) == 0o640
+
+
+@pytest.mark.parametrize("cause", ["stale", "edited", "blocked", "rename"])
+def test_upgrade_refuses_entire_invalid_patch(tmp_path: Path, cause: str) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    digest = proposal.digest
+    if cause == "edited":
+        path = tmp_path / "pyproject.toml"
+        path.write_bytes(path.read_bytes() + b"# edited\n")
+    elif cause in ("blocked", "rename"):
+        entry = proposal.entries[0]
+        entry = replace(entry, status="blocked") if cause == "blocked" else replace(entry, selector="rename")
+        proposal = replace(proposal, entries=(entry, *proposal.entries[1:]))
+        digest = proposal.digest
+    elif cause == "stale":
+        digest = "stale"
+    before = _upgrade_tree(tmp_path)
+    with pytest.raises(upgrade.PrepareError):
+        upgrade.apply(tmp_path, proposal, digest, no_git_check=True, env={})
+    assert _upgrade_tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("failed_write", [1, 2])
+def test_upgrade_rolls_back_partial_file_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_write: int) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    paths = set(tmp_path.rglob("*"))
+    real_write = os.pwrite
+    calls: list[int] = []
+
+    def fail_write(descriptor: int, data: bytes, offset: int) -> int:
+        calls.append(descriptor)
+        if len(calls) == failed_write:
+            assert os.fstat(descriptor).st_size > 0
+            real_write(descriptor, data[:10], offset)
+            message = "injected partial write failure"
+            raise OSError(message)
+        return real_write(descriptor, data, offset)
+
+    monkeypatch.setattr(os, "pwrite", fail_write)
+    with pytest.raises(OSError, match="injected partial write"):
+        upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert _upgrade_tree(tmp_path) == before
+    assert set(tmp_path.rglob("*")) == paths
+
+
+def test_upgrade_rolls_back_fsync_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    paths = set(tmp_path.rglob("*"))
+
+    real_fsync = upgrade._upgrade_flush
+    calls: list[int] = []
+
+    def fail_fsync(descriptor: int) -> None:
+        calls.append(descriptor)
+        if len(calls) == 1:
+            message = f"injected fsync failure: {descriptor}"
+            raise OSError(message)
+        real_fsync(descriptor)
+
+    monkeypatch.setattr(upgrade, "_upgrade_flush", fail_fsync)
+    with pytest.raises(OSError, match="fsync"):
+        upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert _upgrade_tree(tmp_path) == before
+    assert set(tmp_path.rglob("*")) == paths
+
+
+def test_upgrade_reports_unknown_file_and_continues_restores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    before = _upgrade_tree(tmp_path)
+    paths = set(tmp_path.rglob("*"))
+    real_write = os.pwrite
+    calls: list[int] = []
+
+    def fail_apply_and_restore(descriptor: int, data: bytes, offset: int) -> int:
+        calls.append(descriptor)
+        if len(calls) in (2, 3):
+            message = f"injected write failure {len(calls)}"
+            raise OSError(message)
+        return real_write(descriptor, data, offset)
+
+    monkeypatch.setattr(os, "pwrite", fail_apply_and_restore)
+    assert main(["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]) == 3
+    error = capsys.readouterr().err
+    assert "injected write failure 2" in error
+    assert "injected write failure 3" in error
+    assert "unknown state: pyproject.toml" in error
+    assert (tmp_path / "backend/pyproject.toml").read_bytes() == before["backend/pyproject.toml"]
+    assert len(calls) == 4
+    assert set(tmp_path.rglob("*")) == paths
+
+
+@pytest.mark.parametrize("replacement", ["symlink", "hardlink", "new-inode"])
+def test_upgrade_rechecks_destinations_after_prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: str) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    real_prepare = upgrade.migration_apply.prepare_patch
+
+    def replace_after_prepare(repo: Path, value: MigrationPlan, digest: str) -> dict[str, str]:
+        patches = real_prepare(repo, value, digest)
+        path = repo / "pyproject.toml"
+        original = path.read_bytes()
+        if replacement == "hardlink":
+            os.link(path, repo / "held")
+        else:
+            path.rename(repo / "held")
+            if replacement == "symlink":
+                path.symlink_to(repo / "held")
+            else:
+                path.write_bytes(original)
+        return patches
+
+    monkeypatch.setattr(upgrade.migration_apply, "prepare_patch", replace_after_prepare)
+    before = _upgrade_tree(tmp_path)
+    with pytest.raises(upgrade.PrepareError, match=r"path|hardlink|changed"):
+        upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert (tmp_path / "backend/pyproject.toml").read_bytes() == before["backend/pyproject.toml"]
+    assert (tmp_path / "held").read_bytes() == before["pyproject.toml"]
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_upgrade_cli_approval_replay_and_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+
+    base = ["upgrade", "--repo", str(tmp_path), "--no-git-check"]
+    before = _upgrade_tree(tmp_path)
+    assert main(base) == 0
+    text = capsys.readouterr().out
+    assert proposal.digest in text
+    assert f"blueprint upgrade --repo {tmp_path} --approve {proposal.digest} --no-git-check" in text
+    assert _upgrade_tree(tmp_path) == before
+    assert main([*base, "--approve", "stale"]) == 2
+    assert "stale" in capsys.readouterr().err
+    assert _upgrade_tree(tmp_path) == before
+    assert main([*base, "--approve", proposal.digest, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result == {"wrote": sorted(before), "target": proposal.target, "digest": proposal.digest}
+    identities = {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in tmp_path.rglob("pyproject.toml")}
+    assert main(base) == 0
+    assert "nothing to upgrade" in capsys.readouterr().out
+    assert main([*base, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["wrote"] == []
+    assert main([*base, "--approve", proposal.digest]) == 2
+    assert "stale" in capsys.readouterr().err
+    empty = plan.build(proposal.run, repo=tmp_path, target=proposal.target, projects=(".",))
+    assert main([*base, "--approve", empty.digest]) == 0
+    assert "nothing to upgrade" in capsys.readouterr().out
+    assert {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in identities} == identities
+
+
+def test_upgrade_help_and_unknown_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as help_exit:
+        main(["upgrade", "--help"])
+    assert help_exit.value.code == 0
+    assert "--approve" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as unknown_exit:
+        main(["upgrade", "--unknown"])
+    assert unknown_exit.value.code == 2
+
+
+@pytest.mark.parametrize("state", ["clean", "dirty", "staged", "untracked"])
+def test_upgrade_requires_head_recovery(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str
+) -> None:
+    proposal = _upgrade_fixture(repo.root)
+    repo.commit()
+    if state in ("dirty", "staged"):
+        path = repo.root / "pyproject.toml"
+        path.write_bytes(path.read_bytes() + b"# uncommitted\n")
+        if state == "staged":
+            repo.git("add", "pyproject.toml")
+    elif state == "untracked":
+        member = repo.root / "another"
+        member.mkdir()
+        (member / "pyproject.toml").write_bytes((repo.root / "pyproject.toml").read_bytes())
+    proposal = plan.build(proposal.run, repo=repo.root, target=proposal.target, projects=(".",))
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    before = _upgrade_tree(repo.root)
+    code = main(["upgrade", "--repo", str(repo.root), "--approve", proposal.digest])
+    if state == "clean":
+        assert code == 0
+        assert "wrote" in capsys.readouterr().out
+    else:
+        assert code == 2
+        assert "git HEAD" in capsys.readouterr().err
+        assert _upgrade_tree(repo.root) == before
+
+
+def test_upgrade_requires_git_unless_explicitly_unsafe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    before = _upgrade_tree(tmp_path)
+    base = ["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest]
+    assert main(base) == 2
+    assert "not a git repository: cannot guarantee recovery" in capsys.readouterr().err
+    assert _upgrade_tree(tmp_path) == before
+    assert main([*base, "--no-git-check"]) == 0
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_upgrade_flushes_for_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    full: list[int] = []
+    ordinary: list[int] = []
+    if platform == "linux":
+        monkeypatch.delattr(fcntl, "F_FULLFSYNC")
+    monkeypatch.setattr(os, "fsync", ordinary.append)
+
+    def full_flush(descriptor: int, operation: int) -> int:
+        assert operation == fcntl.F_FULLFSYNC
+        full.append(descriptor)
+        return 0
+
+    monkeypatch.setattr(fcntl, "fcntl", full_flush)
+    upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert len(full) == (2 if platform == "darwin" else 0)
+    assert len(ordinary) == (0 if platform == "darwin" else 2)
+
+
+@pytest.mark.parametrize("moment", ["before-first", "after-first"])
+def test_upgrade_reverifies_original_bytes_before_each_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moment: str) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    paths = set(tmp_path.rglob("*"))
+    real_snapshot = upgrade.read_snapshot
+    real_pwrite = os.pwrite
+    reads: list[str] = []
+    changed = tmp_path / ("backend/pyproject.toml" if moment == "before-first" else "pyproject.toml")
+    original_inode = changed.stat().st_ino
+    edited = changed.read_bytes() + b"# concurrent edit\n"
+
+    def edit_after_preflight(repo: Path, filename: str) -> Snapshot:
+        snapshot = real_snapshot(repo, filename)
+        reads.append(filename)
+        if len(reads) == 4 and moment == "before-first":
+            changed.write_bytes(edited)
+        return snapshot
+
+    def edit_after_first_write(descriptor: int, data: bytes, offset: int) -> int:
+        count = real_pwrite(descriptor, data, offset)
+        if moment == "after-first" and changed.read_bytes() != edited:
+            changed.write_bytes(edited)
+        return count
+
+    monkeypatch.setattr(upgrade, "read_snapshot", edit_after_preflight)
+    monkeypatch.setattr(os, "pwrite", edit_after_first_write)
+    with pytest.raises(upgrade.PrepareError, match="changed"):
+        upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert changed.stat().st_ino == original_inode
+    assert changed.read_bytes() == edited
+    other = "pyproject.toml" if moment == "before-first" else "backend/pyproject.toml"
+    assert (tmp_path / other).read_bytes() == before[other]
+    assert set(tmp_path.rglob("*")) == paths
+
+
+@pytest.mark.parametrize("kind", ["informational", "blocked", "unsupported"])
+def test_upgrade_preview_never_offers_unusable_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    entry = proposal.entries[0]
+    if kind == "informational":
+        proposal = replace(proposal, entries=(proposal.entries[-1],))
+    elif kind == "blocked":
+        proposal = replace(proposal, entries=(replace(entry, status="blocked", reason="held owner decision"),))
+    else:
+        proposal = replace(proposal, entries=(replace(entry, selector="rename"),))
+    monkeypatch.setattr(plan, "build", lambda *args, **kwargs: proposal)
+    before = _upgrade_tree(tmp_path)
+    assert main(["upgrade", "--repo", str(tmp_path)]) == (0 if kind == "informational" else 2)
+    captured = capsys.readouterr()
+    assert "--approve" not in captured.out
+    assert ("nothing to upgrade" in captured.out) if kind == "informational" else (kind in captured.err)
+    assert _upgrade_tree(tmp_path) == before
+
+
+def test_upgrade_broken_stdout_after_success_stays_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+
+    def broken_output(text: str) -> int:
+        message = "closed output pipe"
+        raise BrokenPipeError(message)
+
+    monkeypatch.setattr(upgrade.sys.stdout, "write", broken_output)
+    assert main(["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]) == 0
+    assert "closed output pipe" in capsys.readouterr().err
+    assert b"blueprint-v1" in (tmp_path / "pyproject.toml").read_bytes()
+
+
+def test_upgrade_locates_and_limits_nested_project(repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    proposal = _upgrade_fixture(repo.root)
+    (repo.root / "pyproject.toml").write_bytes(b'[project]\nname = "root"\nversion = "0"\n')
+    repo.commit()
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    before = (repo.root / "pyproject.toml").read_bytes()
+    base = ["upgrade", "--repo", str(repo.root / "backend"), "--json"]
+    assert main(base) == 0
+    preview = json.loads(capsys.readouterr().out)
+    scoped = plan.build(proposal.run, repo=repo.root, target=proposal.target, projects=("backend",))
+    assert preview["digest"] == scoped.digest
+    assert main([*base, "--approve", preview["digest"]]) == 0
+    assert json.loads(capsys.readouterr().out)["wrote"] == ["backend/pyproject.toml"]
+    assert (repo.root / "pyproject.toml").read_bytes() == before
+
+
+@pytest.mark.parametrize("target", ["blueprint-v1", "blueprint-v123456789"])
+def test_upgrade_short_writes_finish_before_shortening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    proposal = plan.build(proposal.run, repo=tmp_path, target=target, projects=(".",))
+    before = _upgrade_tree(tmp_path)
+    real_pwrite = os.pwrite
+    real_truncate = os.ftruncate
+    written: dict[int, int] = {}
+
+    def short_write(descriptor: int, data: bytes, offset: int) -> int:
+        assert os.fstat(descriptor).st_size > 0
+        assert offset == written.get(descriptor, 0)
+        count = real_pwrite(descriptor, data[:5], offset)
+        written[descriptor] = offset + count
+        return count
+
+    def shorten_after_write(descriptor: int, length: int) -> None:
+        assert length == written[descriptor]
+        assert length > 0
+        real_truncate(descriptor, length)
+
+    monkeypatch.setattr(os, "pwrite", short_write)
+    monkeypatch.setattr(os, "ftruncate", shorten_after_write)
+    upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+    assert _upgrade_tree(tmp_path) == {filename: data.replace(b"blueprint-v0.1", target.encode()) for filename, data in before.items()}

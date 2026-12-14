@@ -24,7 +24,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report
+from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, upgrade
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.projects import locate
 from blueprint.runner import run, run_audit, scoped
@@ -57,6 +57,11 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     pln.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     pln.add_argument("--audit", action="store_true", help="include the audit-only checkpoints")
     pln.add_argument("--json", action="store_true", help="print JSON")
+    upg = sub.add_parser("upgrade", help="publish the reviewed snapshot migration (lock/sync/render follow in slice 5b)")
+    upg.add_argument("--repo", default=".", type=Path, help="the repository root (default: cwd)")
+    upg.add_argument("--approve", metavar="DIGEST", help="approve exactly this live plan digest")
+    upg.add_argument("--no-git-check", action="store_true", help="unsafe: skip verification of a clean git HEAD recovery copy")
+    upg.add_argument("--json", action="store_true", help="print JSON")
     rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
     rly.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rly.add_argument("--bead", action="append", default=[], metavar="ID=TITLE", help="a bead filed in the shelf (repeat)")
@@ -72,7 +77,7 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="command", required=True, metavar="{init,check,plan,relay,gate}")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="{init,check,plan,upgrade,relay,gate}")
     ini = sub.add_parser("init", help="set the repo up: detect, audit, plan, write only what is missing; ends with what it could not")
     ini.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ini.add_argument("--beads", action="store_true", help="also set up beads (`bd init --skip-hooks`); init only suggests it otherwise")
@@ -202,6 +207,10 @@ def _plan_verb(args: argparse.Namespace) -> int:
     return 0
 
 
+def _upgrade_verb(args: argparse.Namespace) -> int:
+    return upgrade.command(args.repo, args.approve, as_json=args.json, no_git_check=args.no_git_check, env=os.environ)
+
+
 def _relay(args: argparse.Namespace) -> int:
     root, project = locate(args.repo.expanduser(), os.environ)
     text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011 -- the owner's calendar
@@ -311,7 +320,7 @@ _GATE_STEPS = {
 
 
 # The verbs with one handler each; `check` and `init` stay in `main`.
-_VERBS = {"plan": _plan_verb, "relay": _relay}
+_VERBS = {"plan": _plan_verb, "relay": _relay, "upgrade": _upgrade_verb}
 
 
 if __name__ == "__main__":

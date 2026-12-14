@@ -1,0 +1,253 @@
+"""Publish approved patches in place, verifying touched files are clean against git HEAD first.
+
+Writes never truncate a file to empty: a kill mid-write can leave one file partly new.
+Recover with `git checkout -- <file>`; this verb never commits. Rerun `blueprint plan`
+to see the remaining plan. In-process failures roll back; failed restores name unknown
+files and exit 3. `--no-git-check` is unsafe: original bytes may have no recovery copy.
+Lock/sync/render validation joins in slice 5b.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shlex
+import stat
+import subprocess
+import sys
+from contextlib import ExitStack
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from blueprint import migration_apply, plan
+from blueprint.errors import BlueprintError
+from blueprint.migration_snapshot import PrepareError, read_snapshot
+from blueprint.model import Profile, without_git_location
+from blueprint.projects import locate
+from blueprint.runner import Run
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from blueprint.migration import MigrationPlan
+
+
+@dataclass(frozen=True)
+class Upgraded:
+    """Published files and the approval that authorized them."""
+
+    wrote: tuple[str, ...]
+    target: str
+    digest: str
+    approve: str | None = None
+
+
+@dataclass(frozen=True)
+class UpgradeRefused:
+    """A failure reported by the command boundary."""
+
+    error: str
+    code: int = 2
+
+
+class UpgradeRecoveryError(ExceptionGroup, BlueprintError):
+    """Publication failed and at least one original could not be restored."""
+
+
+@dataclass
+class _UpgradeDestination:
+    filename: str
+    parent: int
+    name: str
+    original: bytes
+    identity: tuple[int, int, int]
+    descriptor: int
+    written: bool = False
+
+    def verify_identity(self) -> None:
+        opened = os.fstat(self.descriptor)
+        named = os.stat(self.name, dir_fd=self.parent, follow_symlinks=False)
+        for info in (opened, named):
+            if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino, info.st_nlink) != self.identity or info.st_nlink != 1:
+                message = f"migration destination identity changed: {self.filename}"
+                raise PrepareError(message)
+
+    def verify(self, repo: Path) -> None:
+        snapshot = read_snapshot(repo, self.filename)
+        self.verify_identity()
+        if snapshot.identity != self.identity or snapshot.data != self.original:
+            message = f"migration destination changed before publication: {self.filename}"
+            raise PrepareError(message)
+
+    def write(self, data: bytes) -> None:
+        self.verify_identity()
+        # The first pwrite can partially mutate: rollback must include even a failed first call.
+        self.written = True
+        _upgrade_write(self.descriptor, data)
+
+    def restore(self) -> None:
+        self.verify_identity()
+        _upgrade_write(self.descriptor, self.original)
+
+
+def _upgrade_write(descriptor: int, data: bytes) -> None:
+    original_length = os.fstat(descriptor).st_size
+    offset = 0
+    while offset < len(data):
+        count = os.pwrite(descriptor, data[offset:], offset)
+        if count <= 0:
+            message = "migration write made no progress"
+            raise OSError(message)
+        offset += count
+    if len(data) < original_length:
+        os.ftruncate(descriptor, len(data))
+    _upgrade_flush(descriptor)
+
+
+def _upgrade_flush(descriptor: int) -> None:
+    if hasattr(fcntl, "F_FULLFSYNC"):
+        fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
+    else:
+        os.fsync(descriptor)
+
+
+def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> None:
+    environment = {**without_git_location(env), "LC_ALL": "C", "GIT_LITERAL_PATHSPECS": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    status = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", *paths],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+        env=environment,
+    )
+    if status.returncode:
+        message = (
+            "not a git repository: cannot guarantee recovery"
+            if "not a git repository" in status.stderr
+            else f"cannot verify git HEAD recovery: {status.stderr.strip()}"
+        )
+        raise PrepareError(message)
+    if status.stdout.strip():
+        message = f"migration files are not clean against git HEAD: {status.stdout.strip()}"
+        raise PrepareError(message)
+    tracked = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", *paths],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+        env=environment,
+    )
+    if tracked.returncode:
+        message = f"migration files have no recovery copy in git HEAD: {tracked.stderr.strip()}"
+        raise PrepareError(message)
+
+
+def _upgrade_destination(repo: Path, filename: str, proposal: MigrationPlan, stack: ExitStack) -> _UpgradeDestination:
+    snapshot = read_snapshot(repo, filename)
+    if snapshot.data != dict(proposal.file_snapshots)[filename] or snapshot.identity != dict(proposal.file_identities)[filename]:
+        message = f"migration destination changed after approval: {filename}"
+        raise PrepareError(message)
+    parent = os.open(repo, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    stack.callback(os.close, parent)
+    relative = Path(filename)
+    for part in relative.parts[:-1]:
+        parent = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        stack.callback(os.close, parent)
+    descriptor = os.open(relative.name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=parent)
+    stack.callback(os.close, descriptor)
+    destination = _UpgradeDestination(filename, parent, relative.name, snapshot.data, snapshot.identity, descriptor)
+    destination.verify(repo)
+    return destination
+
+
+def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseException) -> None:
+    errors: list[Exception] = []
+    for destination in reversed(destinations):
+        try:
+            if destination.written:
+                destination.restore()
+        except (OSError, PrepareError) as error:
+            message = f"unknown state: {destination.filename}; restore failed: {error}"
+            errors.append(OSError(message))
+    if errors:
+        message = f"upgrade publication failed: {failure}; " + "; ".join(str(error) for error in errors)
+        if isinstance(failure, Exception):
+            raise UpgradeRecoveryError(message, [failure, *errors])
+        raise BaseExceptionGroup(message, [failure, *errors])
+
+
+def apply(repo: Path, proposal: MigrationPlan, approved_digest: str, *, no_git_check: bool, env: Mapping[str, str]) -> Upgraded:
+    """Preflight every destination, write through pinned descriptors and roll back in-process failures."""
+    if approved_digest != proposal.digest:
+        message = "stale migration digest: regenerate and approve the plan"
+        raise PrepareError(message)
+    if not any(entry.status != "informational" for entry in proposal.entries):
+        return Upgraded((), proposal.target, proposal.digest)
+    patches = migration_apply.prepare_patch(repo, proposal, approved_digest)
+    if patches and not no_git_check:
+        _upgrade_git_clean(repo, sorted(patches), env)
+    # Slice 5b validates staged lock/sync/render outputs here, before any destination is published.
+    with ExitStack() as stack:
+        destinations = [_upgrade_destination(repo, filename, proposal, stack) for filename in sorted(patches)]
+        try:
+            for destination in destinations:
+                destination.verify(repo)
+            for destination in destinations:
+                destination.verify(repo)
+                destination.write(patches[destination.filename].encode("utf-8"))
+        except BaseException as error:
+            _upgrade_recover(destinations, error)
+            raise
+    return Upgraded(tuple(sorted(patches)), proposal.target, proposal.digest)
+
+
+def _upgrade_command(
+    repository: Path, approved_digest: str | None, *, no_git_check: bool, env: Mapping[str, str]
+) -> Upgraded | UpgradeRefused:
+    try:
+        repo, project = locate(repository.expanduser(), env)
+        # Audit findings do not enter the migration digest; only run the migration's read-only discovery.
+        audit = Run(Profile("library", (), (), (), None), "", (), ())
+        proposal = plan.build(audit, repo=repo, projects=(project,))
+        if approved_digest is not None:
+            return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
+        if not any(entry.status != "informational" for entry in proposal.entries):
+            return Upgraded((), proposal.target, proposal.digest)
+        patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
+        if not patches:
+            return Upgraded((), proposal.target, proposal.digest)
+        command = f"blueprint upgrade --repo {shlex.quote(str(repository))} --approve {proposal.digest}"
+        if no_git_check:
+            command += " --no-git-check"
+        return Upgraded((), proposal.target, proposal.digest, command)
+    except UpgradeRecoveryError as error:
+        return UpgradeRefused(str(error), 3)
+    except (PrepareError, OSError, ValueError, subprocess.SubprocessError) as error:
+        return UpgradeRefused(str(error))
+
+
+def command(repository: Path, approved_digest: str | None, *, as_json: bool, no_git_check: bool, env: Mapping[str, str]) -> int:
+    """CLI edge: print typed success or refusal, preserving the failure cause."""
+    outcome = _upgrade_command(repository, approved_digest, no_git_check=no_git_check, env=env)
+    if isinstance(outcome, UpgradeRefused):
+        sys.stderr.write(f"upgrade: {outcome.error}\n")
+        return outcome.code
+    _upgrade_output(outcome, as_json=as_json)
+    return 0
+
+
+def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
+    data: dict[str, object] = {"wrote": outcome.wrote, "target": outcome.target, "digest": outcome.digest}
+    message = "\n".join(f"wrote {path}" for path in outcome.wrote) if outcome.wrote else "nothing to upgrade"
+    if outcome.approve is not None:
+        data["approve"] = outcome.approve
+        message = f"upgrade digest: {outcome.digest}\n{outcome.approve}"
+    try:
+        sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError as error:
+        sys.stderr.write(f"upgrade output unavailable after success: {error}\n")

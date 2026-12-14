@@ -8,6 +8,9 @@
 - Name unreadable templates and directory AGENTS.md failures without tracebacks; keep unavailable-template notices out of check's exit-code problems (shelf-nbmm.32).
 - Read and validate every linked template before writes, including bad UTF-8, denied reads and missing stack templates absent from the manifest (shelf-nbmm.23).
 - Preserve scoped overrides when their checkpoint is unchecked instead of recommending deletion without a judgment (shelf-nbmm.22).
+- Verify clean git HEAD recovery before upgrades; write before shortening, fully flush on macOS, report failed restores as exit 3, and make approval replay and previews precise (shelf-nbmm.5).
+
+- Add digest-approved `blueprint upgrade` with descriptor-validated in-place writes, in-process rollback and idempotent replay; lock/sync/render follow in slice 5b (shelf-nbmm.5).
 
 - Rebuild migrations before approval, bind parsed bytes and file identities, reject linked paths and split workspace decisions, and remove init's obsolete pin writer (shelf-nbmm.39).
 
