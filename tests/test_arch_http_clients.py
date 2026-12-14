@@ -8,6 +8,8 @@ no overall timeout budget, redirects unchecked, body unbounded.
 import ast
 from pathlib import Path
 
+import pytest
+
 _ROOT = Path(__file__).resolve().parent.parent
 _PACKAGES = _ROOT / "packages"
 _CLIENTS = {"Client", "AsyncClient"}
@@ -64,6 +66,10 @@ def _violations(packages: Path) -> set[str]:
     return {rel for rel in bare_client_files(packages) if not rel.startswith(_SOURCE_OWNERS) and rel not in _TEST_FILES}
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="a static scan of every source and test file in the repo: 6-7 s alone, 3x that while the gate runs everything",
+)
 def test_bare_httpx_clients_live_only_in_the_two_owners_and_listed_tests() -> None:
     assert _violations(_PACKAGES) == set(), "a bare httpx client outside mcp-call/verbs: use http-fetch or state why here"
 

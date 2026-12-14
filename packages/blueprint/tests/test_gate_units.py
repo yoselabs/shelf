@@ -142,6 +142,10 @@ def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
 
 
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov", ""])
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_test_processes_honor_configured_args_marks_and_environment(repo: Repo, tmp_path: Path, mode: str) -> None:
     _app(repo)
     settings = '\npytest-args = ["-q", "--override-ini=markers=skipme: excluded"]\nmarks = "not skipme"'
@@ -233,6 +237,10 @@ def test_units_with_coverage_run_through_the_unit_runner(repo: Repo) -> None:
     assert test[test.index("--") + 1 :][1:3] == ["-m", "blueprint.unit_runner"]
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_a_green_run_caches_each_units_data_and_combines_it_whole_repo(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     config = gate_units.load(repo.root)
@@ -243,6 +251,10 @@ def test_a_green_run_caches_each_units_data_and_combines_it_whole_repo(repo: Rep
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     config = gate_units.load(repo.root)
@@ -274,6 +286,10 @@ def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: P
     assert not list(cache.glob("*.cov"))
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_the_floor_fails_when_the_combined_coverage_is_under_it(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT.replace("floor = 50", "floor = 100"))
@@ -377,6 +393,10 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
     assert _keys(repo)["ui"] == before["ui"]
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT + "parallel = true\n")
@@ -640,6 +660,10 @@ def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
     assert "ui::lint" in evidence
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
+)
 def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write(
