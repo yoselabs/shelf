@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Block missing selected-extra metadata and invalid rename policies; preserve live package changes, reject comparison-key collisions and name incomplete lock entries (shelf-nbmm.38).
+
+- Fix extra selection certainty, missing conditional closures, shelf-specific fork detection, exact repository matching and release policy/manifest validation (shelf-nbmm.38).
+
+- Fix release impact traversal for conditional shelf paths, selected extras, dependency dev groups, source identity, renames and resolution forks; validate removal policy and unknown digests (shelf-nbmm.38).
+
+- Add pure release inventory and scoped runtime/tool impact projections, with content digests and explicit uncertainty blockers (shelf-nbmm.38).
+
 - Refuse no-op and invalid UTF-8 snapshot edits, verify original byte ranges, and share a Blueprint exception base (shelf-nbmm.37).
 
 - Add pure snapshot patches that verify selected TOML string tokens and preserve every byte outside approved spans (shelf-nbmm.37).
