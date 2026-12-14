@@ -62,9 +62,9 @@ def extra_steps(repo: Path) -> tuple[str, ...]:
     return gate(repo).steps
 
 
-def generated(repo: Path) -> tuple[config.Generated, ...]:
+def generated(repo: Path, *, settings: config.GateConfig | None = None) -> tuple[config.Generated, ...]:
     """The `[[tool.blueprint.gate.generated]]` entries that name a generator, a command with `{out}` and outputs."""
-    return tuple(g for g in gate(repo).generated if g.name and "{out}" in g.command and g.outputs)
+    return tuple(g for g in (settings or gate(repo)).generated if g.name and "{out}" in g.command and g.outputs)
 
 
 def release_gate(repo: Path) -> bool:
