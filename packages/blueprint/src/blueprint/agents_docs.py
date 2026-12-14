@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import tomllib
+from errno import ELOOP
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -43,16 +44,26 @@ def _failure(path: str, action: str, exc: UnicodeDecodeError | OSError) -> Modul
 def _writable_container(target: Path) -> bool:
     parent = target.parent
     while not parent.exists():
+        if parent.is_symlink():
+            return False
         parent = parent.parent
     return parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
 
 
 def require_writable(repo: Path, path: str) -> None:
     """Refuse an unwritable render target before any mutation, including missing parent folders."""
-    target = repo / path
+    named = repo / path
+    try:
+        target = named.resolve()
+    except (OSError, RuntimeError) as exc:
+        reason = exc if isinstance(exc, OSError) else OSError(ELOOP, "symlink loop")
+        raise _failure(path, "write", reason) from exc
     if target.is_dir():
         raise _failure(path, "write", IsADirectoryError(21, "is a directory"))
-    writable = os.access(target, os.W_OK) if target.exists() else _writable_container(target)
+    if named.is_symlink() and not target.parent.is_dir():
+        raise _failure(path, "write", FileNotFoundError(2, "symlink destination parent does not exist"))
+    container = target if named.is_symlink() else named
+    writable = os.access(target, os.W_OK) if target.exists() else _writable_container(container)
     if not writable:
         raise _failure(path, "write", PermissionError(13, "permission denied"))
 
@@ -60,6 +71,8 @@ def require_writable(repo: Path, path: str) -> None:
 def require_writable_directory(repo: Path, path: str) -> None:
     """Refuse a planned directory that cannot be created or populated."""
     target = repo / path
+    if target.is_symlink() and not target.exists():
+        raise _failure(path, "write", FileExistsError(17, "dangling directory symlink"))
     if target.exists() and not target.is_dir():
         raise _failure(path, "write", NotADirectoryError(20, "not a directory"))
     writable = os.access(target, os.W_OK | os.X_OK) if target.exists() else _writable_container(target)

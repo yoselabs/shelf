@@ -42,20 +42,23 @@ _PROTECTED = (
 )
 
 
-def has_size(repo: Path) -> bool:
+def has_size(repo: Path, *, pyproject_text: str | None = None) -> bool:
     """Whether the Python stack's pyproject.toml declares `[tool.shelf-size]`."""
     manifest = config.manifest(repo)
-    return manifest.is_file() and bool(toml_table(tomllib.loads(manifest.read_text(encoding="utf-8")), "tool", "shelf-size"))
+    if pyproject_text is None and not manifest.is_file():
+        return False
+    text = manifest.read_text(encoding="utf-8") if pyproject_text is None else pyproject_text
+    return bool(toml_table(tomllib.loads(text), "tool", "shelf-size"))
 
 
-def steps(repo: Path) -> tuple[str, ...]:
+def steps(repo: Path, *, pyproject_text: str | None = None) -> tuple[str, ...]:
     """The steps this repo's declared data call for, in a fixed order."""
-    return (*((SIZE,) if has_size(repo) else ()), *((PROTECTED,) if values.protected_paths(repo) else ()))
+    return (*((SIZE,) if has_size(repo, pyproject_text=pyproject_text) else ()), *((PROTECTED,) if values.protected_paths(repo) else ()))
 
 
-def render(repo: Path) -> str | None:
+def render(repo: Path, *, pyproject_text: str | None = None) -> str | None:
     """The part's text, or None when the repo declares neither."""
-    wanted = steps(repo)
+    wanted = steps(repo, pyproject_text=pyproject_text)
     if not wanted:
         return None
     return _HEADER + "\n".join(text for step, text in ((SIZE, _SIZE), (PROTECTED, _PROTECTED)) if step in wanted)

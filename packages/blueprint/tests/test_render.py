@@ -13,7 +13,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import render
+from blueprint import render, template
 from blueprint.__main__ import main
 from blueprint.concerns.gate import gate_inputs
 
@@ -25,9 +25,43 @@ if TYPE_CHECKING:
 needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 
 
+def test_missing_templates_raise_for_library_and_exit_two_for_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.20: translation belongs at the CLI entry."""
+    (tmp_path / "AGENTS.md").write_text("<!-- blueprint:begin -->\n<!-- blueprint:end -->\n")
+    monkeypatch.setattr(template, "templates_dir", lambda: None)
+    with pytest.raises(ModuleNotFoundError) as stopped:
+        render.write(tmp_path)
+    assert main(["gate", "render", "--repo", str(tmp_path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"render: {stopped.value}\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["AGENTS.md"]
+
+
 def _python(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")
+
+
+def test_planned_manifest_renders_against_the_live_tree_without_writes(repo: Repo) -> None:
+    _python(repo)
+    repo.write("Dockerfile", "FROM python:3.12\n")
+    manifest = repo.root / "pyproject.toml"
+    original = manifest.read_text()
+    before = render.parts(repo.root)
+    assert render.parts(repo.root, pyproject_text=original) == before
+    planned = original + (
+        '\n[tool.shelf-size]\nfile-lines = 800\n[tool.importlinter]\nroot_packages = ["example"]\n'
+        '[tool.blueprint.gate]\nsteps = ["custom"]\nrelease-gate = true\nimage-pins = true\n'
+        '[[tool.blueprint.gate.generated]]\nname = "schema"\ncommand = "echo {out}"\noutputs = ["schema.json"]\n'
+    )
+    rendered = render.parts(repo.root, pyproject_text=planned)
+    assert manifest.read_text() == original
+    assert render.parts(repo.root) == before
+    manifest.write_text(planned)
+    assert rendered == render.parts(repo.root)
 
 
 def _python_and_shell(repo: Repo) -> None:

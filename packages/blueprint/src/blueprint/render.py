@@ -127,27 +127,28 @@ def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> 
     return "--invoked-from {{ invocation_directory() }} " + "".join(out)
 
 
-def parts(repo: Path) -> dict[str, str]:
+def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """`{path relative to the repo: text}` of every part this repo's stacks call for."""
+    settings = gate_py.gate(repo) if pyproject_text is None else config.parse_tool(tomllib.loads(pyproject_text))[0].gate
     stack_parts = _stack_parts(repo)
     node = node_gate.plan(repo)
-    contracts = _import_contracts(repo)
-    images = images_gate.render(repo)
+    contracts = _import_contracts(repo, pyproject_text=pyproject_text)
+    images = images_gate.render(repo, settings=settings)
     workflows = workflows_gate.render(repo)
-    guards = guards_gate.render(repo)
-    generated = gate_py.generated(repo)
+    guards = guards_gate.render(repo, pyproject_text=pyproject_text)
+    generated = gate_py.generated(repo, settings=settings)
     steps = [
         *_COMMON_STEPS,
         *(step for name, group in stack_parts for step in (*group, *(("arch",) if name == "python" and contracts else ()))),
         *(node.steps if node else ()),
         *((images_gate.STEP,) if images else ()),
         *((workflows_gate.STEP,) if workflows else ()),
-        *guards_gate.steps(repo),
+        *guards_gate.steps(repo, pyproject_text=pyproject_text),
         *(f"generated-{g.name}" for g in generated),
-        *gate_py.extra_steps(repo),
+        *settings.steps,
     ]
     steps = list(dict.fromkeys(steps))
-    release = _release_gate(repo)
+    release = _release_gate(repo, settings)
     node_whole = node.whole if node else {}
     whole: list[str] = [_WHOLE.get(s, node_whole.get(s, s)) for s in steps] if release else []
     base = (_TEMPLATES / "base.just").read_text()
@@ -196,7 +197,7 @@ def parts(repo: Path) -> dict[str, str]:
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
-    if gate_py.adr_index(repo) and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
+    if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered
 
@@ -231,14 +232,14 @@ def _python_root(repo: Path) -> Path:
     return repo / _python_folder(repo)
 
 
-def _import_contracts(repo: Path) -> bool:
+def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
     """Whether the repo declares import-linter contracts: `[tool.importlinter]` in the root pyproject.toml, or a `.importlinter` file."""
     if (_python_root(repo) / ".importlinter").is_file():
         return True
     pyproject = gate_py.manifest(repo)
-    if not pyproject.is_file():
+    if pyproject_text is None and not pyproject.is_file():
         return False
-    tool = tomllib.loads(pyproject.read_text()).get("tool", {})
+    tool = tomllib.loads(pyproject.read_text() if pyproject_text is None else pyproject_text).get("tool", {})
     return isinstance(tool, dict) and "importlinter" in tool
 
 
@@ -302,10 +303,10 @@ def _quote(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _release_gate(repo: Path) -> bool:
+def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
     """The release gate is rendered when the repo opts in, or when a recipe of its own needs `check-all` (`tag: check-all`):
     dropping it then left just refusing the whole justfile ("unknown dependency")."""
-    return gate_py.release_gate(repo) or "check-all" in _referenced_recipes(own_recipe_text_with_modules(repo))
+    return settings.release_gate or "check-all" in _referenced_recipes(own_recipe_text_with_modules(repo))
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:

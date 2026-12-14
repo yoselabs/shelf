@@ -20,6 +20,8 @@ from blueprint.profile import detect_stacks
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.config import GateConfig
+
 STEP = "images"
 _DOCKERFILES = "'*Dockerfile' '*Dockerfile.*' '*Containerfile'"
 _COMPOSES = "'*compose*.yml' '*compose*.yaml'"
@@ -33,7 +35,7 @@ _HEADER = (
 )
 
 
-def render(repo: Path) -> str | None:
+def render(repo: Path, *, settings: GateConfig | None = None) -> str | None:
     """The part's text, or None when the repo tracks neither a Dockerfile nor a compose file."""
     stacks = detect_stacks(repo)
     dockerfiles, composes = "dockerfile" in stacks, "compose" in stacks
@@ -47,9 +49,9 @@ def render(repo: Path) -> str | None:
         "rc=0",
     ]
     if dockerfiles:
-        lines += _dockerfile_lines(repo)
+        lines += _dockerfile_lines(repo, settings or gate_py.gate(repo))
     if composes:
-        lines += _compose_lines(repo)
+        lines += _compose_lines(repo, settings or gate_py.gate(repo))
     lines.append('exit "$rc"')
     body = "\n".join(f"    {line}" for line in lines)
     kinds = " and ".join(
@@ -74,9 +76,8 @@ def _flag(repo: Path, tool: str, flag: str, rel: str) -> str:
     return f"{tool} {flag} {rel}" if (repo / rel).is_file() else tool
 
 
-def _dockerfile_lines(repo: Path) -> list[str]:
+def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:
     files = f"git ls-files -z {_DOCKERFILES} | {{ grep -zv '\\.dockerignore$' || true; }}"
-    gate = gate_py.gate(repo)
     lines = []
     if gate.image_pins:
         flags = "".join(f" --context {shlex.quote(c)}" for c in gate.image_pin_contexts)
@@ -90,9 +91,8 @@ def _dockerfile_lines(repo: Path) -> list[str]:
     return lines
 
 
-def _compose_lines(repo: Path) -> list[str]:
+def _compose_lines(repo: Path, gate: GateConfig) -> list[str]:
     files = f"git ls-files -z {_COMPOSES}"
-    gate = gate_py.gate(repo)
     pins = []
     if gate.image_pins:
         flags = "".join(f" --exempt {shlex.quote(e)}" for e in gate.image_pin_exempt)
