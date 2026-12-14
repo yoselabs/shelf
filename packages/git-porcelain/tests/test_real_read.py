@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
+from contract_support import needs_raw_names
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -387,6 +388,7 @@ def test_revision_listings_preserve_distinct_non_utf8_names(
         (b"d\xff\r*.tmp\rx", b"*.tmp\n", b"outside/x.tmp", False),
     ],
 )
+@needs_raw_names
 def test_dirty_base_ignore_rules_preserve_non_utf8_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, width: int, folder: bytes, rules: bytes, untracked: bytes, matched: bool
 ) -> None:
