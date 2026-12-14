@@ -51,7 +51,9 @@ _ALLOWED = {
             "tools/preset_refresh/preset_refresh.py": "a repo tool script, run by `just`: takes no arguments, argparse only serves --help",
             "tools/corpus_diff/corpus_diff.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
             "tools/consumer_smoke/consumer_smoke.py": "a repo tool script, run by hand before a release: stdlib only, no workspace import",
-            "tools/release_blueprint/release_blueprint.py": "a repo tool script, run by hand at a release: stdlib only, no import",
+            "tools/release_blueprint/release_blueprint.py": (
+                "release tool uses workspace blueprint.release_inventory with stdlib argparse, independent of verb-cli"
+            ),
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/verbs/src/verbs/_cli.py": "a type annotation only (`parser`'s return type); the CLI is built on verb-cli",
             "packages/gate-runner/src/gate_runner/cli.py": (
