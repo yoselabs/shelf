@@ -14,7 +14,8 @@ _ITEM = re.compile(r"^( *)- ")
 
 
 def _is_top_key(line: str, key: str) -> bool:
-    return re.match(rf"^(?:{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?:\s|$)", line) is not None
+    rendered = dump({key: None}).removesuffix(":\n")
+    return re.match(rf"^(?:{re.escape(rendered)}|{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?:\s|$)", line) is not None
 
 
 def _block_end(lines: list[str], start: int) -> int:
@@ -49,10 +50,10 @@ def append_item(text: str, key: str, item: object) -> str:
         lines[-1] += "\n"
     at = next((i for i, line in enumerate(lines) if _is_top_key(line, key)), None)
     if at is None:
-        lines.append(f"{key}:\n")
+        lines.append(dump({key: None}))
         at = len(lines) - 1
     elif current is not None and not current:
-        lines[at] = f"{key}:\n"
+        lines[at] = dump({key: None})
     end = _block_end(lines, at)
     found = next((m for m in map(_ITEM.match, lines[at + 1 : end]) if m), None)
     indent = found.group(1) if found else "  "

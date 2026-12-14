@@ -19,6 +19,7 @@ from any_yaml import (
     read,
     write,
 )
+from ruamel.yaml.scalarstring import LiteralScalarString
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,6 +64,62 @@ def test_yaml_line_breaks_round_trip(line_break: str) -> None:
     assert load(flow_lines(data)) == data
     assert load(merge_text("# authored\nprose: old\n", data)) == data
     assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+@pytest.mark.parametrize("length", [990, 995, 999, 1000, 1001, 1010])
+def test_yaml_line_breaks_at_wrap_boundary_keep_spaces(line_break: str, length: int) -> None:
+    text = "x" * length + line_break + "b c"
+    assert load(dump(text)) == text
+    assert load(dump({"v": text})) == {"v": text}
+
+
+@pytest.mark.parametrize("anchor", ["", "&words "])
+def test_merge3_preserves_folded_scalars_and_aliases(anchor: str) -> None:
+    existing = f"v: {anchor}>\n  one\n  two\n"
+    if anchor:
+        existing += "alias: *words\n"
+    rendered = merge3_text(existing, existing, existing)
+    assert rendered == existing
+    assert load(rendered) == load(existing)
+
+
+@pytest.mark.parametrize("style", ["|", ">"])
+def test_merges_preserve_block_scalar_header_comments(style: str) -> None:
+    existing = f"v: {style} # keep\n  a\n  b\n"
+    payload = load(existing)
+    assert isinstance(payload, dict)
+    merged = merge_text(existing, payload)
+    assert merged.startswith(f"v: {style} # keep\n")
+    assert load(merged) == load(existing)
+    assert merge3_text(existing, existing, existing) == existing
+
+
+def test_literal_surrogate_keeps_utf8_encoding_failure(tmp_path: Path) -> None:
+    value = {"v": LiteralScalarString("\ud800\n")}
+    with pytest.raises(UnicodeEncodeError):
+        dump(value).encode("utf-8")
+    with pytest.raises(UnicodeEncodeError):
+        write(tmp_path / "invalid.yml", value)
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+def test_flow_line_break_keys_use_one_physical_line(line_break: str) -> None:
+    data = {f"x{line_break}y": 1}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == len(data)
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+def test_append_line_break_keys_are_escaped(line_break: str) -> None:
+    key = f"x{line_break}y"
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    assert load(append_item(dump({key: []}), key, "item")) == {key: ["item"]}
+    second = append_item(first, key, "next")
+    assert second.startswith(first)
+    assert load(second) == {key: ["item", "next"]}
 
 
 def test_merge_text_keeps_comments_and_order() -> None:
