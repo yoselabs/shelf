@@ -52,7 +52,7 @@ _ALLOWED = {
         ),
         "packages/blueprint/src/blueprint/concerns/gate/gate_clone.py": (
             "one daemon thread per clean-clone stage prints a still-running line every 30 s while a blocking subprocess runs, "
-            "stopped by an event and joined at the stage's end; no result flows through it; "
+            "stopped by an event and joined with a 5 s bound at the stage's end; no result flows through it; "
             "the audit engine takes no dependency on gate-runner's heartbeat"
         ),
         "packages/any-net/src/any_net/probe.py": (

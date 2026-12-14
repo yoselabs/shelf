@@ -6,6 +6,11 @@
   keys at construction (shelf-nbmm.40, shelf-nbmm.46).
 - Hide approval digests and migration asks while blocked, close snapshot descriptors on every failure, and keep normalized root-only
   pin advice among init suggestions; digests bind device/inode and apply only to their producing checkout (shelf-nbmm.46).
+- Block absent extras introduced by root and target requirements; preserve informational lock-recorded registry omissions.
+  Cache impact closures on demand and bound invalid-requirement IDs with stable digests (shelf-nbmm.45).
+- Scope absent-extra uncertainty to shelf-reaching lock closures, retain known edges after malformed metadata, and stabilize
+  invalid-requirement identities; reject direct policy aliases and document requirement tracing leniency (shelf-nbmm.45).
+- Preserve stage failures with broken stderr and bound clone heartbeat shutdown; verify real event shutdown and cadence (shelf-nbmm.47).
 - Package deterministic release inventories, validate JSON round trips and removals, and refuse stale inventory when tagging (shelf-nbmm.43).
 - Hash rendered just parts using the agent-doc body digest; keep edited or ambiguous legacy parts and refuse render/init before
   any writes. Adopt exact legacy bodies (including six tracked historic shebang bases, with producing commits in

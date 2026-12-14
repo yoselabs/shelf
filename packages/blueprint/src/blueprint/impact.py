@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
@@ -13,7 +16,7 @@ from blueprint.names import canonical_name
 from blueprint.release_inventory import strings, table
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from blueprint.release_inventory import Inventory, Package
 
@@ -69,10 +72,16 @@ class Impact:
 class _Edge:
     name: str
     extras: tuple[str, ...] = ()
-    conditional: bool = False
+    conditional: bool = field(default=False, kw_only=True)
+    origin: Literal["lock", "root", "target"] = field(default="root", kw_only=True)
 
     @classmethod
     def from_requirement(cls, requirement: str) -> _Edge:
+        """Extract name, extras and marker presence, not validate PEP 508 versions or URLs.
+
+        Resolution belongs to uv; impact traces the held lock conservatively even
+        when a constraint is invalid or unsatisfiable.
+        """
         match = _NAME.match(requirement.strip())
         if match is None:
             msg = f"unparsable requirement: {requirement}"
@@ -97,7 +106,7 @@ def _edges(value: object) -> tuple[_Edge, ...]:
             msg = f"lock dependency entry {index}: name must be a string"
             raise TypeError(msg)
         extras = tuple(sorted(canonical_name(extra) for extra in strings(edge.get("extra", []))))
-        edges.append(_Edge(canonical_name(name), extras, conditional="marker" in edge))
+        edges.append(_Edge(canonical_name(name), extras, conditional="marker" in edge, origin="lock"))
     return tuple(sorted(edges, key=lambda edge: (edge.name, edge.extras, edge.conditional)))
 
 
@@ -137,10 +146,11 @@ def _shelf_git(source: dict[str, object]) -> bool:
     return set(source) == {"git"} and _shelf_repository(source)
 
 
-def _normalized(mapping: Mapping[str, str] | None) -> dict[str, str]:
+def _normalized(mapping: Mapping[str, str] | tuple[tuple[str, str], ...] | None) -> dict[str, str]:
     normalized: dict[str, str] = {}
     originals: dict[str, str] = {}
-    for name, value in sorted((mapping or {}).items()):
+    pairs = mapping.items() if isinstance(mapping, Mapping) else mapping or ()
+    for name, value in sorted(pairs):
         key = canonical_name(name)
         if key in originals:
             msg = f"{originals[key]!r} and {name!r} normalize to the same name {key!r}"
@@ -154,6 +164,13 @@ def _normalized(mapping: Mapping[str, str] | None) -> dict[str, str]:
 class _Closure:
     shelf: bool
     missing: tuple[str, ...]
+    absent: tuple[tuple[str, tuple[str, ...], str], ...]
+
+
+@dataclass(frozen=True)
+class _LockBranch:
+    edges: tuple[_Edge, ...]
+    absent: tuple[str, ...]
 
 
 @dataclass
@@ -168,6 +185,10 @@ class _Traversal:
     pending: list[tuple[_Edge, str, bool]] = field(default_factory=list)
     visited: set[tuple[str, str, tuple[str, ...]]] = field(default_factory=set)
     compared: set[tuple[str, str]] = field(default_factory=set)
+    noted: set[tuple[str, str, str]] = field(default_factory=set)
+
+    # Metadata diagnostics belong to a scope; reuse each (name, extras) closure within it.
+    closures: dict[str, dict[tuple[str, tuple[str, ...]], _Closure]] = field(default_factory=dict)
 
     def block(self, name: str, scope: str, reason: str, *, direct: bool, before: str | None = None) -> None:
         key = f"{scope}:{name}: {reason}"
@@ -224,20 +245,37 @@ class _Traversal:
         elif held_digest != package.content_digest:
             self.changes.append(Change(name, scope, direct, before, package.version, "content changed"))
 
-    def lock_edges(self, node: dict[str, object], extras: tuple[str, ...]) -> tuple[_Edge, ...]:
-        edges = list(_edges(node.get("dependencies", [])))
-        optional = {canonical_name(group): items for group, items in table(node.get("optional-dependencies", {})).items()}
-        for extra in extras:
-            if extra not in optional:
-                msg = f"{node['name']}[{extra}]: selected extra absent from lock"
-                raise ValueError(msg)
-            edges.extend(_edges(optional[extra]))
-        return tuple(edges)
+    def lock_edges(self, node: dict[str, object], extras: tuple[str, ...], scope: str) -> _LockBranch:
+        absent: tuple[str, ...] = ()
+        name = canonical_name(str(node["name"]))
+        edges = list(self.group_edges(name, node.get("dependencies", []), scope))
+        try:
+            optional = {canonical_name(group): items for group, items in table(node.get("optional-dependencies", {})).items()}
+            absent = tuple(extra for extra in extras if extra not in optional)
+            for extra in extras:
+                if extra in optional:
+                    edges.extend(self.group_edges(name, optional[extra], scope))
+        except (ValueError, TypeError) as error:
+            self.block(name, scope, f"invalid optional dependency metadata: {error}", direct=False)
+        return _LockBranch(tuple(edges), absent)
 
-    def closure(self, edge: _Edge) -> _Closure:
+    def group_edges(self, name: str, value: object, scope: str) -> tuple[_Edge, ...]:
+        edges: tuple[_Edge, ...] = ()
+        try:
+            edges = _edges(value)
+        except (ValueError, TypeError) as error:
+            self.block(name, scope, f"invalid dependency metadata: {error}", direct=False)
+        return edges
+
+    def closure(self, edge: _Edge, scope: str) -> _Closure:
+        cache = self.closures.setdefault(scope, {})
+        identity = (edge.name, edge.extras)
+        if identity in cache:
+            return cache[identity]
         pending = [edge]
         visited: set[tuple[str, tuple[str, ...]]] = set()
         missing: set[str] = set()
+        absent: set[tuple[str, tuple[str, ...], str]] = set()
         shelf = False
         while pending:
             current = pending.pop()
@@ -250,23 +288,36 @@ class _Traversal:
             if not nodes:
                 missing.add(current.name)
             for node in nodes:
-                pending.extend(self.lock_edges(node, current.extras))
-        return _Closure(shelf=shelf, missing=tuple(sorted(missing)))
+                branch = self.lock_edges(node, current.extras, scope)
+                absent.update((current.name, current.extras, extra) for extra in branch.absent)
+                pending.extend(branch.edges)
+        result = _Closure(shelf=shelf, missing=tuple(sorted(missing)), absent=tuple(sorted(absent)))
+        cache[identity] = result
+        return result
+
+    def extra_notices(self, closure: _Closure, scope: str, *, direct: bool, root: _Edge) -> None:
+        for name, extras, extra in closure.absent:
+            reason = f"{name}[{extra}]: selected extra absent from lock"
+            introduced = (name, extras) == (root.name, root.extras) and root.origin != "lock"
+            if introduced or self.closure(_Edge(name, extras), scope).shelf:
+                self.block(name, scope, reason, direct=direct and name == root.name)
+            elif (name, extra, scope) not in self.noted:
+                self.noted.add((name, extra, scope))
+                self.changes.append(Change(name, scope, direct and name == root.name, None, None, reason))
 
     def expand(self, edge: _Edge, node: dict[str, object], scope: str) -> None:
-        edges = list(self.lock_edges(node, edge.extras))
+        edges = list(self.lock_edges(node, edge.extras, scope).edges)
         package = self.package(edge.name)
         if package:
-            edges.extend(_Edge.from_requirement(requirement) for requirement in package.dependencies)
+            edges.extend(replace(_Edge.from_requirement(requirement), origin="target") for requirement in package.dependencies)
             for group, items in package.optional:
                 if canonical_name(group) in edge.extras:
-                    edges.extend(_Edge.from_requirement(requirement) for requirement in items)
+                    edges.extend(replace(_Edge.from_requirement(requirement), origin="target") for requirement in items)
         self.pending.extend((child, scope, False) for child in edges)
 
-    def follow_conditional(self, edge: _Edge, scope: str, *, direct: bool) -> bool:
+    def follow_conditional(self, edge: _Edge, scope: str, closure: _Closure, *, direct: bool) -> bool:
         if not edge.conditional:
             return True
-        closure = self.closure(edge)
         for name in closure.missing:
             self.block(name, scope, "conditional edge to a package missing from the lock", direct=direct and name == edge.name)
         if closure.shelf:
@@ -274,16 +325,23 @@ class _Traversal:
         return closure.shelf
 
     def visit(self, edge: _Edge, scope: str, *, direct: bool) -> None:
-        if not self.follow_conditional(edge, scope, direct=direct):
+        nodes = self.nodes.get(edge.name, ())
+        absent = (
+            tuple((edge.name, edge.extras, extra) for node in nodes for extra in self.lock_edges(node, edge.extras, scope).absent)
+            if edge.extras
+            else ()
+        )
+        closure = self.closure(edge, scope) if edge.conditional or len(nodes) > 1 else _Closure(shelf=False, missing=(), absent=absent)
+        self.extra_notices(closure, scope, direct=direct, root=edge)
+        if not self.follow_conditional(edge, scope, closure, direct=direct):
             return
         key = (edge.name, scope, edge.extras)
         if key in self.visited:
             return
         self.visited.add(key)
-        nodes = self.nodes.get(edge.name, ())
         if not nodes:
             self.block(edge.name, scope, "missing lock entry", direct=direct)
-        elif len(nodes) > 1 and self.closure(edge).shelf:
+        elif len(nodes) > 1 and closure.shelf:
             self.block(edge.name, scope, "multiple locked versions: certainty blocked", direct=direct)
         else:
             for node in nodes:
@@ -299,11 +357,17 @@ class _Traversal:
                 self.block(edge.name, scope, f"invalid dependency metadata: {error}", direct=direct)
 
     def roots(self, requirements: Sequence[str], scope: str) -> None:
-        for index, requirement in enumerate(requirements):
+        occurrences: Counter[str] = Counter()
+        for requirement in sorted(requirements):
+            normalized = " ".join(requirement.split())
+            occurrence = occurrences[normalized]
+            occurrences[normalized] += 1
             try:
                 edge = _Edge.from_requirement(requirement)
             except ValueError:
-                self.block(f"requirement:{index}", scope, "unparsable requirement", direct=True, before=requirement)
+                digest = sha256(normalized.encode()).hexdigest()[:16]
+                identity = f"{normalized[:40]}:{digest}"
+                self.block(f"requirement:{identity}:{occurrence}", scope, "unparsable requirement", direct=True, before=requirement)
             else:
                 self.pending.append((edge, scope, True))
 
@@ -326,7 +390,9 @@ def assess_impact(
     digests must come from a trusted previous inventory, not a Git revision hash.
     Consumer optional/dev groups arrive explicitly through optional/groups. A
     dependency's groups are never installed; selected extras inherit the selecting
-    edge's scope and require matching group metadata in the held lock. Only
+    edge's scope. Missing selected-extra metadata blocks only for packages whose
+    held closure reaches shelf or the selecting edge comes from the caller or
+    target inventory; lock-recorded external-only omissions are informational. Only
     markers make edges conditional. Conditional edges block
     certainty when their lock closure reaches shelf or contains missing metadata;
     complete external conditional branches are ignored. External resolution forks
@@ -335,7 +401,7 @@ def assess_impact(
     traversal = _Traversal(
         {},
         {package.name: package for package in target.packages},
-        dict(target.policy.renamed),
+        _normalized(target.policy.renamed),
         {name for name, _, _ in target.policy.removed},
         _normalized(locked_digests),
     )
