@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.impact import assess_impact
-from blueprint.release_inventory import build_inventory
+from blueprint.release_inventory import Inventory, ReleasePolicy, build_inventory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -447,8 +447,12 @@ def test_selected_extra_requires_held_group_metadata(source: str, entry_point: s
     manifests = {f"packages/{name}/pyproject.toml": f'[project]\nname="{name}"\nversion="2"' for name in names}
     result = assess_impact(text, requirements, build_inventory(manifests, {}))
     if group_state == "absent":
-        assert not result.certain
-        assert any("bridge" in reason and "x" in reason and "selected extra absent from lock" in reason for reason in result.reasons)
+        harmless = "git=" not in source and entry_point == "edge"
+        assert result.certain == harmless
+        notes = [row for row in result.changes if "selected extra absent from lock" in row.reason]
+        assert len(notes) == 1
+        assert notes[0].blocked != harmless
+        assert "bridge" in notes[0].reason and "x" in notes[0].reason
     elif group_state == "missing-dependency":
         assert not result.certain
         assert any("child" in reason and "missing lock entry" in reason for reason in result.reasons)
@@ -511,7 +515,112 @@ def test_unparsable_root_requirements_keep_raw_text_out_of_entry_ids() -> None:
     result = assess_impact("version=1", [raw], target)
     entry = result.to_entries(".")[0]
     assert not result.certain
-    assert "requirement:0" in entry.id
+    assert "requirement:" in entry.id
     assert raw not in entry.id
     assert entry.before == raw
     assert result == assess_impact("version=1", [raw], target)
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_absent_registry_extra_blocks_when_known_closure_reaches_shelf(lock: str, *, conditional: bool) -> None:
+    bridge = '[[package]]\nname="bridge"\nversion="1"\ndependencies=[{name="child"}]\n'
+    target = build_inventory({"packages/child/pyproject.toml": '[project]\nname="child"\nversion="2"'}, {})
+    requirement = "bridge[x]" + ("; python_version > '3'" if conditional else "")
+    result = assess_impact(bridge + lock.removeprefix("version = 1\n"), [requirement], target)
+    assert not result.certain
+    assert any("bridge[x]" in reason and "selected extra absent" in reason for reason in result.reasons)
+    assert any(row.package == "child" and row.reason == "version changed" for row in result.changes)
+
+
+def test_invalid_optional_metadata_keeps_known_held_and_target_dependencies(lock: str) -> None:
+    text = lock.replace('extra = [{name="optional"}]', 'extra = "invalid"')
+    target = build_inventory(
+        {
+            "packages/parent/pyproject.toml": '[project]\nname="parent"\nversion="2"\ndependencies=["optional"]',
+            **{f"packages/{name}/pyproject.toml": f'[project]\nname="{name}"\nversion="2"' for name in ("child", "optional")},
+        },
+        {},
+    )
+    result = assess_impact(text, ["parent[extra]; python_version > '3'"], target)
+    assert not result.certain
+    assert any("parent" in reason and "expected lock dependency array" in reason for reason in result.reasons)
+    assert {row.package for row in result.changes if row.reason == "version changed"} == {"parent", "child", "optional"}
+
+
+def test_invalid_requirement_ids_and_entries_are_stable_under_reordering() -> None:
+    requirements = ["???", "???", "../bad", "?" + "long invalid text " * 100]
+    target = build_inventory({}, {})
+    result = assess_impact("version=1", requirements, target)
+    assert len(result.changes) == 4
+    assert len({row.package for row in result.changes}) == 4
+    assert all(len(row.package) <= 80 for row in result.changes)
+    assert result.to_entries(".") == assess_impact("version=1", list(reversed(requirements)), target).to_entries(".")
+
+
+def test_requirement_tracing_deliberately_ignores_version_constraint_syntax(lock: str) -> None:
+    target = build_inventory({"packages/child/pyproject.toml": '[project]\nname="child"\nversion="2"'}, {})
+    assert assess_impact(lock, ["child>=not-a-version"], target) == assess_impact(lock, ["child"], target)
+
+
+def test_direct_inventory_policy_aliases_cannot_silently_overwrite() -> None:
+    target = Inventory((), ReleasePolicy((("Old_Name", "new"), ("old-name", "other"))))
+    with pytest.raises(ValueError, match="normalize to the same name"):
+        assess_impact("version=1", [], target)
+
+
+def test_absent_extra_blocks_when_another_selected_extra_reaches_shelf(lock: str) -> None:
+    bridge = '[[package]]\nname="bridge"\nversion="1"\n[package.optional-dependencies]\ny=[{name="child"}]\n'
+    target = build_inventory({"packages/child/pyproject.toml": '[project]\nname="child"\nversion="2"'}, {})
+    result = assess_impact(bridge + lock.removeprefix("version = 1\n"), ["bridge[x,y]"], target)
+    assert any("bridge[x]" in reason and "selected extra absent" in reason for reason in result.reasons)
+
+
+def test_closure_failure_names_the_failed_descendant_and_keeps_target_edges(lock: str) -> None:
+    bridge = '[[package]]\nname="bridge"\nversion="1"\ndependencies=[{name="parent", extra=["extra"]}]\n'
+    text = lock.replace('extra = [{name="optional"}]', 'extra = "invalid"')
+    target = build_inventory({"packages/parent/pyproject.toml": '[project]\nname="parent"\nversion="2"\ndependencies=["optional"]'}, {})
+    result = assess_impact(bridge + text.removeprefix("version = 1\n"), ["bridge; python_version > '3'"], target)
+    assert any("runtime:parent: invalid dependency metadata" in reason for reason in result.reasons)
+    assert not any("bridge: invalid dependency metadata" in reason for reason in result.reasons)
+    assert any(row.package == "optional" for row in result.changes)
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("requirements", [["parent"], ["httpx[socks]", "parent"]])
+def test_target_introduced_registry_extra_with_absent_lock_group_blocks(requirements: list[str], *, recorded: bool) -> None:
+    text = """[[package]]
+name="parent"
+version="1"
+source={git="https://github.com/yoselabs/shelf#old"}
+dependencies=[{name="httpx", extra=["socks"]}]
+[[package]]
+name="httpx"
+version="1"
+source={registry="https://pypi.org/simple"}
+"""
+    target = build_inventory(
+        {"packages/parent/pyproject.toml": '[project]\nname="parent"\nversion="2"\ndependencies=["httpx[socks]"]'},
+        {},
+    )
+    if not recorded:
+        text = text.replace('dependencies=[{name="httpx", extra=["socks"]}]\n', "")
+    result = assess_impact(text, requirements, target)
+    assert not result.certain
+    assert any("httpx[socks]" in reason and "selected extra absent" in reason for reason in result.reasons)
+
+
+def test_lock_recorded_registry_extra_with_absent_group_is_informational() -> None:
+    text = """[[package]]
+name="app"
+version="1"
+dependencies=[{name="bridge", extra=["x"]}]
+[[package]]
+name="bridge"
+version="1"
+source={registry="https://pypi.org/simple"}
+"""
+    result = assess_impact(text, ["app"], build_inventory({}, {}))
+    assert result.certain
+    assert len(result.changes) == 1
+    assert "bridge[x]" in result.changes[0].reason
+    assert not result.changes[0].blocked
