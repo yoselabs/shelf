@@ -248,6 +248,7 @@ def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
 def test_clean_clone_reports_ordered_stage_timings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     *,
     failed: str,
     timed_out: bool,
@@ -306,6 +307,10 @@ def test_clean_clone_reports_ordered_stage_timings(
     assert list(dict.fromkeys(ran)) == ordered
     expected = ", ".join(f"{stage} {durations[stage] * ran.count(stage)}s" for stage in ordered)
     assert finding.evidence.endswith(f"; stages: {expected}")
+    assert capsys.readouterr().err.splitlines() == [
+        f"stage {'check' if stage == 'gate' else stage}: {'fail' if stage == failed else 'pass'} {durations[stage] * ran.count(stage)}s"
+        for stage in ordered
+    ]
 
 
 @pytest.mark.parametrize("clone_seconds", [2, 3000])

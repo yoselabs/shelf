@@ -5,7 +5,9 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -31,17 +33,45 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
+# Match gate_runner.heartbeat.HEARTBEAT without adding a runtime dependency to the audit engine.
+_CLONE_HEARTBEAT = 30.0
+
+
+def _clone_notice(line: str) -> None:
+    sys.stderr.write(line + "\n")
+    sys.stderr.flush()
+
+
+@dataclass
+class _CloneStage:
+    name: str
+    started: float
+    passed: bool = False
+
+    def heartbeat(self, stopped: threading.Event) -> None:
+        while not stopped.wait(_CLONE_HEARTBEAT):
+            _clone_notice(f"stage {self.name}: still running {round(time.monotonic() - self.started)}s")
+
+
 @dataclass
 class _CloneTimings:
     stages: list[tuple[str, float]] = field(default_factory=list)
 
     @contextmanager
-    def stage(self, name: str) -> Generator[None]:
+    def stage(self, name: str) -> Generator[_CloneStage]:
         start = time.monotonic()
+        stage = _CloneStage("check" if name == "gate" else name, start)
+        stopped = threading.Event()
+        monitor = threading.Thread(target=stage.heartbeat, args=(stopped,), daemon=True)
+        monitor.start()
         try:
-            yield
+            yield stage
         finally:
-            self.stages.append((name, time.monotonic() - start))
+            seconds = time.monotonic() - start
+            stopped.set()
+            monitor.join()
+            self.stages.append((name, seconds))
+            _clone_notice(f"stage {stage.name}: {'pass' if stage.passed else 'fail'} {round(seconds)}s")
 
     def finding(self, finding: Finding) -> Finding:
         stages = ", ".join(f"{name} {round(seconds)}s" for name, seconds in self.stages)
@@ -170,7 +200,7 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
         folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
         if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
-        with timings.stage(" ".join(argv[:2])):
+        with timings.stage(" ".join(argv[:2])) as stage:
             done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
             if argv[0] == "bd" and done is not None and done.returncode != 0:
                 # The committed sync.remote may name the transport this machine lacks (https on an SSH-only box, ssh in CI).
@@ -178,6 +208,7 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
                     done = ctx.run(*argv, cwd=folder, timeout=600, env={**env, **rewrite})
                     if done is not None and done.returncode == 0:
                         break
+            stage.passed = done is not None and done.returncode == 0
         if done is None or done.returncode != 0:
             why = "not installed or timed out" if done is None else _cause(done)
             return failing(f"fresh-clone step `{' '.join(argv)}` failed: {why}", _step_fix(argv))
@@ -198,7 +229,7 @@ def clean_clone(ctx: Context) -> Finding:
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
         # core.hooksPath: a clone has no hooks of its own, and a global post-checkout that fails fails `git clone` itself.
-        with timings.stage("clone"):
+        with timings.stage("clone") as stage:
             clone = ctx.run_fresh(
                 "git",
                 "-c",
@@ -210,12 +241,14 @@ def clean_clone(ctx: Context) -> Finding:
                 timeout=300,
                 env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
             )
+            stage.passed = clone is not None and clone.returncode == 0
         if clone is None or clone.returncode != 0:
             return timings.finding(not_checked("could not clone the repository"))
         lfs_failed = None
         if uses_lfs(ctx):
-            with timings.stage("lfs"):
+            with timings.stage("lfs") as stage:
                 lfs_failed = _pull_lfs(ctx, Path(tmp))
+                stage.passed = lfs_failed is None
         judged = timings.finding(lfs_failed) if lfs_failed is not None else _gate_in(ctx, Path(tmp), budget, timings)
     uncommitted = [
         line[3:] for line in (ctx.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all") or "").splitlines()
@@ -255,8 +288,9 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     start = time.monotonic()  # the budget covers the after-clone steps and the gate, as recorded before stage timings existed
     if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
         return timings.finding(failed)
-    with timings.stage("gate"):
+    with timings.stage("gate") as stage:
         done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
+        stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
 
 

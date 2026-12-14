@@ -50,6 +50,11 @@ _ALLOWED = {
             "one daemon thread renews a TTL claim while sync work runs, stopped by an event at the block's end and joined with a bound, "
             "so a beat hung past it cannot hold the caller's exit; the async twin is a task; keeping() is sync by design"
         ),
+        "packages/blueprint/src/blueprint/concerns/gate/gate_clone.py": (
+            "one daemon thread per clean-clone stage prints a still-running line every 30 s while a blocking subprocess runs, "
+            "stopped by an event and joined at the stage's end; no result flows through it; "
+            "the audit engine takes no dependency on gate-runner's heartbeat"
+        ),
         "packages/any-net/src/any_net/probe.py": (
             "blocking adapter: getaddrinfo ignores socket timeouts, so each probe is a daemon thread joined to one deadline; "
             "probe() is sync"
