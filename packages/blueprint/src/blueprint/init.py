@@ -189,8 +189,14 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
 
 
 def _shelf_sources_drift(repo: Path) -> bool:
-    text = (repo / "pyproject.toml").read_text(encoding="utf-8") if (repo / "pyproject.toml").is_file() else ""
-    return shelf_sources.normalize(text) != text
+    data, ok = _tables(repo)
+    return ok and any(
+        source.get("tag") != shelf_sources.snapshot_tag()
+        or source.get("git") != shelf_sources.canonical_url()
+        or name in shelf_sources.renamed()
+        for name, source in shelf_sources.sources(data).items()
+        if name not in shelf_sources.removed()
+    )
 
 
 _ENGINE_STRICT = re.compile(r"^\s*engine-strict\s*=\s*(\S*)", re.MULTILINE)
@@ -230,7 +236,7 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     if _shelf_sources_drift(repo):
-        steps.append("the shelf git sources at one tag and one spelling (pyproject.toml)")
+        steps.append(f"existing shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`")
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):
@@ -254,10 +260,6 @@ def _apply(
         written.append(f"pyproject.toml ({', '.join(names)})")
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo)
-    if any(s.startswith("the shelf git") for s in steps):
-        pyproject = repo / "pyproject.toml"
-        pyproject.write_text(shelf_sources.normalize(pyproject.read_text(encoding="utf-8")), encoding="utf-8")
-        written.append("pyproject.toml (the shelf git sources)")
     if any(s.startswith("the stack's recipe") for s in steps):
         written += _write_recipes(repo, _kinds(detect(repo, load_state(repo))))
     if any(s.startswith("the .npmrc") for s in steps):
@@ -284,7 +286,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         agents_docs.require_removable(repo, legacy[0])
         if config.state(repo)[0].protected:
             targets.append(agents_block.FILE)  # moving the state changes its own row even when the old table is current
-    if planned_preset[1] or any(s.startswith("the shelf git") for s in steps):
+    if planned_preset[1]:
         targets.append("pyproject.toml")
     if any(s.startswith("the stack's recipe") for s in steps):
         targets += [dst for _, dst in _recipes_missing(repo, _kinds(detect(repo, load_state(repo))))]

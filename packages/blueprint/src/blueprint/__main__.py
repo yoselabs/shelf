@@ -197,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
 def _plan_verb(args: argparse.Namespace) -> int:
     root, project = locate(args.repo.expanduser(), os.environ)
     result = scoped((run_audit if args.audit else run)(root), project)
-    sys.stdout.write((plan.as_json(result) if args.json else plan.text(result)) + "\n")
+    proposal = plan.build(result, repo=root, projects=(project,))
+    sys.stdout.write((plan.as_json(proposal) if args.json else plan.text(proposal)) + "\n")
     return 0
 
 

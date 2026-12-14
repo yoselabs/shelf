@@ -6,7 +6,10 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint import __main__ as cli
 from blueprint.__main__ import main
+from blueprint.model import Profile
+from blueprint.runner import Run
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -44,6 +47,24 @@ def test_the_plan_as_json_lists_each_row_with_its_fixer(repo: Repo, capsys: pyte
     data = json.loads(_plan(repo, capsys, "--json"))
     assert {"auto", "agent", "owner", "to_classify", "set_hash"} <= set(data)
     assert any(item["id"] == "agents.instructions" for kind in ("auto", "agent", "owner") for item in data[kind])
+
+
+def test_green_cli_plan_discovers_entries_in_both_views(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.write(
+        "pyproject.toml",
+        '[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
+        'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n',
+    )
+    green = Run(Profile("library", (), (), (), None), "green", (), ())
+    monkeypatch.setattr(cli, "run", lambda root: green)
+    data = json.loads(_plan(repo, capsys, "--json"))
+    output = _plan(repo, capsys)
+    assert data["auto"] == data["agent"] == data["owner"] == []
+    assert data["entries"][0]["before"] == "blueprint-v0.1"
+    assert data["digest"] in output
+    assert data["entries"][0]["id"] in output
 
 
 def _relay(repo: Repo, capsys: pytest.CaptureFixture[str], *flags: str) -> tuple[int, str]:

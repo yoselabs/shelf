@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, replace
-from typing import Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import pytest
-from blueprint import plan, shelf_sources
+from blueprint import migration_snapshot, plan, shelf_sources
 from blueprint.facts import Fact
 from blueprint.migration import Entry, MigrationPlan
 from blueprint.model import FixedBy, Profile, Verdict
 from blueprint.runner import Row, Run
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def audit() -> Run:
@@ -202,6 +205,96 @@ def test_migration_digest_covers_target_and_project_scope() -> None:
     value = plan.build(audit(), entries, target="target", projects=("backend",))
     assert plan.build(audit(), entries, target="other", projects=("backend",)).digest != value.digest
     assert plan.build(audit(), entries, target="target", projects=("frontend",)).digest != value.digest
+    assert plan.build(audit(), list(reversed(entries)), target="target", projects=("backend",)).digest != value.digest
+
+
+def test_live_green_audit_still_proposes_snapshot_and_binds_original_bytes(tmp_path: Path) -> None:
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_bytes(
+        b'[tool.uv.sources]\r\nany-agent = { git = "https://github.com/yoselabs/shelf", '
+        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\r\n'
+    )
+    run = replace(audit(), rows=(), problems=())
+    value = plan.build(run, repo=tmp_path, target="blueprint-v1")
+    assert run.exit_code == 0
+    assert value.entries[0].before == "blueprint-v0.1"
+    assert value.entries[0].after == "blueprint-v1"
+    assert value.file_snapshots == (("pyproject.toml", manifest.read_bytes()),)
+    assert value.digest == plan.build(run, repo=tmp_path, target="blueprint-v1").digest
+    data = json.loads(plan.as_json(value))
+    assert data["entries"] == [asdict(entry) for entry in value.entries]
+    assert data["blockers"] == []
+    assert data["digest"] == value.digest
+    assert value.digest in plan.text(value)
+    note = "release impact unknown: no packaged release inventory"
+    assert [entry.reason for entry in value.entries].count(note) == 1
+    assert note in plan.text(value)
+    manifest.write_bytes(manifest.read_bytes() + b"# consumer comment\r\n")
+    assert value.digest != plan.build(run, repo=tmp_path, target="blueprint-v1").digest
+
+
+def test_live_repo_without_shelf_entries_preserves_literal_output(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "foreign"\n', encoding="utf-8")
+    value = plan.build(audit(), repo=tmp_path, target="target")
+    assert value.entries == ()
+    assert plan.text(value) == LEGACY_TEXT
+    assert plan.as_json(value) == LEGACY_JSON
+
+
+def test_live_rename_proposals_are_manual_and_block_the_entire_decision(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.uv.sources]\nany-gate = { git = "https://github.com/yoselabs/shelf", '
+        'subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }\n',
+        encoding="utf-8",
+    )
+    value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
+    assert any("needs_manual" in entry.reason for entry in value.blockers)
+    assert all(entry.status == "blocked" for entry in value.entries if entry.requires_approval)
+
+
+def test_discovery_binds_exactly_the_bytes_it_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "pyproject.toml"
+    original = (
+        b'[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
+        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+    )
+    path.write_bytes(original)
+    read = migration_snapshot.read_snapshot
+
+    def changed_after_read(repo: Path, filename: str):
+        snapshot = read(repo, filename)
+        path.write_bytes(original.replace(b"blueprint-v0.1", b"blueprint-v0.2"))
+        return snapshot
+
+    monkeypatch.setattr(migration_snapshot, "read_snapshot", changed_after_read)
+    value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
+    assert value.file_snapshots == (("pyproject.toml", original),)
+    assert value.entries[0].before == "blueprint-v0.1"
+
+
+@pytest.mark.parametrize("member", ["a", "b"])
+def test_scoping_cannot_split_a_workspace_snapshot_decision(tmp_path: Path, member: str) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["a", "b"]\n', encoding="utf-8")
+    for name in ("a", "b"):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "pyproject.toml").write_text(
+            '[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
+            'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n',
+            encoding="utf-8",
+        )
+    value = plan.build(audit(), repo=tmp_path, target="blueprint-v1", projects=(member,))
+    assert value.blockers
+    assert all("decision spans projects outside the scope" in entry.reason for entry in value.blockers)
+    assert "blocked: nothing to approve" in plan.text(value)
+    assert "digest `" not in plan.text(value)
+
+
+def test_text_counts_migration_decisions_with_audit_owner_requests() -> None:
+    value = plan.build(audit(), supplied_entries()[:1], target="new-tag")
+    output = plan.text(value)
+    assert "need from the owner: 2 " in output
+    assert "blueprint plan prints the digest; the apply verb is slice .5" in output
 
 
 LEGACY_TEXT = (

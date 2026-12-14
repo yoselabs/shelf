@@ -44,19 +44,34 @@ class Entry:
 
 @dataclass(frozen=True)
 class MigrationPlan:
-    """The audit and ordered proposals; digest binds target, project scope and every entry field."""
+    """The audit and proposals, bound to target, scope, ordered entries and original file bytes."""
 
     run: Run
     target: str
     projects: Sequence[str]
     entries: Sequence[Entry]
+    file_snapshots: tuple[tuple[str, bytes], ...] = ()
+    file_identities: tuple[tuple[str, tuple[int, int, int]], ...] = ()
+    policy: str = ""
     blockers: tuple[Entry, ...] = field(init=False)
     digest: str = field(init=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "projects", tuple(self.projects))
         object.__setattr__(self, "entries", tuple(self.entries))
+        object.__setattr__(self, "file_snapshots", tuple((path, data) for path, data in self.file_snapshots))
+        object.__setattr__(self, "file_identities", tuple((path, tuple(identity)) for path, identity in self.file_identities))
         object.__setattr__(self, "blockers", tuple(entry for entry in self.entries if entry.status == "blocked"))
-        payload = {"target": self.target, "projects": self.projects, "entries": [asdict(entry) for entry in self.entries]}
+        payload: dict[str, object] = {
+            "target": self.target,
+            "projects": self.projects,
+            "entries": [asdict(entry) for entry in self.entries],
+        }
+        if self.file_snapshots:
+            payload["file_snapshots"] = [(path, data.hex()) for path, data in self.file_snapshots]
+        if self.file_identities:
+            payload["file_identities"] = self.file_identities
+        if self.policy:
+            payload["policy"] = self.policy
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         object.__setattr__(self, "digest", hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16])
