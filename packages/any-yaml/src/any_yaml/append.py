@@ -5,8 +5,11 @@ import re
 from pathlib import Path
 
 from atomic_io import atomic_replace_text
+from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
+from ruamel.yaml.nodes import MappingNode, ScalarNode
 
+from any_yaml.emitter import SIMPLE_KEY_LIMIT, needs_escape, quoted_key
 from any_yaml.read import load
 from any_yaml.write import dump
 
@@ -15,6 +18,38 @@ _ITEM = re.compile(r"^( *)- ")
 
 def _is_top_key(line: str, key: str) -> bool:
     return re.match(rf"^(?:{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?:\s|$)", line) is not None
+
+
+def _key_separator(text: str, key: str) -> tuple[int, int] | None:
+    document = YAML(typ="safe", pure=True).compose(text)
+    if not isinstance(document, MappingNode):
+        return None
+    lines = text.splitlines(keepends=True)
+    for key_node, _ in document.value:
+        if not isinstance(key_node, ScalarNode) or key_node.tag != "tag:yaml.org,2002:str" or key_node.value != key:
+            continue
+        # Aliases borrow their value's source mark; only the key and following separator belong to this entry.
+        for index in range(key_node.end_mark.line, len(lines)):
+            start = key_node.end_mark.column if index == key_node.end_mark.line else 0
+            tail = lines[index][start:].lstrip()
+            if tail.startswith(":"):
+                return index, len(lines[index]) - len(tail)
+            if tail and not tail.startswith("#"):
+                break
+    return None
+
+
+def _prepare_escaped_key(lines: list[str], key: str, current: list[object] | None) -> int:
+    separator = _key_separator("".join(lines), key)
+    if separator is None:
+        rendered = quoted_key(key)
+        header = rendered + ":\n" if len(rendered) <= SIMPLE_KEY_LIMIT else dump({key: None})
+        lines.extend(header.splitlines(keepends=True))
+        return len(lines) - 1
+    index, column = separator
+    if current is not None and not current:
+        lines[index] = lines[index][: column + 1] + "\n"
+    return index
 
 
 def _block_end(lines: list[str], start: int) -> int:
@@ -47,12 +82,15 @@ def append_item(text: str, key: str, item: object) -> str:
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
-    at = next((i for i, line in enumerate(lines) if _is_top_key(line, key)), None)
-    if at is None:
-        lines.append(f"{key}:\n")
-        at = len(lines) - 1
-    elif current is not None and not current:
-        lines[at] = f"{key}:\n"
+    if needs_escape(key):
+        at = _prepare_escaped_key(lines, key, current)
+    else:
+        at = next((i for i, line in enumerate(lines) if _is_top_key(line, key)), None)
+        if at is None:
+            lines.append(f"{key}:\n")
+            at = len(lines) - 1
+        elif current is not None and not current:
+            lines[at] = f"{key}:\n"
     end = _block_end(lines, at)
     found = next((m for m in map(_ITEM.match, lines[at + 1 : end]) if m), None)
     indent = found.group(1) if found else "  "

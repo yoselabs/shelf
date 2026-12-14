@@ -19,6 +19,7 @@ from any_yaml import (
     read,
     write,
 )
+from ruamel.yaml.scalarstring import LiteralScalarString
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,6 +52,189 @@ def test_read_is_cached_and_cannot_be_mutated() -> None:
 
 def test_dump_is_block_style_one_field_per_line() -> None:
     assert dump({"a": 1, "b": {"c": [1, 2]}}) == "a: 1\nb:\n  c:\n  - 1\n  - 2\n"
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
+def test_yaml_line_breaks_round_trip(line_break: str) -> None:
+    # shelf-akdx: YAML must preserve strings in prose, keys and appended items.
+    text = f"x{line_break}y"
+    data = {text: text, "prose": f"First paragraph.{line_break}Second paragraph."}
+    assert load(dump(text)) == text
+    assert load(dump(data)) == data
+    assert load(flow_lines(data)) == data
+    assert load(merge_text("# authored\nprose: old\n", data)) == data
+    assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+@pytest.mark.parametrize("length", [990, 995, 999, 1000, 1001, 1010])
+def test_yaml_line_breaks_at_wrap_boundary_keep_spaces(line_break: str, length: int) -> None:
+    text = "x" * length + line_break + "b c"
+    assert load(dump(text)) == text
+    assert load(dump({"v": text})) == {"v": text}
+
+
+@pytest.mark.parametrize("anchor", ["", "&words "])
+def test_merge3_preserves_folded_scalars_and_aliases(anchor: str) -> None:
+    existing = f"v: {anchor}>\n  one\n  two\n"
+    if anchor:
+        existing += "alias: *words\n"
+    rendered = merge3_text(existing, existing, existing)
+    assert rendered == existing
+    assert load(rendered) == load(existing)
+
+
+@pytest.mark.parametrize("style", ["|", ">"])
+def test_merges_preserve_block_scalar_header_comments(style: str) -> None:
+    existing = f"v: {style} # keep\n  a\n  b\n"
+    payload = load(existing)
+    assert isinstance(payload, dict)
+    merged = merge_text(existing, payload)
+    assert merged.startswith(f"v: {style} # keep\n")
+    assert load(merged) == load(existing)
+    assert merge3_text(existing, existing, existing) == existing
+
+
+@pytest.mark.parametrize("style", ["|", ">"])
+@pytest.mark.parametrize("line_break", ["\u2028", "\u2029"])
+@pytest.mark.parametrize("anchor", ["", "&words "])
+def test_merges_preserve_unicode_block_values_comments_and_aliases(style: str, line_break: str, anchor: str) -> None:
+    # shelf-akdx: escaping must use logical text before folded markers exist.
+    document = f"v: {anchor}{style} # keep\n  one\n  two{line_break}\n"
+    if anchor:
+        document += "alias: *words\n"
+    rendered = merge3_text(document, document, document)
+    assert isinstance(rendered, str)
+    assert load(rendered) == load(document)
+    assert rendered.count("# keep") == 1
+    if anchor:
+        assert "&words" in rendered
+        assert "*words" in rendered
+    payload = load(document)
+    assert isinstance(payload, dict)
+    merged = merge_text(document, payload)
+    assert load(merged) == payload
+    assert "# keep" in merged
+
+
+def test_literal_surrogate_keeps_utf8_encoding_failure(tmp_path: Path) -> None:
+    value = {"v": LiteralScalarString("\ud800\n")}
+    with pytest.raises(UnicodeEncodeError):
+        dump(value).encode("utf-8")
+    with pytest.raises(UnicodeEncodeError):
+        write(tmp_path / "invalid.yml", value)
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+def test_flow_line_break_keys_use_one_physical_line(line_break: str) -> None:
+    data = {f"x{line_break}y": 1}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == len(data)
+
+
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+def test_append_line_break_keys_are_escaped(line_break: str) -> None:
+    key = f"x{line_break}y"
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    assert load(append_item(dump({key: []}), key, "item")) == {key: ["item"]}
+    second = append_item(first, key, "next")
+    assert second.startswith(first)
+    assert load(second) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("key", ["x" * 128, "---x"])
+def test_append_unaffected_keys_keep_raw_bytes_and_can_repeat(key: str) -> None:
+    first = append_item("", key, "item")
+    assert first == f"{key}:\n  - item\n"
+    second = append_item(first, key, "next")
+    assert second == f"{key}:\n  - item\n  - next\n"
+
+
+@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+def test_append_long_escaped_keys_can_repeat(key: str) -> None:
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    assert first.startswith('"')
+    assert len(first.splitlines()) == 2
+    second = append_item(first, key, "next")
+    assert second.startswith(first)
+    assert load(second) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str) -> None:
+    data = {"a": {"plain": 1}, key: ["item"]}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == len(data)
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r", "\n", "\t"])
+@pytest.mark.parametrize("length", [510, 511, 512, 513])
+def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: int) -> None:
+    # shelf-akdx: YAML's simple-key limit counts the rendered escapes and quotes.
+    data = {char * length: 1}
+    assert load(flow_lines(data)) == data
+
+
+@pytest.mark.parametrize("length", [1018, 1019, 1020, 1021])
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) -> None:
+    data = {"x" * length + char: 1}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == (1 if length <= 1020 else 2)
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize("items", [[], ["old"]])
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+def test_append_extends_canonical_explicit_keys(char: str, items: list[str], line_break: str) -> None:
+    key = "x" * 128 + char
+    existing = dump({key: items}).replace("\n", line_break)
+    rendered = append_item(existing, key, "item")
+    assert load(rendered) == {key: [*items, "item"]}
+    assert rendered.startswith(existing) if items else rendered.startswith(existing.splitlines(keepends=True)[0])
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize("length", [511, 512])
+def test_append_escaped_keys_at_rendered_limit_can_repeat(char: str, length: int) -> None:
+    key = char * length
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    assert load(append_item(first, key, "next")) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("line_break", ["\r", "\r\n", "\n"])
+def test_append_handles_document_line_endings(line_break: str) -> None:
+    existing = line_break.join(["a: 1", "items:", "- old", ""])
+    rendered = append_item(existing, "items", "next")
+    assert rendered.startswith(existing)
+    assert load(rendered) == {"a": 1, "items": ["old", "next"]}
+
+
+def test_append_colon_prefixed_plain_key_keeps_main_bytes() -> None:
+    # shelf-akdx: the leading colon belongs to the key.
+    assert append_item(dump({":foo": []}), ":foo", "next") == ":foo:\n  - next\n"
+
+
+@pytest.mark.parametrize("key", ["items", ":foo", ":foo\x85", "x" * 128 + "\u2028"])
+@pytest.mark.parametrize("source", ["authored", "dumped"])
+def test_append_empty_alias_uses_its_own_key_position(key: str, source: str) -> None:
+    if source == "authored":
+        existing = "a: &a []\n" + dump({key: None}).removesuffix("\n") + " *a\n"
+    else:
+        shared: list[str] = []
+        existing = dump({"a": shared, key: shared})
+    rendered = append_item(existing, key, "next")
+    assert load(rendered) == {"a": [], key: ["next"]}
+    first_line = existing.splitlines(keepends=True)[0]
+    assert rendered.startswith(first_line)
+    if key in ("items", ":foo"):
+        assert rendered == first_line + f"{key}:\n  - next\n"
 
 
 def test_merge_text_keeps_comments_and_order() -> None:

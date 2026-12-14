@@ -2,7 +2,7 @@
 name = "any-yaml"
 kind = "any-lib"
 tier = "T1"
-release = "any-yaml-v0.2.0"
+release = "any-yaml-v0.2.1"
 capability = "Stop caring how ruamel is configured to read, write and append YAML that people and Git merge — a safe YAML 1.2 load, a cached read-only read, an opt-in plain value reader refusing non-text keys, recursive aliases and unsupported scalars with structural paths, a write that keeps the author's comments and key order through yaml-merge, canonical replacement even over malformed bytes, compact flow-style lines with quoting by ruamel, and an append to a top-level list that leaves earlier text byte for byte; file writes are atomic."
 implementation = "ruamel.yaml"
 status = "candidate"

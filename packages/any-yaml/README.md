@@ -30,6 +30,9 @@ append_item_file(path, "items", item, initial="format: 1\n")
 
 ## Contract
 
+- Strings round-trip unchanged through `dump` and `load`, including every YAML line-break character; NEL, LS, PS and CR use
+  double-quoted escapes without wrapping. Converted blocks keep their logical value and anchor; header comments become
+  trailing comments. Other scalars and all scalars containing surrogates keep ruamel's styles and encoding behavior.
 - `load` and `read` raise `YAMLError` on malformed text. `read` is for hot paths that only look; change nothing in it.
 - `load_plain(text) -> PlainValue` parses text already in hand, without opening a file. It recursively copies into
   text-keyed dicts, lists, strings, integers, floats, booleans and `None`. Shared nonrecursive aliases are copied;
@@ -38,7 +41,9 @@ append_item_file(path, "items", item, initial="format: 1\n")
   bracketed key representations for non-text or unusual keys, and `$` for the root. `load` and `read` remain permissive:
   they still accept safe YAML values such as dates, binary and non-text keys.
 - `flow_lines` round-trips: `load(flow_lines(m)) == m` for any text, including `"`, `\`, `: `, a leading `#`, and
-  words that look like numbers. Only the top level is sorted; nested order is kept as given.
+  words that look like numbers. Only the top level is sorted; nested order is kept as given. Explicit-key syntax can occupy
+  multiple physical lines: targeted keys use it when their escaped rendering exceeds YAML's 1,024-character simple-key limit;
+  other keys and scalar styles retain ruamel's formatting.
 - `append_item` never rewrites earlier text (the result starts with the old text up to the end of the list); item
   lines take the list's existing indentation. It raises `TypeError` when the key holds a non-list, `ValueError` for a flow list
   with items (`[a, b]`); a missing key, `key:` and `key: []` start a new block list.

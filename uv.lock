@@ -1524,7 +1524,7 @@ dev = [
 
 [[package]]
 name = "any-yaml"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "packages/any-yaml" }
 dependencies = [
     { name = "atomic-io" },
