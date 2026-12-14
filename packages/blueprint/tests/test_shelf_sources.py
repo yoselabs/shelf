@@ -79,7 +79,11 @@ def test_init_preserves_existing_pins_and_reports_the_migration_plan(
     )
     path.write_bytes(held)
     init.run(repo.root, hooks=False, beads=False, env=repo.env)
-    assert f"existing shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "shelf pins differ" not in output.split("plan:")[1].split("apply:")[0]
+    assert (
+        f"root pyproject.toml shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`" in output.split("suggested:")[1]
+    )
     assert path.read_bytes() == held
 
 

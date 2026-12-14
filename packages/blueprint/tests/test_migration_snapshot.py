@@ -47,3 +47,40 @@ def test_snapshot_refuses_linked_or_non_regular_paths(tmp_path: Path, shape: str
             filename = "linked/pyproject.toml"
     with pytest.raises(PrepareError, match=r"hardlink|regular|ancestor"):
         read_snapshot(tmp_path, filename)
+
+
+@pytest.mark.parametrize("failure", ["directory", "fdopen"])
+def test_failed_snapshot_open_closes_every_descriptor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    path = tmp_path / "pyproject.toml"
+    if failure == "directory":
+        path.mkdir()
+    else:
+        path.write_bytes(b"# manifest\n")
+
+        def refused_fdopen(*args: object, **kwargs: object) -> None:
+            message = "fdopen refused"
+            raise OSError(message)
+
+        monkeypatch.setattr(migration_snapshot.os, "fdopen", refused_fdopen)
+    opened: list[int] = []
+    original_open = os.open
+
+    def tracked_open(filename, flags, mode=0o777, *, dir_fd=None):
+        descriptor = original_open(filename, flags, mode, dir_fd=dir_fd)
+        opened.append(descriptor)
+        return descriptor
+
+    monkeypatch.setattr(migration_snapshot.os, "open", tracked_open)
+    try:
+        with pytest.raises(PrepareError, match=r"regular|fdopen refused"):
+            read_snapshot(tmp_path, "pyproject.toml")
+        for descriptor in opened:
+            with pytest.raises(OSError, match="Bad file descriptor"):
+                os.fstat(descriptor)
+    finally:
+        for descriptor in opened:
+            try:
+                os.fstat(descriptor)
+            except OSError:
+                continue
+            os.close(descriptor)
