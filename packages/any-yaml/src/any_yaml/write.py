@@ -9,11 +9,13 @@ from ruamel.yaml import YAML
 from yaml_merge import merge3, merge_into
 
 from any_yaml.emitter import LosslessEmitter
+from any_yaml.representer import LosslessRepresenter
 
 
 def writer() -> YAML:
     yaml = YAML(typ="rt")
     yaml.Emitter = LosslessEmitter
+    yaml.Representer = LosslessRepresenter
     yaml.width = 1000
     yaml.indent(mapping=2, sequence=2, offset=0)
     return yaml

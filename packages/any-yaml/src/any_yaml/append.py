@@ -6,16 +6,27 @@ from pathlib import Path
 
 from atomic_io import atomic_replace_text
 from ruamel.yaml.error import YAMLError
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
+from any_yaml.emitter import needs_escape
 from any_yaml.read import load
 from any_yaml.write import dump
 
 _ITEM = re.compile(r"^( *)- ")
 
 
-def _is_top_key(line: str, key: str) -> bool:
-    rendered = dump({key: None}).removesuffix(":\n")
-    return re.match(rf"^(?:{re.escape(rendered)}|{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?:\s|$)", line) is not None
+def _key_header(key: str) -> str:
+    if needs_escape(key):
+        return dump(DoubleQuotedScalarString(key)).removesuffix("\n") + ":\n"
+    if "\n" in key:
+        return dump({key: None})
+    return f"{key}:\n"
+
+
+def _key_line(text: str, key: str, header: str) -> int | None:
+    rendered = header.removesuffix(":\n")
+    match = re.search(rf"^(?:{re.escape(rendered)}|{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?=\s|$)", text, re.MULTILINE)
+    return None if match is None else text.count("\n", 0, match.end())
 
 
 def _block_end(lines: list[str], start: int) -> int:
@@ -48,12 +59,13 @@ def append_item(text: str, key: str, item: object) -> str:
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
-    at = next((i for i, line in enumerate(lines) if _is_top_key(line, key)), None)
+    header = _key_header(key)
+    at = _key_line("".join(lines), key, header)
     if at is None:
-        lines.append(dump({key: None}))
+        lines.extend(header.splitlines(keepends=True))
         at = len(lines) - 1
     elif current is not None and not current:
-        lines[at] = dump({key: None})
+        lines[at] = header.splitlines(keepends=True)[-1]
     end = _block_end(lines, at)
     found = next((m for m in map(_ITEM.match, lines[at + 1 : end]) if m), None)
     indent = found.group(1) if found else "  "

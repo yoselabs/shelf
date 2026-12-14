@@ -31,7 +31,8 @@ append_item_file(path, "items", item, initial="format: 1\n")
 ## Contract
 
 - Strings round-trip unchanged through `dump` and `load`, including every YAML line-break character; NEL, LS, PS and CR use
-  double-quoted escapes without wrapping. Other scalars keep ruamel's styles, including authored folds and literal blocks.
+  double-quoted escapes without wrapping. Converted blocks keep their logical value and anchor; header comments become
+  trailing comments. Other scalars and all scalars containing surrogates keep ruamel's styles and encoding behavior.
 - `load` and `read` raise `YAMLError` on malformed text. `read` is for hot paths that only look; change nothing in it.
 - `load_plain(text) -> PlainValue` parses text already in hand, without opening a file. It recursively copies into
   text-keyed dicts, lists, strings, integers, floats, booleans and `None`. Shared nonrecursive aliases are copied;

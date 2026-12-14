@@ -95,6 +95,28 @@ def test_merges_preserve_block_scalar_header_comments(style: str) -> None:
     assert merge3_text(existing, existing, existing) == existing
 
 
+@pytest.mark.parametrize("style", ["|", ">"])
+@pytest.mark.parametrize("line_break", ["\u2028", "\u2029"])
+@pytest.mark.parametrize("anchor", ["", "&words "])
+def test_merges_preserve_unicode_block_values_comments_and_aliases(style: str, line_break: str, anchor: str) -> None:
+    # shelf-akdx: escaping must use logical text before folded markers exist.
+    document = f"v: {anchor}{style} # keep\n  one\n  two{line_break}\n"
+    if anchor:
+        document += "alias: *words\n"
+    rendered = merge3_text(document, document, document)
+    assert isinstance(rendered, str)
+    assert load(rendered) == load(document)
+    assert rendered.count("# keep") == 1
+    if anchor:
+        assert "&words" in rendered
+        assert "*words" in rendered
+    payload = load(document)
+    assert isinstance(payload, dict)
+    merged = merge_text(document, payload)
+    assert load(merged) == payload
+    assert "# keep" in merged
+
+
 def test_literal_surrogate_keeps_utf8_encoding_failure(tmp_path: Path) -> None:
     value = {"v": LiteralScalarString("\ud800\n")}
     with pytest.raises(UnicodeEncodeError):
@@ -120,6 +142,36 @@ def test_append_line_break_keys_are_escaped(line_break: str) -> None:
     second = append_item(first, key, "next")
     assert second.startswith(first)
     assert load(second) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("key", ["x" * 128, "---x"])
+def test_append_unaffected_keys_keep_raw_bytes_and_can_repeat(key: str) -> None:
+    first = append_item("", key, "item")
+    assert first == f"{key}:\n  - item\n"
+    second = append_item(first, key, "next")
+    assert second == f"{key}:\n  - item\n  - next\n"
+
+
+@pytest.mark.parametrize("key", ["x\ny", *["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"]])
+def test_append_multiline_and_long_escaped_keys_can_repeat(key: str) -> None:
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    if "\n" not in key:
+        assert first.startswith('"')
+        assert len(first.splitlines()) == 2
+    else:
+        assert first == '? "x\\ny"\n:\n  - item\n'
+    second = append_item(first, key, "next")
+    assert second.startswith(first)
+    assert load(second) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("key", ["x\ny", "x" * 128, *["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"]])
+def test_flow_explicit_keys_use_one_physical_line(key: str) -> None:
+    data = {"a": {"plain": 1}, key: ["item"]}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == len(data)
 
 
 def test_merge_text_keeps_comments_and_order() -> None:
