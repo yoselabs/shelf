@@ -86,14 +86,15 @@ def undeclared_imports(repo: Path) -> list[str]:
         if not tests.is_dir():
             continue
         declared = _declared(package / "pyproject.toml")
+        imported: set[str] = set()
         for source in sorted(tests.rglob("*.py")):
-            for module in _imported(source):
-                local = (tests / module).exists() or (tests / f"{module}.py").exists()
-                if module in sys.stdlib_module_names or module in workspace or module in {"tests", "conftest"} or local:
-                    continue
-                owners = {_norm(d) for d in distributions.get(module, [])}
-                if owners and not owners & declared:
-                    found.add(f"{package.name} tests import {module} ({'/'.join(sorted(owners))}) without declaring it")
+            imported.update(_imported(source))
+        for module in imported - sys.stdlib_module_names - workspace - {"tests", "conftest"}:
+            if (tests / module).exists() or (tests / f"{module}.py").exists():
+                continue
+            owners = {_norm(d) for d in distributions.get(module, [])}
+            if owners and not owners & declared:
+                found.add(f"{package.name} tests import {module} ({'/'.join(sorted(owners))}) without declaring it")
     return sorted(found)
 
 
