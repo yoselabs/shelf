@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,8 +17,6 @@ from git_porcelain.testing import apply_hermetic_env
 from git_porcelain.testing import git as _git
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from git_porcelain.real import RealWorktree
 
 
@@ -48,6 +47,111 @@ def _park_listing(
     monkeypatch.setattr(stream_proc, "capture", capture)
     monkeypatch.setattr(real_write, "exclude_worktree", exclude)
     return RealRepo(tmp_path, ambient=dict(os.environ)).worktree(tmp_path), calls, exclusions
+
+
+@pytest.mark.parametrize("subdirectory", [False, True])
+@pytest.mark.parametrize("ignored_directory", [False, True])
+def test_park_refuses_ignored_file_directory_collisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, subdirectory: bool, ignored_directory: bool
+) -> None:
+    """shelf-ek4t: refuse both replacement shapes before exclusions or checkout."""
+    apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
+    _git(tmp_path, "init", "-q")
+    repo = RealRepo(tmp_path, ambient=dict(os.environ))
+    blob = repo.run(tmp_path, "hash-object", "-w", "--stdin", stdin="destination contents").out.strip()
+    entry = f"100644 blob {blob}\ta\n"
+    if not ignored_directory:
+        subtree = repo.run(tmp_path, "mktree", stdin=f"100644 blob {blob}\tchild\n").out.strip()
+        entry = f"040000 tree {subtree}\ta\n"
+    tree = repo.run(tmp_path, "mktree", stdin=entry).out.strip()
+    if subdirectory:
+        tree = repo.run(tmp_path, "mktree", stdin=f"040000 tree {tree}\tproject\n").out.strip()
+    base = repo.commit_tree(tree, [], "destination")
+    folder = tmp_path / "project" if subdirectory else tmp_path
+    folder.mkdir(exist_ok=True)
+    (folder / "anchor").write_text("tracked anchor")
+    repo.run(tmp_path, "add", "--", str(folder / "anchor"))
+    (tmp_path / ".gitignore").write_text("a\n")
+    ignored = folder / "a"
+    if ignored_directory:
+        ignored.mkdir()
+    content = ignored / "child" if ignored_directory else ignored
+    content.write_bytes(b"irreplaceable ignored contents")
+    calls: list[tuple[str, ...]] = []
+    repo.observer = calls.append
+    with pytest.raises(IgnoredFilesWouldBeOverwritten) as caught:
+        repo.worktree(folder).park(base)
+    prefix = "project/" if subdirectory else ""
+    assert caught.value.paths == (prefix + ("a/" if ignored_directory else "a"),)
+    assert not any("config" in call or "checkout" in call for call in calls)
+    assert not (tmp_path / ".git/worktree-exclude").exists()
+    assert content.read_bytes() == b"irreplaceable ignored contents"
+
+
+@pytest.mark.parametrize("ignore_case", [False, True])
+@pytest.mark.parametrize("ignored, tracked", [("A/", "a"), ("A", "a/b"), ("project/A/b/", "project/a/b")])
+def test_park_compares_collisions_using_filesystem_case_sensitivity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: str, tracked: str, *, ignore_case: bool
+) -> None:
+    """shelf-ek4t: filesystem aliases collide, preserving the ignored spelling."""
+    listing = b"100644 blob " + b"a" * 40 + b"\t" + tracked.encode() + b"\0"
+    wt, calls, exclusions = _park_listing(tmp_path, monkeypatch, listing, ignored.encode() + b"\0")
+    exists = Path.exists
+    probes: list[Path] = []
+
+    def filesystem_exists(path: Path) -> bool:
+        if path.parent == tmp_path and path.name != path.name.lower():
+            probes.append(path)
+            return ignore_case
+        return exists(path)
+
+    monkeypatch.setattr(Path, "exists", filesystem_exists)
+    if ignore_case:
+        with pytest.raises(IgnoredFilesWouldBeOverwritten) as caught:
+            wt.park("base")
+        assert caught.value.paths == (ignored,)
+        assert ignored in str(caught.value)
+        assert exclusions == []
+        assert not any("checkout" in call for call in calls)
+    else:
+        assert wt.park("base") == "a" * 40
+        assert exclusions == [("/" + ignored,)]
+    assert len(probes) == 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_park_probes_worktree_filesystem_through_symlink_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-ek4t: a symlink followed by '..' must not move the probe outside the checkout."""
+    project = tmp_path / "repo" / "project"
+    child = project / "child"
+    child.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = outside / "link"
+    link.symlink_to(child, target_is_directory=True)
+    wt, _, _ = _park_listing(project, monkeypatch, b"", b"cache\0")
+    exists = Path.exists
+    probes: list[Path] = []
+
+    def observe_probe(path: Path) -> bool:
+        probes.append(path.parent.resolve(strict=True))
+        return exists(path)
+
+    monkeypatch.setattr(Path, "exists", observe_probe)
+    assert wt.repo.worktree(link / "..").park("base") == "a" * 40
+    assert probes == [project.resolve(strict=True)]
+    assert list(project.iterdir()) == [child]
+    assert list(outside.iterdir()) == [link]
+
+
+def test_park_checks_and_checks_out_the_same_resolved_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-ek4t: a moving ref cannot change the destination after the collision check."""
+    wt, calls, _ = _park_listing(tmp_path, monkeypatch, b"", b"cache\0")
+    assert wt.park("moving-ref") == "a" * 40
+    listing = next(call for call in calls if "ls-tree" in call)
+    checkout = next(call for call in calls if "checkout" in call)
+    assert listing[-1] == checkout[-1] == "a" * 40
+    assert sum("moving-ref^{commit}" in call for call in calls) == 1
 
 
 def test_park_from_subdirectory_refuses_ignored_readme_overwrite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

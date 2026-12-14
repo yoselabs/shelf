@@ -5,6 +5,8 @@ refusal) is private to this file. Every write clears the mutable memo, even when
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Final, Literal
 
 from git_porcelain import real_checkout, real_observe, real_parse, real_read, real_remote
@@ -32,7 +34,6 @@ from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from git_porcelain.api import (
         PushResult,
@@ -289,6 +290,12 @@ def release_branch(wt: RealWorktree, holder: Path) -> Released | StillHeld:
         wt.repo.invalidate()
 
 
+def _case_insensitive(root: Path) -> bool:
+    with NamedTemporaryFile(prefix="git-porcelain-case-", dir=root.resolve(strict=True)) as probe:
+        path = Path(probe.name)
+        return path.with_name(path.name.upper()).exists()
+
+
 def _keep_ignored(wt: RealWorktree, base: str) -> None:
     listed = wt.run("ls-files", "-z", "-t", "--full-name", "-o", "-i", "--exclude-standard", "--directory").raw
     ignored = sorted(entry.path for entry in real_parse.parse_ls_files(listed.decode("utf-8", "surrogateescape"), {"?"}, directory=True))
@@ -296,7 +303,12 @@ def _keep_ignored(wt: RealWorktree, base: str) -> None:
         return
     listing = wt.run("ls-tree", "-r", "-z", "--full-name", "--end-of-options", base).raw
     tracked = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"), base)
-    clash = tuple(i for i in ignored if any(t == i or (i.endswith("/") and t.startswith(i)) for t in tracked))
+    ignore_case = _case_insensitive(wt.path)
+    destinations = tuple(t.casefold() if ignore_case else t for t in tracked)
+    paths = {i: (i.casefold() if ignore_case else i).removesuffix("/") for i in ignored}
+    clash = tuple(
+        i for i, path in paths.items() if any(t == path or t.startswith(path + "/") or path.startswith(t + "/") for t in destinations)
+    )
     if clash:
         msg = f"{base} tracks files that are ignored here and would be overwritten: {', '.join(clash)}"
         raise IgnoredFilesWouldBeOverwritten(msg, clash)
@@ -305,7 +317,8 @@ def _keep_ignored(wt: RealWorktree, base: str) -> None:
 
 def park(wt: RealWorktree, base: str, clean_keep: Sequence[str] | None) -> Sha:
     try:
-        _keep_ignored(wt, real_checkout.resolve_commit(wt, base))
+        base = real_checkout.resolve_commit(wt, base)
+        _keep_ignored(wt, base)
         wt.run("checkout", "-q", "--detach", base)
         _clean(wt, clean_keep)
     finally:
