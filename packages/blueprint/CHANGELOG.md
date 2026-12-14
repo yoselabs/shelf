@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Rebuild migrations before approval, bind parsed bytes and file identities, reject linked paths and split workspace decisions, and remove init's obsolete pin writer (shelf-nbmm.39).
+
+- Include discovered migrations and byte-bound approval digests in plans; add read-only patch preflight and preserve held pins in init (shelf-nbmm.39).
+
 - Block missing selected-extra metadata and invalid rename policies; preserve live package changes, reject comparison-key collisions and name incomplete lock entries (shelf-nbmm.38).
 
 - Fix extra selection certainty, missing conditional closures, shelf-specific fork detection, exact repository matching and release policy/manifest validation (shelf-nbmm.38).

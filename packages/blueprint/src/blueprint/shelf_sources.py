@@ -63,7 +63,7 @@ def problems(pyproject: dict[str, object]) -> list[str]:
         out.append(f"{', '.join(wrong_url)}: URL is not {canonical_url()} (no `.git`, no trailing slash)")
     for name in sorted(shelf):
         if name in renamed():
-            out.append(f"{name} was renamed {renamed()[name]}: rename the dependency and its source (`blueprint init` does it)")
+            out.append(f"{name} was renamed {renamed()[name]}: review the dependency and its source with `blueprint plan`")
         if name in removed():
             gone = removed()[name]
             out.append(f"{name} was removed at {gone['at']} (use {gone['use']}): holding it at its own tag works until you move off it")
@@ -80,32 +80,3 @@ def problems(pyproject: dict[str, object]) -> list[str]:
         if match and canonical_name(match.group()) in {canonical_name(n) for n in shelf}:
             out.append(f"override-dependencies re-pins the shelf package {match.group()}: delete it, one snapshot tag needs none")
     return out
-
-
-_URL = re.compile(r'(git\s*=\s*)"[^"]*yoselabs/shelf[^"]*"')
-_TAG = re.compile(r'(tag\s*=\s*)"[^"]*"')
-
-
-def _renamed_in(line: str) -> str:
-    """The line with each renamed shelf package at its new name (the key and its `packages/<name>` folder)."""
-    for old, new in sorted(renamed().items(), key=lambda kv: -len(kv[0])):
-        line = re.sub(rf"(?<![\w-]){re.escape(old)}(?![\w-])", new, line)
-    return line
-
-
-def normalize(text: str) -> str:
-    """`pyproject.toml` text with every shelf source line at the canonical URL and the snapshot tag, renamed packages at their new name.
-
-    A removed package's line keeps its own tag. Other lines are untouched.
-    """
-    lines = []
-    for line in text.splitlines(keepends=True):
-        if _URL.search(line):
-            fixed = _renamed_in(_URL.sub(lambda m: f'{m.group(1)}"{canonical_url()}"', line))
-            held = any(re.match(rf"\s*{re.escape(n)}\s*=", fixed) for n in removed())
-            lines.append(fixed if held else _TAG.sub(lambda m: f'{m.group(1)}"{snapshot_tag()}"', fixed))
-        elif re.match(r'\s*"[A-Za-z0-9]', line):  # a dependency list item: "any-gate-python[pytest]",
-            lines.append(_renamed_in(line))
-        else:
-            lines.append(line)
-    return "".join(lines)

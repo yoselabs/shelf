@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from blueprint import shelf_sources
+from blueprint import migration_snapshot, shelf_sources
 from blueprint.migration import Entry
 from blueprint.model import SKIP_DIRS, as_list, toml_table
 from blueprint.names import canonical_name
@@ -106,6 +106,7 @@ class _Manifest:
     names: frozenset[str]
     workspace_names: frozenset[str] = frozenset()
     workspace_root: bool = False
+    snapshot: migration_snapshot.Snapshot | None = None
 
 
 def _manifest_paths(repo: Path) -> tuple[list[Path], list[Entry]]:
@@ -127,7 +128,7 @@ def _manifest_paths(repo: Path) -> tuple[list[Path], list[Entry]]:
             unavailable(exc)
             continue
         for path in children:
-            if path.name == "pyproject.toml" and (path.is_symlink() or path.is_file()):
+            if path.name == "pyproject.toml":
                 paths.append(path)
             elif path.name not in SKIP_DIRS and not path.name.startswith(".") and not path.is_symlink() and path.is_dir():
                 pending.append(path)
@@ -180,9 +181,10 @@ def _read_manifest(repo: Path, path: Path, known_names: set[str]) -> _Manifest:
         entry = ref.entry(None, "symlinked manifest: target was not read", blocked=True, decision=True)
         return _Manifest(project, owner, (), (entry,), frozenset())
     try:
-        text = path.read_bytes().decode("utf-8")
+        snapshot = migration_snapshot.read_snapshot(repo, file)
+        text = snapshot.data.decode("utf-8")
         data = tomllib.loads(text)
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError, migration_snapshot.PrepareError) as exc:
         entry = ref.entry(None, f"cannot parse TOML manifest: {exc}", blocked=True, decision=True)
         return _Manifest(project, owner, (), (entry,), frozenset())
     references: list[_Reference] = []
@@ -224,6 +226,7 @@ def _read_manifest(repo: Path, path: Path, known_names: set[str]) -> _Manifest:
         frozenset(r.name for r in references) | workspace_names,
         frozenset(workspace_names),
         isinstance(toml_table(data, "tool", "uv").get("workspace"), dict),
+        snapshot,
     )
 
 
@@ -392,7 +395,15 @@ def _block_decisions(entries: list[Entry]) -> tuple[Entry, ...]:
     return tuple(result)
 
 
-def discover(repo_root: Path, target_tag: str) -> tuple[Entry, ...]:
+@dataclass(frozen=True)
+class Discovery:
+    """Proposals plus the exact file bytes and identities parsed to produce them."""
+
+    entries: tuple[Entry, ...]
+    snapshots: tuple[migration_snapshot.Snapshot, ...]
+
+
+def discover_snapshot(repo_root: Path, target_tag: str) -> Discovery:
     """Discover shelf edits and blockers without writes, processes or network access.
 
     Run this from the reviewed target engine: its bundled rename/removal maps are authoritative.
@@ -425,4 +436,9 @@ def discover(repo_root: Path, target_tag: str) -> tuple[Entry, ...]:
             else replace(entry, decision_id=f"{manifest.owner}/shelf-snapshot")
             for entry in proposals
         )
-    return _block_decisions(entries)
+    return Discovery(_block_decisions(entries), tuple(manifest.snapshot for manifest in manifests if manifest.snapshot is not None))
+
+
+def discover(repo_root: Path, target_tag: str) -> tuple[Entry, ...]:
+    """Discover proposals; callers needing approval identity use discover_snapshot."""
+    return discover_snapshot(repo_root, target_tag).entries

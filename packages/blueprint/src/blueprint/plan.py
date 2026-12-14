@@ -7,14 +7,17 @@ concern, then id; the facts still to classify follow, since they are the agent's
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
-from blueprint import facts, report, shelf_sources
+from blueprint import facts, report, shelf_discovery, shelf_sources
 from blueprint.migration import Entry, MigrationPlan
+from blueprint.migration_snapshot import supports
 from blueprint.model import FixedBy
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.runner import Row, Run
 
 _KINDS = (FixedBy.AUTO, FixedBy.AGENT, FixedBy.OWNER)
@@ -49,10 +52,78 @@ def _item(row: Row) -> dict[str, str]:
     }
 
 
-def build(run: Run, entries: list[Entry], *, target: str | None = None, projects: tuple[str, ...] | None = None) -> MigrationPlan:
-    """Keep supplied entries in review order; the live planner supplies no entries until discovery is implemented."""
+def build(
+    run: Run,
+    entries: list[Entry] | None = None,
+    *,
+    target: str | None = None,
+    projects: tuple[str, ...] | None = None,
+    repo: Path | None = None,
+) -> MigrationPlan:
+    """Keep supplied entries, or discover a live proposal and capture its original manifest bytes."""
     scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_roots})) or (".",)
-    return MigrationPlan(run, target if target is not None else shelf_sources.snapshot_tag(), scope, tuple(entries))
+    tag = target if target is not None else shelf_sources.snapshot_tag()
+    discovered = shelf_discovery.discover_snapshot(repo, tag) if repo is not None else None
+    if entries is not None:
+        proposed = list(entries)
+    elif discovered is not None:
+        proposed = list(discovered.entries)
+    else:
+        message = "discovery requires a repository"
+        raise TypeError(message)
+    snapshots = tuple((snapshot.file, snapshot.data) for snapshot in discovered.snapshots) if discovered is not None else ()
+    identities = tuple((snapshot.file, snapshot.identity) for snapshot in discovered.snapshots) if discovered is not None else ()
+    if discovered is not None:
+        proposed = _scoped_entries(proposed, scope)
+        proposed = [
+            replace(entry, status="blocked", reason=f"{entry.reason}; needs_manual: unsupported edit")
+            if entry.status == "ready" and not supports(entry, tag, dict(snapshots).get(entry.file, b""))
+            else entry
+            for entry in proposed
+        ]
+        blocked = {entry.decision_id for entry in proposed if entry.status == "blocked"}
+        proposed = [
+            replace(entry, status="blocked", reason=f"{entry.reason}; blocked by unresolved decision {entry.decision_id}")
+            if entry.status == "ready" and entry.decision_id in blocked
+            else entry
+            for entry in proposed
+        ]
+        if proposed:
+            proposed.append(
+                Entry(
+                    id="release-impact",
+                    project=".",
+                    kind="runtime",
+                    file="",
+                    selector="release-impact",
+                    before=None,
+                    after=None,
+                    reason="release impact unknown: no packaged release inventory",
+                    requires_approval=False,
+                    decision_id="release-impact",
+                    status="informational",
+                )
+            )
+    policy = (
+        json.dumps(
+            {"url": shelf_sources.canonical_url(), "renamed": shelf_sources.renamed(), "removed": shelf_sources.removed()},
+            sort_keys=True,
+        )
+        if discovered is not None
+        else ""
+    )
+    return MigrationPlan(run, tag, scope, tuple(proposed), snapshots, identities, policy)
+
+
+def _scoped_entries(entries: list[Entry], scope: tuple[str, ...]) -> list[Entry]:
+    outside = {entry.decision_id for entry in entries if "." not in scope and entry.project not in scope}
+    return [
+        replace(entry, status="blocked", reason=f"{entry.reason}; decision spans projects outside the scope")
+        if entry.decision_id in outside
+        else entry
+        for entry in entries
+        if "." in scope or entry.project in scope
+    ]
 
 
 def as_json(value: Run | MigrationPlan) -> str:
@@ -100,13 +171,21 @@ def text(value: Run | MigrationPlan) -> str:
     waiting = pending(run)
     out.append(f"to classify ({len(waiting)}): judge each before showing the plan (`[[profile.classified]]` or `[[profile.rejected]]`)")
     out += [f"- {p}" for p in waiting] or ["- none"]
-    asks = grouped[FixedBy.OWNER]
+    asks = [row.id for row in grouped[FixedBy.OWNER]]
+    if proposal is not None:
+        asks += list(dict.fromkeys(entry.decision_id for entry in proposal.entries if entry.requires_approval and entry.status == "ready"))
     out += ["", f"need from the owner: {len(asks)} (ask at most {_MAX_ASKS} at once, each with your default)"]
-    out += [f"- `{r.id}`" for r in asks[:_MAX_ASKS]] or ["- none"]
+    out += [f"- `{decision}`" for decision in asks[:_MAX_ASKS]] or ["- none"]
     if proposal is not None and proposal.entries:
+        approval = (
+            f"digest `{proposal.digest}`"
+            if not proposal.blockers and any(entry.requires_approval and entry.status == "ready" for entry in proposal.entries)
+            else "blocked: nothing to approve"
+        )
         out += [
             "",
-            f"migration: {proposal.target} (digest `{proposal.digest}`)",
+            f"migration: {proposal.target} ({approval})",
+            "blueprint plan prints the digest; the apply verb is slice .5",
             f"projects: {', '.join(proposal.projects)}",
             f"entries ({len(proposal.entries)}):",
         ]

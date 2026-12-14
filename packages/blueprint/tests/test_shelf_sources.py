@@ -1,16 +1,16 @@
-"""One snapshot, one spelling: mixed shelf tags or URL spellings and re-pinning overrides fail `stack.shelf-sources`; init normalizes."""
+"""One snapshot, one spelling: audit diagnoses pin drift; init preserves held pins."""
 
 from __future__ import annotations
 
 import tomllib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import init, shelf_sources
 from blueprint.model import Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    import pytest
     from blueprint.testing import Repo
 
 _ID = "stack.shelf-sources"
@@ -64,14 +64,23 @@ def test_a_repo_with_no_shelf_source_is_not_concerned(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.NOT_APPLICABLE
 
 
-def test_init_writes_every_shelf_source_at_the_snapshot_tag_and_canonical_spelling(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    repo.write("pyproject.toml", _pyproject(_src("any-a", "any-a-v0.2.0", _URL + ".git"), _src("any-b", "any-b-v0.1.0")))
+@pytest.mark.parametrize(("name", "url"), [("any-agent", _URL), ("any-gate", _URL), ("any-agent", _URL + ".git")])
+def test_init_preserves_existing_pins_and_reports_the_migration_plan(
+    repo: Repo, capsys: pytest.CaptureFixture[str], name: str, url: str
+) -> None:
+    repo.write("pyproject.toml", _pyproject())
     repo.write("uv.lock", "")
     init.run(repo.root, hooks=False, beads=False, env=repo.env)
-    assert "the shelf git sources" in capsys.readouterr().out
-    written = tomllib.loads((repo.root / "pyproject.toml").read_text())["tool"]["uv"]["sources"]
-    assert {(s["git"], s["tag"]) for s in written.values()} == {(_URL, shelf_sources.snapshot_tag())}
-    assert written["any-a"]["subdirectory"] == "packages/any-a"
+    capsys.readouterr()
+    path = repo.root / "pyproject.toml"
+    held = path.read_bytes().replace(
+        b"[tool.uv.sources]\n",
+        ("[tool.uv.sources]\n" + _src(name, "blueprint-v0.1", url) + _src("any-b", "blueprint-v0.1")).encode(),
+    )
+    path.write_bytes(held)
+    init.run(repo.root, hooks=False, beads=False, env=repo.env)
+    assert f"existing shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`" in capsys.readouterr().out
+    assert path.read_bytes() == held
 
 
 def test_a_renamed_shelf_package_fails_naming_its_new_name(repo: Repo) -> None:
@@ -96,23 +105,19 @@ def test_a_removed_package_alone_is_still_named_and_no_tag_complaint_follows(rep
     assert "argparse-mcp was removed" in evidence
 
 
-def test_normalize_renames_the_dependency_and_its_folder_and_leaves_the_rest() -> None:
-    old = _src("any-gate-python", "t") + _src("any-b", "t")
-    new = shelf_sources.normalize(old)
-    assert "gate-runner-python = { git" in new
-    assert 'packages/gate-runner-python"' in new
-    assert "any-gate" not in new
-    assert "any-b" in new
+def test_init_drift_ignores_a_removed_package_held_at_its_own_tag(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("argparse-mcp", "argparse-mcp-v0.1.0")))
+    steps = init._plan(repo.root, (), repo.env, hooks=False, beads=False)
+    assert not any("existing shelf pins differ" in step for step in steps)
+
+
+def test_audit_remediation_directs_pin_changes_to_plan(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("any-a", "any-a-v1"), _src("any-b", "any-b-v2")))
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ID)
+    assert "blueprint plan" in row.remediation
+    assert "blueprint init" not in row.remediation
 
 
 def test_the_map_has_no_name_that_is_both_renamed_and_removed() -> None:
     table = tomllib.loads(shelf_sources.TABLE.read_text())
     assert not set(table["renamed"]) & set(table["removed"])
-
-
-def test_normalize_renames_a_dependency_list_item_but_not_prose() -> None:
-    text = '[project]\ndependencies = [\n    "any-gate-python[pytest]",\n    "any-gate",\n]\ndescription = "any-gate stays in prose"\n'
-    new = shelf_sources.normalize(text)
-    assert '"gate-runner-python[pytest]",' in new
-    assert '    "gate-runner",' in new
-    assert 'description = "any-gate stays in prose"' in new
