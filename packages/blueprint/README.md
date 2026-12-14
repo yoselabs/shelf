@@ -15,7 +15,20 @@ recovery-copy check, allowing dirty or non-git files whose original bytes may be
 roll back. Exit codes: 0 success/nothing to upgrade, 2 refusal with no changes retained, 3 failed restoration with files in an
 unknown state named in the error. A closed output pipe after success is reported on stderr and keeps exit 0. `--json` reports
 `wrote`, `target`, and `digest`, plus `approve` when a usable approval command is available. An approved empty plan is a no-op
-when its digest matches; informational-only plans need no approval. Lock, sync, render and validation join in slice 5b.
+when its digest matches; informational-only plans need no approval. Approved changes lock and sync each affected
+workspace/project once, render, then report check verdict counts and first failures without failing on consumer findings.
+Text and JSON include per-step monotonic timings (warm approved reruns report total only and skip lock/sync/render).
+Empty plans check shelf tags against their uv lock and render drift in process; stale or unavailable locks and outdated
+renders refuse with actionable commands. Interrupted upgrades cannot pass solely because their manifests already changed.
+Unused sources absent from the lock are ignored. Warm checks report only drift rendering can fix; unadopted repos remain a no-op.
+Only uv workspaces and ancestor uv locks determine lock ownership. Child processes use an environment allowlist and a
+300-second timeout; errors retain a bounded stderr tail. Timeout kills uv only; child build processes may survive.
+Workspace membership overrides leftover lockfiles. XDG and supported uv/auth environment settings pass through; relocating
+Git configuration and UV_PROJECT_ENVIRONMENT are ignored, so sync uses the project's default environment.
+Lock/sync/render failures restore files in reverse write order; synced environments are not restored. Forecast is explicitly
+unavailable: unexpected non-shelf lock changes are not checked yet and need a follow-up task.
+Rollback preserves original file modes and removes new empty render directories. Symlinked AGENTS.md is refused before render writes.
+Render targets are captured after the manifest patch and before further writes; identical files are skipped during rollback.
 
 Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
 

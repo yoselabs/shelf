@@ -4,7 +4,7 @@ Writes never truncate a file to empty: a kill mid-write can leave one file partl
 Recover with `git checkout -- <file>`; this verb never commits. Rerun `blueprint plan`
 to see the remaining plan. In-process failures roll back; failed restores name unknown
 files and exit 3. `--no-git-check` is unsafe: original bytes may have no recovery copy.
-Lock/sync/render validation joins in slice 5b.
+Lock/sync/render failures restore originals in reverse write order.
 """
 
 from __future__ import annotations
@@ -16,12 +16,13 @@ import shlex
 import stat
 import subprocess
 import sys
+import time
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import migration_apply, plan
+from blueprint import migration_apply, plan, upgrade_steps
 from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import Profile, without_git_location
@@ -42,6 +43,9 @@ class Upgraded:
     target: str
     digest: str
     approve: str | None = None
+    timings: dict[str, float] = field(default_factory=dict)
+    forecast: str = "forecast unavailable"
+    verification: Run | None = None
 
 
 @dataclass(frozen=True)
@@ -164,8 +168,8 @@ def _upgrade_destination(repo: Path, filename: str, proposal: MigrationPlan, sta
     return destination
 
 
-def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseException) -> None:
-    errors: list[Exception] = []
+def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseException, steps: upgrade_steps.Steps) -> None:
+    errors = steps.restore()
     for destination in reversed(destinations):
         try:
             if destination.written:
@@ -175,39 +179,79 @@ def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseExcep
             errors.append(OSError(message))
     if errors:
         message = f"upgrade publication failed: {failure}; " + "; ".join(str(error) for error in errors)
-        if isinstance(failure, Exception):
-            raise UpgradeRecoveryError(message, [failure, *errors])
-        raise BaseExceptionGroup(message, [failure, *errors])
+        member = failure if isinstance(failure, Exception) else BlueprintError(f"{type(failure).__name__}: {failure}")
+        raise UpgradeRecoveryError(message, [member, *errors]) from failure
 
 
-def apply(repo: Path, proposal: MigrationPlan, approved_digest: str, *, no_git_check: bool, env: Mapping[str, str]) -> Upgraded:
-    """Preflight every destination, write through pinned descriptors and roll back in-process failures."""
+def apply(
+    repo: Path,
+    proposal: MigrationPlan,
+    approved_digest: str,
+    *,
+    no_git_check: bool,
+    env: Mapping[str, str],
+    process: upgrade_steps.Process | None = None,
+) -> Upgraded:
+    """Publish approved manifests, capture render targets, and roll back in-process failures."""
+    started = time.monotonic()
     if approved_digest != proposal.digest:
         message = "stale migration digest: regenerate and approve the plan"
         raise PrepareError(message)
     if not any(entry.status != "informational" for entry in proposal.entries):
-        return Upgraded((), proposal.target, proposal.digest)
+        return _upgrade_empty(repo, proposal, started)
     patches = migration_apply.prepare_patch(repo, proposal, approved_digest)
     if patches and not no_git_check:
         _upgrade_git_clean(repo, sorted(patches), env)
-    # Slice 5b validates staged lock/sync/render outputs here, before any destination is published.
+    if not patches:
+        return _upgrade_empty(repo, proposal, started)
+    steps = upgrade_steps.Steps(repo, upgrade_steps.lock_owners(repo, tuple(patches)))
+    steps.capture(tuple((Path(owner) / "uv.lock").as_posix() for owner in steps.owners))
     with ExitStack() as stack:
         destinations = [_upgrade_destination(repo, filename, proposal, stack) for filename in sorted(patches)]
         try:
             for destination in destinations:
                 destination.verify(repo)
+            patch_started = time.monotonic()
             for destination in destinations:
                 destination.verify(repo)
                 destination.write(patches[destination.filename].encode("utf-8"))
+            steps.timings["patch"] = time.monotonic() - patch_started
+            targets = upgrade_steps.render_targets(repo)
+            steps.capture(targets)
+            steps.execute(process if process is not None else upgrade_steps.run_process, env, targets)
+            verify_started = time.monotonic()
+            verification = upgrade_steps.verify_upgrade(repo, env)
+            steps.timings["verify"] = time.monotonic() - verify_started
+            wrote = tuple(sorted(set(patches) | set(steps.changed())))
         except BaseException as error:
-            _upgrade_recover(destinations, error)
+            _upgrade_recover(destinations, error, steps)
+            error.add_note("upgrade files restored in reverse write order")
+            error.add_note("; ".join(steps.restored))
+            error.add_note(" ".join(f"{step}={elapsed:.3f}s" for step, elapsed in steps.timings.items()))
+            if isinstance(error, KeyboardInterrupt):
+                stage = "interrupted after rollback"
+                raise upgrade_steps.engine_error(stage, error) from error
             raise
-    return Upgraded(tuple(sorted(patches)), proposal.target, proposal.digest)
+    steps.timings["total"] = time.monotonic() - started
+    return Upgraded(wrote, proposal.target, proposal.digest, timings=steps.timings, forecast=steps.forecast, verification=verification)
+
+
+def _upgrade_empty(repo: Path, proposal: MigrationPlan, started: float) -> Upgraded:
+    files = tuple(
+        filename
+        for filename, _data in proposal.file_snapshots
+        if "." in proposal.projects or Path(filename).parent.as_posix() in proposal.projects
+    )
+    if problems := upgrade_steps.convergence_problems(repo, files):
+        message = "nothing to migrate, but NOT converged: " + "; ".join(problems)
+        raise PrepareError(message)
+    return Upgraded((), proposal.target, proposal.digest, timings={"total": time.monotonic() - started})
 
 
 def _upgrade_command(
     repository: Path, approved_digest: str | None, *, no_git_check: bool, env: Mapping[str, str]
 ) -> Upgraded | UpgradeRefused:
+    started = time.monotonic()
     try:
         repo, project = locate(repository.expanduser(), env)
         # Audit findings do not enter the migration digest; only run the migration's read-only discovery.
@@ -216,18 +260,27 @@ def _upgrade_command(
         if approved_digest is not None:
             return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
         if not any(entry.status != "informational" for entry in proposal.entries):
-            return Upgraded((), proposal.target, proposal.digest)
+            return _upgrade_empty(repo, proposal, started)
         patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
         if not patches:
-            return Upgraded((), proposal.target, proposal.digest)
+            return _upgrade_empty(repo, proposal, started)
         command = f"blueprint upgrade --repo {shlex.quote(str(repository))} --approve {proposal.digest}"
         if no_git_check:
             command += " --no-git-check"
         return Upgraded((), proposal.target, proposal.digest, command)
     except UpgradeRecoveryError as error:
         return UpgradeRefused(str(error), 3)
-    except (PrepareError, OSError, ValueError, subprocess.SubprocessError) as error:
-        return UpgradeRefused(str(error))
+    except (
+        BlueprintError,
+        OSError,
+        ValueError,
+        RuntimeError,
+        ModuleNotFoundError,
+        subprocess.SubprocessError,
+        BaseExceptionGroup,
+    ) as error:
+        notes = "; ".join(getattr(error, "__notes__", ()))
+        return UpgradeRefused(f"{error}; {notes}" if notes else str(error))
 
 
 def command(repository: Path, approved_digest: str | None, *, as_json: bool, no_git_check: bool, env: Mapping[str, str]) -> int:
@@ -241,11 +294,28 @@ def command(repository: Path, approved_digest: str | None, *, as_json: bool, no_
 
 
 def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
-    data: dict[str, object] = {"wrote": outcome.wrote, "target": outcome.target, "digest": outcome.digest}
+    data: dict[str, object] = {
+        "wrote": outcome.wrote,
+        "target": outcome.target,
+        "digest": outcome.digest,
+        "timings": outcome.timings,
+        "forecast": outcome.forecast,
+    }
     message = "\n".join(f"wrote {path}" for path in outcome.wrote) if outcome.wrote else "nothing to upgrade"
     if outcome.approve is not None:
         data["approve"] = outcome.approve
         message = f"upgrade digest: {outcome.digest}\n{outcome.approve}"
+    if outcome.timings:
+        message += "\n" + " ".join(f"{step}={elapsed:.3f}s" for step, elapsed in outcome.timings.items())
+    message += f"\n{outcome.forecast}"
+    if outcome.verification is not None:
+        counts: dict[str, int] = {}
+        for row in outcome.verification.rows:
+            counts[row.verdict.value] = counts.get(row.verdict.value, 0) + 1
+        failures = [f"{row.id}: {row.evidence}" for row in outcome.verification.rows if row.verdict.is_bad]
+        failures.extend(outcome.verification.problems)
+        data["verification"] = {"counts": counts, "first_failures": failures[:5], "exit_code": outcome.verification.exit_code}
+        message += f"\nverification: {counts}; {len(failures)} failure(s)\n" + "\n".join(failures[:5])
     try:
         sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
         sys.stdout.flush()
