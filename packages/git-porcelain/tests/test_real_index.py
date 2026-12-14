@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
+from contract_support import needs_raw_names
 from stream_proc import Captured
 
 from git_porcelain import GitUnavailable, RealRepo
@@ -75,6 +76,7 @@ def test_index_path_trailing_slash_keeps_gits_error(repo: RealRepo, monkeypatch:
         index.tree()
 
 
+@needs_raw_names
 def test_changed_paths_preserves_distinct_non_utf8_names(repo: RealRepo) -> None:
     names = (b"name\xfe", b"name\xff")
     for name in names:
@@ -97,6 +99,7 @@ def test_relative_checkout_keeps_pin_for_bound_index(repo: RealRepo, monkeypatch
     assert index.tree() == expected
 
 
+@needs_raw_names
 def test_non_utf8_default_index_path_reaches_both_operations(repo: RealRepo, monkeypatch: pytest.MonkeyPatch) -> None:
     gitdir = repo.path / os.fsdecode(b"meta\xff")
     (repo.path / ".git").rename(gitdir)

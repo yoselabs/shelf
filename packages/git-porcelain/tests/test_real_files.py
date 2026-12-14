@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from contract_support import needs_raw_names
 
 from git_porcelain import GitUnavailable, RealRepo
 from git_porcelain.real_files import ls_files
@@ -48,6 +49,7 @@ def test_ls_files_refuses_invalid_paths(tmp_path: Path, git_process: Callable[..
         ls_files(tmp_path, ambient=dict(os.environ), scope="untracked")
 
 
+@needs_raw_names
 def test_ls_files_accepts_relative_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     apply_hermetic_env(monkeypatch)
     root = tmp_path / "project"
@@ -63,6 +65,7 @@ def test_ls_files_accepts_relative_checkout(tmp_path: Path, monkeypatch: pytest.
     ("scope", "expected"),
     [("tracked", ["raw\udcff"]), ("untracked", ["new"]), ("ignored", ["cache.ignored"]), ("all", ["cache.ignored", "new", "raw\udcff"])],
 )
+@needs_raw_names
 def test_ls_files_paths_join_to_the_invocation_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scope: str, expected: list[str]
 ) -> None:
