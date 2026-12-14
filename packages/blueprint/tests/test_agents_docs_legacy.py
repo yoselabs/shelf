@@ -12,32 +12,12 @@ import pytest
 from blueprint import agents_docs, init, render
 from blueprint.__main__ import main
 
+from packages.blueprint.tests.agents_docs_support import EDITED, LEGACY_DRIFT, LEGACY_HEADER
+from packages.blueprint.tests.agents_docs_support import agent_lines as _lines
+from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+
 if TYPE_CHECKING:
     from pathlib import Path
-
-BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
-LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
-LEGACY_DRIFT = "legacy header, cannot tell an edit from an update; reconcile then render"
-EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
-VALUES = """[agents]
-scenario_dir = "tests/features/"
-unit_dir = "tests/"
-architecture_dir = "tests/"
-layer_config = "[tool.importlinter] in pyproject.toml"
-hot_files = "uv.lock"
-core = "src/core"
-"""
-
-
-def _repo(root: Path, *, values: str = VALUES) -> Path:
-    (root / "AGENTS.md").write_text(f"# AGENTS.md\n\n{BEGIN}\n{END}\n")
-    (root / ".config").mkdir()
-    (root / ".config/blueprint.toml").write_text(values)
-    return root
-
-
-def _lines(root: Path) -> list[str]:
-    return [line for line in render.drift(root) if "docs/agents/" in line]
 
 
 def test_legacy_headers_are_adopted_only_when_the_body_matches(tmp_path: Path) -> None:
@@ -166,3 +146,19 @@ def test_ambiguous_legacy_doc_refuses_every_write(
     assert LEGACY_DRIFT in capsys.readouterr().err
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_check_and_render_agree_on_legacy_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, missing: bool) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    target = root / "docs/agents/testing.md"
+    target.write_text(LEGACY_HEADER + "owner text\n")
+    if missing:
+        (root / ".config/blueprint.toml").write_text("[agents]\n")
+    assert f"docs/agents/testing.md: {LEGACY_DRIFT}" in "\n".join(render.drift(root))
+    for flags in (["--check"], []):
+        assert main(["gate", "render", "--repo", str(root), *flags]) == 2
+        message = capsys.readouterr().err
+        assert LEGACY_DRIFT in message
+        assert "Run `uv run blueprint gate render` and commit" not in message

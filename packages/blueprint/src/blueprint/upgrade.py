@@ -9,6 +9,7 @@ Lock/sync/render validation joins in slice 5b.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -108,13 +109,27 @@ def _upgrade_write(descriptor: int, data: bytes) -> None:
 
 def _upgrade_flush(descriptor: int) -> None:
     if hasattr(fcntl, "F_FULLFSYNC"):
-        fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
+        try:
+            fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL):
+                raise
+            os.fsync(descriptor)
     else:
         os.fsync(descriptor)
 
 
+def _upgrade_environment(env: Mapping[str, str]) -> dict[str, str]:
+    return {
+        key: value
+        for key, value in without_git_location(env).items()
+        if key not in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT") and not key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+    }
+
+
 def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> None:
-    environment = {**without_git_location(env), "LC_ALL": "C", "GIT_LITERAL_PATHSPECS": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    environment = _upgrade_environment(env)
+    environment.update(LC_ALL="C", GIT_LITERAL_PATHSPECS="1", GIT_OPTIONAL_LOCKS="0")
     status = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", *paths],
         capture_output=True,
@@ -134,7 +149,7 @@ def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> 
         message = f"migration files are not clean against git HEAD: {status.stdout.strip()}"
         raise PrepareError(message)
     tracked = subprocess.run(
-        ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", *paths],
+        ["git", "-C", str(repo), "ls-files", "-v", "-z", "--error-unmatch", "--", *paths],
         capture_output=True,
         text=True,
         check=False,
@@ -143,6 +158,9 @@ def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> 
     )
     if tracked.returncode:
         message = f"migration files have no recovery copy in git HEAD: {tracked.stderr.strip()}"
+        raise PrepareError(message)
+    if any(record[0].islower() or record[0] == "S" for record in tracked.stdout.split("\0") if record):
+        message = "migration files cannot be verified against git HEAD: assume-unchanged or skip-worktree is set"
         raise PrepareError(message)
 
 
@@ -174,10 +192,10 @@ def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseExcep
             message = f"unknown state: {destination.filename}; restore failed: {error}"
             errors.append(OSError(message))
     if errors:
-        message = f"upgrade publication failed: {failure}; " + "; ".join(str(error) for error in errors)
+        message = f"upgrade publication failed: {type(failure).__name__}: {failure}; " + "; ".join(str(error) for error in errors)
         if isinstance(failure, Exception):
             raise UpgradeRecoveryError(message, [failure, *errors])
-        raise BaseExceptionGroup(message, [failure, *errors])
+        raise UpgradeRecoveryError(message, errors) from failure
 
 
 def apply(repo: Path, proposal: MigrationPlan, approved_digest: str, *, no_git_check: bool, env: Mapping[str, str]) -> Upgraded:
@@ -185,8 +203,6 @@ def apply(repo: Path, proposal: MigrationPlan, approved_digest: str, *, no_git_c
     if approved_digest != proposal.digest:
         message = "stale migration digest: regenerate and approve the plan"
         raise PrepareError(message)
-    if not any(entry.status != "informational" for entry in proposal.entries):
-        return Upgraded((), proposal.target, proposal.digest)
     patches = migration_apply.prepare_patch(repo, proposal, approved_digest)
     if patches and not no_git_check:
         _upgrade_git_clean(repo, sorted(patches), env)
@@ -209,17 +225,18 @@ def _upgrade_command(
     repository: Path, approved_digest: str | None, *, no_git_check: bool, env: Mapping[str, str]
 ) -> Upgraded | UpgradeRefused:
     try:
+        env = _upgrade_environment(env)
         repo, project = locate(repository.expanduser(), env)
         # Audit findings do not enter the migration digest; only run the migration's read-only discovery.
         audit = Run(Profile("library", (), (), (), None), "", (), ())
         proposal = plan.build(audit, repo=repo, projects=(project,))
         if approved_digest is not None:
             return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
-        if not any(entry.status != "informational" for entry in proposal.entries):
-            return Upgraded((), proposal.target, proposal.digest)
         patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
         if not patches:
             return Upgraded((), proposal.target, proposal.digest)
+        if not no_git_check:
+            _upgrade_git_clean(repo, sorted(patches), env)
         command = f"blueprint upgrade --repo {shlex.quote(str(repository))} --approve {proposal.digest}"
         if no_git_check:
             command += " --no-git-check"
@@ -250,4 +267,7 @@ def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
         sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
         sys.stdout.flush()
     except BrokenPipeError as error:
+        # Replace the descriptor too: buffered bytes are retried during interpreter shutdown.
+        with Path(os.devnull).open("wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
         sys.stderr.write(f"upgrade output unavailable after success: {error}\n")

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import template
+from blueprint import agent_docs_manifest, template
 from blueprint.profile import detect, load_state
 
 if TYPE_CHECKING:
@@ -21,27 +21,35 @@ NO_TEMPLATES = "the agent-doc templates (the any-knowledge package) are not inst
 NO_MARKERS = "no managed block (blueprint:begin/end markers)"
 _TEMPLATE = "agents-md-block.md"
 _ROW = "| [docs/agents/{n}.md](docs/agents/{n}.md) | before writing or changing {n} code |"
-_DOC_SUBJECTS = frozenset({"python", "dotnet", "shell", "nix", "compose", "godot", "unity", "mcp"})
 
 
 def on(repo: Path) -> bool:
     """Whether the repo carries the block: AGENTS.md has the markers, or the repo has docs/agents/."""
-    path = repo / FILE
-    if path.is_dir():
-        message = "cannot read AGENTS.md: Is a directory"
-        raise ModuleNotFoundError(message, path=FILE)
-    return (path.is_file() and BEGIN in path.read_text(encoding="utf-8")) or (repo / template.FOLDER).is_dir()
+    return BEGIN in read_agents(repo) or (repo / template.FOLDER).is_dir()
+
+
+def read_agents(repo: Path) -> str:
+    """Read AGENTS.md, with missing content empty and unreadable content a typed refusal."""
+    try:
+        return (repo / FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError) as exc:
+        reason = (exc.strerror or type(exc).__name__) if isinstance(exc, OSError) else "invalid UTF-8"
+        message = f"cannot read AGENTS.md: {reason}"
+        raise ModuleNotFoundError(message, path=FILE) from exc
 
 
 def _doc_names(repo: Path, folder: Path) -> list[str]:
     """The stack and framework docs this repo needs: a detected one whose name, or name before `-` (python-uv), has a template."""
     profile = detect(repo, load_state(repo))
+    subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
         name = found.split("-")[0]
         if (folder / "agents" / f"{found}.md").is_file():
             name = found
-        if name not in _DOC_SUBJECTS and not (folder / "agents" / f"{name}.md").is_file():
+        if name not in subjects and not (folder / "agents" / f"{name}.md").is_file():
             continue
         template.require_templates([f"agents/{name}.md"])
         if name not in names:
@@ -90,7 +98,7 @@ def drift(repo: Path) -> list[str]:
     if rendered is None:
         return [f"{FILE}: {NO_TEMPLATES}"]
     path = repo / FILE
-    current = _current(path.read_text(encoding="utf-8")) if path.is_file() else None
+    current = _current(read_agents(repo)) if path.is_file() else None
     if current is None:
         return [f"{FILE}: {NO_MARKERS}"]
     if current == rendered:
@@ -103,7 +111,7 @@ def write(repo: Path) -> list[str]:
     if not on(repo) or (rendered := block(repo)) is None:
         return []
     path = repo / FILE
-    text = path.read_text(encoding="utf-8") if path.is_file() else "# AGENTS.md\n"
+    text = read_agents(repo) if path.is_file() else "# AGENTS.md\n"
     current = _current(text)
     updated = text.replace(current, rendered, 1) if current is not None else text.rstrip("\n") + "\n\n" + rendered + "\n"
     if updated == text:

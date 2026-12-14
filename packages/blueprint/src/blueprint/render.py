@@ -6,7 +6,8 @@ A repo's gate is its own `justfile` importing `.config/blueprint/base.just` and 
 `blueprint gate render --check` fails on any difference between what is committed and what the blueprint would write now. A consumer stops
 copying recipe text: it re-renders, and the repo's own `justfile` keeps only what is its own.
 
-Each `.just` part has a comment header hashing its final body. Unedited parts roll forward or are removed when stale;
+Each `.just` part and `step-inputs.toml` have a comment header hashing the final body.
+Unedited parts roll forward or are removed when stale;
 edited parts refuse render and init before any write. Legacy parts without a hash are adopted silently only if their bytes equal
 the current rendered body or an exact known former base render; otherwise their provenance is ambiguous and requires reconciliation,
 including stale legacy parts.
@@ -16,7 +17,7 @@ Extension points: `check-extra` in the repo's justfile runs one more thing in th
 the repo's paths and extra steps (`gate_py`). A recipe defined there with a rendered name replaces it (`set allow-duplicate-recipes`),
 but `gate.recipe-shadowing` fails that unless an `[[override]]` says why (ADR 0033).
 
-Exit codes of the check: 0 current · 1 drift (a part differs, is missing, is stale, or the justfile does not import it).
+Exit codes of the check: 0 current · 1 renderable drift · 2 refusal (reconcile provenance or fix access before rendering).
 """
 
 from __future__ import annotations
@@ -520,6 +521,11 @@ def drift(repo: Path) -> list[str]:
 
 def check(repo: Path) -> int:
     """The exit code of `blueprint gate render --check`."""
+    try:
+        preflight(repo)
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"render: {exc}\n")
+        return 2
     found = drift(repo)
     if not found:
         sys.stdout.write(f"render: {repo.name}'s justfile parts are current\n")
