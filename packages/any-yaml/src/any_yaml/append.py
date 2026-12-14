@@ -5,10 +5,11 @@ import re
 from pathlib import Path
 
 from atomic_io import atomic_replace_text
+from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
-from ruamel.yaml.scalarstring import DoubleQuotedScalarString
+from ruamel.yaml.nodes import MappingNode, ScalarNode
 
-from any_yaml.emitter import needs_escape
+from any_yaml.emitter import SIMPLE_KEY_LIMIT, needs_escape, quoted_key
 from any_yaml.read import load
 from any_yaml.write import dump
 
@@ -17,16 +18,27 @@ _ITEM = re.compile(r"^( *)- ")
 
 def _key_header(key: str) -> str:
     if needs_escape(key):
-        return dump(DoubleQuotedScalarString(key)).removesuffix("\n") + ":\n"
+        rendered = quoted_key(key)
+        return rendered + ":\n" if len(rendered) <= SIMPLE_KEY_LIMIT else dump({key: None})
     if "\n" in key:
         return dump({key: None})
     return f"{key}:\n"
 
 
-def _key_line(text: str, key: str, header: str) -> int | None:
-    rendered = header.removesuffix(":\n")
-    match = re.search(rf"^(?:{re.escape(rendered)}|{re.escape(key)}|\"{re.escape(key)}\"|'{re.escape(key)}'):(?=\s|$)", text, re.MULTILINE)
-    return None if match is None else text.count("\n", 0, match.end())
+def _key_line(text: str, key: str) -> int | None:
+    document = YAML(typ="safe", pure=True).compose(text)
+    if not isinstance(document, MappingNode):
+        return None
+    lines = text.splitlines(keepends=True)
+    for key_node, value_node in document.value:
+        if not isinstance(key_node, ScalarNode) or key_node.tag != "tag:yaml.org,2002:str" or key_node.value != key:
+            continue
+        # Marks count YAML line breaks, including CR; the colon can follow an explicit key on another line.
+        for index in range(key_node.end_mark.line, value_node.start_mark.line + 1):
+            start = key_node.end_mark.column if index == key_node.end_mark.line else 0
+            if lines[index][start:].lstrip().startswith(":"):
+                return index
+    return None
 
 
 def _block_end(lines: list[str], start: int) -> int:
@@ -60,12 +72,14 @@ def append_item(text: str, key: str, item: object) -> str:
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
     header = _key_header(key)
-    at = _key_line("".join(lines), key, header)
+    at = _key_line("".join(lines), key)
     if at is None:
         lines.extend(header.splitlines(keepends=True))
         at = len(lines) - 1
     elif current is not None and not current:
-        lines[at] = header.splitlines(keepends=True)[-1]
+        lines[at] = (
+            lines[at][: lines[at].index(":") + 1] + "\n" if lines[at].lstrip().startswith(":") else header.splitlines(keepends=True)[-1]
+        )
     end = _block_end(lines, at)
     found = next((m for m in map(_ITEM.match, lines[at + 1 : end]) if m), None)
     indent = found.group(1) if found else "  "

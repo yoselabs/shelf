@@ -39,7 +39,7 @@ def test_all_unicode_strings_round_trip(text: str) -> None:
 
 
 @given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=())))
-def test_unaffected_strings_keep_canonical_bytes(text: str) -> None:
+def test_unaffected_strings_keep_original_bytes(text: str) -> None:
     original = YAML(typ="rt")
     original.width = 1000
     original.indent(mapping=2, sequence=2, offset=0)
@@ -47,6 +47,33 @@ def test_unaffected_strings_keep_canonical_bytes(text: str) -> None:
     out = io.StringIO()
     original.dump(data, out)
     assert dump(data).encode("utf-8") == out.getvalue().encode("utf-8")
+    original.width = 10**9
+    out = io.StringIO()
+    original.dump({text: 1}, out)
+    assert flow_lines({text: 1}).encode("utf-8") == out.getvalue().encode("utf-8")
+
+
+@pytest.mark.parametrize("length", [120, 127, 128, 129, 255])
+@pytest.mark.parametrize("suffix", ["", " words", "\t", "\n", '"', "\\", "é", "😀"])
+def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> None:
+    data = {"x" * length + suffix: 1}
+    original = YAML(typ="rt")
+    original.width = 10**9
+    out = io.StringIO()
+    original.dump(data, out)
+    assert flow_lines(data).encode("utf-8") == out.getvalue().encode("utf-8")
+
+
+@given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=()), min_size=120, max_size=256))
+@example("x" * 128)
+@example("\t" * 512)
+@example("\n" * 512)
+def test_long_unaffected_flow_keys_keep_original_bytes(text: str) -> None:
+    original = YAML(typ="rt")
+    original.width = 10**9
+    out = io.StringIO()
+    original.dump({text: 1}, out)
+    assert flow_lines({text: 1}).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
 @pytest.mark.parametrize(
@@ -68,6 +95,12 @@ def test_unaffected_authored_scalars_keep_original_bytes(document: str) -> None:
     out = io.StringIO()
     original.dump(data, out)
     assert dump(data).encode("utf-8") == out.getvalue().encode("utf-8")
+    assert isinstance(data, dict)
+    original.width = 10**9
+    out = io.StringIO()
+    for key in sorted(data):
+        original.dump({key: data[key]}, out)
+    assert flow_lines(data).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
 @pytest.mark.parametrize(

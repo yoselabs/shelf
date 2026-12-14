@@ -166,12 +166,57 @@ def test_append_multiline_and_long_escaped_keys_can_repeat(key: str) -> None:
     assert load(second) == {key: ["item", "next"]}
 
 
-@pytest.mark.parametrize("key", ["x\ny", "x" * 128, *["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"]])
-def test_flow_explicit_keys_use_one_physical_line(key: str) -> None:
+@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str) -> None:
     data = {"a": {"plain": 1}, key: ["item"]}
     rendered = flow_lines(data)
     assert load(rendered) == data
     assert len(rendered.splitlines()) == len(data)
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r", "\n", "\t"])
+@pytest.mark.parametrize("length", [510, 511, 512, 513])
+def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: int) -> None:
+    # shelf-akdx: YAML's simple-key limit counts the rendered escapes and quotes.
+    data = {char * length: 1}
+    assert load(flow_lines(data)) == data
+
+
+@pytest.mark.parametrize("length", [1018, 1019, 1020, 1021])
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) -> None:
+    data = {"x" * length + char: 1}
+    rendered = flow_lines(data)
+    assert load(rendered) == data
+    assert len(rendered.splitlines()) == (1 if length <= 1020 else 2)
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize("items", [[], ["old"]])
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+def test_append_extends_canonical_explicit_keys(char: str, items: list[str], line_break: str) -> None:
+    key = "x" * 128 + char
+    existing = dump({key: items}).replace("\n", line_break)
+    rendered = append_item(existing, key, "item")
+    assert load(rendered) == {key: [*items, "item"]}
+    assert rendered.startswith(existing) if items else rendered.startswith(existing.splitlines(keepends=True)[0])
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize("length", [511, 512])
+def test_append_escaped_keys_at_rendered_limit_can_repeat(char: str, length: int) -> None:
+    key = char * length
+    first = append_item("", key, "item")
+    assert load(first) == {key: ["item"]}
+    assert load(append_item(first, key, "next")) == {key: ["item", "next"]}
+
+
+@pytest.mark.parametrize("line_break", ["\r", "\r\n", "\n"])
+def test_append_handles_document_line_endings(line_break: str) -> None:
+    existing = line_break.join(["a: 1", "items:", "- old", ""])
+    rendered = append_item(existing, "items", "next")
+    assert rendered.startswith(existing)
+    assert load(rendered) == {"a": 1, "items": ["old", "next"]}
 
 
 def test_merge_text_keeps_comments_and_order() -> None:

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
 from typing import override
 
 from ruamel.yaml.emitter import RoundTripEmitter, ScalarAnalysis
 from ruamel.yaml.error import CommentMark
 from ruamel.yaml.events import ScalarEvent
 from ruamel.yaml.tokens import CommentToken
+
+SIMPLE_KEY_LIMIT = 1024
 
 
 def needs_escape(text: str) -> bool:
@@ -17,6 +20,12 @@ def needs_escape(text: str) -> bool:
 
 def has_surrogate(text: str) -> bool:
     return any("\ud800" <= char <= "\udfff" for char in text)
+
+
+def quoted_key(text: str) -> str:
+    out = io.StringIO()
+    RoundTripEmitter(out, allow_unicode=True).write_double_quoted(text, split=False)
+    return out.getvalue()
 
 
 class LosslessEmitter(RoundTripEmitter):
@@ -56,22 +65,14 @@ class LosslessEmitter(RoundTripEmitter):
 
 
 class FlowEmitter(LosslessEmitter):
-    MAX_SIMPLE_KEY_LENGTH = 1024
-
     @override
     def check_simple_key(self) -> bool:
-        limit = self.MAX_SIMPLE_KEY_LENGTH
-        try:
-            if isinstance(self.event, ScalarEvent) and has_surrogate(self.event.value):
-                # A different key context can change a block scalar's encoding failure.
-                self.MAX_SIMPLE_KEY_LENGTH = RoundTripEmitter.MAX_SIMPLE_KEY_LENGTH
+        if not isinstance(self.event, ScalarEvent) or not needs_escape(self.event.value):
             return super().check_simple_key()
-        finally:
-            self.MAX_SIMPLE_KEY_LENGTH = limit
-
-    @override
-    def analyze_scalar(self, scalar: str) -> ScalarAnalysis:
-        analysis = super().analyze_scalar(scalar)
-        if "\n" in scalar and not has_surrogate(scalar):
-            analysis.multiline = False
-        return analysis
+        length = len(quoted_key(self.event.value))
+        if self.event.anchor is not None:
+            length += len(self.prepare_anchor(self.event.anchor)) + 2
+        if not self.event.implicit[1] or self.canonical:
+            length += len(self.prepare_tag(self.event.ctag)) + 1
+        # A targeted scalar is nonempty and double-quoted without physical line breaks.
+        return length <= SIMPLE_KEY_LIMIT

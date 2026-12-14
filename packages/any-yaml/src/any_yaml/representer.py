@@ -7,19 +7,16 @@ from typing import TYPE_CHECKING, override
 from ruamel.yaml.representer import RoundTripRepresenter
 from ruamel.yaml.scalarstring import FoldedScalarString, LiteralScalarString
 
-from any_yaml.emitter import has_surrogate, needs_escape
+from any_yaml.emitter import needs_escape
 
 if TYPE_CHECKING:
     from ruamel.yaml.nodes import Node, ScalarNode
 
 
 class LosslessRepresenter(RoundTripRepresenter):
-    def needs_quotes(self, text: str) -> bool:
-        return needs_escape(text)
-
     @override
     def represent_data(self, data: object) -> Node:
-        if not isinstance(data, (FoldedScalarString, LiteralScalarString)) or not self.needs_quotes(data):
+        if not isinstance(data, (FoldedScalarString, LiteralScalarString)) or not needs_escape(data):
             return super().represent_data(data)
         representers = self.yaml_representers
         try:
@@ -35,9 +32,3 @@ class LosslessRepresenter(RoundTripRepresenter):
         if header:
             node.comment = [None, [header]]
         return node
-
-
-class FlowRepresenter(LosslessRepresenter):
-    @override
-    def needs_quotes(self, text: str) -> bool:
-        return super().needs_quotes(text) or ("\n" in text and not has_surrogate(text))
