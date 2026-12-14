@@ -21,11 +21,15 @@ NO_TEMPLATES = "the agent-doc templates (the any-knowledge package) are not inst
 NO_MARKERS = "no managed block (blueprint:begin/end markers)"
 _TEMPLATE = "agents-md-block.md"
 _ROW = "| [docs/agents/{n}.md](docs/agents/{n}.md) | before writing or changing {n} code |"
+_DOC_SUBJECTS = frozenset({"python", "dotnet", "shell", "nix", "compose", "godot", "unity", "mcp"})
 
 
 def on(repo: Path) -> bool:
     """Whether the repo carries the block: AGENTS.md has the markers, or the repo has docs/agents/."""
     path = repo / FILE
+    if path.is_dir():
+        message = "cannot read AGENTS.md: Is a directory"
+        raise ModuleNotFoundError(message, path=FILE)
     return (path.is_file() and BEGIN in path.read_text(encoding="utf-8")) or (repo / template.FOLDER).is_dir()
 
 
@@ -34,10 +38,25 @@ def _doc_names(repo: Path, folder: Path) -> list[str]:
     profile = detect(repo, load_state(repo))
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
-        name = next((n for n in (found, found.split("-")[0]) if (folder / "agents" / f"{n}.md").is_file()), None)
-        if name and name not in names:
+        name = found.split("-")[0]
+        if (folder / "agents" / f"{found}.md").is_file():
+            name = found
+        if name not in _DOC_SUBJECTS and not (folder / "agents" / f"{name}.md").is_file():
+            continue
+        template.require_templates([f"agents/{name}.md"])
+        if name not in names:
             names.append(name)
     return names
+
+
+def read_template(folder: Path, name: str) -> str:
+    """Read a template or raise a named unavailable-template failure."""
+    try:
+        return (folder / name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        reason = (exc.strerror or type(exc).__name__) if isinstance(exc, OSError) else "invalid UTF-8"
+        message = f"agent-doc templates unavailable: cannot read {name}: {reason}"
+        raise ModuleNotFoundError(message) from exc
 
 
 def block(repo: Path) -> str | None:
@@ -47,7 +66,8 @@ def block(repo: Path) -> str | None:
         return None
     template.require_templates([_TEMPLATE])
     rows = "\n".join(_ROW.format(n=n) for n in _doc_names(repo, folder))
-    return (folder / _TEMPLATE).read_text(encoding="utf-8").replace("{{stack_rows}}", rows).strip()
+    text = read_template(folder, _TEMPLATE)
+    return text.replace("{{stack_rows}}", rows).strip()
 
 
 def region(text: str, begin: str, end: str) -> str | None:

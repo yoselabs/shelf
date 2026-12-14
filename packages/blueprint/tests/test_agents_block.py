@@ -72,4 +72,4 @@ def test_agent_docs_without_markers_get_the_block_appended(tmp_path: Path) -> No
 def test_missing_templates_fail_the_check_instead_of_passing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _repo(tmp_path, f"{BEGIN}\nanything\n{END}\n")
     monkeypatch.setattr(template, "templates_dir", lambda: None)
-    assert _block_lines(root) == [f"  AGENTS.md: {template.UNAVAILABLE}"]
+    assert render.drift(root) == [f"  {template.UNAVAILABLE}"]

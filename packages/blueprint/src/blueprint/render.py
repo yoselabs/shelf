@@ -491,13 +491,8 @@ def _present(repo: Path) -> list[str]:
 
 def drift(repo: Path) -> list[str]:
     """What differs between the committed parts and what is rendered now, one line each."""
-    if agents_block.on(repo):
-        try:
-            agents_docs.require_templates(repo)
-        except ModuleNotFoundError as exc:
-            # File diagnostics come from agents_docs.drift below, alongside the other drift lines.
-            if not exc.path:
-                return [f"  AGENTS.md: {exc}"]
+    if unavailable := agents_docs.template_diagnostics(repo):
+        return unavailable
     rendered = parts(repo)
     found: list[str] = []
     for name, text in rendered.items():
@@ -532,6 +527,7 @@ def check(repo: Path) -> int:
         return 0
     sys.stderr.write(f"render: {len(found)} difference(s) from what the blueprint renders:\n")
     sys.stderr.write("".join(f"{line}\n" for line in found))
-    if not any(line.lstrip().startswith("cannot ") for line in found):
+    unavailable = any("agent-doc templates unavailable:" in line for line in found)
+    if not unavailable and not any(line.lstrip().startswith("cannot ") for line in found):
         sys.stderr.write("\nRun `uv run blueprint gate render` and commit the result.\n")
-    return 1
+    return 2 if unavailable or any("cannot read AGENTS.md:" in line for line in found) else 1

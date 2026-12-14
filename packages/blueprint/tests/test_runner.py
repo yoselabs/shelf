@@ -80,6 +80,7 @@ def test_an_override_preserves_not_checked_and_exit_code(repo: Repo, scratch_con
     assert result.problems == ()
     assert (result.rows[0].verdict, result.exit_code) == (Verdict.NOT_CHECKED, 2)
     assert json.loads(report.as_json(result))["rows"][0]["verdict"] == "not checked"
+    assert not any("excuses nothing" in notice for notice in result.notices)
 
 
 def test_an_override_passes_until_it_expires(repo: Repo, scratch_concern: None) -> None:
