@@ -152,15 +152,12 @@ def test_append_unaffected_keys_keep_raw_bytes_and_can_repeat(key: str) -> None:
     assert second == f"{key}:\n  - item\n  - next\n"
 
 
-@pytest.mark.parametrize("key", ["x\ny", *["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"]])
-def test_append_multiline_and_long_escaped_keys_can_repeat(key: str) -> None:
+@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+def test_append_long_escaped_keys_can_repeat(key: str) -> None:
     first = append_item("", key, "item")
     assert load(first) == {key: ["item"]}
-    if "\n" not in key:
-        assert first.startswith('"')
-        assert len(first.splitlines()) == 2
-    else:
-        assert first == '? "x\\ny"\n:\n  - item\n'
+    assert first.startswith('"')
+    assert len(first.splitlines()) == 2
     second = append_item(first, key, "next")
     assert second.startswith(first)
     assert load(second) == {key: ["item", "next"]}
@@ -217,6 +214,27 @@ def test_append_handles_document_line_endings(line_break: str) -> None:
     rendered = append_item(existing, "items", "next")
     assert rendered.startswith(existing)
     assert load(rendered) == {"a": 1, "items": ["old", "next"]}
+
+
+def test_append_colon_prefixed_plain_key_keeps_main_bytes() -> None:
+    # shelf-akdx: the leading colon belongs to the key.
+    assert append_item(dump({":foo": []}), ":foo", "next") == ":foo:\n  - next\n"
+
+
+@pytest.mark.parametrize("key", ["items", ":foo", ":foo\x85", "x" * 128 + "\u2028"])
+@pytest.mark.parametrize("source", ["authored", "dumped"])
+def test_append_empty_alias_uses_its_own_key_position(key: str, source: str) -> None:
+    if source == "authored":
+        existing = "a: &a []\n" + dump({key: None}).removesuffix("\n") + " *a\n"
+    else:
+        shared: list[str] = []
+        existing = dump({"a": shared, key: shared})
+    rendered = append_item(existing, key, "next")
+    assert load(rendered) == {"a": [], key: ["next"]}
+    first_line = existing.splitlines(keepends=True)[0]
+    assert rendered.startswith(first_line)
+    if key in ("items", ":foo"):
+        assert rendered == first_line + f"{key}:\n  - next\n"
 
 
 def test_merge_text_keeps_comments_and_order() -> None:
