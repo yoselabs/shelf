@@ -39,10 +39,12 @@ def _identity(info: os.stat_result) -> tuple[int, int, int]:
 
 
 def _read_opened(parent: int, name: str, filename: str) -> Snapshot:
-    descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-    with os.fdopen(descriptor, "rb") as stream:
-        before = os.fstat(stream.fileno())
+    with ExitStack() as stack:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        stack.callback(os.close, descriptor)
+        before = os.fstat(descriptor)
         identity = _identity(before)
+        stream = stack.enter_context(os.fdopen(descriptor, "rb", closefd=False))
         data = stream.read()
         after = os.fstat(stream.fileno())
         named = os.stat(name, dir_fd=parent, follow_symlinks=False)

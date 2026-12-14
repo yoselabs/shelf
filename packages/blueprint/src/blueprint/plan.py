@@ -126,6 +126,10 @@ def _scoped_entries(entries: list[Entry], scope: tuple[str, ...]) -> list[Entry]
     ]
 
 
+def _approvable(proposal: MigrationPlan) -> bool:
+    return not proposal.blockers and any(entry.requires_approval and entry.status == "ready" for entry in proposal.entries)
+
+
 def as_json(value: Run | MigrationPlan) -> str:
     proposal = value if isinstance(value, MigrationPlan) else None
     run = value.run if isinstance(value, MigrationPlan) else value
@@ -138,7 +142,7 @@ def as_json(value: Run | MigrationPlan) -> str:
             "projects": proposal.projects,
             "entries": [asdict(entry) for entry in proposal.entries],
             "blockers": [asdict(entry) for entry in proposal.blockers],
-            "digest": proposal.digest,
+            **({"digest": proposal.digest} if _approvable(proposal) else {}),
         }
         if proposal is not None and proposal.entries
         else {}
@@ -172,20 +176,16 @@ def text(value: Run | MigrationPlan) -> str:
     out.append(f"to classify ({len(waiting)}): judge each before showing the plan (`[[profile.classified]]` or `[[profile.rejected]]`)")
     out += [f"- {p}" for p in waiting] or ["- none"]
     asks = [row.id for row in grouped[FixedBy.OWNER]]
-    if proposal is not None:
+    if proposal is not None and _approvable(proposal):
         asks += list(dict.fromkeys(entry.decision_id for entry in proposal.entries if entry.requires_approval and entry.status == "ready"))
     out += ["", f"need from the owner: {len(asks)} (ask at most {_MAX_ASKS} at once, each with your default)"]
     out += [f"- `{decision}`" for decision in asks[:_MAX_ASKS]] or ["- none"]
     if proposal is not None and proposal.entries:
-        approval = (
-            f"digest `{proposal.digest}`"
-            if not proposal.blockers and any(entry.requires_approval and entry.status == "ready" for entry in proposal.entries)
-            else "blocked: nothing to approve"
-        )
+        approval = f"digest `{proposal.digest}`" if _approvable(proposal) else "blocked: nothing to approve"
         out += [
             "",
             f"migration: {proposal.target} ({approval})",
-            "approve with blueprint upgrade --approve <digest>",
+            *(["approve with blueprint upgrade --approve <digest>"] if _approvable(proposal) else []),
             f"projects: {', '.join(proposal.projects)}",
             f"entries ({len(proposal.entries)}):",
         ]

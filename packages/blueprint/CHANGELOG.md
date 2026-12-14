@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject invalid migration scope and approval types, require blocked-entry decisions, and validate unique matching snapshot/identity
+  keys at construction (shelf-nbmm.40, shelf-nbmm.46).
+- Hide approval digests and migration asks while blocked, close snapshot descriptors on every failure, and keep normalized root-only
+  pin advice among init suggestions; digests bind device/inode and apply only to their producing checkout (shelf-nbmm.46).
 - Package deterministic release inventories, validate JSON round trips and removals, and refuse stale inventory when tagging (shelf-nbmm.43).
 - Hash rendered just parts using the agent-doc body digest; keep edited or ambiguous legacy parts and refuse render/init before
   any writes. Adopt exact legacy bodies (including six tracked historic shebang bases, with producing commits in
@@ -44,9 +48,8 @@
 
 - Add read-only shelf source discovery and migration blockers across Python projects, using target rename/removal policy without resolver calls (shelf-nbmm.36).
 
-- Validate migration entry kinds, statuses and approval decisions; freeze supplied lists and skip migration work for legacy empty output.
-
-- Add typed migration plan entries, blockers and a deterministic digest for supplied proposals; empty plan output stays identical (shelf-nbmm.35).
+- Add typed migration plan entries, blockers and a deterministic digest for supplied proposals; validate kinds, statuses and approval
+  decisions, freeze supplied lists and preserve legacy empty output without migration work (shelf-nbmm.35).
 
 ## 0.43.10
 

@@ -56,7 +56,7 @@ def test_invalid_approval_writes_nothing(tmp_path: Path, cause: str) -> None:
     elif cause == "unsupported":
         value = replace(value, entries=(replace(entry, selector="project.dependencies[0]"),))
     elif cause == "snapshot":
-        value = replace(value, file_snapshots=())
+        value = replace(value, file_snapshots=(), file_identities=())
     elif cause == "unpatchable":
         value = replace(value, entries=(replace(entry, before="unexpected"),))
         expected = "expected"
@@ -79,7 +79,7 @@ def test_unsafe_paths_are_refused_before_reading_or_patching(tmp_path: Path, fil
     outside.write_text("# outside\n", encoding="utf-8")
     (repo / "manifest-link").symlink_to(outside)
     entry = replace(value.entries[0], file=filename)
-    value = replace(value, entries=(entry,), file_snapshots=((filename, b"# outside\n"),))
+    value = replace(value, entries=(entry,), file_snapshots=((filename, b"# outside\n"),), file_identities=((filename, (0, 0, 1)),))
     before = (repo / "pyproject.toml").read_bytes()
     with pytest.raises(PrepareError, match=r"path|symlink|regular"):
         prepare_patch(repo, value, value.digest)
@@ -144,9 +144,8 @@ def test_replaced_file_identity_is_refused(tmp_path: Path, replacement: str) -> 
 
 def test_duplicate_casefolded_snapshot_keys_are_refused(tmp_path: Path) -> None:
     value = _proposal(tmp_path)
-    value = replace(value, file_snapshots=(*value.file_snapshots, ("PYPROJECT.toml", value.file_snapshots[0][1])))
-    with pytest.raises(PrepareError, match="duplicate"):
-        prepare_patch(tmp_path, value, value.digest)
+    with pytest.raises(ValueError, match="duplicate"):
+        replace(value, file_snapshots=(*value.file_snapshots, ("PYPROJECT.toml", value.file_snapshots[0][1])))
 
 
 def test_patch_must_target_reviewed_tag_and_canonical_shelf_source(tmp_path: Path) -> None:
