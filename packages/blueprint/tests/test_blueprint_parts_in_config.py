@@ -75,7 +75,8 @@ def test_render_moves_a_repo_off_the_old_folder(repo: Repo) -> None:
     old = repo.root / ".blueprint"
     old.mkdir()
     for part in (repo.root / ".config/blueprint").iterdir():
-        (old / part.name).write_text(part.read_text())
+        text = part.read_text()
+        (old / part.name).write_text(text.partition("\n")[2] if part.suffix == ".just" else text)
         part.unlink()
     justfile = repo.root / "justfile"
     justfile.write_text(justfile.read_text().replace(".config/blueprint/", ".blueprint/"))

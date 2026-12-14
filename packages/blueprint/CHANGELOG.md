@@ -3,6 +3,15 @@
 ## Unreleased
 
 - Package deterministic release inventories, validate JSON round trips and removals, and refuse stale inventory when tagging (shelf-nbmm.43).
+- Hash rendered just parts using the agent-doc body digest; keep edited or ambiguous legacy parts and refuse render/init before
+  any writes. Adopt exact legacy bodies (including six tracked historic shebang bases, with producing commits in
+  `src/blueprint/shebang_bases.toml`), roll unedited parts forward, and remove only unedited stale parts. An old-folder
+  headerless part may be removed when byte-equal to its new-folder render. Refuse case-variant name conflicts before writes;
+  init validates the full planned render, including removals, before moving state or writing the manifest (shelf-nbmm.29).
+- First upgrade: apart from the exact historic bases above, every consumer part without a hash header whose render changed
+  exits 2 and must be reconciled once. Inspect `git diff` first if unsure, keep custom recipes in the repo's own justfile,
+  delete the reconciled part and rerun `blueprint gate render`. CRLF/autocrlf checkouts count as edited; comparisons use exact bytes.
+
 - Pin typed render failures for library callers and exit-2 translation with the same diagnostic at the CLI (shelf-nbmm.20).
 - Refuse unsafe hook installs, preserve setup without Git, and validate nested render plans and symlinks (shelf-nbmm.34).
 - Print fresh-clone stage results and elapsed seconds as each ends, with still-running notices every 30 seconds (shelf-nbmm.30).

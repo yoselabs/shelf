@@ -284,17 +284,9 @@ def _apply(
     return written
 
 
-def planned_render_parts(repo: Path, pyproject_text: str) -> tuple[str, ...]:
-    """The render targets changed by a planned Python manifest, without changing any repo file."""
-    before = render.parts(repo)
-    after = render.parts(repo, pyproject_text=pyproject_text)
-    return tuple(name for name, text in after.items() if before.get(name) != text)
-
-
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
     config.validate_state_move(repo)
-    parts = planned_render_parts(repo, planned_preset[0]) if planned_preset[1] else ()
-    render.preflight(repo, planned_parts=parts)
+    render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
     targets: list[str] = []
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)

@@ -11,10 +11,9 @@ import os
 import re
 import tomllib
 from errno import ELOOP
-from hashlib import sha256
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, config, template
+from blueprint import agents_block, config, rendered_header, template
 from blueprint.profile import STATE_FILE
 
 if TYPE_CHECKING:
@@ -170,7 +169,7 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
             missing[path] = lacking
             continue
         body = _PLACEHOLDER.sub(lambda m: given[m[1]], body)
-        texts[path] = f"{HEADER} sha256={_digest(body)}: never edit -->\n{body}"
+        texts[path] = f"{HEADER} sha256={rendered_header.body_digest(body)}: never edit -->\n{body}"
     return texts, missing
 
 
@@ -200,17 +199,13 @@ def _unlinked(repo: Path, known: set[str]) -> dict[str, bool]:
     return stale
 
 
-def _digest(body: str) -> str:
-    return sha256(body.encode("utf-8")).hexdigest()[:16]
-
-
 def _edited(current: str) -> bool:
     if not current.startswith(HEADER):
         return False
     header, _, body = current.partition("\n")
     hashed = _HASH_HEADER.fullmatch(header)
     # A damaged hash header cannot grant permission to overwrite the body.
-    return hashed is None or hashed[1] != _digest(body)
+    return hashed is None or hashed[1] != rendered_header.body_digest(body)
 
 
 def _ours(current: str, text: str) -> bool:

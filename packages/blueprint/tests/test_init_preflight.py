@@ -168,11 +168,12 @@ def test_planned_manifest_derives_additional_render_targets(setup_repo: Repo) ->
     original = (repo.root / "pyproject.toml").read_text()
     planned = original + '\n[tool.shelf-size]\nfile-lines = 800\n[tool.importlinter]\nroot_packages = ["example"]\n'
     before = render.parts(repo.root)
-    targets = init.planned_render_parts(repo.root, planned)
+    targets = render.preflight(repo.root, pyproject_text=planned)
     assert (repo.root / "pyproject.toml").read_text() == original
     (repo.root / "pyproject.toml").write_text(planned)
     after = render.parts(repo.root)
-    assert set(targets) == {name for name, text in after.items() if before.get(name) != text}
+    assert targets == after
+    assert set(after) - set(before) == {".config/blueprint/guards.just"}
 
 
 def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -299,12 +300,12 @@ def test_planned_manifest_keeps_subfolder_stack_detection(setup_repo: Repo) -> N
     original = manifest.read_text()
     planned = original + '\n[tool.shelf-size]\nfile-lines = 800\n[tool.importlinter]\nroot_packages = ["example"]\n'
     before = render.parts(repo.root)
-    targets = init.planned_render_parts(repo.root, planned)
+    targets = render.preflight(repo.root, pyproject_text=planned)
     assert manifest.read_text() == original
     manifest.write_text(planned)
     after = render.parts(repo.root)
-    assert set(targets) == {name for name, text in after.items() if before.get(name) != text}
-    assert ".config/blueprint/python.just" in targets
+    assert targets == after
+    assert before[".config/blueprint/python.just"] != targets[".config/blueprint/python.just"]
 
 
 @pytest.mark.parametrize("obstacle", ["unreadable", "dangling-just"])

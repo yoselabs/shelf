@@ -10,7 +10,7 @@ import shutil
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, template
+from blueprint import agents_docs, init, render, rendered_header, template
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
@@ -218,7 +218,7 @@ def test_render_checks_write_permissions_before_mutation(
     linked = root / "docs/agents/gate.md"
     linked.write_text(LEGACY_HEADER + linked.read_text().partition("\n")[2])
     part = root / ".config/blueprint/base.just"
-    part.write_text("# outdated\n")
+    part.write_text(rendered_header.just_parts({part.name: "# outdated\n"})[part.name])
     agents = root / "AGENTS.md"
     agents.write_text(f"# Instructions\n{BEGIN}\n{END}\n")
     justfile = root / "justfile"
@@ -241,7 +241,7 @@ def test_render_checks_write_permissions_before_mutation(
         target.unlink()
         restricted = target.parent
     elif blocked == "stale-part":
-        target.write_text("# stale\n")
+        target.write_text(part.read_text())
         restricted = target.parent
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}

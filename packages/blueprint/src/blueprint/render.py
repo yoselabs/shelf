@@ -6,6 +6,12 @@ A repo's gate is its own `justfile` importing `.config/blueprint/base.just` and 
 `blueprint gate render --check` fails on any difference between what is committed and what the blueprint would write now. A consumer stops
 copying recipe text: it re-renders, and the repo's own `justfile` keeps only what is its own.
 
+Each `.just` part has a comment header hashing its final body. Unedited parts roll forward or are removed when stale;
+edited parts refuse render and init before any write. Legacy parts without a hash are adopted silently only if their bytes equal
+the current rendered body or an exact known former base render; otherwise their provenance is ambiguous and requires reconciliation,
+including stale legacy parts.
+Move custom recipes to the repo's own justfile, then remove the reconciled part and render again.
+
 Extension points: `check-extra` in the repo's justfile runs one more thing in the gate; `[tool.blueprint.gate]` in pyproject.toml holds
 the repo's paths and extra steps (`gate_py`). A recipe defined there with a rendered name replaces it (`set allow-duplicate-recipes`),
 but `gate.recipe-shadowing` fails that unless an `[[override]]` says why (ADR 0033).
@@ -35,6 +41,7 @@ from blueprint import (
     module_parts,
     node_gate,
     parts_folder,
+    rendered_header,
     values,
     workflows_gate,
 )
@@ -199,7 +206,7 @@ def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     rendered = _in_python_folder(rendered, py_folder)
     if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
-    return rendered
+    return rendered_header.just_parts(rendered)
 
 
 def _generated_inputs(entry: config.Generated) -> list[str]:
@@ -407,19 +414,17 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
     return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
 
 
-def preflight(repo: Path, *, planned_parts: tuple[str, ...] = ()) -> dict[str, str]:
+def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """Validate the enumerable render targets before render or init makes its first write."""
     if agents_block.on(repo):
         agents_docs.preflight(repo)
-    rendered = parts(repo)
-    added = set(planned_parts)
-    for name in sorted(added):
-        agents_docs.require_writable(repo, name)
+    rendered = parts(repo, pyproject_text=pyproject_text)
+    rendered_header.require_parts(repo, rendered, _present(repo))
     for name, text in rendered.items():
         target = repo / name
         if not target.is_file() or target.read_text() != text:
             agents_docs.require_writable(repo, name)
-    for stale in sorted(set(_present(repo)) - (set(rendered) | added)):
+    for stale in rendered_header.stale_parts(rendered, _present(repo)):
         agents_docs.require_removable(repo, stale)
     for folder in module_parts.own_folders(repo):
         name = node_gate.module_justfile(folder)
@@ -428,7 +433,7 @@ def preflight(repo: Path, *, planned_parts: tuple[str, ...] = ()) -> dict[str, s
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
-    root_parts = _root_parts(dict.fromkeys([*rendered, *sorted(added)], ""))
+    root_parts = _root_parts(rendered)
     if moved != existing or not existing or _SETTING not in moved or any(_imports(name) not in moved for name in root_parts):
         agents_docs.require_writable(repo, justfile.relative_to(repo).as_posix())
     if agents_block.drift(repo) or values.drift(repo):
@@ -447,7 +452,7 @@ def write(repo: Path) -> list[str]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             changed.append(name)
-    for stale in sorted(set(_present(repo)) - set(rendered)):
+    for stale in rendered_header.stale_parts(rendered, _present(repo)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
     # each module's own file: created once, then the repo's (it holds its custom recipes)
@@ -495,17 +500,10 @@ def drift(repo: Path) -> list[str]:
     if unavailable := agents_docs.template_diagnostics(repo):
         return unavailable
     rendered = parts(repo)
-    found: list[str] = []
-    for name, text in rendered.items():
-        path = repo / name
-        if not path.is_file():
-            found.append(f"  {name}: missing")
-        elif path.read_text() != text:
-            found.append(f"  {name}: differs from what the blueprint renders (never hand-edit it; put the change in your own justfile)")
+    found = rendered_header.part_drift(repo, rendered, _present(repo))
     if gate_py.adr_index(repo):
         found += [f"  {line}" for line in adr_index.problems(repo)]
     found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo), *values.drift(repo))]
-    found += [f"  {name}: no stack of this repo renders it" for name in sorted(set(_present(repo)) - set(rendered))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
     found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
@@ -529,6 +527,6 @@ def check(repo: Path) -> int:
     sys.stderr.write(f"render: {len(found)} difference(s) from what the blueprint renders:\n")
     sys.stderr.write("".join(f"{line}\n" for line in found))
     unavailable = any("agent-doc templates unavailable:" in line for line in found)
-    if not unavailable and not any(line.lstrip().startswith("cannot ") for line in found):
+    if not unavailable and not any("reconcile then render" in line or line.lstrip().startswith("cannot ") for line in found):
         sys.stderr.write("\nRun `uv run blueprint gate render` and commit the result.\n")
     return 2 if unavailable or any("cannot read AGENTS.md:" in line for line in found) else 1
