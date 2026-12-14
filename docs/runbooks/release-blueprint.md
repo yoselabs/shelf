@@ -11,10 +11,20 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
    then `blueprint gate test` (collect only) and `blueprint check` there; one line per command with its exit code. **A non-zero exit stops the
    tag**, and the failing or not-set-up rows are printed first, before the exit line.
    An engine break that still renders fine passes step 2 and fails here. Fix the engine (or the consumer first), then rerun.
-4. Version files: `python3 -I tools/release_blueprint/release_blueprint.py bump X.Y.Z`. It edits `packages/blueprint/pyproject.toml`,
+4. Version files: `uv run python -I tools/release_blueprint/release_blueprint.py bump X.Y.Z`. It edits `packages/blueprint/pyproject.toml`,
    `catalog/blueprint.toml` (`release`) and the CHANGELOG heading (`## Unreleased` becomes `## X.Y.Z`, or the heading is added), then runs `uv lock`
-   and `uv run python tools/catalog/catalog.py`, so `uv.lock` and `catalog/README.md` are not left stale for the pre-push gate. Commit the result.
-5. PR, merge, then, on the merge commit, `python3 -I tools/release_blueprint/release_blueprint.py tag X.Y.Z` (the annotated tag `blueprint-vX.Y.Z`; it refuses
-   while HEAD does not declare X.Y.Z or a version file is uncommitted), then push the tag. The pre-push tag check
+   and `uv run python tools/catalog/catalog.py`, then derives `packages/blueprint/src/blueprint/data/release_inventory.json`
+   from tracked `packages/*/pyproject.toml` files and the packaged shelf rename/removal policy. Commit the regenerated inventory with the bump,
+   lock and catalog. Hatch's `packages = ["src/blueprint"]` includes this data in the wheel. Content digests remain unknown (`null`)
+   because this manifest projection does not enumerate tracked bytes.
+   `tests/test_release_inventory_is_current.py` checks that the packaged inventory parses and records Blueprint's declared version.
+   Other manifest facts can change between releases, with or without an Unreleased heading; full freshness is checked by `tag`.
+5. Bump emits the inventory; run `uv run python -I tools/release_blueprint/release_blueprint.py emit` alone only to refresh it
+   without a version change. It refuses unrecorded package removals and invalid policy.
+   After merging concurrent package changes, run emit again and commit the refreshed inventory before tagging; tag refuses otherwise.
+6. PR, merge, then, on the merge commit, `uv run python -I tools/release_blueprint/release_blueprint.py tag X.Y.Z` (the annotated tag `blueprint-vX.Y.Z`; it refuses
+   while HEAD does not declare X.Y.Z, a version file is uncommitted, or the committed inventory differs from the committed manifests and policy),
+   then push the tag. The freshness check reads the exact commit being tagged and names changed packages plus the emit command on refusal.
+   The pre-push tag check
    (`tools/tag_check/tag_check.py`) fails if a tag holds another version than its name. Old tags are never moved or deleted.
-6. Adoption by repositories is a separate step, with the diff from 2 as its list.
+7. Adoption by repositories is a separate step, with the diff from 2 as its list.

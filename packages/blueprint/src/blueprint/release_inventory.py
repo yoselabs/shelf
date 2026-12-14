@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tomllib
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -50,6 +52,12 @@ class ReleasePolicy:
 
     renamed: tuple[tuple[str, str], ...] = ()
     removed: tuple[tuple[str, str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        for label, names in (("rename", [old for old, _ in self.renamed]), ("removal", [name for name, _, _ in self.removed])):
+            if len(set(names)) != len(names):
+                msg = f"duplicate inventory {label} key"
+                raise ValueError(msg)
 
     @classmethod
     def from_text(cls, text: str) -> ReleasePolicy:
@@ -100,6 +108,22 @@ class Inventory:
     packages: tuple[Package, ...]
     policy: ReleasePolicy = field(default_factory=ReleasePolicy)
 
+    @classmethod
+    def from_json(cls, text: str) -> Inventory:
+        """Read canonical inventory JSON; invalid types raise TypeError, invalid values ValueError."""
+        if not isinstance(text, str):
+            msg = "inventory JSON must be text"
+            raise TypeError(msg)
+        payload = _inventory_fields(json.loads(text, object_pairs_hook=_inventory_json_object), {"packages", "policy"})
+        packages = table(payload["packages"])
+        inventory = cls(
+            tuple(_inventory_package(name, row) for name, row in sorted(packages.items())),
+            _inventory_json_policy(payload["policy"]),
+        )
+        if problems := inventory.policy.problems(set(packages)):
+            raise ValueError("; ".join(problems))
+        return inventory
+
     def to_json(self) -> str:
         payload = {"packages": {package.name: asdict(package) for package in self.packages}, "policy": asdict(self.policy)}
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -112,6 +136,105 @@ class Inventory:
             f"{package.name}: absent without removed/renamed record" for package in previous.packages if package.name not in live | recorded
         )
         return tuple(sorted((*policy.problems(live), *missing)))
+
+
+def _inventory_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    repeated = sorted(key for key, count in Counter(key for key, _ in pairs).items() if count > 1)
+    if repeated:
+        msg = f"duplicate inventory JSON keys: {', '.join(repeated)}"
+        raise ValueError(msg)
+    return dict(pairs)
+
+
+def _inventory_json_policy(value: object) -> ReleasePolicy:
+    policy = _inventory_fields(value, {"renamed", "removed"})
+    renamed = tuple(
+        sorted(
+            (canonical_name(_inventory_string(row[0])), canonical_name(_inventory_string(row[1])))
+            for row in _inventory_rows(policy["renamed"], 2)
+        )
+    )
+    removed = tuple(
+        sorted(
+            (canonical_name(_inventory_string(row[0])), _inventory_string(row[1]), _inventory_string(row[2]))
+            for row in _inventory_rows(policy["removed"], 3)
+        )
+    )
+    return ReleasePolicy(renamed, removed)
+
+
+def _inventory_fields(value: object, fields: set[str]) -> dict[str, object]:
+    row = table(value)
+    if set(row) != fields:
+        msg = f"inventory requires exactly {', '.join(sorted(fields))}"
+        raise ValueError(msg)
+    return row
+
+
+def _inventory_string(value: object) -> str:
+    if not isinstance(value, str):
+        msg = "inventory field must be a string"
+        raise TypeError(msg)
+    if not value.strip():
+        msg = "inventory field must be non-empty"
+        raise ValueError(msg)
+    return value
+
+
+def _inventory_rows(value: object, width: int) -> tuple[tuple[object, ...], ...]:
+    if not isinstance(value, list):
+        msg = "inventory rows must be an array"
+        raise TypeError(msg)
+    rows: list[tuple[object, ...]] = []
+    for row in value:
+        if not isinstance(row, list):
+            msg = "inventory row must be an array"
+            raise TypeError(msg)
+        if len(row) != width:
+            msg = f"inventory row requires {width} fields"
+            raise ValueError(msg)
+        rows.append(tuple(row))
+    return tuple(rows)
+
+
+def _inventory_scopes(value: object) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    scopes = tuple(sorted((_inventory_string(row[0]), strings(row[1])) for row in _inventory_rows(value, 2)))
+    if len({name for name, _ in scopes}) != len(scopes):
+        msg = "duplicate inventory dependency scope"
+        raise ValueError(msg)
+    return scopes
+
+
+def _inventory_package(name: str, value: object) -> Package:
+    row = _inventory_fields(value, {"name", "version", "subdirectory", "dependencies", "optional", "groups", "content_digest"})
+    identity = _inventory_string(row["name"])
+    subdirectory = _inventory_string(row["subdirectory"])
+    path = PurePosixPath(subdirectory)
+    if (
+        identity != name
+        or canonical_name(identity) != identity
+        or len(path.parts) != 2
+        or path.parts[0] != "packages"
+        or path.name == ".."
+        or path.as_posix() != subdirectory
+    ):
+        msg = f"invalid inventory package identity: {name}"
+        raise ValueError(msg)
+    digest = row["content_digest"]
+    if digest is not None:
+        digest = _inventory_string(digest)
+        if re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            msg = f"invalid inventory content digest: {name}"
+            raise ValueError(msg)
+    return Package(
+        identity,
+        _inventory_string(row["version"]),
+        subdirectory,
+        strings(row["dependencies"]),
+        _inventory_scopes(row["optional"]),
+        _inventory_scopes(row["groups"]),
+        digest,
+    )
 
 
 def _groups(groups: dict[str, object], name: str, visiting: tuple[str, ...] = ()) -> tuple[str, ...]:

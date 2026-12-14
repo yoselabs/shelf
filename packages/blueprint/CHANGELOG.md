@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Package deterministic release inventories, validate JSON round trips and removals, and refuse stale inventory when tagging (shelf-nbmm.43).
 - Pin typed render failures for library callers and exit-2 translation with the same diagnostic at the CLI (shelf-nbmm.20).
 - Refuse unsafe hook installs, preserve setup without Git, and validate nested render plans and symlinks (shelf-nbmm.34).
 - Print fresh-clone stage results and elapsed seconds as each ends, with still-running notices every 30 seconds (shelf-nbmm.30).
