@@ -3,8 +3,27 @@
 from __future__ import annotations
 
 import dataclasses
+import tempfile
+from pathlib import Path
+
+import pytest
 
 from git_porcelain import Change
+
+
+def _filesystem_keeps_raw_names() -> bool:
+    """False where the temp volume refuses a non-UTF-8 file name (macOS 27 answers EILSEQ), so the tests that plant one skip."""
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            (Path(folder) / b"raw\xff".decode("utf-8", "surrogateescape")).write_bytes(b"x")
+        except OSError:
+            return False
+    return True
+
+
+needs_raw_names = pytest.mark.skipif(
+    not _filesystem_keeps_raw_names(), reason="the temp filesystem refuses non-UTF-8 file names (EILSEQ), so a raw name cannot be planted"
+)
 
 _COMMIT_STDOUT = "stdout-start\n" + "x" * 1024 + "\nstdout-end\n"
 _COMMIT_STDERR = "stderr-start\n" + "y" * 1024 + "\nstderr-end\n"
