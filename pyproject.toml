@@ -1327,6 +1327,7 @@ repo-tests = "tests"
 "test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
 "test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
 "test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
+"test_shelf_discovery_on_this_repo.py" = ["packages/*"]
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
 "test_tag_check.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
