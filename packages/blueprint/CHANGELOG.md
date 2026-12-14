@@ -46,6 +46,9 @@
 
 - Pin typed render failures for library callers and exit-2 translation with the same diagnostic at the CLI (shelf-nbmm.20).
 - Refuse unsafe hook installs, preserve setup without Git, and validate nested render plans and symlinks (shelf-nbmm.34).
+- Respect uv workspace boundaries, user discovery settings and fixable render drift during recoverable upgrades (shelf-nbmm.5).
+- Fix upgrade lock ownership, child environment, interrupted reruns, diagnostics and complete file rollback (shelf-nbmm.5).
+- Complete approved upgrades with per-owner lock/sync, render, verification, timings and file rollback (shelf-nbmm.5).
 - Print fresh-clone stage results and elapsed seconds as each ends, with still-running notices every 30 seconds (shelf-nbmm.30).
 - Keep invalid UTF-8 agent-doc manifests on the exit-2 refusal path before render or init writes, with a concise manifest diagnostic (shelf-nbmm.27).
 - Refuse render and init before any write for ambiguous linked or stale legacy docs; adopt only exact matching legacy bodies (shelf-nbmm.28).

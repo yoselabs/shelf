@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import plan, shelf_sources, snapshot_patch, upgrade
+from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
 from blueprint.__main__ import main
 from blueprint.model import Profile
 from blueprint.runner import Run
@@ -33,6 +33,10 @@ def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgrade_steps.render, "write", lambda repo: [])
+    monkeypatch.setattr(upgrade_steps.runner, "run_audit", lambda *args, **kwargs: Run(Profile("library", (), (), (), None), "", (), ()))
+    monkeypatch.setattr(upgrade_steps, "convergence_problems", lambda *args: ())
 
 
 def _upgrade_fixture(repo: Path) -> MigrationPlan:
@@ -204,7 +208,10 @@ def test_upgrade_cli_approval_replay_and_errors(
     assert _upgrade_tree(tmp_path) == before
     assert main([*base, "--approve", proposal.digest, "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result == {"wrote": sorted(before), "target": proposal.target, "digest": proposal.digest}
+    assert result["wrote"] == sorted(before)
+    assert result["target"] == proposal.target
+    assert result["digest"] == proposal.digest
+    assert set(result["timings"]) >= {"lock", "sync", "render", "verify", "total"}
     identities = {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in tmp_path.rglob("pyproject.toml")}
     assert main(base) == 0
     assert "nothing to upgrade" in capsys.readouterr().out
