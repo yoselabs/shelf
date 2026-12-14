@@ -271,12 +271,15 @@ def test_upgrade_flushes_for_platform(tmp_path: Path, monkeypatch: pytest.Monkey
     proposal = _upgrade_fixture(tmp_path)
     full: list[int] = []
     ordinary: list[int] = []
-    if platform == "linux":
-        monkeypatch.delattr(fcntl, "F_FULLFSYNC")
+    full_fsync = 51
+    if platform == "darwin":
+        monkeypatch.setattr(fcntl, "F_FULLFSYNC", full_fsync, raising=False)
+    else:
+        monkeypatch.delattr(fcntl, "F_FULLFSYNC", raising=False)
     monkeypatch.setattr(os, "fsync", ordinary.append)
 
     def full_flush(descriptor: int, operation: int) -> int:
-        assert operation == fcntl.F_FULLFSYNC
+        assert operation == full_fsync
         full.append(descriptor)
         return 0
 

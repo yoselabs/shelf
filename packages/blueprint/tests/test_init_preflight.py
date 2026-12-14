@@ -140,8 +140,20 @@ def test_shelf_sources_step_reports_drift_without_changing_pins(setup_repo: Repo
     with (repo.root / "pyproject.toml").open("a") as stream:
         stream.write(f'\n[tool.uv.sources]\nblueprint = {{git = "{shelf_sources.canonical_url()}", tag = "old"}}\n')
     assert init.run(repo.root, hooks=False, beads=False, env=repo.env) in {0, 1}
-    assert "existing shelf pins differ" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "existing shelf pins differ" not in output.split("plan:")[1].split("apply:")[0]
+    assert "root pyproject.toml shelf pins differ" in output.split("suggested:")[1]
     assert 'tag = "old"' in (repo.root / "pyproject.toml").read_text()
+
+
+@pytest.mark.parametrize(("name", "drift"), [("ANY_GATE", True), ("MCP_FEEDBACK", False)])
+def test_init_root_drift_normalizes_renamed_and_removed_names(setup_repo: Repo, name: str, *, drift: bool) -> None:
+    tag = shelf_sources.snapshot_tag() if drift else "old"
+    setup_repo.write(
+        "pyproject.toml",
+        f'[tool.uv.sources]\n{name} = {{git = "{shelf_sources.canonical_url()}", tag = "{tag}"}}\n',
+    )
+    assert init._shelf_sources_drift(setup_repo.root) is drift
 
 
 def test_invalid_pyproject_is_refused_before_writes(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -168,11 +180,12 @@ def test_planned_manifest_derives_additional_render_targets(setup_repo: Repo) ->
     original = (repo.root / "pyproject.toml").read_text()
     planned = original + '\n[tool.shelf-size]\nfile-lines = 800\n[tool.importlinter]\nroot_packages = ["example"]\n'
     before = render.parts(repo.root)
-    targets = init.planned_render_parts(repo.root, planned)
+    targets = render.preflight(repo.root, pyproject_text=planned)
     assert (repo.root / "pyproject.toml").read_text() == original
     (repo.root / "pyproject.toml").write_text(planned)
     after = render.parts(repo.root)
-    assert set(targets) == {name for name, text in after.items() if before.get(name) != text}
+    assert targets == after
+    assert set(after) - set(before) == {".config/blueprint/guards.just"}
 
 
 def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -299,12 +312,12 @@ def test_planned_manifest_keeps_subfolder_stack_detection(setup_repo: Repo) -> N
     original = manifest.read_text()
     planned = original + '\n[tool.shelf-size]\nfile-lines = 800\n[tool.importlinter]\nroot_packages = ["example"]\n'
     before = render.parts(repo.root)
-    targets = init.planned_render_parts(repo.root, planned)
+    targets = render.preflight(repo.root, pyproject_text=planned)
     assert manifest.read_text() == original
     manifest.write_text(planned)
     after = render.parts(repo.root)
-    assert set(targets) == {name for name, text in after.items() if before.get(name) != text}
-    assert ".config/blueprint/python.just" in targets
+    assert targets == after
+    assert before[".config/blueprint/python.just"] != targets[".config/blueprint/python.just"]
 
 
 @pytest.mark.parametrize("obstacle", ["unreadable", "dangling-just"])

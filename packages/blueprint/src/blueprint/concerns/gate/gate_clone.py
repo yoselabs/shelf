@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -38,8 +39,11 @@ _CLONE_HEARTBEAT = 30.0
 
 
 def _clone_notice(line: str) -> None:
-    sys.stderr.write(line + "\n")
-    sys.stderr.flush()
+    try:
+        sys.stderr.write(line + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError) as error:
+        logging.getLogger(__name__).debug("clone notice unavailable: %s", error)
 
 
 @dataclass
@@ -69,7 +73,7 @@ class _CloneTimings:
         finally:
             seconds = time.monotonic() - start
             stopped.set()
-            monitor.join()
+            monitor.join(timeout=5)
             self.stages.append((name, seconds))
             _clone_notice(f"stage {stage.name}: {'pass' if stage.passed else 'fail'} {round(seconds)}s")
 

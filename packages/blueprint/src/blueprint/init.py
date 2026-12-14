@@ -28,6 +28,7 @@ from blueprint import agents_block, agents_docs, config, facts, hook_config, nod
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
+from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.runner import run as audit_run
@@ -200,13 +201,14 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
 
 
 def _shelf_sources_drift(repo: Path) -> bool:
+    """Check only the root manifest; full manifest discovery belongs to `blueprint plan`."""
     data, ok = _tables(repo)
     return ok and any(
         source.get("tag") != shelf_sources.snapshot_tag()
         or source.get("git") != shelf_sources.canonical_url()
-        or name in shelf_sources.renamed()
+        or canonical_name(name) in shelf_sources.renamed()
         for name, source in shelf_sources.sources(data).items()
-        if name not in shelf_sources.removed()
+        if canonical_name(name) not in shelf_sources.removed()
     )
 
 
@@ -246,8 +248,6 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
-    if _shelf_sources_drift(repo):
-        steps.append(f"existing shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`")
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):
@@ -284,17 +284,9 @@ def _apply(
     return written
 
 
-def planned_render_parts(repo: Path, pyproject_text: str) -> tuple[str, ...]:
-    """The render targets changed by a planned Python manifest, without changing any repo file."""
-    before = render.parts(repo)
-    after = render.parts(repo, pyproject_text=pyproject_text)
-    return tuple(name for name, text in after.items() if before.get(name) != text)
-
-
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
     config.validate_state_move(repo)
-    parts = planned_render_parts(repo, planned_preset[0]) if planned_preset[1] else ()
-    render.preflight(repo, planned_parts=parts)
+    render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
     targets: list[str] = []
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
@@ -484,6 +476,8 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     for row in left:
         _out(f"  {row.id}: {row.evidence} -> {row.remediation}")
     _out("suggested:")
+    if _shelf_sources_drift(repo):
+        _out(f"  root pyproject.toml shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan` for all manifests")
     if not has_beads:
         _out("  beads tracks the work and is recommended: `blueprint init --beads` (runs `bd init --skip-hooks`; needs bd installed)")
     _out("  the shelf's packages (git+tag dependencies) are listed in its catalog/README.md: depend on one only when it wins")

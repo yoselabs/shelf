@@ -129,7 +129,7 @@ def test_runtime_information_and_unchanged_files_need_no_decision() -> None:
 def test_direct_migration_construction_copies_lists_before_hashing_and_classifying_blockers() -> None:
     projects = ["backend"]
     entries = supplied_entries()
-    value = MigrationPlan(audit(), "target", projects, entries)
+    value = MigrationPlan(audit(), "target", cast("tuple[str, ...]", projects), entries)
     digest = value.digest
     expected = tuple(entries)
     projects.append("frontend")
@@ -162,7 +162,7 @@ def test_supplied_migration_entries_have_the_same_order_and_meaning_in_both_view
     assert data["target"] == value.target
     assert data["projects"] == list(value.projects)
     assert data["entries"] == [asdict(entry) for entry in value.entries]
-    assert data["digest"] == value.digest
+    assert "digest" not in data
     assert data["blockers"] == [asdict(value.entries[2])]
     assert value.blockers == (value.entries[2],)
     output = plan.text(value)
@@ -295,6 +295,53 @@ def test_text_counts_migration_decisions_with_audit_owner_requests() -> None:
     output = plan.text(value)
     assert "need from the owner: 2 " in output
     assert "blueprint upgrade --approve <digest>" in output
+
+
+@pytest.mark.parametrize("projects", ["backend", ("backend", 1)])
+def test_projects_reject_invalid_external_types(projects: object) -> None:
+    with pytest.raises(TypeError, match="projects"):
+        MigrationPlan(audit(), "target", cast("tuple[str, ...]", projects), ())
+
+
+@pytest.mark.parametrize("decision_id", [None, "", "  "])
+@pytest.mark.parametrize("kind", ["runtime", "decision"])
+def test_blocked_entries_require_nonempty_decisions(decision_id: str | None, kind: Literal["runtime", "decision"]) -> None:
+    with pytest.raises(ValueError, match="decision_id"):
+        replace(supplied_entries()[1], kind=kind, status="blocked", decision_id=cast("str", decision_id))
+
+
+@pytest.mark.parametrize("approval", ["false", "true", 0, 1, None])
+def test_approval_requires_a_boolean(approval: object) -> None:
+    with pytest.raises(TypeError, match="requires_approval"):
+        replace(supplied_entries()[0], requires_approval=cast("bool", approval))
+
+
+@pytest.mark.parametrize("entries", [supplied_entries()[2:], supplied_entries()])
+def test_blocked_plan_offers_no_migration_approval(entries: list[Entry]) -> None:
+    value = plan.build(audit(), entries, target="target")
+    assert "digest" not in json.loads(plan.as_json(value))
+    output = plan.text(value)
+    assert "need from the owner: 1 " in output
+    assert "blueprint upgrade --approve" not in output
+    assert "digest `" not in output
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "identities"),
+    [
+        ((("a", b""),), ()),
+        ((), (("a", (1, 2, 1)),)),
+        ((("a", b""),), (("b", (1, 2, 1)),)),
+        ((("a", b""), ("a", b"")), (("a", (1, 2, 1)),)),
+        ((("a", b""),), (("a", (1, 2, 1)), ("a", (1, 2, 1)))),
+        ((("a", b""), ("A", b"")), (("a", (1, 2, 1)), ("A", (1, 2, 1)))),
+    ],
+)
+def test_plan_refuses_ambiguous_or_unmatched_snapshot_identity_keys(
+    snapshots: tuple[tuple[str, bytes], ...], identities: tuple[tuple[str, tuple[int, int, int]], ...]
+) -> None:
+    with pytest.raises(ValueError, match=r"snapshot|identity"):
+        MigrationPlan(audit(), "target", (".",), (), snapshots, identities)
 
 
 LEGACY_TEXT = (

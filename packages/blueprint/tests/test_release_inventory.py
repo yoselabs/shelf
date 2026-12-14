@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.release_inventory import build_inventory
+from blueprint.release_inventory import Inventory, ReleasePolicy, build_inventory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,6 +31,7 @@ lint = ["ruff"]
     manifests = {"packages/sample/pyproject.toml": manifest.read_text(encoding="utf-8")}
     files = {"sample": {"src/sample.py": b"value = 1\n"}}
     inventory = build_inventory(manifests, files)
+    assert Inventory.from_json(inventory.to_json()) == inventory
     package = inventory.packages[0]
     assert package.dependencies == ("child>=1",)
     assert dict(package.optional)["test"] == ("optional",)
@@ -85,6 +87,118 @@ def test_inventory_serialization_preserves_deterministic_release_policy() -> Non
     second = build_inventory(manifests, {}, removal_map='[removed]\ngone={use="new", at="2"}\n[renamed]\nold="new"')
     assert first.to_json() == second.to_json()
     assert first.to_json() != build_inventory(manifests, {}).to_json()
+    assert Inventory.from_json(first.to_json()) == first
+
+
+@pytest.mark.parametrize("text", ["{", "{}", '{"packages":{},"policy":{"renamed":[]}}'])
+def test_inventory_json_rejects_invalid_documents(text: str) -> None:
+    with pytest.raises(ValueError):
+        Inventory.from_json(text)
+
+
+@pytest.mark.parametrize("field, value", [("version", 1), ("dependencies", "child"), ("content_digest", 12)])
+def test_inventory_json_rejects_invalid_field_types(field: str, value: object) -> None:
+    payload = json.loads(build_inventory({"packages/sample/pyproject.toml": '[project]\nname="sample"\nversion="1"'}, {}).to_json())
+    payload["packages"]["sample"][field] = value
+    with pytest.raises(TypeError):
+        Inventory.from_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("name", "other"),
+        ("version", ""),
+        ("subdirectory", "../sample"),
+        ("subdirectory", "packages/.."),
+        ("content_digest", "bad"),
+        ("optional", [["extra"]]),
+    ],
+)
+def test_inventory_json_rejects_invalid_package_values(field: str, value: object) -> None:
+    payload = json.loads(build_inventory({"packages/sample/pyproject.toml": '[project]\nname="sample"\nversion="1"'}, {}).to_json())
+    payload["packages"]["sample"][field] = value
+    with pytest.raises(ValueError):
+        Inventory.from_json(json.dumps(payload))
+
+
+def test_inventory_json_restores_canonical_package_and_dependency_order() -> None:
+    manifests = {
+        f"packages/{name}/pyproject.toml": f'[project]\nname="{name}"\nversion="1"\ndependencies=["b", "a"]' for name in ("z", "a")
+    }
+    inventory = build_inventory(manifests, {})
+    payload = json.loads(inventory.to_json())
+    payload["packages"] = dict(reversed(payload["packages"].items()))
+    payload["packages"]["z"]["dependencies"].reverse()
+    assert Inventory.from_json(json.dumps(payload)) == inventory
+
+
+def test_inventory_json_canonicalizes_policy_names() -> None:
+    inventory = build_inventory({"packages/new/pyproject.toml": '[project]\nname="new"\nversion="1"'}, {})
+    payload = json.loads(inventory.to_json())
+    payload["policy"] = {"renamed": [["Old_Name", "New"]], "removed": [["Gone_Name", "1", "Use_This"]]}
+    parsed = Inventory.from_json(json.dumps(payload))
+    assert parsed.policy.renamed == (("old-name", "new"),)
+    assert parsed.policy.removed == (("gone-name", "1", "Use_This"),)
+
+
+@pytest.mark.parametrize(
+    "policy, renamed, removed, label",
+    [
+        ('[renamed]\nOld_Name="new"\nold-name="new"', [["Old_Name", "new"], ["old-name", "new"]], [], "rename"),
+        (
+            '[removed]\nOld_Name={at="1",use="new"}\nold-name={at="2",use="new"}',
+            [],
+            [["Old_Name", "1", "new"], ["old-name", "2", "new"]],
+            "removal",
+        ),
+    ],
+)
+def test_policy_loaders_reject_canonical_key_collisions(
+    policy: str, renamed: list[list[str]], removed: list[list[str]], label: str
+) -> None:
+    reason = f"duplicate inventory {label} key"
+    with pytest.raises(ValueError, match=reason):
+        ReleasePolicy.from_text(policy)
+    with pytest.raises(ValueError, match=reason):
+        Inventory.from_json(json.dumps({"packages": {}, "policy": {"renamed": renamed, "removed": removed}}))
+
+
+@pytest.mark.parametrize(
+    "renamed, removed",
+    [
+        ([["old", "missing"]], []),
+        ([["new", "new"]], []),
+        ([["Old_Name", "new"], ["old-name", "new"]], []),
+        ([["old", "new"]], [["old", "1", "new"]]),
+        ([], [["new", "1", "other"]]),
+        ([["a", "b"], ["b", "new"]], []),
+    ],
+)
+def test_inventory_json_rejects_invalid_policy(renamed: list[list[str]], removed: list[list[str]]) -> None:
+    inventory = build_inventory({"packages/new/pyproject.toml": '[project]\nname="new"\nversion="1"'}, {})
+    payload = json.loads(inventory.to_json())
+    payload["policy"] = {"renamed": renamed, "removed": removed}
+    with pytest.raises(ValueError):
+        Inventory.from_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"packages":{},"packages":{},"policy":{"renamed":[],"removed":[]}}',
+        '{"packages":{},"policy":{"renamed":[],"renamed":[],"removed":[]}}',
+    ],
+)
+def test_inventory_json_rejects_duplicate_object_keys(text: str) -> None:
+    with pytest.raises(ValueError, match="duplicate"):
+        Inventory.from_json(text)
+
+
+def test_inventory_json_reports_all_duplicate_object_keys() -> None:
+    with pytest.raises(ValueError) as error:
+        Inventory.from_json('{"packages":{},"packages":{},"policy":{},"policy":{}}')
+    assert "packages" in str(error.value) and "policy" in str(error.value)
 
 
 def test_removal_validation_uses_the_inventory_policy_unless_explicitly_overridden() -> None:
