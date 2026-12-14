@@ -291,7 +291,7 @@ def release_branch(wt: RealWorktree, holder: Path) -> Released | StillHeld:
 
 
 def _case_insensitive(root: Path) -> bool:
-    with NamedTemporaryFile(prefix="git-porcelain-case-", dir=root) as probe:
+    with NamedTemporaryFile(prefix="git-porcelain-case-", dir=root.resolve(strict=True)) as probe:
         path = Path(probe.name)
         return path.with_name(path.name.upper()).exists()
 

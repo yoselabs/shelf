@@ -120,6 +120,30 @@ def test_park_compares_collisions_using_filesystem_case_sensitivity(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_park_probes_worktree_filesystem_through_symlink_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-ek4t: a symlink followed by '..' must not move the probe outside the checkout."""
+    project = tmp_path / "repo" / "project"
+    child = project / "child"
+    child.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = outside / "link"
+    link.symlink_to(child, target_is_directory=True)
+    wt, _, _ = _park_listing(project, monkeypatch, b"", b"cache\0")
+    exists = Path.exists
+    probes: list[Path] = []
+
+    def observe_probe(path: Path) -> bool:
+        probes.append(path.parent.resolve(strict=True))
+        return exists(path)
+
+    monkeypatch.setattr(Path, "exists", observe_probe)
+    assert wt.repo.worktree(link / "..").park("base") == "a" * 40
+    assert probes == [project.resolve(strict=True)]
+    assert list(project.iterdir()) == [child]
+    assert list(outside.iterdir()) == [link]
+
+
 def test_park_checks_and_checks_out_the_same_resolved_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """shelf-ek4t: a moving ref cannot change the destination after the collision check."""
     wt, calls, _ = _park_listing(tmp_path, monkeypatch, b"", b"cache\0")
