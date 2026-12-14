@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
 import stat
+import subprocess
+import sys
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -25,7 +28,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture(autouse=True)
 def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_COUNT"):
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
@@ -226,8 +229,9 @@ def test_upgrade_help_and_unknown_flag(capsys: pytest.CaptureFixture[str]) -> No
 
 
 @pytest.mark.parametrize("state", ["clean", "dirty", "staged", "untracked"])
+@pytest.mark.parametrize("approved", [False, True])
 def test_upgrade_requires_head_recovery(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str, *, approved: bool
 ) -> None:
     proposal = _upgrade_fixture(repo.root)
     repo.commit()
@@ -243,10 +247,11 @@ def test_upgrade_requires_head_recovery(
     proposal = plan.build(proposal.run, repo=repo.root, target=proposal.target, projects=(".",))
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
     before = _upgrade_tree(repo.root)
-    code = main(["upgrade", "--repo", str(repo.root), "--approve", proposal.digest])
+    base = ["upgrade", "--repo", str(repo.root)]
+    code = main([*base, "--approve", proposal.digest] if approved else base)
     if state == "clean":
         assert code == 0
-        assert "wrote" in capsys.readouterr().out
+        assert ("wrote" if approved else "--approve") in capsys.readouterr().out
     else:
         assert code == 2
         assert "git HEAD" in capsys.readouterr().err
@@ -346,19 +351,22 @@ def test_upgrade_preview_never_offers_unusable_approval(
     assert _upgrade_tree(tmp_path) == before
 
 
-def test_upgrade_broken_stdout_after_success_stays_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> None:
     proposal = _upgrade_fixture(tmp_path)
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
-
-    def broken_output(text: str) -> int:
-        message = "closed output pipe"
-        raise BrokenPipeError(message)
-
-    monkeypatch.setattr(upgrade.sys.stdout, "write", broken_output)
-    assert main(["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]) == 0
-    assert "closed output pipe" in capsys.readouterr().err
+    script = (
+        "import sys\nfrom blueprint import shelf_sources\nfrom blueprint.__main__ import main\n"
+        f"shelf_sources.snapshot_tag = lambda: {proposal.target!r}\n"
+        f"sys.exit(main(['upgrade', '--repo', {str(tmp_path)!r}, '--approve', {proposal.digest!r}, '--no-git-check']))\n"
+    )
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        result = subprocess.run([sys.executable, "-c", script], stdout=write_end, stderr=subprocess.PIPE, check=False, timeout=30)
+    finally:
+        os.close(write_end)
+    assert result.returncode == 0, result.stderr.decode()
+    assert b"output unavailable after success" in result.stderr
+    assert b"Exception ignored" not in result.stderr
     assert b"blueprint-v1" in (tmp_path / "pyproject.toml").read_bytes()
 
 
@@ -403,3 +411,116 @@ def test_upgrade_short_writes_finish_before_shortening(tmp_path: Path, monkeypat
     monkeypatch.setattr(os, "ftruncate", shorten_after_write)
     upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
     assert _upgrade_tree(tmp_path) == {filename: data.replace(b"blueprint-v0.1", target.encode()) for filename, data in before.items()}
+
+
+@pytest.mark.parametrize("tag", ["h", "S", "s"])
+@pytest.mark.parametrize("approved", [False, True])
+def test_upgrade_refuses_hidden_index_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tag: str, *, approved: bool
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    before = _upgrade_tree(tmp_path)
+
+    def git(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        environment = kwargs["env"]
+        assert isinstance(environment, dict)
+        assert not any(
+            key in environment for key in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")
+        )
+        output = f"{tmp_path}\n" if "rev-parse" in args else ""
+        if "ls-files" in args:
+            assert "-v" in args and "-z" in args
+            output = f"H backend/pyproject.toml\0{tag} pyproject.toml\0"
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    monkeypatch.setattr(upgrade.subprocess, "run", git)
+    monkeypatch.setenv("GIT_CONFIG_PARAMETERS", "'status.showUntrackedFiles'='no'")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.ignoreStat")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    base = ["upgrade", "--repo", str(tmp_path)]
+    assert main([*base, "--approve", proposal.digest] if approved else base) == 2
+    captured = capsys.readouterr()
+    assert "git HEAD" in captured.err
+    assert "--approve" not in captured.out
+    assert _upgrade_tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("failure", [errno.ENOTSUP, errno.EINVAL, errno.EIO])
+def test_upgrade_fullfsync_unsupported_falls_back_but_io_failure_rolls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: int
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    ordinary: list[int] = []
+    monkeypatch.setattr(fcntl, "F_FULLFSYNC", 51, raising=False)
+    monkeypatch.setattr(os, "fsync", ordinary.append)
+    calls = 0
+
+    def unsupported(descriptor: int, operation: int) -> int:
+        nonlocal calls
+        calls += 1
+        if failure != errno.EIO or calls == 1:
+            raise OSError(failure, "injected fullfsync failure")
+        return 0
+
+    monkeypatch.setattr(fcntl, "fcntl", unsupported)
+    if failure == errno.EIO:
+        with pytest.raises(OSError, match="injected fullfsync failure"):
+            upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={})
+        assert _upgrade_tree(tmp_path) == before
+        assert not ordinary
+    else:
+        assert upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={}).wrote
+        assert len(ordinary) == 2
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_upgrade_interrupt_restores_or_reports_unknown_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, restore_fails: bool
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    real_write = os.pwrite
+    calls = 0
+
+    def interrupt_and_fail(descriptor: int, data: bytes, offset: int) -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise KeyboardInterrupt
+        if calls == 3 and restore_fails:
+            message = "injected restore failure"
+            raise OSError(message)
+        return real_write(descriptor, data, offset)
+
+    monkeypatch.setattr(os, "pwrite", interrupt_and_fail)
+    args = ["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]
+    if restore_fails:
+        assert main(args) == 3
+        error = capsys.readouterr().err
+        assert "unknown state: pyproject.toml" in error
+        assert "KeyboardInterrupt" in error
+        assert "injected restore failure" in error
+    else:
+        with pytest.raises(KeyboardInterrupt):
+            main(args)
+        assert _upgrade_tree(tmp_path) == before
+    assert (tmp_path / "backend/pyproject.toml").read_bytes() == before["backend/pyproject.toml"]
+    assert calls == 4
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_upgrade_rejects_unsupported_informational_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, approved: bool
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    proposal = replace(proposal, entries=(replace(proposal.entries[0], status="informational"),))
+    monkeypatch.setattr(plan, "build", lambda *args, **kwargs: proposal)
+    before = _upgrade_tree(tmp_path)
+    base = ["upgrade", "--repo", str(tmp_path), "--no-git-check"]
+    assert main([*base, "--approve", proposal.digest] if approved else base) == 2
+    assert "unsupported" in capsys.readouterr().err
+    assert _upgrade_tree(tmp_path) == before

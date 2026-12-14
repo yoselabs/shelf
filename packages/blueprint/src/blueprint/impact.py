@@ -309,10 +309,15 @@ class _Traversal:
         edges = list(self.lock_edges(node, edge.extras, scope).edges)
         package = self.package(edge.name)
         if package:
-            edges.extend(replace(_Edge.from_requirement(requirement), origin="target") for requirement in package.dependencies)
+            requirements = list(package.dependencies)
             for group, items in package.optional:
                 if canonical_name(group) in edge.extras:
-                    edges.extend(replace(_Edge.from_requirement(requirement), origin="target") for requirement in items)
+                    requirements.extend(items)
+            held = set(edges)
+            for requirement in requirements:
+                child = _Edge.from_requirement(requirement)
+                if replace(child, origin="lock") not in held:
+                    edges.append(replace(child, origin="target"))
         self.pending.extend((child, scope, False) for child in edges)
 
     def follow_conditional(self, edge: _Edge, scope: str, closure: _Closure, *, direct: bool) -> bool:

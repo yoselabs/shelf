@@ -8,6 +8,10 @@
   and must be reconciled the same way (move any custom input to `.config/gate-inputs.toml`, delete the file, rerun render) (shelf-nbmm.51).
 - Refuse unreadable AGENTS.md without a traceback; align render/check refusal exits and legacy hints, inspect only linked
   templates for audit notices, derive doc subjects from the manifest, and share agent-doc test setup (shelf-nbmm.48).
+- Keep impact certain when target dependencies repeat lock-recorded edges to omitted empty or nonexistent extras (shelf-nbmm.53).
+- Refuse upgrade previews and approvals with hidden index flags; strip injected Git configuration, fall back from unsupported
+  fullfsync, retain exit 0 on closed output pipes, report interrupted failed recovery as exit 3, and validate informational entries
+  through the shared preflight (shelf-nbmm.49).
 
 - Detect dotted shelf source keys and table headers in malformed UTF-8 and UTF-16 manifests.
 - Block every manifest over 2 MiB when shelf use cannot be ruled out, naming the file and byte limit.
