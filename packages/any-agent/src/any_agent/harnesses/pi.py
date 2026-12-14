@@ -12,6 +12,7 @@ from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import PiAccess
 from any_agent.pin import installed_version
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary, word
+from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ def content_text(value: Json) -> str | None:
 class PiHarness(Quiet):
     kind = "pi"
     limits = Limits.for_harness("pi")
-    secret_event = ev.Tool  # observation only: a tool-start event cannot undo a file read or enforce a sandbox
+    secret_event = (ev.Cmd, ev.Tool)  # observation only: a start event cannot undo a read or enforce a sandbox
 
     def __init__(self, *, env: Mapping[str, str]) -> None:
         self.env = dict(env)
@@ -133,7 +134,9 @@ class PiHarness(Quiet):
                 self.calls[ident] = (name, args)
             arg = json.dumps(args, ensure_ascii=False)
             event = (
-                ev.Cmd(id=ident, text=text(args.get("command")), cwd=self.cwd) if name == "bash" else ev.Tool(id=ident, name=name, arg=arg)
+                ev.Cmd(id=ident, text=text(args.get("command")), cwd=self.cwd)
+                if name == "bash"
+                else ev.Tool(id=ident, name=name, arg=arg, paths=file_paths(args))
             )
             return [event]
         name, args = self.calls.pop(ident, (name, args)) if ident else (name, args)
@@ -143,7 +146,9 @@ class PiHarness(Quiet):
         secs = float(duration) / 1000 if isinstance(duration, int | float) else None
         self.evidence.work = True
         if name != "bash":
-            return [ev.ToolEnd(id=ident, name=name, arg=json.dumps(args, ensure_ascii=False), out=output, secs=secs)]
+            return [
+                ev.ToolEnd(id=ident, name=name, arg=json.dumps(args, ensure_ascii=False), out=output, secs=secs, paths=file_paths(args))
+            ]
         structured = obj(result.get("structuredContent"))
         if isinstance(structured.get("output"), str):
             output = text(structured["output"])

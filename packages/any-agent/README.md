@@ -7,6 +7,42 @@ transcript and probes the login. `run` supervises any harness the same way, and 
 reason. A sibling of [any-llm](../any-llm/README.md), not a merge: any-llm is an async one-shot `complete()`; a harness is a
 supervised process.
 
+## Policy observations and native readers
+
+`events.Cmd(id, text, cwd)` and `events.CmdEnd(id, text, exit, out, secs)` carry command text unchanged, including `curl` commands.
+`events.Tool` and `events.ToolEnd` carry `id`, canonical native `name`, existing display `arg`, and typed `paths: tuple[str, ...]`;
+`.path: str | None` is the first reported path. Paths are native lexical values, relative to the tool's working directory when relative;
+replacement text and search patterns never become paths. Native Read/Edit/Write names become `read`/`edit`/`write`;
+MultiEdit and NotebookEdit become `edit`. Unknown extension names retain their spelling. Codex edits preserve every changed path.
+All event constructors are keyword-only. IDs are native tool-use IDs; missing IDs remain None.
+
+`Harness.observation_only: bool` is True for every current stream: a start report cannot authorize or prevent execution.
+Pre-execution authorization uses `ClaudeAccess.policy_hook` or `CodexAccess.policy_hook`, independently of stream observation.
+`secret_event` selects policy callback observations: Claude None (native hook), Codex `(Cmd, Tool, ToolEnd)`,
+Pi `(Cmd, Tool)`, OpenCode `(CmdEnd, ToolEnd)`. Pi requires no subclass to observe both commands and file calls.
+Consumers should handle both command event types and both tool event types. Findings from command text are observations;
+the caller owns whether a proven secret-path argument warrants stopping subsequent work.
+
+`hook_input(raw_json: str) -> HookCall` decodes Claude/Codex PreToolUse payloads once. Read `.tool` (`shell`, `patch`, `file`, `other`),
+`.name` (canonical operation), `.command`, `.paths`, and `.id` (for refusal receipts). Codex patch paths are absolute lexical paths;
+remote patches fail loud. `deny(reason: str) -> str` returns the denial JSON accepted by both hooks; print it and exit zero.
+The caller supplies policy decisions and refusal wording.
+
+`Harness.quota(env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]` discovers the newest valid Codex report across the last
+`days` populated rollout dates. Each reading has `at`, `source` (harness kind), `reached` and `windows`;
+each window has `name`, `label`, `used_percent`, `window_minutes`, `resets_at` (epoch seconds or None).
+`days` must be positive. No account requests or credential reads occur.
+`Harness.turns(path: Path) -> tuple[RolloutTurn, ...]` reads Codex model requests using the existing rollout parser:
+`at`, `usage: Usage`, `model`, `duration` (seconds since the previous usage report, not inference latency).
+Claude, Pi and OpenCode currently return empty tuples for both readers. Missing quota stores yield no readings;
+unreadable files raise for the caller to handle. Existing `quota_windows` and `rollout_turns` remain the explicit file readers.
+
+`host_conversation(env: Mapping[str, str], kind: str = "", parent_id: str = "") -> HostConversation | None`
+returns `kind`, `parent_id`, `title`. With no explicit pair it discovers `CLAUDE_CODE_SESSION_ID` before `CODEX_THREAD_ID`;
+no host returns None. Supply both `kind` and `parent_id` to look up a saved host. Claude uses `CLAUDE_CONFIG_DIR` and Codex `CODEX_HOME`,
+otherwise injected `HOME` supplies `.claude`/`.codex`. Titles come from bounded native transcript/index tails;
+missing titles remain None. Opaque host IDs are retained but only UUIDs enter file lookup. Unexpected I/O failures raise.
+
 `Summary.usage() -> Usage | None` returns per-invocation tokens and requests; `.cumulative: Usage | None` retains Codex thread totals.
 Codex subtracts the resume baseline once; callers use these counts directly. Missing fields/baselines stay None; interrupted counts stay incomplete lower bounds.
 

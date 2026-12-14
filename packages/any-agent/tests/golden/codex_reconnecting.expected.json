@@ -48,9 +48,9 @@
   "denials": [],
   "final": null,
   "context_k": null,
-  "steps": [],
   "model": "",
   "harness_version": "",
-  "effort": ""
+  "effort": "",
+  "steps": []
  }
 }

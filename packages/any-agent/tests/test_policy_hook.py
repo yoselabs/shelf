@@ -13,13 +13,15 @@ from any_agent.policy_hook import HookCall, deny, hook_input
 @pytest.mark.parametrize(
     ("fixture", "expected"),
     [
-        ("codex_hook_shell.json", HookCall(tool="shell", command="touch DENYME_fresh", paths=())),
+        ("codex_hook_shell.json", HookCall(tool="shell", command="touch DENYME_fresh", paths=(), id="captured-call", name="shell")),
         (
             "codex_hook_patch.json",
             HookCall(
                 tool="patch",
                 command="*** Begin Patch\n*** Add File: DENYME_patch.txt\n+hello\n*** End Patch",
                 paths=("/work/DENYME_patch.txt",),
+                id="captured-call",
+                name="edit",
             ),
         ),
         (
@@ -28,6 +30,8 @@ from any_agent.policy_hook import HookCall, deny, hook_input
                 tool="patch",
                 command="*** Begin Patch\n*** Add File: intercepted.txt\n+hello\n*** End Patch",
                 paths=("/work/intercepted.txt",),
+                id="captured-call",
+                name="edit",
             ),
         ),
     ],
@@ -70,7 +74,7 @@ def test_remote_patch_cannot_be_mistaken_for_a_local_edit() -> None:
 
 def test_other_tools_keep_their_input_for_the_callers_policy() -> None:
     raw = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "mcp__read", "tool_input": {"path": "/work/file"}})
-    assert hook_input(raw) == HookCall(tool="other", command='{"path": "/work/file"}', paths=())
+    assert hook_input(raw) == HookCall(tool="other", command='{"path": "/work/file"}', paths=("/work/file",), name="mcp__read")
 
 
 def test_denial_is_the_verified_wire_shape() -> None:

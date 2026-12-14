@@ -37,7 +37,7 @@ class TestStream:
             [],
         ]
         text, cmd, tool, _push, tokens = pl[2]
-        assert (text.final, cmd.id, cmd.text, cmd.cwd, tool.name, tool.arg) == (False, "tu1", "ls", "/w", "Edit", "x.py")
+        assert (text.final, cmd.id, cmd.text, cmd.cwd, tool.name, tool.arg) == (False, "tu1", "ls", "/w", "edit", "x.py")
         assert (tokens.in_, tokens.cached, tokens.out, tokens.cache_write) == (55, 40, 2, 5)
         end, tend, pend = pl[3]
         assert (end.id, end.exit, end.out, tend.out, pend.exit) == ("tu1", None, "a b", "ok", 1)

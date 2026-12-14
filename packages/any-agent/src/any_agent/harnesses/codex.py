@@ -22,6 +22,8 @@ from any_agent.harnesses import codex_rollout as rollout
 from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
+from any_agent.quota import QuotaReading, quota_windows
+from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
 from any_agent.usage import count
 from any_agent.watch import Limits
@@ -89,7 +91,7 @@ def _invocation_tokens(total: dict[str, Json] | None, used: rollout.RolloutUsage
 class CodexHarness(Quiet):
     kind = "codex"
     limits = Limits.for_harness("codex")
-    secret_event = ev.Cmd  # stream observation; synchronous prevention is the caller's CodexAccess.policy_hook
+    secret_event = (ev.Cmd, ev.Tool, ev.ToolEnd)  # observation; synchronous prevention is CodexAccess.policy_hook
     EXE = "codex"
 
     def __init__(self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str]) -> None:
@@ -105,7 +107,27 @@ class CodexHarness(Quiet):
 
     @staticmethod
     def _home(env: Mapping[str, str]) -> Path:
-        return tool_home("codex", "CODEX_HOME", env=env)
+        return tool_home("codex", "CODEX_HOME", env=env, home=Path(env["HOME"]) if env.get("HOME") else None)
+
+    @override
+    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]:
+        """Newest quota report across the last `days` populated rollout dates; no account files are read."""
+        if isinstance(days, bool) or days < 1:
+            msg = "days must be a positive integer"
+            raise ValueError(msg)
+        root = self._home(env) / "sessions"
+        readings = (
+            reading
+            for day in sorted(path for path in root.glob("*/*/*") if path.is_dir())[-days:]
+            for path in sorted(day.glob("rollout-*.jsonl"))
+            for reading in quota_windows(path)
+        )
+        newest = max(readings, key=lambda reading: reading.at, default=None)
+        return (newest,) if newest is not None else ()
+
+    @override
+    def turns(self, path: Path) -> tuple[RolloutTurn, ...]:
+        return rollout_turns(path)
 
     @override
     def effort_levels(self, model: str) -> tuple[str, ...] | None:
@@ -310,7 +332,12 @@ class CodexHarness(Quiet):
             name, arg = tool_parts(item)
             if kind == "item.updated":
                 return []
-            return [ev.ToolEnd(id=ident, name=name, arg=arg) if done else ev.Tool(id=ident, name=name, arg=arg)]
+            paths = (
+                tuple(text(c.get("path")) for c in objs(item.get("changes")) if isinstance(c.get("path"), str))
+                if ity == "file_change"
+                else ()
+            )
+            return [ev.ToolEnd(id=ident, name=name, arg=arg, paths=paths) if done else ev.Tool(id=ident, name=name, arg=arg, paths=paths)]
         if ity == "agent_message":
             # exec --json marks no phase: only the turn end (TurnDone) says the answer is over, so no message is final by itself
             return [ev.Msg(text=text(item.get("text")), final=False)] if done else []

@@ -17,6 +17,7 @@ from any_agent._json import Json, num, obj, opt_str, record, text
 from any_agent.harnesses import opencode_sandbox as box
 from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
+from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
 FINAL_REASONS = ("stop", "end_turn", "end-turn")  # step_finish part.reason of a step that ends the turn (not "tool-calls")
@@ -100,7 +101,7 @@ def acct_fold(steps: list[dict[str, Json]]) -> dict[str, Json] | None:
 class OpenCodeHarness(Quiet):
     kind = "opencode"
     limits = Limits.for_harness("opencode")
-    secret_event = ev.CmdEnd  # a declined or failed call still ran no further than its end row
+    secret_event = (ev.CmdEnd, ev.ToolEnd)  # completed observations, including native file tools
 
     def __init__(
         self, profile: Profile | None = None, root: Path | None = None, sandbox: Sandbox | None = None, *, env: Mapping[str, str]
@@ -282,7 +283,7 @@ class OpenCodeHarness(Quiet):
         self.evidence.work = True
         what = text(inp.get("command")) if shell else tool_text(name, inp)
         if status in ("pending", "running"):
-            return [ev.Cmd(id=ident, text=what) if shell else ev.Tool(id=ident, name=name, arg=what)]
+            return [ev.Cmd(id=ident, text=what) if shell else ev.Tool(id=ident, name=name, arg=what, paths=file_paths(inp))]
         if status not in ("completed", "error"):
             return [ev.Unknown(type="tool_use")]
         tm, md = obj(st.get("time")), obj(st.get("metadata"))
@@ -308,7 +309,7 @@ class OpenCodeHarness(Quiet):
                     secs=secs,
                 )
                 if shell
-                else ev.ToolEnd(id=i, name=name, arg=what, out=o, secs=secs)
+                else ev.ToolEnd(id=i, name=name, arg=what, out=o, secs=secs, paths=file_paths(inp))
             )
         res += self._denials(name, inp, text(out_text))
         return res

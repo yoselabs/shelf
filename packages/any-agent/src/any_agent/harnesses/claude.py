@@ -18,6 +18,7 @@ from any_agent._json import Json, container, num, obj, objs, opt_int, opt_str, t
 from any_agent.access import ClaudeAccess, refuse
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.sealed import SealedDir
+from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
 ARG_KEYS = (
@@ -194,7 +195,7 @@ class ClaudeHarness(Quiet):
     def __init__(self, *, env: Mapping[str, str]) -> None:
         self.env = env  # where the program is looked for (PATH) and the folders of the claude CLI are found; never the process's
         self.evidence = Evidence()
-        self.open: dict[str | None, tuple[bool, str, str]] = {}  # tool_use id -> (shell, name, arg), until its tool_result
+        self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}  # id -> (shell, name, arg, paths), until tool_result
         self.seen_usage: set[str | None] = set()
         self.sealed_dir: SealedDir | None = None
 
@@ -280,10 +281,10 @@ class ClaudeHarness(Quiet):
     def _tool_call(self, b: dict[str, Json], cwd: object) -> ev.HarnessEvent:
         inp, ident = obj(b.get("input")), opt_str(b.get("id"))
         if b.get("name") == "Bash":
-            self.open[ident] = (True, "Bash", text(inp.get("command")))
+            self.open[ident] = (True, "Bash", text(inp.get("command")), ())
             return ev.Cmd(id=ident, text=text(inp.get("command")), cwd=cwd if isinstance(cwd, str) else None)
-        self.open[ident] = (False, text(b.get("name")), main_arg(inp))
-        return ev.Tool(id=ident, name=text(b.get("name")), arg=main_arg(inp))
+        self.open[ident] = (False, text(b.get("name")), main_arg(inp), file_paths(inp))
+        return ev.Tool(id=ident, name=text(b.get("name")), arg=main_arg(inp), paths=file_paths(inp))
 
     def _user(self, blocks: list[dict[str, Json]]) -> list[ev.HarnessEvent]:
         out: list[ev.HarnessEvent] = []
@@ -291,12 +292,12 @@ class ClaudeHarness(Quiet):
             ident = opt_str(b.get("tool_use_id"))
             if b.get("type") != "tool_result" or ident not in self.open:
                 continue
-            shell, name, arg = self.open.pop(ident)
+            shell, name, arg, paths = self.open.pop(ident)
             res = None if b.get("content") is None else text_of(b.get("content"))
             out.append(
                 ev.CmdEnd(id=ident, text=arg, exit=1 if b.get("is_error") else None, out=res)
                 if shell
-                else ev.ToolEnd(id=ident, name=name, arg=arg, out=res)
+                else ev.ToolEnd(id=ident, name=name, arg=arg, out=res, paths=paths)
             )
         return out
 

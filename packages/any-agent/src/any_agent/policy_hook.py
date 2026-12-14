@@ -1,4 +1,4 @@
-"""Synchronous Codex PreToolUse transport and its observed wire values; decisions belong to the caller."""
+"""Synchronous Claude/Codex PreToolUse transport; normalized calls and wire denials, decisions belong to the caller."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import posixpath
 import shlex
 from typing import Literal
 
-from any_agent._json import Json, record
+from any_agent._json import Json, obj, opt_str, record
+from any_agent.tool_call import file_paths, tool_name
 
 
 @record
@@ -42,28 +43,36 @@ class PolicyHook:
 
 @record
 class HookCall:
-    tool: Literal["shell", "patch", "other"]
+    tool: Literal["shell", "patch", "file", "other"]
     command: str
     paths: tuple[str, ...] = ()
+    id: str | None = None
+    name: str = ""
 
 
 def hook_input(raw_json: str) -> HookCall:
-    """Normalize a Codex PreToolUse input; patch paths are absolute lexical paths, without filesystem reads.
+    """Normalize Claude/Codex PreToolUse input; patch paths are absolute lexical paths, without filesystem reads.
 
     Unknown tools retain their complete input as JSON. Invalid shapes raise TypeError or ValueError; remote patches raise ValueError.
     """
     raw: Json = json.loads(raw_json)
     if not isinstance(raw, dict) or raw.get("hook_event_name") != "PreToolUse" or not isinstance(raw.get("tool_name"), str):
-        msg = "expected a Codex PreToolUse object with tool_name"
+        msg = "expected a PreToolUse object with tool_name"
         raise ValueError(msg)
     name, value = raw["tool_name"], raw.get("tool_input")
+    ident = opt_str(raw.get("tool_use_id"))
+    if tool_name(name) in ("read", "edit", "write") and name != "apply_patch":
+        if not isinstance(value, dict):
+            msg = "file tools require tool_input object"
+            raise TypeError(msg)
+        return HookCall(tool="file", command="", paths=file_paths(value), id=ident, name=tool_name(name))
     if name not in ("Bash", "apply_patch"):
-        return HookCall(tool="other", command=json.dumps(value))
+        return HookCall(tool="other", command=json.dumps(value), paths=file_paths(obj(value)), id=ident, name=name)
     if not isinstance(value, dict) or not isinstance(command := value.get("command"), str):
-        msg = "Codex shell and patch inputs require tool_input.command"
+        msg = "shell and patch inputs require tool_input.command"
         raise TypeError(msg)
     if name == "Bash":
-        return HookCall(tool="shell", command=command)
+        return HookCall(tool="shell", command=command, id=ident, name="shell")
     cwd = raw.get("cwd")
     if raw.get("tool_target_is_remote") is True or not isinstance(cwd, str) or not cwd.startswith("/"):
         msg = "patch normalization requires a local absolute cwd"
@@ -77,7 +86,7 @@ def hook_input(raw_json: str) -> HookCall:
             if line.startswith(prefix)
         )
     )
-    return HookCall(tool="patch", command=command, paths=paths)
+    return HookCall(tool="patch", command=command, paths=paths, id=ident, name="edit")
 
 
 def deny(reason: str) -> str:

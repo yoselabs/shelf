@@ -4,6 +4,7 @@ A harness builds the launch (argv, env, stdin), turns each line of the CLI's out
 established (`evidence`), finds the transcript and probes the login. It knows nothing of lanes, state, holds or a router.
 """
 
+from collections.abc import Mapping
 from dataclasses import field
 from pathlib import Path
 from typing import Protocol
@@ -12,6 +13,8 @@ from any_agent import events as ev
 from any_agent._json import Json, mutable, record
 from any_agent.access import AccessPolicy
 from any_agent.events import HarnessEvent
+from any_agent.quota import QuotaReading
+from any_agent.rollout import RolloutTurn
 from any_agent.usage import Usage, usage_of
 from any_agent.watch import Limits
 
@@ -148,15 +151,30 @@ class Quiet:
         """The reasoning-effort levels `model` accepts, read from local files only; None = this harness cannot tell (accept anything)."""
         return None
 
+    observation_only = True
+
+    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]:
+        """Native quota discovery; unsupported harnesses have no readings."""
+        return ()
+
+    def turns(self, path: Path) -> tuple[RolloutTurn, ...]:
+        """Native model requests and measured intervals; unsupported harnesses have none."""
+        return ()
+
 
 class Harness(Protocol):
     kind: str
     limits: Limits  # the CLI's measured first-event and silence deadlines and its answer grace
+    observation_only: bool  # stream events are after execution; authorization belongs to synchronous policy hooks
 
     @property
-    def secret_event(self) -> type | None:
+    def secret_event(self) -> type | tuple[type, ...] | None:
         """The event the caller's policy checks for secret paths (no PreToolUse hook under this CLI); None = the CLI blocks it itself"""
         ...
+
+    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]: ...
+
+    def turns(self, path: Path) -> tuple[RolloutTurn, ...]: ...
 
     evidence: Evidence
 
