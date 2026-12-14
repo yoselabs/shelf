@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,8 +17,6 @@ from git_porcelain.testing import apply_hermetic_env
 from git_porcelain.testing import git as _git
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from git_porcelain.real import RealWorktree
 
 
@@ -87,6 +86,48 @@ def test_park_refuses_ignored_file_directory_collisions(
     assert not any("config" in call or "checkout" in call for call in calls)
     assert not (tmp_path / ".git/worktree-exclude").exists()
     assert content.read_bytes() == b"irreplaceable ignored contents"
+
+
+@pytest.mark.parametrize("ignore_case", [False, True])
+@pytest.mark.parametrize("ignored, tracked", [("A/", "a"), ("A", "a/b"), ("project/A/b/", "project/a/b")])
+def test_park_compares_collisions_using_filesystem_case_sensitivity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: str, tracked: str, *, ignore_case: bool
+) -> None:
+    """shelf-ek4t: filesystem aliases collide, preserving the ignored spelling."""
+    listing = b"100644 blob " + b"a" * 40 + b"\t" + tracked.encode() + b"\0"
+    wt, calls, exclusions = _park_listing(tmp_path, monkeypatch, listing, ignored.encode() + b"\0")
+    exists = Path.exists
+    probes: list[Path] = []
+
+    def filesystem_exists(path: Path) -> bool:
+        if path.parent == tmp_path and path.name != path.name.lower():
+            probes.append(path)
+            return ignore_case
+        return exists(path)
+
+    monkeypatch.setattr(Path, "exists", filesystem_exists)
+    if ignore_case:
+        with pytest.raises(IgnoredFilesWouldBeOverwritten) as caught:
+            wt.park("base")
+        assert caught.value.paths == (ignored,)
+        assert ignored in str(caught.value)
+        assert exclusions == []
+        assert not any("checkout" in call for call in calls)
+    else:
+        assert wt.park("base") == "a" * 40
+        assert exclusions == [("/" + ignored,)]
+    assert len(probes) == 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_park_checks_and_checks_out_the_same_resolved_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-ek4t: a moving ref cannot change the destination after the collision check."""
+    wt, calls, _ = _park_listing(tmp_path, monkeypatch, b"", b"cache\0")
+    assert wt.park("moving-ref") == "a" * 40
+    listing = next(call for call in calls if "ls-tree" in call)
+    checkout = next(call for call in calls if "checkout" in call)
+    assert listing[-1] == checkout[-1] == "a" * 40
+    assert sum("moving-ref^{commit}" in call for call in calls) == 1
 
 
 def test_park_from_subdirectory_refuses_ignored_readme_overwrite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

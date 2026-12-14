@@ -3,6 +3,7 @@
 ## 0.36.1
 
 - Parking refuses ignored file/directory collisions with `IgnoredFilesWouldBeOverwritten` before writing exclusions or checking out the destination. An ignored directory cannot be replaced by a destination file at its path or an ancestor, and an ignored file cannot be replaced by a destination directory. Comparisons stay in repository-root coordinates, including calls from a subdirectory; refusal paths retain directory markers.
+- Parking probes the worktree filesystem's case sensitivity once when checking ignored paths, so case aliases also refuse both replacement directions while errors retain the original spelling. Checkout uses the same resolved commit id as the collision check, preventing a moving base ref from changing the checked destination.
 
 ## 0.36.0
 
