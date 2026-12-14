@@ -3,6 +3,7 @@ Evidence), the usage arithmetic of its result, its transcript file and its login
 
 import json
 import re
+import uuid
 from collections.abc import Mapping
 from pathlib import Path
 from typing import override
@@ -141,8 +142,10 @@ def launch_argv(i: LaunchInputs) -> list[str]:
     access = i.access_policy if i.access_policy is not None else ClaudeAccess()
     if not isinstance(access, ClaudeAccess):
         refuse("claude", access)
-    argv = [i.exe, "-p", "--output-format", "stream-json", "--verbose", "--model", i.model, "--effort", i.effort]
-    argv += ["--resume", i.resume] if i.resume else ["--session-id", i.session]
+    argv = [i.exe, "-p", "--output-format", "stream-json", "--verbose"]
+    argv += ["--model", i.model] if i.model else []
+    argv += ["--effort", i.effort] if i.effort else []
+    argv += ["--resume", i.resume] if i.resume else ["--session-id", str(uuid.UUID(i.session))] if i.session else []
     argv += [
         "--append-system-prompt",
         i.system,
@@ -155,7 +158,7 @@ def launch_argv(i: LaunchInputs) -> list[str]:
         "--permission-prompts",
         "none",
         "--settings",
-        access.settings or i.settings,
+        access.settings_json(i.read_roots, i.settings),
     ]
     argv += ["--json-schema", Path(i.schema).read_text(encoding="utf-8")] if i.schema else []
     bad = [f for f in FORBIDDEN_FLAGS if f in argv]
@@ -213,7 +216,7 @@ class ClaudeHarness(Quiet):
             return LaunchSpec(argv=sealed_argv(i), env=launch_env(i.env, i.auth), cwd=str(self.sealed_dir.path), stdin=i.prompt)
         argv = launch_argv(i)
         self.evidence.effort = i.effort
-        self.evidence.ref = i.resume or i.session  # claude takes the session id from us: known before the first event
+        self.evidence.ref = i.resume or (str(uuid.UUID(i.session)) if i.session else None)
         return LaunchSpec(argv=argv, env=launch_env(i.env, i.auth), cwd=i.cwd, stdin=i.prompt)
 
     # -- the event stream, parsed once -----------------------------------------------------------------------------------------------------

@@ -169,6 +169,7 @@ class CodexHarness(Quiet):
         self.began = time.time() if i.resume is not None else 0.0
         sandbox = str(access.sandbox) if access is not None else i.sandbox
         argv = [i.exe, "exec", *(["resume"] if i.resume is not None else [])]
+        argv += ["-c", "developer_instructions=" + json.dumps(i.system)] if i.system else []
         if i.model:
             argv += ["-m", i.model]
         if i.effort:

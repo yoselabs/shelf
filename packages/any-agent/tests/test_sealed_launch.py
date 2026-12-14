@@ -118,7 +118,7 @@ def test_claude_sealed_keeps_the_subscription_login(tmp_path):
 
 def test_claude_unsealed_launch_is_unchanged(tmp_path):
     _, project, _ = hostile(tmp_path)
-    inputs = claude_inputs(project, sealed=False, session="rid", settings="{}")
+    inputs = claude_inputs(project, sealed=False, session="12345678-1234-5678-1234-567812345678", settings="{}")
     spec = ClaudeHarness(env={}).launch_spec(inputs)
     assert spec.cwd == str(project)
     assert "--safe-mode" not in spec.argv

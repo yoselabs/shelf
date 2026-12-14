@@ -152,6 +152,28 @@ class TestStream:
 
 
 class TestWorld:
+    @pytest.mark.parametrize("resume", [None, "opaque-ref"])
+    @pytest.mark.parametrize(("model", "effort"), [("", ""), ("m", ""), ("", "high")])
+    def test_native_defaults_and_system_pin(self, tmp_path, resume, model, effort):
+        h = OpenCodeHarness(root=tmp_path, env={})
+        with mock.patch.object(box, "write_shell"):
+            spec = h.launch_spec(
+                LaunchInputs(
+                    exe="oc",
+                    cwd="/w",
+                    model=model,
+                    effort=effort,
+                    prompt="brief",
+                    system="pin\ntext",
+                    env={"HOME": "/h"},
+                    resume=resume,
+                )
+            )
+        assert ("-m" in spec.argv, "--variant" in spec.argv) == (bool(model), bool(effort))
+        assert spec.stdin == "brief\npin\ntext"
+        if resume:
+            assert spec.argv[-2:] == ["--session", resume]
+
     @pytest.fixture(autouse=True)
     def _tmp(self, tmp_path):
         self.tmp = tmp_path

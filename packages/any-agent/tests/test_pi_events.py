@@ -1,6 +1,7 @@
 """PI's documented JSONL lifecycle and the locally captured 1.8.0 missing-login header."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -21,6 +22,25 @@ def feed(h, kind, **fields):
 
 def inputs(**kw):
     return LaunchInputs(exe="pi", cwd="/work", model="openai/gpt-4o-mini", effort="off", prompt="OK", env={}, **kw)
+
+
+@pytest.mark.parametrize("resume", [None, "opaque-ref"])
+@pytest.mark.parametrize(("model", "effort"), [("", ""), ("m", ""), ("", "high")])
+def test_native_defaults_and_system_pin(resume, model, effort):
+    with mock.patch("any_agent.harnesses.pi.installed_version", return_value=None):
+        spec = PiHarness(env={}).launch_spec(
+            replace(
+                inputs(access_policy=PiAccess(), system="pin\ntext", session="fresh", resume=resume),
+                model=model,
+                effort=effort,
+            )
+        )
+    assert ("--model" in spec.argv, "--thinking" in spec.argv) == (bool(model), bool(effort))
+    assert "--no-approve" in spec.argv
+    assert spec.argv[spec.argv.index("--append-system-prompt") + 1] == "pin\ntext"
+    flag = "--session" if resume else "--session-id"
+    assert spec.argv[spec.argv.index(flag) + 1] == (resume or "fresh")
+    assert spec.stdin == "OK"
 
 
 def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():

@@ -87,7 +87,9 @@ def test_opencode_says_empty_because_its_json_stream_names_neither():
 
 
 def launched(h, **kw: object):
-    base = LaunchInputs(exe="/bin/x", cwd="/w", model="m", effort="high", prompt="p", env={}, session="rid")
+    base = LaunchInputs(
+        exe="/bin/x", cwd="/w", model="m", effort="high", prompt="p", env={}, session="12345678-1234-5678-1234-567812345678"
+    )
     return h.launch_spec(replace_inputs(base, **kw))
 
 

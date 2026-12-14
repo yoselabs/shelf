@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.36.0: `LaunchInputs.system` → native Claude/Pi system flag, Codex developer instructions, OpenCode stdin pin (fresh/resume); empty model/effort → omit flags in every harness; fresh Claude session UUID → dashed argv/evidence, invalid UUID → ValueError, resume → opaque. `ClaudeAccess.policy_hook: PolicyHook | None`, `LaunchInputs.read_roots` → Claude hook/settings and additionalDirectories; conflicting raw hooks → ValueError. `CodexAccess.skip_git_repo_check: bool = False` → typed Git trust bypass.
+
 - 0.35.0: PI readiness exact pin → 1.10.0; upgrade advice → `pi update` (mise blocks the native updater).
   Installed 1.9.0/1.9.1/1.10.0 notes and CLI/JSON/session sources preserve the adapter contract; no adapter changes.
   Live Pi 1.10.0 smoke through the adapter with `m5/qwen4-oq4e` settled successfully (exit 0, reply `ok`).
