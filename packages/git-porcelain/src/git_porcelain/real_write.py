@@ -296,7 +296,11 @@ def _keep_ignored(wt: RealWorktree, base: str) -> None:
         return
     listing = wt.run("ls-tree", "-r", "-z", "--full-name", "--end-of-options", base).raw
     tracked = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"), base)
-    clash = tuple(i for i in ignored if any(t == i or (i.endswith("/") and t.startswith(i)) for t in tracked))
+    clash = tuple(
+        i
+        for i in ignored
+        if any(t == i.removesuffix("/") or t.startswith(i.removesuffix("/") + "/") or i.startswith(t + "/") for t in tracked)
+    )
     if clash:
         msg = f"{base} tracks files that are ignored here and would be overwritten: {', '.join(clash)}"
         raise IgnoredFilesWouldBeOverwritten(msg, clash)

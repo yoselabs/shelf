@@ -1945,7 +1945,7 @@ name = "browser-cookie3"
 version = "0.20.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "jeepney", marker = "sys_platform == 'linux' or 'bsd' in sys_platform" },
+    { name = "jeepney", marker = "'bsd' in sys_platform or sys_platform == 'linux'" },
     { name = "lz4" },
     { name = "pycryptodomex" },
     { name = "shadowcopy", marker = "sys_platform == 'win32'" },
@@ -3291,7 +3291,7 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.36.0"
+version = "0.36.1"
 source = { editable = "packages/git-porcelain" }
 dependencies = [
     { name = "child-env" },

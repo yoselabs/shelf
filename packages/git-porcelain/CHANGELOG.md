@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.1
+
+- Parking refuses ignored file/directory collisions with `IgnoredFilesWouldBeOverwritten` before writing exclusions or checking out the destination. An ignored directory cannot be replaced by a destination file at its path or an ancestor, and an ignored file cannot be replaced by a destination directory. Comparisons stay in repository-root coordinates, including calls from a subdirectory; refusal paths retain directory markers.
+
 ## 0.36.0
 
 - Fix 0.35.0 behaviour: capture's staged/unmerged listings, parking's ignored-path listing, `commit_paths` path discovery, `Worktree.dirty(ignored_under=...)` and `ls_files` reject malformed `ls-files -z` output with `GitUnavailable`: incomplete records, duplicate entries, empty path components, forbidden index components (`.`, `..`, `.git`) and non-tree ancestors within one source/stage. Parking validates before writing exclusions or checking out the base, and compares ignored and destination-tree paths in repository-root coordinates so parking from a subdirectory still refuses ignored-file overwrites. Staged entries reuse the shared tree-entry validator for modes and object ids; capture checks the repository's SHA-1/SHA-256 hash width. A path cannot mix resolved stage zero with unresolved stages, and `--unmerged` cannot contain stage zero. Distinct conflict stages remain valid; duplicate entries within a stage are refused.

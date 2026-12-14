@@ -50,6 +50,45 @@ def _park_listing(
     return RealRepo(tmp_path, ambient=dict(os.environ)).worktree(tmp_path), calls, exclusions
 
 
+@pytest.mark.parametrize("subdirectory", [False, True])
+@pytest.mark.parametrize("ignored_directory", [False, True])
+def test_park_refuses_ignored_file_directory_collisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, subdirectory: bool, ignored_directory: bool
+) -> None:
+    """shelf-ek4t: refuse both replacement shapes before exclusions or checkout."""
+    apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
+    _git(tmp_path, "init", "-q")
+    repo = RealRepo(tmp_path, ambient=dict(os.environ))
+    blob = repo.run(tmp_path, "hash-object", "-w", "--stdin", stdin="destination contents").out.strip()
+    entry = f"100644 blob {blob}\ta\n"
+    if not ignored_directory:
+        subtree = repo.run(tmp_path, "mktree", stdin=f"100644 blob {blob}\tchild\n").out.strip()
+        entry = f"040000 tree {subtree}\ta\n"
+    tree = repo.run(tmp_path, "mktree", stdin=entry).out.strip()
+    if subdirectory:
+        tree = repo.run(tmp_path, "mktree", stdin=f"040000 tree {tree}\tproject\n").out.strip()
+    base = repo.commit_tree(tree, [], "destination")
+    folder = tmp_path / "project" if subdirectory else tmp_path
+    folder.mkdir(exist_ok=True)
+    (folder / "anchor").write_text("tracked anchor")
+    repo.run(tmp_path, "add", "--", str(folder / "anchor"))
+    (tmp_path / ".gitignore").write_text("a\n")
+    ignored = folder / "a"
+    if ignored_directory:
+        ignored.mkdir()
+    content = ignored / "child" if ignored_directory else ignored
+    content.write_bytes(b"irreplaceable ignored contents")
+    calls: list[tuple[str, ...]] = []
+    repo.observer = calls.append
+    with pytest.raises(IgnoredFilesWouldBeOverwritten) as caught:
+        repo.worktree(folder).park(base)
+    prefix = "project/" if subdirectory else ""
+    assert caught.value.paths == (prefix + ("a/" if ignored_directory else "a"),)
+    assert not any("config" in call or "checkout" in call for call in calls)
+    assert not (tmp_path / ".git/worktree-exclude").exists()
+    assert content.read_bytes() == b"irreplaceable ignored contents"
+
+
 def test_park_from_subdirectory_refuses_ignored_readme_overwrite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
     _git(tmp_path, "init", "-q")
