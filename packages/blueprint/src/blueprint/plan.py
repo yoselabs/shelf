@@ -185,7 +185,7 @@ def text(value: Run | MigrationPlan) -> str:
         out += [
             "",
             f"migration: {proposal.target} ({approval})",
-            "blueprint plan prints the digest; the apply verb is slice .5",
+            "approve with blueprint upgrade --approve <digest>",
             f"projects: {', '.join(proposal.projects)}",
             f"entries ({len(proposal.entries)}):",
         ]
