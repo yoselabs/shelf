@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
+from any_yaml.emitter import LosslessEmitter
+
 
 def _flow(value: object) -> object:
     if isinstance(value, Mapping):
@@ -25,6 +27,7 @@ def flow_lines(mapping: Mapping[str, object]) -> str:
 
     The result parses back to `mapping`; every line ends with a newline; empty input gives an empty string."""
     yaml = YAML(typ="rt")
+    yaml.Emitter = LosslessEmitter
     yaml.width = 10**9
     out = io.StringIO()
     for key in sorted(mapping):

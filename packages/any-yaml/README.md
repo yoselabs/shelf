@@ -30,6 +30,8 @@ append_item_file(path, "items", item, initial="format: 1\n")
 
 ## Contract
 
+- Strings round-trip unchanged through `dump` and `load`, including every YAML line-break character; line breaks use
+  double-quoted escapes. Strings without YAML line breaks retain their canonical bytes.
 - `load` and `read` raise `YAMLError` on malformed text. `read` is for hot paths that only look; change nothing in it.
 - `load_plain(text) -> PlainValue` parses text already in hand, without opening a file. It recursively copies into
   text-keyed dicts, lists, strings, integers, floats, booleans and `None`. Shared nonrecursive aliases are copied;

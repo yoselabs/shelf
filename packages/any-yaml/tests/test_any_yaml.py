@@ -53,6 +53,18 @@ def test_dump_is_block_style_one_field_per_line() -> None:
     assert dump({"a": 1, "b": {"c": [1, 2]}}) == "a: 1\nb:\n  c:\n  - 1\n  - 2\n"
 
 
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
+def test_yaml_line_breaks_round_trip(line_break: str) -> None:
+    # shelf-akdx: YAML must preserve strings in prose, keys and appended items.
+    text = f"x{line_break}y"
+    data = {text: text, "prose": f"First paragraph.{line_break}Second paragraph."}
+    assert load(dump(text)) == text
+    assert load(dump(data)) == data
+    assert load(flow_lines(data)) == data
+    assert load(merge_text("# authored\nprose: old\n", data)) == data
+    assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
+
+
 def test_merge_text_keeps_comments_and_order() -> None:
     existing = "# top\nz: 1  # why\n\na: 2\n"
     assert merge_text(existing, {"a": 3, "z": 1}) == "# top\nz: 1  # why\n\na: 3\n"
