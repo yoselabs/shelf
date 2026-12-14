@@ -19,17 +19,23 @@ when its digest matches; informational-only plans need no approval. Lock, sync, 
 
 Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
 
-`blueprint gate render` hashes each `.config/blueprint/**/*.just` body in a leading `#` comment. Unedited parts update and
-stale unedited parts are removed. An edited part is kept byte for byte and reported; render and init exit 2 before any writes.
+`blueprint gate render` hashes each `.config/blueprint/**/*.just` body and `step-inputs.toml` in a leading `#` comment.
+Unedited parts update and stale unedited parts are removed. An edited part is kept byte for byte and reported;
+render and init exit 2 before any writes.
 Legacy parts without a hash are adopted silently only when their bytes equal the current rendered body (including an
 old-folder part's new-folder render), or one of the six exact tracked shebang base renders recorded with producing commits
-in `src/blueprint/shebang_bases.toml`. All other headerless parts whose render changed exit 2 on the first upgrade and must
+in `src/blueprint/shebang_bases.toml`. Those six historic bases are the shelf's own renders (with shelf-only gate steps);
+no consumer base matches them. A consumer on a pin older than `14581e0c` exits 2 once on `base.just` and must reconcile it.
+All other headerless parts whose render changed exit 2 on the first upgrade and must
 be reconciled once: inspect `git diff` first if unsure, move custom recipes to the repo's own justfile, delete the part,
 then rerun `blueprint gate render`. Stale headerless parts also require reconciliation unless their new-folder twin matches.
 CRLF/autocrlf checkouts count as edited: hashing and legacy adoption compare exact bytes, without newline normalization.
 `blueprint gate render --check` reports these reconciliation needs. If init plans a manifest change that changes or removes
 a legacy body, run render first to adopt matching legacy parts before init. Case-variant names such as `Base.just` conflict
 with `base.just` and must be reconciled before any writes; they are never deleted after writing the canonical destination.
+Two module folders with names differing only by case (for example `apps/UI` and `libs/ui`) produce colliding rendered
+destinations. Rename a module folder and update its `[[module]]` path before rendering; deleting the part cannot resolve that collision.
+`render --check` uses the same refusal preflight as render: exit 2 means reconcile or fix access first; exit 1 means renderable drift.
 
 `blueprint init` sets a repo up; `blueprint check` judges it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). From any repo, with a shelf clone beside it — no install:
 

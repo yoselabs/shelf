@@ -498,10 +498,10 @@ def _slots() -> set[str] | None:
     return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows"}
 
 
-def problems(repo: Path) -> list[str]:
+def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
     """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
     parsed, unknown, name = state(repo)
-    if name and (slots := _slots()) is not None:
+    if name and (slots := _slots() if agent_slots is None else agent_slots) is not None:
         unknown += [f"agents.{k}" for k in parsed.agents if k not in slots]
     found = [f"{name}: `{p}` {UNKNOWN}" for p in unknown]
     _, tool_unknown = tool(repo)

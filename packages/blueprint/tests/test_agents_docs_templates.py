@@ -16,33 +16,12 @@ import pytest
 from blueprint import agents_docs, init, render, runner, template
 from blueprint.__main__ import main
 
+from packages.blueprint.tests.agents_docs_support import END, LEGACY_HEADER, VALUES
+from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+
 if TYPE_CHECKING:
     from importlib.machinery import ModuleSpec
     from pathlib import Path
-
-BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
-LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
-LEGACY_DRIFT = "legacy header, cannot tell an edit from an update; reconcile then render"
-EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
-VALUES = """[agents]
-scenario_dir = "tests/features/"
-unit_dir = "tests/"
-architecture_dir = "tests/"
-layer_config = "[tool.importlinter] in pyproject.toml"
-hot_files = "uv.lock"
-core = "src/core"
-"""
-
-
-def _repo(root: Path, *, values: str = VALUES) -> Path:
-    (root / "AGENTS.md").write_text(f"# AGENTS.md\n\n{BEGIN}\n{END}\n")
-    (root / ".config").mkdir()
-    (root / ".config/blueprint.toml").write_text(values)
-    return root
-
-
-def _lines(root: Path) -> list[str]:
-    return [line for line in render.drift(root) if "docs/agents/" in line]
 
 
 @pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
@@ -441,7 +420,9 @@ def test_linked_template_read_failure_preserves_tree(
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
-def test_missing_stack_template_outside_required_manifest_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+def test_previously_linked_stack_template_outside_required_manifest_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
     root = tmp_path / "repo"
     root.mkdir()
     (root / "AGENTS.md").write_text("<!-- blueprint:begin -->\n<!-- blueprint:end -->\n")
@@ -449,15 +430,31 @@ def test_missing_stack_template_outside_required_manifest_refuses(tmp_path: Path
     (root / "uv.lock").write_text("")
     folder = tmp_path / "templates"
     shutil.copytree(template.require_templates(), folder)
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    render.write(root)
     (folder / "agents/python.md").unlink()
     manifest = folder / "agent-docs.toml"
     manifest.write_text(manifest.read_text().replace('    "python",\n', ""))
-    monkeypatch.setattr(template, "templates_dir", lambda: folder)
     if command == "init":
         assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
     else:
         with pytest.raises(ModuleNotFoundError, match=r"agents/python\.md"):
             render.write(root)
+
+
+def test_manifest_owns_supported_subjects_before_first_adoption(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _repo(tmp_path)
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").touch()
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / "agents/python.md").unlink()
+    manifest = folder / "agent-docs.toml"
+    manifest.write_text(manifest.read_text().replace('    "python",\n', ""))
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    render.write(root)
+    assert "docs/agents/python.md" not in (root / "AGENTS.md").read_text()
+    assert not (root / "docs/agents/python.md").exists()
 
 
 @pytest.mark.parametrize("command", ["render", "render-check", "init"])
@@ -472,3 +469,43 @@ def test_directory_agents_is_a_typed_refusal(tmp_path: Path, capsys: pytest.Capt
     assert "cannot read AGENTS.md: Is a directory" in captured.err
     assert "Traceback" not in captured.err
     assert sorted(path.name for path in tmp_path.iterdir()) == ["AGENTS.md"]
+
+
+@pytest.mark.parametrize("command", ["render", "render-check", "init"])
+@pytest.mark.parametrize("problem", ["utf8", "permission"])
+def test_unreadable_agents_is_a_typed_refusal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: str, problem: str
+) -> None:
+    path = tmp_path / "AGENTS.md"
+    path.write_bytes(b"\xff" if problem == "utf8" else b"owner text\n")
+    read = type(path).read_text
+
+    def denied(target: Path, encoding: str | None = None, errors: str | None = None) -> str:
+        if target == path:
+            raise PermissionError(13, "Permission denied")
+        return read(target, encoding=encoding, errors=errors)
+
+    if problem == "permission":
+        monkeypatch.setattr(type(path), "read_text", denied)
+    if command == "init":
+        code = init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""})
+    else:
+        code = main(["gate", "render", "--repo", str(tmp_path), *(["--check"] if command == "render-check" else [])])
+    assert code == 2
+    message = capsys.readouterr().err
+    assert "cannot read AGENTS.md:" in message
+    assert "Traceback" not in message
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["AGENTS.md"]
+
+
+@pytest.mark.parametrize("name", ["unlinked", "compose"])
+def test_unlinked_unreadable_template_does_not_add_a_notice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    _repo(root)
+    baseline = runner.run(root)
+    folder = tmp_path / "templates"
+    shutil.copytree(template.require_templates(), folder)
+    (folder / f"agents/{name}.md").write_bytes(b"\xff")
+    monkeypatch.setattr(template, "templates_dir", lambda: folder)
+    assert runner.run(root) == baseline

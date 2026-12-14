@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import render, snippets
+from blueprint.__main__ import main
 from blueprint.model import Verdict
 from blueprint.runner import run_audit
 
@@ -84,6 +85,28 @@ def test_a_module_the_node_stack_does_not_render_still_gets_its_snippets(
     parts = render.parts(repo.root)
     assert "pylint:" in parts[".config/blueprint/modules/api.just"]
     assert "mod api '../../api/mod.just'" in parts[".config/blueprint/snippets.just"]
+
+
+@pytest.mark.parametrize("command", ["render", "render-check"])
+def test_module_destination_collision_names_the_actual_remedy(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    _plugin(tmp_path, monkeypatch, ("lint-py", "python", "", "pylint:\n    true\n"))
+    repo.write(
+        ".config/blueprint.toml",
+        '[[module]]\npath = "apps/UI"\nstack = "python"\n[[module]]\npath = "libs/ui"\nstack = "python"\n',
+    )
+    before = {p.relative_to(repo.root): p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
+    flags = ["--check"] if command == "render-check" else []
+    assert main(["gate", "render", "--repo", str(repo.root), *flags]) == 2
+    message = capsys.readouterr().err
+    assert "rendered destination collision:" in message
+    assert message.count("rendered destination collision:") == 1
+    assert ".config/blueprint/modules/UI.just" in message
+    assert ".config/blueprint/modules/ui.just" in message
+    assert "rename a module folder and update its [[module]] path" in message
+    assert "case-variant" not in message
+    assert {p.relative_to(repo.root): p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
 
 
 def test_the_render_creates_the_standalone_mod_just_once(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
