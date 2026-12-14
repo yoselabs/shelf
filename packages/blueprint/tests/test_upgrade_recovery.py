@@ -58,9 +58,16 @@ def test_command_reports_step_failures_after_attempting_every_restore(
     monkeypatch.setattr(upgrade_steps, "run_process", fail_step)
     if broken_restore:
         monkeypatch.setattr(upgrade_steps.Steps, "restore_bytes", fail_restore)
-    code = upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={})
-    assert code == (3 if broken_restore else 2)
-    error = capsys.readouterr().err
+    if failure is KeyboardInterrupt and not broken_restore:
+        with pytest.raises(KeyboardInterrupt, match="injected step failure") as interrupted:
+            upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={})
+        error = str(interrupted.value) + "; ".join(interrupted.value.__notes__)
+        assert "restored: uv.lock" in error
+        assert not capsys.readouterr().err
+    else:
+        code = upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={})
+        assert code == (3 if broken_restore else 2)
+        error = capsys.readouterr().err
     assert "injected step failure" in error
     assert "Traceback" not in error
     if broken_restore:
@@ -151,8 +158,14 @@ def test_engine_errors_preserve_notes_and_report_rollback(
     monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
     monkeypatch.setattr(upgrade_steps.render, "write", fail_engine if stage == "render" else lambda repo: [])
     monkeypatch.setattr(upgrade_steps.runner, "run_audit", fail_engine)
-    assert upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={}) == 2
-    error = capsys.readouterr().err
+    if failure is KeyboardInterrupt:
+        with pytest.raises(KeyboardInterrupt, match="injected engine failure") as interrupted:
+            upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={})
+        error = str(interrupted.value) + "; ".join(interrupted.value.__notes__)
+        assert not capsys.readouterr().err
+    else:
+        assert upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={}) == 2
+        error = capsys.readouterr().err
     assert "injected engine failure" in error
     assert "original diagnostic note" in error
     assert "restored" in error

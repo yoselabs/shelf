@@ -29,7 +29,7 @@ def test_upgrade_steps_publish_or_restore_every_original(
     lock.write_bytes(b"# original lock\r\n")
     rendered = tmp_path / ".config/blueprint/base.just"
     rendered.parent.mkdir(parents=True)
-    rendered.write_bytes(b"# original render\r\n")
+    rendered.write_text(upgrade_steps.render.parts(tmp_path)[".config/blueprint/base.just"])
     originals = {p: p.read_bytes() for p in (manifest, lock, rendered)}
     row = Row("consumer.test", "test", "consumer tests pass", Verdict.FAILING, True, False, "tests failed", "fix code", FixedBy.OWNER)
     audit = Run(Profile("library", (), (), (), None), "", (row,), ("consumer code fails",))

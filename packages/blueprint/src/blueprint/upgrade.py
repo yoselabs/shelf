@@ -216,8 +216,6 @@ def apply(
     if approved_digest != proposal.digest:
         message = "stale migration digest: regenerate and approve the plan"
         raise PrepareError(message)
-    if not any(entry.status != "informational" for entry in proposal.entries):
-        return _upgrade_empty(repo, proposal, started)
     patches = migration_apply.prepare_patch(repo, proposal, approved_digest)
     if patches and not no_git_check:
         _upgrade_git_clean(repo, sorted(patches), env)
@@ -247,9 +245,6 @@ def apply(
             error.add_note("upgrade files restored in reverse write order")
             error.add_note("; ".join(steps.restored))
             error.add_note(" ".join(f"{step}={elapsed:.3f}s" for step, elapsed in steps.timings.items()))
-            if isinstance(error, KeyboardInterrupt):
-                stage = "interrupted after rollback"
-                raise upgrade_steps.engine_error(stage, error) from error
             raise
     steps.timings["total"] = time.monotonic() - started
     return Upgraded(wrote, proposal.target, proposal.digest, timings=steps.timings, forecast=steps.forecast, verification=verification)
@@ -279,8 +274,6 @@ def _upgrade_command(
         proposal = plan.build(audit, repo=repo, projects=(project,))
         if approved_digest is not None:
             return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
-        if not any(entry.status != "informational" for entry in proposal.entries):
-            return _upgrade_empty(repo, proposal, started)
         patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
         if not patches:
             return _upgrade_empty(repo, proposal, started)

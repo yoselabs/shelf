@@ -361,7 +361,11 @@ def test_upgrade_preview_never_offers_unusable_approval(
 def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> None:
     proposal = _upgrade_fixture(tmp_path)
     script = (
-        "import sys\nfrom blueprint import shelf_sources\nfrom blueprint.__main__ import main\n"
+        "import sys\nfrom blueprint import shelf_sources, upgrade_steps\nfrom blueprint.__main__ import main\n"
+        "from blueprint.model import Profile\nfrom blueprint.runner import Run\n"
+        # The child cannot inherit the fixture's fakes; only publication and the broken pipe are under test.
+        "upgrade_steps.run_process = lambda *args, **kwargs: None\n"
+        "upgrade_steps.runner.run_audit = lambda *args, **kwargs: Run(Profile('library', (), (), (), None), '', (), ())\n"
         f"shelf_sources.snapshot_tag = lambda: {proposal.target!r}\n"
         f"sys.exit(main(['upgrade', '--repo', {str(tmp_path)!r}, '--approve', {proposal.digest!r}, '--no-git-check']))\n"
     )
