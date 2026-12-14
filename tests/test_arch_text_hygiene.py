@@ -28,6 +28,10 @@ _SCOPE = ("packages/*/src/**/*.py", "packages/*/bench/**/*.py", "tools/**/*.py")
 
 _IGNORE_OK = {
     "packages/anyembed/src/anyembed/llamacpp.py": Row("drops the half-cut character a token truncation leaves at the end of the bytes"),
+    "packages/blueprint/src/blueprint/shelf_manifest_scan.py": Row(
+        "owner requires conservative raw detection on malformed manifests: discard undecodable bytes only for token detection, never edits",
+        count=2,
+    ),
 }
 
 _LISTING_ATTRS = {"glob", "rglob", "iterdir"}

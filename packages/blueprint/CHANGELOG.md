@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Detect dotted shelf source keys and table headers in malformed UTF-8 and UTF-16 manifests.
+- Block every manifest over 2 MiB when shelf use cannot be ruled out, naming the file and byte limit.
+
 - Reject invalid migration scope and approval types, require blocked-entry decisions, and validate unique matching snapshot/identity
   keys at construction (shelf-nbmm.40, shelf-nbmm.46).
 - Hide approval digests and migration asks while blocked, close snapshot descriptors on every failure, and keep normalized root-only
@@ -11,6 +14,15 @@
 - Scope absent-extra uncertainty to shelf-reaching lock closures, retain known edges after malformed metadata, and stabilize
   invalid-requirement identities; reject direct policy aliases and document requirement tracing leniency (shelf-nbmm.45).
 - Preserve stage failures with broken stderr and bound clone heartbeat shutdown; verify real event shutdown and cadence (shelf-nbmm.47).
+- Keep raw shelf detection aligned with parsed source and direct URL signals, including initial `shelf` path segments and `yoselabs` URLs.
+- Ignore nonmembers without shelf use, treat workspace exclusions as standalone owners, and isolate nested membership blockers.
+- Cap manifest reads at 2 MiB, refuse external manifest symlinks without reading them, ignore dangling links with no shelf bytes,
+  and report one depth-limit blocker per subtree that could contain manifests (shelf-nbmm.41, .44, .46 C4).
+- Block unusable manifests with variant shelf references using parsed classification and conservative token scans; report invalid
+  workspace globs and truncated walks, and refuse ambiguous membership at the nearest enclosing workspace (shelf-nbmm.41, .44, .46 C4).
+- Scope shelf discovery to declared uv workspace members (including glob exclusions and stale member locks), preserve source spelling
+  by key, isolate decision IDs, omit no-op rename edits, and expose invalid tags. Bound manifest walks to 32 levels; unreadable or
+  invalid manifests block only when raw bytes signal shelf usage, with the actual cause reported (shelf-nbmm.41, .44, .46 C4).
 - Package deterministic release inventories, validate JSON round trips and removals, and refuse stale inventory when tagging (shelf-nbmm.43).
 - Hash rendered just parts using the agent-doc body digest; keep edited or ambiguous legacy parts and refuse render/init before
   any writes. Adopt exact legacy bodies (including six tracked historic shebang bases, with producing commits in

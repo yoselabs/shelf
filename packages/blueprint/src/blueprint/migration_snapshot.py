@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import shelf_sources
 from blueprint.errors import BlueprintError
+from blueprint.shelf_manifest_scan import MAX_MANIFEST_BYTES
 from blueprint.snapshot_patch import PatchError, edits_from_entries
 
 if TYPE_CHECKING:
@@ -45,7 +46,11 @@ def _read_opened(parent: int, name: str, filename: str) -> Snapshot:
         before = os.fstat(descriptor)
         identity = _identity(before)
         stream = stack.enter_context(os.fdopen(descriptor, "rb", closefd=False))
-        data = stream.read()
+        limit = MAX_MANIFEST_BYTES if Path(filename).name == "pyproject.toml" else None
+        data = stream.read(limit + 1 if limit is not None else -1)
+        if limit is not None and len(data) > limit:
+            message = f"manifest too large (limit {MAX_MANIFEST_BYTES} bytes): {filename}"
+            raise PrepareError(message)
         after = os.fstat(stream.fileno())
         named = os.stat(name, dir_fd=parent, follow_symlinks=False)
         if (

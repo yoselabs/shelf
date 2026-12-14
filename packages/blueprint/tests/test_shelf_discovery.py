@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import subprocess
 import tomllib
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import shelf_sources
 from blueprint.shelf_discovery import discover as _discover
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 URL = "https://github.com/yoselabs/shelf"
 TARGET = "blueprint-v0.43.10"
@@ -39,7 +43,9 @@ def offline(monkeypatch):
 
 def test_discovers_root_backend_and_workspace_without_writes(tmp_path: Path, offline) -> None:
     root = tmp_path / "pyproject.toml"
-    root.write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n[tool.uv.sources]\n' + source("any-agent") + source("lean-wire"))
+    root.write_text(
+        '[tool.uv.workspace]\nmembers = ["packages/*", "backend"]\n[tool.uv.sources]\n' + source("any-agent") + source("lean-wire")
+    )
     backend = tmp_path / "backend/pyproject.toml"
     backend.parent.mkdir()
     backend.write_text("[tool.uv.sources]\n" + source("verbs") + source("any-stt"))
@@ -79,7 +85,7 @@ def test_held_removed_source_blocks_target_even_with_uniform_held_tag(tmp_path: 
         ('[tool.uv.sources]\nany-agent = [{ git = "' + URL + '", tag = "old", marker = "sys_platform == \'linux\'" }]', "conditional"),
         ('[tool.uv.sources]\nany-agent = { git = "' + URL + '", tag = "old", marker = "sys_platform == \'linux\'" }', "conditional"),
         ("[tool.uv]\nsources = []", "table"),
-        ("[tool.uv.sources", "TOML"),
+        ('[tool.uv.sources]\nany-agent = {git = "https://github.com/yoselabs/shelf"\n', "TOML"),
     ],
 )
 def test_unsupported_sources_block_without_resolution(tmp_path: Path, offline, text: str, reason: str) -> None:
@@ -192,7 +198,7 @@ def test_reads_manifests_beyond_project_discovery_limits(tmp_path: Path, offline
     assert entries[0].status == "blocked"
 
 
-def test_symlinked_manifest_is_blocked_without_reading_target(tmp_path: Path, offline) -> None:
+def test_symlinked_manifest_with_shelf_bytes_is_blocked(tmp_path: Path, offline) -> None:
     target = tmp_path / "external.toml"
     target.write_text("[tool.uv.sources]\n" + source("any-agent"))
     (tmp_path / "pyproject.toml").symlink_to(target)
@@ -349,13 +355,12 @@ def test_removal_decisions_are_distinct_from_snapshot_and_each_other(tmp_path: P
     assert len({e.decision_id for e in entries}) == 3
 
 
-def test_directory_symlink_named_as_manifest_is_also_blocked(tmp_path: Path, offline) -> None:
+def test_directory_symlink_named_as_manifest_has_no_raw_shelf_signal(tmp_path: Path, offline) -> None:
     target = tmp_path / ".hidden"
     target.mkdir()
     (tmp_path / "pyproject.toml").symlink_to(target, target_is_directory=True)
-    (entry,) = discover(tmp_path, TARGET)
-    assert entry.status == "blocked"
-    assert "symlinked manifest" in entry.reason
+    # A directory is not a readable manifest and contains no evidence of shelf use.
+    assert discover(tmp_path, TARGET) == ()
 
 
 def _apply_ready_entries(path: Path, entries) -> None:
@@ -395,6 +400,7 @@ def test_complete_rename_is_one_decision_and_converges_after_applying_only_ready
         "tool.uv.sources.any-gate.subdirectory",
     }
     _apply_ready_entries(path, entries)
+    assert tomllib.loads(path.read_text())["project"]["dependencies"] == ["gate-runner[pytest]>=1"]
     assert discover(tmp_path, TARGET) == ()
 
 
@@ -632,14 +638,14 @@ def test_manifest_enumeration_error_uses_the_lock_owners_decision(tmp_path: Path
     (tmp_path / "pyproject.toml").write_text("[tool.uv.sources]\n" + source("verbs"))
     unavailable = tmp_path / "unreadable"
     unavailable.mkdir()
-    original = Path.iterdir
+    original = os.scandir
 
-    def iterdir(path):
+    def scandir(path):
         if path == unavailable:
             raise PermissionError(13, "simulated unreadable directory", str(path))
         return original(path)
 
-    monkeypatch.setattr(Path, "iterdir", iterdir)
+    monkeypatch.setattr(os, "scandir", scandir)
     entries = discover(tmp_path, TARGET)
     assert {entry.decision_id for entry in entries} == {"./shelf-snapshot"}
     assert all(entry.status == "blocked" for entry in entries)
@@ -648,7 +654,7 @@ def test_manifest_enumeration_error_uses_the_lock_owners_decision(tmp_path: Path
 @pytest.mark.parametrize("folder", ["packages/member", "independent"])
 def test_own_git_source_overrides_inherited_workspace_name_and_rename_converges(tmp_path: Path, offline, folder: str) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.uv.workspace]\nmembers = ["packages/*"]\n[tool.uv.sources]\nany-gate = {workspace = true}'
+        '[tool.uv.workspace]\nmembers = ["packages/*", "independent"]\n[tool.uv.sources]\nany-gate = {workspace = true}'
     )
     (tmp_path / "uv.lock").write_text("")
     member = tmp_path / folder
@@ -661,6 +667,7 @@ def test_own_git_source_overrides_inherited_workspace_name_and_rename_converges(
     dependency = next(entry for entry in entries if entry.selector == "project.dependencies[0]")
     assert dependency.after == "gate-runner[pytest]>=1"
     _apply_ready_entries(path, entries)
+    assert tomllib.loads(path.read_text())["project"]["dependencies"] == ["gate-runner[pytest]>=1"]
     assert discover(tmp_path, TARGET) == ()
 
 
@@ -704,6 +711,6 @@ def test_modified_workspace_source_still_binds_local_requirements(tmp_path: Path
         (blocker,) = entries
         assert blocker.status == "blocked"
         assert blocker.selector == f"tool.uv.sources.{name}"
-        assert blocker.decision_id == f"./shelf-workspace-source/{name}"
+        assert blocker.decision_id == f"/shelf-workspace-source/./{name}"
         assert blocker.before == value
         assert "ambiguous source" in blocker.reason

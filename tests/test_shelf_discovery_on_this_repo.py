@@ -24,4 +24,5 @@ def offline(monkeypatch):
 
 
 def test_real_repository_manifests_do_not_propose_changes_to_workspace_members(offline) -> None:
-    assert shelf_discovery.discover(ROOT, "blueprint-v0.0.0") == ()
+    entries = shelf_discovery.discover(ROOT, "blueprint-v0.0.0")
+    assert entries == ()
