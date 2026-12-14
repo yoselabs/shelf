@@ -19,7 +19,7 @@ INPUTS = LaunchInputs(
     effort="high",
     prompt="brief",
     env={},
-    session="rid",
+    session="12345678-1234-5678-1234-567812345678",
     system="r",
     settings='{"a": 1}',
 )
@@ -63,8 +63,8 @@ def test_a_harness_refuses_another_harnesss_policy():
         CodexHarness(env={}).launch_spec(make(access_policy=ClaudeAccess()))
 
 
-def test_codex_without_a_policy_is_unchanged():
-    spec = CodexHarness(env={}).launch_spec(make(sandbox="workspace-write", access=["-c", "x=1"]))
+def test_codex_without_a_policy_or_system_keeps_raw_access():
+    spec = CodexHarness(env={}).launch_spec(make(system="", sandbox="workspace-write", access=["-c", "x=1"]))
     head = ["/bin/x", "exec", "-m", "m", "-c", 'model_reasoning_effort="high"']
     assert spec.argv == [*head, "-s", "workspace-write", "-c", "x=1", "--json", "-"]
 

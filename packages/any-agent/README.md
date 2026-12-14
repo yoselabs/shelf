@@ -90,6 +90,24 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
 - **Beside the harnesses.** `reset_parse` reads a limit message into a reset time (`parse_reset`, `limit_until`);
   `drops.looks_dropped` says a stream broke; `CodexOverlay` is a generated Codex home with an auth symlink.
 
+## Launch inputs (0.36.0)
+
+Pass task text as `prompt` and persistent instructions/pin text as `system` on every launch, including resume.
+Claude/Pi append the native system prompt; Codex sets `developer_instructions`; OpenCode appends the pin to stdin.
+Empty `model`/`effort` selects the native default independently in every harness. A fresh Claude `session` must be a UUID
+(compact or dashed); argv and evidence use dashes. Empty `session` lets Claude choose. `resume` stays an opaque reference.
+
+Use `ClaudeAccess(policy_hook=PolicyHook(command=(absolute_python, absolute_policy_script)))` with
+`LaunchInputs(read_roots=(brief_directory,), access_policy=access)` to install the native PreToolUse command and
+`permissions.additionalDirectories`. Arguments are shell quoted; timeout is serialized. The script receives Claude's native
+hook input and uses Claude's exit-2 refusal protocol. Codex's `hook_input`/`deny` and `onFailure` encoding apply to Codex only.
+Typed hooks refuse raw `hooks` settings; other settings and existing additional directories are preserved.
+
+`CodexAccess(skip_git_repo_check=True)` accepts cwd outside trusted Git repositories. Approval, network, compaction,
+user-config/rules isolation and hooks already have typed fields. Pi requires explicit `PiAccess(trust_project=False)`;
+OpenCode retains its constructor's sandbox. Generic callers pass `system`, `session`, `read_roots` and `access_policy`
+without editing argv or building native settings JSON.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python

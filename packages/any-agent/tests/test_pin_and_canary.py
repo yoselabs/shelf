@@ -56,7 +56,15 @@ def test_a_stream_that_names_another_version_or_model_is_drift() -> None:
 
 
 def inputs(exe: str) -> LaunchInputs:
-    return LaunchInputs(exe=exe, cwd="/", model="claude-sonnet-5", effort="medium", prompt="Reply with exactly: OK", env={}, session="s1")
+    return LaunchInputs(
+        exe=exe,
+        cwd="/",
+        model="claude-sonnet-5",
+        effort="medium",
+        prompt="Reply with exactly: OK",
+        env={},
+        session="12345678-1234-5678-1234-567812345678",
+    )
 
 
 def worker_outcome(summary: Summary, rc: int = 0) -> RunOutcome:

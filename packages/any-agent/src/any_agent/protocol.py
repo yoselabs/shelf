@@ -32,7 +32,7 @@ class LaunchInputs:
     cwd: str
     model: str
     effort: str
-    prompt: str  # codex: rules and brief on stdin; claude and opencode: the brief (opencode: rules first)
+    prompt: str  # task text on stdin
     env: dict[str, str]
     schema: str | None = None  # path of the JSON Schema file
     resume: str | None = None
@@ -40,15 +40,15 @@ class LaunchInputs:
     out_file: str = ""  # codex
     access: list[str] = field(default_factory=list)  # codex: the caller's fixed sandbox and network flags
     isolation: list[str] = field(default_factory=list)  # codex: skills turned off by path
-    session: str = ""  # claude: the session id we fix up front (--session-id)
-    system: str = ""  # claude: the appended system prompt
+    session: str = ""  # fresh session id; Claude renders a UUID with dashes, Pi passes it through; resume is opaque
+    system: str = ""  # harness places instructions: native system/developer slot, or appended to OpenCode's stdin
     settings: str = ""  # claude: --settings JSON (the PreToolUse guard)
     write: bool = False  # claude, opencode: may the worker edit
     auth: str = (
         "subscription"  # claude: "subscription" (the login; an API key in env is dropped) or "api_key" (ANTHROPIC_API_KEY must be in env)
     )
     sealed: bool = False  # claude, codex: a pure completion: only `system` and `prompt` reach the model; see any_agent.sealed
-    read_roots: tuple[str, ...] = ()  # opencode: folders outside cwd a write step may read
+    read_roots: tuple[str, ...] = ()  # claude: additionalDirectories; opencode: folders outside cwd a write step may read
     access_policy: AccessPolicy | None = None  # claude: ClaudeAccess, codex: CodexAccess; None = defaults, see access.py
     engine_only: tuple[str, ...] = ()  # opencode: recipes only the caller runs, denied in the bash permission rules of a write step
 

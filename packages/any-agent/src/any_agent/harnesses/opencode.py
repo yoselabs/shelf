@@ -169,17 +169,14 @@ class OpenCodeHarness(Quiet):
             "--print-logs",
             "--log-level",
             "INFO",
-            "-m",
-            i.model,
-            "--variant",
-            i.effort,
-            "--dir",
-            i.cwd,
         ]
+        argv += ["-m", i.model] if i.model else []
+        argv += ["--variant", i.effort] if i.effort else []
+        argv += ["--dir", i.cwd]
         argv += ["--session", i.resume] if i.resume else []
         self.evidence.effort = i.effort
         self.evidence.ref = i.resume
-        return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
+        return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt + ("\n" + i.system if i.system else ""))
 
     @property
     @override

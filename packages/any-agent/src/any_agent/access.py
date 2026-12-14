@@ -1,17 +1,18 @@
 """Typed access policy: what a worker may do, chosen by the caller as a closed vocabulary instead of raw vendor flags.
 
-A harness translates the policy that matches its kind and refuses another kind's. Absent (`LaunchInputs.access is None`) every harness
-keeps its default: claude `auto` mode with the caller's `settings`, codex the caller's `sandbox` and `access` flags. OpenCode's access is
-its `Sandbox` (see `opencode_sandbox`), given to the harness at construction.
+A harness translates its own policy and refuses another kind's. With `LaunchInputs.access_policy is None`,
+Claude keeps `auto` mode and the caller's `settings`; Codex keeps the caller's `sandbox` and `access` flags.
+OpenCode takes its `Sandbox` at construction (see `opencode_sandbox`). Pi requires explicit `PiAccess`.
 """
 
 import enum
 import json
+import shlex
 from collections.abc import Mapping, Sequence
 from typing import NoReturn
 
 from any_agent import probe
-from any_agent._json import record
+from any_agent._json import Json, record
 from any_agent.policy_hook import PolicyHook
 
 
@@ -46,6 +47,7 @@ class CodexApproval(enum.StrEnum):
 class ClaudeAccess:
     permission_mode: ClaudePermissionMode = ClaudePermissionMode.AUTO
     settings: str = ""  # `--settings` JSON; empty = LaunchInputs.settings
+    policy_hook: PolicyHook | None = None  # command uses Claude's native hook input and refusal protocol
 
     def __post_init__(self) -> None:
         ClaudePermissionMode(self.permission_mode)  # a plain string must be one of the closed vocabulary
@@ -58,6 +60,43 @@ class ClaudeAccess:
             if not isinstance(parsed, dict):
                 msg = "claude settings must be a JSON object"
                 raise ValueError(msg)
+
+    def settings_json(self, read_roots: tuple[str, ...] = (), fallback: str = "") -> str:
+        """Native settings with the command hook and extra readable folders; conflicting raw hooks are refused."""
+        raw = self.settings or fallback
+        if self.policy_hook is None and not read_roots:
+            return raw
+        value: Json = json.loads(raw or "{}")
+        if not isinstance(value, dict):
+            msg = "claude settings must be a JSON object"
+            raise TypeError(msg)
+        if self.policy_hook is not None:
+            if "hooks" in value:
+                msg = "typed Claude policy_hook cannot combine with raw hooks"
+                raise ValueError(msg)
+            hook = self.policy_hook
+            value["hooks"] = {
+                "PreToolUse": [
+                    {
+                        "matcher": "",
+                        "hooks": [
+                            {"type": "command", "command": shlex.join(hook.command), "timeout": hook.timeout},
+                        ],
+                    }
+                ]
+            }
+        if read_roots:
+            permissions = value.get("permissions", {})
+            if not isinstance(permissions, dict):
+                msg = "claude permissions must be a JSON object"
+                raise TypeError(msg)
+            roots = permissions.get("additionalDirectories", [])
+            if not isinstance(roots, list) or any(not isinstance(root, str) for root in roots):
+                msg = "claude additionalDirectories must be a list of paths"
+                raise TypeError(msg)
+            permissions["additionalDirectories"] = list(dict.fromkeys([*roots, *read_roots]))
+            value["permissions"] = permissions
+        return json.dumps(value)
 
 
 @record
@@ -76,6 +115,7 @@ class CodexAccess:
     recommended_plugins: bool | None = None  # `features.recommended_plugins`: False stops its plugin suggestions
     ignore_user_config: bool = False  # `exec` only: the person's config.toml is not read
     ignore_rules: bool = False  # `exec` only: the person's exec rules are not read
+    skip_git_repo_check: bool = False  # accept cwd outside a trusted Git repository
     shell_env: tuple[tuple[str, str], ...] = ()  # variables only the agent's shell commands get (shell_environment_policy.set)
     policy_hook: PolicyHook | None = None
 
@@ -104,6 +144,7 @@ class CodexAccess:
             for f, on in (
                 ("--ignore-user-config", self.ignore_user_config or self.policy_hook is not None),
                 ("--ignore-rules", self.ignore_rules),
+                ("--skip-git-repo-check", self.skip_git_repo_check),
             )
             if on
         ]

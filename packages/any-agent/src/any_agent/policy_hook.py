@@ -12,7 +12,10 @@ from any_agent._json import Json, record
 
 @record
 class PolicyHook:
-    """A vetted command argv, with a bounded wait and failure blocking (Codex CLI 0.177.3)."""
+    """A vetted pre-execution command argv and bounded wait. Input/refusal protocols are native to each harness.
+
+    Codex CLI 0.177.3 uses onFailure=block; Claude uses its native exit-2 refusal protocol.
+    """
 
     command: tuple[str, ...]
     timeout: int = 10

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import stream_proc
 
-from any_agent import CodexAccess, CodexSandbox, probe
+from any_agent import CodexAccess, CodexApproval, CodexHarness, CodexSandbox, LaunchInputs, probe
 from any_agent.probe import ProbeExit
 
 
@@ -18,6 +18,43 @@ def pairs(access: CodexAccess) -> set[str]:
 
 def test_nothing_chosen_emits_nothing() -> None:
     assert CodexAccess().config() == []
+
+
+@pytest.mark.parametrize("resume", [None, "opaque-ref"])
+@pytest.mark.parametrize(("model", "effort"), [("", ""), ("m", ""), ("", "high")])
+def test_system_and_typed_access_on_fresh_and_resume(resume, model, effort):
+    access = CodexAccess(
+        approval=CodexApproval.NEVER,
+        network=False,
+        ignore_user_config=True,
+        ignore_rules=True,
+        compaction_token_limit=250_000,
+        skip_git_repo_check=True,
+    )
+    spec = CodexHarness(env={}).launch_spec(
+        LaunchInputs(
+            exe="codex",
+            cwd="/w",
+            model=model,
+            effort=effort,
+            prompt="brief",
+            system='pin\n"quoted"',
+            env={},
+            access_policy=access,
+            resume=resume,
+        )
+    )
+    assert ("-m" in spec.argv) == bool(model)
+    assert any(v.startswith("model_reasoning_effort=") for v in spec.argv) == bool(effort)
+    assert 'developer_instructions="pin\\n\\"quoted\\""' in spec.argv
+    assert "--skip-git-repo-check" in spec.argv
+    assert "--ignore-user-config" in spec.argv and "--ignore-rules" in spec.argv
+    assert {'approval_policy="never"', "sandbox_workspace_write.network_access=false", "model_auto_compact_token_limit=250000"} <= set(
+        spec.argv
+    )
+    assert spec.stdin == "brief"
+    if resume:
+        assert spec.argv[-2:] == [resume, "-"]
 
 
 def test_each_typed_field_is_its_own_key() -> None:

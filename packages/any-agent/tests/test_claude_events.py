@@ -123,7 +123,7 @@ INPUTS = LaunchInputs(
     effort="high",
     prompt="brief",
     env={"A": "1"},
-    session="rid",
+    session="12345678-1234-5678-1234-567812345678",
     system="rules",
     settings="{}",
 )
@@ -143,7 +143,7 @@ class TestWorld:
             "--effort",
             "high",
             "--session-id",
-            "rid",
+            "12345678-1234-5678-1234-567812345678",
         ]
         assert s.argv[s.argv.index("--tools") + 1] == "Read,Glob,Grep,Bash"
         assert (s.stdin, s.cwd, s.env, "--max-budget-usd" in s.argv, "--json-schema" in s.argv) == ("brief", "/w", {"A": "1"}, False, False)
