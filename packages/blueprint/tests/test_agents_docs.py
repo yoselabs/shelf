@@ -13,32 +13,12 @@ import pytest
 from blueprint import agents_docs, init, render, rendered_header, template
 from blueprint.__main__ import main
 
+from packages.blueprint.tests.agents_docs_support import BEGIN, EDITED, END, LEGACY_HEADER, VALUES
+from packages.blueprint.tests.agents_docs_support import agent_lines as _lines
+from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+
 if TYPE_CHECKING:
     from pathlib import Path
-
-BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
-LEGACY_HEADER = "<!-- rendered by `blueprint gate render`: never edit -->\n"
-LEGACY_DRIFT = "legacy header, cannot tell an edit from an update; reconcile then render"
-EDITED = "edited by hand since it was rendered; reconcile it (move its text to AGENTS.md or [agents]) then delete the file and render again"
-VALUES = """[agents]
-scenario_dir = "tests/features/"
-unit_dir = "tests/"
-architecture_dir = "tests/"
-layer_config = "[tool.importlinter] in pyproject.toml"
-hot_files = "uv.lock"
-core = "src/core"
-"""
-
-
-def _repo(root: Path, *, values: str = VALUES) -> Path:
-    (root / "AGENTS.md").write_text(f"# AGENTS.md\n\n{BEGIN}\n{END}\n")
-    (root / ".config").mkdir()
-    (root / ".config/blueprint.toml").write_text(values)
-    return root
-
-
-def _lines(root: Path) -> list[str]:
-    return [line for line in render.drift(root) if "docs/agents/" in line]
 
 
 def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passes(tmp_path: Path) -> None:
@@ -131,7 +111,7 @@ def test_unreadable_stale_doc_refuses_before_any_write(
                 code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
             else:
                 code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
-            assert code == (1 if command == "check" else 2)
+            assert code == 2
             message = capsys.readouterr().err
             if command != "check":
                 assert len(message.splitlines()) == 1
@@ -178,25 +158,17 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
             code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
         else:
             code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
-        assert code == (1 if command == "check" else 2)
+        assert code == 2
         message = capsys.readouterr().err
         assert str(target.relative_to(root)) in message
         reason = {"utf-8": "invalid UTF-8", "directory": "is a directory", "permission": "permission denied", "unlink": "permission denied"}
-        if command == "check" and problem == "unlink":
-            assert "docs/agents/stale.md: no longer rendered" in message
-            assert ".config/blueprint/base.just: missing" in message
-            assert "permission denied" not in message
-        else:
-            assert reason[problem] in message
-        if command == "check" and problem != "unlink":
-            assert "Run `uv run blueprint gate render`" not in message
-            assert ".config/blueprint/base.just: missing" in message
+        assert reason[problem] in message
+        assert "Run `uv run blueprint gate render`" not in message
         assert "Traceback" not in message
         assert str(root) not in message
         assert "[Errno" not in message
         assert "AGENTS.md:" not in message
-        if command != "check":
-            assert len(message.splitlines()) == 1
+        assert len(message.splitlines()) == 1
     finally:
         restricted.chmod(mode)
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before

@@ -3,17 +3,17 @@
 The text is the any-knowledge template; each `{{name}}` comes from `[agents]` in the repo's blueprint.toml. A rendered file starts with
 `HEADER` with a body hash; edited bodies and files without the header are never overwritten. `render --check` names them until the
 repo moves its own text to AGENTS.md (outside the markers) or to `[agents]`, and deletes them. Unedited, unlinked renders are removed.
+Legacy headers are adopted only when their body matches; ambiguous legacy docs refuse the entire render before any writes.
 """
 
 from __future__ import annotations
 
 import os
 import re
-import tomllib
 from errno import ELOOP
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, config, rendered_header, template
+from blueprint import agent_docs_manifest, agents_block, config, rendered_header, template
 from blueprint.profile import STATE_FILE
 
 if TYPE_CHECKING:
@@ -105,45 +105,20 @@ def values(repo: Path) -> dict[str, str]:
     return config.state(repo)[0].agents
 
 
-def _retired(path: Path) -> set[str]:
-    prefix = f"agent-doc templates unavailable: invalid manifest {path.name}: "
-    try:
-        manifest = tomllib.loads(path.read_text(encoding="utf-8"))
-    except UnicodeDecodeError as exc:
-        message = f"agent-doc templates unavailable: unreadable manifest {path.name}: invalid UTF-8"
-        raise ModuleNotFoundError(message) from exc
-    except OSError as exc:
-        message = f"agent-doc templates unavailable: unreadable manifest {path.name}: {exc.strerror or type(exc).__name__}"
-        raise ModuleNotFoundError(message) from exc
-    except tomllib.TOMLDecodeError as exc:
-        message = f"{prefix}invalid TOML: {exc}"
-        raise ModuleNotFoundError(message) from exc
-    groups: dict[str, set[str]] = {}
-    for key in ("required", "retired"):
-        if key not in manifest:
-            message = f"{prefix}missing `{key}`"
-            raise ModuleNotFoundError(message)
-        items = manifest[key]
-        if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
-            message = f"{prefix}`{key}` must be an array of strings"
-            raise ModuleNotFoundError(message)
-        groups[key] = set(items)
-        if len(groups[key]) != len(items):
-            message = f"{prefix}`{key}` must contain unique strings"
-            raise ModuleNotFoundError(message)
-    if groups["required"] & groups["retired"]:
-        message = f"{prefix}required and retired must be disjoint"
-        raise ModuleNotFoundError(message)
-    template.require_templates(f"agents/{name}.md" for name in groups["required"])
-    return groups["retired"]
+def slots(repo: Path) -> set[str]:
+    """The placeholders of linked templates, for config validation without reading unrelated templates."""
+    if not agents_block.on(repo):
+        return set()
+    folder = require_templates(repo)
+    return {key for name in names(repo) for key in _PLACEHOLDER.findall(agents_block.read_template(folder, f"agents/{name}.md"))}
 
 
 def require_templates(repo: Path) -> Path:
     """Validate templates and stale docs before render or init can write anything."""
     folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
-    retired = _retired(folder / "agent-docs.toml")
+    retired = agent_docs_manifest.read(folder / "agent-docs.toml").retired
     path = repo / agents_block.FILE
-    current = agents_block.region(path.read_text(encoding="utf-8"), agents_block.BEGIN, agents_block.END) if path.is_file() else None
+    current = agents_block.region(agents_block.read_agents(repo), agents_block.BEGIN, agents_block.END) if path.is_file() else None
     # Only declared retirements may disappear from the old block; the new block always needs its templates.
     linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
     folder = template.require_templates(f"agents/{name}.md" for name in linked)
@@ -252,6 +227,10 @@ def drift(repo: Path) -> list[str]:
     except ModuleNotFoundError as exc:
         return [str(exc)]
     found = [f"{path}: set `{key}` under [agents] in {STATE_FILE}" for path, keys in missing.items() for key in keys]
+    for path in missing:
+        current = _read_doc(repo, path)
+        if current is not None and current.startswith(_LEGACY_HEADER):
+            found.append(f"{path}: {_LEGACY_DRIFT}")
     for path, text in texts.items():
         try:
             current = _read_doc(repo, path)

@@ -81,7 +81,7 @@ def test_ambiguous_parts_refuse_all_writes(
     )
     assert reason in capsys.readouterr().err
     assert reason in "\n".join(render.drift(root))
-    assert render.check(root) != 0
+    assert render.check(root) == 2
     assert "own justfile" in capsys.readouterr().err
     assert _part_snapshot(root) == before
 
@@ -189,3 +189,35 @@ def test_init_refuses_a_legacy_part_removed_by_the_plan_before_moving_state(
     assert _part_snapshot(root) == before
     assert (root / "blueprint.toml").is_file()
     assert not (root / ".config/blueprint.toml").exists()
+
+
+@pytest.mark.parametrize("command", ["render", "render-check"])
+@pytest.mark.parametrize("part", ["python.just", "step-inputs.toml"])
+def test_refused_parts_give_recovery_steps(tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, part: str) -> None:
+    root = _part_repo(tmp_path)
+    render.write(root)
+    target = root / render.FOLDER / part
+    target.write_text(target.read_text() + "# owner edit\n")
+    before = _part_snapshot(root)
+    assert main(["gate", "render", "--repo", str(root), *(["--check"] if command == "render-check" else [])]) == 2
+    message = capsys.readouterr().err
+    assert f"delete {render.FOLDER}/{part}, then rerun blueprint gate render; check git diff first if unsure" in message
+    assert "Run `uv run blueprint gate render` and commit" not in message
+    assert _part_snapshot(root) == before
+
+
+def test_step_inputs_adopts_equal_legacy_and_removes_only_proven_stale_parts(tmp_path: Path) -> None:
+    root = _part_repo(tmp_path)
+    render.write(root)
+    target = root / render.INPUTS_PART
+    stamped = target.read_text()
+    assert stamped.startswith("# rendered by `blueprint gate render` sha256=")
+    target.write_text(stamped.partition("\n")[2])
+    assert render.write(root) == [render.INPUTS_PART]
+    old = root / ".blueprint/step-inputs.toml"
+    old.parent.mkdir()
+    old.write_text(stamped + "# owner edit\n")
+    with pytest.raises(ModuleNotFoundError, match=r"step-inputs\.toml"):
+        render.write(root)
+    old.write_text(stamped)
+    assert render.write(root) == [".blueprint/step-inputs.toml (removed)"]

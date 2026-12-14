@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, concerns, config, template, waivers
+from blueprint import agents_block, agents_docs, concerns, config, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -126,10 +126,7 @@ def _agent_template_notices(repo: Path) -> tuple[str, ...]:
 def _configuration_problems(repo: Path) -> list[str]:
     """Report template I/O failures that prevent config's agent-placeholder validation."""
     try:
-        if (folder := template.templates_dir()) is not None:
-            for source in sorted(folder.rglob("*.md")):
-                agents_block.read_template(folder, source.relative_to(folder).as_posix())
-        return config.problems(repo)
+        return config.problems(repo, agent_slots=agents_docs.slots(repo))
     except ModuleNotFoundError as exc:
         return [str(exc)]
 
@@ -361,7 +358,11 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
             *state.problems,
             *waivers.unknown(state.waivers, known_ids()),
             *project_problems(state, rows, folders),
-            *(problem for problem in configuration if not problem.startswith("agent-doc templates unavailable:")),
+            *(
+                problem
+                for problem in configuration
+                if not problem.startswith("agent-doc templates unavailable:") and problem not in template_notices
+            ),
         ),
         skipped_audit=skipped,
         overrides=state.overrides,

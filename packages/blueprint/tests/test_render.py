@@ -206,7 +206,7 @@ def test_a_hand_edited_base_is_drift_and_names_the_file(repo: Repo, capsys: pyte
     render.write(repo.root)
     base = repo.root / ".config/blueprint" / "base.just"
     base.write_text(base.read_text() + "\nsneaky:\n    true\n")
-    assert render.check(repo.root) == 1
+    assert render.check(repo.root) == 2
     assert ".config/blueprint/base.just" in capsys.readouterr().err
 
 
@@ -221,7 +221,7 @@ def test_a_part_of_a_stack_the_repo_no_longer_has_is_drift(repo: Repo) -> None:
     _python(repo)
     render.write(repo.root)
     (repo.root / ".config/blueprint" / "shell.just").write_text("scripts:\n    true\n")
-    assert render.check(repo.root) == 1
+    assert render.check(repo.root) == 2
 
 
 def test_a_justfile_that_does_not_import_a_part_is_drift(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
