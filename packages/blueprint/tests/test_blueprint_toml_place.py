@@ -319,7 +319,7 @@ def test_init_preflights_every_write_before_moving_state(tmp_path: Path, blocked
         if blocked == ".config":
             target.mkdir()
         else:
-            target.write_text("blocked\n")
+            target.write_text(render.parts(tmp_path, pyproject_text="[tool.blueprint.gate]\nrelease-gate = true\n")[blocked])
     before = _snapshot(tmp_path)
     paths = set(tmp_path.rglob("*"))
     mode = target.stat().st_mode

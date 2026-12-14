@@ -1,3 +1,4 @@
+# rendered by `blueprint gate render` sha256=22cd90fcfb75ba93: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 

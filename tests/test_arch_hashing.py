@@ -25,7 +25,9 @@ _HASHLIB_IMPORTERS = {
         "any-failure-fp/src/any_failure_fp/fingerprint.py": "legitimate: sha1 suffix of a cut fingerprint is a key; sha256 would change it",
         "anyembed/src/anyembed/testing.py": "legitimate: raw digest bytes seed a fake vector, not an identity",
         "blueprint/src/blueprint/report.py": "legitimate: sha256[:12] fingerprints stored in written reports; stdlib-only engine",
-        "blueprint/src/blueprint/agents_docs.py": "legitimate: sha256[:16] of a rendered doc body in its header; stdlib-only engine",
+        "blueprint/src/blueprint/rendered_header.py": (
+            "legitimate: shared sha256[:16] body header for rendered agent docs and just parts; stdlib-only engine"
+        ),
         "blueprint/src/blueprint/release_inventory.py": "legitimate: sha256 content digest of package files; stdlib-only engine",
         "blueprint/src/blueprint/gate_units.py": "legitimate: sha256[:32] test-unit key; stdlib-only engine",
         "blueprint/src/blueprint/runner.py": "legitimate: sha256[:12] checkpoint-set hash stored in reports; stdlib-only engine",
