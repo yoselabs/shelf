@@ -83,7 +83,7 @@ def test_polluted_environment_never_reaches_upgrade_runner(tmp_path: Path, monke
         calls.append(dict(env))
 
     monkeypatch.setattr(upgrade_steps.render, "write", lambda repo: [])
-    upgrade_steps.Steps(tmp_path, (".",)).execute(record, pollution | allowed, ())
+    upgrade_steps.Steps(tmp_path, (".",)).execute(record, pollution | allowed)
     assert calls == [allowed, allowed]
 
 

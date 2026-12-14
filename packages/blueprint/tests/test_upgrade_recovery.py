@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from blueprint import plan, upgrade, upgrade_steps
 from blueprint.errors import BlueprintError
+from blueprint.migration_snapshot import PrepareError
 from blueprint.model import Profile
 from blueprint.runner import Run
 
@@ -166,28 +167,47 @@ def test_invalid_process_remains_an_api_type_error(tmp_path: Path, recovery_plan
         upgrade.apply(tmp_path, recovery_plan, recovery_plan.digest, no_git_check=True, env={}, process=invalid)
 
 
+@pytest.mark.parametrize("stage", ["patch", "sync", "capture"])
 @pytest.mark.parametrize("existing", [True, False])
 def test_targets_discovered_after_patch_are_backed_up_before_render(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recovery_plan: MigrationPlan, *, existing: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recovery_plan: MigrationPlan, stage: str, *, existing: bool
 ) -> None:
     manifest = tmp_path / "pyproject.toml"
     original = manifest.read_bytes()
     generated = tmp_path / "new.just"
     if existing:
         generated.write_bytes(b"# original generated file\r\n")
+    ready = False
+    capture = upgrade_steps.Steps.capture
+
+    def fake_step(argv: tuple[str, ...], **kwargs: object) -> None:
+        nonlocal ready
+        if argv[1] == "sync" and stage == "sync":
+            ready = True
+
+    def changing_capture(self: upgrade_steps.Steps, names: tuple[str, ...]) -> None:
+        nonlocal ready
+        capture(self, names)
+        if "AGENTS.md" in names and stage == "capture":
+            ready = True
 
     def target_after_patch(repo: Path) -> dict[str, str]:
-        return {"new.just": "new target\n"} if b"blueprint-v1" in manifest.read_bytes() else {}
+        patched = b"blueprint-v1" in manifest.read_bytes()
+        return {"new.just": "new target\n"} if patched and (stage == "patch" or ready) else {}
 
     def partial_new_render(repo: Path) -> list[str]:
         generated.write_text("partial new output\n")
         message = "injected new target failure"
         raise RuntimeError(message)
 
-    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgrade_steps, "run_process", fake_step)
+    monkeypatch.setattr(upgrade_steps.Steps, "capture", changing_capture)
     monkeypatch.setattr(upgrade_steps.render, "preflight", target_after_patch)
     monkeypatch.setattr(upgrade_steps.render, "write", partial_new_render)
-    assert upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={}) == 2
+    failure = PrepareError if stage == "capture" else RuntimeError
+    message = "render destinations changed" if stage == "capture" else "injected new target failure"
+    with pytest.raises(failure, match=message):
+        upgrade.apply(tmp_path, recovery_plan, recovery_plan.digest, no_git_check=True, env={})
     if existing:
         assert generated.read_bytes() == b"# original generated file\r\n"
     else:

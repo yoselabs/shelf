@@ -216,13 +216,18 @@ class Steps:
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
 
-    def execute(self, process: Process, env: Mapping[str, str], targets: tuple[str, ...]) -> None:
+    def execute(self, process: Process, env: Mapping[str, str]) -> None:
         environment = process_environment(env)
         locks = tuple((Path(owner) / "uv.lock").as_posix() for owner in self.owners)
         self.mark(locks)
         self.measure("lock", lambda: self.invoke(process, ("uv", "lock"), environment))
         self.measure("forecast", self.check_forecast)
         self.measure("sync", lambda: self.invoke(process, ("uv", "sync", "--locked"), environment))
+        targets = render_targets(self.repo)
+        self.capture(targets)
+        if render_targets(self.repo) != targets:
+            message = "render destinations changed during capture: retry the upgrade"
+            raise PrepareError(message)
         self.mark(targets)
         self.measure("render", lambda: _steps_engine_call("render", lambda: render.write(self.repo)))
 
@@ -245,7 +250,7 @@ class Steps:
 
 
 def lock_owners(repo: Path, filenames: tuple[str, ...]) -> tuple[str, ...]:
-    """Nearest ancestor uv lock or declaring uv workspace; never another language's workspace."""
+    """Declaring uv workspace or standalone project; ancestor locks serve manifestless folders."""
     folders = (Path(name).parent for name in filenames if Path(name).name == "pyproject.toml")
     return tuple(sorted({_steps_lock_owner(repo, folder).as_posix() for folder in folders}))
 
@@ -290,16 +295,18 @@ def _steps_lock_owner(repo: Path, folder: Path) -> Path:
         message = f"unsafe lock project: {folder}"
         raise PrepareError(message)
     project = repo / folder
+    standalone = "project" in _steps_manifest(project / "pyproject.toml")
     fallback: Path | None = None
-    for candidate in (project, *project.parents):
-        if candidate != repo and not candidate.is_relative_to(repo):
-            break
+    for relative in (folder, *folder.parents):
+        candidate = repo / relative
         workspace = _steps_workspace_definition(candidate)
         if workspace is not None:
             return candidate.relative_to(repo) if _steps_workspace_contains(candidate, project, workspace) else folder
+        if candidate != project and "project" in _steps_manifest(candidate / "pyproject.toml"):
+            return folder
         if fallback is None and (candidate / "uv.lock").is_file():
             fallback = candidate.relative_to(repo)
-    return fallback if fallback is not None else folder
+    return fallback if fallback is not None and not standalone else folder
 
 
 def render_targets(repo: Path) -> tuple[str, ...]:

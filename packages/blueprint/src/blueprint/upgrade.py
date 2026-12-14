@@ -235,9 +235,9 @@ def apply(
                 destination.verify(repo)
                 destination.write(patches[destination.filename].encode("utf-8"))
             steps.timings["patch"] = time.monotonic() - patch_started
-            targets = upgrade_steps.render_targets(repo)
-            steps.capture(targets)
-            steps.execute(process if process is not None else upgrade_steps.run_process, env, targets)
+            # Refuse unsafe destinations before invoking lock/sync; capture their final set after sync.
+            upgrade_steps.render_targets(repo)
+            steps.execute(process if process is not None else upgrade_steps.run_process, env)
             verify_started = time.monotonic()
             verification = upgrade_steps.verify_upgrade(repo, env)
             steps.timings["verify"] = time.monotonic() - verify_started
