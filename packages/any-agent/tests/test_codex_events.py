@@ -42,7 +42,7 @@ def as_json(h, per_line):
 class TestStreams:
     @pytest.mark.parametrize("name", NAMES)
     def test_each_stream_parses_to_its_golden_events_and_evidence(self, name):
-        assert as_json(*parse(name)) == json.loads((GOLDEN / f"codex_{name}.expected.json").read_text())
+        assert json.loads(json.dumps(as_json(*parse(name)))) == json.loads((GOLDEN / f"codex_{name}.expected.json").read_text())
 
 
 class TestFacts:

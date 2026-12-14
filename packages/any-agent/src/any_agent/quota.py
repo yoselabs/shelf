@@ -24,6 +24,11 @@ class QuotaWindow:
     window_minutes: int
     resets_at: float | None = None
 
+    @property
+    def label(self) -> str:
+        minutes = self.window_minutes
+        return "weekly" if minutes >= 10080 else f"{minutes // 60} h" if minutes >= 60 and minutes % 60 == 0 else f"{minutes} min"
+
 
 @record
 class QuotaReading:
@@ -32,6 +37,7 @@ class QuotaReading:
     at: float
     windows: tuple[QuotaWindow, ...]
     reached: str | None = None
+    source: str = "codex"
 
 
 def _tail(path: Path) -> Iterable[dict[str, Json]]:

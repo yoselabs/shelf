@@ -23,6 +23,7 @@ from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
 from any_agent.harnesses.pi import PiHarness
+from any_agent.host import HostConversation, host_conversation
 from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
 from any_agent.policy_hook import HookCall, PolicyHook, deny, hook_input
 from any_agent.probe import ProbeExit
@@ -72,6 +73,7 @@ __all__ = [
     "HarnessPin",
     "HarnessVersion",
     "HookCall",
+    "HostConversation",
     "IntentNotRecordedError",
     "InvalidAnswer",
     "LaunchInputs",
@@ -121,6 +123,7 @@ __all__ = [
     "finish_attempt",
     "harness_version",
     "hook_input",
+    "host_conversation",
     "installed_version",
     "probe",
     "quota_windows",

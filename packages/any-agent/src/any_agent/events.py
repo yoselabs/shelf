@@ -3,6 +3,7 @@
 the same records."""
 
 from any_agent._json import Json, record
+from any_agent.tool_call import tool_name
 
 
 @record
@@ -33,6 +34,14 @@ class Tool:
     name: str
     arg: str = ""
     prov: bool = False
+    paths: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "name", tool_name(self.name))
+
+    @property
+    def path(self) -> str | None:
+        return self.paths[0] if self.paths else None
 
 
 @record
@@ -42,6 +51,14 @@ class ToolEnd:
     arg: str = ""
     out: str | None = None
     secs: float | None = None
+    paths: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "name", tool_name(self.name))
+
+    @property
+    def path(self) -> str | None:
+        return self.paths[0] if self.paths else None
 
 
 @record

@@ -33,7 +33,11 @@
     "id": "f1",
     "name": "edit",
     "arg": "x.py, y.py",
-    "prov": false
+    "prov": false,
+    "paths": [
+     "x.py",
+     "y.py"
+    ]
    }
   ],
   [
@@ -43,7 +47,11 @@
     "name": "edit",
     "arg": "x.py, y.py",
     "out": null,
-    "secs": null
+    "secs": null,
+    "paths": [
+     "x.py",
+     "y.py"
+    ]
    }
   ],
   [
@@ -52,7 +60,8 @@
     "id": "m1",
     "name": "docs.search",
     "arg": "",
-    "prov": false
+    "prov": false,
+    "paths": []
    }
   ],
   [
@@ -62,7 +71,8 @@
     "name": "docs.search",
     "arg": "",
     "out": null,
-    "secs": null
+    "secs": null,
+    "paths": []
    }
   ],
   [
@@ -72,7 +82,8 @@
     "name": "web",
     "arg": "python match",
     "out": null,
-    "secs": null
+    "secs": null,
+    "paths": []
    }
   ],
   [
@@ -138,9 +149,9 @@
   "denials": [],
   "final": null,
   "context_k": null,
-  "steps": [],
   "model": "",
   "harness_version": "",
-  "effort": ""
+  "effort": "",
+  "steps": []
  }
 }

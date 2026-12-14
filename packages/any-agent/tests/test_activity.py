@@ -97,7 +97,7 @@ class TestClaude:
         commands = [a for a in found if a.kind == "command" and a.state == "finished"]
         assert [(a.text, a.exit_code) for a in commands] == [("ls", None), ("git push", 1)]
         tool = next(a for a in found if a.kind == "tool" and a.state == "finished")
-        assert (tool.name, tool.text) == ("Edit", "x.py")
+        assert (tool.name, tool.text) == ("edit", "x.py")
         assert [a.text for a in found if a.kind == "message"] == ["let me look", "all done"]
 
 
