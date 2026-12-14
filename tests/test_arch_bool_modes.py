@@ -73,6 +73,11 @@ _ALLOWED = {
         "process-lock:acquire:create_parent",
         "process-lock:acquire_exclusive:create_parent",
     ),
+    **rows(
+        "fact: Git's --directory request determines whether trailing-slash listing records are tree ancestors; "
+        "the parser records the command's output format, keeping one shared validator",
+        "git-porcelain:parse_ls_files:directory",
+    ),
     # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",

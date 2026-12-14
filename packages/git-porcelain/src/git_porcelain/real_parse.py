@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -12,7 +12,7 @@ from git_porcelain.api import Change, Sha
 from git_porcelain.errors import GitUnavailable
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
 __all__ = [
     "PushLine",
@@ -137,27 +137,12 @@ def parse_diff(text: str) -> tuple[Change, ...]:
 
 def parse_ls_tree(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
     """Require valid recursive ``ls-tree -r -z`` entries in emitted order, preserving full relative paths."""
-    directories: dict[str, dict[str, tuple[str, Sha]]] = {}
+    paths = _EntryPaths()
     entries: dict[str, tuple[str, Sha]] = {}
-    ancestors: set[str] = set()
     for meta, path in _ls_tree_records(text, oid):
-        parent, slash, name = path.rpartition("/")
-        if slash and any(not part for part in parent.split("/")):
-            msg = f"git ls-tree: malformed tree path in {oid}"
-            raise GitUnavailable(msg)
-        siblings = directories.setdefault(parent, {})
-        entry = _ls_tree_entry(siblings, oid, meta, name)
-        if path in ancestors and entry[0] != "040000":
-            msg = f"git ls-tree: non-tree ancestor in {oid}"
-            raise GitUnavailable(msg)
-        ancestor = parent
-        while ancestor:
-            if ancestor in entries and entries[ancestor][0] != "040000":
-                msg = f"git ls-tree: non-tree ancestor in {oid}"
-                raise GitUnavailable(msg)
-            ancestors.add(ancestor)
-            ancestor = ancestor.rpartition("/")[0]
-        siblings[name] = entries[path] = entry
+        entry = _ls_tree_entry({}, oid, meta, path.rpartition("/")[2])
+        paths.add(path, entry[0], f"tree {oid}")
+        entries[path] = entry
     return entries
 
 
@@ -200,17 +185,125 @@ def _ls_tree_records(text: str, oid: str) -> list[tuple[str, str]]:
 
 
 def _tree_entry(entries: dict[str, tuple[str, Sha]], oid: str, mode: str, name: str, sha: str) -> tuple[str, Sha]:
-    if (
-        mode not in {"40000", "040000", "100644", "100755", "120000", "160000"}
-        or not name
-        or "/" in name
-        or "\0" in name
-        or name in entries
-        or not re.fullmatch(rf"[0-9a-f]{{{len(oid)}}}", sha)
-    ):
+    _entry_name(entries, name, f"tree {oid}")
+    if mode not in {"40000", "040000", "100644", "100755", "120000", "160000"} or not re.fullmatch(rf"[0-9a-f]{{{len(oid)}}}", sha):
         msg = f"git: malformed tree entry in {oid}"
         raise GitUnavailable(msg)
     return mode.zfill(6), Sha(sha)
+
+
+def _entry_name(names: Collection[str], name: str, source: str) -> None:
+    if not name or "/" in name or "\0" in name or name in names:
+        msg = f"git: malformed entry name in {source}"
+        raise GitUnavailable(msg)
+
+
+def _entry_ancestors(modes: Mapping[str, str], ancestors: set[str], path: str, mode: str, source: str) -> None:
+    if path in ancestors and mode != "040000":
+        msg = f"git: non-tree ancestor in {source}"
+        raise GitUnavailable(msg)
+    ancestor = path.rpartition("/")[0]
+    while ancestor:
+        if ancestor in modes and modes[ancestor] != "040000":
+            msg = f"git: non-tree ancestor in {source}"
+            raise GitUnavailable(msg)
+        ancestors.add(ancestor)
+        ancestor = ancestor.rpartition("/")[0]
+
+
+@dataclass
+class _EntryPaths:
+    siblings: dict[str, set[str]] = field(default_factory=dict)
+    modes: dict[str, str] = field(default_factory=dict)
+    ancestors: set[str] = field(default_factory=set)
+
+    def add(self, path: str, mode: str, source: str) -> None:
+        parent, slash, name = path.rpartition("/")
+        if slash:
+            for part in parent.split("/"):
+                _entry_name((), part, source)
+        names = self.siblings.setdefault(parent, set())
+        _entry_name(names, name, source)
+        _entry_ancestors(self.modes, self.ancestors, path, mode, source)
+        names.add(name)
+        self.modes[path] = mode
+
+
+def _index_path(path: str) -> None:
+    if any(part in {".", "..", ".git"} for part in path.split("/")):
+        msg = "git ls-files: malformed index path component"
+        raise GitUnavailable(msg)
+
+
+def _ls_files_records(text: str) -> list[str]:
+    if not text:
+        return []
+    if not text.endswith("\0"):
+        msg = "git ls-files: incomplete listing"
+        raise GitUnavailable(msg)
+    return text[:-1].split("\0")
+
+
+@dataclass(frozen=True)
+class LsFile:
+    tag: str
+    path: str
+    mode: str | None = None
+    sha: Sha | None = None
+    stage: str | None = None
+
+
+def parse_ls_files(text: str, allowed_sources: Collection[str], oid: str | None = None, *, directory: bool = False) -> list[LsFile]:
+    """Validate requested tagged listings; with ``--directory``, trailing-slash markers may contain other entries."""
+    rows: list[LsFile] = []
+    worktree = _EntryPaths()
+    index_paths: set[str] = set()
+    stages: dict[str, _EntryPaths] = {}
+    path_stages: dict[str, set[str]] = {}
+    for record in _ls_files_records(text):
+        if len(record) < 3 or record[0] not in allowed_sources or record[0] not in "HSM?" or record[1] != " ":
+            msg = "git ls-files: malformed or unrequested source tag"
+            raise GitUnavailable(msg)
+        tag = record[0]
+        if tag == "?":
+            path = record[2:]
+            entry_path = path.removesuffix("/")
+            _index_path(entry_path)
+            if entry_path in index_paths:
+                msg = "git ls-files: malformed duplicate path across sources"
+                raise GitUnavailable(msg)
+            mode = "040000" if directory and path.endswith("/") else "100644"
+            worktree.add(entry_path, mode, "ls-files")
+            rows.append(LsFile(tag, path))
+            continue
+        meta, tab, path = record[2:].partition("\t")
+        fields = meta.split(" ")
+        if not tab or len(fields) != 3 or fields[2] not in {"0", "1", "2", "3"}:
+            msg = "git ls-files: malformed staged entry"
+            raise GitUnavailable(msg)
+        mode, sha, stage = fields
+        if (tag == "M") != (stage != "0") or mode in {"40000", "040000"}:
+            msg = "git ls-files: malformed stage or non-sparse index mode"
+            raise GitUnavailable(msg)
+        if len(sha) not in {40, 64}:
+            msg = "git ls-files: malformed object id width"
+            raise GitUnavailable(msg)
+        if oid is None:
+            oid = sha
+        _index_path(path)
+        if path in worktree.modes:
+            msg = "git ls-files: malformed duplicate path across sources"
+            raise GitUnavailable(msg)
+        seen = path_stages.setdefault(path, set())
+        if seen and ((stage == "0") != ("0" in seen)):
+            msg = "git ls-files: malformed resolved/unresolved stage combination"
+            raise GitUnavailable(msg)
+        seen.add(stage)
+        entry = _tree_entry({}, oid, mode, path.rpartition("/")[2], sha)
+        stages.setdefault(stage, _EntryPaths()).add(path, entry[0], "ls-files")
+        index_paths.add(path)
+        rows.append(LsFile(tag, path, *entry, stage))
+    return rows
 
 
 def parse_cat_file_check(raw: bytes, name: str) -> tuple[Sha, str] | None:

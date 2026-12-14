@@ -23,7 +23,7 @@ from git_porcelain.api import (
     Synced,
     UpToDate,
 )
-from git_porcelain.errors import GitUnavailable, IgnoredFilesWouldBeOverwritten, some
+from git_porcelain.errors import IgnoredFilesWouldBeOverwritten, some
 from git_porcelain.git_messages import NOT_A_HOOK
 from git_porcelain.ignore_rules import literal_pattern
 from git_porcelain.real_done import unavailable
@@ -290,17 +290,11 @@ def release_branch(wt: RealWorktree, holder: Path) -> Released | StillHeld:
 
 
 def _keep_ignored(wt: RealWorktree, base: str) -> None:
-    listed = wt.run("ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory").raw.decode("utf-8", "surrogateescape")
-    if not listed:
+    listed = wt.run("ls-files", "-z", "-t", "--full-name", "-o", "-i", "--exclude-standard", "--directory").raw
+    ignored = sorted(entry.path for entry in real_parse.parse_ls_files(listed.decode("utf-8", "surrogateescape"), {"?"}, directory=True))
+    if not ignored:
         return
-    if not listed.endswith("\0"):
-        msg = "git ls-files: incomplete ignored-file listing"
-        raise GitUnavailable(msg)
-    ignored = sorted(listed[:-1].split("\0"))
-    if any(not p.strip("/") or "\0" in p for p in ignored):
-        msg = "git ls-files: malformed ignored-file name"
-        raise GitUnavailable(msg)
-    listing = wt.run("ls-tree", "-r", "-z", "--end-of-options", base).raw
+    listing = wt.run("ls-tree", "-r", "-z", "--full-name", "--end-of-options", base).raw
     tracked = real_parse.parse_ls_tree(listing.decode("utf-8", "surrogateescape"), base)
     clash = tuple(i for i in ignored if any(t == i or (i.endswith("/") and t.startswith(i)) for t in tracked))
     if clash:

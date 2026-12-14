@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from git_porcelain.porcelain import run_git
 from git_porcelain.real import RealRepo
 from git_porcelain.real_done import unavailable
+from git_porcelain.real_parse import parse_ls_files
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -24,15 +24,17 @@ def check_ignore(repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]
 
 
 def ls_files(repo: Path, *, ambient: Mapping[str, str], scope: str = "tracked") -> list[str]:
-    """Sorted repo-relative paths: tracked (index), untracked, ignored, or all three."""
+    """Sorted paths relative to the passed directory: tracked (index), untracked, ignored, or all three."""
     options = {
-        "tracked": ("--cached",),
-        "untracked": ("--others", "--exclude-standard"),
-        "ignored": ("--others", "--ignored", "--exclude-standard"),
-        "all": ("--cached", "--others"),
+        "tracked": (("--cached", "--stage"), {"H", "S", "M"}),
+        "untracked": (("--others", "--exclude-standard"), {"?"}),
+        "ignored": (("--others", "--ignored", "--exclude-standard"), {"?"}),
+        "all": (("--cached", "--others", "--stage"), {"H", "S", "M", "?"}),
     }
     if scope not in options:
         msg = f"unknown file scope: {scope!r}"
         raise ValueError(msg)
-    out = run_git(repo, "ls-files", "-z", *options[scope], ambient=ambient)
-    return sorted({p for p in out.split("\0") if p})
+    args, sources = options[scope]
+    raw = RealRepo(repo, ambient=ambient).run(repo, "ls-files", "-z", "-t", *args).raw
+    text = raw.decode("utf-8", "surrogateescape")
+    return sorted({entry.path for entry in parse_ls_files(text, sources)})

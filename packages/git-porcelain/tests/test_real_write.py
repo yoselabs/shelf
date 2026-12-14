@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING
 import pytest
 import stream_proc
 
-from git_porcelain import GitUnavailable, HookRejected, IgnoredFilesWouldBeOverwritten, Pushed, RealRepo, Sha, real_write
+from git_porcelain import GitUnavailable, HookRejected, Identity, IgnoredFilesWouldBeOverwritten, Pushed, RealRepo, Sha, real_write
 from git_porcelain.real_done import Done
 from git_porcelain.real_remote import classify_push
 from git_porcelain.real_write import record_failure
 from git_porcelain.testing import apply_hermetic_env
+from git_porcelain.testing import git as _git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +33,8 @@ def _park_listing(
         if "rev-parse" in argv:
             output = ("a" * 40 + "\n").encode()
         elif "ls-files" in argv:
-            output = ignored
+            records = ignored.split(b"\0")
+            output = b"\0".join([b"? " + record for record in records[:-1]] + ([b"? " + records[-1]] if records[-1] else [b""]))
         elif "ls-tree" in argv:
             output = listing
         else:
@@ -46,6 +48,31 @@ def _park_listing(
     monkeypatch.setattr(stream_proc, "capture", capture)
     monkeypatch.setattr(real_write, "exclude_worktree", exclude)
     return RealRepo(tmp_path, ambient=dict(os.environ)).worktree(tmp_path), calls, exclusions
+
+
+def test_park_from_subdirectory_refuses_ignored_readme_overwrite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
+    _git(tmp_path, "init", "-q")
+    repo = RealRepo(tmp_path, ambient=dict(os.environ))
+    blob = repo.run(tmp_path, "hash-object", "-w", "--stdin", stdin="tracked readme").out.strip()
+    subtree = repo.run(tmp_path, "mktree", stdin=f"100644 blob {blob}\tREADME.md\n").out.strip()
+    tree = repo.run(tmp_path, "mktree", stdin=f"040000 tree {subtree}\tdocs\n").out.strip()
+    base = repo.commit_tree(tree, [], "destination")
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "anchor").write_text("tracked anchor")
+    repo.run(tmp_path, "add", "--", "docs/anchor")
+    (tmp_path / ".gitignore").write_text("README.md\n")
+    readme = folder / "README.md"
+    readme.write_text("ignored work")
+    calls: list[tuple[str, ...]] = []
+    repo.observer = calls.append
+    with pytest.raises(IgnoredFilesWouldBeOverwritten) as caught:
+        repo.worktree(folder).park(base)
+    assert caught.value.paths == ("docs/README.md",)
+    assert not any("config" in call or "checkout" in call for call in calls)
+    assert not (tmp_path / ".git/worktree-exclude").exists()
+    assert readme.read_text() == "ignored work"
 
 
 @pytest.mark.parametrize(
@@ -68,6 +95,62 @@ def test_park_refuses_malformed_listing_before_exclusions_or_checkout(
         wt.park("base")
     assert exclusions == []
     assert not any("checkout" in call for call in calls)
+
+
+@pytest.mark.parametrize(
+    "ignored",
+    [
+        b"cache\0cache\0",
+        b"/cache\0",
+        b"a//cache\0",
+        b"../cache\0",
+        b"a/.git/cache\0",
+        b"a\0a/b\0",
+        b"a/b\0a\0",
+        b"a/\0a/\0",
+        b"a\0a/\0",
+        b"a/\0a\0",
+    ],
+)
+def test_park_uses_shared_ignored_path_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: bytes) -> None:
+    wt, calls, exclusions = _park_listing(tmp_path, monkeypatch, b"", ignored)
+    with pytest.raises(GitUnavailable):
+        wt.park("base")
+    assert exclusions == []
+    assert not any("checkout" in call for call in calls)
+
+
+@pytest.mark.parametrize("ignored", [b"a/\0a/b\0", b"a/b\0a/\0"])
+def test_park_accepts_directory_markers_with_contents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: bytes) -> None:
+    wt, calls, exclusions = _park_listing(tmp_path, monkeypatch, b"", ignored)
+    assert wt.park("base") == "a" * 40
+    assert exclusions == [("/a/", "/a/b")]
+    assert sum("checkout" in call for call in calls) == 1
+
+
+@pytest.mark.parametrize("subdirectory", [False, True])
+def test_park_accepts_real_git_directory_markers_with_contents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, subdirectory: bool
+) -> None:
+    apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
+    _git(tmp_path, "init", "-q")
+    repo = RealRepo(tmp_path, ambient=dict(os.environ))
+    tree = repo.run(tmp_path, "mktree", stdin="").out.strip()
+    base = repo.commit_tree(tree, [], "destination")
+    folder = tmp_path / "project" if subdirectory else tmp_path
+    folder.mkdir(exist_ok=True)
+    cache = folder / ".hypothesis"
+    cache.mkdir()
+    (cache / ".gitignore").write_text("*\n")
+    content = cache / "value"
+    content.write_bytes(b"ignored cache")
+    raw = repo.run(folder, "ls-files", "-z", "-t", "--full-name", "-o", "-i", "--exclude-standard", "--directory").raw
+    prefix = "project/" if subdirectory else ""
+    records = raw.decode("utf-8", "surrogateescape").split("\0")
+    assert f"? {prefix}.hypothesis/" in records
+    assert f"? {prefix}.hypothesis/.gitignore" in records
+    assert repo.worktree(folder).park(base) == base
+    assert content.read_bytes() == b"ignored cache"
 
 
 @pytest.mark.parametrize(

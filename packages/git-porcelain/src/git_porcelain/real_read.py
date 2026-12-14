@@ -394,8 +394,10 @@ def dirty(wt: RealWorktree, base: str | None, ignored_under: tuple[str, ...]) ->
     ignored_by_base = _base_ignored(wt, base, state.untracked) if base is not None and state.untracked else frozenset()
     ignored: tuple[str, ...] = ()
     if ignored_under:
-        listed = wt.run("--literal-pathspecs", "ls-files", "-z", "-o", "-i", "--exclude-standard", "--", *ignored_under).out
-        ignored = tuple(sorted(p for p in listed.split("\0") if p))
+        listed = wt.run(
+            "--literal-pathspecs", "ls-files", "-z", "-t", "--full-name", "-o", "-i", "--exclude-standard", "--", *ignored_under
+        ).raw
+        ignored = tuple(sorted(entry.path for entry in real_parse.parse_ls_files(listed.decode("utf-8", "surrogateescape"), {"?"})))
     return Dirty(state.tracked, state.untracked, ignored_by_base, ignored)
 
 

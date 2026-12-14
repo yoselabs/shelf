@@ -188,6 +188,7 @@ class RealRepo(DerivedRepo):
         return real_env.git_dir(checkout) if self.pins is None else self.pins.get(checkout.absolute())
 
     def _checkout_pin(self, cwd: Path) -> dict[str, str]:
+        cwd = cwd.absolute()
         if self.pins is None:
             return real_env.pinned(cwd)
         found = self.pins.get(cwd.absolute())

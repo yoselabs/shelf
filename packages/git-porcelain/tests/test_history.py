@@ -7,16 +7,120 @@ Real temp repos and a real bare remote; no subprocess mocking.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+import subprocess
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 import git_porcelain as git
-from git_porcelain import GitError, Identity, RemoteError
+from git_porcelain import GitError, GitUnavailable, Identity, RealRepo, RemoteError
+from git_porcelain.history import _known
+from git_porcelain.testing import apply_hermetic_env
 from git_porcelain.testing import git as _git
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable, Sequence
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        b"H 100644 " + b"a" * 40 + b" 0\tfile",
+        (b"H 100644 " + b"a" * 40 + b" 0\tfile\0") * 2,
+        b"H 100644 " + b"a" * 40 + b" 0\tfi\0le\0",
+    ],
+    ids=["truncated", "duplicate", "nul"],
+)
+def test_known_refuses_malformed_listings(tmp_path: Path, git_process: Callable[..., None], listing: bytes) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(argv, 0, listing if "ls-files" in argv else b"\n", b"")
+
+    git_process(process)
+    with pytest.raises(GitUnavailable):
+        _known(tmp_path, ["file"], [], dict(os.environ))
+
+
+def test_known_preserves_literal_names(tmp_path: Path, git_process: Callable[..., None]) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        raw = b"H 100644 " + b"a" * 40 + b" 0\tfolder/raw\xfe\0? folder/raw\xff\0" if "ls-files" in argv else b"\n"
+        return subprocess.CompletedProcess(argv, 0, raw, b"")
+
+    git_process(process)
+    assert _known(tmp_path, ["folder/raw\udcfe"], [], dict(os.environ)) == (["folder/raw\udcfe"], False)
+    assert _known(tmp_path, ["folder/raw\udcff"], [], dict(os.environ)) == (["folder/raw\udcff"], True)
+
+
+def test_known_accepts_relative_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    _seed(root)
+    monkeypatch.chdir(tmp_path)
+    assert _known(Path("project"), ["seed.md"], [], dict(os.environ)) == (["seed.md"], False)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_known_keeps_file_directory_replacements(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reverse: bool) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    folder = root / "a"
+    if reverse:
+        folder.mkdir()
+        (folder / "b").write_bytes(b"indexed")
+    else:
+        folder.write_bytes(b"indexed")
+    _git(root, "add", ".")
+    if reverse:
+        (folder / "b").unlink()
+        folder.rmdir()
+        folder.write_bytes(b"untracked")
+    else:
+        folder.unlink()
+        folder.mkdir()
+        (folder / "b").write_bytes(b"untracked")
+    assert _known(root, ["a"], [], dict(os.environ)) == (["a"], True)
+
+
+def test_known_keeps_unmerged_stage_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    _seed(root)
+    oid = _git(root, "rev-parse", "HEAD:seed.md").strip()
+    RealRepo(root, ambient=dict(os.environ)).run(
+        root, "update-index", "--index-info", stdin="".join(f"100644 {oid} {stage}\tconflict\n" for stage in (1, 2, 3))
+    )
+    assert _known(root, ["conflict"], [], dict(os.environ)) == (["conflict"], False)
+
+
+@pytest.mark.parametrize("tag", ["R", "C", "K"])
+def test_known_refuses_tags_not_requested(tmp_path: Path, git_process: Callable[..., None], tag: str) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        raw = f"{tag} 100644 {'a' * 40} 0\ta\0".encode() if "ls-files" in argv else b"\n"
+        return subprocess.CompletedProcess(argv, 0, raw, b"")
+
+    git_process(process)
+    with pytest.raises(GitUnavailable):
+        _known(tmp_path, ["a"], [], dict(os.environ))
+
+
+@pytest.mark.parametrize("path", ["a", "a/"])
+def test_known_refuses_exact_cross_source_duplicates(tmp_path: Path, git_process: Callable[..., None], path: str) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        raw = f"? {path}\0H 100644 {'a' * 40} 0\ta\0".encode() if "ls-files" in argv else b"\n"
+        return subprocess.CompletedProcess(argv, 0, raw, b"")
+
+    git_process(process)
+    with pytest.raises(GitUnavailable):
+        _known(tmp_path, ["a"], [], dict(os.environ))
+
+
+def test_known_accepts_parent_paths_from_a_subdirectory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    _seed(root)
+    subdir = root / "src"
+    subdir.mkdir()
+    assert _known(subdir, [":(literal)../seed.md"], [], dict(os.environ)) == ([":(literal)../seed.md"], False)
 
 
 def _init(path: Path, *, identity: bool = True) -> Path:
@@ -39,6 +143,53 @@ BOT = Identity("a2kay", "a2kay@example.invalid")
 
 
 # --- commit_paths ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("paths", [[""], ["wanted.md", ""]])
+def test_commit_paths_refuses_empty_values_before_any_git_call(tmp_path: Path, git_process: Callable[..., None], paths: list[str]) -> None:
+    calls: list[list[str]] = []
+
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        assert not any(command in argv for command in ("add", "commit")), "invalid paths reached a write operation"
+        raw = b"? wanted.md\0? unrelated.md\0" if "ls-files" in argv else b"\n"
+        return subprocess.CompletedProcess(argv, 0, raw, b"")
+
+    git_process(process)
+    with pytest.raises(ValueError, match="empty"):
+        git.commit_paths(tmp_path, paths, "save", author=ROBIN, committer=BOT, ambient=dict(os.environ))
+    assert calls == []
+
+
+@pytest.mark.parametrize("selection", ["wanted.md", "", b"wanted.md", ["wanted.md", "bad\0."]])
+def test_commit_paths_refuses_unsafe_selection_shapes(tmp_path: Path, git_process: Callable[..., None], selection: object) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        pytest.fail("invalid selection reached Git")
+
+    git_process(process)
+    with pytest.raises((ValueError, TypeError)):
+        git.commit_paths(tmp_path, cast("Sequence[str]", selection), "save", author=ROBIN, committer=BOT, ambient=dict(os.environ))
+
+
+def test_commit_paths_materializes_iterator_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    _seed(root)
+    (root / "wanted.md").write_bytes(b"wanted")
+    (root / "unrelated.md").write_bytes(b"leave alone")
+    selection = cast("Sequence[str]", iter(["wanted.md"]))
+    assert git.commit_paths(root, selection, "save", author=ROBIN, committer=BOT, ambient=dict(os.environ)) is not None
+    assert _git(root, "show", "--name-only", "--format=").splitlines() == ["wanted.md"]
+
+
+def test_commit_paths_dot_intentionally_selects_the_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    root = _init(tmp_path / "project")
+    _seed(root)
+    (root / "wanted.md").write_bytes(b"wanted")
+    (root / "unrelated.md").write_bytes(b"intentionally included")
+    assert git.commit_paths(root, ["."], "save directory", author=ROBIN, committer=BOT, ambient=dict(os.environ)) is not None
+    assert _git(root, "show", "--name-only", "--format=").splitlines() == ["unrelated.md", "wanted.md"]
 
 
 def test_commit_paths_commits_only_the_named_paths(tmp_path: Path) -> None:

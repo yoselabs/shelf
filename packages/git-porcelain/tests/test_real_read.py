@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,9 +16,29 @@ from git_porcelain import GitUnavailable, Identity, MissingRevision, NotRegularF
 from git_porcelain.testing import FakeRepo, apply_hermetic_env
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from git_porcelain.real_done import Done
+
+
+@pytest.mark.parametrize("listing", [b"? file", b"? file\0? file\0", b"? fi\0? \0? le\0"], ids=["truncated", "duplicate", "nul"])
+def test_dirty_refuses_malformed_ignored_listings(tmp_path: Path, git_process: Callable[..., None], listing: bytes) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(argv, 0, listing if "ls-files" in argv else b"", b"")
+
+    git_process(process)
+    with pytest.raises(GitUnavailable):
+        RealRepo(tmp_path, ambient=dict(os.environ)).worktree(tmp_path).dirty(ignored_under=["file"])
+
+
+def test_dirty_preserves_literal_ignored_names(tmp_path: Path, git_process: Callable[..., None]) -> None:
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        raw = b"? folder/raw\xff\0? folder/raw\xfe\0" if "ls-files" in argv else b""
+        return subprocess.CompletedProcess(argv, 0, raw, b"")
+
+    git_process(process)
+    state = RealRepo(tmp_path, ambient=dict(os.environ)).worktree(tmp_path).dirty(ignored_under=["folder"])
+    assert state.ignored == ("folder/raw\udcfe", "folder/raw\udcff")
 
 
 @pytest.fixture

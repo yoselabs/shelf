@@ -9,19 +9,58 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from git_porcelain import GitUnavailable, real_parse
+from git_porcelain import GitUnavailable, Sha, real_parse
 from git_porcelain.real_parse import (
+    LsFile,
     parse_cat_file_batch,
     parse_cat_file_blobs,
     parse_cat_file_object_outcomes,
     parse_cat_file_tree_outcomes,
     parse_cat_file_trees,
+    parse_ls_files,
     parse_ls_tree,
     parse_ls_tree_root,
     parse_worktrees,
 )
 
 _HEAD = "a" * 40
+
+
+@pytest.mark.parametrize("width", [40, 64])
+def test_tagged_listings_validate_each_source_and_stage(width: int) -> None:
+    oid = "a" * width
+    listing = (
+        f"? a/b\0H 100644 {oid} 0\ta\0"
+        f"M 100644 {oid} 1\tconflict\0M 100755 {oid} 2\tconflict\0M 120000 {oid} 3\tconflict\0"
+        f"M 100644 {oid} 1\tdir-conflict\0M 100644 {oid} 2\tdir-conflict/child\0"
+    )
+    assert [(entry.tag, entry.path) for entry in parse_ls_files(listing, {"H", "S", "M", "?"})] == [
+        ("?", "a/b"),
+        ("H", "a"),
+        ("M", "conflict"),
+        ("M", "conflict"),
+        ("M", "conflict"),
+        ("M", "dir-conflict"),
+        ("M", "dir-conflict/child"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        "? a\0? a/b\0",
+        "? a\0? a\0",
+        "H 100644 {oid} 0\ta\0H 100644 {oid} 0\ta/b\0",
+        "M 100644 {oid} 2\ta\0M 100644 {oid} 2\ta\0",
+        "M 100644 {oid} 0\ta\0",
+        "H 100644 {oid} 1\ta\0",
+        "H 100644 {oid} 0\ta\0M 100644 {oid} 2\ta\0",
+        "H 100644 {oid} 0\ta\0H 100644 {other} 0\tb\0",
+    ],
+)
+def test_tagged_listings_refuse_malformed_entries_within_a_source(listing: str) -> None:
+    with pytest.raises(GitUnavailable):
+        parse_ls_files(listing.format(oid="a" * 40, other="b" * 64), {"H", "S", "M", "?"})
 
 
 @pytest.mark.parametrize("width", [40, 64])
@@ -162,6 +201,55 @@ def test_cat_file_trees_refuse_incomplete_entries(width: int, content: bytes) ->
 def tree_parse_timed_out(signum: int, frame: object) -> None:
     msg = "tree parser did not terminate"
     raise TimeoutError(msg)
+
+
+@given(text=st.text(), width=st.sampled_from([40, 64]), sources=st.sets(st.sampled_from(["H", "S", "M", "?"])))
+@settings(derandomize=True, max_examples=100)
+def test_ls_files_parser_terminates_with_only_documented_failures(text: str, width: int, sources: set[str]) -> None:
+    previous = signal.signal(signal.SIGALRM, tree_parse_timed_out)
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    try:
+        try:
+            entries = parse_ls_files(text, sources, "a" * width)
+        except GitUnavailable:
+            entries = None
+        if entries is not None:
+            assert all(entry.tag in sources for entry in entries)
+            serialized = "".join(
+                f"? {entry.path}\0" if entry.tag == "?" else f"{entry.tag} {entry.mode} {entry.sha} {entry.stage}\t{entry.path}\0"
+                for entry in entries
+            )
+            assert parse_ls_files(serialized, sources, "a" * width) == entries
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+@given(
+    names=st.lists(
+        st.binary(min_size=1, max_size=30).filter(
+            lambda name: b"\0" not in name and b"/" not in name and name not in {b".", b"..", b".git"}
+        ),
+        unique=True,
+        max_size=20,
+    ),
+    width=st.sampled_from([40, 64]),
+)
+@settings(derandomize=True, max_examples=80)
+def test_ls_files_parsers_round_trip_literal_names(names: list[bytes], width: int) -> None:
+    paths = ["folder/" + name.decode("utf-8", "surrogateescape") for name in names]
+    oid = "a" * width
+    previous = signal.signal(signal.SIGALRM, tree_parse_timed_out)
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    try:
+        assert parse_ls_files("".join(f"? {path}\0" for path in paths), {"?"}) == [LsFile("?", path) for path in paths]
+        for tag, stage in [("H", "0"), ("S", "0"), ("M", "1"), ("M", "2"), ("M", "3")]:
+            assert parse_ls_files("".join(f"{tag} 100644 {oid} {stage}\t{path}\0" for path in paths), {tag}, oid) == [
+                LsFile(tag, path, "100644", Sha(oid), stage) for path in paths
+            ]
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 @pytest.mark.parametrize("width", [20, 32])
