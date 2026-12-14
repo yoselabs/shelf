@@ -12,6 +12,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from any_arch import Rule, check, plant
 
 if TYPE_CHECKING:
@@ -45,6 +46,10 @@ ATOMIC_WRITES = Rule(
 )
 
 
+@pytest.mark.slow(
+    budget=45,
+    reason="a static scan of every source and test file in the repo: 6-7 s alone, 3x that while the gate runs everything",
+)
 def test_only_the_owners_write_through_a_temp_file_and_swap() -> None:
     check(ATOMIC_WRITES, _ROOT)
 
