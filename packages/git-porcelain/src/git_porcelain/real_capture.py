@@ -10,36 +10,46 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from git_porcelain.api_results import RefMoved, RefUpdated, Sha, TreeId
-from git_porcelain.errors import EmbeddedRepositories, GitReadFailure, MissingRevision, RefRace, UnmergedPaths
+from git_porcelain.errors import EmbeddedRepositories, GitReadFailure, GitUnavailable, MissingRevision, RefRace, UnmergedPaths
 from git_porcelain.real_checkout import resolve_commit
+from git_porcelain.real_parse import parse_ls_files
 from git_porcelain.real_read import head_of
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
     from git_porcelain.api_results import RefUpdate
     from git_porcelain.real import RealRepo, RealWorktree
+    from git_porcelain.real_parse import LsFile
 
 __all__ = ["capture", "commit_tree", "update_ref"]
 
 _GITLINK = "160000"
 
 
-def _entries(wt: RealWorktree, *args: str, env: dict[str, str] | None = None) -> list[str]:
-    return [part for part in wt.run(*args, "-z", env=env).out.split("\0") if part]
+def _entries(wt: RealWorktree, *args: str, env: dict[str, str] | None = None) -> list[LsFile]:
+    text = wt.run(*args, "-t", "--stage", "--full-name", "-z", env=env).raw.decode("utf-8", "surrogateescape")
+    if not text:
+        return []
+    object_format = wt.repo.memo("ls-files-object-format", partial(wt.run, "rev-parse", "--show-object-format")).out.strip()
+    if object_format not in {"sha1", "sha256"}:
+        msg = "git ls-files: malformed object format"
+        raise GitUnavailable(msg)
+    sources = {"M"} if "--unmerged" in args else {"H", "S", "M"}
+    return parse_ls_files(text, sources, "0" * (40 if object_format == "sha1" else 64))
 
 
 def _gitlinks(wt: RealWorktree, env: dict[str, str] | None) -> set[str]:
-    rows = (row.partition("\t") for row in _entries(wt, "ls-files", "--stage", env=env))
-    return {path for meta, _, path in rows if meta.startswith(_GITLINK)}
+    return {entry.path for entry in _entries(wt, "ls-files", env=env) if entry.mode == _GITLINK}
 
 
 def capture(wt: RealWorktree) -> TreeId:
     """The tree of the checkout's final working state; see ``Worktree.capture``."""
-    unmerged = sorted({row.partition("\t")[2] for row in _entries(wt, "ls-files", "--unmerged")})
+    unmerged = sorted({entry.path for entry in _entries(wt, "ls-files", "--unmerged")})
     if unmerged:
         msg = f"the index has unresolved merge entries: {', '.join(unmerged)}"
         raise UnmergedPaths(msg, tuple(unmerged))

@@ -50,7 +50,7 @@ if r.state == "conflict":                                        # markers left,
 - `commit_paths` commits exactly the paths given — additions, edits, deletions, renames —
   and leaves anything else the user staged alone. Identity is per call (a box with no
   `user.name` still commits); a held `index.lock` raises and is never removed. It costs
-  three git processes per commit, two when nothing changed.
+  four git processes per commit, three when nothing changed (including root-relative path discovery).
 - `--no-verify` skips only the hooks that can refuse a commit; `post-commit` and
   `git maintenance run --auto` still run. A program committing on every write passes
   `config={"core.hooksPath": "/dev/null", "maintenance.auto": "false"}` (each entry a

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from posixpath import normpath
 from typing import TYPE_CHECKING, Literal
 
 from git_porcelain.diagnostic_output import redact_output
@@ -32,6 +33,8 @@ from git_porcelain.porcelain import (
     try_git,
     unmerged_paths,
 )
+from git_porcelain.real import RealRepo
+from git_porcelain.real_parse import parse_ls_files
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
@@ -97,14 +100,19 @@ def _known(repo: Path, specs: Sequence[str], config: list[str], ambient: Mapping
     One ``ls-files`` lists the tracked files under each path (deleted ones included) and the
     untracked ones that are not ignored; a path counts when it is, or holds, one of them. So
     a moved folder stages from its old path too, and an ignored, untracked path is skipped."""
-    out = run_git(repo, *config, "ls-files", "-z", "-t", "--cached", "--others", "--exclude-standard", "--", *specs, ambient=ambient)
-    listed = [(item[0], item[2:]) for item in out.split("\0") if len(item) > 2]
+    reader = RealRepo(repo, ambient=ambient)
+    invocation = reader.run(repo, *config, "rev-parse", "--show-prefix").raw.decode("utf-8", "surrogateescape").removesuffix("\n")
+    raw = reader.run(
+        repo, *config, "ls-files", "-z", "-t", "--stage", "--full-name", "--cached", "--others", "--exclude-standard", "--", *specs
+    ).raw
+    listed = parse_ls_files(raw.decode("utf-8", "surrogateescape"), {"H", "S", "M", "?"})
     known: list[str] = []
     untracked = False
     for spec in specs:
-        path = spec.removeprefix(":(literal)")
-        prefix = path.rstrip("/") + "/"
-        under = [tag for tag, p in listed if p == path or p.startswith(prefix)]
+        # Git pathspecs use POSIX components; normalize '..' without following tracked symlinks.
+        path = normpath(invocation + spec.removeprefix(":(literal)"))
+        prefix = "" if path == "." else path.rstrip("/") + "/"
+        under = [entry.tag for entry in listed if entry.path == path or entry.path.startswith(prefix)]
         if under:
             known.append(spec)
             untracked = untracked or "?" in under
@@ -133,10 +141,17 @@ def commit_paths(
     :class:`GitError` when git refuses — a held ``index.lock`` included, which is never
     removed here.
 
-    Two git processes when nothing changed, three for a commit.
+    Three git processes when nothing changed, four for a commit (including root-relative path discovery).
     """
+    if isinstance(paths, (str, bytes)):
+        msg = "paths must be a collection, not a bare str or bytes"
+        raise TypeError(msg)
+    paths = tuple(paths)
     if not paths:
         return None
+    if any(not path or "\0" in path for path in paths):
+        msg = "paths must not contain empty or NUL-containing elements"
+        raise ValueError(msg)
     cfg = _config_args(config)
     specs, untracked = _known(repo, [f":(literal){p}" for p in dict.fromkeys(paths)], cfg, ambient=ambient)
     if not specs:

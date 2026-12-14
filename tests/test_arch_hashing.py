@@ -93,7 +93,12 @@ WEAK_HASH = Rule(
     "weak-hashes",
     "md5/sha1 is not for new code; content_digest pins sha256; no longer uses md5/sha1: delete its row",
     _names_weak_hash,
-    {f"packages/{key}": row for key, row in _WEAK_ALLOWED.items()},
+    {
+        **{f"packages/{key}": row for key, row in _WEAK_ALLOWED.items()},
+        "packages/git-porcelain/src/git_porcelain/real_capture.py": Row(
+            "legitimate: Git's object-format protocol names sha1; validating its hash width does not choose a digest algorithm"
+        ),
+    },
     ("legitimate", "consumer wave"),
 )
 

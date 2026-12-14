@@ -12,12 +12,14 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 
 import git_porcelain as git
 from git_porcelain import Identity, porcelain
 from git_porcelain.testing import git as _git
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 ROBIN = Identity("Robin Vale", "robin@example.com")
@@ -144,35 +146,42 @@ def test_config_cannot_override_the_merge_conflict_style(tmp_path: Path) -> None
 def _count_forks(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     calls: list[list[str]] = []
     real = subprocess.run
+    raw_capture = stream_proc.capture
 
     def counting(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
         return real(cmd, **kwargs)  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue, reportArgumentType]
 
     monkeypatch.setattr(porcelain.subprocess, "run", counting)
+
+    def capture(cmd: list[str], *, env: Mapping[str, str], timeout: float, **kwargs: bytes | None) -> stream_proc.Captured:
+        calls.append(cmd)
+        return raw_capture(cmd, env=env, timeout=timeout, input=kwargs["input"])
+
+    monkeypatch.setattr(stream_proc, "capture", capture)
     return calls
 
 
 @pytest.mark.parametrize(("name", "text"), [("new.md", "new\n"), ("seed.md", "edited\n")])
-def test_a_commit_of_one_file_costs_three_git_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, text: str) -> None:
+def test_a_commit_of_one_file_costs_four_git_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, text: str) -> None:
     repo = _repo(tmp_path)
     (repo / name).write_text(text, encoding="utf-8")
     calls = _count_forks(monkeypatch)
 
     sha = git.commit_paths(repo, [name], "write", author=ROBIN, committer=BOT, config=QUIET, ambient=dict(os.environ))
 
-    assert len(calls) == 3, [c[3:5] for c in calls]
+    assert len(calls) == 4, [c[3:5] for c in calls]
     monkeypatch.undo()
     assert sha == _git(repo, "rev-parse", "HEAD").strip()
 
 
-def test_nothing_to_commit_costs_two_git_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_nothing_to_commit_costs_three_git_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _repo(tmp_path)
     calls = _count_forks(monkeypatch)
 
     assert git.commit_paths(repo, ["seed.md"], "noop", author=ROBIN, committer=BOT, ambient=dict(os.environ)) is None
 
-    assert len(calls) == 2
+    assert len(calls) == 3
 
 
 # --- the returned sha, wherever HEAD keeps it --------------------------------------
