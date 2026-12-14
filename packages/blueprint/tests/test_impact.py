@@ -587,7 +587,8 @@ def test_closure_failure_names_the_failed_descendant_and_keeps_target_edges(lock
 
 @pytest.mark.parametrize("recorded", [False, True])
 @pytest.mark.parametrize("requirements", [["parent"], ["httpx[socks]", "parent"]])
-def test_target_introduced_registry_extra_with_absent_lock_group_blocks(requirements: list[str], *, recorded: bool) -> None:
+@pytest.mark.parametrize("optional", [False, True])
+def test_target_introduced_registry_extra_with_absent_lock_group_blocks(requirements: list[str], *, recorded: bool, optional: bool) -> None:
     text = """[[package]]
 name="parent"
 version="1"
@@ -598,15 +599,21 @@ name="httpx"
 version="1"
 source={registry="https://pypi.org/simple"}
 """
-    target = build_inventory(
-        {"packages/parent/pyproject.toml": '[project]\nname="parent"\nversion="2"\ndependencies=["httpx[socks]"]'},
-        {},
-    )
+    manifest = '[project]\nname="parent"\nversion="2"\ndependencies=["httpx[socks]"]'
+    if optional:
+        text = text.replace(
+            'dependencies=[{name="httpx", extra=["socks"]}]', '[package.optional-dependencies]\nx=[{name="httpx", extra=["socks"]}]'
+        )
+        manifest = manifest.replace('dependencies=["httpx[socks]"]', '[project.optional-dependencies]\nx=["httpx[socks]"]')
+        requirements = [item.replace("parent", "parent[x]") for item in requirements]
+    target = build_inventory({"packages/parent/pyproject.toml": manifest}, {})
     if not recorded:
         text = text.replace('dependencies=[{name="httpx", extra=["socks"]}]\n', "")
+        text = text.replace('x=[{name="httpx", extra=["socks"]}]\n', "x=[]\n")
     result = assess_impact(text, requirements, target)
-    assert not result.certain
-    assert any("httpx[socks]" in reason and "selected extra absent" in reason for reason in result.reasons)
+    blocked = not recorded or "httpx[socks]" in requirements
+    assert result.certain is not blocked
+    assert any("httpx[socks]" in reason and "selected extra absent" in reason for reason in result.reasons) is blocked
 
 
 def test_lock_recorded_registry_extra_with_absent_group_is_informational() -> None:

@@ -8,7 +8,8 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 ## Run it
 
 `blueprint upgrade --repo .` prints the live digest and a usable approval command; blocked plans print their refusal instead.
-`--approve <digest>` verifies touched files are committed and clean against git HEAD before writing reviewed edits in place.
+Preview and `--approve <digest>` verify touched files are committed and clean against git HEAD, refusing assume-unchanged and
+skip-worktree flags. Approval writes the reviewed edits in place.
 Writes never truncate a file to empty; a kill mid-write can leave one file partly new. Recover with `git checkout -- <file>`
 (the verb never commits), then rerun `blueprint plan` to see the remaining plan. `--no-git-check` is unsafe: it skips the
 recovery-copy check, allowing dirty or non-git files whose original bytes may be lost on process kill. In-process failures
