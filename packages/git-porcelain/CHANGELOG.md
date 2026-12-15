@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.2
+
+- Commit-message `one_line` and `title_line` use any-printable>=0.2.0: CSI, OSC (including unterminated OSC) and two-byte ESC sequences vanish instead of leaving printable fragments. Escape-free inputs, title truncation/tails, subject limits, autosquash removal and trailer guards keep their behavior. `with_trailers` still preserves the existing message body.
+
 ## 0.36.1
 
 - Parking refuses ignored file/directory collisions with `IgnoredFilesWouldBeOverwritten` before writing exclusions or checking out the destination. An ignored directory cannot be replaced by a destination file at its path or an ancestor, and an ignored file cannot be replaced by a destination directory. Comparisons stay in repository-root coordinates, including calls from a subdirectory; refusal paths retain directory markers.

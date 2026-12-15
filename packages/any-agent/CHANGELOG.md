@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.38.2: `CodexHarness.login_probe(timeout)` diagnostics use `any_printable.one_line` with the existing 120-character cap: terminal sequences vanish, controls and line breaks become spaces; login classification is unchanged.
+
 - 0.38.1: `CodexHarness.device_login_prompt(text)` ANSI removal: local CSI regex → `any_printable.strip_ansi`; OSC and two-byte ESC sequences removed.
 
 - 0.38.0: `Harness.quota(env, days)` → newest-mtime-first Codex rollout scan, stop below newest report timestamp, preserve timestamp ties; unreadable/corrupt rollouts → skip and continue; public API unchanged.

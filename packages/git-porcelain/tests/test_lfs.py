@@ -159,6 +159,7 @@ def test_push_after_lfs_push_gives_a_clone_the_bytes(tmp_path: Path, monkeypatch
     assert (clone / "scan.png").read_bytes() == PNG
 
 
+@pytest.mark.slow(budget=70, reason="Two real repositories exchange LFS objects, then fetch and merge through git-lfs subprocesses.")
 def test_lfs_fetch_before_merge_brings_bytes_not_pointers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _isolate(tmp_path, monkeypatch)
     repo, remote = _with_remote(tmp_path)
@@ -176,6 +177,7 @@ def test_lfs_fetch_before_merge_brings_bytes_not_pointers(tmp_path: Path, monkey
     assert (repo / "deck.png").read_bytes() == deck
 
 
+@pytest.mark.slow(budget=70, reason="Real LFS upload, clone and missing-object fetch exercise the standalone transfer agent.")
 def test_lfs_fetch_of_a_missing_object_raises_remote_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _isolate(tmp_path, monkeypatch)
     repo, remote = _with_remote(tmp_path)
