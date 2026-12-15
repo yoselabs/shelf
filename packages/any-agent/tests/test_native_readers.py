@@ -1,6 +1,8 @@
 """Harness-owned native metadata, with all homes injected and no live CLI."""
 
 import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -41,6 +43,93 @@ def test_codex_quota_uses_custom_home_newest_evidence_and_bounded_days(tmp_path)
     assert reading.windows[0].resets_at == 123
     with pytest.raises(ValueError, match="days"):
         agent.CodexHarness(env=env).quota(env, 0)
+
+
+def _quota_rollout(home, day, name, mtime, reports):
+    path = home / "sessions" / "2026" / "12" / day / f"rollout-{name}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "".join(
+            json.dumps(
+                {
+                    "timestamp": datetime.fromtimestamp(at, UTC).isoformat(),
+                    "payload": {"rate_limits": {"primary": {"used_percent": used, "window_minutes": 300}}},
+                }
+            )
+            + "\n"
+            for at, used in reports
+        )
+    )
+    assert all(at <= mtime for at, _ in reports)
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+@pytest.mark.parametrize(
+    "files,expected",
+    [
+        ([("01", "a", 30, [(10, 10)]), ("02", "b", 25, [(25, 20)]), ("03", "c", 20, [(20, 30)])], 20),
+        ([("01", "a", 30, [(20, 10)]), ("01", "b", 30, [(25, 20)])], 20),
+        ([("01", "a", 20, [(20, 10)]), ("01", "b", 30, [(20, 20)])], 10),
+        ([("01", "a", 20, [(20, 10)]), ("02", "a", 30, [(20, 20)])], 10),
+        ([("01", "a", 30, [(20, 10), (20, 20), (10, 30)])], 10),
+        ([("01", "a", 30, []), ("02", "b", 20, [(20, 10)])], 10),
+        ([("01", "a", 30, [])], None),
+    ],
+)
+def test_codex_quota_matches_exhaustive_scan_with_mtime_bounds_and_ties(tmp_path, files, expected):
+    paths = [_quota_rollout(tmp_path, *file) for file in files]
+    readings = [reading for path in sorted(paths) for reading in agent.quota_windows(path)]
+    best = max(readings, key=lambda reading: reading.at, default=None)
+    env = {"CODEX_HOME": str(tmp_path)}
+    result = agent.CodexHarness(env=env).quota(env, 3)
+    assert result == ((best,) if best is not None else ())
+    assert (result[0].windows[0].used_percent if result else None) == expected
+
+
+@pytest.mark.parametrize("bad", ["corrupt", "unreadable", "vanished"])
+@pytest.mark.parametrize("valid", [True, False])
+def test_codex_quota_skips_bad_newest_rollout(tmp_path, monkeypatch, bad, valid):
+    newest = _quota_rollout(tmp_path, "03", "new", 30, [])
+    if bad == "corrupt":
+        newest.write_bytes(b'not json\n\xff\n{"torn":')
+        os.utime(newest, (30, 30))
+    original_open, original_stat = Path.open, Path.stat
+
+    def open_rollout(path, *args, **kwargs):
+        if path == newest and bad == "unreadable":
+            raise PermissionError(path)
+        return original_open(path, *args, **kwargs)
+
+    def stat_rollout(path, *args, **kwargs):
+        if path == newest and bad == "vanished":
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    older = _quota_rollout(tmp_path, "02", "old", 20, [(20, 40)] if valid else [])
+    expected = agent.quota_windows(older)
+    monkeypatch.setattr(Path, "open", open_rollout)
+    monkeypatch.setattr(Path, "stat", stat_rollout)
+    env = {"CODEX_HOME": str(tmp_path)}
+    assert agent.CodexHarness(env=env).quota(env, 3) == expected
+
+
+@pytest.mark.parametrize("empty_newer", [0, 1, 2])
+def test_codex_quota_opens_only_files_that_can_improve_the_reading(tmp_path, monkeypatch, empty_newer):
+    paths = [_quota_rollout(tmp_path, f"{n % 3 + 1:02}", f"{n:03}", n, [(n, n % 100)]) for n in range(160)]
+    newer = [_quota_rollout(tmp_path, "03", f"empty-{n}", 160 + n, []) for n in range(empty_newer)]
+    expected = agent.quota_windows(paths[-1])
+    opened = []
+    original_open = Path.open
+
+    def open_rollout(path, *args, **kwargs):
+        opened.append(path)
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_rollout)
+    env = {"CODEX_HOME": str(tmp_path)}
+    assert agent.CodexHarness(env=env).quota(env, 3) == expected
+    assert opened == [*reversed(newer), paths[-1]]
 
 
 @pytest.mark.parametrize(

@@ -101,6 +101,7 @@ _ALLOWED = {
         ("blueprint/src/blueprint/concerns/python/pytest_temp.py", 1),
         ("a2effect/src/a2effect/lint.py", 1),
         ("any-agent/src/any_agent/supervisor.py", 2),
+        ("any-agent/src/any_agent/harnesses/codex_quota.py", 2),
         ("gate-runner/src/gate_runner/cli.py", 1),
         ("any-proc/src/any_proc/cpus.py", 2),
         ("any-proc/src/any_proc/run.py", 2),
