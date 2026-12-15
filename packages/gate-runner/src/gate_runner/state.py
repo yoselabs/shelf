@@ -124,12 +124,11 @@ def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
     return f"{tree} {_base(repo, env)}" if tree else None
 
 
-def _has_note(path: Path) -> bool:
+def _read_note(path: Path) -> str | None:
     try:
-        path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
-        return False
-    return True
+        return None
 
 
 class GateState:
@@ -153,15 +152,21 @@ class GateState:
         except OSError:
             path.unlink(missing_ok=True)
 
-    def holding(self) -> None:
-        """The gate holds its slot and is about to read the tree: replace `start`'s note with the tree as it is now, if `start` noted one.
-
-        `start` runs before the gate queues, and a gate can queue for tens of minutes while its owner keeps editing; every step judges the
-        tree that stands when the slot is won, so that is the tree to record. An edit after this point still voids the pass. A gate `start`
-        never began (a bare `steps`) notes nothing, and a tree git cannot read drops the note.
-        """
+    def noted(self) -> str | None:
+        """The start note as it stands (the key `start` wrote), or None when `start` has not run."""
         path = _own_path(self._repo, self._env, START)
-        if path is None or not _has_note(path):  # no note: `start` never ran, so there is nothing to replace
+        return _read_note(path) if path is not None else None
+
+    def holding(self, was: str | None) -> None:
+        """The gate holds its slot and will read the tree: replace the start note, as it stood on queueing (`was`), with the tree now.
+
+        `start` runs before the gate queues, and a gate can queue for tens of minutes while its owner keeps editing; every step judges
+        the tree that stands when the slot is won, so that is the tree to record. An edit after this point still voids the pass. Only a note
+        still reading `was` is replaced: no note (`start` never ran, or another run of this worktree already passed and spent it) and a
+        note someone else rewrote are left alone, so this run records nothing it did not note itself.
+        """
+        path = _own_path(self._repo, self._env, START) if was is not None else None
+        if path is None or _read_note(path) != was:
             return
         key = working_key(self._repo, self._env)
         try:

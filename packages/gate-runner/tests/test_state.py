@@ -244,13 +244,29 @@ def test_a_gate_that_queued_records_the_tree_it_judged_not_the_tree_before_the_w
 
 
 def test_a_bare_steps_run_notes_no_tree(repo: Git, state: GateState) -> None:
-    state.holding()  # `start` never ran
+    state.holding(state.noted())  # `start` never ran
     assert not state.passed("check")
 
 
 def test_an_edit_after_the_gate_won_its_slot_still_voids_the_pass(repo: Git, state: GateState) -> None:
     state.start()
+    entered = state.noted()
     repo.write("before_the_wait_ended.py", "z = 3\n")
-    state.holding()
+    state.holding(entered)
     repo.write("after.py", "w = 4\n")
     assert not state.passed("check")
+
+
+def test_a_note_another_run_spent_or_rewrote_is_not_replaced_by_a_queued_gate(repo: Git, state: GateState) -> None:
+    """Run A and run B start on one tree; A passes and spends the note while B queues: B must not note a tree for A to record."""
+    state.start()
+    entered = state.noted()  # B queued with this note
+    assert state.passed("check")  # A passed on that tree and spent the note
+    repo.write("edited.py", "y = 2\n")
+    state.holding(entered)  # B wins the slot: no note to replace
+    assert state.noted() is None
+    state.start()  # a third run notes the edited tree
+    other = state.noted()
+    repo.write("later.py", "w = 4\n")
+    state.holding(entered)  # B's note is not the third run's: left alone
+    assert state.noted() == other

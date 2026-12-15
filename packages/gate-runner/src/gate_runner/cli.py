@@ -284,6 +284,8 @@ def _steps(args: argparse.Namespace) -> int:
         _say("gate: logs are not kept: no folder could be written (a failed step's log is still printed)")
     else:
         _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
+    args.receipts = _receipts(None, repo)
+    args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
     holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
     try:
@@ -309,11 +311,11 @@ def _steps(args: argparse.Namespace) -> int:
         return BUSY
 
 
-def _judged_files(repo: Path, receipts: Receipts | None) -> dict[str, str] | None:
+def _judged_files(repo: Path, receipts: Receipts | None, entered: str | None) -> dict[str, str] | None:
     """The tree the steps will judge, noted as the one to record: `start` ran before the queue, and the owner may have edited during it."""
     if receipts is None:
         return None
-    GateState(repo, receipts, os.environ).holding()
+    GateState(repo, receipts, os.environ).holding(entered)
     return inputs.files_of(repo, os.environ)
 
 
@@ -329,8 +331,8 @@ def _gate_held(
     holder: str,
 ) -> int:
     """The gate with the slot held: decide what to skip, run the steps, record what passed."""
-    receipts = _receipts(None, repo)
-    files = _judged_files(repo, receipts)
+    receipts = args.receipts
+    files = _judged_files(repo, receipts, args.entered)
     skip, why = _decide(args, repo, receipts, files)  # after the wait: what changed while queued is judged too
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None
