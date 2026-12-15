@@ -35,3 +35,17 @@ architecture_tool = "import-linter contracts in `[tool.importlinter]`; ruff TID2
 architecture_run = "`just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md)"
 hooks_tool = "prek: ruff check and ruff format on staged `.py`"
 hooks_run = "[gate.md](gate.md)"
+
+# Shell found at any depth (blueprint detection): the shelf's scripts are eval scaffolds and one benchmark fetcher, fixtures rather
+# than shell the shelf ships, so no stack.shell.* row judges them. The gate's `scripts` recipe above still shellchecks every one.
+[[override]]
+id = "detection"
+scope = "evals"
+reason = "eval scaffolds are fixtures; the shelf ships no shell of its own"
+expires = 2027-06-01
+
+[[override]]
+id = "detection"
+scope = "packages/convert-md/bench"
+reason = "a benchmark corpus fetcher, not shipped shell"
+expires = 2027-06-01

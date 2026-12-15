@@ -36,6 +36,17 @@ def test_one_short_wrapper_is_not_a_shell_stack(repo: Repo) -> None:
     assert "stack.shell.profile" not in _rows(repo)
 
 
+def test_scripts_deeper_than_three_folders_make_a_shell_stack(repo: Repo) -> None:
+    repo.write_executable("evals/naming/v2/a.sh", _LONG)
+    repo.write_executable("evals/naming/v2/deep/b.sh", _LONG)
+    assert "evals/naming/v2/deep/b.sh" in _rows(repo)["stack.shell.profile"][1]
+
+
+def test_bats_tests_alone_make_a_shell_stack(repo: Repo) -> None:
+    repo.write("a/b/c/d/x.bats", "@test 'a' { true; }\n")
+    assert "stack.shell.profile" in _rows(repo)
+
+
 def test_one_long_script_is_a_shell_stack(repo: Repo) -> None:
     repo.write_executable("build.sh", _LONG)
     assert "stack.shell.profile" in _rows(repo)
