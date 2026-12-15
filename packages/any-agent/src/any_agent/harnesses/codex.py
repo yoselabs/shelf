@@ -18,11 +18,11 @@ from child_env import NotFound, find
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
+from any_agent.harnesses import codex_quota
 from any_agent.harnesses import codex_rollout as rollout
 from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
-from any_agent.quota import QuotaReading, quota_windows
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
 from any_agent.usage import count
@@ -30,6 +30,8 @@ from any_agent.watch import Limits
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from any_agent.quota import QuotaReading
 
 RECONNECT_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*(\d+)/(\d+)")  # codex retrying its stream: progress until n == of
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -112,18 +114,7 @@ class CodexHarness(Quiet):
     @override
     def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]:
         """Newest quota report across the last `days` populated rollout dates; no account files are read."""
-        if isinstance(days, bool) or days < 1:
-            msg = "days must be a positive integer"
-            raise ValueError(msg)
-        root = self._home(env) / "sessions"
-        readings = (
-            reading
-            for day in sorted(path for path in root.glob("*/*/*") if path.is_dir())[-days:]
-            for path in sorted(day.glob("rollout-*.jsonl"))
-            for reading in quota_windows(path)
-        )
-        newest = max(readings, key=lambda reading: reading.at, default=None)
-        return (newest,) if newest is not None else ()
+        return codex_quota.read(self._home(env) / "sessions", days)
 
     @override
     def turns(self, path: Path) -> tuple[RolloutTurn, ...]:

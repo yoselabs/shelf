@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.38.0: `Harness.quota(env, days)` → newest-mtime-first Codex rollout scan, stop below newest report timestamp, preserve timestamp ties; unreadable/corrupt rollouts → skip and continue; public API unchanged.
+
 - 0.37.0: `Tool`/`ToolEnd` normalize native file-tool names and carry `paths`/`path`; command events keep full text and IDs. `Harness.observation_only` explicitly marks stream timing; Pi's `secret_event` includes commands and file tools, Codex/OpenCode include file observations. `hook_input` handles Claude and Codex calls with normalized names, paths and refusal IDs; `deny` serves both native hooks. `Harness.quota(env, days)` discovers typed Codex quota with source and window labels; `Harness.turns(path)` reuses typed rollout requests/intervals; unsupported harnesses return empty tuples. `host_conversation(env, kind="", parent_id="")` reads Claude/Codex identity and bounded titles with custom homes and Claude precedence.
 
 - 0.36.0: `LaunchInputs.system` → native Claude/Pi system flag, Codex developer instructions, OpenCode stdin pin (fresh/resume); empty model/effort → omit flags in every harness; fresh Claude session UUID → dashed argv/evidence, invalid UUID → ValueError, resume → opaque. `ClaudeAccess.policy_hook: PolicyHook | None`, `LaunchInputs.read_roots` → Claude hook/settings and additionalDirectories; conflicting raw hooks → ValueError. `CodexAccess.skip_git_repo_check: bool = False` → typed Git trust bypass.

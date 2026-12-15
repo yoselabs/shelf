@@ -35,7 +35,8 @@ each window has `name`, `label`, `used_percent`, `window_minutes`, `resets_at` (
 `Harness.turns(path: Path) -> tuple[RolloutTurn, ...]` reads Codex model requests using the existing rollout parser:
 `at`, `usage: Usage`, `model`, `duration` (seconds since the previous usage report, not inference latency).
 Claude, Pi and OpenCode currently return empty tuples for both readers. Missing quota stores yield no readings;
-unreadable files raise for the caller to handle. Existing `quota_windows` and `rollout_turns` remain the explicit file readers.
+quota discovery skips unreadable/corrupt rollouts and scans newest mtime first, stopping below the newest report timestamp.
+Timestamp ties keep the first report in date/file order. Explicit `quota_windows` and `rollout_turns` file readers still raise on I/O errors.
 
 `host_conversation(env: Mapping[str, str], kind: str = "", parent_id: str = "") -> HostConversation | None`
 returns `kind`, `parent_id`, `title`. With no explicit pair it discovers `CLAUDE_CODE_SESSION_ID` before `CODEX_THREAD_ID`;
