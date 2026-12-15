@@ -1,16 +1,18 @@
 """Commit messages written by platform code from text it does not trust.
 
 Text from outside (a task title, a branch's commit subject, an agent's answer) is turned into ONE printable line before it enters a
-message: a control, format, surrogate, private-use or unassigned character, and every line or paragraph separator, becomes a space, so
-no input can add a line, a paragraph or a trailer. Trailers are only ever the message's last paragraph, written by the caller's code,
+message: ANSI sequences vanish; a control, format, surrogate, private-use or unassigned character, and every line or paragraph
+separator, becomes a space, so no input can add a line, a paragraph or a trailer. Trailers are only ever the message's last
+paragraph, written by the caller's code,
 never by the model: a convention that depends on a model typing a line is not a mechanism.
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import TYPE_CHECKING, Final
+
+from any_printable import one_line, title_line
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -23,31 +25,11 @@ _KEY: Final = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
 _TRAILER_LINE: Final = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S")
 
 
-def one_line(text: str, cap: int = 300) -> str:
-    """``text`` as one printable line of at most ``cap`` characters: each character of Unicode category C* becomes a space, then every
-    run of whitespace (line and paragraph separators included) becomes one space."""
-    kept = "".join(" " if unicodedata.category(char).startswith("C") else char for char in text)
-    return " ".join(kept.split())[:cap].rstrip()
-
-
 def _plain(subject: str) -> str:
     """``subject`` without leading autosquash words, in any case (``fixup! squash! x`` is ``x``): ``one_line`` text only."""
     while (word := subject.split(" ", 1)[0].lower()) in AUTOSQUASH:
         subject = subject[len(word) :].lstrip()
     return subject
-
-
-def title_line(text: str, cap: int, tail: str = "") -> str:
-    """``text`` as one printable line that, with ``tail``, fits ``cap`` characters: a longer one is cut at a word boundary and ends in
-    an ellipsis (one word longer than the room is cut, then the ellipsis). ``tail`` is never cut: one so long that fewer than 2
-    characters of room are left still follows 2 of the text, so the line then exceeds ``cap``."""
-    line, room = one_line(text, 10**6), max(cap - len(tail), 2)
-    if len(line) <= room:
-        return line + tail
-    cut = line[: room - 1]
-    if line[room - 1] != " " and " " in cut:
-        cut = cut.rsplit(" ", 1)[0]
-    return cut.rstrip() + "\u2026" + tail
 
 
 def _trailer_lines(trailers: Iterable[tuple[str, str]]) -> list[str]:

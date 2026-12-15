@@ -263,7 +263,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.38.1"
+version = "0.38.2"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },
@@ -3297,9 +3297,10 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.36.1"
+version = "0.36.2"
 source = { editable = "packages/git-porcelain" }
 dependencies = [
+    { name = "any-printable" },
     { name = "child-env" },
     { name = "stream-proc" },
 ]
@@ -3314,6 +3315,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "any-printable", editable = "packages/any-printable" },
     { name = "child-env", editable = "packages/child-env" },
     { name = "stream-proc", editable = "packages/stream-proc" },
 ]

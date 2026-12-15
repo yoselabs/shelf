@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import stream_proc
-from any_printable import strip_ansi
+from any_printable import one_line, strip_ansi
 from app_dirs import tool_home
 from child_env import NotFound, find
 
@@ -443,7 +443,7 @@ class CodexHarness(Quiet):
         if r.timed_out:
             return None, f"{self.EXE} login check failed: timeout"
         text = r.text + r.err_text
-        return r.exit == 0 and "not logged" not in text.lower(), text.strip()[:120]
+        return r.exit == 0 and "not logged" not in text.lower(), one_line(text, 120)
 
     @staticmethod
     def device_login_prompt(text: str) -> tuple[str | None, str | None]:
