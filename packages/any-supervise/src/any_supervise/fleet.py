@@ -9,6 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
+from any_printable import one_line
 from child_env import build_env
 from process_lock import LockHeldError, ProcessLock
 from stream_proc import IdentityUnavailableError, alive, capture, spawn_detached, stop_pid
@@ -55,7 +56,7 @@ def current_version(spec: Spec, host: Host) -> str:
     got = capture(spec.version_cmd, cwd=spec.version_cwd, env=build_env(host.environ), timeout=VERSION_TIMEOUT_S)
     version = got.text.strip()
     if got.exit != 0 or not version:
-        msg = f"version_cmd {list(spec.version_cmd)} in {spec.version_cwd}: exit {got.exit}, {got.err_text.strip()[:300] or 'no output'}"
+        msg = f"version_cmd {list(spec.version_cmd)} in {spec.version_cwd}: exit {got.exit}, {one_line(got.err_text, 300) or 'no output'}"
         raise VersionProbeError(msg)
     return version
 

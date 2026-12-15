@@ -66,6 +66,7 @@ def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
     assert done.returncode == 0
 
 
+@pytest.mark.slow(budget=60, reason="starts a real gate CLI and child step: 22 s under a loaded gate")
 def test_a_failing_step_fails_the_gate_and_prints_its_log_and_marks_it(fake: str) -> None:
     done = _steps(fake, "ok", "fail")
     assert done.returncode == 1
@@ -75,6 +76,7 @@ def test_a_failing_step_fails_the_gate_and_prints_its_log_and_marks_it(fake: str
     assert "ok output" not in done.stderr  # a passing step's output stays in its log
 
 
+@pytest.mark.slow(budget=60, reason="starts a real gate CLI and a deliberately slow child step: 27 s under load")
 def test_a_step_over_its_budget_is_marked_and_a_slow_gate_is_warned_about(fake: str) -> None:
     done = _steps(fake, "slow", "ok", GATE_STEP_BUDGET="1", GATE_BUDGET="1")
     assert done.returncode == 0
@@ -223,6 +225,7 @@ def test_a_failed_thread_start_stops_the_started_steps_and_does_not_hang(monkeyp
     assert stopper.is_set()
 
 
+@pytest.mark.slow(budget=60, reason="starts a real gate CLI and child steps: 22 s under a loaded gate")
 def test_a_false_value_leaves_fail_fast_off(fake: str) -> None:
     done = _steps(fake, "slow", "fail", GATE_FAIL_FAST="0")
     assert "not judged" not in done.stderr
@@ -232,6 +235,7 @@ def test_a_step_named_twice_is_refused(fake: str) -> None:
     assert _steps(fake, "ok", "ok").returncode == 2
 
 
+@pytest.mark.slow(budget=60, reason="starts a real gate CLI and child steps: 25 s under a loaded gate")
 def test_every_step_says_in_one_line_why_it_runs(fake: str) -> None:
     done = _steps(fake, "ok", "skip")
     assert "ok   ok 0s | declares no inputs\n" in done.stderr

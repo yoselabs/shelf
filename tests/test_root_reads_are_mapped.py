@@ -22,5 +22,6 @@ def test_no_test_names_a_mapped_root_file_its_package_is_not_mapped_for() -> Non
     assert reads_audit.audit(ROOT) == []
 
 
+@pytest.mark.slow(budget=60, reason="a static scan of every repo test's input paths: 24 s under a loaded gate")
 def test_every_repo_test_is_keyed_for_what_it_names() -> None:
     assert reads_audit.audit_repo_tests(ROOT) == []

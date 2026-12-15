@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import override
 
 import stream_proc
+from any_printable import one_line
 from app_dirs import data_dir, tool_home
 from child_env import NotFound, find
 
@@ -325,9 +326,9 @@ class OpenCodeHarness(Quiet):
 
     def _denials(self, tool: str, inp: dict[str, Json], out: str) -> list[ev.HarnessEvent]:
         if "prevents you from using this specific tool call" in out:
-            d = ev.Denied(tool=tool, input=inp, kind="policy", reason=out.strip()[:300])
+            d = ev.Denied(tool=tool, input=inp, kind="policy", reason=one_line(out, 300))
         elif "Operation not permitted" in out and not box.network_refusal(out):
-            d = ev.Denied(tool=tool, input=inp, kind="sandbox_limit", reason=out.strip()[:300])
+            d = ev.Denied(tool=tool, input=inp, kind="sandbox_limit", reason=one_line(out, 300))
         else:
             return []
         self.evidence.denials.append(d)

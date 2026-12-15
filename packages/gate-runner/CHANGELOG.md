@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- 0.14.1: measured subprocess integration scenarios carry explicit slow-test budgets; runtime behavior unchanged.
+
 - Green record after a queue (ogy-3o42m): `steps` notes the tree again once it holds its gate slot (new `GateState.holding()`, only when `start` noted one); `start` ran before the wait, so any edit during a queued gate voided its pass and the push hook ran the gate again; additive, no signature changed.
 - Independent done-gate (tl move): new `gate_runner.done` (`Outcome`, `CheckResult`, `Check`, `Command`, `run_suite`, `Claim`, `Verdict`, `DoneGate`, `DoneDoor`); additive, nothing removed. A `Verdict` is built only by `DoneGate.judge`; `done` is written only through `DoneDoor.finish`.
 - Gate slots beside older gates (shelf-j0sl.1): `hold()` takes `any_lease.OwnLimit(slots)` and never reads or writes `<root>/gate.limit` (gates on older code declare 1 there and raise on any other number); the mismatch fallback line is gone; needs any-lease 0.5 (`OwnLimit`), dependency floor `any-lease>=0.5,<1`

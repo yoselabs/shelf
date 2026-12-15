@@ -263,7 +263,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.38.2"
+version = "0.38.3"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },
@@ -300,8 +300,11 @@ dev = [
 
 [[package]]
 name = "any-agent-session"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/any-agent-session" }
+dependencies = [
+    { name = "any-printable" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -311,6 +314,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "any-printable", editable = "packages/any-printable" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1338,9 +1342,10 @@ dev = [
 
 [[package]]
 name = "any-supervise"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/any-supervise" }
 dependencies = [
+    { name = "any-printable" },
     { name = "atomic-io" },
     { name = "child-env" },
     { name = "process-lock" },
@@ -1356,6 +1361,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "any-printable", editable = "packages/any-printable" },
     { name = "atomic-io", editable = "packages/atomic-io" },
     { name = "child-env", editable = "packages/child-env" },
     { name = "process-lock", editable = "packages/process-lock" },
@@ -3207,7 +3213,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.14.0"
+version = "0.14.1"
 source = { editable = "packages/gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3244,9 +3250,10 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.4.1"
+version = "0.4.2"
 source = { editable = "packages/gate-runner-python" }
 dependencies = [
+    { name = "any-printable" },
     { name = "child-env" },
     { name = "content-digest" },
     { name = "gate-runner" },
@@ -3269,6 +3276,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "any-printable", editable = "packages/any-printable" },
     { name = "child-env", editable = "packages/child-env" },
     { name = "content-digest", editable = "packages/content-digest" },
     { name = "gate-runner", editable = "packages/gate-runner" },

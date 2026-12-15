@@ -802,9 +802,15 @@ modules = [
     "yaml_merge",
 ]
 ignore_imports = [
-    # Commit messages, login diagnostics and failure grouping share any-printable's text safety.
+    # Display diagnostics, titles and commit messages share any-printable's text safety.
     "git_porcelain.commit_message -> any_printable",
     "any_agent.harnesses.codex -> any_printable",
+    "any_agent.harnesses.claude -> any_printable",
+    "any_agent.harnesses.opencode -> any_printable",
+    "any_agent_session.session -> any_printable",
+    "any_supervise.fleet -> any_printable",
+    "gate_runner_python.graph -> any_printable",
+    "gate_runner_python.select -> any_printable",
     "any_failure_fp.fingerprint -> any_printable",
     "any_local_service.access -> asgi_gate",
     "verbs._problem -> a2effect",

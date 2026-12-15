@@ -6,6 +6,9 @@ import json
 import stat
 import tempfile
 from pathlib import Path
+from unittest import mock
+
+from stream_proc import Captured
 
 from any_agent import events as ev
 from any_agent._json import obj
@@ -13,6 +16,16 @@ from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
 from any_agent.protocol import LaunchInputs
 
 HERE = Path(__file__).resolve().parent
+
+
+def test_login_diagnostic_is_one_safe_bounded_line():
+    raw = "\x1b[31mnot logged in\x1b[0m\ntry\x00again " + "x" * 200
+    with (
+        mock.patch("any_agent.harnesses.claude.find") as find,
+        mock.patch("any_agent.harnesses.claude.stream_proc.capture", return_value=Captured(1, raw.encode(), b"", 0, False)),
+    ):
+        find.return_value.path = Path("/fake/claude")
+        assert ClaudeHarness(env={}).login_probe(5) == (None, ("not logged in try again " + "x" * 200)[:120])
 
 
 def stream(name):

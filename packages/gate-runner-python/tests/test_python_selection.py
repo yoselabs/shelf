@@ -5,10 +5,12 @@ from __future__ import annotations
 import os
 import subprocess
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import gate_runner_python as affected
 import pytest
 from gate_runner_python import Rules, graph, select
+from stream_proc import Captured
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,6 +22,26 @@ def _member(repo: Path, directory: str, deps: tuple[str, ...] = (), *, plugin: b
     listed = ", ".join(f'"{d}>=0.1"' for d in deps)
     entry = '\n[project.entry-points.pytest11]\nx = "x"\n' if plugin else ""
     (pkg / "pyproject.toml").write_text(f'[project]\nname = "{directory}"\ndependencies = [{listed}]\n{entry}')
+
+
+def test_export_failure_diagnostic_is_one_safe_bounded_line(repo: Path) -> None:
+    raw = "\x1b[31mexport failed\x1b[0m\ntry\x00again " + "x" * 300
+    with (
+        mock.patch("gate_runner_python.graph.capture", return_value=Captured(1, b"", raw.encode(), 0, False)),
+        pytest.raises(graph.ExportError) as error,
+    ):
+        graph.package_exports(repo, ["base"])
+    assert str(error.value) == "uv export --package base failed: " + ("export failed try again " + "x" * 300)[:200]
+
+
+def test_git_failure_diagnostic_is_one_safe_bounded_line(repo: Path) -> None:
+    raw = "\x1b[31mgit failed\x1b[0m\ntry\x00again " + "x" * 300
+    with (
+        mock.patch("gate_runner_python.select.capture", return_value=Captured(128, raw.encode(), b"", 0, False)),
+        pytest.raises(RuntimeError) as error,
+    ):
+        select._git(repo, "status")
+    assert str(error.value) == "git status failed (128): " + ("git failed try again " + "x" * 300)[:200]
 
 
 RULES = """

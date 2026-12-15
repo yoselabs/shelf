@@ -25,6 +25,18 @@ HERE = Path(__file__).resolve().parent
 GOLD = HERE / "golden"
 
 
+@pytest.mark.parametrize(
+    "reason,kind",
+    [("prevents you from using this specific tool call", "policy"), ("Operation not permitted", "sandbox_limit")],
+)
+def test_denial_reason_is_one_safe_bounded_line(reason, kind):
+    h = OpenCodeHarness(Profile(), env={})
+    raw = "\x1b[31m" + reason + "\x1b[0m\ntry\x00again " + "x" * 400
+    events = h._denials("bash", {}, raw)
+    assert events == [ev.Denied(tool="bash", input={}, kind=kind, reason=(reason + " try again " + "x" * 400)[:300])]
+    assert h.evidence.denials == events
+
+
 def lines(name):
     return (GOLD / name).read_text().splitlines()
 

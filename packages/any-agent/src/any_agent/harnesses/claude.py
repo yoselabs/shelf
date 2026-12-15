@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import override
 
 import stream_proc
+from any_printable import one_line
 from app_dirs import tool_home
 from child_env import NotFound, find
 
@@ -391,4 +392,4 @@ class ClaudeHarness(Quiet):
             logged_in = json.loads(r.out).get("loggedIn")
         except (ValueError, AttributeError):
             logged_in = None
-        return (logged_in if isinstance(logged_in, bool) else None), (r.text + r.err_text).strip()[:120]
+        return (logged_in if isinstance(logged_in, bool) else None), one_line(r.text + r.err_text, 120)

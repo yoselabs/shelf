@@ -2,7 +2,7 @@
 name = "any-supervise"
 kind = "any-lib"
 tier = "T1"
-release = "any-supervise-v0.1.0"
+release = "any-supervise-v0.1.1"
 capability = "Stop hand-tracking long-lived worker processes: a TOML spec of workers and replicas, one state file per replica (pid plus process start time, so a recycled pid is never signalled), and up / status / roll / down / logs where status flags a replica STALE when the code version it started on differs from the one a version command prints now, and roll restarts replicas one at a time so a lane with count > 1 never drops to zero."
 implementation = "ours"
 status = "candidate"

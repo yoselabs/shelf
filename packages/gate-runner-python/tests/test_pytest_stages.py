@@ -24,6 +24,7 @@ def _run(root: Path, *paths: str, **kw: object):
     return run_tests(list(paths) or ["."], cwd=root, **{"env": os.environ, **kw})  # type: ignore[arg-type]
 
 
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins: 32 s under a loaded gate")
 def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n")
     outcome = _run(root)
@@ -31,6 +32,7 @@ def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:
     assert [s.name for s in outcome.stages] == ["parallel"]
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 22 s under a loaded gate")
 def test_a_failing_test_makes_the_outcome_not_ok(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert False\n")
     outcome = _run(root)
@@ -48,6 +50,7 @@ def test_serial_tests_run_after_the_parallel_ones_in_a_stage_of_their_own(projec
     assert outcome.ok
 
 
+@pytest.mark.slow(budget=90, reason="starts real parallel and quarantine pytest stages with sandbox plugins: 28 s under load")
 def test_a_failing_quarantined_test_is_reported_and_never_blocks(project: Callable[..., Path]) -> None:
     root = project(
         a="import pytest\n\n@pytest.mark.quarantine\ndef test_flaky():\n    assert False\n\ndef test_fine():\n    assert True\n",
@@ -128,6 +131,7 @@ def test_the_repos_own_marker_default_still_holds_in_every_stage(project: Callab
     assert outcome.tests == 1
 
 
+@pytest.mark.slow(budget=90, reason="starts real pytest at the lowest process priority: 37 s under a loaded gate")
 def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]) -> None:
     base = os.nice(0)
     if base >= _LOWEST_PRIORITY:

@@ -43,4 +43,4 @@ top-level path (a string constant, an import of a workspace package or `tools`) 
 selects its lane through a pytest plugin, not `-m`, so the repo's own `-m` default stays in force. A stage over the wall or idle limit has its
 whole process tree stopped. The repo declares the `serial` and `quarantine` markers itself.
 
-Selection is stdlib only and shells out to `uv` and `git`; the runner uses `gate-runner` (box sizing) and `stream-proc` (the limits).
+Selection shells out to `uv` and `git`; diagnostics use `any-printable`. The runner uses `gate-runner` (box sizing) and `stream-proc` (the limits).
