@@ -23,6 +23,17 @@ GOLDEN = HERE / "golden"
 NAMES = sorted(p.name[len("codex_") : -len(".jsonl")] for p in GOLDEN.glob("codex_*.jsonl"))
 
 
+@pytest.mark.parametrize("escapes", [("\x1b[31m", "\x1b[0m"), ("\x1b]0;hidden\x07", "\x1bM"), ("\x1b]0;hidden\x1b\\", "\x1b]0;unfinished")])
+def test_device_login_prompt_ignores_terminal_sequences(escapes):
+    before, after = escapes
+    prompt = f"{before}https://auth.example/device{after}\nABCD-1234"
+    # An unterminated OSC consumes the rest of the prompt, including any apparent code.
+    assert CodexHarness.device_login_prompt(prompt) == (
+        "https://auth.example/device",
+        None if after == "\x1b]0;unfinished" else "ABCD-1234",
+    )
+
+
 def lines_of(name):
     return (GOLDEN / f"codex_{name}.jsonl").read_text().splitlines()
 

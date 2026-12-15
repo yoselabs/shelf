@@ -1,6 +1,6 @@
 [project]
 name = "any-printable"
-version = "0.1.0"
+version = "0.2.0"
 description = "Printable text, standard library only: find the first character that is not printable, and turn untrusted text (a person's or an agent's) into one safe line, a capped block, or a title that fits a width, so no control, format or line-separator character reaches a terminal, a commit message or a tracker comment."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

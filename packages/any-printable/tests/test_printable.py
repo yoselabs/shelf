@@ -2,12 +2,53 @@
 
 from __future__ import annotations
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from any_printable import Unprintable, block, check, one_line, title_line
+from any_printable import Unprintable, block, check, one_line, strip_ansi, title_line
 
 HOSTILE = "a\x00b\x1b[31mc\u202ed\u2028e\ud800f\ue000g\u0378h\r\ni"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("\x1b[31mred\x1b[0m", "red"),
+        ("a\x1b[2J\x1b[1;5Hb\x1b[?25l", "ab"),
+        ("a\x1b[1:2m\x1b[ q\x1b[0~b", "ab"),
+        ("a\x1b]0;title\x07b", "ab"),
+        ("a\x1b]0;title\x1b\\b", "ab"),
+        ("a\x1b]0;unfinished\nsecret", "a"),
+        ("a\x1b]0;multi\nline\x1bXtitle\x07b", "ab"),
+        ("a\x1b@\x1bM\x1b_b", "ab"),
+        ("a\x1bb", "a\x1bb"),
+        ("\x1b", "\x1b"),
+        ("plain café\n\ttext\x00", "plain café\n\ttext\x00"),
+        ("", ""),
+    ],
+)
+def test_strip_ansi_removes_sequences_and_preserves_other_text(text: str, expected: str) -> None:
+    assert strip_ansi(text) == expected
+
+
+@given(
+    st.text(alphabet=st.characters(exclude_characters="\x1b")),
+    st.sampled_from(["\x1b[31m", "\x1b[2J", "\x1b]0;title\x07", "\x1b]0;title\x1b\\", "\x1bM"]),
+)
+def test_strip_ansi_preserves_arbitrary_text_around_inserted_sequences(text: str, sequence: str) -> None:
+    middle = len(text) // 2
+    assert strip_ansi(text[:middle] + sequence + text[middle:]) == text
+    assert strip_ansi(text) == text
+
+
+def test_printable_views_remove_ansi_before_reducing_text() -> None:
+    text = "\x1b[31mred\x1b[0m"
+    assert one_line(text) == "red"
+    assert block(text) == "red"
+    assert title_line(text, 20) == "red"
+    assert one_line("a\x1b") == "a"
+    assert block("a\x1b]0;hidden\nsecret\x07b\nc") == "ab\nc"
 
 
 def test_check_names_the_first_offender_and_lets_plain_whitespace_pass() -> None:
@@ -17,7 +58,7 @@ def test_check_names_the_first_offender_and_lets_plain_whitespace_pass() -> None
 
 
 def test_one_line_turns_every_c_character_and_whitespace_run_into_one_space() -> None:
-    assert one_line(HOSTILE) == "a b [31mc d e f g h i"
+    assert one_line(HOSTILE) == "a bc d e f g h i"
     assert one_line("  lots \n of\u2029space  ") == "lots of space"
 
 

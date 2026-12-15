@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 
-__all__ = ["Unprintable", "block", "check", "one_line", "title_line"]
+__all__ = ["Unprintable", "block", "check", "one_line", "strip_ansi", "title_line"]
 
 _ELLIPSIS = "…"
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][\s\S]*?(?:\x07|\x1b\\|\Z)|[@-_])")
 
 
 @dataclass(frozen=True)
@@ -32,20 +34,25 @@ def check(text: str) -> Unprintable | None:
     return None
 
 
+def strip_ansi(text: str) -> str:
+    """Remove CSI, OSC (BEL/ST or end-of-text terminated), and two-byte ESC @-_ sequences; keep other text."""
+    return _ANSI.sub("", text)
+
+
 def one_line(text: str, cap: int = 300) -> str:
     """``text`` as one printable line of at most ``cap`` characters.
 
-    Every control, format, surrogate, private-use or unassigned character becomes a space, then every run of
-    whitespace (line and paragraph separators included) one.
+    ANSI sequences vanish. Every remaining control, format, surrogate, private-use or unassigned character becomes a space,
+    then every run of whitespace (line and paragraph separators included) one.
     """
-    kept = "".join(" " if _category(char).startswith("C") else char for char in text)
+    kept = "".join(" " if _category(char).startswith("C") else char for char in strip_ansi(text))
     return " ".join(kept.split())[:cap].rstrip()
 
 
 def block(text: str, line: int = 2000, total: int = 20000, indent: int = 20) -> str:
     """``text`` for a terminal: each line through :func:`one_line` (at most ``line`` characters), its leading spaces
     kept up to ``indent``, at most ``total`` characters in all (a longer one ends in ``[shortened]``)."""
-    body = "\n".join(each[: len(each) - len(each.lstrip(" "))][:indent] + one_line(each, line) for each in text.split("\n"))
+    body = "\n".join(each[: len(each) - len(each.lstrip(" "))][:indent] + one_line(each, line) for each in strip_ansi(text).split("\n"))
     return body if len(body) <= total else body[:total].rstrip() + "\n[shortened]"
 
 

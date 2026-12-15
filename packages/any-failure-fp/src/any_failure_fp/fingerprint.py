@@ -6,10 +6,11 @@ import hashlib
 import re
 from typing import TYPE_CHECKING, Final
 
+from any_printable import strip_ansi
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-ANSI: Final = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 URL: Final = re.compile(r"\bhttps?://\S+", re.IGNORECASE)
 UUID: Final = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE)
 SHA: Final = re.compile(r"\b[0-9a-f]{7,40}\b", re.IGNORECASE)
@@ -38,7 +39,7 @@ def fingerprint(text: object, *, ids: Mapping[str, re.Pattern[str]] | None = Non
     raw = "" if text is None else str(text)
     if not raw.strip():
         return ""
-    s = ANSI.sub("", raw).lower()
+    s = strip_ansi(raw).lower()
     s = URL.sub(" <url> ", s)
     # Whole paths before sessions and embedded SHAs/UUIDs: Assets/Player2.cs is a path, and
     # /repo/thread-1234abc/Player.cs is one path, not a session plus a sha.

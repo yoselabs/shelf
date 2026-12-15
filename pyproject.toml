@@ -802,6 +802,9 @@ modules = [
     "yaml_merge",
 ]
 ignore_imports = [
+    # Login prompt parsing and failure grouping share any-printable's ANSI removal.
+    "any_agent.harnesses.codex -> any_printable",
+    "any_failure_fp.fingerprint -> any_printable",
     "any_local_service.access -> asgi_gate",
     "verbs._problem -> a2effect",
     "verbs._spec -> a2effect",

@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.38.1: `CodexHarness.device_login_prompt(text)` ANSI removal: local CSI regex → `any_printable.strip_ansi`; OSC and two-byte ESC sequences removed.
+
 - 0.38.0: `Harness.quota(env, days)` → newest-mtime-first Codex rollout scan, stop below newest report timestamp, preserve timestamp ties; unreadable/corrupt rollouts → skip and continue; public API unchanged.
 
 - 0.37.0: `Tool`/`ToolEnd` normalize native file-tool names and carry `paths`/`path`; command events keep full text and IDs. `Harness.observation_only` explicitly marks stream timing; Pi's `secret_event` includes commands and file tools, Codex/OpenCode include file observations. `hook_input` handles Claude and Codex calls with normalized names, paths and refusal IDs; `deny` serves both native hooks. `Harness.quota(env, days)` discovers typed Codex quota with source and window labels; `Harness.turns(path)` reuses typed rollout requests/intervals; unsupported harnesses return empty tuples. `host_conversation(env, kind="", parent_id="")` reads Claude/Codex identity and bounded titles with custom homes and Claude precedence.

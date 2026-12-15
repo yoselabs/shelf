@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from any_failure_fp import fingerprint, head
 
 # A host's own id shape: a prefix, or any hyphenated token holding a digit.
@@ -68,6 +70,19 @@ def test_ansi_urls_and_braces_are_dropped() -> None:
     assert a == fingerprint('fetch http://b.example/z failed {"code": 9}')
     assert "<url>" in a
     assert "<json>" in a
+
+
+@pytest.mark.parametrize("csi", ["\x1b[31m", "\x1b[0m", "\x1b[2J", "\x1b[1;5H", "\x1b[?25l"])
+def test_csi_only_fingerprints_keep_their_existing_output(csi: str) -> None:
+    reason = f"{csi}Build failed on /repo/src/file.py after 42 attempts{csi}"
+    assert fingerprint(reason) == "build failed on <path> after <n> attempts"
+    long_reason = f"{csi}" + "build failed " * 20 + f"{csi}"
+    assert fingerprint(long_reason) == fingerprint("build failed " * 20)
+
+
+@pytest.mark.parametrize("osc", ["\x1b]0;title\x07", "\x1b]0;title\x1b\\", "\x1b]0;unfinished"])
+def test_osc_metadata_no_longer_changes_the_fingerprint(osc: str) -> None:
+    assert fingerprint("build failed" + osc) == "build failed"
 
 
 def test_empty_when_nothing_to_say() -> None:
