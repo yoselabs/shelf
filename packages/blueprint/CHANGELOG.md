@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.43.11
+
+- Verdict change: `layout.blueprint-toml-in-config` now fails a repo that keeps its state in `docs/blueprint/blueprint.toml`
+  (`.config/blueprint.toml` is the one location, shelf-nbmm.2). Corpus repos a2kay and iorlas-task-loop move theirs with
+  `git mv docs/blueprint/blueprint.toml .config/blueprint.toml` when they adopt this release.
+- gate-runner: a gate queued behind the one-gate slot records the tree it judged, so an edit during the wait no longer voids the
+  green record and makes the pre-push hook run the whole gate again (ogy-3o42m); a failed step's block prints whole, never split
+  by another step's line (shelf-1sgi).
 
 - Include deletion, rerender and git-diff advice in part refusals; protect `step-inputs.toml`, name module destination collisions,
   and cache historic bases once. The six historic bases are shelf renders: no consumer base matches; consumers pinned before
