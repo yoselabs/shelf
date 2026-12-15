@@ -460,11 +460,17 @@ def run_and_report(
     """
     say(header(cwd or Path.cwd(), names, why, labels))
     shown: list[str] = []
+    telling = threading.Lock()  # one writer at a time: a failed step's block is never split by another step's line
+
+    def told(line: str) -> None:
+        with telling:
+            say(line)
 
     def land(step: Step) -> None:
         shown.append(step.name)
-        for line in failure_lines(step, labels):
-            say(line)
+        with telling:
+            for line in failure_lines(step, labels):
+                say(line)
 
     report = run_steps(
         names,
@@ -477,7 +483,7 @@ def run_and_report(
         on_done=land,
         opens=opens or hook,
         logs=logs,
-        progress=say,
+        progress=told,
         heartbeat=heartbeat,
         started=started,
         ended=ended,
