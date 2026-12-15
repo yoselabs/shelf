@@ -1,8 +1,9 @@
 """Gate state: the tree a gate passed is remembered, so a push does not run the gate again on exactly that content.
 
 The tree is the content `git add -A` would commit (tracked and untracked files, ignored ones left out) and the upstream merge-base (the
-base the changed-file steps diff against). `start` notes the working tree as the gate begins; `passed` records it as green for a gate
-only when it is still the tree `start` noted, so a file edited during the run records nothing. `green` says whether HEAD's tree passed,
+base the changed-file steps diff against). `start` notes the working tree as the gate begins; `holding` notes it again once the gate has
+its slot (the tree its steps judge); `passed` records it as green for a gate only when it is still the tree last noted, so a file edited
+during the run records nothing. `green` says whether HEAD's tree passed,
 which is the only case a push may skip the gate: any doubt runs it. A rebase onto a new upstream changes the key, so the gate runs again.
 
 The record is a receipt named `gate-<gate>`, keyed `<tree> <base>`, in the shared receipts file: every worktree of a checkout reads it.
@@ -123,6 +124,14 @@ def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
     return f"{tree} {_base(repo, env)}" if tree else None
 
 
+def _has_note(path: Path) -> bool:
+    try:
+        path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    return True
+
+
 class GateState:
     """The trees `repo`'s gates passed, kept as receipts. `env` is the environment git runs in and `PRE_COMMIT_TO_REF` is read from."""
 
@@ -141,6 +150,25 @@ class GateState:
             return
         try:
             path.write_text(key + "\n")
+        except OSError:
+            path.unlink(missing_ok=True)
+
+    def holding(self) -> None:
+        """The gate holds its slot and is about to read the tree: replace `start`'s note with the tree as it is now, if `start` noted one.
+
+        `start` runs before the gate queues, and a gate can queue for tens of minutes while its owner keeps editing; every step judges the
+        tree that stands when the slot is won, so that is the tree to record. An edit after this point still voids the pass. A gate `start`
+        never began (a bare `steps`) notes nothing, and a tree git cannot read drops the note.
+        """
+        path = _own_path(self._repo, self._env, START)
+        if path is None or not _has_note(path):  # no note: `start` never ran, so there is nothing to replace
+            return
+        key = working_key(self._repo, self._env)
+        try:
+            if key is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_text(key + "\n")
         except OSError:
             path.unlink(missing_ok=True)
 

@@ -309,6 +309,14 @@ def _steps(args: argparse.Namespace) -> int:
         return BUSY
 
 
+def _judged_files(repo: Path, receipts: Receipts | None) -> dict[str, str] | None:
+    """The tree the steps will judge, noted as the one to record: `start` ran before the queue, and the owner may have edited during it."""
+    if receipts is None:
+        return None
+    GateState(repo, receipts, os.environ).holding()
+    return inputs.files_of(repo, os.environ)
+
+
 def _gate_held(
     args: argparse.Namespace,
     repo: Path,
@@ -322,7 +330,7 @@ def _gate_held(
 ) -> int:
     """The gate with the slot held: decide what to skip, run the steps, record what passed."""
     receipts = _receipts(None, repo)
-    files = inputs.files_of(repo, os.environ) if receipts is not None else None
+    files = _judged_files(repo, receipts)
     skip, why = _decide(args, repo, receipts, files)  # after the wait: what changed while queued is judged too
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None

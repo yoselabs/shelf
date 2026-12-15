@@ -12,7 +12,9 @@ import sys
 from typing import TYPE_CHECKING, Protocol
 
 import pytest
+from any_lease import Leases
 from gate_runner import GateState, Receipts
+from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -210,3 +212,45 @@ def test_the_push_hook_with_no_commit_reading_step_skips_as_before(repo: Git, tm
     _record(repo, receipts)
     pushed = _push_with_runner(repo, receipts, PRE_COMMIT_TO_REF=repo.git("rev-parse", "HEAD"))
     assert (pushed.returncode, pushed.stdout) == (0, "")
+
+
+def test_a_gate_that_queued_records_the_tree_it_judged_not_the_tree_before_the_wait(repo: Git, tmp_path: Path) -> None:
+    """The incident: a gate noted the tree, queued for tens of minutes, the owner kept editing, and the green pass was never recorded."""
+    fake = tmp_path / "fake-just"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    env = {k: v for k, v in {**os.environ, **repo.env}.items() if k != LEASED_ENV}
+    receipts = tmp_path / "receipts.json"
+    gate = ["--repo", str(repo.root), "--receipts", str(receipts)]
+    steps = [sys.executable, "-m", "gate_runner", "steps", "--runner", str(fake), "--repo", str(repo.root)]
+    steps += ["--lease-root", str(tmp_path / "leases"), "--gate-slots", "1", "--gate-wait", "30", "--all", "a"]
+    held = Leases(tmp_path / "leases").acquire(GATE_LEASE, 1, label="another gate")
+    subprocess.run([sys.executable, "-m", "gate_runner", "start", *gate], cwd=repo.root, env=env, check=True)
+    queued = subprocess.Popen(steps, cwd=repo.root, env=env, stderr=subprocess.PIPE, text=True)
+    try:
+        assert queued.stderr is not None
+        while "waiting for a gate slot" not in queued.stderr.readline():
+            pass
+        repo.write("edited_while_queued.py", "y = 2\n")  # the owner edits while the gate waits
+    finally:
+        held.release()
+    assert queued.wait(timeout=60) == 0
+    queued.stderr.close()
+    passed = [sys.executable, "-m", "gate_runner", "passed", "--gate", "check", *gate]
+    recorded = subprocess.run(passed, cwd=repo.root, env=env, capture_output=True, text=True, check=True)
+    assert "nothing recorded" not in recorded.stderr
+    repo.commit("the queued edit")
+    assert GateState(repo.root, Receipts(receipts), repo.env).green("check")
+
+
+def test_a_bare_steps_run_notes_no_tree(repo: Git, state: GateState) -> None:
+    state.holding()  # `start` never ran
+    assert not state.passed("check")
+
+
+def test_an_edit_after_the_gate_won_its_slot_still_voids_the_pass(repo: Git, state: GateState) -> None:
+    state.start()
+    repo.write("before_the_wait_ended.py", "z = 3\n")
+    state.holding()
+    repo.write("after.py", "w = 4\n")
+    assert not state.passed("check")
