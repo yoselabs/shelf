@@ -19,6 +19,12 @@ CLAUDE_ID = "7e30e21f-4ede-493b-bfb2-252639e0ad52"
 CODEX_ID = "01a23d00-b662-70f3-8854-98d1f173ac5e"
 
 
+def test_title_cleaning_removes_terminal_sequences_and_keeps_local_policy() -> None:
+    assert clean("\x1b[31mFix:\x1b[0m the\x00gate\nnow") == "Fix - the gate now"
+    assert clean("x" * 61) == "x" * 59 + "…"
+    assert clean("x" * 60) == "x" * 60
+
+
 def _transcript(home: Path, lines: list[dict[str, str]], project: str = "-repo") -> Path:
     path = home / ".claude" / "projects" / project / f"{CLAUDE_ID}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)

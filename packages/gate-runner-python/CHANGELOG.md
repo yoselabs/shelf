@@ -6,6 +6,12 @@
 - `run_tests` drops `PYTHONDONTWRITEBYTECODE` from the environment of every pytest process (agent hosts set it; each child Python then recompiled every import on every start, about 2x CPU on a2kay's server-starting tests, a2kay-8dei). Every other variable passes through unchanged.
 - The reads audit counts `git rev-parse --show-toplevel`, `--show-cdup` and `--git-common-dir` in a file that spawns a subprocess as a hop to the repo root, so a test cannot read root files unseen by asking git for the root.
 
+## 0.4.2
+
+- Measured pytest subprocess scenarios carry explicit slow-test budgets; their assertions and runtime behavior are unchanged.
+
+- Failed uv exports and git commands use `any_printable.one_line` for their diagnostics, keeping the 200-character caps and exception types; terminal sequences vanish, controls and line breaks become spaces.
+
 ## 0.4.1
 
 - Compact test output keeps the red run's full log: it is written beside its name and takes it only when the run failed (a green retry no longer overwrites it), and the held-back note shows the first failure's head, so the gate's kept log carries a real assertion.

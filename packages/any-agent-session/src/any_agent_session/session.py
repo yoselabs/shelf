@@ -6,9 +6,10 @@ happen here. Every lookup is best effort: a file that is missing or unreadable l
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
+
+from any_printable import one_line
 
 from any_agent_session import claude, codex
 
@@ -58,5 +59,6 @@ def current(env: Mapping[str, str], *, home: Path, user: str, host: str, cwd: Pa
 
 def clean(title: str) -> str:
     """One line of at most `TITLE_MAX` characters with no `:`, so a reader that splits a label on `:` keeps it whole."""
-    flat = re.sub(r"\s+", " ", title.replace(":", " -")).strip()
+    colon_free = title.replace(":", " -")
+    flat = one_line(colon_free, len(colon_free))
     return flat if len(flat) <= TITLE_MAX else flat[: TITLE_MAX - 1].rstrip() + "…"

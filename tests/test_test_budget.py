@@ -23,8 +23,10 @@ def test_under():
 
 
 @pytest.fixture
-def small_budget(pytester: pytest.Pytester) -> None:
-    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\ntest_budget_s = 0.1\n")
+def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Nested sessions exercise the explicitly loaded budget plugin, without unrelated plugins' session-start work.
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    pytester.makeini("[pytest]\ntest_budget_s = 0.1\n")
 
 
 def test_an_unmarked_test_over_budget_fails_and_a_marked_one_passes(pytester: pytest.Pytester, small_budget: None) -> None:

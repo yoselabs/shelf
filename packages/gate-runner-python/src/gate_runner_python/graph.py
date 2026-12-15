@@ -18,6 +18,7 @@ import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from any_printable import one_line
 from content_digest import digest_text
 from stream_proc import capture
 
@@ -86,7 +87,7 @@ def package_exports(repo: Path, packages: list[str]) -> dict[str, str]:
         cmd += ["--no-emit-workspace", "--no-hashes", "--no-header", "--no-annotate", "-q"]
         done = capture(cmd, cwd=repo, timeout=TOOL_TIMEOUT)
         if done.exit:
-            message = f"uv export --package {names[directory]} failed: {done.err_text.strip()[:200]}"
+            message = f"uv export --package {names[directory]} failed: {one_line(done.err_text, 200)}"
             raise ExportError(message)
         hashes[directory] = digest_text(done.text, length=64)
     return hashes

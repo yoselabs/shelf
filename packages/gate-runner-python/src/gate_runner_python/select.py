@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from any_printable import one_line
 from gate_runner import changed as gate_changed
 from gate_runner.plan import too_wide
 from gate_runner.state import working_tree
@@ -279,7 +280,7 @@ def _git(repo: Path, *args: str) -> str:
     """What git prints; a failed git raises (it never means "no changes")."""
     done = capture(["git", *args], cwd=repo, timeout=GIT_TIMEOUT)
     if done.exit != 0:
-        message = f"git {' '.join(args)} failed ({done.exit}): {done.text.strip()[:200]}"
+        message = f"git {' '.join(args)} failed ({done.exit}): {one_line(done.text, 200)}"
         raise RuntimeError(message)
     return done.text
 

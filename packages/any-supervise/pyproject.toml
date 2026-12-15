@@ -1,12 +1,13 @@
 [project]
 name = "any-supervise"
-version = "0.1.0"
+version = "0.1.1"
 description = "Keep a fleet of detached worker processes honest: a TOML spec, one state file per replica (pid + process start time, so a recycled pid is never signalled), up / status / roll / down / logs, and stale-code detection that needs no cooperation from the worker (a version command's output against the one recorded at start). Rolling restarts keep a lane alive."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
+    "any-printable>=0.2.0,<1",
     "atomic-io>=0.3,<1",
     "child-env>=0.4,<1",
     "process-lock>=0.4,<1",

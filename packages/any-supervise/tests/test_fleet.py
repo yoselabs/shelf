@@ -11,9 +11,10 @@ import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pytest
-from stream_proc import alive, proc_start, stop_pid
+from stream_proc import Captured, alive, proc_start, stop_pid
 
 from any_supervise import (
     BusyError,
@@ -30,8 +31,8 @@ from any_supervise import (
     status,
     up,
 )
-from any_supervise.fleet import _locked
-from any_supervise.model import SuperviseError
+from any_supervise.fleet import _locked, current_version
+from any_supervise.model import SuperviseError, VersionProbeError
 from any_supervise.store import path_of, read, write
 from any_supervise.testing import ManualClock
 
@@ -112,6 +113,23 @@ def make_fleet(tmp_path: Path) -> Iterator[object]:
 
 
 type Make = Callable[..., Fleet]
+
+
+@pytest.mark.parametrize(
+    "stderr,expected",
+    [
+        ("\x1b[31mbad\x1b[0m\nprobe\x00failed " + "x" * 400, ("bad probe failed " + "x" * 400)[:300]),
+        ("\x1b[31m\x1b[0m\x00", "no output"),
+    ],
+)
+def test_version_failure_diagnostic_is_one_safe_bounded_line(make_fleet: Make, stderr: str, expected: str) -> None:
+    fleet = make_fleet(count=1)
+    with (
+        mock.patch("any_supervise.fleet.capture", return_value=Captured(1, b"", stderr.encode(), 0, False)),
+        pytest.raises(VersionProbeError) as error,
+    ):
+        current_version(fleet.spec, fleet.host)
+    assert str(error.value) == f"version_cmd {list(fleet.spec.version_cmd)} in {fleet.spec.version_cwd}: exit 1, {expected}"
 
 
 def states(fleet: Fleet) -> dict[str, State]:

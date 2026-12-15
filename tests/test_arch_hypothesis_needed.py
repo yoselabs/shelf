@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from any_arch import check, rows
 from any_predictable import rule
 
@@ -201,5 +202,9 @@ NEEDS_A_PROPERTY = rule(
 )
 
 
+@pytest.mark.slow(
+    budget=60,
+    reason="static analysis of every source and test module: 23 s under a loaded gate; a smaller scan misses property obligations",
+)
 def test_every_function_that_needs_a_property_has_one_except_the_rows() -> None:
     check(NEEDS_A_PROPERTY, _ROOT)

@@ -74,6 +74,7 @@ def test_bare_httpx_clients_live_only_in_the_two_owners_and_listed_tests() -> No
     assert _violations(_PACKAGES) == set(), "a bare httpx client outside mcp-call/verbs: use http-fetch or state why here"
 
 
+@pytest.mark.slow(budget=60, reason="a static scan of every source and test file to find stale client rows: 25 s under load")
 def test_every_listed_test_file_still_builds_a_client() -> None:
     stale = set(_TEST_FILES) - bare_client_files(_PACKAGES)
     assert stale == set(), f"no longer builds an httpx client: delete its entry: {sorted(stale)}"
@@ -83,6 +84,7 @@ def test_every_listed_test_file_says_why() -> None:
     assert all(reason.startswith("legitimate: ") for reason in _TEST_FILES.values())
 
 
+@pytest.mark.slow(budget=60, reason="a static scan of every source and test file to verify client owners: 26 s under load")
 def test_the_two_owners_do_build_a_client() -> None:
     built = bare_client_files(_PACKAGES)
     for owner in _SOURCE_OWNERS:
