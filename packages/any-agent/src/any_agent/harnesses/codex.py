@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import stream_proc
+from any_printable import strip_ansi
 from app_dirs import tool_home
 from child_env import NotFound, find
 
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     from any_agent.quota import QuotaReading
 
 RECONNECT_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*(\d+)/(\d+)")  # codex retrying its stream: progress until n == of
-ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LOGIN_URL_RE = re.compile(r"https://\S+")
 LOGIN_CODE_RE = re.compile(r"\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b")
 WAITING_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*waiting for network", re.IGNORECASE)  # codex waits for the network by itself
@@ -448,6 +448,6 @@ class CodexHarness(Quiet):
     @staticmethod
     def device_login_prompt(text: str) -> tuple[str | None, str | None]:
         """(link, code) printed by `codex login --device-auth`, either None while it has not printed it yet."""
-        text = ANSI_RE.sub("", text)
+        text = strip_ansi(text)
         m, c = LOGIN_URL_RE.search(text), LOGIN_CODE_RE.search(text)
         return (m.group(0) if m else None), (c.group(0) if c else None)

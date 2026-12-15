@@ -263,9 +263,10 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.38.0"
+version = "0.38.1"
 source = { editable = "packages/any-agent" }
 dependencies = [
+    { name = "any-printable" },
     { name = "app-dirs" },
     { name = "atomic-io" },
     { name = "child-env" },
@@ -282,6 +283,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "any-printable", editable = "packages/any-printable" },
     { name = "app-dirs", editable = "packages/app-dirs" },
     { name = "atomic-io", editable = "packages/atomic-io" },
     { name = "child-env", editable = "packages/child-env" },
@@ -564,8 +566,11 @@ dev = [
 
 [[package]]
 name = "any-failure-fp"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/any-failure-fp" }
+dependencies = [
+    { name = "any-printable" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -575,6 +580,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "any-printable", editable = "packages/any-printable" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1130,7 +1136,7 @@ dev = [
 
 [[package]]
 name = "any-printable"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/any-printable" }
 
 [package.dev-dependencies]

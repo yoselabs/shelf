@@ -1,7 +1,7 @@
 # any-failure-fp
 
 Stop re-writing failure grouping. Normalise a failure reason into a fingerprint, then ask a history of earlier
-failures whether this one is a storm, a streak or a repeat, and how long to wait before the retry. Stdlib only.
+failures whether this one is a storm, a streak or a repeat, and how long to wait before the retry. Composes `any-printable` for ANSI removal; otherwise standard library only.
 
 ```python
 import re
