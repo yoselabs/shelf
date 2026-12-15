@@ -113,7 +113,7 @@ def test_golden_an_unchanged_tree_starts_no_process_for_a_step_and_asks_git_at_m
 ) -> None:
     runs, gits = _steps(clone, tmp_path, step)
     assert runs == []
-    assert len(gits) <= 11  # git dir, the tree's files (index path, add, ls-files), header 4
+    assert len(gits) <= 12  # git dir, the tree's files (index path, add, ls-files), header 4, the `start` note's path (`GateState.holding`)
 
 
 def test_a_step_whose_inputs_never_passed_runs_though_nothing_changed(fresh: Path, tmp_path: Path) -> None:

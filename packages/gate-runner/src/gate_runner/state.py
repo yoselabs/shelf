@@ -1,8 +1,9 @@
 """Gate state: the tree a gate passed is remembered, so a push does not run the gate again on exactly that content.
 
 The tree is the content `git add -A` would commit (tracked and untracked files, ignored ones left out) and the upstream merge-base (the
-base the changed-file steps diff against). `start` notes the working tree as the gate begins; `passed` records it as green for a gate
-only when it is still the tree `start` noted, so a file edited during the run records nothing. `green` says whether HEAD's tree passed,
+base the changed-file steps diff against). `start` notes the working tree as the gate begins; `holding` notes it again once the gate has
+its slot (the tree its steps judge); `passed` records it as green for a gate only when it is still the tree last noted, so a file edited
+during the run records nothing. `green` says whether HEAD's tree passed,
 which is the only case a push may skip the gate: any doubt runs it. A rebase onto a new upstream changes the key, so the gate runs again.
 
 The record is a receipt named `gate-<gate>`, keyed `<tree> <base>`, in the shared receipts file: every worktree of a checkout reads it.
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from gate_runner.receipts import Receipts
 
 START = "gate-green.start"
+HELD = "held"  # the second line of a note whose gate won its slot: `holding` replaces a note once
 UNJUDGED = "gate-unjudged"  # a step that judged nothing writes why here; `passed` records nothing while it stands
 GIT_TIMEOUT = 600.0  # seconds one git call may take: `add -A` on a large tree is the slow one
 
@@ -123,6 +125,13 @@ def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
     return f"{tree} {_base(repo, env)}" if tree else None
 
 
+def _read_note(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+
+
 class GateState:
     """The trees `repo`'s gates passed, kept as receipts. `env` is the environment git runs in and `PRE_COMMIT_TO_REF` is read from."""
 
@@ -141,6 +150,31 @@ class GateState:
             return
         try:
             path.write_text(key + "\n")
+        except OSError:
+            path.unlink(missing_ok=True)
+
+    def noted(self) -> str | None:
+        """The start note as it stands (the key `start` wrote), or None when `start` has not run."""
+        path = _own_path(self._repo, self._env, START)
+        return _read_note(path) if path is not None else None
+
+    def holding(self, was: str | None) -> None:
+        """The gate holds its slot and will read the tree: replace the start note, as it stood on queueing (`was`), with the tree now.
+
+        `start` runs before the gate queues, and a gate can queue for tens of minutes while its owner keeps editing; every step judges
+        the tree that stands when the slot is won, so that is the tree to record. An edit after this point still voids the pass. Only a note
+        still reading `was` is replaced: no note (`start` never ran, or another run of this worktree already passed and spent it) and a
+        note someone else rewrote are left alone, so this run records nothing it did not note itself.
+        """
+        path = _own_path(self._repo, self._env, START) if was is not None and HELD not in was else None
+        if path is None or _read_note(path) != was:
+            return
+        key = working_key(self._repo, self._env)
+        try:
+            if key is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_text(f"{key}\n{HELD}\n")  # once per `start`: a nested `steps` in this run finds the note held
         except OSError:
             path.unlink(missing_ok=True)
 
@@ -170,7 +204,7 @@ class GateState:
             return False
         if begun is None or not begun.is_file():
             return False
-        noted = begun.read_text().strip()
+        noted = (begun.read_text().splitlines() or [""])[0].strip()  # the key; a held note has a second line
         begun.unlink(missing_ok=True)
         key = working_key(self._repo, self._env)
         if key is None or key != noted:
