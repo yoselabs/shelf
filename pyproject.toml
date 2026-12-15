@@ -802,7 +802,8 @@ modules = [
     "yaml_merge",
 ]
 ignore_imports = [
-    # Login prompt parsing and failure grouping share any-printable's ANSI removal.
+    # Commit messages, login diagnostics and failure grouping share any-printable's text safety.
+    "git_porcelain.commit_message -> any_printable",
     "any_agent.harnesses.codex -> any_printable",
     "any_failure_fp.fingerprint -> any_printable",
     "any_local_service.access -> asgi_gate",

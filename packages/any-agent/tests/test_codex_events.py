@@ -34,6 +34,18 @@ def test_device_login_prompt_ignores_terminal_sequences(escapes):
     )
 
 
+@pytest.mark.parametrize("exit_code", [0, 1])
+@pytest.mark.parametrize("channel", ["text", "err_text"])
+def test_login_diagnostics_are_one_bounded_printable_line(tmp_path, channel, exit_code):
+    exe = tmp_path / "codex"
+    exe.touch(mode=0o755)
+    raw = "\x1b[31mNot logged in\x1b[0m\n\x1b]0;hidden\x07retry\u200b" + "x" * 150
+    captured = mock.Mock(text="", err_text="", exit=exit_code, timed_out=False)
+    setattr(captured, channel, raw)
+    with mock.patch("any_agent.harnesses.codex.stream_proc.capture", return_value=captured):
+        assert CodexHarness(env={"PATH": str(tmp_path)}).login_probe(5) == (False, "Not logged in retry " + "x" * 100)
+
+
 def lines_of(name):
     return (GOLDEN / f"codex_{name}.jsonl").read_text().splitlines()
 

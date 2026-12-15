@@ -68,8 +68,7 @@ def test_only_the_edge_reads_the_process_environment() -> None:
 
 
 def test_the_allowlist_has_no_stale_entries() -> None:
-    readers = {rel for rel in _readers() if not _is_edge(_PACKAGES / rel)}
-    stale = sorted(set(_ALLOWLIST) - readers)
+    stale = sorted(rel for rel in _ALLOWLIST if _is_edge(path := _PACKAGES / rel) or not path.is_file() or not _reads(path))
     assert not stale, f"no longer read the environment, remove them from _ALLOWLIST: {stale}"
 
 
