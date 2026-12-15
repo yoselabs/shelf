@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import plan, shelf_sources, snapshot_patch, upgrade
+from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
 from blueprint.__main__ import main
 from blueprint.model import Profile
 from blueprint.runner import Run
@@ -33,6 +33,10 @@ def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgrade_steps.render, "write", lambda repo: [])
+    monkeypatch.setattr(upgrade_steps.runner, "run_audit", lambda *args, **kwargs: Run(Profile("library", (), (), (), None), "", (), ()))
+    monkeypatch.setattr(upgrade_steps, "convergence_problems", lambda *args: ())
 
 
 def _upgrade_fixture(repo: Path) -> MigrationPlan:
@@ -204,7 +208,10 @@ def test_upgrade_cli_approval_replay_and_errors(
     assert _upgrade_tree(tmp_path) == before
     assert main([*base, "--approve", proposal.digest, "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result == {"wrote": sorted(before), "target": proposal.target, "digest": proposal.digest}
+    assert result["wrote"] == sorted(before)
+    assert result["target"] == proposal.target
+    assert result["digest"] == proposal.digest
+    assert set(result["timings"]) >= {"lock", "sync", "render", "verify", "total"}
     identities = {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in tmp_path.rglob("pyproject.toml")}
     assert main(base) == 0
     assert "nothing to upgrade" in capsys.readouterr().out
@@ -354,7 +361,11 @@ def test_upgrade_preview_never_offers_unusable_approval(
 def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> None:
     proposal = _upgrade_fixture(tmp_path)
     script = (
-        "import sys\nfrom blueprint import shelf_sources\nfrom blueprint.__main__ import main\n"
+        "import sys\nfrom blueprint import shelf_sources, upgrade_steps\nfrom blueprint.__main__ import main\n"
+        "from blueprint.model import Profile\nfrom blueprint.runner import Run\n"
+        # The child cannot inherit the fixture's fakes; only publication and the broken pipe are under test.
+        "upgrade_steps.run_process = lambda *args, **kwargs: None\n"
+        "upgrade_steps.runner.run_audit = lambda *args, **kwargs: Run(Profile('library', (), (), (), None), '', (), ())\n"
         f"shelf_sources.snapshot_tag = lambda: {proposal.target!r}\n"
         f"sys.exit(main(['upgrade', '--repo', {str(tmp_path)!r}, '--approve', {proposal.digest!r}, '--no-git-check']))\n"
     )

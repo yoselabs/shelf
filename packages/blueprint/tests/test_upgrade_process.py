@@ -1,0 +1,116 @@
+"""Upgrade subprocesses receive only permitted environment and have a bounded lifetime."""
+
+from __future__ import annotations
+
+import subprocess
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint import upgrade_steps
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+
+def test_polluted_environment_never_reaches_upgrade_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pollution = dict.fromkeys(
+        (
+            "UV_PROJECT",
+            "UV_WORKING_DIRECTORY",
+            "UV_PROJECT_ENVIRONMENT",
+            "UV_FROZEN",
+            "UV_LOCKED",
+            "UV_NO_SYNC",
+            "VIRTUAL_ENV",
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_NAMESPACE",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_KEY_0",
+            "GIT_CONFIG_VALUE_0",
+            "SECRET_TOKEN",
+            "UV_PYTHON",
+        ),
+        "bad",
+    )
+    allowed = dict.fromkeys(
+        (
+            "PATH",
+            "HOME",
+            "USER",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_RUNTIME_DIR",
+            "UV_OFFLINE",
+            "UV_PYTHON_DOWNLOADS",
+            "UV_INSECURE_HOST",
+            "NETRC",
+            "GIT_SSH_COMMAND",
+            "GIT_SSH",
+            "GIT_ASKPASS",
+            "GIT_TERMINAL_PROMPT",
+            "LANG",
+            "LC_ALL",
+            "LC_TIME",
+            "TMPDIR",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+            "SSH_AUTH_SOCK",
+            "https_proxy",
+            "HTTP_PROXY",
+            "NO_PROXY",
+            "all_proxy",
+            "UV_CACHE_DIR",
+            "UV_INDEX_PRIVATE",
+            "UV_DEFAULT_INDEX",
+            "UV_INDEX_URL",
+            "UV_EXTRA_INDEX_URL",
+            "UV_KEYRING_PROVIDER",
+            "UV_HTTP_TIMEOUT",
+            "UV_NATIVE_TLS",
+            "UV_PYTHON_INSTALL_DIR",
+        ),
+        "allowed",
+    )
+    calls: list[dict[str, str]] = []
+
+    def record(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None:
+        calls.append(dict(env))
+
+    monkeypatch.setattr(upgrade_steps.render, "write", lambda repo: [])
+    upgrade_steps.Steps(tmp_path, (".",)).execute(record, pollution | allowed)
+    assert calls == [allowed, allowed]
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout"])
+@pytest.mark.parametrize(
+    "stderr",
+    ["\n".join(f"uv diagnostic {index}" for index in range(100)), "x" * 12000 + "\nuv diagnostic 99"],
+    ids=["lines", "bytes"],
+)
+def test_process_errors_keep_bounded_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str, stderr: str) -> None:
+    def fake_run(argv: tuple[str, ...], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert argv == ("uv", "lock")
+        assert kwargs == {
+            "cwd": tmp_path,
+            "env": {"PATH": "/tools"},
+            "check": True,
+            "capture_output": True,
+            "text": True,
+            "timeout": 300,
+        }
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 300, stderr=stderr.encode())
+        raise subprocess.CalledProcessError(9, argv, stderr=stderr)
+
+    monkeypatch.setattr(upgrade_steps.subprocess, "run", fake_run)
+    monkeypatch.setattr(upgrade_steps.subprocess, "Popen", fake_run)
+    with pytest.raises(Exception, match="uv diagnostic 99") as caught:
+        upgrade_steps.run_process(("uv", "lock"), cwd=tmp_path, env={"PATH": "/tools", "UV_FROZEN": "1"})
+    assert "uv diagnostic 0\n" not in str(caught.value)
+    assert len(str(caught.value)) < 5000
