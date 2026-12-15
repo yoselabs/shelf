@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from gate_runner.receipts import Receipts
 
 START = "gate-green.start"
+HELD = "held"  # the second line of a note whose gate won its slot: `holding` replaces a note once
 UNJUDGED = "gate-unjudged"  # a step that judged nothing writes why here; `passed` records nothing while it stands
 GIT_TIMEOUT = 600.0  # seconds one git call may take: `add -A` on a large tree is the slow one
 
@@ -165,7 +166,7 @@ class GateState:
         still reading `was` is replaced: no note (`start` never ran, or another run of this worktree already passed and spent it) and a
         note someone else rewrote are left alone, so this run records nothing it did not note itself.
         """
-        path = _own_path(self._repo, self._env, START) if was is not None else None
+        path = _own_path(self._repo, self._env, START) if was is not None and HELD not in was else None
         if path is None or _read_note(path) != was:
             return
         key = working_key(self._repo, self._env)
@@ -173,7 +174,7 @@ class GateState:
             if key is None:
                 path.unlink(missing_ok=True)
             else:
-                path.write_text(key + "\n")
+                path.write_text(f"{key}\n{HELD}\n")  # once per `start`: a nested `steps` in this run finds the note held
         except OSError:
             path.unlink(missing_ok=True)
 
@@ -203,7 +204,7 @@ class GateState:
             return False
         if begun is None or not begun.is_file():
             return False
-        noted = begun.read_text().strip()
+        noted = (begun.read_text().splitlines() or [""])[0].strip()  # the key; a held note has a second line
         begun.unlink(missing_ok=True)
         key = working_key(self._repo, self._env)
         if key is None or key != noted:

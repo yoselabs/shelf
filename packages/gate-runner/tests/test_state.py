@@ -229,8 +229,10 @@ def test_a_gate_that_queued_records_the_tree_it_judged_not_the_tree_before_the_w
     queued = subprocess.Popen(steps, cwd=repo.root, env=env, stderr=subprocess.PIPE, text=True)
     try:
         assert queued.stderr is not None
-        while "waiting for a gate slot" not in queued.stderr.readline():
-            pass
+        line = queued.stderr.readline()
+        while line and "waiting for a gate slot" not in line:  # EOF: the child ended without queueing, the wait below says why
+            line = queued.stderr.readline()
+        assert line, "the gate ended without waiting for the slot"
         repo.write("edited_while_queued.py", "y = 2\n")  # the owner edits while the gate waits
     finally:
         held.release()
@@ -270,3 +272,12 @@ def test_a_note_another_run_spent_or_rewrote_is_not_replaced_by_a_queued_gate(re
     repo.write("later.py", "w = 4\n")
     state.holding(entered)  # B's note is not the third run's: left alone
     assert state.noted() == other
+
+
+def test_a_nested_steps_run_cannot_refresh_a_note_that_is_already_held(repo: Git, state: GateState) -> None:
+    """The outer gate held its slot on tree X; an edit makes Y; a `steps` inside the run must not note Y for the outer `passed`."""
+    state.start()
+    state.holding(state.noted())  # the outer gate won its slot on X
+    repo.write("edited.py", "y = 2\n")
+    state.holding(state.noted())  # a nested steps enters with the held note
+    assert not state.passed("check")
