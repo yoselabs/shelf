@@ -90,15 +90,13 @@ Need a consumer's type → the arrow is backwards.
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
-Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
-Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
 Read a file below when its trigger applies, not before.
 
 | file | read when |
 |---|---|
-| [docs/agents/constitution.md](docs/agents/constitution.md) | before changing anything: how work is done here |
-| [docs/agents/working-with-agents.md](docs/agents/working-with-agents.md) | at session start and handoff: loop, rules, survey |
-| [docs/agents/gate.md](docs/agents/gate.md) | when a check fails, or you add one or touch hooks |
+| [docs/agents/constitution.md](docs/agents/constitution.md) | before changing anything: what done means, what is never skipped |
+| [docs/agents/working-with-agents.md](docs/agents/working-with-agents.md) | at session start and handoff, before a commit or push: loop, rules, survey |
+| [docs/agents/gate.md](docs/agents/gate.md) | before you run `just check` or call work done; when a check fails, or you add one or touch hooks |
 | [docs/agents/testing.md](docs/agents/testing.md) | before writing or changing any test |
 | [docs/agents/architecture.md](docs/agents/architecture.md) | before adding a module, dependency or layer |
 | [docs/agents/health.md](docs/agents/health.md) | before planning a bead: the trends that say slicing is failing |

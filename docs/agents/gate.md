@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=c99bc2d97e353187: never edit -->
+<!-- rendered by `blueprint gate render` sha256=726478c1659eaaec: never edit -->
 # The gate
 
 One command decides done; humans, agents and hooks call the same one.
@@ -129,6 +129,8 @@ failed, 75 busy.
 | Inline suppression | One scoped config line with a reason |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
 | `just check` piped or redirected (`\|`, `>`) | Bare. Slow → background |
+| Running `just check` again to see a red step | Read its log; run again only after a fix |
+| Running one part of the gate alone to call work done | `just check`, whole: parts are for iterating |
 
 Only the owner may bypass.
 
