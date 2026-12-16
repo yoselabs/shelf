@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-workflow"
+kind = "any-lib"
+tier = "T1"
+release = "any-workflow-v0.1.0"
+capability = "Stop letting a workflow be whatever the agent remembers of a prompt — a workflow file read strictly (unknown keys are errors that name them) and compiled to an ordered plan with bounded retries back to earlier nodes, foreach, executors (prompt, skill, shell, python) and a content digest a run pins itself to."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New work ordered by the owner on 2026-12-16 from yosefactory's workflow format v0.2 (a2kay doc/workflow-format-v0-2-loops-as-retries-one-source, doc/workflow-format-v0-design-declarative-versioned). Reads and plans only; the runner (executors, journal, asks) is the consumer. Uses any-yaml and content-digest. Born candidate; no release tag created by this change."

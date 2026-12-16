@@ -1,0 +1,10 @@
+seq = 231
+date = "2026-12-16"
+event = "delivery"
+software = "any-workflow"
+release = "any-workflow-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "any-workflow: strict loader and compiler for the factory's workflow file (format v0.2): kinds agent|tool|gate|ask, executors prompt|skill|shell|python, depends_on, foreach, bounded retry back-edges, final nodes, content digest, dry-run plan text. Reads and plans only; no runner here."

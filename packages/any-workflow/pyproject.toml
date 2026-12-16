@@ -1,0 +1,26 @@
+[project]
+name = "any-workflow"
+version = "0.1.0"
+description = "A workflow file read strictly and compiled to a plan: nodes with a kind (agent, tool, gate, ask) and an executor (prompt, skill, shell, python), dependencies, bounded retries that go back to an earlier node, foreach, a version and a content digest to pin a run to."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "any-yaml>=0.2,<1",
+    "content-digest>=0.4,<1",
+]
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_workflow"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
