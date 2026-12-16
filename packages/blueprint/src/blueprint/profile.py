@@ -60,6 +60,12 @@ def justification_problem(what: str, reason: str, expires: date | None, adr_numb
 
 
 def _date_or_none(raw: object) -> date | None:
+    """A TOML date, or an ISO string (`expires = "2027-01-31"` read as 'no expires date' before 2026-12-16)."""
+    if isinstance(raw, str):
+        try:
+            return date.fromisoformat(raw.strip())
+        except ValueError:
+            return None
     return raw if isinstance(raw, date) else None
 
 
