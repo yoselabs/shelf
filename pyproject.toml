@@ -80,6 +80,7 @@ atomic-io = { workspace = true }
 # sqlite-store composes sqlite-sidecar.
 sqlite-sidecar = { workspace = true }
 sqlite-backup = { workspace = true }
+sqlite-journal = { workspace = true }
 # any-agent composes stream-proc, child-env and app-dirs.
 stream-proc = { workspace = true }
 any-agent = { workspace = true }
@@ -423,6 +424,7 @@ testpaths = [
     "packages/stream-proc/tests",
     "packages/sqlite-resource/tests",
     "packages/sqlite-backup/tests",
+    "packages/sqlite-journal/tests",
     "packages/sqlite-sidecar/tests",
     "packages/sqlite-store/tests",
     "packages/timefmt/tests",
@@ -555,6 +557,7 @@ root_packages = [
     "record_mine",
     "settings_base",
     "sqlite_backup",
+    "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
     "sqlite_store",
@@ -677,6 +680,7 @@ source_modules = [
     "record_mine",
     "settings_base",
     "sqlite_backup",
+    "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
     "sqlite_store",
@@ -801,6 +805,7 @@ modules = [
     "record_mine",
     "settings_base",
     "sqlite_backup",
+    "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
     "sqlite_store",
@@ -1019,6 +1024,8 @@ ignore_imports = [
     "sqlite_backup -> sqlite_sidecar",
     "sqlite_backup -> process_lock",
     "sqlite_backup -> atomic_io",
+    "sqlite_journal -> any_pipeline",
+    "sqlite_journal -> sqlite_sidecar",
     "any_mailbox -> atomic_io",
     "any_mailbox -> process_lock",
     "any_plan.real -> atomic_io",

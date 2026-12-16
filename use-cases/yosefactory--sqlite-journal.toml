@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "sqlite-journal"
+why = "A killed workflow run must resume from its finished stages, and a worker that lost its turn must not write over the one that took it."
+needs = "SqliteJournal(path) as any-pipeline's Journal, appending under a fence guard and reading back a run's entries oldest first."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
