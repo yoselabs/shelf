@@ -11,6 +11,22 @@ from any_agent.classify import Outcome, UnsupportedModel, limit_words, network_s
 FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("*.json"))
 
 
+@pytest.mark.parametrize(
+    ("message", "status", "expected"),
+    [
+        ("", 429, "none"),
+        ("rate limit reached", None, "none"),
+        ("Not logged in", 401, "none"),
+        ("Credit balance is too low", None, "credit_exhausted"),
+        ("Credit balance is too low", 429, "credit_exhausted"),
+    ],
+)
+def test_exhaustion_requires_positive_evidence(message, status, expected):
+    result = classify(1, message, structured={"http_status": status})
+    assert isinstance(result, Outcome)
+    assert result.exhaustion == expected
+
+
 def test_captured_codex_unsupported_model_is_actionable():
     lines = (Path(__file__).parent / "fixtures" / "codex_unsupported_model.jsonl").read_text().splitlines()
     for line in lines:

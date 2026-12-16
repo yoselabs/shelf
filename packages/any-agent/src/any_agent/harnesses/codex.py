@@ -24,6 +24,7 @@ from any_agent.harnesses import codex_rollout as rollout
 from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
+from any_agent.quota import quota_windows
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
 from any_agent.usage import count
@@ -252,6 +253,7 @@ class CodexHarness(Quiet):
             return []
         if not isinstance(raw, dict):
             return []
+        self.evidence.rate_limits += tuple(reading.rate_limit() for reading in quota_windows([raw]))
         usage = self._request_usage(raw)
         events: list[ev.HarnessEvent] = [usage] if usage else self._events(raw)
         self._note(raw, events)
@@ -388,6 +390,10 @@ class CodexHarness(Quiet):
         text = text or e.last
         used = rollout.read(self.sessions or self._home(self.env) / "sessions", e.ref or "", self.began) if e.ref else None
         meta = rollout.meta(self.sessions or self._home(self.env) / "sessions", e.ref or "") if e.ref else rollout.Meta()
+        transcript = self.transcript(e.ref)
+        limits = (
+            tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= self.began) if transcript else ()
+        )
         total = e.tokens or (used.tokens() if used and used.requests else None)
         res: dict[str, Json] = {
             "text": text,
@@ -403,6 +409,7 @@ class CodexHarness(Quiet):
         }
         return Summary(
             text=text,
+            rate_limits=e.rate_limits + limits,
             rc=rc,
             res=res,
             vendor=self.vendor_error(rc),

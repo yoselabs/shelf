@@ -11,12 +11,54 @@ from unittest import mock
 import pytest
 from stream_proc import Captured
 
+from any_agent import RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent._json import obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
 from any_agent.protocol import LaunchInputs
 
 HERE = Path(__file__).resolve().parent
+
+
+@pytest.mark.parametrize("status", ["rejected", "allowed", "allowed_warning", "unknown"])
+def test_rate_limit_evidence_reaches_attempt_without_vendor_secrets(status):
+    harness = ClaudeHarness(env={})
+    secret = "synthetic-private-value"
+    line = json.dumps(
+        {
+            "type": "rate_limit_event",
+            "rate_limit_info": {"status": status, "rateLimitType": "five_hour", "resetsAt": 1800000000, "secret": secret},
+        }
+    )
+    assert harness.parse_line(line) == []
+    summary = harness.summary(1, line, "", None, False)
+    result = attempt_outcome(RunOutcome(rc=1, summary=summary))
+    assert result.classification is not None
+    assert result.classification.exhaustion == ("window_exhausted" if status == "rejected" else "none")
+    assert summary.rate_limits[0].window == "five_hour"
+    assert summary.rate_limits[0].resets_at == 1800000000.0
+    assert secret not in repr(summary) + repr(result) + repr(harness.evidence)
+
+
+@pytest.mark.parametrize("reset", [None, "synthetic-private-value", True, float("inf")])
+def test_unknown_rate_limit_fields_are_not_retained(reset):
+    harness = ClaudeHarness(env={})
+    harness.parse_line(
+        json.dumps(
+            {
+                "type": "rate_limit_event",
+                "rate_limit_info": {
+                    "status": "synthetic-private-value",
+                    "rateLimitType": "synthetic-private-value",
+                    "resetsAt": reset,
+                },
+            }
+        )
+    )
+    summary = harness.summary(1, "", "", None, False)
+    assert summary.rate_limits[0].window is None
+    assert summary.rate_limits[0].resets_at is None
+    assert "synthetic-private-value" not in repr(summary) + repr(harness.evidence)
 
 
 def test_login_diagnostic_discards_raw_output(caplog):

@@ -60,7 +60,18 @@ def attempt_outcome(raw: RunOutcome, *, harness: str = "") -> AttemptOutcome:
     if raw.watch.why or raw.stop == "stall":
         facts.update(watchdog=raw.watch.why or "hung", msg=raw.watch.msg)
     why = (
-        classify(summary.rc, summary.vendor, summary.stderr, raw.timed_out, summary.work, facts, harness=harness) if summary.check else None
+        classify(
+            summary.rc,
+            summary.vendor,
+            summary.stderr,
+            raw.timed_out,
+            summary.work,
+            facts,
+            harness=harness,
+            rate_limits=summary.rate_limits,
+        )
+        if summary.check
+        else None
     )
     if raw.stop == "answer" and why and why.reason == "killed" and summary.stands and not raw.timed_out:
         why = None

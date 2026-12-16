@@ -18,7 +18,7 @@ from any_agent.access import (
 from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
 from any_agent.answer_schema import strict_problems, strict_schema
 from any_agent.attempt import AttemptOutcome, AttemptProblem, AttemptResult, Transcript, attempt_outcome, finish_attempt
-from any_agent.classify import Outcome, UnsupportedModel, classify
+from any_agent.classify import Exhaustion, Outcome, UnsupportedModel, classify
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
@@ -28,7 +28,7 @@ from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, ch
 from any_agent.policy_hook import HookCall, PolicyHook, deny, hook_input
 from any_agent.probe import ProbeExit
 from any_agent.protocol import Evidence, Harness, LaunchInputs, LaunchSpec, Summary
-from any_agent.quota import QuotaReading, QuotaWindow, quota_windows
+from any_agent.quota import QuotaReading, QuotaWindow, RateLimit, quota_windows
 from any_agent.readiness import LoginState, Readiness
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.stop import StopCause, StopReason, describe_stop
@@ -68,6 +68,7 @@ __all__ = [
     "CodexSandbox",
     "DecodedAnswer",
     "Evidence",
+    "Exhaustion",
     "Harness",
     "HarnessDriftError",
     "HarnessPin",
@@ -93,6 +94,7 @@ __all__ = [
     "Profile",
     "QuotaReading",
     "QuotaWindow",
+    "RateLimit",
     "Readiness",
     "RolloutTurn",
     "RuleBrokenError",

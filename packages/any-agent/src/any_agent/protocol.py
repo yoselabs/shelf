@@ -13,7 +13,7 @@ from any_agent import events as ev
 from any_agent._json import Json, mutable, record
 from any_agent.access import AccessPolicy
 from any_agent.events import HarnessEvent
-from any_agent.quota import QuotaReading
+from any_agent.quota import QuotaReading, RateLimit
 from any_agent.rollout import RolloutTurn
 from any_agent.usage import Usage, usage_of
 from any_agent.watch import Limits
@@ -78,6 +78,7 @@ class Evidence:
     """The facts a stream established, for the supervisor and the classifier."""
 
     ref: str | None = None
+    rate_limits: tuple[RateLimit, ...] = ()
     last: str = ""  # the last agent message
     tokens: dict[str, Json] | None = None
     cumulative: dict[str, Json] | None = None  # the thread's running total on a resume
@@ -106,6 +107,7 @@ class Summary:
     inputs of the outcome ladder."""
 
     text: str = ""
+    rate_limits: tuple[RateLimit, ...] = ()
     rc: int | None = None
     res: dict[str, Json] = field(default_factory=dict)  # ref, tokens, turns, context_k, started, partial, acct
     vendor: str = ""  # the CLI's own error text (never the model's answer)
