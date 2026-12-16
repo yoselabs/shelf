@@ -1,0 +1,10 @@
+seq = 228
+date = "2026-12-16"
+event = "delivery"
+software = "any-supervise"
+release = "any-supervise-v0.2.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "reap_orphans(pairs): stops the worker of every (launcher, worker) identity pair whose launcher is gone and whose worker is still running as recorded (pid plus start token both sides), through stream_proc.stop_pid; verdicts kept, gone, reaped, survived. A launcher killed by SIGKILL left its worker editing the tree; the pieces already existed (alive, stop_pid), only the pairing was missing. One consumer, so a helper in any-supervise, not a package."

@@ -1,6 +1,6 @@
 [project]
 name = "any-supervise"
-version = "0.1.1"
+version = "0.2.0"
 description = "Keep a fleet of detached worker processes honest: a TOML spec, one state file per replica (pid + process start time, so a recycled pid is never signalled), up / status / roll / down / logs, and stale-code detection that needs no cooperation from the worker (a version command's output against the one recorded at start). Rolling restarts keep a lane alive."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
