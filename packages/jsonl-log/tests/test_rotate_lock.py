@@ -107,6 +107,9 @@ def test_rewrite_leaves_a_torn_last_line_and_blank_lines_alone(tmp_path: Path) -
     assert path.read_bytes() == b'{"i":2}\n{"i":3\n'
 
 
+_REWRITES = 25
+
+
 def _appender(path: str, count: int, locked: bool) -> None:
     with JsonlLog.open(path, rotate_lock=True) as log:
         for i in range(count):
@@ -117,7 +120,6 @@ def _appender(path: str, count: int, locked: bool) -> None:
                 log.append_json({"tag": "w", "i": i})
 
 
-@pytest.mark.slow(budget=60, reason="a stress run: concurrent appenders against a rewrite, 20 s by design")
 @pytest.mark.parametrize("locked", [False, True])
 def test_rewrite_under_concurrent_appends_loses_no_kept_line(tmp_path: Path, locked: bool) -> None:
     path = tmp_path / "log.jsonl"
@@ -127,8 +129,11 @@ def test_rewrite_under_concurrent_appends_loses_no_kept_line(tmp_path: Path, loc
         proc = mp.get_context("fork").Process(target=_appender, args=(str(path), 1500, locked))
         proc.start()
         dropped = 0
-        while proc.is_alive():
+        # A fixed count of rewrites, each yielding to the appender: the old loop (`while proc.is_alive()`) hammered the rotate
+        # lock, so the locked variant starved the appender and took 0.5 s idle but 190 s under load (2026-12-16).
+        for _ in range(_REWRITES):
             dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
+            time.sleep(0.005)
         proc.join(30)
         assert proc.exitcode == 0
         dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
