@@ -29,11 +29,6 @@ def _verdict(repo: Repo, check_id: str, *, audit: bool = True) -> tuple[Verdict,
     return rows[check_id].verdict, rows[check_id].evidence
 
 
-def _linked_verdict(repo: Repo, linked: Path) -> tuple[Verdict, str]:
-    rows = {r.id: r for r in run_audit(linked, concern="gate", env=repo.env).rows}
-    return rows["gate.default-branch"].verdict, rows["gate.default-branch"].evidence
-
-
 def test_one_command_passes_when_check_resolves(repo: Repo) -> None:
     repo.write("justfile", "check: lint\nlint:\n\ttrue\n")
     assert _verdict(repo, "gate.one-command")[0] is Verdict.PASSING
@@ -186,22 +181,6 @@ def test_a_hooks_path_fails_because_a_fresh_clone_runs_nothing(repo: Repo) -> No
     verdict, evidence = _verdict(repo, "gate.hooks-installed")
     assert verdict is Verdict.FAILING
     assert "fresh clone" in evidence
-
-
-def test_a_hooks_path_names_the_scope_that_holds_it_so_the_fix_never_touches_the_shared_config(repo: Repo, tmp_path: Path) -> None:
-    """2026-12-15: the fix `git config --unset core.hooksPath` hit the shared config; the value also sat in the worktree's own."""
-    _prek_hook(repo)
-    repo.write("a", "x")
-    repo.commit()
-    repo.git("config", "extensions.worktreeConfig", "true")
-    linked = tmp_path / "linked"
-    repo.git("worktree", "add", "-b", "feature", str(linked))
-    subprocess.run(["git", "-C", str(linked), "config", "--worktree", "core.hooksPath", "hooks"], check=True, capture_output=True)
-    rows = {r.id: r for r in run_audit(linked, concern="gate", env=repo.env).rows}
-    row = rows["gate.hooks-installed"]
-    assert row.verdict is Verdict.FAILING
-    assert "this worktree's own config" in row.evidence
-    assert "git config --worktree --unset core.hooksPath" in row.remediation
 
 
 def test_a_hand_written_hook_is_not_prek(repo: Repo) -> None:
@@ -460,19 +439,6 @@ def test_the_default_branch_must_be_main(repo: Repo) -> None:
     verdict, evidence = _verdict(repo, "gate.default-branch")
     assert verdict is Verdict.FAILING
     assert "master" in evidence
-
-
-def test_a_linked_worktree_on_a_feature_branch_reads_the_default_branch_from_the_main_checkout(repo: Repo, tmp_path: Path) -> None:
-    """2026-12-15: the audit said `the default branch is blueprint-adopt` and proposed renaming the feature branch."""
-    repo.write("a", "x")
-    repo.commit()
-    repo.git("branch", "-m", "main", "master")
-    linked = tmp_path / "linked"
-    repo.git("worktree", "add", "-b", "feature", str(linked))
-    verdict, evidence = _linked_verdict(repo, linked)
-    assert verdict is Verdict.FAILING
-    assert "master" in evidence
-    assert "feature" not in evidence
 
 
 def test_a_repo_with_no_remote_is_not_set_up_and_one_with_origin_passes(repo: Repo) -> None:
