@@ -73,7 +73,7 @@ def _defaults(raw: Mapping[str, object]) -> Defaults:
 
 
 def _requires(raw: Mapping[str, object]) -> tuple[tuple[str, str, str], ...]:
-    _only(raw, {"tools", "skills"}, "requires")
+    _only(raw, frozenset({"tools", "skills"}), "requires")
     pins: list[tuple[str, str, str]] = []
     for group in ("tools", "skills"):
         for name, pin in _mapping(raw.get(group, {}), f"requires.{group}").items():
