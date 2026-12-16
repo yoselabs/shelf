@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-fence"
+kind = "any-lib"
+tier = "T1"
+release = "any-fence-v0.1.0"
+capability = "Stop letting a run whose turn has passed write — a claim taken against a generation counter, check(claim) that refuses a claim a later take has passed, a store that cannot be read refuses, an offline claim refuses nothing, and the counter is one UPDATE ... RETURNING on SQLite so no read-back is needed."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New work ordered by the owner on 2026-12-16 from yosefactory's design (a2kay doc/first-shelf-cubes-designed-any-fence-any-lanes, section 1). Ported from Task Loop's tlkernel fence: the read-back trick existed only because bd has no compare-and-set; SQLite has one, so this is simpler. Answers a different question from any-lease (is the holder alive) and any-work's claim (who may take); plug points are any-outbox admit= and any-work finish. Born candidate."
