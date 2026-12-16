@@ -1,0 +1,6 @@
+id = "release"
+title = "Release content: an artifact the repo ships holds no dev tooling, no secrets, only what it declares"
+default = "on"
+requires = ["stacks"]
+rows = ["release.content"]
+modules = ["release.content"]

@@ -235,6 +235,16 @@ class ModuleEntry:
 
 
 @dataclass(frozen=True)
+class ReleaseEntry:
+    """One `[[release]]`: an artifact the repo ships (a zip or a folder), judged by `release.content` (shelf-nbmm.67)."""
+
+    artifact: str
+    build: str = ""
+    deny: tuple[str, ...] = ()
+    allow: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ValueEntry:
     """One `[[values]]`: a ranked value, rank 1 first; `tag` is the short mark a review writes instead of explaining."""
 
@@ -287,6 +297,7 @@ class StateConfig:
     agents: dict[str, str] = field(default_factory=dict[str, str])
     waivers: tuple[WaiverEntry, ...] = ()
     modules: tuple[ModuleEntry, ...] = ()
+    releases: tuple[ReleaseEntry, ...] = ()
     values: tuple[ValueEntry, ...] = ()
     protected: tuple[ProtectedEntry, ...] = ()
 
@@ -345,6 +356,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(
             ModuleEntry(m.text("path"), m.text("stack"), m.raw("frameworks"), m.text("name"), m.text("build")) for m in t.tables("module")
         ),
+        tuple(ReleaseEntry(r.text("artifact"), r.text("build"), r.texts("deny"), r.texts("allow")) for r in t.tables("release")),
         tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
         tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
     )

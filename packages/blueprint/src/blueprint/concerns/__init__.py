@@ -29,6 +29,7 @@ MODULES = (
     "shell.shell",
     "uv.uv_tool",
     "tools.banned",
+    "release.content",
     "mise.no_ranges",
     "mise.tool_pins",
     "stacks.owners",
