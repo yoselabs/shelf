@@ -1,0 +1,10 @@
+seq = 226
+date = "2026-12-16"
+event = "delivery"
+software = "any-fence"
+release = "any-fence-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: Fence(store).take(key, actor) bumps a generation and returns a Claim; check(claim) raises FencedError when a later take passed it or the store cannot be read; a missing key and an offline claim refuse nothing; SqliteGenerations does the bump as one UPDATE ... RETURNING in an immediate transaction. Ported from Task Loop's tlkernel fence minus its beads read-back. Exception named FencedError, not Fenced, for the shelf's N818 lint."
