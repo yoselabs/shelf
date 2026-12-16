@@ -398,7 +398,7 @@ class ClaudeHarness(Quiet):
         """The session file of `ref`, or None."""
         if not ref:
             return None
-        hits = sorted((tool_home("claude", env=self.env) / "projects").glob("*/" + ref + ".jsonl"))
+        hits = sorted((tool_home("claude", "CLAUDE_CONFIG_DIR", env=self.env) / "projects").glob("*/" + ref + ".jsonl"))
         return str(hits[0]) if hits else None
 
     def login_probe(

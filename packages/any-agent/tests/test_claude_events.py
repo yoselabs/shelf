@@ -240,6 +240,14 @@ class TestWorld:
         h = ClaudeHarness(env={})
         assert (h.transcript("sess-1"), h.transcript("zzz"), h.transcript(None)) == (str(day / "sess-1.jsonl"), None, None)
 
+    def test_the_transcript_follows_a_separate_login_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            day = Path(d) / "projects" / "-w"
+            day.mkdir(parents=True)
+            (day / "sess-2.jsonl").write_text("{}\n")
+            h = ClaudeHarness(env={"CLAUDE_CONFIG_DIR": d})
+            assert (h.transcript("sess-2"), h.transcript("zzz")) == (str(day / "sess-2.jsonl"), None)
+
     def test_the_login_probe_reads_auth_status(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "claude"
