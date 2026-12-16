@@ -50,7 +50,7 @@ gate = "knip"
 role = "tests"
 tool = "vitest, headless, run once (not in watch mode)"
 install = "pnpm add -D vitest; package.json script `test`: `vitest run`; the gate runs it"
-config = [{ path = "{root}/package.json", contains = "vitest" }]
+config = [{ any = [{ path = "{root}/package.json", contains = "vitest" }, { path = "{root}/package.json", contains = '"test":' }] }]
 outcome = "runs"
 runs = ['\bvitest\b', '\bblueprint\.node_test\b', '\bjest\b', '\bnode --test\b', '\bpnpm(?: run)? test\b']
 

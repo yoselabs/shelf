@@ -274,3 +274,21 @@ def test_compose_spelling_fails_when_the_spell_paths_miss_the_compose_file(repo:
 def test_no_spell_paths_means_codespell_reads_only_its_own_folder(repo: Repo) -> None:
     _backend_spell(repo, "[]")
     assert _spelling(repo)["stack.node.spelling"] is Verdict.NOT_SET_UP
+
+
+def test_a_declared_test_script_is_the_tests_role_without_vitest(repo: Repo) -> None:
+    """shelf-nbmm.7 (fda-docs-agent item 35): jsdom suites run by `pnpm test` were the tests; the row wanted vitest in package.json."""
+    _set_up(repo, "node")
+    repo.write(
+        "package.json",
+        '{"engines": {"node": ">=24"}, "packageManager": "pnpm@10.0.0", "scripts": {"test": "node --test"}, '
+        '"devDependencies": {"knip": "5.0.0"}}',
+    )
+    repo.write("justfile", "check:\n" + "".join(f"\t{c}\n" for c in _NODE_GATE.replace("vitest run --coverage", "pnpm test").splitlines()))
+    assert _rows(repo, "node")["stack.node.tests"] is Verdict.PASSING
+
+
+def test_no_test_script_and_no_vitest_still_fails_the_tests_role(repo: Repo) -> None:
+    _set_up(repo, "node")
+    repo.write("package.json", '{"engines": {"node": ">=24"}, "packageManager": "pnpm@10.0.0", "devDependencies": {"knip": "5.0.0"}}')
+    assert _rows(repo, "node")["stack.node.tests"] in {Verdict.FAILING, Verdict.NOT_SET_UP}
