@@ -43,9 +43,13 @@ id = "detection"
 scope = "evals"
 reason = "eval scaffolds are fixtures; the shelf ships no shell of its own"
 expires = 2027-06-01
+decided_by = "owner"
+confirmed_on = 2026-12-16
 
 [[override]]
 id = "detection"
 scope = "packages/convert-md/bench"
 reason = "a benchmark corpus fetcher, not shipped shell"
 expires = 2027-06-01
+decided_by = "owner"
+confirmed_on = 2026-12-16
