@@ -7,7 +7,6 @@ Not audit-only: it reads files only, so `blueprint check` (the audit after a pin
 
 from __future__ import annotations
 
-import json
 import re
 import tomllib
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint.facts import package_json
 from blueprint.model import Context, Finding, FixedBy, check, dockerfiles, failing, passing, toml_table, walk
 from blueprint.names import canonical_name
 
@@ -165,10 +165,7 @@ def _node_deps(ctx: Context, tool: Tool) -> list[str]:
         return []
     found: list[str] = []
     for path in _walk(ctx, "package.json", 4):
-        try:
-            data = json.loads(ctx.read(_rel(ctx, path)) or "")
-        except ValueError:  # a package.json that is not JSON names no dependency; the node rows judge the file
-            continue
+        data = package_json(path)
         names = {n for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for n in data[table]}
         found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
     return found
