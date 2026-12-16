@@ -61,6 +61,7 @@ def test_a_failing_quarantined_test_is_reported_and_never_blocks(project: Callab
     assert [s.name for s in outcome.stages] == ["parallel", "quarantine"]
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_stage_with_no_tests_is_not_a_failure(project: Callable[..., Path]) -> None:
     # pytest exits 5 when a marker selects nothing; that is how every stage but the first usually ends
     root = project(a="def test_a():\n    assert True\n")
@@ -73,6 +74,7 @@ def test_workers_run_the_parallel_stage_across_processes(project: Callable[..., 
     assert _run(root, workers=2).ok
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_test_that_outlives_the_wall_limit_is_stopped_and_named(project: Callable[..., Path]) -> None:
     root = project(a="import time\n\ndef test_slow():\n    time.sleep(30)\n")
     outcome = _run(root, wall=1.0)
@@ -80,6 +82,7 @@ def test_a_test_that_outlives_the_wall_limit_is_stopped_and_named(project: Calla
     assert outcome.stages[0].stopped == "wall"
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_run_that_goes_silent_is_stopped_by_the_idle_limit(project: Callable[..., Path]) -> None:
     root = project(a="import time\n\ndef test_hang():\n    time.sleep(30)\n")
     outcome = _run(root, idle=1.0)
@@ -87,6 +90,7 @@ def test_a_run_that_goes_silent_is_stopped_by_the_idle_limit(project: Callable[.
     assert outcome.stages[0].stopped == "idle"
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_output_of_every_stage_reaches_the_caller(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    print('hello from a test')\n")
     lines: list[str] = []
@@ -95,16 +99,19 @@ def test_the_output_of_every_stage_reaches_the_caller(project: Callable[..., Pat
 
 
 @pytest.mark.parametrize("paths", [["test_a.py"], ["."]])
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_paths_are_the_selection(project: Callable[..., Path], paths: list[str]) -> None:
     root = project(a="def test_a():\n    assert True\n", b="def test_b():\n    assert False\n")
     assert _run(root, *paths).ok == (paths == ["test_a.py"])
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_outcome_counts_the_tests_it_collected(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n\ndef test_b():\n    assert True\n")
     assert _run(root).tests == 2
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
     project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -120,6 +127,7 @@ def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
     assert all("-n" not in cmd for cmd in commands)  # no worker pool for one test
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_repos_own_marker_default_still_holds_in_every_stage(project: Callable[..., Path]) -> None:
     # A repo that deselects a lane by default (`addopts = -m "not browser"`) must not find it running because of the stages.
     root = project(
@@ -141,6 +149,7 @@ def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]
     assert not _run(root).ok  # without it pytest keeps the caller's priority, so the same assertion fails
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_does(project: Callable[..., Path]) -> None:
     # Claude Code sets PYTHONDONTWRITEBYTECODE=1: every child Python then recompiles each import on every start (a2kay-8dei).
     root = project(
@@ -151,6 +160,7 @@ def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_
     assert _run(root, env=env).ok
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_outcome_holds_the_seconds_of_every_test(project: Callable[..., Path]) -> None:
     root = project(a="import time\n\ndef test_slow():\n    time.sleep(0.3)\n\ndef test_fast():\n    pass\n")
     seconds = _run(root).durations
@@ -158,6 +168,7 @@ def test_the_outcome_holds_the_seconds_of_every_test(project: Callable[..., Path
     assert seconds["test_a.py::test_slow"] >= 0.3
 
 
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_run_verb_writes_its_slowest_tests_and_seconds_per_package_where_the_gate_asks(
     project: Callable[..., Path], tmp_path: Path
 ) -> None:
