@@ -59,7 +59,7 @@ def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: R
     _node_script_project(repo)
     before = (repo.root / "package.json").read_text(encoding="utf-8")
     pnpm = _FakePnpm(repo.root)
-    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm)
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm, env=repo.env)
     assert shown.applied is False
     assert "c8 --check-coverage --lines 80 node --test" in shown.diff
     assert "pnpm add -D -E c8" in shown.diff
@@ -70,7 +70,7 @@ def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: R
 def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> None:
     _node_script_project(repo)
     pnpm = _FakePnpm(repo.root)
-    done = apply.apply(repo.root, _ROW, yes=True, runner=pnpm)
+    done = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
     assert done.applied is True
     assert pnpm.calls == [["pnpm", "add", "-D", "-E", "c8"]]
     manifest = json.loads((repo.root / "package.json").read_text(encoding="utf-8"))
@@ -81,15 +81,15 @@ def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> N
 
 def test_a_row_that_already_passes_has_nothing_to_apply(repo: Repo) -> None:
     _node_script_project(repo)
-    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root))
-    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root))
+    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
+    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
     assert again.applied is False
     assert again.diff == ""
 
 
 def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
     _node_script_project(repo)
-    result = apply.apply(repo.root, "stack.node.spelling", yes=True, runner=_FakePnpm(repo.root))
+    result = apply.apply(repo.root, "stack.node.spelling", yes=True, runner=_FakePnpm(repo.root), env=repo.env)
     assert result.applied is False
     assert "no fix Blueprint can apply" in result.message
 
@@ -102,3 +102,78 @@ def test_the_cli_verb_is_a_dry_run_until_yes(repo: Repo) -> None:
     assert shown.returncode == 0
     assert "pnpm add -D -E c8" in shown.stdout
     assert "c8" not in (repo.root / "package.json").read_text(encoding="utf-8")
+
+
+_BIOME = "tools.biome-only"
+_FOREIGN = {
+    "engines": {"node": ">=24"},
+    "packageManager": "pnpm@10.0.0",
+    "devDependencies": {"eslint": "9.0.0", "eslint-plugin-react": "7.0.0", "prettier": "3.0.0", "knip": "5.0.0"},
+}
+
+
+def _eslint_prettier_project(repo: Repo) -> None:
+    repo.write("package.json", json.dumps(_FOREIGN))
+    repo.write("pnpm-lock.yaml", "lockfileVersion: 9\n")
+    repo.write("eslint.config.js", "export default []\n")
+    repo.write(".prettierrc", "{}\n")
+
+
+class _FakePnpmBiome:
+    """Stands in for pnpm: `remove` drops the named dependencies, `add` writes @biomejs/biome."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], cwd: Path) -> int:
+        self.calls.append(argv)
+        manifest = cwd / "package.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if "remove" in argv:
+            for name in argv[argv.index("remove") + 1 :]:
+                data["devDependencies"].pop(name, None)
+        else:
+            data["devDependencies"]["@biomejs/biome"] = "2.0.0"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        return 0
+
+
+def _biome_row(repo: Repo) -> Verdict:
+    return next(r.verdict for r in run(repo.root, concern="tools", env=repo.env).rows if r.id == _BIOME)
+
+
+def test_eslint_and_prettier_fail_the_biome_row(repo: Repo) -> None:
+    _eslint_prettier_project(repo)
+    assert _biome_row(repo) is Verdict.FAILING
+
+
+def test_replacing_shows_removals_and_the_install_and_writes_nothing_without_yes(repo: Repo) -> None:
+    _eslint_prettier_project(repo)
+    pnpm = _FakePnpmBiome()
+    shown = apply.apply(repo.root, _BIOME, yes=False, runner=pnpm, env=repo.env)
+    assert "pnpm remove eslint eslint-plugin-react prettier" in shown.diff
+    assert "pnpm add -D -E @biomejs/biome" in shown.diff
+    assert "delete: eslint.config.js" in shown.diff
+    assert "delete: .prettierrc" in shown.diff
+    assert pnpm.calls == []
+    assert (repo.root / "eslint.config.js").exists()
+
+
+def test_replacing_with_yes_removes_the_foreign_tools_installs_biome_and_the_row_passes(repo: Repo) -> None:
+    _eslint_prettier_project(repo)
+    done = apply.apply(repo.root, _BIOME, yes=True, runner=_FakePnpmBiome(), env=repo.env)
+    assert done.applied is True
+    assert not (repo.root / "eslint.config.js").exists()
+    assert not (repo.root / ".prettierrc").exists()
+    assert (repo.root / "biome.json").is_file()
+    deps = json.loads((repo.root / "package.json").read_text(encoding="utf-8"))["devDependencies"]
+    assert set(deps) == {"knip", "@biomejs/biome"}
+    assert _biome_row(repo) is Verdict.PASSING
+
+
+def test_a_recipe_line_that_still_runs_the_foreign_tool_is_named_not_edited(repo: Repo) -> None:
+    _eslint_prettier_project(repo)
+    repo.write("justfile", "lint:\n\tpnpm exec eslint .\n")
+    done = apply.apply(repo.root, _BIOME, yes=True, runner=_FakePnpmBiome(), env=repo.env)
+    assert "justfile:2" in done.message
+    assert "pnpm exec eslint ." in (repo.root / "justfile").read_text(encoding="utf-8")
