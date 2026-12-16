@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "sqlite-backup"
+kind = "any-lib"
+tier = "T1"
+release = "sqlite-backup-v0.1.0"
+capability = "Stop caring whether last night's SQLite backup is any good — a VACUUM INTO copy checked (size floor, quick_check) before it replaces anything, one per UTC day, the newest N kept, restore that takes the newest backup that verifies and sets the damaged file aside, and a drill that proves the newest backup restores."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New work ordered by the owner on 2026-12-16 from yosefactory's design (a2kay doc/first-shelf-cubes-designed-any-fence-any-lanes, section 3), after reading Task Loop's taskloop/adapters/factorybackup.py. The Journal and any-work tables become the factory's run state; one corrupt file would lose it. Composes sqlite-sidecar (set_aside, is_corruption, integrity_ok, connect) and process-lock. Born candidate."

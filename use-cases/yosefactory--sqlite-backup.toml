@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "sqlite-backup"
+why = "The factory's Journal and any-work tables become the run state of every workflow run; one corrupt SQLite file would lose all of it, and a backup nobody verified is a hope, not a backup."
+needs = "backup(db, dir, keep) writing one verified copy per UTC day, restore(db, dir) taking the newest backup that verifies, and drill(db, dir) proving the newest one restores."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
