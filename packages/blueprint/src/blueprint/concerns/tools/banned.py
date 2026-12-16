@@ -14,6 +14,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint.facts import package_json
 from blueprint.model import Context, Finding, FixedBy, check, dockerfiles, failing, passing, toml_table, walk
 from blueprint.names import canonical_name
 
@@ -51,6 +52,7 @@ class Tool:
     files: tuple[str, ...] = ()
     tables: tuple[str, ...] = ()
     deps: tuple[str, ...] = ()
+    node_deps: tuple[str, ...] = ()
     manager: str = ""
     patterns: tuple[re.Pattern[str], ...] = ()
 
@@ -82,6 +84,7 @@ def families() -> list[Family]:
                     files=tuple(t.get("files", ())),
                     tables=tuple(t.get("tables", ())),
                     deps=tuple(t.get("deps", ())),
+                    node_deps=tuple(t.get("node-deps", ())),
                     manager=str(t.get("manager", "")),
                     patterns=tuple(re.compile(p) for p in t.get("patterns", ())),
                 )
@@ -156,6 +159,19 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
     return found
 
 
+def _node_deps(ctx: Context, tool: Tool) -> list[str]:
+    """`dependency <name> in <package.json>` for a dependency or devDependency matching a `node-deps` glob (`@radix-ui/*`)."""
+    if not tool.node_deps:
+        return []
+    found: list[str] = []
+    for path in _walk(ctx, "package.json", 4):
+        data = package_json(path)
+        tables = (data.get("dependencies"), data.get("devDependencies"))
+        names = {n for table in tables if isinstance(table, dict) for n in table}
+        found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
+    return found
+
+
 def _managers(ctx: Context) -> list[tuple[str, str]]:
     """`(manager name, "<package.json>: packageManager <value>")` for every package.json that names a manager."""
     found: list[tuple[str, str]] = []
@@ -192,7 +208,16 @@ def _capped(items: list[str]) -> str:
 def evidence(ctx: Context, family: Family) -> dict[str, list[str]]:
     """Per tool name, what the repo shows of it. A `packageManager` naming no listed tool counts under its own name."""
     paths = _recipe_files(ctx)
-    found = {t.name: [*_named_files(ctx, t), *_toml_tables(ctx, t), *_deps(ctx, t), *_recipe_hits(ctx, t, paths)] for t in family.tools}
+    found = {
+        t.name: [
+            *_named_files(ctx, t),
+            *_toml_tables(ctx, t),
+            *_deps(ctx, t),
+            *_node_deps(ctx, t),
+            *_recipe_hits(ctx, t, paths),
+        ]
+        for t in family.tools
+    }
     if any(t.manager for t in family.tools):
         for manager, where in _managers(ctx):
             if manager == family.required:

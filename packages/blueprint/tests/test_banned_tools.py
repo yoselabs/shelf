@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Verdict
+from blueprint.model import FixedBy, Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -192,3 +192,27 @@ def test_a_git_ignored_requirements_file_is_not_the_repos_and_does_not_fail_uv_o
     failing_row = _row(repo, UV)
     assert failing_row is not None
     assert failing_row.verdict is Verdict.FAILING
+
+
+BASE_UI = "tools.base-ui"
+_UI = '{"name":"ui","packageManager":"pnpm@10.0.0","dependencies":{%s}}'
+
+
+def test_radix_primitives_get_a_promote_base_ui_warning_naming_the_package(repo: Repo) -> None:
+    """Owner 2026-12-16 (ADR 0041): Base UI is the engine to promote; Radix under a component layer is the move-to-Base-UI case."""
+    repo.write("package.json", _UI % '"@radix-ui/react-dialog":"1.0.0"')
+    row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.FAILING
+    assert row.fixed_by is FixedBy.OWNER
+    assert "dependency @radix-ui/react-dialog in package.json" in row.evidence
+    assert "Base UI" in row.remediation
+
+
+@pytest.mark.parametrize("deps", ['"@base-ui/react":"1.0.0"', '"@base-ui/react":"1.0.0","shadcn":"2.0.0"', '"react":"19.0.0"'])
+def test_base_ui_with_or_without_shadcn_and_a_repo_without_radix_pass(repo: Repo, deps: str) -> None:
+    """shadcn is styled code copied over an engine: on Base UI it is the goal, not a hit."""
+    repo.write("package.json", _UI % deps)
+    row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING

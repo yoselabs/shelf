@@ -133,7 +133,8 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
         # The load is context for the owner's call (a busy machine reads as a slow gate), never a threshold.
         return failing(
             f"fresh-clone gate took {took}s, budget {budget}s, this machine's {_load_average(ctx)}",
-            "speed the gate up, or raise the budget with the owner",
+            f"speed the gate up, or with the owner raise `clean-clone-seconds` under [settings] in .config/blueprint.toml "
+            f"(`{took * 2}` is twice this run; rerun on an idle machine first, the load above is this run's)",
             FixedBy.OWNER,
         )
     return passing(f"fresh-clone gate passed in {took}s (budget {budget}s)")
