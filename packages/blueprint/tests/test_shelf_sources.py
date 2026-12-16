@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import tomllib
+from importlib import metadata
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -125,3 +127,15 @@ def test_audit_remediation_directs_pin_changes_to_plan(repo: Repo) -> None:
 def test_the_map_has_no_name_that_is_both_renamed_and_removed() -> None:
     table = tomllib.loads(shelf_sources.TABLE.read_text())
     assert not set(table["renamed"]) & set(table["removed"])
+
+
+def test_the_snapshot_tag_comes_from_the_checkouts_pyproject_when_blueprint_is_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`PYTHONPATH=<engine>/packages/blueprint/src python3 -m blueprint plan` (skill section 1) has no distribution metadata: it died."""
+
+    def missing(_name: str) -> str:
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr(metadata, "version", missing)
+    version = tomllib.loads((Path(shelf_sources.__file__).parents[2] / "pyproject.toml").read_text())["project"]["version"]
+    assert shelf_sources.blueprint_version() == version
+    assert version in shelf_sources.snapshot_tag()
