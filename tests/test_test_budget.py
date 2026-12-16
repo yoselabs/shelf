@@ -1,4 +1,4 @@
-"""tools/test_budget/test_budget.py: a test over its call-time budget fails; its own `slow` mark raises the ceiling."""
+"""tools/test_budget/test_budget.py: a test over its CPU budget fails; its own `slow` mark raises it; waiting costs nothing."""
 
 from __future__ import annotations
 
@@ -6,19 +6,27 @@ import getpass
 
 import pytest
 
-_SLEEPY = """
+_BURN = """
 import time
 import pytest
 
+def burn(seconds):
+    end = time.process_time() + seconds
+    while time.process_time() < end:
+        pass
+
 def test_over():
-    time.sleep(0.3)
+    burn(0.3)
 
 @pytest.mark.slow(budget=5, reason="measured")
 def test_over_with_its_own_budget():
-    time.sleep(0.3)
+    burn(0.3)
 
 def test_under():
     pass
+
+def test_a_wait_costs_no_cpu():
+    time.sleep(0.5)
 """
 
 
@@ -30,14 +38,15 @@ def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_an_unmarked_test_over_budget_fails_and_a_marked_one_passes(pytester: pytest.Pytester, small_budget: None) -> None:
-    pytester.makepyfile(_SLEEPY)
+    pytester.makepyfile(_BURN)
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
-    result.assert_outcomes(passed=2, failed=1)
+    result.assert_outcomes(passed=3, failed=1)
     result.stdout.fnmatch_lines(["*over its time budget*"])
 
 
 def test_the_budget_is_not_charged_to_a_test_that_fails_for_its_own_reason(pytester: pytest.Pytester, small_budget: None) -> None:
-    pytester.makepyfile("import time\n\ndef test_broken():\n    time.sleep(0.3)\n    assert False, 'its own failure'\n")
+    burn = "import time\n\ndef test_broken():\n    end = time.process_time() + 0.3\n    while time.process_time() < end:\n        pass\n"
+    pytester.makepyfile(burn + "    assert False, 'its own failure'\n")
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["*its own failure*"])
@@ -52,6 +61,6 @@ def test_an_over_budget_failure_names_a_bloated_pytest_temp_base(
         (base / f"f{i}").write_text("")
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setenv("BLUEPRINT_PYTEST_TEMP_FILES", "10")
-    pytester.makepyfile(_SLEEPY)
+    pytester.makepyfile(_BURN)
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
     result.stdout.fnmatch_lines(["*pytest-of-*holds over 10 files*rm -rf*"])
