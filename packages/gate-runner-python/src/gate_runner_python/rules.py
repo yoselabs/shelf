@@ -29,15 +29,19 @@ The reads map is a claim about the tests: `reads_audit` fails the gate when a te
 from __future__ import annotations
 
 import fnmatch
-import os
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
+from typing import TYPE_CHECKING
+
+from gate_runner import changed as gate_changed
 
 from gate_runner_python._toml import strs, table
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 SKIPPED_DIRS = frozenset(
-    {".git", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", ".import_linter_cache", "node_modules", "__pycache__"}
+    {".git", ".claude", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", ".import_linter_cache", "node_modules", "__pycache__"}
 )
 
 
@@ -128,14 +132,17 @@ def _glob(path: str, pattern: str) -> bool:
 
 
 def _walk(repo: Path, base: str, pattern: str) -> list[str]:
-    """The files under `base` (repo-relative) `pattern` matches; never the virtualenv, git or cache folders."""
+    """The files under `base` (repo-relative) `pattern` matches.
+
+    Listed through git (tracked plus untracked-not-ignored), so an ignored folder (`.claude/worktrees`, `.venv`,
+    `node_modules`) is never scanned; outside git, `SKIPPED_DIRS` stands in for the ignore file.
+    """
     start = repo / base if base else repo
     if not start.is_dir():
         return []
-    found: list[str] = []
-    pending = [start]
-    while pending:
-        entries = sorted(os.scandir(pending.pop()), key=lambda e: e.name)  # an exhausted scandir is closed
-        found += [rel for e in entries if e.is_file() and _glob(rel := Path(e.path).relative_to(repo).as_posix(), pattern)]
-        pending += [Path(e.path) for e in reversed(entries) if e.is_dir() and e.name not in SKIPPED_DIRS]
-    return sorted(found)
+    prefix = f"{base}/" if base else ""
+    return sorted(
+        rel
+        for rel in gate_changed.everything(repo)
+        if rel.startswith(prefix) and not SKIPPED_DIRS & set(rel.split("/")[:-1]) and _glob(rel, pattern) and (repo / rel).is_file()
+    )

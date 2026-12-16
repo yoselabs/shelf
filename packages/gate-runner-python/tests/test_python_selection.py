@@ -511,6 +511,32 @@ def test_a_leading_glob_reads_pattern_does_not_walk_the_virtualenv_or_git(repo: 
     assert not [f for f in found if f.startswith((".venv", ".git"))]
 
 
+def _worktree_of_files(repo: Path) -> None:
+    nested = repo / ".claude" / "worktrees" / "x" / "deep"
+    nested.mkdir(parents=True)
+    for i in range(50):
+        (nested / f"f{i}.toml").write_text("")
+    (repo / "a.toml").write_text("")
+
+
+def test_a_reads_pattern_never_scans_a_claude_session_worktree_in_a_git_repo(repo: Path) -> None:
+    """Claude Code keeps session worktrees (170k files) under `.claude/worktrees`: git ignores them, so the listing must too."""
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / ".gitignore").write_text(".claude/\n")
+    _worktree_of_files(repo)
+    with mock.patch("os.scandir", side_effect=AssertionError("walked the filesystem")):
+        found = Rules(reads={"*.toml": ("base",)}).read_files(repo, "base")
+    assert "a.toml" in found
+    assert not [f for f in found if f.startswith(".claude")]
+
+
+def test_a_reads_pattern_outside_git_skips_the_claude_folder(repo: Path) -> None:
+    _worktree_of_files(repo)
+    found = Rules(reads={"*.toml": ("base",)}).read_files(repo, "base")
+    assert "a.toml" in found
+    assert not [f for f in found if f.startswith(".claude")]
+
+
 # --- the key is read from git's tree ids, not by opening every file of every closure ---
 
 
