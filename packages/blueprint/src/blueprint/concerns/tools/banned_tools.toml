@@ -19,14 +19,14 @@ name = "npm"
 files = ["package-lock.json", "npm-shrinkwrap.json"]
 manager = "npm"
 patterns = ['(?<![\w-])npm (?:ci|install|i|run|exec|test|audit|publish)\b', '(?<![\w-])npx\b']
-fix = "delete package-lock.json, run `pnpm import` (it reads the lockfile) and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\" in package.json; replace `npm ci` with `pnpm install --frozen-lockfile`, `npm run x` with `pnpm run x`, `npx x` with `pnpm exec x` (`pnpm dlx x` for a tool that is not a dependency)"
+fix = "delete package-lock.json, run `pnpm import` (it reads the lockfile) and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\" in package.json; run one online `pnpm install` (the frozen install fails until the lockfile carries the packageManager metadata) and `pnpm approve-builds --all` if a dependency such as esbuild needs a build script; replace `npm ci` with `pnpm install --frozen-lockfile`, `npm run x` with `pnpm run x`, `npx x` with `pnpm exec x` (`pnpm dlx x` for a tool that is not a dependency)"
 
 [[family.tool]]
 name = "yarn"
 files = ["yarn.lock", ".yarnrc.yml"]
 manager = "yarn"
 patterns = ['(?<![\w-])yarn (?:install|add|run|exec|dlx|test|workspace|--immutable)\b']
-fix = "delete yarn.lock, run `pnpm import` and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\"; replace `yarn install --immutable` with `pnpm install --frozen-lockfile`, `yarn x` with `pnpm x`"
+fix = "delete yarn.lock, run `pnpm import` and commit pnpm-lock.yaml; set \"packageManager\": \"pnpm@<x.y.z>\"; run one online `pnpm install` and `pnpm approve-builds --all` if a dependency such as esbuild needs a build script; replace `yarn install --immutable` with `pnpm install --frozen-lockfile`, `yarn x` with `pnpm x`"
 
 [[family]]
 id = "uv-only"

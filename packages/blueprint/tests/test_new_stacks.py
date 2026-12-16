@@ -205,6 +205,15 @@ def test_the_node_spelling_and_hooks_rows_accept_codespell_for_typos(repo: Repo)
     assert rows["stack.node.hooks"] is Verdict.PASSING
 
 
+def test_the_node_spelling_row_accepts_typos_in_the_config_folder_where_the_layout_rule_puts_it(repo: Repo) -> None:
+    """2026-12-15: `layout.root-files-in-config` wanted typos.toml in .config/ and the spelling row only looked at the root."""
+    for rel, text in _NODE_FILES.items():
+        repo.write(rel, text)
+    repo.write(".config/typos.toml", "[default]\n")
+    repo.write("justfile", "check:\n" + "".join(f"\t{c}\n" for c in _NODE_STEPS))
+    assert _rows(repo, "node")["stack.node.spelling"] is Verdict.PASSING
+
+
 def test_the_node_spelling_row_still_fails_with_neither_tool_configured(repo: Repo) -> None:
     for rel, text in _NODE_FILES.items():
         repo.write(rel, text)
