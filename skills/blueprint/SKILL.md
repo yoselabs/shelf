@@ -91,6 +91,7 @@ end your last message with it, or send it to the shelf's session when the harnes
 - First push of a new repo: add the remote and push the code with `BD_DOLT_PUSH_OPTIONAL=1 git push -u origin main` (the `bd sync` hook
   has no Dolt remote yet and blocks a plain push), then `bd dolt push`. Leave `sync.remote` unset while git's origin carries it
   (`backlog.no-duplicate-remote`).
+- A node folder below depth 3, or Python in a folder with no root manifest, is declared: `[[module]] path = "<folder>" stack = "node"` (or `"python"`; those are the only module stacks) in `.config/blueprint.toml`. A node module whose committed build must not go stale adds `build = "<folder from the repo root>"`: the gate then renders `build-check` (rebuild into a temp folder, diff) and no hand-written recipe or `gate.recipe-shadowing` override is needed.
 - `--audit` adds audit-only rows (slow, or reading this clone's state); the repo's `just blueprint` skips them.
 - Decision records, glossary: not blueprint's → `python -m any_knowledge`. Agent docs: `blueprint gate render`.
 - A repo with no code yet declares its stack (`[profile] stacks = ["python-uv"]` in `.config/blueprint.toml`). Never
