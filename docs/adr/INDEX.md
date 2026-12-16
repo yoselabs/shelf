@@ -54,7 +54,7 @@ the file holds the reasons, the rejected options and the history.
 - [0025](0025-every-cli-answers-help.md) **every command answers --help and refuses what it does not know**: Every command and script answers `--help` with its usage and changes nothing, refuses an unknown flag, and acts only on the action given; built on a CLI library.
 - [0026](0026-checkpoints-follow-facts.md) **checkpoints follow facts about the repo, never its size; one override format**: Checkpoints apply because of facts (technology, surface, trait, what happens to a file), never file counts; the agent classifies the rest; every exception is one override. Amended 2026-11-28.
 - [0038](0038-no-written-any-in-the-shelf.md) **No written Any in the shelf; pyrefly explicit-any is an error**: No shelf code or test writes `Any`. pyrefly `explicit-any = error` holds everywhere; a place that truly cannot be typed carries `# pyrefly: ignore[explicit-any]  # boundary: <reason>`.
-- [0041](0041-base-ui-is-the-component-engine.md) **Base UI is the engine under every node UI; we promote it**: Every node code base builds its components on Base UI. shadcn/ui is styled code copied over an engine and is fine on Base UI; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration through an expiring waiver.
+- [0041](0041-base-ui-is-the-component-engine.md) **Base UI is the engine under every node UI; we promote it**: Every node code base builds its components on Base UI. shadcn on Base UI is fine; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration by an expiring waiver.
 
 ## workflow
 

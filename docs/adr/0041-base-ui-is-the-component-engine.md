@@ -1,7 +1,7 @@
 ---
 id: 0041
 title: Base UI is the engine under every node UI; we promote it
-statement: Every node code base builds its components on Base UI. shadcn/ui is styled code copied over an engine and is fine on Base UI; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration through an expiring waiver.
+statement: Every node code base builds its components on Base UI. shadcn on Base UI is fine; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration by an expiring waiver.
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
