@@ -12,6 +12,7 @@ from unittest import mock
 
 import pytest
 
+from any_agent import Outcome, RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.protocol import LaunchInputs
@@ -21,6 +22,37 @@ HERE = Path(__file__).resolve().parent
 
 GOLDEN = HERE / "golden"
 NAMES = sorted(p.name[len("codex_") : -len(".jsonl")] for p in GOLDEN.glob("codex_*.jsonl"))
+
+
+@pytest.mark.parametrize("reached", [None, "primary", "synthetic-private-value"])
+@pytest.mark.parametrize("source", ["stream", "rollout", "old_rollout"])
+def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp_path, reached, source):
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    row = {
+        "timestamp": "2026-12-11T12:00:11Z",
+        "type": "token_count",
+        "rate_limits": {
+            "primary": {"used_percent": 100, "window_minutes": 300, "resets_at": 1800000000},
+            "rate_limit_reached_type": reached,
+        },
+    }
+    if source == "stream":
+        harness.parse_line(json.dumps(row))
+    else:
+        sessions = tmp_path / ".codex" / "sessions"
+        sessions.mkdir(parents=True)
+        (sessions / "rollout-ref.jsonl").write_text(json.dumps(row) + "\n")
+        harness.evidence.ref = "ref"
+        if source == "old_rollout":
+            harness.began = 1800000000.0
+    summary = harness.summary(1, "", "", None, False)
+    result = attempt_outcome(RunOutcome(rc=1, summary=summary))
+    assert isinstance(result.classification, Outcome)
+    expected = "window_exhausted" if reached and source != "old_rollout" else "none"
+    assert result.classification.exhaustion == expected
+    if reached == "primary" and source != "old_rollout":
+        assert summary.rate_limits[0].resets_at == 1800000000.0
+    assert "synthetic-private-value" not in repr(summary) + repr(result) + repr(harness.evidence)
 
 
 @pytest.mark.parametrize("escapes", [("\x1b[31m", "\x1b[0m"), ("\x1b]0;hidden\x07", "\x1bM"), ("\x1b]0;hidden\x1b\\", "\x1b]0;unfinished")])

@@ -1,4 +1,4 @@
-"""Quota evidence reported by Codex, without account discovery or display policy."""
+"""Safe quota and exhaustion evidence reported by agent CLIs, without account discovery or display policy."""
 
 from __future__ import annotations
 
@@ -13,6 +13,28 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 TAIL_BYTES = 262144
+
+
+@record
+class RateLimit:
+    """Safe vendor evidence; unknown windows/statuses are absent, never copied as vendor text."""
+
+    window: str | None
+    exhausted: bool
+    resets_at: float | None = None
+    status: str | None = None
+
+
+def rate_limit(info: dict[str, Json]) -> RateLimit:
+    """Project Claude's rate_limit_info without retaining arbitrary vendor fields or strings."""
+    window = info.get("rateLimitType")
+    status = info.get("status")
+    return RateLimit(
+        window=window if isinstance(window, str) and window in ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet") else None,
+        exhausted=status == "rejected",
+        resets_at=finite(info.get("resetsAt")),
+        status=status if isinstance(status, str) and status in ("allowed", "allowed_warning", "rejected") else None,
+    )
 
 
 @record
@@ -38,6 +60,15 @@ class QuotaReading:
     windows: tuple[QuotaWindow, ...]
     reached: str | None = None
     source: str = "codex"
+
+    def rate_limit(self) -> RateLimit:
+        """Only the vendor's reached marker proves exhaustion; utilization alone does not."""
+        window = next((w for w in self.windows if w.name == self.reached), None)
+        return RateLimit(
+            window=window.name if window and window.name in ("primary", "secondary") else None,
+            exhausted=bool(self.reached),
+            resets_at=window.resets_at if window else None,
+        )
 
 
 def _tail(path: Path) -> Iterable[dict[str, Json]]:

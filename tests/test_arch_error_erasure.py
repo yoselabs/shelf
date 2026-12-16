@@ -162,7 +162,6 @@ _ALLOWED = {
         ("packages/any-agent/src/any_agent/_telemetry.py:timestamp", 1),
         ("packages/any-agent/src/any_agent/activity.py:decode", 2),
         ("packages/any-agent/src/any_agent/command.py:command_word", 1),
-        ("packages/any-agent/src/any_agent/harnesses/claude.py:ClaudeHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/opencode.py:OpenCodeHarness.parse_line", 1),
         ("packages/any-agent/src/any_agent/harnesses/pi.py:PiHarness.parse_line", 1),

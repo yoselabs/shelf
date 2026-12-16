@@ -14,6 +14,9 @@ from typing import Literal, NamedTuple
 
 from any_agent import drops, vendors
 from any_agent._json import Json
+from any_agent.quota import RateLimit
+
+type Exhaustion = Literal["window_exhausted", "credit_exhausted", "none"]
 
 
 # ---- PATTERNS: what vendors say lives in any_agent.vendors, what only a CLI says in its harness module ---------------------------
@@ -41,6 +44,7 @@ class Outcome(NamedTuple):
     reason: str
     detail: str
     source: str  # ours | event | stderr | exit
+    exhaustion: Exhaustion = "none"
 
 
 class UnsupportedModel(NamedTuple):
@@ -51,6 +55,7 @@ class UnsupportedModel(NamedTuple):
     source: str
     harness: str
     upgrade: str | None
+    exhaustion: Exhaustion = "none"
 
 
 def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
@@ -128,16 +133,16 @@ def _by_exit(rc: int, vendor_event: str, stderr: str | None, work_seen: bool) ->
     return None
 
 
-def classify(
+def _classify_reason(
     rc: int | None,
-    vendor_err: str | None = "",
-    stderr: str | None = "",
-    timed_out: bool = False,
-    work_seen: bool = False,
-    structured: Mapping[str, Json] | None = None,
-    only: tuple[str, ...] = (),
+    vendor_err: str | None,
+    stderr: str | None,
+    timed_out: bool,
+    work_seen: bool,
+    structured: Mapping[str, Json] | None,
+    only: tuple[str, ...],
     *,
-    harness: str = "",
+    harness: str,
 ) -> Outcome | UnsupportedModel | None:
     """-> Outcome, or None when the run is done. First match wins.
 
@@ -165,12 +170,40 @@ def classify(
     )
 
 
+def classify(
+    rc: int | None,
+    vendor_err: str | None = "",
+    stderr: str | None = "",
+    timed_out: bool = False,
+    work_seen: bool = False,
+    structured: Mapping[str, Json] | None = None,
+    only: tuple[str, ...] = (),
+    *,
+    harness: str = "",
+    rate_limits: tuple[RateLimit, ...] = (),
+) -> Outcome | UnsupportedModel | None:
+    """The existing reason ladder plus positive exhaustion evidence, independent of generic throttling."""
+    result = _classify_reason(rc, vendor_err, stderr, timed_out, work_seen, structured, only, harness=harness)
+    if result is None:
+        return None
+    words = _ladder_words(tuple(sorted(only)))
+    text = (vendor_err or "") + ("\n" + (stderr or "") if rc else "")
+    if result.source == "ours":
+        text = result.detail if result.reason == "credit_exhausted" else ""
+    exhaustion: Exhaustion = "none"
+    if words.credit.search(text):
+        exhaustion = "credit_exhausted"
+    elif any(limit.exhausted for limit in rate_limits):
+        exhaustion = "window_exhausted"
+    return result._replace(exhaustion=exhaustion)
+
+
 def with_network(o: Outcome | UnsupportedModel, net_up: Callable[[], bool]) -> Outcome | UnsupportedModel:
     """`o`, or the network outcome when it was the network. `classify` trusts network words only before the worker did anything, and a
     silent hang is only a network drop if the net is down: a failure with no cause of its own is checked against the words of a dropped
     connection, then against one probe (`net_up`). Limits, logins, bad requests, secrets and timeouts are never second-guessed."""
     if o.reason in NET_AMBIGUOUS and (drops.looks_dropped(o.detail) or not net_up()):
-        return Outcome("network", o.detail, o.source)
+        return Outcome("network", o.detail, o.source, o.exhaustion)
     return o
 
 

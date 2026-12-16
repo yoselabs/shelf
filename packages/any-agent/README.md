@@ -38,6 +38,15 @@ Claude, Pi and OpenCode currently return empty tuples for both readers. Missing 
 quota discovery skips unreadable/corrupt rollouts and scans newest mtime first, stopping below the newest report timestamp.
 Timestamp ties keep the first report in date/file order. Explicit `quota_windows` and `rollout_turns` file readers still raise on I/O errors.
 
+`Outcome.exhaustion: Exhaustion` is `window_exhausted`, `credit_exhausted` or `none`, independently of the existing reason.
+`Summary.rate_limits` and `Evidence.rate_limits` hold `tuple[RateLimit, ...]`: `window: str | None`, `exhausted: bool`,
+`resets_at: float | None` (epoch seconds), `status: str | None`. Unknown vendor strings are discarded.
+Claude's rejected `rate_limit_event` and Codex quota reports with `reached` prove window exhaustion; existing credit-exhausted
+vendor words prove credit exhaustion. Generic HTTP 429, rate-limit text and login failures alone yield `none`.
+Pass `summary.rate_limits` to `classify(..., rate_limits=...)`; `attempt_outcome` does this automatically.
+`QuotaReading.rate_limit()` projects parsed Codex telemetry to the same evidence. Codex summaries read only the current invocation's
+rollout reports on resume; quota utilization alone never proves exhaustion. Successful runs still classify as None.
+
 `host_conversation(env: Mapping[str, str], kind: str = "", parent_id: str = "") -> HostConversation | None`
 returns `kind`, `parent_id`, `title`. With no explicit pair it discovers `CLAUDE_CODE_SESSION_ID` before `CODEX_THREAD_ID`;
 no host returns None. Supply both `kind` and `parent_id` to look up a saved host. Claude uses `CLAUDE_CONFIG_DIR` and Codex `CODEX_HOME`,

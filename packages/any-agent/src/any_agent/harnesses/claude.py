@@ -17,6 +17,7 @@ from any_agent import events as ev
 from any_agent._json import Json, container, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import ClaudeAccess, refuse
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
+from any_agent.quota import rate_limit
 from any_agent.sealed import SealedDir
 from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
@@ -244,7 +245,7 @@ class ClaudeHarness(Quiet):
         try:
             raw = json.loads(line)
         except ValueError:
-            return []
+            raw = None
         if not isinstance(raw, dict):
             return []
         kind, e = text(raw.get("type")), self.evidence
@@ -258,6 +259,9 @@ class ClaudeHarness(Quiet):
             return self._user(blocks)
         if kind == "result":
             return self._result(raw)
+        if kind == "rate_limit_event":
+            e.rate_limits += (rate_limit(obj(raw.get("rate_limit_info"))),)
+            return []
         if kind == "system" and raw.get("subtype") == "init":
             e.model = text(raw.get("model")) or e.model
             e.harness_version = text(raw.get("claude_code_version")) or e.harness_version
@@ -344,7 +348,8 @@ class ClaudeHarness(Quiet):
         if (e.final and not j.get("is_error")) or by_message:
             rc = 0  # stopped by us after answering
         result = j.get("result")
-        text = result if isinstance(result, str) else e.last if by_message else out.strip()[-2000:]
+        # Raw rate-limit records may contain private vendor fields; only the parsed assistant text is an answer.
+        text = result if isinstance(result, str) else e.last if by_message or e.rate_limits else out.strip()[-2000:]
         reported_cost = j.get("total_cost_usd")
         cost = float(reported_cost) if isinstance(reported_cost, int | float) else None
         usage = j.get("usage")
@@ -367,6 +372,7 @@ class ClaudeHarness(Quiet):
         warn = ["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else []
         return Summary(
             text=text,
+            rate_limits=e.rate_limits,
             rc=(rc or 1) if failed else 0,
             res=res,
             vendor=vendor_error(j),
