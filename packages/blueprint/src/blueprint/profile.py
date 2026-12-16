@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import json
 import os
 import re
@@ -59,7 +60,17 @@ def justification_problem(what: str, reason: str, expires: date | None, adr_numb
     return None
 
 
+_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
 def _date_or_none(raw: object) -> date | None:
+    """A TOML date, or an ISO string (`expires = "2027-01-31"` read as 'no expires date' before 2026-12-16); anything else None."""
+    if isinstance(raw, str):
+        found = _ISO_DATE.fullmatch(raw.strip())
+        if found is None:
+            return None
+        year, month, day = (int(g) for g in found.groups())
+        return date(year, month, day) if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1] else None
     return raw if isinstance(raw, date) else None
 
 

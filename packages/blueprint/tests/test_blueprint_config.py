@@ -125,3 +125,14 @@ def test_tool_blueprint_is_read_from_the_python_folder(tmp_path: Path) -> None:
     (tmp_path / "backend/pyproject.toml").write_text(PYPROJECT)
     assert config.tool(tmp_path)[0].test.units["core"].paths == ("tests/core",)
     assert config.tool(tmp_path)[0].waivers[0].id == "gate.y"
+
+
+def test_an_override_expires_given_as_a_quoted_iso_date_counts_as_a_date(tmp_path: Path) -> None:
+    """2026-12-15: `expires = "2027-01-31"` (quoted) was reported as 'needs an expires date', which says nothing about the quotes."""
+    from datetime import date  # noqa: PLC0415 -- only here
+
+    from blueprint.profile import load_state  # noqa: PLC0415
+
+    quoted = STATE.replace("expires = 2027-01-01", 'expires = "2027-01-31"')
+    state = load_state(_repo(tmp_path, quoted), today=date(2026, 12, 1))
+    assert not [p for p in state.problems if "expires" in p]

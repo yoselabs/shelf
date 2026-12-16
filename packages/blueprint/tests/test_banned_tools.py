@@ -177,3 +177,18 @@ def test_the_rows_apply_only_to_their_stacks(repo: Repo) -> None:
     assert _row(repo, PNPM) is None
     assert _row(repo, UV) is None
     assert _row(repo, PYREFLY) is None
+
+
+def test_a_git_ignored_requirements_file_is_not_the_repos_and_does_not_fail_uv_only(repo: Repo) -> None:
+    """2026-12-15: a git-ignored client workspace failed `tools.uv-only` in the main checkout only, and its waiver then read as unused."""
+    _python(repo)
+    repo.write(".gitignore", "client-workspace/\n")
+    repo.write("client-workspace/requirements.txt", "requests\n")
+    repo.git("add", "-A")
+    row = _row(repo, UV)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING
+    repo.write("svc/requirements.txt", "requests\n")
+    failing_row = _row(repo, UV)
+    assert failing_row is not None
+    assert failing_row.verdict is Verdict.FAILING

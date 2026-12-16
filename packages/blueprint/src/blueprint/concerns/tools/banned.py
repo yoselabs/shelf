@@ -18,6 +18,8 @@ from blueprint.model import Context, Finding, FixedBy, check, dockerfiles, faili
 from blueprint.names import canonical_name
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from blueprint.model import Profile
 
 TABLE = Path(__file__).with_name("banned_tools.toml")
@@ -94,12 +96,26 @@ def _rel(ctx: Context, path: Path) -> str:
     return path.relative_to(ctx.repo).as_posix()
 
 
+def _visible(ctx: Context, paths: Iterable[Path]) -> list[Path]:
+    """`paths` minus what git ignores: a client workspace in .gitignore is not part of the repo (2026-12-15: `tools.uv-only` failed on one
+    in the main checkout only, and its waiver then read as unused). Outside a git repo, every path stays."""
+    listed = ctx.git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if listed is None:
+        return list(paths)
+    known = {p for p in listed.split("\0") if p}
+    return [p for p in paths if _rel(ctx, p) in known]
+
+
+def _walk(ctx: Context, pattern: str, depth: int) -> list[Path]:
+    return _visible(ctx, walk(ctx.repo, pattern, depth, ctx.profile.ignore))
+
+
 def _named_files(ctx: Context, tool: Tool) -> list[str]:
     """Repo-relative files matching the tool's names; a requirements file beside a `uv.lock` is an export and does not count."""
     found: list[str] = []
     for pattern in tool.files:
         name = pattern.rsplit("/", 1)[-1]
-        for path in walk(ctx.repo, name, 4, ctx.profile.ignore):
+        for path in _walk(ctx, name, 4):
             rel = _rel(ctx, path)
             if not fnmatch(rel, pattern) and "/" in pattern:
                 continue
@@ -113,7 +129,7 @@ def _toml_tables(ctx: Context, tool: Tool) -> list[str]:
     found: list[str] = []
     for spec in tool.tables:
         file, _, dotted = spec.partition(":")
-        for path in walk(ctx.repo, file, 3, ctx.profile.ignore):
+        for path in _walk(ctx, file, 3):
             found.extend(f"[{dotted}] in {_rel(ctx, p)}" for p in [path] if toml_table(ctx.toml(_rel(ctx, p)), *dotted.split(".")))
     return found
 
@@ -134,7 +150,7 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
         return []
     wanted = {canonical_name(d) for d in tool.deps}
     found: list[str] = []
-    for path in walk(ctx.repo, "pyproject.toml", 3, ctx.profile.ignore):
+    for path in _walk(ctx, "pyproject.toml", 3):
         data = ctx.toml(_rel(ctx, path))
         found += [f"dependency {name} in {_rel(ctx, path)}" for name in sorted(_dependency_names(data) & wanted)]
     return found
@@ -143,7 +159,7 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
 def _managers(ctx: Context) -> list[tuple[str, str]]:
     """`(manager name, "<package.json>: packageManager <value>")` for every package.json that names a manager."""
     found: list[tuple[str, str]] = []
-    for path in walk(ctx.repo, "package.json", 4, ctx.profile.ignore):
+    for path in _walk(ctx, "package.json", 4):
         named = _MANAGER.search(ctx.read(_rel(ctx, path)) or "")
         if named:
             value = named.group(1)
@@ -152,8 +168,8 @@ def _managers(ctx: Context) -> list[tuple[str, str]]:
 
 
 def _recipe_files(ctx: Context) -> list[Path]:
-    paths = {p for pattern in _RECIPE_FILES for p in walk(ctx.repo, pattern, 4, ctx.profile.ignore)}
-    paths |= set(dockerfiles(ctx.repo, ctx.profile.ignore))
+    paths = {p for pattern in _RECIPE_FILES for p in _walk(ctx, pattern, 4)}
+    paths |= set(_visible(ctx, dockerfiles(ctx.repo, ctx.profile.ignore)))
     return sorted(paths)
 
 
