@@ -53,7 +53,6 @@ class Tool:
     tables: tuple[str, ...] = ()
     deps: tuple[str, ...] = ()
     node_deps: tuple[str, ...] = ()
-    marked: tuple[str, ...] = ()
     manager: str = ""
     patterns: tuple[re.Pattern[str], ...] = ()
 
@@ -86,7 +85,6 @@ def families() -> list[Family]:
                     tables=tuple(t.get("tables", ())),
                     deps=tuple(t.get("deps", ())),
                     node_deps=tuple(t.get("node-deps", ())),
-                    marked=tuple(t.get("marked", ())),
                     manager=str(t.get("manager", "")),
                     patterns=tuple(re.compile(p) for p in t.get("patterns", ())),
                 )
@@ -162,7 +160,7 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
 
 
 def _node_deps(ctx: Context, tool: Tool) -> list[str]:
-    """`dependency <name> in <package.json>` for a `node-deps` name in dependencies or devDependencies."""
+    """`dependency <name> in <package.json>` for a dependency or devDependency matching a `node-deps` glob (`@radix-ui/*`)."""
     if not tool.node_deps:
         return []
     found: list[str] = []
@@ -172,16 +170,7 @@ def _node_deps(ctx: Context, tool: Tool) -> list[str]:
         except ValueError:  # a package.json that is not JSON names no dependency; the node rows judge the file
             continue
         names = {n for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for n in data[table]}
-        found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names & set(tool.node_deps))]
-    return found
-
-
-def _marked_files(ctx: Context, tool: Tool) -> list[str]:
-    """`<file> mentions <text>` for each `file:text` marker: a file that is only evidence when its text says so (components.json)."""
-    found: list[str] = []
-    for spec in tool.marked:
-        name, _, text = spec.partition(":")
-        found += [f"{_rel(ctx, p)} mentions {text}" for p in _walk(ctx, name, 4) if text in (ctx.read(_rel(ctx, p)) or "")]
+        found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
     return found
 
 
@@ -227,7 +216,6 @@ def evidence(ctx: Context, family: Family) -> dict[str, list[str]]:
             *_toml_tables(ctx, t),
             *_deps(ctx, t),
             *_node_deps(ctx, t),
-            *_marked_files(ctx, t),
             *_recipe_hits(ctx, t, paths),
         ]
         for t in family.tools
