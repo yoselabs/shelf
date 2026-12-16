@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from any_workflow import WorkflowError, compile_plan, load
+
+if TYPE_CHECKING:
+    import random
 
 GOOD = """\
 schema: factory.workflow/2
@@ -104,3 +111,20 @@ def test_ids_are_unique_and_yaml_must_parse() -> None:
         load(_with("id: reflect", "id: triage"))
     with pytest.raises(WorkflowError, match="not readable YAML"):
         load("a: [unclosed")
+
+
+@given(st.integers(min_value=1, max_value=8), st.randoms(use_true_random=False))
+def test_any_acyclic_declaration_order_compiles_with_every_node_after_its_dependencies(count: int, rng: random.Random) -> None:
+    ids = [f"n{i}" for i in range(count)]
+    deps = {n: sorted(rng.sample(ids[:i], rng.randint(0, i))) for i, n in enumerate(ids)}
+    order = ids[:]
+    rng.shuffle(order)  # declared out of dependency order
+    nodes = "".join(
+        f"  - id: {n}\n    kind: tool\n    exec: shell\n    argv: [x]\n    depends_on: {deps[n]}\n".replace("'", "") for n in order
+    )
+    plan = compile_plan(load(f"schema: factory.workflow/2\nname: p\nversion: 1\nnodes:\n{nodes}"))
+    seen: list[str] = []
+    for step in plan.steps:
+        assert set(step.node.depends_on) <= set(seen)
+        seen.append(step.node.id)
+    assert sorted(seen) == sorted(ids)

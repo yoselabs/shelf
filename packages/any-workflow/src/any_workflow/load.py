@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import any_yaml
@@ -15,16 +16,25 @@ if TYPE_CHECKING:
 __all__ = ["load"]
 
 SCHEMA = "factory.workflow/2"
-_KINDS = {"agent": {"prompt", "skill"}, "tool": {"shell", "python"}, "gate": {"shell", "python"}, "ask": {""}}
-_TOP = {"schema", "name", "version", "defaults", "requires", "nodes"}
-_DEFAULTS = {"model", "budget_usd", "timeout_s", "max_attempts"}
-_NODE = {
-    "id", "kind", "exec", "depends_on", "argv", "call", "skill", "prompt", "role", "model", "when", "foreach", "out",
-    "timeout_s", "final", "retry",
-}  # fmt: skip
-_RETRY = {"max", "goto", "feedback", "stop_if_same"}
-_NEEDS = {"shell": "argv", "python": "call", "skill": "skill", "prompt": "prompt"}
-_FEEDBACK = {"capped", "full", "none"}
+_KINDS = MappingProxyType(
+    {
+        "agent": frozenset({"prompt", "skill"}),
+        "tool": frozenset({"shell", "python"}),
+        "gate": frozenset({"shell", "python"}),
+        "ask": frozenset({""}),
+    }
+)
+_TOP = frozenset({"schema", "name", "version", "defaults", "requires", "nodes"})
+_DEFAULTS = frozenset({"model", "budget_usd", "timeout_s", "max_attempts"})
+_NODE = frozenset(
+    {
+        "id", "kind", "exec", "depends_on", "argv", "call", "skill", "prompt", "role", "model", "when", "foreach", "out",
+        "timeout_s", "final", "retry",
+    }
+)  # fmt: skip
+_RETRY = frozenset({"max", "goto", "feedback", "stop_if_same"})
+_NEEDS = MappingProxyType({"shell": "argv", "python": "call", "skill": "skill", "prompt": "prompt"})
+_FEEDBACK = frozenset({"capped", "full", "none"})
 
 
 def load(text: str) -> Workflow:
@@ -86,7 +96,7 @@ def _node(raw: object, index: int, defaults: Defaults) -> Node:
     if how not in _KINDS[kind]:
         fail(f"{where}.exec", f"a {kind} node runs by {sorted(_KINDS[kind])}, got {how!r}")
     needs = _NEEDS.get(how, "")
-    for field in {"argv", "call", "skill", "prompt"} - {needs}:
+    for field in frozenset({"argv", "call", "skill", "prompt"}) - {needs}:
         if field in item:
             fail(f"{where}.{field}", f"not used by exec {how!r}")
     if needs and needs not in item:
@@ -147,7 +157,7 @@ def _references(nodes: tuple[Node, ...]) -> None:
             fail(f"nodes.{node.id}.retry.goto", f"unknown node {node.retry.goto!r}")
 
 
-def _only(item: Mapping[str, object], allowed: set[str], where: str) -> None:
+def _only(item: Mapping[str, object], allowed: frozenset[str], where: str) -> None:
     extra = sorted(set(item) - allowed)
     if extra:
         fail(where, f"unknown key {extra[0]!r}; allowed: {sorted(allowed)}")
