@@ -201,6 +201,21 @@ def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: R
     assert code in {0, 1}
 
 
+def test_beads_opt_in_in_a_linked_worktree_never_runs_bd_init_it_would_write_into_the_main_checkout(
+    repo: Repo, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """2026-12-15: bd init from a worktree created .beads in the main checkout and auto-committed editor files there."""
+    _python_repo(repo)
+    repo.commit()
+    linked = tmp_path / "linked"
+    repo.git("worktree", "add", "-b", "feature", str(linked))
+    _fake(repo, "bd", "bd version 1.3.1 (abc)")
+    init.run(linked, hooks=False, beads=True, env=repo.env)
+    out = capsys.readouterr().out
+    assert "linked worktree" in out
+    assert not (repo.bin_dir / "bd.calls").exists() or "init" not in (repo.bin_dir / "bd.calls").read_text()
+
+
 def test_without_the_flag_bd_is_never_run(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _python_repo(repo)
     _fake(repo, "bd", "bd version 1.3.1 (abc)")

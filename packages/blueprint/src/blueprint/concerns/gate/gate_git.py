@@ -16,14 +16,21 @@ from blueprint.model import (
 )
 
 
+def _main_checkout_branch(ctx: Context) -> str:
+    """The branch of the repo's main checkout (git lists it first), else "": a linked worktree's own branch is a feature branch."""
+    listed = ctx.git("worktree", "list", "--porcelain") or ""
+    first = listed.split("\n\n", 1)[0]
+    return next((ln.removeprefix("branch refs/heads/").strip() for ln in first.splitlines() if ln.startswith("branch refs/heads/")), "")
+
+
 def default_branch(ctx: Context) -> Finding:
-    """origin/HEAD when there is a remote, else `main` if it exists, else the branch checked out."""
+    """origin/HEAD when there is a remote, else `main` if it exists, else the main checkout's branch, else the branch checked out."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     name = (ctx.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD") or "").strip().removeprefix("refs/remotes/origin/")
     if not name and ctx.git("show-ref", "--verify", "--quiet", "refs/heads/main") is not None:
         name = "main"
-    name = name or (ctx.git("symbolic-ref", "--quiet", "--short", "HEAD") or "").strip()
+    name = name or _main_checkout_branch(ctx) or (ctx.git("symbolic-ref", "--quiet", "--short", "HEAD") or "").strip()
     if not name:
         return not_checked("detached HEAD, no origin/HEAD and no main branch: the default branch cannot be told")
     if name != "main":
