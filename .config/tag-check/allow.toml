@@ -1,7 +1,6 @@
 # Packages allowed to sit at a version with no tag on origin (tools/tag_check/tag_check.py). Every entry needs its reason, and an entry may carry `until` (tools/exemption/exemption.py: the last day it holds); an entry whose package
 # gets tagged, or goes away, fails the check until it is deleted. Tag a package when it is first released, then delete its line.
 [allow]
-blueprint = "0.43.13 tag is pushed right after this merges: the pre-push gate reads origin tags, so the tag cannot be pushed first; delete this line once blueprint-v0.43.13 is on origin"
 
 # Tags cut on a commit that declares another version (tools/tag_check/tag_check.py). Tags are never moved or deleted; each entry names why it stays.
 [mismatched-tag]
