@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 COVERAGE_MODES = ("coverage", "pytest-cov")
 _SOURCE_ROOTS = ("", "src")
-_SKIP_PARTS = frozenset({"__pycache__", ".venv", "node_modules", ".git"})
+_SKIP_PARTS = frozenset({"__pycache__", ".venv", "node_modules", ".git", ".claude"})
 _NOT_INPUTS = frozenset({".py", ".pyc", ".pyo", ".DS_Store", ".swp"})  # beside reached code, but never an input to it
 
 

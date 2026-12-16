@@ -38,6 +38,7 @@ SKIP_DIRS = frozenset(
         ".pytest_cache",
         ".pyrefly_cache",
         "worktrees",
+        ".claude",
         ".worktrees",
         ".turbo",
         ".hypothesis",

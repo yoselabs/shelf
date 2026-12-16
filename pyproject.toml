@@ -1006,6 +1006,7 @@ ignore_imports = [
     "gate_runner_python.stages -> gate_runner.plan",
     "gate_runner_python.select -> gate_runner.plan",
     "gate_runner_python.select -> gate_runner.changed",
+    "gate_runner_python.rules -> gate_runner.changed",
     "gate_runner_python.select -> gate_runner.state",
     "jsonl_log._rewrite -> atomic_io",
     "jsonl_log -> process_lock",
