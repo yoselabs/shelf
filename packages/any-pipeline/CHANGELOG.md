@@ -2,6 +2,10 @@
 
 - 0.4.0: breaking (types only)  ⇒  `Stage.leaves()` `tuple[Stage[Any, Any], ...]` ⇒ `tuple[PipelineLeaf, ...]`; `Fn[I, O]` `Callable[[I], Coroutine[Any, Any, O]]` ⇒ `Callable[[I], Coroutine[None, None, O]]`
 
+## 0.5.0
+
+- + `Journal` Protocol (`append(entry, *, check)`, `read(run) -> tuple[Entry, ...]`), `Entry(run, fingerprint, value, at)`, `Fingerprint(stage, version, input)`, `fingerprint(stage, version, value)`, `MemoryJournal`, `check_journal(make)` (contract for adapters); `check` raises when the writer's turn passed and runs inside the adapter's write step; nothing else changed.
+
 ## 0.3.0
 
 - `FileStore` hashes its key through `content_digest.digest_bytes(..., length=64)`: the same file names (golden-tested); new dependency `content-digest>=0.2,<1`

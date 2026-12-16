@@ -1,4 +1,4 @@
-"""The package imports the standard library and, in filestore.py alone, atomic-io: no host app, no third-party code."""
+"""The package imports the standard library and, in filestore.py and journal.py alone, atomic-io and content-digest: no third party."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ def test_imports_only_the_standard_library_atomic_io_and_content_digest_for_the_
             if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
                 names = [node.module]
             allowed = (
-                sys.stdlib_module_names | {"any_pipeline"} | ({"atomic_io", "content_digest"} if source.name == "filestore.py" else set())
+                sys.stdlib_module_names
+                | {"any_pipeline"}
+                | ({"atomic_io", "content_digest"} if source.name in {"filestore.py", "journal.py"} else set())
             )
             offenders.extend(n for n in names if n.split(".")[0] not in allowed)
     assert offenders == []
