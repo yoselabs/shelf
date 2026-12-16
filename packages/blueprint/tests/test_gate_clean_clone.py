@@ -148,10 +148,6 @@ def test_clean_clone_reports_ordered_stage_timings(
     finding = gate_clone.clean_clone(ctx)
     assert finding.verdict is verdict
     assert finding.evidence.startswith(prefix)
-    if budget == 60 and verdict is Verdict.FAILING:
-        # 2026-12-15: a stale 120 s budget on an 8-minute gate stayed a warning for days; the row names the setting and a value.
-        assert "`clean-clone-seconds`" in finding.remediation
-        assert "`" + str(int(finding.evidence.split("took ")[1].split("s")[0]) * 2) + "`" in finding.remediation
     # Retries belong to the same bootstrap stage; stages that never started are absent.
     ordered = [stage for stage in durations if lfs or stage != "lfs"]
     if failed:
@@ -448,3 +444,13 @@ def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path)
     calls = seen.read_text().splitlines()
     assert {line.split()[0] for line in calls} == {"bd", "mise"}
     assert all(line.split()[1:] == [f"{home}/.config/mise", "/nonexistent/mise/config.toml", "1"] for line in calls), calls
+
+
+def test_an_over_budget_clone_names_the_setting_and_twice_the_run(tmp_path: Path) -> None:
+    """2026-12-15: a stale 120 s budget on an 8-minute gate stayed a warning for days; the row names the setting and a value."""
+    done = subprocess.CompletedProcess((), 0, "", "")
+    ctx = Context(tmp_path, Profile("", (), (), (), None), env={}, settings=SettingsConfig(clean_clone_seconds=60))
+    finding = gate_clone._judge_clone(done, 207, 60, ctx)
+    assert finding.verdict is Verdict.FAILING
+    assert "`clean-clone-seconds`" in finding.remediation
+    assert "`414`" in finding.remediation
