@@ -6,6 +6,7 @@ import signal
 import subprocess
 import threading
 import time
+from typing import override
 
 import pytest
 
@@ -306,6 +307,22 @@ def test_a_worker_waiting_for_the_network_is_stopped_once_the_probe_says_it_is_d
 def test_the_unattended_flag_and_the_null_sink_are_defaults_that_do_nothing(tmp_path):
     out = run(ClaudeHarness(env={}), spec(tmp_path, "true"), 30, live=NullSink(), limits=FAST)
     assert out.rc == 0 and out.stop is None
+
+
+@pytest.mark.parametrize("cost", [None, 0.0, 0.25])
+def test_live_completion_preserves_unknown_and_measured_zero_cost(cost):
+    heard = []
+
+    class Sink(NullSink):
+        @override
+        def end(self, status, cost_usd=None):
+            heard.append(cost_usd)
+
+    harness = ClaudeHarness(env={})
+    harness.parse_line(j(type="result", result="done", total_cost_usd=cost))
+    raw = Supervisor(harness, live=Sink(), clock=lambda: 0.0).finish(0, "", "")
+    assert raw.summary.cost == cost
+    assert heard == [cost]
 
 
 def test_end_status_names_how_a_run_ended():

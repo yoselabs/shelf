@@ -36,7 +36,7 @@ class LaunchInputs:
     model: str
     effort: str
     prompt: str  # task text on stdin
-    env: dict[str, str]
+    env: dict[str, str] = field(repr=False)
     schema: str | None = None  # path of the JSON Schema file
     resume: str | None = None
     sandbox: str = ""  # codex
@@ -47,9 +47,9 @@ class LaunchInputs:
     system: str = ""  # harness places instructions: native system/developer slot, or appended to OpenCode's stdin
     settings: str = ""  # claude: --settings JSON (the PreToolUse guard)
     write: bool = False  # claude, opencode: may the worker edit
-    auth: str = (
-        "subscription"  # claude: "subscription" (the login; an API key in env is dropped) or "api_key" (ANTHROPIC_API_KEY must be in env)
-    )
+    auth: str = "subscription"  # claude: subscription login or the api_key_env credential
+    api_key_env: str = "ANTHROPIC_API_KEY"  # caller's credential variable NAME, never the key
+    budget_usd: float | None = None  # claude: native --max-budget-usd
     sealed: bool = False  # claude, codex: a pure completion: only `system` and `prompt` reach the model; see any_agent.sealed
     read_roots: tuple[str, ...] = ()  # claude: additionalDirectories; opencode: folders outside cwd a write step may read
     access_policy: AccessPolicy | None = None  # claude: ClaudeAccess, codex: CodexAccess; None = defaults, see access.py
@@ -68,7 +68,7 @@ class LaunchInputs:
 @record
 class LaunchSpec:
     argv: list[str]
-    env: dict[str, str]
+    env: dict[str, str] = field(repr=False)
     cwd: str
     stdin: str
 
@@ -117,7 +117,7 @@ class Summary:
     tail: str = ""  # what an unexplained exit quotes
     data: Json = None  # the harness's own structured answer (claude --json-schema), else the caller parses `text`
     facts: dict[str, Json] = field(default_factory=dict)  # measured facts for the ladder (http_status)
-    cost: float = 0.0
+    cost: float | None = None
     model: str = ""  # the model id that actually answered (resolved, not the requested alias); "" = the harness cannot tell
     harness_version: str = ""  # the CLI's own version; "" = the harness cannot tell
     harness: str = ""  # the CLI's name (`Harness.kind`: claude, codex, opencode)

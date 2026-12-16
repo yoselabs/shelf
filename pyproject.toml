@@ -805,7 +805,6 @@ ignore_imports = [
     # Display diagnostics, titles and commit messages share any-printable's text safety.
     "git_porcelain.commit_message -> any_printable",
     "any_agent.harnesses.codex -> any_printable",
-    "any_agent.harnesses.claude -> any_printable",
     "any_agent.harnesses.opencode -> any_printable",
     "any_agent_session.session -> any_printable",
     "any_supervise.fleet -> any_printable",

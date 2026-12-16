@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
 from stream_proc import Captured
 
 from any_agent import events as ev
@@ -18,14 +19,29 @@ from any_agent.protocol import LaunchInputs
 HERE = Path(__file__).resolve().parent
 
 
-def test_login_diagnostic_is_one_safe_bounded_line():
-    raw = "\x1b[31mnot logged in\x1b[0m\ntry\x00again " + "x" * 200
+def test_login_diagnostic_discards_raw_output(caplog):
+    raw = "sk-test-FAKE123"
     with (
         mock.patch("any_agent.harnesses.claude.find") as find,
         mock.patch("any_agent.harnesses.claude.stream_proc.capture", return_value=Captured(1, raw.encode(), b"", 0, False)),
     ):
         find.return_value.path = Path("/fake/claude")
-        assert ClaudeHarness(env={}).login_probe(5) == (None, ("not logged in try again " + "x" * 200)[:120])
+        result = ClaudeHarness(env={}).login_probe(5)
+        assert result == (None, "claude login status unverified")
+        assert raw not in repr(result) + caplog.text
+
+
+@pytest.mark.parametrize(
+    ("fields", "cost"),
+    [({}, None), ({"total_cost_usd": None}, None), ({"total_cost_usd": 0.0}, 0.0), ({"total_cost_usd": 0.25}, 0.25)],
+)
+def test_cost_preserves_absence_and_measured_zero(fields, cost):
+    harness = ClaudeHarness(env={})
+    assert harness.summary(1, "", "", None, False).cost is None
+    harness.parse_line(json.dumps({"type": "result", "result": "done", **fields}))
+    summary = harness.summary(0, "", "", None, False)
+    assert summary.cost == cost
+    assert summary.res["cost"] == cost
 
 
 def stream(name):

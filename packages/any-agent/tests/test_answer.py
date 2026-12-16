@@ -180,7 +180,7 @@ def test_same_consumer_decodes_one_execution(
     assert raw.summary.res["ref"] == (refs[-1] if refs else None)
     assert raw.summary.res["tokens"] == {"in": 7, "cached": None, "out": 3}
     assert raw.summary.data is None
-    assert raw.summary.cost == 0  # Existing default, not a measurement of free execution.
+    assert raw.summary.cost is None
     assert decoded == decode_answer(answer, decode_plan)
     if rc:
         assert isinstance(decoded, DecodedAnswer)

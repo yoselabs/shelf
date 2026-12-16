@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 from child_env import NotFound, find
 
 from any_agent._json import record
+from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.opencode import OpenCodeHarness
 from any_agent.harnesses.opencode_sandbox import preflight
 from any_agent.harnesses.pi import PiHarness
@@ -51,8 +52,20 @@ def _sandbox_problem(harness: OpenCodeHarness) -> tuple[Literal["sandbox", "pref
     return None
 
 
-def _provider_readiness(harness: Harness, env: Mapping[str, str], model: str, timeout: float, result: Readiness) -> Readiness:
-    ok, reason = harness.login_probe(timeout)
+def _provider_readiness(
+    harness: Harness,
+    env: Mapping[str, str],
+    model: str,
+    timeout: float,
+    result: Readiness,
+    auth: str,
+    api_key_env: str,
+) -> Readiness:
+    ok, reason = (
+        harness.login_probe(timeout, env=env, auth=auth, api_key_env=api_key_env)
+        if isinstance(harness, ClaudeHarness)
+        else harness.login_probe(timeout)
+    )
     login = LoginState(state="ok" if ok is True else "not_ready" if ok is False else "unverified", reason=reason)
     result = replace(result, login=login)
     if ok is not True:
@@ -67,6 +80,8 @@ def readiness(
     env: Mapping[str, str],
     *,
     model: str = "",
+    auth: str = "subscription",
+    api_key_env: str = "ANTHROPIC_API_KEY",
     pin: HarnessPin | None = None,
     timeout: float = 5.0,
     fetch: FetchVersion = fetch_latest,
@@ -77,6 +92,7 @@ def readiness(
     vendor preflight and (for a free profile) the exact zero-price model. Login None remains unverified for every harness;
     the caller owns whether that evidence is sufficient. Unexpected programming failures propagate.
     `harness_version` is advisory: a cached public release check (injected `fetch`) never changes admission.
+    Claude's `auth` and `api_key_env` must match LaunchInputs; the supplied env is used for both credential lanes.
     """
     if pin is not None and pin.kind != harness.kind:
         msg = "pin kind must match harness kind"
@@ -107,5 +123,11 @@ def readiness(
             stage, reason = issue
             return Readiness(state="not_ready", stage=stage, executable=exe, version=version, harness_version=versions, reason=reason)
     return _provider_readiness(
-        harness, env, model, timeout, Readiness(state="ready", executable=exe, version=version, harness_version=versions)
+        harness,
+        env,
+        model,
+        timeout,
+        Readiness(state="ready", executable=exe, version=version, harness_version=versions),
+        auth,
+        api_key_env,
     )
