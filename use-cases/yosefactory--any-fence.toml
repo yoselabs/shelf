@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-fence"
+why = "The factory's Journal must not let a run whose lease lapsed write a stage result after a newer run took over the same task."
+needs = "take(key, actor) for a claim, check(claim) before a Journal write, stale(claim) for the reason, an offline claim for dry runs, over SQLite with an atomic bump."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
