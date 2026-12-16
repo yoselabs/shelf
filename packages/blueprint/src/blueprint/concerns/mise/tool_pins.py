@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 _MISE, _LOCK = "mise.toml", "mise.lock"
 # An exact version: three numbers, then anything (`4.7.2-stable`); `latest`, `1.58` or `^1` are ranges to mise.
 _EXACT = re.compile(r"^v?\d+\.\d+\.\d+")
+_TWO_PART = re.compile(r"v?\d+\.\d+")
 # PEP 440 release segments have no fixed component count. Full matching keeps selectors out of suffixes too.
 _PYTHON_EXACT = re.compile(
     r"v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
@@ -106,10 +107,17 @@ def floored() -> frozenset[str]:
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("floor", {}).get("tools", []))
 
 
+def two_component() -> frozenset[str]:
+    """Tools whose releases are numbered x.y, so `3.14` is their exact version (`tools.toml`)."""
+    return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("two-component", {}).get("tools", []))
+
+
 def exact_version(key: str, version: str) -> bool:
     """Whether a mise tool names an exact version under its ecosystem's release scheme."""
     if key.startswith(("pipx:", "uv:")):
         return _PYTHON_EXACT.fullmatch(version) is not None
+    if re.split(r"[:/]", key)[-1] in two_component() and _TWO_PART.fullmatch(version):
+        return True
     return _EXACT.match(version) is not None
 
 

@@ -61,6 +61,17 @@ def test_exact_python_pins_pass_as_tables_and_lists_in_nested_configs(repo: Repo
     assert _verdict(repo)[0] is Verdict.FAILING
 
 
+def test_a_two_component_release_is_exact_only_for_a_tool_numbered_that_way(repo: Repo) -> None:
+    """2026-12-15: pandoc `3.14` was rejected and `3.14.0` made `mise lock` 404 (the release is 3.14)."""
+    repo.write("mise.toml", '[tools]\npandoc = "3.14"\n')
+    assert _verdict(repo)[0] is Verdict.PASSING
+    repo.write("mise.toml", '[tools]\npandoc = "3.14.*"\nnode = "22.1"\n')
+    verdict, evidence = _verdict(repo)
+    assert verdict is Verdict.FAILING
+    assert "node" in evidence
+    assert "pandoc" in evidence
+
+
 def test_a_toml_without_a_tools_table_is_not_a_mise_config(repo: Repo) -> None:
     repo.write("settings/app.toml", '[server]\nversion = "latest"\n[tool.x]\nfoo = "latest"\n')
     repo.write("pyproject.toml", '[project]\nname = "a"\nversion = "0"\n')
