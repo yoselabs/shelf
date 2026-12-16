@@ -1,0 +1,10 @@
+seq = 225
+date = "2026-12-16"
+event = "delivery"
+software = "sqlite-backup"
+release = "sqlite-backup-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: backup(db, dir, keep, clock) writes one VACUUM INTO copy per UTC day, swapped in only after a size floor and quick_check (BackupError otherwise); restore(db, dir) takes the newest backup that verifies and sets the damaged file aside with sqlite-sidecar; drill(db, dir) judges only the newest backup on a temp copy; verify(path) names why a file is not sound; one process-lock in the backup directory serialises all three. Ported from Task Loop's factorybackup adapter, minus its app wiring."
