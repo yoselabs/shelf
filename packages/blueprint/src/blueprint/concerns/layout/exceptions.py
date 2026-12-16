@@ -20,7 +20,7 @@ _FIX = (
 )
 
 
-def _missing(decided_by: str, confirmed_on: date | None, today: date) -> str | None:
+def _lacks(decided_by: str, confirmed_on: date | None, today: date) -> str | None:
     if decided_by != "owner":
         return 'decided_by is not "owner"'
     if confirmed_on is None:
@@ -37,9 +37,9 @@ def judge(ctx: Context) -> Finding:
     unconfirmed = [
         f"override `{o.id}`{f' ({o.scope})' if o.scope else ''}: {why}"
         for o in state.overrides
-        if (why := _missing(o.decided_by, o.confirmed_on, today))
+        if (why := _lacks(o.decided_by, o.confirmed_on, today))
     ]
-    unconfirmed += [f"waiver `{w.id}`: {why}" for w in state.waivers if w.id and (why := _missing(w.decided_by, w.confirmed_on, today))]
+    unconfirmed += [f"waiver `{w.id}`: {why}" for w in state.waivers if w.id and (why := _lacks(w.decided_by, w.confirmed_on, today))]
     if not unconfirmed:
         return passing("every waiver and override is the owner's, with the day they confirmed it")
     return failing("; ".join(unconfirmed), _FIX, FixedBy.OWNER)
