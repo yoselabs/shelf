@@ -168,6 +168,8 @@ class State:
     waivers: tuple[Waiver, ...] = ()
     # `[[module]]` (shelf-zc4m.6): the code folders the repo states; render reads them over detection.
     modules: tuple[Module, ...] = ()
+    # `[[release]]` (shelf-nbmm.67): the artifacts the repo ships.
+    releases: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = ()
 
 
 def _load_plugin_switches(declared: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
@@ -307,6 +309,7 @@ def load_state(repo: Path, today: date | None = None) -> State:
         switches,
         waivers,
         modules,
+        tuple((r.artifact, r.build, r.deny, r.allow) for r in state.releases),
     )
 
 
@@ -524,6 +527,7 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         stack_roots=_stack_roots(found),
         edges=state.edges,
         ignore=skip,
+        releases=state.releases,
     )
     facts, evidence = detect_facts(Context(repo, profile, memo=memo if memo is not None else {}))
     # A declaration only adds: detected facts, classified claims and the simple declared values join; nothing is removed.

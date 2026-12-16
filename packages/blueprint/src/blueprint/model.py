@@ -245,6 +245,8 @@ class Profile:
     # The recorded judgement on them (`[[profile.classified]]`, `[[profile.rejected]]`).
     classified: tuple[Judgement, ...] = ()
     rejected: tuple[Judgement, ...] = ()
+    # `[[release]]`: the artifacts the repo ships, as (artifact, build, deny, allow); `release.content` judges them.
+    releases: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = ()
 
 
 # Folders one level down that never hold the repo's own code base: fixtures and samples, workspace members, docs.
