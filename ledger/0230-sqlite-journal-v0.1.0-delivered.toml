@@ -1,0 +1,10 @@
+seq = 230
+date = "2026-12-16"
+event = "delivery"
+software = "sqlite-journal"
+release = "sqlite-journal-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "SqliteJournal: any-pipeline Journal adapter in SQLite; append runs the guard and the insert in one BEGIN IMMEDIATE so a fenced writer writes nothing. Passes check_journal. Second adapter-sized package after the protocol (any-pipeline 0.5.0); needed by yosefactory Resume."

@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "sqlite-journal"
+kind = "any-lib"
+tier = "T1"
+release = "sqlite-journal-v0.1.0"
+capability = "Stop losing a workflow run's finished stages when the process dies — any-pipeline's Journal in a SQLite file, each stage one row written in the same transaction that first checks the writer's fence, so a killed run resumes from its rows and a stale writer writes nothing."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New work ordered by the owner on 2026-12-16 from yosefactory's durability design (resumable-stages-journal). Composes any-pipeline 0.5.0 (Journal protocol) and sqlite-sidecar; the fence is the caller's guard, so no any-fence dependency. Born candidate; no release tag created by this change."
