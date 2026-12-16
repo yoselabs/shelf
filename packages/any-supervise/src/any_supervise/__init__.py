@@ -20,11 +20,15 @@ from any_supervise.model import (
     VersionProbeError,
     Worker,
 )
+from any_supervise.orphans import Identity, Pair, Reaped, Verdict, reap_orphans
 from any_supervise.spec import load_spec
 
 __all__ = [
     "BusyError",
     "Host",
+    "Identity",
+    "Pair",
+    "Reaped",
     "ReplacementDiedError",
     "Replica",
     "ReplicaStatus",
@@ -39,12 +43,14 @@ __all__ = [
     "Stopped",
     "SuperviseError",
     "UnknownNameError",
+    "Verdict",
     "VersionProbeError",
     "Worker",
     "current_version",
     "down",
     "load_spec",
     "logs",
+    "reap_orphans",
     "roll",
     "status",
     "up",

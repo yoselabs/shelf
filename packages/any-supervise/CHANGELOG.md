@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+- 0.2.0: + `reap_orphans(pairs: list[Pair], *, grace=5.0) -> tuple[Reaped, ...]`; `Pair(name, launcher: Identity, worker: Identity)`, `Identity(pid, start)`, `Reaped(name, verdict: Verdict, survivors)`, `Verdict` = kept | gone | reaped | survived; nothing else changed
 - 0.1.1: version-probe failure diagnostics use `any_printable.one_line` with the existing 300-character cap and `no output` fallback; successful version identifiers unchanged.
 
 - 0.1.0: new. `load_spec(path) -> Spec` (TOML: `state`, `version_cmd`, `version_cwd`, `[[worker]]` name/command/count=1/cwd="."/log/env/env_pass/stop_timeout_s=30; relative paths against the spec folder; `{index}`/`{count}` in argv; env `ANY_SUPERVISE_INDEX`/`ANY_SUPERVISE_COUNT`); `Host(environ, clock=time.time, sleep=time.sleep)` (workers get `child_env.build_env(environ, allow=env_pass, extra=env + ANY_SUPERVISE_*)`)

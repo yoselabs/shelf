@@ -70,3 +70,15 @@ Single host. The log grows without rotation.
 Built on [stream-proc](../stream-proc/README.md) (`spawn_detached`, `stop_pid`, `alive`, `capture`),
 [process-lock](../process-lock/README.md), [atomic-io](../atomic-io/README.md) and [child-env](../child-env/README.md).
 `any_supervise.testing.ManualClock` is a clock and `sleep` the test moves by hand.
+
+## Orphans: a launcher that died by SIGKILL
+
+```python
+from any_supervise import Identity, Pair, reap_orphans
+
+pair = Pair("run-7", launcher=Identity(pid, start), worker=Identity(wpid, wstart))   # recorded when the worker started
+reap_orphans([pair])    # (Reaped("run-7", Verdict.REAPED),): launcher gone, worker stopped with its tree
+```
+
+A worker is stopped only when its launcher is gone and the worker is still running as recorded (pid and start token on both sides, so a
+recycled pid is never signalled). `Verdict` is `kept` (launcher alive), `gone` (worker not running as recorded), `reaped`, or `survived`.
