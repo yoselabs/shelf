@@ -123,7 +123,7 @@ with fakes.install() as procs:                       # a real spawn now fails th
     procs.check()                                    # fails with every real spawn seen
 ```
 
-`install()` replaces `stream_proc.run`, `stream_proc.capture`, `subprocess.run` and `shutil.which`, and guards `Popen` and `os.fork`.
+`install()` replaces `stream_proc.run`, `stream_proc.capture` and `subprocess.run`, and guards `Popen` and `os.fork`.
 Reach the spawns through the module (`stream_proc.run(...)`): a `from` import taken before `install` keeps the real function.
-`install(guarded=False)` is for a test whose subject is the process itself: an unregistered command runs for real and
-`procs.check(must_spawn=True)` fails a test that never spawned. Not included: a capability ratchet (a repo rule) and a git simulator.
+`install_real()` is for a test whose subject is the process itself: an unregistered command runs for real and
+`procs.check_spawned()` fails a test that never spawned. Not included: a capability ratchet (a repo rule) and a git simulator.

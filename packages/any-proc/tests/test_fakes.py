@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -56,10 +55,10 @@ def test_a_command_with_arguments_matches_by_prefix_and_an_env_prefix_is_read() 
 
     def fn(cwd: Path, env: object) -> tuple[int, str]:
         seen.append(procs.argv)
-        return 0, str(dict(env).get("K"))  # type: ignore[call-overload]  # reason: env is the Mapping the fake is given
+        return 0, str(env.get("K"))  # type: ignore[call-overload]  # reason: env is the Mapping the fake is given
 
     with fakes.install() as procs:
-        procs.fake("git log", fn, args=True)
+        procs.fake_args("git log", fn)
         out = stream_proc.capture(["env", "K=v", "git", "log", "-1"], timeout=5)
     assert (out.text, seen) == ("v", [("git", "log", "-1")])
 
@@ -80,24 +79,17 @@ def test_a_real_spawn_fails_the_test_naming_its_argv() -> None:
             procs.check()
 
 
-def test_which_finds_a_fake_program() -> None:
-    with fakes.install() as procs:
-        procs.fake("onlyfake go", fakes.exits(0))
-        assert shutil.which("onlyfake") == "/fakes/onlyfake"
-        assert shutil.which("definitely-not-a-program-xyz") is None
-
-
 def test_unguarded_runs_an_unregistered_command_for_real_and_counts_the_spawn() -> None:
-    with fakes.install(guarded=False) as procs:
+    with fakes.install_real() as procs:
         procs.fake("registered", fakes.exits(0))
         real = stream_proc.capture([sys.executable, "-c", "print('x')"], timeout=20)
     assert real.text.strip() == "x"
-    procs.check(must_spawn=True)
+    procs.check_spawned()
 
 
 def test_a_real_process_test_that_never_spawned_fails() -> None:
-    with fakes.install(guarded=False) as procs:
+    with fakes.install_real() as procs:
         procs.fake("registered", fakes.exits(0))
         stream_proc.run(["registered"], timeout=5)
     with pytest.raises(AssertionError, match="never started"):
-        procs.check(must_spawn=True)
+        procs.check_spawned()

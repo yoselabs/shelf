@@ -968,6 +968,7 @@ ignore_imports = [
     "any_agent.version_check -> atomic_io",
     "any_proc.run -> stream_proc",
     "any_proc.testing -> stream_proc",
+    "any_proc.fakes -> stream_proc",
     "git_porcelain.real -> stream_proc",
     "git_porcelain.real -> child_env",
     "git_porcelain.porcelain -> child_env",

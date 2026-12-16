@@ -1,13 +1,14 @@
 """Answer child processes in memory so a logic test never spawns.
 
 A fake is ``(cwd, env) -> (exit, output)`` or ``(exit, output, seconds)``, registered under a short command text.
-:func:`install` puts the fakes where a program's spawns go (``stream_proc.run``, ``stream_proc.capture``, ``subprocess.run``,
-``shutil.which``) and guards the rest: a real process (any ``Popen``) or a ``fork`` fails the test naming its argv. A fake that
+:func:`install` puts the fakes where a program's spawns go (``stream_proc.run``, ``stream_proc.capture``, ``subprocess.run``) and guards
+the rest: a real process (any ``Popen``) or a ``fork`` fails the test naming its argv. A fake that
 reports seconds past the command's own limit is reported stopped there, and nothing sleeps.
 
 Callers must reach the spawns through the module (``stream_proc.run(...)``, ``subprocess.run(...)``), as a ``from`` import taken
-before :func:`install` keeps the real function. A test whose subject is the process itself runs ``install(guarded=False)``: an
-unregistered command runs for real and ``Procs.check(must_spawn=True)`` fails a test that never spawned.
+before :func:`install` keeps the real function. A test whose subject is the process itself runs :func:`install_real`: an
+unregistered command runs for real and ``Procs.check_spawned()`` fails a test that never spawned. A fake sees only the ``env`` its
+caller passed (an empty one when none), never this process's environment.
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ from __future__ import annotations
 import contextlib
 import os
 import shlex
-import shutil
 import subprocess
 from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass
@@ -67,8 +67,8 @@ def hangs(out: str = "") -> Fake:
 class Procs:
     """The fakes of one test, what ran, and what went wrong."""
 
-    def __init__(self, *, guarded: bool = True) -> None:
-        self.guarded = guarded
+    def __init__(self) -> None:
+        self.guarded = True  # a real spawn or fork fails the test; install_real turns it off
         self.fakes: dict[tuple[str, ...], Fake] = dict(DEFAULTS)
         self.prefixes: dict[tuple[str, ...], Fake] = {}
         self.calls: list[tuple[str, ...]] = []
@@ -76,9 +76,14 @@ class Procs:
         self.spawns = 0
         self._argv: tuple[str, ...] = ()
 
-    def fake(self, text: str, fn: Fake, *, args: bool = False) -> str:
-        """Answer the command ``text`` (split like a shell); with ``args``, that command with any arguments after it. Returns ``text``."""
-        (self.prefixes if args else self.fakes)[tuple(shlex.split(text))] = fn
+    def fake(self, text: str, fn: Fake) -> str:
+        """Answer exactly the command ``text`` (split like a shell). Returns ``text``."""
+        self.fakes[tuple(shlex.split(text))] = fn
+        return text
+
+    def fake_args(self, text: str, fn: Fake) -> str:
+        """Answer the command ``text`` followed by any arguments (read them with :attr:`argv`). Returns ``text``."""
+        self.prefixes[tuple(shlex.split(text))] = fn
         return text
 
     @property
@@ -90,11 +95,15 @@ class Procs:
         """How many times the command ``text`` ran."""
         return self.calls.count(tuple(shlex.split(text)))
 
-    def check(self, *, must_spawn: bool = False) -> None:
-        """Fail with every problem seen; with ``must_spawn``, also when a real-process test never started a process or a fork."""
+    def check(self) -> None:
+        """Fail with every problem seen."""
         if self.problems:
             raise AssertionError("; ".join(self.problems))
-        if must_spawn and not self.spawns:
+
+    def check_spawned(self) -> None:
+        """:meth:`check`, and fail when a real-process test never started a process or a fork: it is a logic test, give it fakes."""
+        self.check()
+        if not self.spawns:
             message = "a real-process test never started a process or a fork: it is a logic test, give it fakes"
             raise AssertionError(message)
 
@@ -116,7 +125,7 @@ class Procs:
 
     def _answer(self, hit: _Hit, cwd: object, env: object, timeout: object) -> tuple[int, str, bool]:
         self.calls.append(hit.words)
-        base: Mapping[str, str] = env if isinstance(env, dict) else os.environ
+        base: Mapping[str, str] = env if isinstance(env, dict) else {}
         code, out, *rest = hit.fake(Path(str(cwd)) if cwd else Path.cwd(), {**base, **hit.extra})
         return code, out, bool(rest) and isinstance(timeout, (int, float)) and rest[0] > timeout
 
@@ -180,14 +189,6 @@ class Procs:
 
         return capture
 
-    def which(self, real: Callable[..., str | None]) -> Callable[..., str | None]:
-        """A ``shutil.which`` that also finds the program word of a registered command."""
-
-        def which(cmd: str, *a: object, **kw: object) -> str | None:
-            return real(cmd, *a, **kw) or (f"/fakes/{cmd}" if any(k[0] == cmd for k in (*self.fakes, *self.prefixes)) else None)
-
-        return which
-
     def guard(self, real_init: Callable[..., None]) -> Callable[..., None]:
         """A ``Popen.__init__`` that fails a guarded test naming the argv, and counts a real spawn otherwise."""
 
@@ -222,17 +223,33 @@ class _Hit:
 
 
 @contextlib.contextmanager
-def install(*, guarded: bool = True) -> Generator[Procs]:
-    """Put the fakes in place of the spawns for the ``with`` block and yield the :class:`Procs` to register them on."""
-    procs = Procs(guarded=guarded)
+def install() -> Generator[Procs]:
+    """Put the fakes in place of the spawns for the ``with`` block and yield the :class:`Procs` to register them on.
+
+    A real spawn or fork fails the test naming its argv.
+    """
+    with _patched(Procs()) as procs:
+        yield procs
+
+
+@contextlib.contextmanager
+def install_real() -> Generator[Procs]:
+    """:func:`install` for a test whose subject is the process itself: an unregistered command runs for real and spawns are counted."""
+    procs = Procs()
+    procs.guarded = False
+    with _patched(procs):
+        yield procs
+
+
+@contextlib.contextmanager
+def _patched(procs: Procs) -> Generator[Procs]:
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch.object(subprocess, "run", procs.subprocess_run(subprocess.run)))
         stack.enter_context(mock.patch.object(stream_proc, "run", procs.stream_run(stream_proc.run)))
         stack.enter_context(mock.patch.object(stream_proc, "capture", procs.stream_capture(stream_proc.capture)))
-        stack.enter_context(mock.patch.object(shutil, "which", procs.which(shutil.which)))
         stack.enter_context(mock.patch.object(subprocess.Popen, "__init__", procs.guard(subprocess.Popen.__init__)))
         stack.enter_context(mock.patch.object(os, "fork", procs.fork(os.fork)))
         yield procs
 
 
-__all__ = ["DEFAULTS", "FOR_EVER", "Fake", "Procs", "appends", "exits", "hangs", "install", "takes"]
+__all__ = ["DEFAULTS", "FOR_EVER", "Fake", "Procs", "appends", "exits", "hangs", "install", "install_real", "takes"]
