@@ -354,6 +354,10 @@ def _builds_tooling_only(manifest: Path) -> bool:
     return not _NODE_CODE_TOOLS & deps and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
 
 
+# How many folders down a node manifest is looked for: bounded, since an unbounded walk reads vendored trees (shelf-nbmm.65).
+NODE_MANIFEST_DEPTH = 6
+
+
 def _stack_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     """Each stack present with the files that set it, from their manifests."""
     found: dict[str, list[str]] = {}
@@ -372,8 +376,8 @@ def _stack_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
         found["dockerfile"] = [p.relative_to(repo).as_posix() for p in images]
     # go and rust are detected without a profile (0.18 dropped the profiles): the repo's code there is reported unjudged, never silent.
     for stack, manifest in (("node", "package.json"), ("go", "go.mod"), ("rust", "Cargo.toml")):
-        # Node manifests may sit two folders down (apps/web/package.json); never descend into dependency folders.
-        if manifests := walk(repo, manifest, 3 if stack == "node" else 2, skip):
+        # A node manifest may sit well below the root (apps/web, skill/x/ui: shelf-nbmm.65); walk() never enters dependency folders.
+        if manifests := walk(repo, manifest, NODE_MANIFEST_DEPTH if stack == "node" else 2, skip):
             files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
             found["node-tooling" if stack == "node" and _builds_tooling_only(repo / files[0]) else stack] = files
     if scripts := _shell_scripts(repo, skip):
@@ -509,7 +513,8 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
     declared = state.declared
     skip = state.skip
     declared_stacks = declared.stacks
-    found: dict[str, list[str]] = {} if declared_stacks else _stack_files(repo, skip)
+    detected = _stack_files(repo, skip)
+    found: dict[str, list[str]] = {} if declared_stacks else detected
     stack_files = (
         tuple((s, f"declared in {STATE_FILE}") for s in declared_stacks)
         if declared_stacks
@@ -524,7 +529,8 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         tracker="beads" if (repo / ".beads").is_dir() else (declared.tracker or None),
         frameworks=tuple(declared.frameworks.items()) or detect_frameworks(repo, skip, kind=kind),
         stack_files=stack_files,
-        stack_roots=_stack_roots(found),
+        # A declared stack still has its manifest folder: the rows judge it there, not at ./ (shelf-nbmm.73).
+        stack_roots=_stack_roots(detected),
         edges=state.edges,
         ignore=skip,
         releases=state.releases,
