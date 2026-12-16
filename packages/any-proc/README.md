@@ -1,6 +1,6 @@
 # any-proc
 
-**Stop caring how a child process is started, limited, read back and kept alive.** Four
+**Stop caring how a child process is started, limited, read back and kept alive.** Five
 modules, imported by name; stdlib plus `stream-proc`, POSIX.
 
 ## `any_proc.run` — run a child once
@@ -107,3 +107,23 @@ threads = max(1, available_cpus() // 2)
 - `Cpus.read(cgroup_dir=None)` — frozen `Cpus(host, quota)`; `.available` is `min(host, quota)`.
 - `available_cpus(cgroup_dir=None)` — `Cpus.read(cgroup_dir).available`. The default tree is
   `CGROUP_DIR` (`/sys/fs/cgroup`). Re-read on every call; no cache.
+
+## `any_proc.fakes` — answer children in memory
+
+```python
+from any_proc import fakes
+import stream_proc
+
+with fakes.install() as procs:                       # a real spawn now fails the test, naming its argv
+    procs.fake("just check", fakes.exits(1, "red\n"))
+    procs.fake("slow", fakes.takes(120))             # reports 120 s, sleeps none
+    result = stream_proc.run(["just", "check"], timeout=60)   # Result(returncode=1, ...)
+    stream_proc.run(["slow"], timeout=30)                      # Result(timed_out="wall")
+    procs.ran("just check")                          # 1
+    procs.check()                                    # fails with every real spawn seen
+```
+
+`install()` replaces `stream_proc.run`, `stream_proc.capture`, `subprocess.run` and `shutil.which`, and guards `Popen` and `os.fork`.
+Reach the spawns through the module (`stream_proc.run(...)`): a `from` import taken before `install` keeps the real function.
+`install(guarded=False)` is for a test whose subject is the process itself: an unregistered command runs for real and
+`procs.check(must_spawn=True)` fails a test that never spawned. Not included: a capability ratchet (a repo rule) and a git simulator.

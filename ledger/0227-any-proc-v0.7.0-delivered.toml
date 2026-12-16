@@ -1,0 +1,10 @@
+seq = 227
+date = "2026-12-16"
+event = "delivery"
+software = "any-proc"
+release = "any-proc-v0.7.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "any_proc.fakes: install() answers stream_proc.run, stream_proc.capture and subprocess.run with registered fakes (exits, appends, takes, hangs), reports a fake's seconds as a wall stop without sleeping, and fails a real Popen or fork naming its argv; guarded=False for a test of the process itself. Ported from Task Loop's tltestkit procsim without its capability ratchet and git simulator."
