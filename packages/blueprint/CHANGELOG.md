@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.43.12
 
 - Detection: the shell stack is found from `*.sh` and `*.bats` files at any depth (it was `*.sh` down to depth 3 only); a lone short
   wrapper with no bats is still no stack. A repo with scripts deeper than depth 3 and no shallower one now gets the shell stack and its
