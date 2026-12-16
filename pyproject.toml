@@ -895,6 +895,7 @@ ignore_imports = [
     "any_supervise.fleet -> child_env",
     "any_supervise.fleet -> process_lock",
     "any_supervise.fleet -> stream_proc",
+    "any_supervise.orphans -> stream_proc",
     "any_supervise.fleet -> stream_proc.capture",
     "any_supervise.store -> atomic_io",
     "any_yaml -> yaml_merge",
