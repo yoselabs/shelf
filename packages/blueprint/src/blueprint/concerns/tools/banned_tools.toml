@@ -88,3 +88,25 @@ stacks = ["node"]
 name = "Radix UI"
 node-deps = ["radix-ui", "@radix-ui/*"]
 fix = "build the components on Base UI (`@base-ui/react`, the unstyled engine): replace each Radix primitive with its Base UI one. shadcn/ui is fine when its components sit on Base UI: it is styled code copied over the engine, and the choice is the engine under it. A repo mid-migration accepts the warning through a waiver with an expiry (ADR 0041)"
+
+[[family]]
+id = "biome-only"
+statement = "a node stack lints and formats with Biome only: no eslint or prettier file, dependency, or recipe (ADR 0042)"
+required = "Biome"
+stacks = ["node"]
+# `blueprint apply tools.biome-only --yes` removes the foreign dependencies and files and installs this.
+replace-with = ["pnpm", "add", "-D", "-E", "@biomejs/biome"]
+
+[[family.tool]]
+name = "eslint"
+files = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".eslintrc", ".eslintrc.*", ".eslintignore"]
+node-deps = ["eslint", "eslint-*", "@eslint/*", "typescript-eslint", "@typescript-eslint/*"]
+patterns = ['(?<![\w-])eslint\b']
+fix = "`blueprint apply tools.biome-only` (dry run first): remove eslint and its plugins, delete the eslint config, install `@biomejs/biome` with a biome.json; then replace each `eslint` recipe line with `biome ci .`"
+
+[[family.tool]]
+name = "prettier"
+files = [".prettierrc", ".prettierrc.*", "prettier.config.*", ".prettierignore"]
+node-deps = ["prettier", "prettier-plugin-*"]
+patterns = ['(?<![\w-])prettier\b']
+fix = "`blueprint apply tools.biome-only` (dry run first): remove prettier and its plugins, delete the prettier config, install `@biomejs/biome` with a biome.json; then replace each `prettier` recipe line with `biome ci .`"

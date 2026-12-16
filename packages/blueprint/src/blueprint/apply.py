@@ -1,18 +1,24 @@
-"""`blueprint apply ROW`: the install fix of a failing role row, shown as a diff first, applied only on the owner's yes.
+"""`blueprint apply ROW`: the fix of a failing row, shown as a diff first, applied only on the owner's yes (ADR 0042).
 
-ADR 0042: a missing tool is Blueprint's duty. A fix is a function of the repo: it returns the file edits and the commands it
-would make, or None when it has nothing to do. Without `--yes` nothing is written and no command runs.
+A fix is a function of the repo: it returns the commands it would run, the edits it would make and the files it would delete or
+create, or None when it has nothing to do. Without `--yes` nothing is written and no command runs.
 """
 
 from __future__ import annotations
 
 import difflib
 import json
+import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint.concerns.tools import banned
+from blueprint.model import Context
+from blueprint.profile import detect, load_state
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -21,10 +27,11 @@ if TYPE_CHECKING:
 
     Runner = Callable[[list[str], Path], int]
 
-_COVERAGE_ROW = "stack.node.coverage"
-_C8_FLAGS = "c8 --check-coverage --lines 80"
 _TIMEOUT = 600  # a package install finishes in seconds; a hang is a failure, never a wait
+_C8_FLAGS = "c8 --check-coverage --lines 80"
 _C8_ADD = ["pnpm", "add", "-D", "-E", "c8"]
+_BIOME_CONFIG = '{\n  "linter": { "enabled": true, "rules": { "recommended": true } },\n  "formatter": { "enabled": true }\n}\n'
+_RECIPE_LINE = re.compile(r"^\S+:\d+ ")
 
 
 @dataclass(frozen=True)
@@ -38,11 +45,12 @@ class Result:
 
 @dataclass(frozen=True)
 class Fix:
-    """Commands to run, then files to write (path -> new text); `before` holds the old text for the diff."""
+    """Commands to run first; then `edits` (path -> text rewrite, read from disk after the commands), `creates` and `deletes`."""
 
     commands: list[list[str]] = field(default_factory=list)
-    before: dict[str, str] = field(default_factory=dict)
-    after: dict[str, str] = field(default_factory=dict)
+    edits: dict[str, Callable[[str], str]] = field(default_factory=dict)
+    creates: dict[str, str] = field(default_factory=dict)
+    deletes: list[str] = field(default_factory=list)
 
 
 def _json_indent(text: str) -> int:
@@ -52,30 +60,61 @@ def _json_indent(text: str) -> int:
     return 2
 
 
-def _c8_for_a_test_script(root: Path) -> Fix | None:
+def _c8_for_a_test_script(ctx: Context) -> Fix | None:
     """A node project whose tests are a script with no coverage tool: c8 wraps the script and enforces a floor."""
-    manifest = root / "package.json"
+    manifest = ctx.repo / "package.json"
     if not manifest.is_file():
         return None
-    text = manifest.read_text(encoding="utf-8")
-    data = json.loads(text)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
     script = (data.get("scripts") or {}).get("test", "")
     deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
     if not script or "vitest" in deps or "--check-coverage" in script:
         return None
-    data["scripts"]["test"] = f"{_C8_FLAGS} {script}"
-    new = json.dumps(data, indent=_json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
-    return Fix(commands=[] if "c8" in deps else [_C8_ADD], before={"package.json": text}, after={"package.json": new})
+
+    def wrap(text: str) -> str:
+        loaded = json.loads(text)
+        loaded.setdefault("scripts", {})["test"] = f"{_C8_FLAGS} {script}"
+        return json.dumps(loaded, indent=_json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+
+    return Fix(commands=[] if "c8" in deps else [_C8_ADD], edits={"package.json": wrap})
 
 
-_FIXES: dict[str, Callable[[Path], Fix | None]] = {_COVERAGE_ROW: _c8_for_a_test_script}
+def _pnpm_in(folder: str, *words: str) -> list[str]:
+    return ["pnpm", *(["--dir", folder] if folder else []), *words]
 
 
-def _diff(fix: Fix) -> str:
+def _replace_with_biome(ctx: Context) -> Fix | None:
+    """Remove eslint and prettier (dependencies, config files) and install Biome with a config where the first manifest is."""
+    family = next(f for f in banned.families() if f.id == "biome-only")
+    removals: dict[str, list[str]] = {}
+    files: list[str] = []
+    for tool in family.tools:
+        for manifest, name in banned.node_dep_hits(ctx, tool):
+            removals.setdefault(manifest, []).append(name)
+        files += banned.named_files(ctx, tool)
+    if not removals and not files:
+        return None
+    folders = [str(PurePosixPath(m).parent).removeprefix(".") for m in sorted(removals)] or [""]
+    commands = [_pnpm_in(str(PurePosixPath(m).parent).removeprefix("."), "remove", *sorted(names)) for m, names in sorted(removals.items())]
+    commands.append(_pnpm_in(folders[0], *family.replace_with[1:]))
+    config = str(PurePosixPath(folders[0]) / "biome.json").removeprefix("./")
+    creates = {} if any((ctx.repo / c).is_file() for c in (config, config + "c")) else {config: _BIOME_CONFIG}
+    return Fix(commands=commands, creates=creates, deletes=sorted(set(files)))
+
+
+_FIXES: dict[str, Callable[[Context], Fix | None]] = {
+    "stack.node.coverage": _c8_for_a_test_script,
+    "tools.biome-only": _replace_with_biome,
+}
+
+
+def _diff(root: Path, fix: Fix) -> str:
     lines = [f"run: {' '.join(c)}" for c in fix.commands]
-    for rel, new in fix.after.items():
-        old = fix.before.get(rel, "")
-        lines.extend(difflib.unified_diff(old.splitlines(), new.splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
+    for rel, edit in fix.edits.items():
+        old = (root / rel).read_text(encoding="utf-8")
+        lines.extend(difflib.unified_diff(old.splitlines(), edit(old).splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
+    lines += [f"delete: {rel}" for rel in fix.deletes]
+    lines += [f"create: {rel}" for rel in fix.creates]
     return "\n".join(lines)
 
 
@@ -83,32 +122,42 @@ def _run_command(argv: list[str], cwd: Path) -> int:
     return subprocess.run(argv, cwd=cwd, check=False, timeout=_TIMEOUT).returncode
 
 
+def _context(root: Path, env: Mapping[str, str]) -> Context:
+    return Context(repo=root, profile=detect(root, load_state(root)), env=dict(env))
+
+
+def _left_over(root: Path, env: Mapping[str, str]) -> str:
+    """Recipe lines that still run a foreign tool: the engine names them, an owner or agent edits them."""
+    family = next(f for f in banned.families() if f.id == "biome-only")
+    lines = [item for items in banned.evidence(_context(root, env), family).values() for item in items if _RECIPE_LINE.match(item)]
+    return "; still to edit by hand: " + ", ".join(lines) if lines else ""
+
+
 def apply(root: Path, row_id: str, *, yes: bool, runner: Runner = _run_command, env: Mapping[str, str] | None = None) -> Result:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
+    env = os.environ if env is None else env
     if row_id not in _FIXES:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
-    rows = {r.id: r for r in run(root, env=dict(env) if env is not None else None).rows}
-    row = rows.get(row_id)
+    row = next((r for r in run(root, env=dict(env)).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
-    fix = _FIXES[row_id](root)
+    fix = _FIXES[row_id](_context(root, env))
     if fix is None:
         return Result(applied=False, message=f"{row_id}: nothing to apply here")
-    diff = _diff(fix)
+    diff = _diff(root, fix)
     if not yes:
         return Result(applied=False, diff=diff, message="dry run: nothing written; rerun with --yes to apply")
     for argv in fix.commands:
         if runner(argv, root) != 0:
             return Result(applied=False, diff=diff, message=f"`{' '.join(argv)}` failed; nothing else was written")
-    for rel in fix.after:  # the command may have changed the file: edit what is on disk now
+    for rel, edit in fix.edits.items():  # the commands may have changed the file: edit what is on disk now
         target = root / rel
-        if rel == "package.json" and fix.commands:
-            data = json.loads(target.read_text(encoding="utf-8"))
-            data.setdefault("scripts", {})["test"] = json.loads(fix.after[rel])["scripts"]["test"]
-            target.write_text(json.dumps(data, indent=_json_indent(fix.before[rel]), ensure_ascii=False) + "\n", encoding="utf-8")
-        else:
-            target.write_text(fix.after[rel], encoding="utf-8")
-    return Result(applied=True, diff=diff, message="applied")
+        target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
+    for rel, text in fix.creates.items():
+        (root / rel).write_text(text, encoding="utf-8")
+    for rel in fix.deletes:
+        (root / rel).unlink(missing_ok=True)
+    return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
 
 
 def command(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str]) -> int:

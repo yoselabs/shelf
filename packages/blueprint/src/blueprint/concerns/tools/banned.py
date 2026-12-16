@@ -66,6 +66,7 @@ class Family:
     required: str
     stacks: tuple[str, ...]
     tools: tuple[Tool, ...]
+    replace_with: tuple[str, ...] = ()  # the command that installs `required` once the banned tools are removed (`blueprint apply`)
 
 
 def families() -> list[Family]:
@@ -77,6 +78,7 @@ def families() -> list[Family]:
             statement=str(fam["statement"]),
             required=str(fam["required"]),
             stacks=tuple(fam["stacks"]),
+            replace_with=tuple(fam.get("replace-with", ())),
             tools=tuple(
                 Tool(
                     name=str(t["name"]),
@@ -159,17 +161,26 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
     return found
 
 
-def _node_deps(ctx: Context, tool: Tool) -> list[str]:
-    """`dependency <name> in <package.json>` for a dependency or devDependency matching a `node-deps` glob (`@radix-ui/*`)."""
+def node_dep_hits(ctx: Context, tool: Tool) -> list[tuple[str, str]]:
+    """`(package.json, name)` for a dependency or devDependency matching a `node-deps` glob (`@radix-ui/*`)."""
     if not tool.node_deps:
         return []
-    found: list[str] = []
+    found: list[tuple[str, str]] = []
     for path in _walk(ctx, "package.json", 4):
         data = package_json(path)
         tables = (data.get("dependencies"), data.get("devDependencies"))
         names = {n for table in tables if isinstance(table, dict) for n in table}
-        found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
+        found += [(_rel(ctx, path), n) for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
     return found
+
+
+def _node_deps(ctx: Context, tool: Tool) -> list[str]:
+    return [f"dependency {n} in {rel}" for rel, n in node_dep_hits(ctx, tool)]
+
+
+def named_files(ctx: Context, tool: Tool) -> list[str]:
+    """The repo-relative files that name `tool` (its config files)."""
+    return _named_files(ctx, tool)
 
 
 def _managers(ctx: Context) -> list[tuple[str, str]]:
