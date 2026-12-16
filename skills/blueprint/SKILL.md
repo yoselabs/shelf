@@ -40,6 +40,8 @@ owner's yes is `--yes`, which writes the files and runs the commands (ADR 0042; 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
 `[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml` or `pyproject.toml`.
 `since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
+Every waiver and override also records the owner's yes (ADR 0042): `decided_by = "owner"` and `confirmed_on = <the day they said it>`,
+written only after they said it in words. The audit row `layout.exceptions-confirmed` fails one without both; never write them for the owner.
 
 ## 3. Remediate (after the owner's yes)
 
@@ -49,7 +51,7 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - `owner` rows: one decision per row, asked by name; a blanket yes never applies an owner row. An `unproven-standard:` row is
   a provisional profile's recipe: show its evidence with the question.
 - A row right to leave failing → an `[[override]]` in `.config/blueprint.toml`, only on the owner's yes: `id`,
-  optional `scope`, `reason`, `decided_by`, `expires` or `adr`. `check --list` names the ids.
+  optional `scope`, `reason`, `decided_by = "owner"`, `confirmed_on`, `expires` or `adr`. `check --list` names the ids.
 - Re-run `check --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.

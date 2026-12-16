@@ -167,6 +167,9 @@ class WaiverEntry:
     since: object
     until: object
     project: str
+    # ADR 0042: the owner's yes. `decided_by` is "owner"; `confirmed_on` is the day they said it.
+    decided_by: str = ""
+    confirmed_on: object = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +194,7 @@ class OverrideEntry:
     decided_by: str
     project: str
     code: str
+    confirmed_on: object = None
 
 
 @dataclass(frozen=True)
@@ -304,7 +308,10 @@ class StateConfig:
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
     return tuple(
-        WaiverEntry(w.text("id"), w.text("reason"), w.raw("since"), w.raw("until"), w.text("project")) for w in t.tables("waivers")
+        WaiverEntry(
+            w.text("id"), w.text("reason"), w.raw("since"), w.raw("until"), w.text("project"), w.text("decided_by"), w.raw("confirmed_on")
+        )
+        for w in t.tables("waivers")
     )
 
 
@@ -345,6 +352,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
                 o.text("decided_by"),
                 o.text("project"),
                 o.text("code"),
+                o.raw("confirmed_on"),
             )
             for o in t.tables("override")
         ),
