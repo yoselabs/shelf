@@ -1,0 +1,10 @@
+seq = 229
+date = "2026-12-16"
+event = "delivery"
+software = "any-pipeline"
+release = "any-pipeline-v0.5.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "Journal protocol in any-pipeline: Entry(run, Fingerprint(stage, version, input digest), value, at), append(entry, *, guard) where guard raises when the writer lost its turn and runs inside the adapter write, read(run); MemoryJournal and check_journal contract. Store-neutral so a SQLite adapter (next) is one adapter; no any-fence dependency, the caller passes lambda: fence.check(claim). Born from yosefactory durability design (resumable-stages-journal)."

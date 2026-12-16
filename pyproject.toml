@@ -872,6 +872,7 @@ ignore_imports = [
     "any_objectstore._base -> content_digest",
     "any_objectstore._local -> atomic_io",
     "any_pipeline.filestore -> content_digest",
+    "any_pipeline.journal -> content_digest",
     "launchd_agent -> child_env",
     "mcp_clients -> child_env",
     "beads_client.client -> child_env",

@@ -55,3 +55,7 @@ Failed items are retried on the next pass (nothing is stored for them); count pa
 computes without awaiting cannot be interrupted, a stage that reads a global, a limit of a million.
 
 Design and evidence: [openspec/changes/any-pipeline](../../openspec/changes/any-pipeline/design.md).
+
+## Journal: finished stages kept for resume
+
+`Journal` is where a run writes each finished stage (`Entry(run, Fingerprint(stage, version, input_digest), value, at)`) and reads them back. `append` takes `guard=`, a callable that raises when the writer's turn has passed (`lambda: fence.check(claim)` with `any-fence`); an adapter runs it inside its own atomic write, so a stale writer writes nothing. `MemoryJournal` is the reference adapter; any adapter's tests call `await check_journal(make)`. A result is reused only when stage, version and input digest all match (`fingerprint(stage, version, value)`).
