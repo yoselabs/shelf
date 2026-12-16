@@ -192,10 +192,20 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
     return changed
 
 
+def _linked_worktree(repo: Path, env: Mapping[str, str]) -> bool:
+    """True when `repo` is a linked worktree: its git dir is not the shared one."""
+    own = _hooks_git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-dir"]).stdout.strip()
+    shared = _hooks_git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
+    return bool(own) and bool(shared) and own != shared
+
+
 def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
     """`bd init --skip-hooks` (bd never installs hooks: prek runs its events); the strict settings stay audit rows."""
     if shutil.which("bd", path=env.get("PATH")) is None:
         return ["beads FAILED: bd is not installed"]
+    if _linked_worktree(repo, env):
+        # 2026-12-15: bd init from a linked worktree wrote .beads into the main checkout and auto-committed editor files there.
+        return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `blueprint init --beads` there"]
     failed = _launch(["bd", "init", "--skip-hooks"], repo, env)
     return [".beads/ (bd init --skip-hooks)" if failed is None else f"beads FAILED: {failed}"]
 

@@ -124,10 +124,15 @@ def hooks_installed(ctx: Context) -> Finding:
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     install = hook_config.install_command(ctx.repo)
-    fix = f"git config --unset core.hooksPath; {install}"
-    hooks_path = (ctx.git("config", "--local", "core.hooksPath") or "").strip()
+    # `--show-scope`: a linked worktree reads the shared `local` config and its own `worktree` one; unset the scope that holds it.
+    scope, _, rest = (ctx.git("config", "--show-scope", "--get", "core.hooksPath") or "").strip().partition("\t")
+    hooks_path = rest.strip() if scope in {"local", "worktree"} else ""
     if hooks_path:
-        return failing(f"core.hooksPath is {hooks_path}: a fresh clone runs no hooks, and prek refuses to install", fix, FixedBy.AUTO)
+        fix = f"git config --{scope} --unset core.hooksPath; {install}"
+        where = "this worktree's own config" if scope == "worktree" else "the repository config, shared by every worktree"
+        return failing(
+            f"core.hooksPath is {hooks_path} (in {where}): a fresh clone runs no hooks, and prek refuses to install", fix, FixedBy.AUTO
+        )
     hooks = _installed(ctx, installed_hooks_dir(ctx))
     if "pre-commit" not in hooks:
         return not_set_up("no pre-commit hook installed", install, FixedBy.AUTO)

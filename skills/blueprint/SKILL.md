@@ -86,6 +86,11 @@ end your last message with it, or send it to the shelf's session when the harnes
 ## Gotchas
 
 - Never let bd install its own hooks (`bd init --skip-hooks`; never `bd hooks install`).
+- Set beads up from the main checkout, never a linked worktree: `bd init` there writes `.beads` into the main checkout and auto-commits
+  editor files (`blueprint init --beads` refuses in a worktree). A worktree reads the main one through `BEADS_DIR`.
+- First push of a new repo: add the remote and push the code with `BD_DOLT_PUSH_OPTIONAL=1 git push -u origin main` (the `bd sync` hook
+  has no Dolt remote yet and blocks a plain push), then `bd dolt push`. Leave `sync.remote` unset while git's origin carries it
+  (`backlog.no-duplicate-remote`).
 - `--audit` adds audit-only rows (slow, or reading this clone's state); the repo's `just blueprint` skips them.
 - Decision records, glossary: not blueprint's → `python -m any_knowledge`. Agent docs: `blueprint gate render`.
 - A repo with no code yet declares its stack (`[profile] stacks = ["python-uv"]` in `.config/blueprint.toml`). Never
