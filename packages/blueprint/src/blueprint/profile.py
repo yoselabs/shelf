@@ -118,6 +118,8 @@ class Override:
     unjustified: str | None = None
     # ADR 0036: the project (folder) this override is for; empty means the whole repo.
     project: str = ""
+    # ADR 0042: the day the owner said yes; the `layout.exceptions-confirmed` row judges it with `decided_by`.
+    confirmed_on: date | None = None
 
     def problem(self, today: date) -> str | None:
         """Why this override does not count, or None when it does."""
@@ -247,7 +249,9 @@ def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
         unjustified = f"{what} needs a scope: the path glob detection skips"
     if unjustified:
         problems.append(unjustified)
-    return Override(oid, reason, scope, raw.code, decided_by, expires, adr_number, unjustified, raw.project.strip())
+    return Override(
+        oid, reason, scope, raw.code, decided_by, expires, adr_number, unjustified, raw.project.strip(), _date_or_none(raw.confirmed_on)
+    )
 
 
 def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[Override | None, str]:

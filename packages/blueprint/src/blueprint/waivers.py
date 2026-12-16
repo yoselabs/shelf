@@ -34,6 +34,9 @@ class Waiver:
     since: date | None = None
     # ADR 0036: the project (folder) this waiver is for; empty means every row of the checkpoint.
     project: str = ""
+    # ADR 0042: who decided, and the day they said yes; the `layout.exceptions-confirmed` row judges them.
+    decided_by: str = ""
+    confirmed_on: date | None = None
 
     def days_left(self, today: date) -> int:
         """Days from `today` to `until`; 0 on the last day."""
@@ -64,7 +67,7 @@ def _one(raw: WaiverEntry, today: date) -> Waiver:
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days after since {since.isoformat()}; fix the checkpoint"
     elif until > today + timedelta(days=MAX_DAYS):
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days out; shorten it"
-    return Waiver(wid, reason, until, problem, since, project)
+    return Waiver(wid, reason, until, problem, since, project, raw.decided_by.strip(), _as_date(raw.confirmed_on))
 
 
 def _as_date(value: object) -> date | None:
