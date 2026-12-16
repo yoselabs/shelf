@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Verdict
+from blueprint.model import FixedBy, Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -192,3 +192,36 @@ def test_a_git_ignored_requirements_file_is_not_the_repos_and_does_not_fail_uv_o
     failing_row = _row(repo, UV)
     assert failing_row is not None
     assert failing_row.verdict is Verdict.FAILING
+
+
+BASE_UI = "tools.base-ui"
+_UI = '{"name":"ui","packageManager":"pnpm@10.0.0","dependencies":{%s}}'
+
+
+def test_a_shadcn_components_json_warns_and_names_the_file_and_base_ui(repo: Repo) -> None:
+    """Owner 2026-12-15 (ADR 0041): shadcn/ui is a warning with 'move to Base UI', never a pass, never a fail the repo cannot accept."""
+    repo.write("package.json", _UI % '"@radix-ui/react-dialog":"1.0.0"')
+    repo.write("components.json", '{"$schema":"https://ui.shadcn.com/schema.json","aliases":{"ui":"@/components/ui"}}')
+    row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.FAILING
+    assert row.fixed_by is FixedBy.OWNER
+    assert "components.json" in row.evidence
+    assert "Base UI" in row.remediation
+
+
+def test_a_shadcn_dependency_warns(repo: Repo) -> None:
+    repo.write("package.json", _UI % '"shadcn":"2.0.0"')
+    row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.FAILING
+    assert "dependency shadcn in package.json" in row.evidence
+
+
+@pytest.mark.parametrize("deps", ['"@base-ui/react":"1.0.0"', '"@radix-ui/react-dialog":"1.0.0"'])
+def test_base_ui_alone_and_radix_alone_pass(repo: Repo, deps: str) -> None:
+    repo.write("package.json", _UI % deps)
+    repo.write("components.json", '{"note":"not the generator we mean"}')
+    row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING

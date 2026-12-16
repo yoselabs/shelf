@@ -3,6 +3,8 @@
 #   files       file names found anywhere in the repo (glob); a `requirements*.txt` beside a `uv.lock` is an export, not an install source
 #   tables      `file:dotted.table` in a TOML file (pyproject.toml)
 #   deps        Python dependency names in any pyproject.toml (project, optional-dependencies, dependency-groups)
+#   node-deps   dependency names in any package.json (dependencies, devDependencies)
+#   marked      `file:text`: a file name found anywhere whose text contains `text` (components.json is shadcn's only when it says so)
 #   manager     the name before `@` in a package.json `packageManager`
 #   patterns    regexes over the lines of recipe files (justfile, *.just, Makefile, *.sh, Dockerfile*, .pre-commit-config.yaml, mise.toml);
 #               comment lines are skipped
@@ -76,3 +78,15 @@ tables = ["pyproject.toml:tool.ty"]
 deps = ["ty"]
 patterns = ['(?<![\w-])(?:uvx? (?:run )?)?ty check\b', '(?<![\w-])uvx ty\b']
 fix = "delete the ty config and dependency, add `pyrefly` as a dev dependency with [tool.pyrefly] in pyproject.toml, and run `uv run pyrefly check` in the gate (ty is not wanted: pyrefly is the choice for now)"
+
+[[family]]
+id = "base-ui"
+statement = "a node stack builds its components on Base UI, not shadcn/ui (owner decision 2026-12-15, ADR 0041)"
+required = "Base UI"
+stacks = ["node"]
+
+[[family.tool]]
+name = "shadcn/ui"
+node-deps = ["shadcn", "shadcn-ui"]
+marked = ["components.json:shadcn"]
+fix = "move the components to Base UI (`@base-ui/react`, unstyled primitives you style yourself) and delete components.json and the shadcn dependency; Radix packages alone are not a hit. A repo mid-migration accepts the warning through a waiver with an expiry (ADR 0041)"
