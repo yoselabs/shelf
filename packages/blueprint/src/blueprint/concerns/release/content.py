@@ -21,10 +21,10 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import config
-from blueprint.model import Finding, FixedBy, check, failing, not_applicable, not_checked, passing
+from blueprint.model import Finding, FixedBy, check, failing, not_checked, passing
 
 if TYPE_CHECKING:
-    from blueprint.model import Context
+    from blueprint.model import Context, Profile
 
 # Dev tooling that has no business in a client's hands. Patterns match the member path or any folder or file name within it.
 DEV_TOOLING = (
@@ -46,7 +46,7 @@ DEV_TOOLING = (
 _SHOWN = 6
 
 
-def _matches(member: str, patterns: tuple[str, ...]) -> bool:
+def _member_matches(member: str, patterns: tuple[str, ...]) -> bool:
     name = PurePosixPath(member).name
     return any(fnmatch(member, p) or fnmatch(name, p) for p in patterns)
 
@@ -64,10 +64,10 @@ def members(path: Path) -> list[str] | None:
 def offending(found: list[str], entry: config.ReleaseEntry) -> list[str]:
     """Members that match the default dev tooling or a declared `deny`, minus the declared `allow`."""
     bad = (*DEV_TOOLING, *entry.deny)
-    return [m for m in found if _matches(m, bad) and not _matches(m, entry.allow)]
+    return [m for m in found if _member_matches(m, bad) and not _member_matches(m, entry.allow)]
 
 
-def _judge(ctx: Context, entry: config.ReleaseEntry) -> Finding:
+def _judge_release(ctx: Context, entry: config.ReleaseEntry) -> Finding:
     path = ctx.repo / entry.artifact
     how = f"build it with `{entry.build}`" if entry.build else "build it"
     if not path.exists():
@@ -86,11 +86,13 @@ def _judge(ctx: Context, entry: config.ReleaseEntry) -> Finding:
     )
 
 
-@check("release.content", "an artifact the repo ships holds no dev tooling and nothing it denies")
+def _declared(profile: Profile) -> bool:
+    """the repo declares a [[release]]"""
+    return bool(profile.releases)
+
+
+@check("release.content", "an artifact the repo ships holds no dev tooling and nothing it denies", applies=_declared)
 def content(ctx: Context) -> Finding:
     """One `[[release]]` is judged per run; the first bad one speaks, since each names its own artifact."""
-    state, _, _ = config.state(ctx.repo)
-    if not state.releases:
-        return not_applicable("the repo declares no [[release]]")
-    findings = [_judge(ctx, entry) for entry in state.releases]
+    findings = [_judge_release(ctx, config.ReleaseEntry(*entry)) for entry in ctx.profile.releases]
     return next((f for f in findings if f.verdict.is_bad), findings[0])
