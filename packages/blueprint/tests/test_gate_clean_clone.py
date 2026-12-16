@@ -148,6 +148,10 @@ def test_clean_clone_reports_ordered_stage_timings(
     finding = gate_clone.clean_clone(ctx)
     assert finding.verdict is verdict
     assert finding.evidence.startswith(prefix)
+    if budget == 60 and verdict is Verdict.FAILING:
+        # 2026-12-15: a stale 120 s budget on an 8-minute gate stayed a warning for days; the row names the setting and a value.
+        assert "`clean-clone-seconds`" in finding.remediation
+        assert "`" + str(int(finding.evidence.split("took ")[1].split("s")[0]) * 2) + "`" in finding.remediation
     # Retries belong to the same bootstrap stage; stages that never started are absent.
     ordered = [stage for stage in durations if lfs or stage != "lfs"]
     if failed:
