@@ -272,3 +272,17 @@ def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: 
         assert shelf_only not in written
     assert not (repo.root / "packages").exists()
     assert not (repo.root / "tools").exists()
+
+
+def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anything_is_written(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """2026-12-15: a node-only repo got a gate whose first run died with `No module named gate_runner`; init said nothing."""
+    repo.write("package.json", '{"name": "x", "version": "1.0.0", "private": true}\n')
+    _, out = _init(repo, capsys)
+    assert "needs:" in out
+    assert "No module named gate_runner" in out
+    assert out.index("needs:") < out.index("apply:")
+    _python_repo(repo)
+    _, again = _init(repo, capsys)
+    assert "needs:" not in again
