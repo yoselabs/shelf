@@ -278,3 +278,23 @@ def _context(repo: Repo, result):
     from blueprint.model import Context  # noqa: PLC0415 -- the engine imports every check
 
     return Context(repo.root, result.profile, env=repo.env)
+
+
+def test_a_node_project_three_folders_deep_is_a_node_stack_and_banned_tools_see_it(repo: Repo) -> None:
+    """shelf-nbmm.65: fda-docs-agent's only manifest was skill/sds-drift-review/ui/package.json; it read as 'stacks: none'."""
+    repo.write("skill/sds-drift-review/ui/package.json", _TS_PACKAGE)
+    repo.write("skill/sds-drift-review/ui/package-lock.json", "{}")
+    profile = _profile(repo)
+    assert "node" in profile.stacks
+    assert dict(profile.stack_roots)["node"] == "skill/sds-drift-review/ui"
+    rows = {r.id: r for r in run(repo.root, concern="tools", env=repo.env, today=date(2026, 12, 1)).rows}
+    assert rows["tools.pnpm-only"].verdict.is_bad
+    assert "package-lock.json" in rows["tools.pnpm-only"].evidence
+
+
+def test_a_declared_stack_is_judged_in_the_folder_its_manifest_sits_in(repo: Repo) -> None:
+    """shelf-nbmm.73: with [profile] stacks = ["node"], stack.node.* judged ./package.json while the project sat in ui/."""
+    repo.write(".config/blueprint.toml", '[profile]\nkind = "application"\nstacks = ["node"]\n')
+    repo.write("ui/package.json", _TS_PACKAGE)
+    repo.write("ui/pnpm-lock.yaml", "{}")
+    assert dict(_profile(repo).stack_roots) == {"node": "ui"}

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import calendar
-import json
 import os
 import re
 import tomllib
@@ -32,7 +31,6 @@ from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
-    dockerfiles,
     is_skipped,
     override_toml,
     python_folder,
@@ -40,10 +38,28 @@ from blueprint.model import (
 )
 from blueprint.module_decl import Module, load_modules
 from blueprint.names import canonical_name
+from blueprint.stack_manifests import (
+    COMPOSE_FILES,
+    detect_stacks,
+    detected_stack_roots,
+    manifest_files,
+    manifest_roots,
+    python_stack_folder,
+    stack_file_list,
+)
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
 
-__all__ = ["LEGACY_STATE_FILE", "ROOT_STATE_FILE", "STATE_FILE"]
+__all__ = [
+    "COMPOSE_FILES",
+    "LEGACY_STATE_FILE",
+    "ROOT_STATE_FILE",
+    "STATE_FILE",
+    "detect_stacks",
+    "detected_stack_roots",
+    "python_stack_folder",
+    "stack_file_list",
+]
 OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", "not-detected")
 
 
@@ -313,100 +329,6 @@ def load_state(repo: Path, today: date | None = None) -> State:
     )
 
 
-# Compose files by name; a repo with many (one per service folder) still gets one `compose` table.
-COMPOSE_FILES = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
-
-
-# A shell stack is two or more scripts, or one long enough to hold logic; a lone `exec` wrapper is not one. Scripts count at any depth
-# (a stack must not hang on which folder one file sits in), and so do bats tests, which are shell tests.
-# bd writes its own hook shims under .beads/hooks.
-_SHELL_MIN_LINES = 10
-
-
-def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
-    scripts = walk(repo, "*.sh", None, (*skip, ".beads/hooks"))
-    tests = walk(repo, "*.bats", None, skip)
-    if (
-        len(scripts) == 1 and not tests and len(scripts[0].read_text(encoding="utf-8", errors="replace").splitlines()) < _SHELL_MIN_LINES
-    ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
-        return []
-    return [p.relative_to(repo).as_posix() for p in (*scripts, *tests)]
-
-
-_NODE_CODE_TOOLS = frozenset({"typescript", "vitest", "jest", "mocha", "ava", "tap", "@playwright/test"})
-_NODE_TEST_SCRIPT = re.compile(r"\b(?:test|vitest|jest|mocha|tsc)\b")
-
-
-def _builds_tooling_only(manifest: Path) -> bool:
-    """A package.json that only runs build tools: it has scripts, none tests or type-checks, no TypeScript or test runner is a dependency,
-    and no tsconfig.json sits beside it. The code it serves is plain JS, tested by another stack's runner; the `node` profile (TypeScript,
-    vitest) does not fit it. A manifest with no scripts is read as `node`, as before."""
-    try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(data, dict) or (manifest.parent / "tsconfig.json").is_file():
-        return False
-    scripts = data.get("scripts")
-    if not isinstance(scripts, dict) or not scripts:
-        return False
-    deps = {k for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for k in data[table]}
-    return not _NODE_CODE_TOOLS & deps and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
-
-
-def _stack_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
-    """Each stack present with the files that set it, from their manifests."""
-    found: dict[str, list[str]] = {}
-    if (folder := python_folder(repo, skip)) is not None:
-        prefix = "" if folder == "." else f"{folder}/"
-        locked = (repo / prefix / "uv.lock").is_file()
-        found["python-uv" if locked else "python"] = [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
-    dotnet = [*walk(repo, "*.sln", 2, skip), *walk(repo, "*.slnx", 2, skip), *walk(repo, "*.csproj", 3, skip)]
-    if dotnet:
-        found["dotnet"] = [p.relative_to(repo).as_posix() for p in dotnet]
-    if flakes := walk(repo, "flake.nix", 3, skip):
-        found["nix"] = [p.relative_to(repo).as_posix() for p in flakes]
-    if composes := [p for pattern in COMPOSE_FILES for p in walk(repo, pattern, 3, skip)]:
-        found["compose"] = sorted(p.relative_to(repo).as_posix() for p in composes)
-    if images := dockerfiles(repo, skip):
-        found["dockerfile"] = [p.relative_to(repo).as_posix() for p in images]
-    # go and rust are detected without a profile (0.18 dropped the profiles): the repo's code there is reported unjudged, never silent.
-    for stack, manifest in (("node", "package.json"), ("go", "go.mod"), ("rust", "Cargo.toml")):
-        # Node manifests may sit two folders down (apps/web/package.json); never descend into dependency folders.
-        if manifests := walk(repo, manifest, 3 if stack == "node" else 2, skip):
-            files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
-            found["node-tooling" if stack == "node" and _builds_tooling_only(repo / files[0]) else stack] = files
-    if scripts := _shell_scripts(repo, skip):
-        found["shell"] = scripts
-    return found
-
-
-def _stack_roots(found: dict[str, list[str]]) -> tuple[tuple[str, str], ...]:
-    """The folder each code stack's first manifest sits in; a stack with no single manifest (dotnet, nix, ...) is rooted at the repo."""
-    return tuple((s, str(Path(files[0]).parent)) for s, files in found.items() if s in {"node", "node-tooling", "python", "python-uv"})
-
-
-def detect_stacks(repo: Path, skip: tuple[str, ...] = ()) -> tuple[str, ...]:
-    """The stacks present, from their manifests."""
-    return tuple(_stack_files(repo, skip))
-
-
-def stack_file_list(repo: Path, stack: str, skip: tuple[str, ...] = ()) -> list[str]:
-    """Every manifest file of `stack` (repo-relative), where `Profile.stack_files` only shows the first few."""
-    return _stack_files(repo, skip).get(stack, [])
-
-
-def detected_stack_roots(repo: Path) -> tuple[tuple[str, str], ...]:
-    """The same manifest folders used by profile detection, for commands run in those stacks."""
-    return _stack_roots(_stack_files(repo, ()))
-
-
-def python_stack_folder(repo: Path) -> str:
-    """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034), as detection finds it."""
-    roots = dict(detected_stack_roots(repo))
-    return roots.get("python-uv") or roots.get("python") or "."
-
-
 def _evidence_files(files: list[str]) -> str:
     return ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 
@@ -509,7 +431,8 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
     declared = state.declared
     skip = state.skip
     declared_stacks = declared.stacks
-    found: dict[str, list[str]] = {} if declared_stacks else _stack_files(repo, skip)
+    detected = manifest_files(repo, skip)
+    found: dict[str, list[str]] = {} if declared_stacks else detected
     stack_files = (
         tuple((s, f"declared in {STATE_FILE}") for s in declared_stacks)
         if declared_stacks
@@ -524,7 +447,8 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         tracker="beads" if (repo / ".beads").is_dir() else (declared.tracker or None),
         frameworks=tuple(declared.frameworks.items()) or detect_frameworks(repo, skip, kind=kind),
         stack_files=stack_files,
-        stack_roots=_stack_roots(found),
+        # A declared stack still has its manifest folder: the rows judge it there, not at ./ (shelf-nbmm.73).
+        stack_roots=manifest_roots(detected),
         edges=state.edges,
         ignore=skip,
         releases=state.releases,
