@@ -55,6 +55,7 @@ the file holds the reasons, the rejected options and the history.
 - [0026](0026-checkpoints-follow-facts.md) **checkpoints follow facts about the repo, never its size; one override format**: Checkpoints apply because of facts (technology, surface, trait, what happens to a file), never file counts; the agent classifies the rest; every exception is one override. Amended 2026-11-28.
 - [0038](0038-no-written-any-in-the-shelf.md) **No written Any in the shelf; pyrefly explicit-any is an error**: No shelf code or test writes `Any`. pyrefly `explicit-any = error` holds everywhere; a place that truly cannot be typed carries `# pyrefly: ignore[explicit-any]  # boundary: <reason>`.
 - [0041](0041-base-ui-is-the-component-engine.md) **Base UI is the engine under every node UI; we promote it**: Every node code base builds its components on Base UI. shadcn on Base UI is fine; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration by an expiring waiver.
+- [0042](0042-blueprint-installs-the-standard-and-restructures-to-it.md) **Blueprint installs the standard and restructures every repo to one shape**: Blueprint enforces one shape on every repo: a missing tool is installed, a foreign one replaced, a stray file removed. An exception needs the owner's yes and an expiry or a named rule.
 
 ## workflow
 

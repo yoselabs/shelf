@@ -57,7 +57,7 @@ runs = ['\bvitest\b', '\bblueprint\.node_test\b', '\bjest\b', '\bnode --test\b',
 [[role]]
 role = "coverage"
 tool = "vitest coverage with thresholds that fail the run (any runner whose gate enforces a floor)"
-install = "pnpm add -D @vitest/coverage-v8; vitest.config.ts test.coverage.thresholds {lines, branches}; the gate runs `vitest run --coverage`, or the rendered `blueprint.node_test --coverage`: related tests on a change, every test (and the floor) when it cannot tell and in the release gate (a floor only rises)"
+install = "a vitest project: pnpm add -D @vitest/coverage-v8; vitest.config.ts test.coverage.thresholds {lines, branches}; a `node --test` or other script project: pnpm add -D c8, test script `c8 --check-coverage --lines 80 node --test`. A project with no coverage tool gets one installed, never skips the row (ADR 0042). The gate runs `vitest run --coverage`, or the rendered `blueprint.node_test --coverage`: related tests on a change, every test (and the floor) when it cannot tell and in the release gate (a floor only rises)"
 config = [{ any = [{ path = "{root}/package.json", contains = "coverage" }, { path = "{root}/vitest.config.*", contains = "coverage" }] }]
 outcome = "floor"
 
