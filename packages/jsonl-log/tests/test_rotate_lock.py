@@ -133,7 +133,7 @@ def test_rewrite_under_concurrent_appends_loses_no_kept_line(tmp_path: Path, loc
         # lock, so the locked variant starved the appender and took 0.5 s idle but 190 s under load (2026-12-16).
         for _ in range(_REWRITES):
             dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
-            time.sleep(0.005)
+            proc.join(0.005)  # yield to the appender: a wait on the child, not a clock sleep
         proc.join(30)
         assert proc.exitcode == 0
         dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
