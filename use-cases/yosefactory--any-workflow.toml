@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-workflow"
+why = "The factory's workflows are files in the target repo, pinned by digest; a run must read them strictly and be able to print its plan before it spends anything."
+needs = "load(text) and compile_plan(workflow): a strict read of a workflow file, the ordered plan with retries and foreach, a digest, and a dry-run rendering."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
