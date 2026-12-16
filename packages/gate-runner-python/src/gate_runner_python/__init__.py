@@ -2,7 +2,7 @@
 
 from gate_runner_python.graph import Exporter, ExportError, lock_touched, member_names, package_exports, workspace
 from gate_runner_python.rules import Rules
-from gate_runner_python.select import affected, affected_packages, everything, fingerprint, plan, reach, wide_alarm
+from gate_runner_python.select import affected, affected_packages, everything, fingerprint, plan, reach, wide_alarm, wideners
 
 __all__ = [
     "ExportError",
@@ -18,5 +18,6 @@ __all__ = [
     "plan",
     "reach",
     "wide_alarm",
+    "wideners",
     "workspace",
 ]

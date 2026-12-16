@@ -21,7 +21,7 @@ from pathlib import Path
 from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
-from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm
+from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
 from gate_runner_python.stages import run_tests
 
 
@@ -125,7 +125,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.explain:
         sys.stderr.write(explain_line(changed) + "\n")
     if (alarm := wide_alarm(repo, paths)) is not None:
-        sys.stderr.write(f"gate-runner-python: {alarm}\n")
+        named = wideners(repo, changed) if changed else []
+        more = " and more" if len(named) > 5 else ""
+        fix = "commit, ignore or remove it, or map it in [tool.gate-runner.python]"
+        why = f" -- widened by {', '.join(named[:5])}{more}: {fix}" if named else ""
+        sys.stderr.write(f"gate-runner-python: {alarm}{why}\n")
     lines = [f"{path}\t{key}" for path, key in plan(repo, paths, env=os.environ)] if args.plan else paths
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return 0

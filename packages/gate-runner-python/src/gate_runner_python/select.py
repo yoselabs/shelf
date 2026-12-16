@@ -73,6 +73,17 @@ def affected_packages(
     return _reached(repo, changed, lock, rules or Rules.load(repo))
 
 
+def _in_package(path: str, graph: dict[str, set[str]]) -> bool:
+    parts = path.split("/")
+    return parts[0] == "packages" and len(parts) > 2 and parts[1] in graph
+
+
+def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | None:
+    """The packages a `reads` entry maps `path` to; None when no entry does (or one names a package that is not there)."""
+    readers = rules.readers(path)
+    return readers if readers is not None and readers <= graph.keys() else None
+
+
 def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None] | None, rules: Rules) -> set[str]:
     graph, plugins = workspace(repo)
     every = sorted(graph)
@@ -80,16 +91,15 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
     from_lock: set[str] | None = None
     asked = False
     for path in changed:
-        parts = path.split("/")
-        if parts[0] == "packages" and len(parts) > 2 and parts[1] in graph:
-            touched.add(parts[1])
+        if _in_package(path, graph):
+            touched.add(path.split("/")[1])
         elif not rules.observable(path):
             continue
         elif path in LOCK_FILES and lock is not None:
             if not asked:
                 from_lock, asked = lock(), True
             touched.update(every if from_lock is None else from_lock & graph.keys())
-        elif (readers := rules.readers(path)) is not None and readers <= graph.keys():
+        elif (readers := _mapped(path, graph, rules)) is not None:
             touched.update(readers)
         else:
             touched.update(every)
@@ -106,6 +116,18 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
             seen.add(d)
             queue.append(d)
     return seen
+
+
+def wideners(repo: Path, changed: list[str], rules: Rules | None = None) -> list[str]:
+    """The changed paths no rule maps (not under `packages/`, not `no-effect`, not in `reads`): each alone selects every package.
+
+    An untracked file left in the repo root is one (2026-12-16: `handover-*.md` turned a docs-only change into 109 of 109 suites).
+    """
+    rules = rules or Rules.load(repo)
+    graph = workspace(repo)[0]
+    return [
+        p for p in changed if not _in_package(p, graph) and rules.observable(p) and p not in LOCK_FILES and _mapped(p, graph, rules) is None
+    ]
 
 
 def affected(

@@ -550,3 +550,10 @@ def test_the_explain_line_caps_the_file_list() -> None:
     line = explain_line([f"packages/p/f{i}.py" for i in range(400)])
     assert line.endswith("f4.py (+395 more)")
     assert len(line) < 200
+
+
+def test_a_path_no_rule_maps_is_named_as_the_one_that_widens_the_selection(repo: Path) -> None:
+    """2026-12-16: an untracked `handover.md` in the repo root selected all 109 suites and the alarm named only the count."""
+    assert affected.wideners(repo, ["packages/leaf/src/x.py"]) == []
+    assert affected.wideners(repo, ["stray.md"]) == ["stray.md"]
+    assert affected.wideners(repo, ["stray.md", "other.txt"]) == ["stray.md", "other.txt"]
