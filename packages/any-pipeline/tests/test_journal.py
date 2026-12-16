@@ -30,5 +30,5 @@ async def test_a_raising_check_blocks_the_write_and_propagates() -> None:
         raise RuntimeError(message)
 
     with pytest.raises(RuntimeError, match="stale"):
-        await journal.append(Entry("r", fingerprint("s", "1", 1), "v", 0.0), check=refuse)
+        await journal.append(Entry("r", fingerprint("s", "1", 1), "v", 0.0), guard=refuse)
     assert await journal.read("r") == ()

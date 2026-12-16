@@ -4,7 +4,7 @@
 
 ## 0.5.0
 
-- + `Journal` Protocol (`append(entry, *, check)`, `read(run) -> tuple[Entry, ...]`), `Entry(run, fingerprint, value, at)`, `Fingerprint(stage, version, input)`, `fingerprint(stage, version, value)`, `MemoryJournal`, `check_journal(make)` (contract for adapters); `check` raises when the writer's turn passed and runs inside the adapter's write step; nothing else changed.
+- + `Journal` Protocol (`append(entry, *, guard)`, `read(run) -> tuple[Entry, ...]`), `Entry(run, fingerprint, value, at)`, `Fingerprint(stage, version, input)`, `fingerprint(stage, version, value)`, `MemoryJournal`, `check_journal(make)` (contract for adapters); `guard` raises when the writer's turn passed and runs inside the adapter's write step; nothing else changed.
 
 ## 0.3.0
 

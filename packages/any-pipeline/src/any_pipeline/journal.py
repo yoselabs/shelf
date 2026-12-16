@@ -39,12 +39,12 @@ class Entry:
 class Journal(Protocol):
     """Where a run writes each finished stage and reads them back to resume.
 
-    ``append`` takes ``check``, a callable that raises when the writer's turn has passed (for example
+    ``append`` takes ``guard``, a callable that raises when the writer's turn has passed (for example
     ``lambda: fence.check(claim)``). An adapter must call it inside the same atomic step as the write, so a writer that lost its
-    turn writes nothing; whatever ``check`` raises propagates unchanged. ``read`` returns a run's entries, oldest first.
+    turn writes nothing; whatever ``guard`` raises propagates unchanged. ``read`` returns a run's entries, oldest first.
     """
 
-    async def append(self, entry: Entry, *, check: Callable[[], None]) -> None: ...
+    async def append(self, entry: Entry, *, guard: Callable[[], None]) -> None: ...
 
     async def read(self, run: str) -> tuple[Entry, ...]: ...
 
@@ -60,8 +60,8 @@ class MemoryJournal:
     def __init__(self) -> None:
         self._entries: dict[str, list[Entry]] = {}
 
-    async def append(self, entry: Entry, *, check: Callable[[], None]) -> None:
-        check()
+    async def append(self, entry: Entry, *, guard: Callable[[], None]) -> None:
+        guard()
         self._entries.setdefault(entry.run, []).append(entry)
 
     async def read(self, run: str) -> tuple[Entry, ...]:
@@ -76,24 +76,21 @@ async def check_journal(make: Callable[[], Awaitable[Journal]]) -> None:
     other = Entry("r2", Fingerprint("plan", "1", "a"), "x", time.time())
     _expect(ok=await journal.read("r1") == (), why="a run with no entries reads empty")
     for entry in (first, second, other):
-        await journal.append(entry, check=_allow)
+        await journal.append(entry, guard=_allow)
     _expect(ok=await journal.read("r1") == (first, second), why="entries come back oldest first, per run")
     _expect(ok=await journal.read("r2") == (other,), why="another run's entries are separate")
 
-    class _StaleError(Exception):
-        pass
-
     def refuse() -> None:
-        raise _StaleError
+        why = "the writer's turn has passed"
+        raise ValueError(why)
 
     refused = Entry("r1", Fingerprint("ship", "1", "c"), "late", time.time())
+    raised: ValueError | None = None
     try:
-        await journal.append(refused, check=refuse)
-    except _StaleError:
-        pass
-    else:
-        message = "append must propagate what check raises"
-        raise AssertionError(message)
+        await journal.append(refused, guard=refuse)
+    except ValueError as caught:
+        raised = caught
+    _expect(ok=raised is not None, why="append must propagate what guard raises")
     _expect(ok=await journal.read("r1") == (first, second), why="a refused append writes nothing")
 
 
