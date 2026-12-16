@@ -235,7 +235,7 @@ _ALLOWED = {
         ("packages/any-proc/src/any_proc/run.py:read_args", 1),
         ("packages/blueprint/src/blueprint/gate_py.py:coverage_fail_under", 1),
         ("packages/blueprint/src/blueprint/gate_units.py:_project_part", 1),
-        ("packages/blueprint/src/blueprint/profile.py:_builds_tooling_only", 1),
+        ("packages/blueprint/src/blueprint/stack_manifests.py:_builds_tooling_only", 1),
         ("packages/blueprint/src/blueprint/waivers.py:_is_iso", 1),
         ("packages/git-porcelain/src/git_porcelain/porcelain.py:_head_from_files", 1),
         ("packages/git-porcelain/src/git_porcelain/porcelain.py:git_dir", 1),
