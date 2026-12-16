@@ -325,7 +325,7 @@ def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | N
     if env is not None:
         ctx.env = env
     roots = dict(profile.stack_roots)
-    folders = tuple(dict.fromkeys((*(p.folder for p in discover(repo, state.skip)), *roots.values())))
+    folders = tuple(dict.fromkeys((*(p.folder for p in discover(repo, state.skip)), *(f for _, f in profile.stack_folders))))
     not_asked = resolve(state.plugins)
     checks = active(profile, concern, not_asked)
     dead: list[str] = []

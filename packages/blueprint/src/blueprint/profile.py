@@ -43,6 +43,7 @@ from blueprint.stack_manifests import (
     detect_stacks,
     detected_stack_roots,
     manifest_files,
+    manifest_folders,
     manifest_roots,
     python_stack_folder,
     stack_file_list,
@@ -449,6 +450,7 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         stack_files=stack_files,
         # A declared stack still has its manifest folder: the rows judge it there, not at ./ (shelf-nbmm.73).
         stack_roots=manifest_roots(detected),
+        stack_folders=manifest_folders(detected),
         edges=state.edges,
         ignore=skip,
         releases=state.releases,

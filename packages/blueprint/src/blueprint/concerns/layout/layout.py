@@ -36,12 +36,13 @@ def _nested(folder: str) -> bool:
 def code_bases(profile: Profile) -> list[tuple[str, str]]:
     """`(stack, folder)` per code base: a language stack, or one with no profile yet, at the root or one folder down; no node tool."""
     profiles = load_profiles()
-    roots = dict(profile.stack_roots)
+    folders = [(s, f) for s, f in profile.stack_folders if s in profile.stacks]
+    folders += [(s, ".") for s in profile.stacks if s not in {stack for stack, _ in folders}]
     return [
-        (s, roots.get(s, "."))
-        for s in profile.stacks
+        (s, f)
+        for s, f in folders
         if s not in _TOOLS
-        and not _nested(roots.get(s, "."))
+        and not _nested(f)
         and (s not in profiles or profiles[s].family == "language")
         and s not in {"nix", "shell", "compose", "dockerfile"}
     ]
@@ -82,6 +83,13 @@ def _root_move(ctx: Context, stack: str, taken: set[str]) -> str:
     return f"git mv {' '.join(names)} {target}/"
 
 
+def _fix_for(ctx: Context, stack: str, folder: str, taken: set[str], bases: list[tuple[str, str]]) -> str:
+    """The fix for one misplaced code base: its `git mv`, or a workspace package when its stack's folder is already a code base."""
+    if (stack, _wanted(stack)) in bases:
+        return f"make {folder}/ a package of the {_wanted(stack)}/ workspace (a stack has one folder, ADR 0034)"
+    return f"git mv {folder} {_wanted(stack)}" if folder != "." else _root_move(ctx, stack, taken)
+
+
 def judge(ctx: Context) -> Finding:
     """Pass with one code base; with two or more, each must sit in the folder its kind is named for."""
     bases = code_bases(ctx.profile)
@@ -95,7 +103,7 @@ def judge(ctx: Context) -> Finding:
         return passing("; ".join(f"{s} in {f}/" for s, f in bases))
     taken = {f for _, f in bases if f != "."}
     notes = [f"{s} {'at the repo root' if f == '.' else f'in {f}/'}, not {_wanted(s)}/" for s, f in misplaced]
-    moves = [f"git mv {f} {_wanted(s)}" if f != "." else _root_move(ctx, s, taken) for s, f in misplaced]
+    moves = [_fix_for(ctx, s, f, taken, bases) for s, f in misplaced]
     return failing(
         f"{len(bases)} code bases ({', '.join(s for s, _ in bases)}) and " + "; ".join(notes),
         "; ".join(moves) + ". Then `uv run blueprint gate render` and fix each path the move breaks; the root keeps the justfile, "

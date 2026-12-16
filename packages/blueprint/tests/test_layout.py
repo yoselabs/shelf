@@ -105,3 +105,21 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     row = _row(repo)
     assert row.verdict is Verdict.PASSING
     assert "waived until 2026-12-31" in row.evidence
+
+
+def test_a_second_node_project_beside_frontend_is_a_second_code_base_the_row_judges(repo: Repo) -> None:
+    """shelf-nbmm.66: stack_roots kept the first node root, so `admin/` beside `frontend/` was never seen."""
+    _python(repo, "backend/")
+    _node(repo, "frontend")
+    _node(repo, "admin")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "admin/" in row.evidence
+
+
+def test_a_node_project_deeper_than_one_folder_is_still_ignored(repo: Repo) -> None:
+    """ADR 0034 (owner, 2026-12-16): a project two folders down is a lab or a vendored app, no code base."""
+    _python(repo, "backend/")
+    _node(repo, "frontend")
+    _node(repo, "skill/x/ui")
+    assert _row(repo).verdict is Verdict.PASSING

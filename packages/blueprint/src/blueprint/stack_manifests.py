@@ -88,6 +88,12 @@ def manifest_roots(found: dict[str, list[str]]) -> tuple[tuple[str, str], ...]:
     return tuple((s, str(Path(files[0]).parent)) for s, files in found.items() if s in {"node", "node-tooling", "python", "python-uv"})
 
 
+def manifest_folders(found: dict[str, list[str]]) -> tuple[tuple[str, str], ...]:
+    """Every distinct folder a code stack's manifests sit in, as (stack, folder), the shallowest first."""
+    code = {"node", "node-tooling", "python", "python-uv"}
+    return tuple((s, f) for s, files in found.items() if s in code for f in dict.fromkeys(str(Path(p).parent) for p in files))
+
+
 def detect_stacks(repo: Path, skip: tuple[str, ...] = ()) -> tuple[str, ...]:
     """The stacks present, from their manifests."""
     return tuple(manifest_files(repo, skip))

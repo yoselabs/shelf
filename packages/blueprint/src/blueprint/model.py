@@ -236,6 +236,8 @@ class Profile:
     stack_files: tuple[tuple[str, str], ...] = ()
     # The folder each detected stack's manifest sits in ("." unless a stack lives in a subfolder: web/package.json -> "web").
     stack_roots: tuple[tuple[str, str], ...] = ()
+    # Every (stack, folder) the manifests sit in: `stack_roots` keeps the first folder per stack, this one all of them (shelf-nbmm.66).
+    stack_folders: tuple[tuple[str, str], ...] = ()
     # Declared contact between stacks sharing the repo (`[[edge]]` in blueprint.toml): (from stack, to stack, contract file).
     edges: tuple[tuple[str, str, str], ...] = ()
     # Paths the repo declared throwaway or vendored (a `detection` [[override]]): detection and role globs skip them.

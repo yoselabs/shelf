@@ -61,7 +61,7 @@ def build(
     repo: Path | None = None,
 ) -> MigrationPlan:
     """Keep supplied entries, or discover a live proposal and capture its original manifest bytes."""
-    scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_roots})) or (".",)
+    scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_folders})) or (".",)
     tag = target if target is not None else shelf_sources.snapshot_tag()
     discovered = shelf_discovery.discover_snapshot(repo, tag) if repo is not None else None
     if entries is not None:
