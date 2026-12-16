@@ -166,7 +166,8 @@ def _node_deps(ctx: Context, tool: Tool) -> list[str]:
     found: list[str] = []
     for path in _walk(ctx, "package.json", 4):
         data = package_json(path)
-        names = {n for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for n in data[table]}
+        tables = (data.get("dependencies"), data.get("devDependencies"))
+        names = {n for table in tables if isinstance(table, dict) for n in table}
         found += [f"dependency {n} in {_rel(ctx, path)}" for n in sorted(names) if any(fnmatch(n, g) for g in tool.node_deps)]
     return found
 
