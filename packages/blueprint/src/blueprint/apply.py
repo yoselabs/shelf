@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 _COVERAGE_ROW = "stack.node.coverage"
 _C8_FLAGS = "c8 --check-coverage --lines 80"
+_TIMEOUT = 600  # a package install finishes in seconds; a hang is a failure, never a wait
 _C8_ADD = ["pnpm", "add", "-D", "-E", "c8"]
 
 
@@ -79,7 +80,7 @@ def _diff(fix: Fix) -> str:
 
 
 def _run_command(argv: list[str], cwd: Path) -> int:
-    return subprocess.run(argv, cwd=cwd, check=False).returncode
+    return subprocess.run(argv, cwd=cwd, check=False, timeout=_TIMEOUT).returncode
 
 
 def apply(root: Path, row_id: str, *, yes: bool, runner: Runner = _run_command, env: Mapping[str, str] | None = None) -> Result:

@@ -95,12 +95,9 @@ _PNPM_TEST = re.compile(r"\bpnpm(?: run)? test\b")
 
 
 def _test_script(ctx: Context) -> str:
-    """The root package.json's `test` script; empty when there is none or the file does not parse."""
-    try:
-        scripts = json.loads(ctx.read("package.json") or "{}").get("scripts")
-    except ValueError:
-        return ""
-    return str(scripts.get("test", "")) if isinstance(scripts, dict) else ""
+    """The root package.json's `test` script text; empty when there is none."""
+    found = re.search(r'"test"\s*:\s*"((?:[^"\\]|\\.)*)"', ctx.read("package.json") or "")
+    return found.group(1) if found else ""
 
 
 def _resolve(ctx: Context, path: str, root: str) -> str:
