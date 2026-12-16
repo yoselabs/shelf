@@ -86,7 +86,18 @@ def gate_text(ctx: Context) -> str:
     if gate_graph.HOOK_RUN.search(parts[0]):
         parts.append(hook_config.read(ctx) or "")
     parts += [ctx.read(f) or "" for f in ("lefthook.yml", "lefthook.yaml")]
+    if _PNPM_TEST.search(parts[0]):  # `pnpm test` runs the package's script: its text is the gate's too (c8 --check-coverage lives there)
+        parts.append(_test_script(ctx))
     return gate_graph.executable("\n".join(parts))
+
+
+_PNPM_TEST = re.compile(r"\bpnpm(?: run)? test\b")
+
+
+def _test_script(ctx: Context) -> str:
+    """The root package.json's `test` script text; empty when there is none."""
+    found = re.search(r'"test"\s*:\s*"((?:[^"\\]|\\.)*)"', ctx.read("package.json") or "")
+    return found.group(1) if found else ""
 
 
 def _resolve(ctx: Context, path: str, root: str) -> str:
