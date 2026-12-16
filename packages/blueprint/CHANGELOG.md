@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Detection: the shell stack is found from `*.sh` and `*.bats` files at any depth (it was `*.sh` down to depth 3 only); a lone short
+  wrapper with no bats is still no stack. A repo with scripts deeper than depth 3 and no shallower one now gets the shell stack and its
+  `stack.shell.*` rows; except a path with `[[override]] id = "detection"`. Corpus: no row moved in the four repos on this machine.
+- `blueprint gate render` now honours detection overrides, as the check always did: an excepted path no longer renders its stack part.
+
 ## 0.43.11
 
 - Verdict change: `layout.blueprint-toml-in-config` now fails a repo that keeps its state in `docs/blueprint/blueprint.toml`
