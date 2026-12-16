@@ -59,7 +59,7 @@ def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: R
     _node_script_project(repo)
     before = (repo.root / "package.json").read_text(encoding="utf-8")
     pnpm = _FakePnpm(repo.root)
-    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm)
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm, env=repo.env)
     assert shown.applied is False
     assert "c8 --check-coverage --lines 80 node --test" in shown.diff
     assert "pnpm add -D -E c8" in shown.diff
@@ -70,7 +70,7 @@ def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: R
 def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> None:
     _node_script_project(repo)
     pnpm = _FakePnpm(repo.root)
-    done = apply.apply(repo.root, _ROW, yes=True, runner=pnpm)
+    done = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
     assert done.applied is True
     assert pnpm.calls == [["pnpm", "add", "-D", "-E", "c8"]]
     manifest = json.loads((repo.root / "package.json").read_text(encoding="utf-8"))
@@ -81,8 +81,8 @@ def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> N
 
 def test_a_row_that_already_passes_has_nothing_to_apply(repo: Repo) -> None:
     _node_script_project(repo)
-    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root))
-    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root))
+    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
+    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
     assert again.applied is False
     assert again.diff == ""
 

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import difflib
 import json
-import os
 import re
 import subprocess
 import sys
@@ -133,9 +132,8 @@ def _left_over(root: Path, env: Mapping[str, str]) -> str:
     return "; still to edit by hand: " + ", ".join(lines) if lines else ""
 
 
-def apply(root: Path, row_id: str, *, yes: bool, runner: Runner = _run_command, env: Mapping[str, str] | None = None) -> Result:
+def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner = _run_command) -> Result:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
-    env = os.environ if env is None else env
     if row_id not in _FIXES:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
     row = next((r for r in run(root, env=dict(env)).rows if r.id == row_id), None)
