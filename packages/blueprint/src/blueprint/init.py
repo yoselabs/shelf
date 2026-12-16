@@ -453,6 +453,12 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     if unprofiled := [s for s in profile.stacks if not _profiled(s)]:
         sys.stderr.write("".join(f"init: {s} has no profile: blueprint cannot set it up or judge it\n" for s in unprofiled))
         return 2
+    if not (repo / "pyproject.toml").is_file():
+        _out(
+            "needs: the rendered gate runs `uv run python -m gate_runner` (ADR 0023) and this repo has no pyproject.toml, so "
+            f"`just check` fails with `No module named gate_runner` until a pyproject.toml pins blueprint and gate-runner at "
+            f"{shelf_sources.snapshot_tag()}"
+        )
     first = audit_run(repo, env=dict(env))
     _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
     steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
