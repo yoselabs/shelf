@@ -1,0 +1,27 @@
+[project]
+name = "sqlite-backup"
+version = "0.1.0"
+description = "A verified backup of a SQLite file and restore of the newest backup that verifies — VACUUM INTO a temp file, quick_check and a size floor before it replaces anything, one backup per UTC day, keep N, damaged file set aside on restore, and a drill that proves the newest backup restores."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "sqlite-sidecar>=0.4,<1",
+    "process-lock>=0.7,<1",
+    "atomic-io>=0.5,<1",
+]
+
+[dependency-groups]
+# The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sqlite_backup"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
