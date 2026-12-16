@@ -303,18 +303,20 @@ def load_state(repo: Path, today: date | None = None) -> State:
 COMPOSE_FILES = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
 
 
-# A shell stack is two or more scripts, or one long enough to hold logic; a lone `exec` wrapper is not one.
+# A shell stack is two or more scripts, or one long enough to hold logic; a lone `exec` wrapper is not one. Scripts count at any depth
+# (a stack must not hang on which folder one file sits in), and so do bats tests, which are shell tests.
 # bd writes its own hook shims under .beads/hooks.
 _SHELL_MIN_LINES = 10
 
 
 def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
-    found = walk(repo, "*.sh", 3, (*skip, ".beads/hooks"))
+    scripts = walk(repo, "*.sh", None, (*skip, ".beads/hooks"))
+    tests = walk(repo, "*.bats", None, skip)
     if (
-        len(found) == 1 and len(found[0].read_text(encoding="utf-8", errors="replace").splitlines()) < _SHELL_MIN_LINES
+        len(scripts) == 1 and not tests and len(scripts[0].read_text(encoding="utf-8", errors="replace").splitlines()) < _SHELL_MIN_LINES
     ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
         return []
-    return [p.relative_to(repo).as_posix() for p in found]
+    return [p.relative_to(repo).as_posix() for p in (*scripts, *tests)]
 
 
 _NODE_CODE_TOOLS = frozenset({"typescript", "vitest", "jest", "mocha", "ava", "tap", "@playwright/test"})

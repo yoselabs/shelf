@@ -81,6 +81,15 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     assert "\ntypecheck:" in parts[".config/blueprint/python.just"]
 
 
+def test_a_path_the_repo_excepts_from_detection_does_not_make_a_part(repo: Repo) -> None:
+    _python_and_shell(repo)
+    repo.write(
+        ".config/blueprint.toml",
+        '[[override]]\nid = "detection"\nscope = "tools"\nreason = "fixtures, not shipped shell"\nexpires = 2999-01-01\n',
+    )
+    assert ".config/blueprint/shell.just" not in render.parts(repo.root)
+
+
 def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) -> None:
     _python_and_shell(repo)
     parts = render.parts(repo.root)
@@ -154,7 +163,7 @@ def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeyp
     repo.write("package.json", "{}")
     repo.write("pnpm-lock.yaml", "")
     repo.declare_module(".")
-    monkeypatch.setattr(render, "detect_stacks", lambda _repo: stacks)
+    monkeypatch.setattr(render, "detect_stacks", lambda _repo, _skip=(): stacks)
     base = render.parts(repo.root)[".config/blueprint/base.just"]
     assert base.count("    pnpm install --frozen-lockfile\n") == 1
 

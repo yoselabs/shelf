@@ -50,7 +50,7 @@ from blueprint.gate_graph import JUSTFILES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-from blueprint.profile import detect_stacks, python_stack_folder
+from blueprint.profile import detect_stacks, load_state, python_stack_folder
 
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
@@ -82,7 +82,7 @@ _COMMON_STEPS = ("blueprint", "secrets")
 
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     """The stack parts this repo has, in a fixed order, each once."""
-    found = [_STACKS[s] for s in detect_stacks(repo) if s in _STACKS]
+    found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS]
     seen: dict[str, tuple[str, ...]] = {}
     for name, steps in found:
         seen.setdefault(name, steps)
