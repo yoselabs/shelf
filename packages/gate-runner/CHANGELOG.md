@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- 0.14.2: `changed.everything`'s non-git fallback also skips `.claude`.
 - 0.14.1: measured subprocess integration scenarios carry explicit slow-test budgets; runtime behavior unchanged.
 
 - Green record after a queue (ogy-3o42m): `steps` notes the tree again once it holds its gate slot (new `GateState.holding()`, only when `start` noted one); `start` ran before the wait, so any edit during a queued gate voided its pass and the push hook ran the gate again; additive, no signature changed.

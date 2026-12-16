@@ -6,6 +6,10 @@
 - `run_tests` drops `PYTHONDONTWRITEBYTECODE` from the environment of every pytest process (agent hosts set it; each child Python then recompiled every import on every start, about 2x CPU on a2kay's server-starting tests, a2kay-8dei). Every other variable passes through unchanged.
 - The reads audit counts `git rev-parse --show-toplevel`, `--show-cdup` and `--git-common-dir` in a file that spawns a subprocess as a hop to the repo root, so a test cannot read root files unseen by asking git for the root.
 
+## 0.4.3
+
+- `Rules.read_files` lists the repo through git (`gate_runner.changed.everything`: tracked plus untracked-not-ignored) instead of walking the filesystem, so ignored folders (`.claude/worktrees` with 170k files, `.venv`, `node_modules`) are never scanned: the gate no longer takes ~717s in a checkout with Claude session worktrees. `SKIPPED_DIRS` stays the non-git fallback and gains `.claude`.
+
 ## 0.4.2
 
 - Measured pytest subprocess scenarios carry explicit slow-test budgets; their assertions and runtime behavior are unchanged.

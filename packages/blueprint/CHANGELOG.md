@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.13
+
+- `.claude` (Claude Code session worktrees) joins the skipped folders of detection (`SKIP_DIRS`) and gate-unit discovery.
+
 ## 0.43.12
 
 - Detection: the shell stack is found from `*.sh` and `*.bats` files at any depth (it was `*.sh` down to depth 3 only); a lone short
