@@ -22,9 +22,17 @@ def canonical_url() -> str:
     return str(tomllib.loads(TABLE.read_text())["url"])
 
 
+def blueprint_version() -> str:
+    """The installed blueprint's version; from a source checkout run with `PYTHONPATH` (nothing installed), the checkout's own pyproject."""
+    try:
+        return metadata.version("blueprint")
+    except metadata.PackageNotFoundError:
+        return str(tomllib.loads((TABLE.parents[2] / "pyproject.toml").read_text())["project"]["version"])
+
+
 def snapshot_tag() -> str:
-    """The one tag to use: the rule's template filled with the installed blueprint's version."""
-    return str(tomllib.loads(TABLE.read_text())["tag"]).format(version=metadata.version("blueprint"))
+    """The one tag to use: the rule's template filled with blueprint's version."""
+    return str(tomllib.loads(TABLE.read_text())["tag"]).format(version=blueprint_version())
 
 
 def renamed() -> dict[str, str]:
