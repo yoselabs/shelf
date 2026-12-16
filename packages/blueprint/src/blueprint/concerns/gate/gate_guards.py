@@ -101,7 +101,7 @@ def guards_have_red_tests(ctx: Context) -> Finding:
     untested = [s for s in scripts if s not in recipes and not any(Path(s).stem in t or Path(s).stem.replace("-", "_") in t for t in tests)]
     if untested:
         return failing(
-            f"no test names {', '.join(untested)}",
+            f"no test file contains the file name (stem) of {', '.join(untested)}",
             # A gate script is a guard (it fails the gate on a violation) or a helper the gate calls (a queue, a generator).
             "add a test per script: for a guard, plant the violation it guards against and assert it fails; "
             "for a helper (a queue, a generator, a launcher), test the behaviour the gate relies on",
