@@ -1,5 +1,8 @@
 # any-agent — changelog
 
+- 0.39.0: `LaunchInputs.api_key_env="ANTHROPIC_API_KEY"` → named caller key mapped to ANTHROPIC_API_KEY, source name dropped; both Claude auth lanes refuse routing/gateway variables and the api_key lane also refuses OAuth login tokens (the subscription lane keeps them: a container login); missing cost is `None`, a measured zero stays `0.0`; launch record reprs omit env; `readiness(..., auth="subscription", api_key_env="ANTHROPIC_API_KEY")` and `ClaudeHarness.login_probe` → matching credential source, safe diagnostics without CLI output.
+- 0.39.0: `Summary.cost: float` → `float | None = None`; Claude missing cost → None, measured zero → 0.0 through live completion; `LaunchInputs.budget_usd: float | None = None` → Claude `--max-budget-usd` on regular/sealed launches.
+
 - 0.38.3: Claude login diagnostics and OpenCode denial reasons use `any_printable.one_line`, keeping their 120/300-character caps and classification; terminal sequences vanish, controls and line breaks become spaces.
 
 - 0.38.2: `CodexHarness.login_probe(timeout)` diagnostics use `any_printable.one_line` with the existing 120-character cap: terminal sequences vanish, controls and line breaks become spaces; login classification is unchanged.

@@ -487,7 +487,7 @@ class Supervisor:
             self.now.why or self.turn.stop or o.timed_out or o.problems
         ):  # the raw tail of the stream, so the call record shows what the CLI last said before it was stopped
             o.stream_tail = watch.tail(out)
-        self.live.end(end_status(o.timed_out, self.now.why if self.now.why == "hung" else None, self.turn.stop, rc), o.summary.cost or None)
+        self.live.end(end_status(o.timed_out, self.now.why if self.now.why == "hung" else None, self.turn.stop, rc), o.summary.cost)
         return o
 
 

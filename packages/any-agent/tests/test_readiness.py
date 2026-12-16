@@ -18,7 +18,7 @@ def test_login_states_are_independent_of_reason(login, state, tmp_path, monkeypa
     exe = executable(tmp_path, "claude", "echo '2.1.0'")
     env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
     harness = ClaudeHarness(env=env)
-    monkeypatch.setattr(harness, "login_probe", lambda timeout: (login, "same words"))
+    monkeypatch.setattr(harness, "login_probe", lambda timeout, **kw: (login, "same words"))
     result = readiness(harness, env)
     assert result.login.state == state
     assert result.login.reason == "same words"
@@ -73,7 +73,7 @@ def test_release_advice_never_blocks_login_or_pin_evidence(latest, tmp_path, mon
     executable(tmp_path, "claude", "echo '2.1.0'")
     env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
     harness = ClaudeHarness(env=env)
-    monkeypatch.setattr(harness, "login_probe", lambda timeout: (True, "logged in"))
+    monkeypatch.setattr(harness, "login_probe", lambda timeout, **kw: (True, "logged in"))
     result = readiness(harness, env, fetch=lambda *a: latest)
     assert result.state == "ready"
     assert result.harness_version is not None
@@ -83,3 +83,33 @@ def test_release_advice_never_blocks_login_or_pin_evidence(latest, tmp_path, mon
     drift = readiness(harness, env, pin=HarnessPin(kind="claude", version="2.0.0"), fetch=lambda *a: latest)
     assert drift.state == "not_ready"
     assert drift.harness_version == result.harness_version
+
+
+@pytest.mark.parametrize("auth", ["subscription", "api_key"])
+@pytest.mark.parametrize("key", [None, "", "sk-test-FAKE123"])
+@pytest.mark.parametrize("logged_in", ["true", "false"])
+def test_readiness_uses_launch_credentials_from_given_env(auth, key, logged_in, tmp_path, caplog):
+    executable(
+        tmp_path,
+        "claude",
+        'if [ "$1" = "--version" ]; then echo 2.1.0; else echo \'{"loggedIn":' + logged_in + "}'; fi",
+    )
+    env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
+    if key is not None:
+        env["WORKER_KEY"] = key
+    harness = ClaudeHarness(env={"PATH": "/nonexistent"})
+    result = readiness(harness, env, auth=auth, api_key_env="WORKER_KEY", fetch=lambda *a: None)
+    ready = bool(key) if auth == "api_key" else logged_in == "true"
+    assert result.state == ("ready" if ready else "not_ready")
+    assert result.login.state == ("ok" if ready else "not_ready")
+    assert "sk-test-FAKE123" not in repr(result) + caplog.text
+
+
+@pytest.mark.parametrize(("auth", "competing"), [("subscription", "ANTHROPIC_AUTH_TOKEN"), ("api_key", "CLAUDE_CODE_OAUTH_TOKEN")])
+def test_readiness_refuses_the_same_competing_source_as_launch(auth, competing, tmp_path, caplog):
+    executable(tmp_path, "claude", "echo 2.1.0")
+    env = {"PATH": str(tmp_path), "ANTHROPIC_API_KEY": "sk-test-FAKE123", competing: "sk-test-FAKE123"}
+    result = readiness(ClaudeHarness(env={}), env, auth=auth, fetch=lambda *a: None)
+    assert result.state == "not_ready"
+    assert competing in result.reason
+    assert "sk-test-FAKE123" not in repr(result) + caplog.text

@@ -54,6 +54,15 @@ def test_a_launch_never_passes_bare():
         assert "--bare" not in launch_argv(make(**kw))
 
 
+@pytest.mark.parametrize("budget", [None, 0.0, 1.25])
+@pytest.mark.parametrize("build", [launch_argv, claude.sealed_argv])
+def test_native_budget_is_optional_on_each_launch(build, budget):
+    argv = build(make(budget_usd=budget))
+    assert ("--max-budget-usd" in argv) == (budget is not None)
+    if budget is not None:
+        assert argv[argv.index("--max-budget-usd") + 1] == str(budget)
+
+
 def test_the_rule_is_enforced_not_just_followed(monkeypatch):
     monkeypatch.setattr(claude, "FORBIDDEN_FLAGS", ("--bare", "-p"))  # a flag the argv does carry
     with pytest.raises(ValueError, match="never launched with -p"):
@@ -72,14 +81,16 @@ def test_an_ambient_bare_marker_never_reaches_a_subscription_child():
         sealed.cleanup()
 
 
-@pytest.mark.parametrize("name", ["ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"])
-def test_a_variable_that_moves_the_lane_is_refused_not_ignored(name):
+@pytest.mark.parametrize("auth", ["subscription", "api_key"])
+@pytest.mark.parametrize("name", claude.LANE_ENV)
+def test_a_variable_that_moves_the_lane_is_refused_not_ignored(name, auth):
+    env = {name: "sk-test-FAKE123", "ANTHROPIC_API_KEY": "sk-test-FAKE123"}
     with pytest.raises(ValueError, match=name):
-        launch_env({name: "1", "PATH": "/bin"})
+        launch_env(env, auth)
     harness = ClaudeHarness(env={})
     try:
         with pytest.raises(ValueError, match=name):
-            harness.launch_spec(make(env={name: "1"}, sealed=True))
+            harness.launch_spec(make(env=env, auth=auth, sealed=True))
     finally:
         harness.cleanup()
 
@@ -89,9 +100,50 @@ def test_a_lane_variable_set_off_is_not_refused(value):
     assert launch_env({"CLAUDE_CODE_USE_BEDROCK": value, "PATH": "/bin"})["PATH"] == "/bin"
 
 
-def test_the_api_key_lane_keeps_every_variable_it_was_given():
-    env = {"ANTHROPIC_API_KEY": "k", "CLAUDE_CODE_SIMPLE": "1", "CLAUDE_CODE_USE_BEDROCK": "1"}
-    assert launch_env(env, "api_key") == env
+@pytest.mark.parametrize("sealed", [False, True])
+def test_named_key_is_mapped_once_without_leaking(sealed, caplog):
+    secret = "sk-test-FAKE123"
+    inputs = make(
+        env={"WORKER_KEY": secret, "PATH": "/bin", "CLAUDE_CODE_SIMPLE": "1"},
+        auth="api_key",
+        api_key_env="WORKER_KEY",
+        sealed=sealed,
+        budget_usd=1.25,
+    )
+    harness = ClaudeHarness(env={})
+    try:
+        spec = harness.launch_spec(inputs)
+        assert set(spec.env) == {"PATH", "ANTHROPIC_API_KEY"}
+        assert spec.env["ANTHROPIC_API_KEY"] == secret
+        assert inputs.env["WORKER_KEY"] == secret
+        assert spec.argv[spec.argv.index("--max-budget-usd") + 1] == "1.25"
+        assert secret not in repr(spec) + repr(inputs) + repr(harness.summary(0, "", "", None, False)) + caplog.text
+    finally:
+        harness.cleanup()
+
+
+@pytest.mark.parametrize(
+    ("name", "env", "message"),
+    [
+        ("", {}, "api_key_env"),
+        ("WORKER_KEY", {}, "WORKER_KEY"),
+        ("WORKER_KEY", {"WORKER_KEY": ""}, "WORKER_KEY"),
+        ("ANTHROPIC_API_KEY", {"ANTHROPIC_API_KEY": ""}, "ANTHROPIC_API_KEY"),
+        ("WORKER_KEY", {"WORKER_KEY": "sk-test-FAKE123", "ANTHROPIC_API_KEY": "other"}, "ANTHROPIC_API_KEY"),
+    ],
+)
+def test_key_reference_must_identify_one_nonempty_key(name, env, message, caplog):
+    with pytest.raises(ValueError, match=message) as error:
+        launch_env(env, "api_key", name)
+    assert "sk-test-FAKE123" not in str(error.value) + caplog.text
+
+
+@pytest.mark.parametrize("auth", ["subscription", "api_key"])
+@pytest.mark.parametrize("value", ["0", "false", "sk-test-FAKE123"])
+def test_nonempty_tokens_are_never_treated_as_disabled_switches(auth, value, caplog):
+    with pytest.raises(ValueError, match="ANTHROPIC_AUTH_TOKEN") as error:
+        launch_env({"ANTHROPIC_AUTH_TOKEN": value, "ANTHROPIC_API_KEY": "sk-test-FAKE123"}, auth)
+    assert "sk-test-FAKE123" not in str(error.value) + caplog.text
 
 
 @pytest.mark.parametrize("resume", [None, "opaque-ref"])

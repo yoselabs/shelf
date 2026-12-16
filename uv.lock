@@ -263,7 +263,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.38.3"
+version = "0.39.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },

@@ -81,7 +81,11 @@ why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out
 - **Claude's launch rules are in one place.** `claude.launch_argv` never passes `--bare` (it skips OAuth and the keychain, so a
   subscription run would need an API key) and raises `ValueError` if it would. `LaunchInputs.auth` picks exactly one of two modes:
   `subscription` (default; `claude.launch_env` drops `ANTHROPIC_API_KEY` so the run stays on the login) or `api_key` (the key must be in
-  the environment, else `ValueError`). `ClaudeHarness.launch_spec` applies both.
+  `env[api_key_env]`, default `ANTHROPIC_API_KEY`, else `ValueError`). The API lane maps that source to `ANTHROPIC_API_KEY` and
+  removes its original name; both lanes refuse competing tokens and routing. `ClaudeHarness.launch_spec` applies both.
+  Pass matching `auth` and `api_key_env` to `readiness(harness, env, ...)`: API readiness checks the key, subscription readiness checks
+  login using the supplied env. Diagnostics discard raw auth output. `LaunchInputs.budget_usd` passes Claude's native
+  `--max-budget-usd` on regular and sealed launches; None omits it.
 - **A sealed launch is a completion without usable tools.** `LaunchInputs.sealed=True` uses an empty temp cwd and ignores ambient
   configuration. Claude disables tools directly. Codex CLI **0.177.3** disables shell, web, image, browser, agent and plugin tools;
   a built-in, failure-blocking `PreToolUse` hook denies every remaining call, including model-exposed `apply_patch` and resource tools.
@@ -228,7 +232,7 @@ file through nonsealed Codex LaunchInputs.schema; schema forwarding alone does n
 validate the returned answer. Keep the raw outcome alongside answer validity:
 valid JSON does not establish execution success, and existing answer-grace/stands
 facts must not be replaced with an rc-only decision. Usage absent from the harness
-remains unknown; Summary.cost's default zero is not measured free cost.
+remains unknown; `Summary.cost` defaults to None, while a reported zero remains 0.0.
 
 If harness summary construction fails, `RunOutcome.problems` retains an
 `AttemptProblem(stage="summary")` with the original exception. The result keeps

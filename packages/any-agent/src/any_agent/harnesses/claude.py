@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import override
 
 import stream_proc
-from any_printable import one_line
 from app_dirs import tool_home
 from child_env import NotFound, find
 
@@ -45,10 +44,15 @@ FORBIDDEN_FLAGS = ("--bare",)
 SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_SIMPLE")  # CLAUDE_CODE_SIMPLE is what --bare sets: an API key only, never the login
 LANE_ENV = (
     "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_GATEWAY",
 )  # each moves the run off the login
+LOGIN_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR")  # a container login: the subscription lane keeps them
 OFF = ("", "0", "false")
 SUBSCRIPTION_TTL_S = 3600  # prompt-cache life: a -p main conversation on a subscription gets 1 h
 
@@ -118,24 +122,35 @@ def vendor_error(j: dict[str, Json]) -> str:
 AUTH_MODES = ("subscription", "api_key")
 
 
-def launch_env(env: dict[str, str], auth: str = "subscription") -> dict[str, str]:
-    """The child's environment for one auth mode. `subscription`: `env` without the variables that would move the run from the login to an
-    API key or into bare mode. A variable that moves the run to another vendor or token (LANE_ENV) is refused with ValueError, not scrubbed:
-    the caller set it on purpose, and the run would otherwise leave the login unseen. `api_key`: `env` as given, which must carry
-    ANTHROPIC_API_KEY (ValueError otherwise). Exactly one of the two is in force."""
+def launch_env(env: Mapping[str, str], auth: str = "subscription", api_key_env: str = "ANTHROPIC_API_KEY") -> dict[str, str]:
+    """One credential source: subscription drops the key; api_key maps the named source to ANTHROPIC_API_KEY.
+
+    Competing tokens and routing are refused on both lanes. Errors contain variable names only.
+    """
     if auth not in AUTH_MODES:
-        msg = f"claude auth is one of {', '.join(AUTH_MODES)}, not {auth!r}"
+        msg = f"claude auth is one of {', '.join(AUTH_MODES)}"
         raise ValueError(msg)
-    if auth == "api_key":
-        if not env.get("ANTHROPIC_API_KEY"):
-            msg = "claude auth api_key needs ANTHROPIC_API_KEY in the environment"
-            raise ValueError(msg)
-        return dict(env)
-    moved = [k for k in LANE_ENV if env.get(k, "").strip().lower() not in OFF]
+    moved = [
+        k
+        for k in (*LANE_ENV, *(LOGIN_ENV if auth == "api_key" else ()))
+        if (env.get(k, "").strip().lower() not in OFF if k.startswith("CLAUDE_CODE_USE_") else bool(env.get(k)))
+    ]
     if moved:
-        msg = f"a subscription run cannot carry {', '.join(moved)}: it moves the run off the login; unset it or use auth='api_key'"
+        msg = f"claude cannot carry competing credential or routing variables: {', '.join(moved)}"
         raise ValueError(msg)
-    return {k: v for k, v in env.items() if k not in SCRUBBED_ENV}
+    child = {k: v for k, v in env.items() if k not in (*SCRUBBED_ENV, *LANE_ENV, api_key_env)}
+    if auth == "api_key":
+        if not api_key_env or api_key_env == "CLAUDE_CODE_SIMPLE" or api_key_env in LANE_ENV:
+            msg = "claude api_key_env must name a credential variable"
+            raise ValueError(msg)
+        if api_key_env != "ANTHROPIC_API_KEY" and env.get("ANTHROPIC_API_KEY"):
+            msg = "claude cannot carry competing ANTHROPIC_API_KEY"
+            raise ValueError(msg)
+        if not env.get(api_key_env):
+            msg = f"claude auth api_key needs {api_key_env} in the environment"
+            raise ValueError(msg)
+        child["ANTHROPIC_API_KEY"] = env[api_key_env]
+    return child
 
 
 def launch_argv(i: LaunchInputs) -> list[str]:
@@ -147,6 +162,7 @@ def launch_argv(i: LaunchInputs) -> list[str]:
     argv = [i.exe, "-p", "--output-format", "stream-json", "--verbose"]
     argv += ["--model", i.model] if i.model else []
     argv += ["--effort", i.effort] if i.effort else []
+    argv += ["--max-budget-usd", str(i.budget_usd)] if i.budget_usd is not None else []
     argv += ["--resume", i.resume] if i.resume else ["--session-id", str(uuid.UUID(i.session))] if i.session else []
     argv += [
         "--append-system-prompt",
@@ -177,6 +193,7 @@ def sealed_argv(i: LaunchInputs) -> list[str]:
     argv = [i.exe, "-p", "--output-format", "json", "--safe-mode", "--setting-sources", "", "--tools", "", "--strict-mcp-config"]
     argv += ["--disable-slash-commands", "--no-session-persistence", "--max-turns", "1", "--system-prompt", i.system]
     argv += ["--model", i.model] if i.model else []
+    argv += ["--max-budget-usd", str(i.budget_usd)] if i.budget_usd is not None else []
     bad = [f for f in FORBIDDEN_FLAGS if f in argv]
     if bad:
         msg = f"claude is never launched with {', '.join(bad)}"
@@ -212,14 +229,15 @@ class ClaudeHarness(Quiet):
 
     # -- launch ----------------------------------------------------------------------------------------------------------------------------
     def launch_spec(self, i: LaunchInputs) -> LaunchSpec:
+        env = launch_env(i.env, i.auth, i.api_key_env)
         if i.sealed:
             self.cleanup()
             self.sealed_dir = SealedDir("claude-sealed-")
-            return LaunchSpec(argv=sealed_argv(i), env=launch_env(i.env, i.auth), cwd=str(self.sealed_dir.path), stdin=i.prompt)
+            return LaunchSpec(argv=sealed_argv(i), env=env, cwd=str(self.sealed_dir.path), stdin=i.prompt)
         argv = launch_argv(i)
         self.evidence.effort = i.effort
         self.evidence.ref = i.resume or (str(uuid.UUID(i.session)) if i.session else None)
-        return LaunchSpec(argv=argv, env=launch_env(i.env, i.auth), cwd=i.cwd, stdin=i.prompt)
+        return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     # -- the event stream, parsed once -----------------------------------------------------------------------------------------------------
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
@@ -327,7 +345,8 @@ class ClaudeHarness(Quiet):
             rc = 0  # stopped by us after answering
         result = j.get("result")
         text = result if isinstance(result, str) else e.last if by_message else out.strip()[-2000:]
-        cost = float(num(j.get("total_cost_usd")))  # the harness's own figure on every lane, subscription included (study 85)
+        reported_cost = j.get("total_cost_usd")
+        cost = float(reported_cost) if isinstance(reported_cost, int | float) else None
         usage = j.get("usage")
         u = usage if isinstance(usage, dict) else stream_usage(e.steps)  # no result event: what the stream's requests reported
         failed = rc != 0 or bool(j.get("is_error"))
@@ -376,14 +395,27 @@ class ClaudeHarness(Quiet):
         hits = sorted((tool_home("claude", env=self.env) / "projects").glob("*/" + ref + ".jsonl"))
         return str(hits[0]) if hits else None
 
-    def login_probe(self, timeout: float) -> tuple[bool | None, str]:
-        """(True | False | None, why) from `claude auth status`: no model call, no quota; None = could not tell."""
+    def login_probe(
+        self,
+        timeout: float,
+        *,
+        env: Mapping[str, str] | None = None,
+        auth: str = "subscription",
+        api_key_env: str = "ANTHROPIC_API_KEY",
+    ) -> tuple[bool | None, str]:
+        """Probe the launch's credential source without a model call; diagnostics never contain CLI output."""
         try:
-            exe = find(self.EXE, self.env)
+            child = launch_env(self.env if env is None else env, auth, api_key_env)
+        except ValueError as exc:
+            return False, str(exc)
+        return (True, "claude API key present") if auth == "api_key" else self._status_probe(child, timeout)
+
+    def _status_probe(self, child: Mapping[str, str], timeout: float) -> tuple[bool | None, str]:
+        try:
+            exe = find(self.EXE, child)
+            r = stream_proc.capture([str(exe.path), "auth", "status"], env=child, timeout=timeout)
         except NotFound:
             return None, f"{self.EXE} CLI not installed"
-        try:
-            r = stream_proc.capture([str(exe.path), "auth", "status"], env=self.env, timeout=timeout)
         except OSError as x:
             return None, f"{self.EXE} login check failed: {type(x).__name__}"
         if r.timed_out:
@@ -392,4 +424,6 @@ class ClaudeHarness(Quiet):
             logged_in = json.loads(r.out).get("loggedIn")
         except (ValueError, AttributeError):
             logged_in = None
-        return (logged_in if isinstance(logged_in, bool) else None), one_line(r.text + r.err_text, 120)
+        if isinstance(logged_in, bool):
+            return logged_in, "claude logged in" if logged_in else "claude not logged in"
+        return None, "claude login status unverified"
