@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.hidden_common import gap, read_jsonc
+from blueprint.config_at import gap, read_jsonc
 from hypothesis import given
 from hypothesis import strategies as st
 
