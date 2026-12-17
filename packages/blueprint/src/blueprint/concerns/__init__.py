@@ -22,6 +22,7 @@ MODULES = (
     "layout.blueprint_toml",
     "layout.exceptions",
     "layout.stray_pyproject",
+    "layout.stray_tool_config",
     "python.python_pin",
     "python.bdd_rows",
     "python.pytest_temp",
