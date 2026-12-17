@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import tomllib
 from typing import TYPE_CHECKING
 
@@ -65,7 +66,11 @@ def has_lint_table(ctx: Context) -> bool:
 
 
 def excluded(ctx: Context) -> tuple[str, ...]:
-    """The path patterns ruff skips: `exclude` and `extend-exclude` of the first config that sets either."""
+    """The repo paths ruff skips: `exclude` and `extend-exclude` of the first config that sets either.
+
+    Ruff reads a pattern from the folder of its config, so in `backend/` the pattern `../frontend` is the repo's `frontend` (ADR 0034).
+    """
+    folder = ctx.py_folder()
     for rel in _FILES:
         text = ctx.read(ctx.py(rel))
         if text is None:
@@ -77,5 +82,6 @@ def excluded(ctx: Context) -> tuple[str, ...]:
         ruff = data.get("tool", {}).get("ruff", {}) if rel == "pyproject.toml" else data
         patterns: list[str] = _names(ruff, "exclude", "extend-exclude") if isinstance(ruff, dict) else []
         if patterns:
-            return tuple(p for pat in patterns for p in (pat, f"{pat.rstrip('/')}/*"))
+            repo_paths = [posixpath.normpath(posixpath.join(folder, pat)) for pat in patterns]
+            return tuple(p for pat in repo_paths for p in (pat, f"{pat.rstrip('/')}/*"))
     return ()
