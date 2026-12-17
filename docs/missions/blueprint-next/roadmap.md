@@ -54,6 +54,7 @@ Why second: the epic's headline ("upgrade blueprint and just run it") needs the 
 
 | bead | decision | unblocks |
 |---|---|---|
+| new | owner decisions 2026-12-17 in [tool-plugins.md](tool-plugins.md): no hand-enabled plugins, opt-out with reason and date, one standard tool per requirement, layers universal / language / framework, adapters only for standard tools | blocks nothing; shapes the footprint phase |
 | new | tool adapters (design v2, reviewed by Fable and an Astra stand-in): one Python module per tool, a Binding per scope, swap by adding a module ([tool-plugins.md](tool-plugins.md)); first step is two experiments, then `ruff` and `biome` | the whole footprint phase; ADR 0004 rewrite (`.16`) comes first |
 | `.84` | adoption baseline for ruff and pyrefly (1142 + 837 findings) | python standard adoption |
 | `.74` | does blueprint judge code structure (src layout, folder size) | any structure row |

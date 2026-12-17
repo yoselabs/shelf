@@ -4,6 +4,23 @@ Status: proposal, 2026-12-17, v2. v1 proposed a TOML descriptor per tool under t
 
 Owner direction: a tool encapsulates everything about itself; the tricks live next to the tool; a repo can swap a tool (uv for pip) by adding another wrapper; declarative where possible, and the owner suspects it is not possible everywhere.
 
+## Owner decisions, 2026-12-17 (supersede anything below that disagrees)
+
+Quoted from the owner's replies in this design thread; each is a decision, not a proposal.
+
+| # | decision | effect on the design |
+|---|---|---|
+| 1 | Nobody enables a plugin by hand. Applicability is derived from what the folder is (language, frameworks) and from the tools found. | A plugin is code packaging only, invisible to the owner. The `[plugins]` on/off switch becomes an exception record. |
+| 2 | Blueprint is opt-out with a reason and a review due date, never opt-in. | The exception record (`decided_by`, `confirmed_on`, expiry) is the only way to diverge. |
+| 3 | Nothing configured for a slot: complain and set it up. | An unbound requirement fails; ADR 0042 installs the standard tool. |
+| 4 | One standard tool per requirement (ruff, pyrefly, uv). Several tools may serve one slot; the standard is one, and any other set is a dated exception (pyright, mypy, pip, both pyright and pyrefly). | `Binding.source` is `standard` or `exception`. No accepted-set lists. |
+| 5 | Blueprint is a heavily opinionated solution. Named presets (modern, bleeding edge, "Google standard") are a future idea, not designed now. | No preset axis in any record. |
+| 6 | Adapters only for the standard tools. No wrapper for pyright or mypy until a repo needs one, and then it is an exception. Blueprint must still be able to say what is wrong, what is off and what to change in a repo using a tool it has no adapter for. | The foreign-tool descriptor stays minimal: id, the requirement it serves, how to detect it. |
+| 7 | Three layers: universal requirements (vertical slicing, size, tests, secrets, one shape; any language), language requirements (lint, types, package manager), framework requirements (REST framework, CSS such as Tailwind). | `stack` as a registry entry goes. A module's stack is its language plus its frameworks, derived. |
+| 8 | Terraform: language (HCL). CDK: language (TypeScript) plus framework (CDK is one). | Infra tools are not a fourth layer. A `[[module]]` must be able to name a non-node, non-python language before this lands. |
+
+Consequence for the nouns: Plugin no longer answers "what does the repo switch on". Repo, Module, Language, Framework, Requirement, Tool, Binding remain; Stack is dropped as a noun and `python-uv` as a name (the language is `python`; uv is a binding).
+
 ## What changed from v1
 
 | v1 | v2 | why |
@@ -18,9 +35,9 @@ Owner direction: a tool encapsulates everything about itself; the tricks live ne
 
 ## Tool and plugin are orthogonal, not two tiers
 
-- **Plugin**: what a repo switches on or off; owns rows. Packaging.
+- **Plugin**: code packaging that owns rows. Owners never switch it (decision 1).
 - **Tool adapter**: a wrapped external program with its own version and config.
-- The test is two independent questions. Has it an executable with its own version and config: adapter. Does the owner or detection turn it on: plugin.
+- The test is two independent questions. Has it an executable with its own version and config: adapter. Is it a group of rows and adapters shipped together: plugin.
 
 | thing | adapter? | plugin? |
 |---|---|---|
