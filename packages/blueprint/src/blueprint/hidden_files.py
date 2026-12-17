@@ -24,8 +24,8 @@ What it lists (the subject is what the allow file's key is matched against):
 
 An entry with no reason, one that ran out, or one matching nothing hidden fails too, so the list never outlives the need.
 
-Each tool reads its own exclusions (`hidden_ruff`, `hidden_pyrefly`, `hidden_biome`, `hidden_tsconfig`); this module asks them, then judges
-what they found against the allow file.
+Each tool reads its own exclusions (`blueprint.tools`, its `hidden`); this module asks them, then judges what they found
+against the allow file.
 """
 
 from __future__ import annotations
@@ -33,11 +33,11 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_biome, hidden_pyrefly, hidden_ruff, hidden_tsconfig
+from blueprint.config_at import as_table, grep, reaches, read_toml
 from blueprint.exemption import lapsed, reason_of
-from blueprint.hidden_common import Hider, as_table, grep, reaches, read_toml
 from blueprint.model import python_folder
 from blueprint.profile import load_state
+from blueprint.tools import At, Hider, Tool, serving
 
 if TYPE_CHECKING:
     from datetime import date
@@ -46,9 +46,11 @@ if TYPE_CHECKING:
 __all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "summary"]
 
 ALLOW_FILE = ".config/hidden-files/allow.toml"  # the consumer's own record, relative to the repo
-_PY_HEADER = f"^[[:space:]]*#[[:space:]]*({hidden_ruff.HEADER}|{hidden_pyrefly.HEADER})"
-_TS_HEADER = f"^[[:space:]]*(//|/\\*)[[:space:]]*({hidden_tsconfig.HEADER}|{hidden_biome.HEADER})"
 _MORE = 8  # problems the row names before "and N more"
+
+
+def _header(tools: list[Tool]) -> str:
+    return "|".join(t.header for t in tools)
 
 
 def _python(repo: Path) -> list[Hider]:
@@ -56,13 +58,18 @@ def _python(repo: Path) -> list[Hider]:
     if folder is None:
         return []
     tool = as_table(read_toml(repo / folder / "pyproject.toml").get("tool"))
-    out = [*hidden_ruff.hiders(repo, folder, tool), *hidden_pyrefly.hiders(repo, folder, tool)]
-    return out + [Hider("file header ignores every error", p) for p in grep(repo, _PY_HEADER, ".", (".py",))]
+    out = [h for t in serving("python") for h in t.hidden(At(repo, folder, tool))]
+    return out + [
+        Hider("file header ignores every error", p)
+        for p in grep(repo, f"^[[:space:]]*#[[:space:]]*({_header(serving('python'))})", ".", (".py",))
+    ]
 
 
 def _node(repo: Path, folder: str) -> list[Hider]:
-    out = [*hidden_biome.hiders(repo, folder), *hidden_tsconfig.hiders(repo, folder)]
-    return out + [Hider("file header ignores every error", p) for p in grep(repo, _TS_HEADER, folder, (".ts", ".tsx", ".js", ".mjs"))]
+    at = At(repo, folder, {})
+    out = [h for t in serving("node") for h in t.hidden(at)]
+    pattern = f"^[[:space:]]*(//|/\\*)[[:space:]]*({_header(serving('node'))})"
+    return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, (".ts", ".tsx", ".js", ".mjs"))]
 
 
 def found(repo: Path) -> list[Hider]:

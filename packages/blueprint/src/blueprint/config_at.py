@@ -1,6 +1,6 @@
-"""What every tool's exclusion reader shares: the `Hider` record, config readers, git listing and glob reach.
+"""Reading a tool's config from where it lives: a TOML or JSON(C) file, a git listing, and glob reach over the paths.
 
-Each tool owns its own reader (`hidden_ruff`, `hidden_pyrefly`, `hidden_biome`, `hidden_tsconfig`); this is only what two of them need.
+Shared by the tool modules in `blueprint.tools`; nothing here names a tool.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import posixpath
 import re
 import subprocess
 import tomllib
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
@@ -21,14 +20,6 @@ if TYPE_CHECKING:
 GIT_TIMEOUT = 60.0
 # a string, a line comment, or a block comment (to the end when it never closes): the string is kept, the comments dropped
 _JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*(?:.*?\*/|.*)', re.DOTALL)
-
-
-@dataclass(frozen=True)
-class Hider:
-    """One thing that keeps files out of a gate: what kind it is and the subject an allow key matches."""
-
-    kind: str
-    subject: str
 
 
 def git_lines(repo: Path, *args: str) -> list[str]:

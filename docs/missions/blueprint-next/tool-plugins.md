@@ -101,6 +101,10 @@ class Adapter(Protocol):               # whatever needs the repo
 
 What stays declarative is the exception record and the facts that are literals. The adapter is code. That is the honest limit of "declarative".
 
+## Where it lives (first slice, built 2026-12-17)
+
+`packages/blueprint/src/blueprint/tools/`: one module per tool (`ruff.py`, `pyrefly.py`, `biome.py`, `typescript.py`), each exporting a `TOOL` (`base.Tool`: `id`, `language`, `header` as literals, `hidden` as the first method). `tools/__init__.py` holds `TOOLS` and `serving(language)`. A module becomes a package when it outgrows the size cap. `config_at.py` is the shared reader (TOML, JSONC, git listing, glob reach), the shelf candidate. `hidden_files.py` stays the judge: it asks `serving(language)` for each tool's `hidden`, then matches the result against `allow.toml`. Only `hidden` has moved; step, rows, install and the 24 to 26 other files that name ruff move one capability at a time.
+
 ## Shelf, and what does not go there
 
 - ✅ A config-location reader: file, TOML table or JSON(C) key to a value, its source file and base folder. Four helpers in three files today (`_read_toml`, `_jsonc`, `_table`, `toml_table`). Extract per ADR 0006; name by the domain's thing (`any-config-at` is a candidate, not a decision).
