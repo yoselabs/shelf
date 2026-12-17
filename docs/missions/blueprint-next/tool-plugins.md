@@ -31,6 +31,10 @@ Owner direction: a tool encapsulates everything about itself; the tricks live ne
 
 ## Ontology
 
+Three nouns, three questions. **Stack**: what is this folder (detected or declared from files; `profiles/*.toml`)? **Tool**: which program serves a need? **Plugin**: what does the repo switch on? Stack is neither a plugin nor a field on one: one stack spans plugins (`python-uv` sits under `python` and `uv`), and one plugin spans stacks or none (`gate`, `layout`, `mise`).
+
+The name `python-uv` bakes a tool into a stack. Under this design the stack is `python` and uv is a Binding, which is exactly the pip swap. Splitting it changes row ids (`stack.python-uv.*`), so overrides keyed to them stop matching: do it when the first real swap arrives, not before.
+
 - Repo 1—n Module (`[[module]]`; folder, module and vertical are one noun). Module n—1 Stack. Only node and python can be a `[[module]]` today; the other stacks have no folder to bind.
 - Stack 1—n **Requirement** (linter, formatter, types, architecture, tests, coverage, spelling, data quality). A requirement is what the stack needs; some have no tool (`toolchain`).
 - **Tool** `provides` 0..n requirements. The standard picks which tool serves a requirement per stack: usually one, two for node `linter` (Biome and `tsc`).
