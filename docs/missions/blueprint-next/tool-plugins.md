@@ -1,118 +1,115 @@
-# Tools as plugins: one place per tool
+# Tool adapters: one place per tool (design v2)
 
-Status: proposal, 2026-12-17. Owner direction (session, 2026-12-17): every tool blueprint connects encapsulates everything about itself; which stack it belongs to is the tool's own statement; a composition root interconnects tools per folder and stack. Today's plugins (`plugins/*.toml`) group rows by concern; this adds the missing unit underneath: the tool.
+Status: proposal, 2026-12-17, v2. v1 proposed a TOML descriptor per tool under the plugin. Two independent reviews (Fable, and a stand-in for the Astra auditor of 2026-12-13, working from that audit's method) read the code and rejected parts of it. This is the reconciled version. Nothing here is built.
 
-## The problem, measured
+Owner direction: a tool encapsulates everything about itself; the tricks live next to the tool; a repo can swap a tool (uv for pip) by adding another wrapper; declarative where possible, and the owner suspects it is not possible everywhere.
 
-A tool's facts are spread over many files, so a change to one tool is a change in many places, and a missing place is a silent gap.
+## What changed from v1
 
-| tool | files in `packages/blueprint/src` that name it |
-|---|---|
-| biome | 8: `profiles/node.toml`, `banned_tools.toml`, `hidden_files.py`, `one_config.py`, `layout.py`, `node_gate.py`, `apply.py`, `stray_tool_config.py` |
-| ruff | 26 |
+| v1 | v2 | why |
+|---|---|---|
+| TOML descriptor per tool | one Python module per tool: a frozen dataclass of literals plus methods | the data/code line measured in `hidden_files.py`: ruff excludes are plain lists, but `per-file-ignores` only when `ALL`, Biome `!` negations, Biome v1 vs v2 and header greps are conditions. A TOML field with a `when` is a second config language. |
+| descriptor beside `[[role]]` blocks | roles split into **Requirement** (what the stack needs) and what a tool **provides** | the 78 `[[role]]` blocks already act as descriptors; a second one duplicates them |
+| tool belongs to one plugin | a **Binding** carries the scope; typos, gitleaks and mise bind more than once | one-plugin ownership breaks on tools that span stacks |
+| `compose()` beside the profile | `bind(state) -> [Binding]` built on `load_state().modules` | no new root; the first row that reads it earns it |
+| guard: a tool name appears in one file | guard: an `any-arch` rule with exact-count rows on config-file literals (`"ruff.toml"`, `"biome.json"`); today's count is the backlog | a name grep fails on docstrings, `noqa` lines and banned-tool patterns |
+| third parties can ship a tool | dropped | it reopens the 2026-11-21 decision against third-party plugins, with no trust model |
+| `[install]`, `[step].snippet` in the descriptor | an adapter method, later | each is a bigger design than the descriptor |
 
-The facts that repeat per tool: the stack it belongs to, where its config lives, its cache setting, which gate step runs it and what that step reads, what it hides from the gate, what it replaces, how it is installed, which recipe it adds. Each fact has its own table today (`profiles/*.toml` roles, `step_inputs.toml`, `root_files._CACHES`, `one_config.Tool`, `hidden_files` readers, `banned_tools.toml`, `stray_tool_config._OWNED`, `apply._FIXES`).
+## Tool and plugin are orthogonal, not two tiers
 
-The class of bug this produces (fda-docs-agent items 25, 27, 30, 38): two places each hold half of a decision and drift.
+- **Plugin**: what a repo switches on or off; owns rows. Packaging.
+- **Tool adapter**: a wrapped external program with its own version and config.
+- The test is two independent questions. Has it an executable with its own version and config: adapter. Does the owner or detection turn it on: plugin.
 
-## The unit: a tool descriptor
+| thing | adapter? | plugin? |
+|---|---|---|
+| ruff, import-linter, a Dockerfile linter | yes, inside `python` or `dockerfile` | no |
+| great-expectations | yes | a new `data-quality` plugin |
+| mise, beads, prek | yes, one repo-wide adapter | yes, a plugin that holds it |
+| `layout`, `gate`, `release` | no | yes, rows only |
 
-One file per tool, `tools/<id>.toml`, data first. Code only where a behaviour cannot be data (a custom reader), as a module the descriptor names.
+## Ontology
 
-```toml
-id = "ruff"
-title = "Ruff: lint and format"
-stacks = ["python", "python-uv"]        # where it can apply; the tool says so, no row says it for the tool
-fills = ["linter", "formatter"]         # the stack's role slots it can fill
-replaces = ["flake8", "black", "isort"] # what its presence makes banned (today banned_tools.toml)
+- Repo 1—n Module (`[[module]]`; folder, module and vertical are one noun). Module n—1 Stack. Only node and python can be a `[[module]]` today; the other stacks have no folder to bind.
+- Stack 1—n **Requirement** (linter, formatter, types, architecture, tests, coverage, spelling, data quality). A requirement is what the stack needs; some have no tool (`toolchain`).
+- **Tool** `provides` 0..n requirements. The standard picks which tool serves a requirement per stack: usually one, two for node `linter` (Biome and `tsc`).
+- **Binding** = (Module or Repo, Requirement, Tool, source: `standard` or `exception`). Scope belongs to the binding, not the tool.
+- Tool 1—1 Adapter, 1—1 **Pin** (its one home for the version), 1—n ConfigAt (a file, a TOML table or a JSON key).
+- **Foreign tool** = a tool that provides a requirement and is never bound in this repo. Banned-tool rows derive from it, so `banned_tools.toml` (keyed by the replacement today) stops being a second table.
+- Plugin 1—n Adapter, 1—n Row.
+- Step n—n Requirement. A step is not owned by one tool (`lint-changed` runs ruff and codespell); its inputs are the union of its bound tools' inputs.
+- Rows: a requirement row reads bindings and names no tool. A row only one tool can have (`ruff-rules-kept`) comes from that adapter's `rows()`.
 
-[[config]]                              # where its settings live: any mix, first found wins
-kind = "file"       # a file: ruff.toml, .ruff.toml
-path = ["ruff.toml", ".ruff.toml"]
-[[config]]
-kind = "table"      # a table in a manifest: pyproject.toml [tool.ruff]
-file = "pyproject.toml"
-table = "tool.ruff"
-[[config]]
-kind = "key"        # a key in JSON: package.json "knip"
-file = "package.json"
-key = "knip"
+## The contract (sketch)
 
-[cache]            # a setting that must point under .cache/ (today root_files._CACHES)
-setting = "tool.ruff.cache-dir"
-value = ".cache/ruff"
+```python
+class ConfigAt(NamedTuple):            # a file, a TOML table or a JSON key
+    file: str
+    pointer: tuple[str, ...] = ()      # () = the whole file
 
-[step]             # its gate step and what the step reads (today step_inputs.toml)
-name = "lint-changed"
-inputs = ["*.py", "*.pyi", "*pyproject.toml"]
-snippet = "snippets/ruff.just"
+@dataclass(frozen=True)
+class Tool:                            # literals only; the first `when` or precedence becomes a method
+    id: str
+    binds: frozenset[str]              # stack ids and/or "repo"
+    provides: frozenset[str]           # requirement ids
+    configs: tuple[ConfigAt, ...]
+    pin: ConfigAt                      # the one home of its version
+    install: tuple[str, ...]
+    supersedes: tuple[str, ...] = ()   # foreign tool ids
 
-[hides]            # what it can hide from the gate (today hidden_files readers)
-keys = ["tool.ruff.exclude", "tool.ruff.extend-exclude", "tool.ruff.lint.exclude"]
-base = "config-folder"   # a pattern is read relative to the folder holding the config
-
-[install]
-add = ["uv", "add", "--dev", "ruff"]
+class Adapter(Protocol):               # whatever needs the repo
+    tool: Tool
+    def settings(self, at: Scope) -> Settings: ...        # merged; each key keeps its source file
+    def hidden(self, at: Scope) -> Iterable[Hidden]: ...  # repo-relative, resolved once
+    def step(self, at: Scope) -> StepPart | None: ...     # recipe text and inputs, rendered
+    def rows(self) -> Iterable[Check]: ...                # rows only this tool can have
+    def fix(self, at: Scope, f: Finding) -> Fix | None: ...
 ```
 
-`kind = "table"` and `kind = "key"` are first-class, because a tool's config is often a section, not a file.
+- No `run`: blueprint renders, never proxies (the 2026-12-17 render-not-proxy direction). `blueprint gate test` already proxies (ADR 0029); model it as an adapter that provides `tests`.
+- "First config found wins" is false for ruff: `_python()` merges `ruff.toml`, `.ruff.toml` and `[tool.ruff]`. `settings()` merges and remembers each key's source file.
+- The tricks live in the adapter module: the Biome `ignore` lists, the `extend` lambdas, `ruff_rules.py`, the `hidden_files` readers per tool.
 
-## The composition root
+## Swapping a tool (uv for pip)
 
-One function, `compose(profile, modules) -> {folder: [tool]}`, the only place that interconnects things:
+1. Add `pip` as a tool module: `provides` the package-manager requirement, with its own config locations, pin, install and `supersedes`.
+2. The repo gets it one of two ways, and both are the same record. As a different standard: one line where the stack names its tool for that requirement. As a repo exception: a Binding with `source = exception`, carrying today's override fields (`decided_by`, `confirmed_on`, expiry) keyed module + requirement + tool id. The tool id must be a shipped adapter that provides the requirement: no unknown tool, no undated exception, and `layout.exceptions-confirmed` counts it.
+3. Rows that named uv now read the binding. Foreign-tool rows follow: with pip bound, uv is the foreign tool and pip is not.
+4. The test of the design: step 1 plus one line, or one exception record, and nothing else changes. If a swap touches a third file, the encapsulation failed.
 
-1. For each folder, its stack comes from detection or a declared `[[module]]`.
-2. The stack profile declares its role slots (linter, formatter, types, architecture, coverage, spelling, data quality, ...) and the one standard tool per slot, by tool id. A slot with no tool is a gap, exactly as a role with no setup is today.
-3. A tool applies to a folder only if the folder's stack is in the tool's `stacks`.
-4. A different tool in a slot is a confirmed exception (ADR 0042), never a silent choice.
+What stays declarative is the exception record and the facts that are literals. The adapter is code. That is the honest limit of "declarative".
 
-Every row that today keeps its own table reads `compose()` instead.
+## Shelf, and what does not go there
 
-## What a tool exposes, and what rows derive
+- ✅ A config-location reader: file, TOML table or JSON(C) key to a value, its source file and base folder. Four helpers in three files today (`_read_toml`, `_jsonc`, `_table`, `toml_table`). Extract per ADR 0006; name by the domain's thing (`any-config-at` is a candidate, not a decision).
+- ❌ The adapter protocol as a package: one consumer, blueprint's vocabulary.
+- Untested: `plugin-surface` (`PluginManifest[T]` and `load_surface`, a2web's, candidate) has this shape: a declarative manifest and a loader that drops unavailable plugins. Adopt it for adapters, or record why not, before writing a loader.
 
-| the descriptor says | rows and verbs that derive from it |
-|---|---|
-| `stacks` | `layout.no-stray-tool-config`: a config of a tool whose stacks are all absent is stray (replaces `_OWNED`) |
-| `config` | where every row looks for it; `layout.one-config-per-tool`; `layout.root-files-in-config` |
-| `cache` | `layout.root-files-in-config` cache check, with the `../` prefix for a folder not at the root |
-| `step` | `gate.step-inputs` defaults; the rendered recipe snippet |
-| `hides` | `stack.hidden-files`, with patterns read relative to the config's folder (the item 27 fix, once) |
-| `replaces` | `tools.<family>` banned rows and `blueprint apply` replacements |
-| `install` | `blueprint apply` installs a missing tool on the owner's yes (ADR 0042) |
-| `fills` | the stack's `stack.<stack>.<role>` rows |
+## Failure modes and the cheapest experiment for each
 
-## The structural guard
+| failure | experiment (under a day) | pass |
+|---|---|---|
+| adapters turn out mostly code, so the data model is a ceremony | port only `hidden` for ruff and biome; count literals vs methods | literals cover 80% of fact-bearing lines; each leftover is a named method |
+| the guard cannot hold: `banned_tools.toml` is keyed by the replacement, `one_config.TOOLS` lists eslint, `ruff_rules.py` and `gate_py.py` are whole behaviours | write the guard first as an `any-arch` rule with exact-count rows on `"ruff.toml"` and `"biome.json"` | today's violations are the known scatter, at most 3 false positives from prose |
+| binding moves row ids, versions or `set_hash`, so overrides stop matching | audit shelf, a2kay and fda-docs-agent before and after | byte-identical audit JSON |
+| reading cost: `ctx.toml` re-parses text on every call; the shelf pays about 20 ms per file open | prototype the resolver for 10 tools, time `blueprint check` | at most 5% slower, new file opens counted before the run |
 
-An architecture test: a tool's id and config file names may appear in its own descriptor, in docs and in tests, and nowhere else in `src`. This is the prevention by class: a second table naming a tool fails the gate, so the scatter cannot return.
+## Not on the first map
 
-## Migration (strangler, one fact at a time, verdicts unchanged)
+- A tool's version changes its config schema (Biome v1 and v2 are both read today): the adapter depends on the pin. The pin's home is undecided (`.17`) and sits in another plugin than the tool.
+- "Provide typical configuration" collides with ADR 0004 ("drift is acceptable", the consumer owns the copy) under ADR 0042. Rewrite ADR 0004 first (`.16`).
+- Foreign tools need descriptors to be found and removed. Expect more of them than standard ones.
+- v1's counts were loose: biome is named in 8 files; ruff in 24 to 26 by grep, about 14 with real logic. v1's table of repeating facts missed the version pin, the rule content (`ruff-select`, `ruff-ignore`), the hook entries, the `extend` mechanism and tools sharing one file (`tsconfig.json` and `biome.json` are both `one_config` entries).
 
-1. Descriptor format and loader, with `ruff` and `biome` only; no row reads it yet.
-2. `layout.no-stray-tool-config` reads `stacks` (deletes `_OWNED`).
-3. `cache` replaces `root_files._CACHES`; `hides` replaces the `hidden_files` readers for those tools.
-4. `step` replaces `step_inputs.toml` entries; `replaces` merges with `banned_tools.toml`.
-5. Stack profiles name tools by id instead of prose; the `compose()` function owns slot filling.
-6. The guard test turns on, tool by tool, as each tool's facts finish moving.
+## Order of work
 
-Each step passes the audit of shelf and a2kay with identical verdicts before and after (the rule the plugins mission used).
+1. Experiment 1 and the guard-as-`any-arch`-rule experiment (above). Stop if the first fails.
+2. `layout.no-stray-tool-config` reads `Tool.binds` for `ruff` and `biome` (deletes `_OWNED`); `root_files._CACHES` reads `ConfigAt`.
+3. The config-location reader moves to the shelf once two adapters use it.
+4. `bind(state)` is written when a second row needs it.
+5. ADR 0004 rewrite (`.16`) before any adapter renders typical configuration.
 
-## Judgement
+## Unverified
 
-| point | verdict |
-|---|---|
-| tool as the unit of encapsulation, below the plugin | ✅ the scatter is measured (8 and 26 files) and caused four reported bugs |
-| descriptor as TOML data first | ✅ a third party can ship one the way it ships a plugin manifest |
-| a section in `pyproject.toml` or a key in `package.json` as a config location | ✅ required: ruff, coverage, codespell, knip already live there |
-| descriptor grows into a second config language | ❌ risk: cap it at the fields above; behaviour that needs code is a named module, not a new DSL field |
-| a tool-level override per folder | ❌ refuse: one standard per slot (ADR 0042); a different tool is a confirmed exception |
-| rewrite all 26 ruff files now | ❌ refuse: migrate by fact, verdicts unchanged at each step |
-
-## Relation to plugins
-
-A plugin stays the unit a repo switches on or off and the owner of rows. A plugin may own tools (`python` owns ruff, pyrefly, pytest, deptry); a tool belongs to exactly one plugin. The plugin manifest gains a `tools` list; nothing else about plugins changes.
-
-## Open questions for the owner
-
-1. Descriptor home: `packages/blueprint/src/blueprint/tools/*.toml` beside `plugins/`, or inside each plugin's folder?
-2. Data quality and architecture tools (import-linter, dependency-cruiser, great-expectations-class tools): same descriptor, or a `kind` that adds role-specific fields?
-3. Does this land before or after the render-not-proxy decision (`.16`)? The descriptor's `step.snippet` renders into the justfile either way, so it does not depend on it.
+Env vars, editor settings and CI facts per tool; whether `layout.py` and `hidden_files.py` hold one real fact each; whether the second `concerns/stacks/hidden_files.py` duplicates the top-level one; real audit timing; whether `any-path-glob` already covers the glob helpers in `hidden_files.py`; the mapping of consumer-report items 25, 27, 30 and 38 to scatter is a reading of their headings, and item 38 is unrelated to it.
