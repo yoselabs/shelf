@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint.config_at import as_table, join, norm, read_toml, strings
+from blueprint.config_at import as_table, grep, join, norm, read_toml, strings
 from blueprint.tools.base import At, Hider, Tool
 
 if TYPE_CHECKING:
@@ -40,25 +41,98 @@ def resolve(load: Callable[[str], dict[str, object] | None]) -> Resolved | None:
     return None
 
 
-def _hidden_ruff(at: At) -> list[Hider]:
-    """What the one config ruff reads excludes. The pyproject's `[tool]` table comes in with `at`, so it is not opened twice."""
-    root = at.repo / at.folder
+@dataclass(frozen=True)
+class Config:
+    """One config in an `extend` chain: the repo-relative folder its patterns are read from, and its ruff settings."""
 
-    def load(name: str) -> dict[str, object] | None:
-        if name == "pyproject.toml":
-            return {"tool": at.tool}
-        return read_toml(root / name) if (root / name).is_file() else None
+    folder: str
+    settings: dict[str, object]
 
-    found = resolve(load)
-    ruff = found.settings if found else {}
-    lint, fmt = as_table(ruff.get("lint")), as_table(ruff.get("format"))
-    out = [Hider("ruff exclude", join(norm(g), at.folder)) for g in (*strings(ruff.get("exclude")), *strings(ruff.get("extend-exclude")))]
-    out += [Hider("ruff lint exclude", join(norm(g), at.folder)) for g in strings(lint.get("exclude"))]
-    out += [Hider("ruff format exclude", join(norm(g), at.folder)) for g in strings(fmt.get("exclude"))]
-    for source in (ruff.get("per-file-ignores"), lint.get("per-file-ignores"), lint.get("extend-per-file-ignores")):
-        every = [g for g, rules in as_table(source).items() if "ALL" in strings(rules)]
-        out += [Hider("ruff per-file-ignores ALL", join(norm(g), at.folder)) for g in every]
+
+# What each exclusion setting does in a chain (probed with `ruff check --show-settings`, 2026-12-17): a plain list or map is replaced
+# by the child's, or inherited when the child sets none; an `extend-*` one keeps the parent's and the child's.
+_EXCLUDES = (
+    ("ruff exclude", ("exclude",), False),
+    ("ruff exclude", ("extend-exclude",), True),
+    ("ruff lint exclude", ("lint", "exclude"), False),
+    ("ruff format exclude", ("format", "exclude"), False),
+)
+_IGNORES = ((("per-file-ignores",), False), (("lint", "per-file-ignores"), False), (("lint", "extend-per-file-ignores"), True))
+_MAX_EXTEND = 8  # a longer chain is a loop or a mistake; ruff would refuse it too
+
+
+def _ruff_folder_of(path: str) -> str:
+    return posixpath.dirname(path) or "."
+
+
+def _ruff_table(path: str, data: dict[str, object]) -> dict[str, object]:
+    """The ruff settings in a parsed file: the whole of a ruff file, the `[tool.ruff]` table of a pyproject."""
+    return as_table(as_table(data.get("tool")).get("ruff")) if posixpath.basename(path) == "pyproject.toml" else data
+
+
+def chain(folder: str, load: Callable[[str], dict[str, object] | None]) -> list[Config]:
+    """The configs ruff merges for `folder`, parent-most first: the file it reads, then each file that one `extend`s.
+
+    `load(path)` gives the parsed TOML of a repo-relative path, or None when there is no such file. An `extend` that is absolute,
+    leaves the repo, points at nothing, or loops back ends the chain there.
+    """
+    first = resolve(lambda name: load(join(name, folder)))
+    if first is None:
+        return []
+    queue, seen, out = [(join(first.source, folder), first.settings)], set[str](), list[Config]()
+    for path, settings in queue:
+        if path in seen or len(out) >= _MAX_EXTEND:
+            continue
+        seen.add(path)
+        out.append(Config(_ruff_folder_of(path), settings))
+        extend = settings.get("extend")
+        target = posixpath.normpath(posixpath.join(_ruff_folder_of(path), extend)) if isinstance(extend, str) else ""
+        if target and not target.startswith(("/", "~", "..")) and (data := load(target)) is not None:
+            queue.append((target, _ruff_table(target, data)))
+    return out[::-1]
+
+
+def _ruff_setting(settings: dict[str, object], path: tuple[str, ...]) -> object | None:
+    value: object = settings
+    for key in path:
+        if not isinstance(value, dict) or key not in value:
+            return None
+        value = value[key]
+    return value
+
+
+def _ruff_winners(configs: list[Config], path: tuple[str, ...], *, keep_all: bool) -> list[tuple[Config, object]]:
+    """The configs whose value for `path` counts: all that set it for an `extend-*` option, else the child-most one."""
+    hits = [(c, v) for c in configs if (v := _ruff_setting(c.settings, path)) is not None]
+    return hits if keep_all else hits[-1:]
+
+
+def _ruff_hiders(configs: list[Config]) -> list[Hider]:
+    out = list[Hider]()
+    for kind, path, keep_all in _EXCLUDES:
+        out += [Hider(kind, join(norm(g), c.folder)) for c, v in _ruff_winners(configs, path, keep_all=keep_all) for g in strings(v)]
+    for path, keep_all in _IGNORES:
+        for c, v in _ruff_winners(configs, path, keep_all=keep_all):
+            out += [
+                Hider("ruff per-file-ignores ALL", join(norm(g), c.folder)) for g, rules in as_table(v).items() if "ALL" in strings(rules)
+            ]
     return out
+
+
+def _hidden_ruff(at: At) -> list[Hider]:
+    """What the config ruff reads excludes, in this folder and in every other folder with a config that mentions an exclusion.
+
+    The pyproject's `[tool]` table comes in with `at`, so that file is not opened twice.
+    """
+    own = join("pyproject.toml", at.folder)
+
+    def load(path: str) -> dict[str, object] | None:
+        if path == own:
+            return {"tool": at.tool}
+        return read_toml(at.repo / path) if (at.repo / path).is_file() else None
+
+    nested = {_ruff_folder_of(p) for p in grep(at.repo, r"exclude|per-file-ignores", ".", ("ruff.toml", "pyproject.toml"))}
+    return [h for folder in [at.folder, *sorted(nested - {at.folder})] for h in _ruff_hiders(chain(folder, load))]
 
 
 TOOL = Tool(id="ruff", language="python", header=r"ruff:[[:space:]]*noqa[[:space:]]*$", hidden=_hidden_ruff)
