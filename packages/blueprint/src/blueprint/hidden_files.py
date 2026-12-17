@@ -28,6 +28,7 @@ An entry with no reason, one that ran out, or one matching nothing hidden fails 
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import subprocess
 import tomllib
@@ -81,7 +82,8 @@ def _grep(repo: Path, pattern: str, folder: str, suffixes: tuple[str, ...]) -> l
 
 
 def _join(path: str, folder: str) -> str:
-    return path if folder == "." else f"{folder}/{path}"
+    """`path` as the repo sees it: a tool run in `folder` reads `../frontend` as `frontend`, so the joined path is normalised."""
+    return path if folder == "." else posixpath.normpath(f"{folder}/{path}")
 
 
 def _norm(pattern: str) -> str:
