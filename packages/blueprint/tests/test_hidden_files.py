@@ -202,3 +202,13 @@ def test_reaches_never_raises_and_a_path_reaches_itself_and_what_holds_it(path: 
     assert hidden_files.reaches(whole, whole)
     assert hidden_files.reaches(path[0], whole)  # the folder holding it
     assert hidden_files.reaches("*", path[0])
+
+
+def test_in_backend_a_dot_dot_exclude_is_named_by_the_repo_folder_it_hides(repo: Repo) -> None:
+    """shelf-nbmm.92: ruff in `backend/` reads `../frontend` as the repo's `frontend`; the audit names that, so one allow entry fits."""
+    repo.write("backend/pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["../frontend", "gen"]\n')
+    repo.write("backend/uv.lock", "version = 1\n")
+    repo.write("backend/src/x/__init__.py", "")
+    repo.commit()
+    subjects = {h.subject for h in hidden_files.found(repo.root)}
+    assert subjects == {"frontend", "backend/gen"}
