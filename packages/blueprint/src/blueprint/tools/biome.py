@@ -5,10 +5,10 @@ from __future__ import annotations
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
-_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
+_BIOME_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
 
 
-def _hidden(at: At) -> list[Hider]:
+def _hidden_biome(at: At) -> list[Hider]:
     root = at.repo / at.folder
     biome = read_jsonc(root / "biome.json") or read_jsonc(root / "biome.jsonc")
     files, out = as_table(biome.get("files")), list[Hider]()
@@ -18,9 +18,9 @@ def _hidden(at: At) -> list[Hider]:
         out += [Hider("biome ignore", join(norm(g), at.folder)) for g in strings(section.get("ignore"))]
     if [g for g in includes if not g.startswith("!")]:
         prefix = "" if at.folder == "." else f"{at.folder}/"
-        listed = [p.removeprefix(prefix) for p in files_under(at.repo, at.folder, _SUFFIXES)]
+        listed = [p.removeprefix(prefix) for p in files_under(at.repo, at.folder, _BIOME_SUFFIXES)]
         out += [Hider("biome includes does not reach it", g) for g in gap(includes, listed, at.folder)]
     return out
 
 
-TOOL = Tool(id="biome", language="node", header=r"biome-ignore-all", hidden=_hidden)
+TOOL = Tool(id="biome", language="node", header=r"biome-ignore-all", hidden=_hidden_biome)

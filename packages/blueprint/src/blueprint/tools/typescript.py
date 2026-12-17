@@ -5,17 +5,17 @@ from __future__ import annotations
 from blueprint.config_at import files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
-_SUFFIXES = (".ts", ".tsx")
+_TS_SUFFIXES = (".ts", ".tsx")
 
 
-def _hidden(at: At) -> list[Hider]:
+def _hidden_typescript(at: At) -> list[Hider]:
     tsconfig = read_jsonc(at.repo / at.folder / "tsconfig.json")
     out = [Hider("tsconfig exclude", join(norm(g), at.folder)) for g in strings(tsconfig.get("exclude"))]
     if include := strings(tsconfig.get("include")):
         prefix = "" if at.folder == "." else f"{at.folder}/"
-        listed = [p.removeprefix(prefix) for p in files_under(at.repo, at.folder, _SUFFIXES)]
+        listed = [p.removeprefix(prefix) for p in files_under(at.repo, at.folder, _TS_SUFFIXES)]
         out += [Hider("tsconfig include does not reach it", g) for g in gap(include, listed, at.folder)]
     return out
 
 
-TOOL = Tool(id="typescript", language="node", header=r"@ts-nocheck", hidden=_hidden)
+TOOL = Tool(id="typescript", language="node", header=r"@ts-nocheck", hidden=_hidden_typescript)

@@ -49,7 +49,7 @@ ALLOW_FILE = ".config/hidden-files/allow.toml"  # the consumer's own record, rel
 _MORE = 8  # problems the row names before "and N more"
 
 
-def _header(tools: list[Tool]) -> str:
+def _header_of(tools: list[Tool]) -> str:
     return "|".join(t.header for t in tools)
 
 
@@ -61,14 +61,14 @@ def _python(repo: Path) -> list[Hider]:
     out = [h for t in serving("python") for h in t.hidden(At(repo, folder, tool))]
     return out + [
         Hider("file header ignores every error", p)
-        for p in grep(repo, f"^[[:space:]]*#[[:space:]]*({_header(serving('python'))})", ".", (".py",))
+        for p in grep(repo, f"^[[:space:]]*#[[:space:]]*({_header_of(serving('python'))})", ".", (".py",))
     ]
 
 
 def _node(repo: Path, folder: str) -> list[Hider]:
     at = At(repo, folder, {})
     out = [h for t in serving("node") for h in t.hidden(at)]
-    pattern = f"^[[:space:]]*(//|/\\*)[[:space:]]*({_header(serving('node'))})"
+    pattern = f"^[[:space:]]*(//|/\\*)[[:space:]]*({_header_of(serving('node'))})"
     return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, (".ts", ".tsx", ".js", ".mjs"))]
 
 

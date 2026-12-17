@@ -6,7 +6,7 @@ from blueprint.config_at import as_table, join, norm, read_toml, strings
 from blueprint.tools.base import At, Hider, Tool
 
 
-def _hidden(at: At) -> list[Hider]:
+def _hidden_ruff(at: At) -> list[Hider]:
     """ruff's own files and `[tool.ruff]` are merged, the pyproject last."""
     root = at.repo / at.folder
     ruff = {**as_table(read_toml(root / "ruff.toml")), **as_table(read_toml(root / ".ruff.toml")), **as_table(at.tool.get("ruff"))}
@@ -20,4 +20,4 @@ def _hidden(at: At) -> list[Hider]:
     return out
 
 
-TOOL = Tool(id="ruff", language="python", header=r"ruff:[[:space:]]*noqa[[:space:]]*$", hidden=_hidden)
+TOOL = Tool(id="ruff", language="python", header=r"ruff:[[:space:]]*noqa[[:space:]]*$", hidden=_hidden_ruff)
