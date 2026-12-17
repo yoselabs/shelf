@@ -19,6 +19,7 @@ from blueprint.concerns.gate import (
     gate_module_declared,
     gate_module_snippets,
     gate_no_ci,
+    gate_one_test_run,
     gate_recipes,
     gate_script,
     gate_shellcheck,
@@ -85,6 +86,9 @@ check(
 )(gate_recipes.shadowing)
 check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], when set, covers every tracked .py file")(
     gate_lint_paths.lint_paths_cover
+)
+check("gate.one-test-run", "the suite runs in the rendered `test` step only: a pytest under `check-extra` runs it twice")(
+    gate_one_test_run.one_test_run
 )
 check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
     gate_minimum_version.minimum_version
