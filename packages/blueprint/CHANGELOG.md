@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `stack.hidden-files` leaves audit-only and runs in `just check` (~0.6 s on the shelf): a new ignore that hides a file from the lint or type gate with no written reason now fails at commit, not at the next `/blueprint` audit.
+
 ## 0.43.13
 
 - `.claude` (Claude Code session worktrees) joins the skipped folders of detection (`SKIP_DIRS`) and gate-unit discovery.
