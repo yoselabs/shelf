@@ -21,12 +21,11 @@ def _runs_suite(gate: gate_graph.Gate, name: str) -> bool:
 
 
 def _reachable_names(gate: gate_graph.Gate, start: str) -> list[str]:
-    seen, queue = {start}, [start]
-    while queue:
-        for nxt in sorted(set(gate.recipes.get(queue.pop(), gate_graph.Recipe((), "")).names) & gate.recipes.keys() - seen):
-            seen.add(nxt)
-            queue.append(nxt)
-    return sorted(seen - {start})
+    """The recipes `start` reaches through dependencies and calls, `start` itself left out, in name order."""
+    order = [start]
+    for name in order:  # the list grows while it is read: each recipe adds the ones it names
+        order += [n for n in sorted(gate.recipes.get(name, gate_graph.Recipe((), "")).names) if n in gate.recipes and n not in order]
+    return sorted(set(order) - {start})
 
 
 def _rendered(gate: gate_graph.Gate) -> str | None:
@@ -38,6 +37,10 @@ def _rendered(gate: gate_graph.Gate) -> str | None:
 def _suite_runners(gate: gate_graph.Gate) -> list[str]:
     """The recipes `check-extra` is, or reaches, that run the suite."""
     return [n for n in ("check-extra", *_reachable_names(gate, "check-extra")) if _runs_suite(gate, n)]
+
+
+def _evidence(rendered: str, extra: list[str]) -> str:
+    return f"`{', '.join(extra)}` runs the test suite under check-extra, and `{rendered}` already does: every `just check` runs it twice"
 
 
 def one_test_run(ctx: Context) -> Finding:
@@ -52,7 +55,7 @@ def one_test_run(ctx: Context) -> Finding:
     if not extra:
         return passing(f"`{rendered}` is the one place the suite runs")
     return failing(
-        f"`{', '.join(extra)}` runs the test suite under check-extra, and `{rendered}` already does: every `just check` runs it twice",
+        _evidence(rendered, extra),
         "delete the extra run; keep the floor in `[tool.blueprint.test] floor` (the rendered step passes it), or `blueprint gate test` "
         "for a unit that needs its own arguments",
         FixedBy.OWNER,
