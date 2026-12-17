@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.hidden_common import read_jsonc
+from blueprint.hidden_common import gap, read_jsonc
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,3 +41,18 @@ def test_a_file_that_is_not_json_is_named_in_the_error(tmp_path: Path) -> None:
 
 def test_a_missing_file_reads_as_empty(tmp_path: Path) -> None:
     assert read_jsonc(tmp_path / "none.json") == {}
+
+
+_NAME = st.from_regex(r"[a-z]{1,6}", fullmatch=True)
+_FILES = st.lists(st.lists(_NAME, min_size=1, max_size=3).map("/".join), max_size=6)
+
+
+@given(files=_FILES)
+def test_a_pattern_that_reaches_everything_leaves_no_gap(files: list[str]) -> None:
+    assert gap(["**"], files, ".") == []
+
+
+@given(files=_FILES)
+def test_with_no_pattern_every_top_name_is_a_gap(files: list[str]) -> None:
+    top = {f"{f.split('/', 1)[0]}/*" if "/" in f else f for f in files}
+    assert set(gap([], files, ".")) == top
