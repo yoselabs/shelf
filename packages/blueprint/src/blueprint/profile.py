@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import os
+import posixpath
 import re
 import tomllib
 from dataclasses import dataclass, replace
@@ -23,6 +24,7 @@ from blueprint.config import (
     OverrideEntry,
     ProfileConfig,
     SettingsConfig,
+    SharedEntry,
     parse_state,
     state_files,
 )
@@ -189,6 +191,8 @@ class State:
     modules: tuple[Module, ...] = ()
     # `[[release]]` (shelf-nbmm.67): the artifacts the repo ships.
     releases: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = ()
+    # `[[shared]]` (shelf-nbmm.86): folders two modules read, repo-relative; the layout row does not ask them to move.
+    shared: tuple[str, ...] = ()
 
 
 def _load_plugin_switches(declared: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
@@ -317,6 +321,7 @@ def load_state(repo: Path, today: date | None = None) -> State:
     edges = _load_edges(state.edges, problems)
     switches = _load_plugin_switches(state.plugins, problems)
     modules = load_modules(state.modules, problems)
+    shared = _load_shared(state.shared, problems)
     return State(
         declared,
         tuple(overrides),
@@ -331,7 +336,22 @@ def load_state(repo: Path, today: date | None = None) -> State:
         waivers,
         modules,
         tuple((r.artifact, r.build, r.deny, r.allow) for r in state.releases),
+        shared,
     )
+
+
+def _load_shared(entries: tuple[SharedEntry, ...], problems: list[str]) -> tuple[str, ...]:
+    """The `[[shared]]` folders: each inside the repo and with a reason; a bad entry is a problem and is not kept."""
+    kept: list[str] = []
+    for entry in entries:
+        path = posixpath.normpath(entry.path.strip() or ".")
+        if path in {".", ""} or path.startswith(("/", "..")):
+            problems.append(f"shared path {entry.path!r} must be a folder inside the repo, below its root")
+        elif not entry.reason.strip():
+            problems.append(f"shared {path!r} needs a reason: why the folder stays at the root (what two modules read from it)")
+        else:
+            kept.append(path)
+    return tuple(kept)
 
 
 def _evidence_files(files: list[str]) -> str:

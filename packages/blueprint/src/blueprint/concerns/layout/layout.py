@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing
+from blueprint.profile import load_state
 
 if TYPE_CHECKING:
     from blueprint.model import Profile
@@ -101,7 +102,7 @@ def judge(ctx: Context) -> Finding:
     misplaced = [(s, f) for s, f in bases if f != _wanted(s)]
     if not misplaced:
         return passing("; ".join(f"{s} in {f}/" for s, f in bases))
-    taken = {f for _, f in bases if f != "."}
+    taken = {f for _, f in bases if f != "."} | set(load_state(ctx.repo).shared)
     notes = [f"{s} {'at the repo root' if f == '.' else f'in {f}/'}, not {_wanted(s)}/" for s, f in misplaced]
     moves = [_fix_for(ctx, s, f, taken, bases) for s, f in misplaced]
     return failing(

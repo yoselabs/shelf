@@ -239,6 +239,14 @@ class ModuleEntry:
 
 
 @dataclass(frozen=True)
+class SharedEntry:
+    """One `[[shared]]`: a folder two modules read (fixtures), which the layout row leaves where it is; `reason` says why it stays."""
+
+    path: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class ReleaseEntry:
     """One `[[release]]`: an artifact the repo ships (a zip or a folder), judged by `release.content` (shelf-nbmm.67)."""
 
@@ -304,6 +312,7 @@ class StateConfig:
     releases: tuple[ReleaseEntry, ...] = ()
     values: tuple[ValueEntry, ...] = ()
     protected: tuple[ProtectedEntry, ...] = ()
+    shared: tuple[SharedEntry, ...] = ()
 
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
@@ -367,6 +376,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(ReleaseEntry(r.text("artifact"), r.text("build"), r.texts("deny"), r.texts("allow")) for r in t.tables("release")),
         tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
         tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
+        tuple(SharedEntry(s.text("path"), s.text("reason")) for s in t.tables("shared")),
     )
     return state, t.unknown()
 
