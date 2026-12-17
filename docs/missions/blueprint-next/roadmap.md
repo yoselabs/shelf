@@ -15,10 +15,12 @@ Why first: the owner's stated direction, and each row here stops a consumer repe
 
 | bead | what | size | blocker |
 |---|---|---|---|
-| `.82` | module-relative defaults for six Python settings when the module is not at the root; one source for `just` | large, split first | none |
-| `.86` | a declared `[[shared]]` fixtures folder two modules read | small | none |
+| `.94` | pin lint-paths, spell-paths, cache-dir, data_file in `backend/` with tests; fix any that fails | small | none |
+| `.92` | pyrefly project-includes, deptry extend_exclude, pytest pythonpath for a module in `backend/` | small | none |
+| `.93` | one canonical source for `just`, checked against the rendered minimum-version | small | `.17` owner call picks the source |
 | new | stray tool configs (a `biome.json` with no node code) and fixed file placement per vertical | medium | follows `.88` |
-| new | a second `pytest` run outside the rendered `test` step (item 30, second half) | small | none |
+
+`.82` is split into `.92`, `.93`, `.94`. `.86` (`[[shared]]`) and the second-pytest row (`gate.one-test-run`) are done.
 
 ## Phase 2: upgrade and run
 
@@ -57,6 +59,7 @@ Why second: the epic's headline ("upgrade blueprint and just run it") needs the 
 | `.17` | ADR 0024 (mise installs tools) vs uv/uvx-only install | `.3` |
 | `.16` | ADR 0004 and 0029 rewrite | `.8`, `.9` |
 | `.18` | ADR 0018 single-snapshot rollout vs isolated uvx engine | `.5` shape |
+| new | render, not proxy: blueprint renders `justfile`, pre-commit config and workflows from one declaration (re-render a no-op), and never becomes the single command a hook or CI calls; `check-extra` stays free-form or becomes a declared `[[recipe]]` (the only structural block on a duplicate run) | ADR 0004 and 0029 rewrite (`.16`) |
 | `.50` | husky-style `core.hooksPath` refusal vs skip-with-note | init |
 
 ## Parked
