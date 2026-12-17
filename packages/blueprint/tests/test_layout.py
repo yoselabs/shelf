@@ -123,3 +123,37 @@ def test_a_node_project_deeper_than_one_folder_is_still_ignored(repo: Repo) -> N
     _node(repo, "frontend")
     _node(repo, "skill/x/ui")
     assert _row(repo).verdict is Verdict.PASSING
+
+
+_SHARED = '[[shared]]\npath = "demo"\nreason = "fixtures two modules read; moving it needs both sides in one change"\n'
+
+
+def _two_at_the_root_with_demo(repo: Repo, config: str = "") -> None:
+    _python(repo)
+    _node(repo, ".")
+    repo.write("demo/sample.py", "x = 1\n")
+    repo.write("demo/sample.ts", "export const x = 1\n")
+    if config:
+        repo.write(".config/blueprint.toml", config)
+
+
+def test_an_undeclared_shared_folder_is_still_asked_to_move(repo: Repo) -> None:
+    _two_at_the_root_with_demo(repo)
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "demo" in row.remediation
+
+
+def test_a_declared_shared_folder_is_not_asked_to_move(repo: Repo) -> None:
+    """shelf-nbmm.86 (fda-docs-agent item 38): `[[shared]]` names a folder two modules read; the layout row leaves it where it is."""
+    _two_at_the_root_with_demo(repo, _SHARED)
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING  # two code bases at the root still fail
+    assert "demo" not in row.remediation
+
+
+def test_a_shared_folder_without_a_reason_is_a_problem(repo: Repo) -> None:
+    from blueprint.profile import load_state  # noqa: PLC0415
+
+    _two_at_the_root_with_demo(repo, '[[shared]]\npath = "demo"\n')
+    assert any("shared" in p and "reason" in p for p in load_state(repo.root, date(2026, 12, 1)).problems)
