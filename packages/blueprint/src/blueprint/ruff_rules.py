@@ -7,7 +7,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table
-from blueprint.tools.ruff import resolve
+from blueprint.tools.ruff import FILES, resolve
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -15,17 +15,16 @@ if TYPE_CHECKING:
 
 def _resolved(ctx: Context) -> dict[str, object] | None:
     """The ruff settings of the one config ruff reads here (`tools.ruff.resolve`); a file that does not parse is skipped."""
-
-    def load(name: str) -> dict[str, object] | None:
+    parsed: dict[str, dict[str, object]] = {}
+    for name in FILES:
         text = ctx.read(ctx.py(name))
         if text is None:
-            return None
+            continue
         try:
-            return tomllib.loads(text)
+            parsed[name] = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
-            return None
-
-    found = resolve(load)
+            continue
+    found = resolve(parsed.get)
     return found.settings if found else None
 
 

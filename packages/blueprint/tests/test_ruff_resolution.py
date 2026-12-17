@@ -23,7 +23,7 @@ def _loader(files: dict[str, dict[str, object]]) -> Callable[[str], dict[str, ob
 
 
 def test_the_dot_file_beats_ruff_toml_beats_a_pyproject() -> None:
-    everything = {n: {"exclude": [n]} for n in FILES}
+    everything: dict[str, dict[str, object]] = {n: {"exclude": [n]} for n in FILES}
     everything["pyproject.toml"] = {"tool": {"ruff": {"exclude": ["pyproject.toml"]}}}
     assert resolve(_loader(everything)).source == ".ruff.toml"  # type: ignore[union-attr]
     del everything[".ruff.toml"]
@@ -51,7 +51,7 @@ def test_no_config_resolves_to_nothing() -> None:
 
 def test_hidden_reads_the_one_file_ruff_reads_not_a_merge(tmp_path: Path) -> None:
     (tmp_path / "ruff.toml").write_text('exclude = ["from_ruff_toml"]\n', encoding="utf-8")
-    pyproject = {"ruff": {"exclude": ["from_pyproject"]}}
+    pyproject: dict[str, object] = {"ruff": {"exclude": ["from_pyproject"]}}
     subjects = [h.subject for h in TOOL.hidden(At(tmp_path, ".", pyproject))]
     assert subjects == ["from_ruff_toml"]
 
