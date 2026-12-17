@@ -102,3 +102,28 @@ def test_in_backend_a_missing_entry_is_named_as_the_entry_to_write(repo: Repo) -
     assert row.verdict is Verdict.FAILING
     assert "backend/tests" in row.evidence
     assert "'tests'" in row.remediation
+
+
+def _backend_excluding_frontend(repo: Repo, paths: str) -> None:
+    repo.write(
+        "backend/pyproject.toml",
+        f'[project]\nname = "x"\n[tool.ruff]\nextend-exclude = ["../frontend"]\n[tool.blueprint.gate]\nlint-paths = {paths}\n',
+    )
+    repo.write("backend/uv.lock", "version = 1\n")
+    repo.write("backend/src/m.py", "x = 1\n")
+    repo.write("frontend/build_stamp.py", "x = 1\n")
+    repo.commit()
+
+
+def test_in_backend_an_exclude_is_read_from_the_stack_folder(repo: Repo) -> None:
+    """shelf-nbmm.83: `../frontend` in backend/'s ruff exclude hides `frontend/`, so the row owes no lint-paths entry for it."""
+    _backend_excluding_frontend(repo, '["."]')
+    row = _row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_a_file_both_listed_and_excluded_leaves_the_decision_to_hidden_files(repo: Repo) -> None:
+    """The circle: listed in lint-paths and excluded by ruff passes here; `stack.hidden-files` is the one row asking for the reason."""
+    _backend_excluding_frontend(repo, '[".", "../frontend"]')
+    row = _row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
