@@ -29,15 +29,26 @@ def _reachable_names(gate: gate_graph.Gate, start: str) -> list[str]:
     return sorted(seen - {start})
 
 
+def _rendered(gate: gate_graph.Gate) -> str | None:
+    """The rendered `test` recipe `check` runs (`test` or `test-all`), or None."""
+    named = next((n for n in ("test", "test-all") if n in gate.recipes and _RENDERED.search(gate.recipes[n].body)), None)
+    return named if named in {*gate.stepped, *_reachable_names(gate, "check")} else None
+
+
+def _suite_runners(gate: gate_graph.Gate) -> list[str]:
+    """The recipes `check-extra` is, or reaches, that run the suite."""
+    return [n for n in ("check-extra", *_reachable_names(gate, "check-extra")) if _runs_suite(gate, n)]
+
+
 def one_test_run(ctx: Context) -> Finding:
     """Fail when a recipe `check-extra` reaches runs pytest while a rendered `test` recipe, which `check` runs, already does."""
     gate = gate_graph.load(ctx)
     if gate is None or not gate.recipes:
         return not_applicable("no justfile the runner could read")
-    rendered = next((n for n in ("test", "test-all") if n in gate.recipes and _RENDERED.search(gate.recipes[n].body)), None)
-    if rendered is None or rendered not in {*gate.stepped, *_reachable_names(gate, "check")}:
+    rendered = _rendered(gate)
+    if rendered is None:
         return not_applicable("the gate runs no rendered `test` step, so there is no second run to find")
-    extra = [n for n in ("check-extra", *_reachable_names(gate, "check-extra")) if _runs_suite(gate, n)]
+    extra = _suite_runners(gate)
     if not extra:
         return passing(f"`{rendered}` is the one place the suite runs")
     return failing(
