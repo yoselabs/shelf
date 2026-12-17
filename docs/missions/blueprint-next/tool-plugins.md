@@ -134,7 +134,7 @@ Reading against the pass line (at least 80% literals, at most 2 leftovers per to
 
 Experiment 2 baseline (literal sites in `packages/blueprint/src`, by file): `"ruff.toml"` 10, `"biome.json"` 6, `"pyrefly.toml"` 6, `".importlinter"` 2, plus 3 data files (`profiles/node.toml`, `profiles/python-uv.toml`, `banned_tools.toml`). About 22 places collapse into one per tool. The false-positive count needs the AST rule, not written.
 
-**Possible defect, not checked:** `_python` merges `ruff.toml`, `.ruff.toml` and `[tool.ruff]` with `pyproject` last, so it wins. Ruff's own rule may be that one file wins whole (`.ruff.toml`, then `ruff.toml`, then `pyproject.toml`). If so, blueprint lists exclusions ruff ignores. Needs a run of ruff's settings dump to settle.
+**Defect, settled 2026-12-17:** ruff reads one config file whole, never a merge: `.ruff.toml`, else `ruff.toml`, else a pyproject with `[tool.ruff]` (probed with `ruff check --show-settings` on a folder holding all three). Blueprint had two readers that both got it wrong, differently: `tools/ruff.py` merged the three, and `ruff_rules.py` took the first file that had a lint table (or an exclude), so a `.ruff.toml` with no `lint` table let a pyproject's rules count. Both now ask `tools.ruff.resolve`. Not done: ruff's `extend` chain, and the 47 package pyprojects that extend the root one (a nested `exclude` is still unread; a follow-up).
 
 **Call:** go on to a real port of `hidden` for ruff and biome, with the 48 existing `hidden_files` and `stack_roots` tests as the oracle (a port passes when they stay green and no new file open is added). Stop if the includes-gap or the merge rule cannot be a method on the adapter without the adapter importing blueprint internals.
 
