@@ -179,3 +179,28 @@ def test_a_json_dclintrc_is_still_a_plain_git_mv(repo: Repo) -> None:
     _python(repo)
     repo.write(".dclintrc", '{"rules": {}}\n')
     assert "git mv .dclintrc .config/dclintrc.json" in _row(repo).remediation
+
+
+# --- shelf-nbmm.94 (fda-docs-agent item 28): the Python stack in backend/ keeps its caches in the repo's `.cache/` -------------
+
+
+def _backend(repo: Repo, ruff: str, coverage: str) -> None:
+    repo.write(
+        "backend/pyproject.toml",
+        f'[project]\nname = "app"\nversion = "0"\n[tool.ruff]\ncache-dir = "{ruff}"\n[tool.coverage.run]\ndata_file = "{coverage}"\n',
+    )
+    repo.write("backend/uv.lock", "version = 1\n")
+    repo.write("backend/src/app/__init__.py", "")
+
+
+def test_in_backend_a_cache_left_at_the_default_is_told_the_setting_with_dot_dot(repo: Repo) -> None:
+    _backend(repo, ".ruff_cache", ".coverage")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert 'cache-dir = "../.cache/ruff"' in row.remediation
+    assert 'data_file = "../.cache/coverage"' in row.remediation
+
+
+def test_in_backend_caches_under_the_repo_cache_folder_pass(repo: Repo) -> None:
+    _backend(repo, "../.cache/ruff", "../.cache/coverage")
+    assert _row(repo).verdict is Verdict.PASSING
