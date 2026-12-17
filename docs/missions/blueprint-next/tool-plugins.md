@@ -116,6 +116,24 @@ What stays declarative is the exception record and the facts that are literals. 
 | binding moves row ids, versions or `set_hash`, so overrides stop matching | audit shelf, a2kay and fda-docs-agent before and after | byte-identical audit JSON |
 | reading cost: `ctx.toml` re-parses text on every call; the shelf pays about 20 ms per file open | prototype the resolver for 10 tools, time `blueprint check` | at most 5% slower, new file opens counted before the run |
 
+## Experiment results, 2026-12-17
+
+Counted on `hidden_files.py` as it stands (`_python` lines 187-202, `_node` lines 209-223). A tally on paper, one pass, not cross-checked, and **not a port**: no adapter code was written or run.
+
+| tool | facts | literals | methods left over |
+|---|---|---|---|
+| ruff | 14 | 12: config files (`ruff.toml`, `.ruff.toml`, `[tool.ruff]`), four exclude keys, three `per-file-ignores` places, header regex, kind labels | the merge of the three files; the `ALL` filter on per-file-ignores |
+| biome | 11 | 8: file names, `files.includes`, three `ignore` places, suffix tuple, header regex | first-file-wins between `biome.json` and `biome.jsonc`; the `!` negation strip; the includes-gap computation (needs the file listing and the glob engine) |
+| both | 25 | 20 (80%) | 5, plus shared helpers: the JSONC parser, the glob reach, `_join`/`_norm` |
+
+Reading against the pass line (at least 80% literals, at most 2 leftovers per tool): both together meet the first, ruff meets both, biome fails the second with 3 leftovers. The leftovers are named and small; two of them (merge, first-file-wins) are one rule, "how several config locations combine", which belongs in the config-location reader. So the data model holds for these two tools; it does not hold for the includes-gap, which is code.
+
+Experiment 2 baseline (literal sites in `packages/blueprint/src`, by file): `"ruff.toml"` 10, `"biome.json"` 6, `"pyrefly.toml"` 6, `".importlinter"` 2, plus 3 data files (`profiles/node.toml`, `profiles/python-uv.toml`, `banned_tools.toml`). About 22 places collapse into one per tool. The false-positive count needs the AST rule, not written.
+
+**Possible defect, not checked:** `_python` merges `ruff.toml`, `.ruff.toml` and `[tool.ruff]` with `pyproject` last, so it wins. Ruff's own rule may be that one file wins whole (`.ruff.toml`, then `ruff.toml`, then `pyproject.toml`). If so, blueprint lists exclusions ruff ignores. Needs a run of ruff's settings dump to settle.
+
+**Call:** go on to a real port of `hidden` for ruff and biome, with the 48 existing `hidden_files` and `stack_roots` tests as the oracle (a port passes when they stay green and no new file open is added). Stop if the includes-gap or the merge rule cannot be a method on the adapter without the adapter importing blueprint internals.
+
 ## Not on the first map
 
 - A tool's version changes its config schema (Biome v1 and v2 are both read today): the adapter depends on the pin. The pin's home is undecided (`.17`) and sits in another plugin than the tool.
