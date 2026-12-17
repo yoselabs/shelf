@@ -7,27 +7,30 @@ import tomllib
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table
+from blueprint.tools.ruff import resolve
 
 if TYPE_CHECKING:
     from blueprint.model import Context
 
-# ruff's own precedence: the first of these that holds a lint table is the config.
-_FILES = (".ruff.toml", "ruff.toml", "pyproject.toml")
+
+def _resolved(ctx: Context) -> dict[str, object] | None:
+    """The ruff settings of the one config ruff reads here (`tools.ruff.resolve`); a file that does not parse is skipped."""
+
+    def load(name: str) -> dict[str, object] | None:
+        text = ctx.read(ctx.py(name))
+        if text is None:
+            return None
+        try:
+            return tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return None
+
+    found = resolve(load)
+    return found.settings if found else None
 
 
 def _lint_table(ctx: Context) -> dict[str, object] | None:
-    for rel in _FILES:
-        text = ctx.read(ctx.py(rel))
-        if text is None:
-            continue
-        try:
-            data = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            continue
-        lint = toml_table(data, "tool", "ruff", "lint") if rel == "pyproject.toml" else toml_table(data, "lint")
-        if lint:
-            return lint
-    return None
+    return toml_table(_resolved(ctx) or {}, "lint") or None
 
 
 def _names(table: dict[str, object], *keys: str) -> list[str]:
@@ -66,22 +69,11 @@ def has_lint_table(ctx: Context) -> bool:
 
 
 def excluded(ctx: Context) -> tuple[str, ...]:
-    """The repo paths ruff skips: `exclude` and `extend-exclude` of the first config that sets either.
+    """The repo paths ruff skips: `exclude` and `extend-exclude` of the config ruff reads.
 
     Ruff reads a pattern from the folder of its config, so in `backend/` the pattern `../frontend` is the repo's `frontend` (ADR 0034).
     """
     folder = ctx.py_folder()
-    for rel in _FILES:
-        text = ctx.read(ctx.py(rel))
-        if text is None:
-            continue
-        try:
-            data = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            continue
-        ruff = data.get("tool", {}).get("ruff", {}) if rel == "pyproject.toml" else data
-        patterns: list[str] = _names(ruff, "exclude", "extend-exclude") if isinstance(ruff, dict) else []
-        if patterns:
-            repo_paths = [posixpath.normpath(posixpath.join(folder, pat)) for pat in patterns]
-            return tuple(p for pat in repo_paths for p in (pat, f"{pat.rstrip('/')}/*"))
-    return ()
+    patterns = _names(_resolved(ctx) or {}, "exclude", "extend-exclude")
+    repo_paths = [posixpath.normpath(posixpath.join(folder, pat)) for pat in patterns]
+    return tuple(p for pat in repo_paths for p in (pat, f"{pat.rstrip('/')}/*"))
