@@ -178,10 +178,9 @@ def test_the_audit_reads_one_git_grep_not_every_file(repo: Repo) -> None:
     assert time.perf_counter() - start < 5
 
 
-def test_the_row_is_audit_only(repo: Repo) -> None:
+def test_the_row_runs_in_the_gate(repo: Repo) -> None:
     _python(repo, '[tool.ruff]\nextend-exclude = ["gen/*"]\n')
-    assert _ROW not in {r.id for r in run(repo.root, concern="stack", env=repo.env).rows}
-    row = {r.id: r for r in run_audit(repo.root, concern="stack", env=repo.env).rows}[_ROW]
+    row = {r.id: r for r in run(repo.root, concern="stack", env=repo.env).rows}[_ROW]
     assert row.verdict is Verdict.FAILING
     assert "gen/*" in row.evidence
 

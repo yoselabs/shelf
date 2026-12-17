@@ -1,4 +1,4 @@
-"""`stack.hidden-files`: every ignore that keeps a file out of the lint and type gates has a written reason (audit-only)."""
+"""`stack.hidden-files`: every ignore that keeps a file out of the lint and type gates has a written reason."""
 
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ if TYPE_CHECKING:
 @check(
     "stack.hidden-files",
     "every ignore, exclude and skip-header that hides files from the lint and type gates has a written reason",
-    audit_only=True,
     layer="stack",
 )
 def hidden_files_row(ctx: Context) -> Finding:
     """List what hides files (ruff, pyrefly, Biome, tsconfig, file headers) and name each with no reason in the allow file.
 
-    Audit-only: it replaced the `blind-spots` gate step (canary copies of every tracked file, ~26 s a run) with a read of the config and
-    one `git grep`. The lesson stays: shelf beads j4qq and 66d2 had 312 production files skipped by the type gate, unseen.
+    Runs in the gate: it replaced the `blind-spots` gate step (canary copies of every tracked file, ~26 s a run) with a read of the config
+    and one `git grep` (~0.6 s), so a new silent exclusion fails at commit and not at the next audit.
+    The lesson stays: shelf beads j4qq and 66d2 had 312 production files skipped by the type gate, unseen.
     """
     nodes = any(m.stack == "node" for m in load_state(ctx.repo).modules)
     if "python-uv" not in ctx.profile.stacks and not nodes:
