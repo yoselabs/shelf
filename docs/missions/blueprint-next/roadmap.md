@@ -54,6 +54,7 @@ Why second: the epic's headline ("upgrade blueprint and just run it") needs the 
 
 | bead | decision | unblocks |
 |---|---|---|
+| new | tools as plugins: one descriptor per tool, a composition root per folder, a guard test that a tool is named in one place only ([tool-plugins.md](tool-plugins.md)) | the whole footprint phase; first step is `ruff` and `biome` descriptors |
 | `.84` | adoption baseline for ruff and pyrefly (1142 + 837 findings) | python standard adoption |
 | `.74` | does blueprint judge code structure (src layout, folder size) | any structure row |
 | `.17` | ADR 0024 (mise installs tools) vs uv/uvx-only install | `.3` |
