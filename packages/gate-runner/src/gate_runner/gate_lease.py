@@ -3,7 +3,7 @@
 Overlapping gates in separate worktrees drove the load to 95-160 on a 14-core Mac (every file open is also scanned by the antivirus).
 The wait is named at once (who holds the slot, by its agent session where it wrote one (`gate_holder`), since when;
 on a tty and, when stderr is captured as under a git hook, on /dev/tty),
-repeated in full every `REPEAT_WAIT_NOTICE` seconds, with a short tick every `TICK_WAIT_NOTICE` seconds between.
+repeated in full every `REPEAT_WAIT_NOTICE` seconds (5 minutes), and nothing between: a queue of an hour is a dozen lines, not hundreds.
 A live holder is waited for as long as it lives:
 every `WAIT_LIMIT` seconds the gate
 re-judges it and runs anyway only when the holder is dead (its pid is gone: a child kept the flock), unnamed, or older than
@@ -43,7 +43,6 @@ __all__ = [
     "LEASED_ENV",
     "REPEAT_WAIT_NOTICE",
     "STALE_AFTER",
-    "TICK_WAIT_NOTICE",
     "WAIT_LIMIT",
     "LeaseBusyError",
     "default_gate_slots",
@@ -52,7 +51,6 @@ __all__ = [
     "heavy_slot",
     "hold",
     "lease_label",
-    "tick_message",
     "wait_message",
 ]
 
@@ -69,7 +67,6 @@ BUSY = 75  # the exit code of a gate that was told not to queue (`--wait`) and f
 WAIT_LIMIT = 900.0  # seconds between re-judgements of a live holder (it is waited for, not overrun)
 STALE_AFTER = 7200.0  # a holder older than this is hung (the step limit is 3600): run anyway
 REPEAT_WAIT_NOTICE = 300.0  # seconds between the full "waiting" notices: a hung holder shows as a growing age, not as silence
-TICK_WAIT_NOTICE = 15.0  # seconds between the short "still waiting" ticks: a queued gate under a git hook must not read as hung
 
 
 class LeaseBusyError(GateError):
@@ -86,12 +83,6 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     hint = f"; if it hangs (no output, idle CPU): kill {holder.pid}" if age is not None and age > 600 else ""
     who = ", ".join(bit for bit in (_session(holder.meta), holder.label or "") if bit) or "an unnamed run"
     return f"waiting for a {what}, held by {who} (pid {holder.pid}{held}){hint}"
-
-
-def tick_message(waited: float, label: str | None, session: str = "") -> str:
-    """The short "still waiting" line: seconds queued and who holds the slot (its agent session, else the repo and branch)."""
-    who = session or (label or "an unnamed run").split(":")[0]
-    return f"gate: still waiting for the gate slot, {waited:.0f}s, held by {who}"
 
 
 def gate_holder(env: Mapping[str, str], *, home: Path, user: str, host: str, cwd: Path) -> str:
@@ -194,21 +185,17 @@ def hold(
     child = {**env, LEASED_ENV: str(os.getpid())}
     stale_after = float(env.get("GATE_STALE_AFTER") or STALE_AFTER) if stale_after is None else stale_after
     say = _visible(say)
-    told = ticked = -1.0
+    told = -1.0
     latest: list[Waiting] = []
     mine_label = label if same is None else same
     queued = time.monotonic()
 
     def waiting(wait: Waiting) -> None:
-        nonlocal told, ticked
+        nonlocal told
         latest[:] = [wait]
-        holder = wait.occupants[0].holder if wait.occupants else None
         since = time.monotonic() - queued  # not wait.elapsed: that restarts at each re-judgement of the holder
-        if told >= 0 and since - told < REPEAT_WAIT_NOTICE and since - ticked >= TICK_WAIT_NOTICE:
-            ticked = since
-            say(tick_message(since, holder.label if holder else None, _session(holder.meta) if holder else ""))
         if told < 0 or since - told >= REPEAT_WAIT_NOTICE:
-            told = ticked = since
+            told = since
             say(_full_notice(wait, mine_label, stale_after))
 
     leases = Leases(root)

@@ -63,5 +63,6 @@ def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     as if no hook ran it: the outer gate's and hook's variables are dropped (the descriptor number is an xdist worker's pipe in here)."""
     for name in [name for name in os.environ if name.startswith(_OUTER)]:
         monkeypatch.delenv(name)
+    monkeypatch.setenv("GATE_VERBOSE", "1")  # the tests of the per-step lines read them; test_gate_compact.py turns it off
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "gate-leases"))
     monkeypatch.setenv("GATE_LOG_ROOT", str(tmp_path / "gate-logs"))  # a test's step logs never land beside a real run's
