@@ -146,3 +146,41 @@ fix = "a JS tool in a Python repo is a devDependency of a tooling package.json: 
 name = "pnpm dlx"
 patterns = ['(?<![\w-])pnpm dlx\b']
 fix = "`pnpm add -D <tool>` in the tooling package.json and run `pnpm exec <tool>`"
+
+[[family]]
+id = "prek-only"
+statement = "a repo runs its git hooks with prek only: no husky, lefthook, pre-commit, simple-git-hooks or hooks directory of its own (owner decision 2026-12-18)"
+required = "prek"
+stacks = ["*"]
+# `blueprint apply --approve DIGEST` (the fix is in the Plan) removes the foreign hook files and node dependencies, writes the hook config
+# when the repo has none and runs `prek install`; core.hooksPath is the `gate.hooks-installed` row's fix.
+
+[[family.tool]]
+name = "husky"
+files = [".husky/*"]
+node-deps = ["husky"]
+fix = "the prek fix shows in the Plan of bare `blueprint`; `blueprint apply --approve DIGEST` runs it: remove husky, delete .husky, write .config/pre-commit-config.yaml when the repo has none, and run `prek install -c .config/pre-commit-config.yaml`; then move the checks .husky ran into that config as prek hooks"
+
+[[family.tool]]
+name = "lefthook"
+files = ["lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml", "lefthook-local.yml", "lefthook-local.yaml"]
+node-deps = ["lefthook", "@evilmartians/lefthook*"]
+deps = ["lefthook"]
+fix = "the prek fix shows in the Plan of bare `blueprint`; `blueprint apply --approve DIGEST` runs it: remove lefthook and its config, write the prek config when the repo has none and run `prek install -c .config/pre-commit-config.yaml`; then move its commands into that config as prek hooks"
+
+[[family.tool]]
+name = "simple-git-hooks"
+files = [".simple-git-hooks.js", ".simple-git-hooks.cjs", ".simple-git-hooks.json", "simple-git-hooks.js", "simple-git-hooks.cjs", "simple-git-hooks.json"]
+node-deps = ["simple-git-hooks", "lint-staged"]
+fix = "the prek fix shows in the Plan of bare `blueprint`; `blueprint apply --approve DIGEST` runs it: remove simple-git-hooks (and lint-staged, which only it ran), write the prek config when the repo has none and run `prek install -c .config/pre-commit-config.yaml`; then move its commands into that config as prek hooks"
+
+[[family.tool]]
+name = "pre-commit"
+deps = ["pre-commit"]
+patterns = ['(?<![\w-])pre-commit (?:run|install|autoupdate|uninstall)\b']
+fix = "prek reads the same .pre-commit-config.yaml and replaces the pre-commit tool: remove the `pre-commit` dependency (`uv remove pre-commit`), replace `pre-commit run` with `prek run` in recipes and run `prek install -c .config/pre-commit-config.yaml`"
+
+[[family.tool]]
+name = "a hooks directory"
+files = [".githooks/*"]
+fix = "git hooks live in the prek config, not a directory a `core.hooksPath` points at: move each script into .config/pre-commit-config.yaml as a local hook, delete the directory, unset core.hooksPath and run `prek install -c .config/pre-commit-config.yaml`"

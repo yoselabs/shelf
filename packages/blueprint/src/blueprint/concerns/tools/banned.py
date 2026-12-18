@@ -260,9 +260,9 @@ def judge(ctx: Context, family: Family) -> Finding:
 
 def _register(family: Family) -> None:
     def applies(profile: Profile) -> bool:
-        return any(s in family.stacks for s in profile.stacks)
+        return "*" in family.stacks or any(s in family.stacks for s in profile.stacks)
 
-    applies.__doc__ = f"the repo has a {' or '.join(family.stacks)} stack"
+    applies.__doc__ = "any repo" if "*" in family.stacks else f"the repo has a {' or '.join(family.stacks)} stack"
 
     def run(ctx: Context) -> Finding:
         return judge(ctx, family)
