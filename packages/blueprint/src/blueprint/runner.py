@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_block, agents_docs, concerns, config, waivers
 from blueprint.concerns.gate import gate_git
-from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked
+from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
 from blueprint.profile import DETECTION, Override, State, detect, load_state
 from blueprint.projects import discover
@@ -316,6 +316,11 @@ def run_audit(repo: Path, *, concern: str | None = None, today: date | None = No
 
 
 def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None) -> Run:
+    with walk_cache():  # an audit reads the repo and never writes it, and asks the same tree hundreds of times
+        return _judged(repo, concern=concern, audit=audit, today=today, env=env)
+
+
+def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None) -> Run:
     repo = repo.resolve()
     today = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
     state = load_state(repo, today)
