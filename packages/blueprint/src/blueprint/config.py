@@ -310,6 +310,7 @@ class SettingsConfig:
     clean_clone_seconds: float | None = None
     beads: bool = False  # `blueprint apply` also sets up beads (`bd init --skip-hooks`)
     no_hooks: bool = False  # `blueprint apply` writes no hook config and installs no git hooks
+    allow: tuple[str, ...] = ()  # the repo's additions to the read-only command allowlist (`permissions.allow`)
 
 
 @dataclass(frozen=True)
@@ -386,6 +387,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
             settings.number("clean-clone-seconds"),
             settings.flag("beads"),
             settings.flag("no-hooks"),
+            settings.texts("allow"),
         ),
         {k: plugins.raw(k) for k in plugins.names()},
         tuple(EdgeEntry(e.text("from"), e.text("to"), e.text("via"), e.text("reason")) for e in t.tables("edge")),
