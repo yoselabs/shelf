@@ -117,7 +117,7 @@ def _upgrade_flush(descriptor: int) -> None:
         try:
             fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
         except OSError as error:
-            if error.errno not in (errno.ENOTSUP, errno.EINVAL):
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
                 raise
             os.fsync(descriptor)
     else:
@@ -136,7 +136,7 @@ def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> 
     environment = _upgrade_environment(env)
     environment.update(LC_ALL="C", GIT_LITERAL_PATHSPECS="1", GIT_OPTIONAL_LOCKS="0")
     status = subprocess.run(
-        ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", *paths],
+        ["git", "-c", "core.fsmonitor=false", "-C", str(repo), "status", "--porcelain", "--untracked-files=no", "--", *paths],
         capture_output=True,
         text=True,
         check=False,
@@ -154,7 +154,7 @@ def _upgrade_git_clean(repo: Path, paths: list[str], env: Mapping[str, str]) -> 
         message = f"migration files are not clean against git HEAD: {status.stdout.strip()}"
         raise PrepareError(message)
     tracked = subprocess.run(
-        ["git", "-C", str(repo), "ls-files", "-v", "-z", "--error-unmatch", "--", *paths],
+        ["git", "-c", "core.fsmonitor=false", "-C", str(repo), "ls-files", "-v", "-z", "--error-unmatch", "--", *paths],
         capture_output=True,
         text=True,
         check=False,
@@ -193,7 +193,7 @@ def _upgrade_recover(destinations: list[_UpgradeDestination], failure: BaseExcep
         try:
             if destination.written:
                 destination.restore()
-        except (OSError, PrepareError) as error:
+        except (OSError, PrepareError, KeyboardInterrupt) as error:
             message = f"unknown state: {destination.filename}; restore failed: {error}"
             errors.append(OSError(message))
     if errors:
@@ -234,8 +234,8 @@ def apply(
                 destination.verify(repo)
                 destination.write(patches[destination.filename].encode("utf-8"))
             steps.timings["patch"] = time.monotonic() - patch_started
-            # Refuse unsafe destinations before invoking lock/sync; capture their final set after sync.
-            upgrade_steps.render_targets(repo)
+            # Refuse unsafe destinations with the same checks as capture before invoking lock/sync; the final set is recaptured after sync.
+            steps.capture(upgrade_steps.render_targets(repo))
             steps.execute(process if process is not None else upgrade_steps.run_process, env)
             verify_started = time.monotonic()
             verification = upgrade_steps.verify_upgrade(repo, env)
@@ -341,8 +341,23 @@ def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
     try:
         sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
         sys.stdout.flush()
-    except BrokenPipeError as error:
-        # Replace the descriptor too: buffered bytes are retried during interpreter shutdown.
+    except (OSError, ValueError) as error:
+        # Success is already durable: a broken pipe, EIO or closed stdout/stderr never turns it into a failure.
+        _upgrade_silence_stdout()
+        _upgrade_report_unavailable(error)
+
+
+def _upgrade_silence_stdout() -> None:
+    # Replace the descriptor too: buffered bytes are retried during interpreter shutdown.
+    try:
         with Path(os.devnull).open("wb") as sink:
             os.dup2(sink.fileno(), sys.stdout.fileno())
+    except (OSError, ValueError):
+        return
+
+
+def _upgrade_report_unavailable(error: Exception) -> None:
+    try:
         sys.stderr.write(f"upgrade output unavailable after success: {error}\n")
+    except (OSError, ValueError):
+        return

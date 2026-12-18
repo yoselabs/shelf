@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(
-    "layout", ["node", "uv", "excluded", "unlisted", "leftover", "ancestor-lock", "parent-project", "no-manifest", "deep"]
+    "layout",
+    ["node", "uv", "excluded", "unlisted", "leftover", "ancestor-lock", "parent-project", "no-manifest", "no-manifest-parent", "deep"],
 )
 def test_upgrade_resolves_python_lock_ownership(tmp_path: Path, layout: str) -> None:
     folder = "backend/more/levels/service" if layout == "deep" else "backend"
@@ -32,11 +33,11 @@ def test_upgrade_resolves_python_lock_ownership(tmp_path: Path, layout: str) -> 
             expected = "."
         if layout == "leftover":
             (project / "uv.lock").write_text("# ignored member lock\n")
-    if layout in {"ancestor-lock", "parent-project", "no-manifest"}:
+    if layout in {"ancestor-lock", "parent-project", "no-manifest", "no-manifest-parent"}:
         (tmp_path / "uv.lock").write_text("version=1\n")
-    if layout == "parent-project":
+    if layout in {"parent-project", "no-manifest-parent"}:
         (tmp_path / "pyproject.toml").write_text('[project]\nname="parent"\nversion="1"\n')
-    if layout == "no-manifest":
+    if layout in {"no-manifest", "no-manifest-parent"}:
         (project / "pyproject.toml").unlink()
         expected = "."
     assert upgrade_steps.lock_owners(tmp_path, (f"{folder}/pyproject.toml",)) == (expected,)

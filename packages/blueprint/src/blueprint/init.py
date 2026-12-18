@@ -204,7 +204,11 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
     """`bd init --skip-hooks` (bd never installs hooks: prek runs its events); the strict settings stay audit rows."""
     if shutil.which("bd", path=env.get("PATH")) is None:
         return ["beads FAILED: bd is not installed"]
-    if _linked_worktree(repo, env):
+    try:
+        linked = _linked_worktree(repo, env)
+    except ValueError as exc:
+        return [f"beads FAILED: {exc}"]
+    if linked:
         # 2026-12-15: bd init from a linked worktree wrote .beads into the main checkout and auto-committed editor files there.
         return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `beads = true` in [settings] there"]
     failed = _launch(["bd", "init", "--skip-hooks"], repo, env)
@@ -345,6 +349,7 @@ def _validate(repo: Path) -> State | int:
 def _move_and_apply(
     repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool, taken: frozenset[str]
 ) -> tuple[list[str], bool, str] | int:
+    moved: list[str] = []
     try:
         planned_preset = _planned_preset(repo) if _PYTHON & set(profile.stacks) else ("", [])
         _preflight(repo, steps, env, planned_preset)
@@ -356,16 +361,22 @@ def _move_and_apply(
             raise ValueError(msg) from exc
         written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks, taken=taken)
     except ValueError as exc:
-        sys.stderr.write(f"init: {exc}\n")
+        _report_refusal(exc, moved)
         return 2
     except ModuleNotFoundError as exc:
         if not str(exc).startswith("agent-doc templates unavailable:") and not (
             exc.path and str(exc).startswith(("cannot read ", "cannot write ", "cannot remove "))
         ):
             raise
-        sys.stderr.write(f"init: {exc}\n")
+        _report_refusal(exc, moved)
         return 2
     return written, bool(moved), source
+
+
+def _report_refusal(exc: Exception, moved: list[str]) -> None:
+    sys.stderr.write(f"init: {exc}\n")
+    if moved:  # the owner must learn the repo is half-migrated: the state file already left its old place
+        sys.stderr.write(f"init: already moved before the refusal: {', '.join(moved)}\n")
 
 
 def _report_move(*, moved: bool, source: str, repo: Path) -> None:

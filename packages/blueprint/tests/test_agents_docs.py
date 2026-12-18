@@ -10,7 +10,7 @@ import shutil
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, plan, render, rendered_header, report, runner, template
+from blueprint import agents_docs, render, rendered_header, report, runner, template
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import BEGIN, EDITED, END, LEGACY_HEADER, VALUES
@@ -258,14 +258,12 @@ def test_render_does_not_require_write_access_to_preserved_docs(tmp_path: Path, 
         linked.chmod(mode)
 
 
-def _printed(root: Path, command: str) -> str:
-    """What the removed `blueprint check`/`plan` printed, from the report functions they called."""
-    result = runner.run(root)
-    return plan.text(result) if command == "plan" else report.markdown(result)
+def _printed(root: Path) -> str:
+    """What the removed `blueprint check` printed, from the report function it called."""
+    return report.markdown(runner.run(root))
 
 
-@pytest.mark.parametrize("command", ["check", "plan"])
-def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, command: str) -> None:
+def test_read_only_stale_doc_does_not_change_audit(tmp_path: Path) -> None:
     """shelf-nbmm.31: write permissions are irrelevant to read-only reporting."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
@@ -274,7 +272,7 @@ def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, comma
     (root / "docs/agents/stale.md").write_text((root / "docs/agents/gate.md").read_text())
     (root / ".config/blueprint/base.just").unlink()
     before = render.drift(root)
-    expected = _printed(root, command)
+    expected = _printed(root)
     folder = root / "docs/agents"
     mode = folder.stat().st_mode
     folder.chmod(0o555)
@@ -282,7 +280,7 @@ def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, comma
         assert render.drift(root) == before
         assert "  docs/agents/stale.md: no longer rendered" in before
         assert "  .config/blueprint/base.just: missing" in before
-        assert _printed(root, command) == expected
+        assert _printed(root) == expected
     finally:
         folder.chmod(mode)
 

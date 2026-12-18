@@ -136,6 +136,10 @@ _ALLOWED = {
         ("stream-proc/src/stream_proc/pump.py", 2),
     ),
     **_rows(
+        "outcome: the upgrade is already durable; an unwritable stdout or stderr afterwards must not turn it into a failure",
+        ("blueprint/src/blueprint/upgrade.py", 2),
+    ),
+    **_rows(
         "outcome: an optional lookup finds nothing, or a candidate fails to build, and the loop moves to the next one",
         ("gate-runner-python/src/gate_runner_python/select.py", 1),
         ("any-stt/src/any_stt/defaults.py", 1),

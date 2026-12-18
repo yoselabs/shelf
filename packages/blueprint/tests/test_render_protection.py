@@ -49,6 +49,17 @@ def test_fresh_parts_hash_the_final_body_and_import_in_just(tmp_path: Path) -> N
     assert {p: p.stat().st_mtime_ns for p in root.rglob("*")} == mtimes
 
 
+def test_step_inputs_and_generated_parts_carry_one_never_edit_header(tmp_path: Path) -> None:
+    root = _part_repo(tmp_path)
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0"\n'
+        '[[tool.blueprint.gate.generated]]\nname = "schema"\ncommand = "echo {out}"\noutputs = ["schema.json"]\n'
+    )
+    rendered = render.parts(root)
+    for name in (f"{render.FOLDER}/generated.just", render.INPUTS_PART):
+        assert rendered[name].count("never edit") == 1, name
+
+
 @pytest.mark.parametrize("command", ["render", "init"])
 @pytest.mark.parametrize("stale", [False, True])
 @pytest.mark.parametrize("damage", ["body", "legacy", "hash", "crlf"])
@@ -199,7 +210,8 @@ def test_refused_parts_give_recovery_steps(tmp_path: Path, capsys: pytest.Captur
     before = _part_snapshot(root)
     assert main(["gate", "render", "--repo", str(root), *(["--check"] if command == "render-check" else [])]) == 2
     message = capsys.readouterr().err
-    assert f"delete {render.FOLDER}/{part}, then rerun blueprint gate render; check git diff first if unsure" in message
+    assert f"move custom recipes to the repo's own justfile, delete {render.FOLDER}/{part}, then rerun blueprint gate render" in message
+    assert "git diff" not in message
     assert "Run `uv run blueprint gate render` and commit" not in message
     assert _part_snapshot(root) == before
 

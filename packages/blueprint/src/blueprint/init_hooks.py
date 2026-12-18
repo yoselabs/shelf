@@ -47,13 +47,20 @@ def hooks_directory(repo: Path, env: Mapping[str, str]) -> Path | str:
         )
         raise ValueError(message)
     if configured.returncode not in {0, 1}:
-        message = f"cannot resolve git hooks: {configured.stderr.strip()}"
-        raise ValueError(message)
-    done = git_query(repo, env, ["git", "rev-parse", "--git-common-dir"])
-    if done.returncode != 0 or not done.stdout.strip():
-        message = f"cannot resolve git hooks: {done.stderr.strip() or 'git returned no hooks directory'}"
-        raise ValueError(message)
-    return repo / done.stdout.strip() / "hooks"
+        raise ValueError(_unresolved(["git", "config", "--get", "core.hooksPath"], configured))
+    common = ["git", "rev-parse", "--git-common-dir"]
+    done = git_query(repo, env, common)
+    # Only git's own newline goes: a directory name may end in whitespace.
+    location = done.stdout.rstrip("\n")
+    if done.returncode != 0 or not location:
+        raise ValueError(_unresolved(common, done))
+    return repo / location / "hooks"
+
+
+def _unresolved(argv: list[str], done: subprocess.CompletedProcess[str]) -> str:
+    return (
+        f"cannot resolve git hooks: `{' '.join(argv)}` exited {done.returncode}: {done.stderr.strip() or 'git returned no hooks directory'}"
+    )
 
 
 def preflight_hooks(repo: Path, env: Mapping[str, str]) -> None:

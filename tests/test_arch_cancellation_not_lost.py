@@ -86,6 +86,12 @@ _ALLOWED = {
         ("packages/verbs/src/verbs/_cli.py", 1),
         ("packages/blueprint/src/blueprint/testing.py", 1),
     ),
+    **rows(
+        "outcome: a second Ctrl-C during restore is recorded as that file's unknown state and the loop restores the rest; "
+        "the typed recovery error names it and the process edge exits 3",
+        ("packages/blueprint/src/blueprint/upgrade.py", 1),
+        ("packages/blueprint/src/blueprint/upgrade_steps.py", 1),
+    ),
 }
 
 LOST = Rule(

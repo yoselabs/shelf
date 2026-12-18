@@ -234,8 +234,7 @@ def _generated_part(generated: tuple[config.Generated, ...]) -> str:
         for g in generated
     )
     return (
-        "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
-        "# only through a declared override (gate.recipe-shadowing).\n"
+        "# A recipe of the same name in the repo's justfile replaces these only through a declared override (gate.recipe-shadowing).\n"
         "# Generated files are current: each `[[tool.blueprint.gate.generated]]` entry is one step.\n\n" + recipes + "\n"
     )
 
@@ -288,7 +287,7 @@ def _step_inputs(
     if not known:
         return ""
     lines = [
-        "# Rendered by `blueprint gate render` -- never edit. The files each gate step reads (gate-runner):",
+        "# The files each gate step reads (gate-runner):",
         "# a step none of whose inputs changed is not started.",
         "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
     ]

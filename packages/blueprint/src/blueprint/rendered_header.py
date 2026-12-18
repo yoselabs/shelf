@@ -51,7 +51,7 @@ def _protected_part(name: str) -> bool:
 
 
 def _part_recovery(name: str) -> str:
-    return f"delete {name}, then rerun blueprint gate render; check git diff first if unsure"
+    return f"move custom recipes to the repo's own justfile, delete {name}, then rerun blueprint gate render"
 
 
 def _just_refusal(repo: Path, name: str, expected: str | None) -> str | None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import io
 import json
 import os
 import stat
@@ -11,7 +12,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
@@ -437,6 +438,8 @@ def test_upgrade_refuses_hidden_index_changes(
             key in environment for key in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")
         )
         output = f"{tmp_path}\n" if "rev-parse" in args else ""
+        if "status" in args or "ls-files" in args:
+            assert "core.fsmonitor=false" in args
         if "ls-files" in args:
             assert "-v" in args and "-z" in args
             output = f"H backend/pyproject.toml\0{tag} pyproject.toml\0"
@@ -455,7 +458,7 @@ def test_upgrade_refuses_hidden_index_changes(
     assert _upgrade_tree(tmp_path) == before
 
 
-@pytest.mark.parametrize("failure", [errno.ENOTSUP, errno.EINVAL, errno.EIO])
+@pytest.mark.parametrize("failure", [errno.ENOTSUP, errno.EINVAL, errno.ENOTTY, errno.EIO])
 def test_upgrade_fullfsync_unsupported_falls_back_but_io_failure_rolls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: int
 ) -> None:
@@ -518,6 +521,51 @@ def test_upgrade_interrupt_restores_or_reports_unknown_state(
         assert _upgrade_tree(tmp_path) == before
     assert (tmp_path / "backend/pyproject.toml").read_bytes() == before["backend/pyproject.toml"]
     assert calls == 4
+
+
+def test_second_interrupt_during_restore_still_restores_the_rest_and_names_the_unknown_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    before = _upgrade_tree(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    real_write = os.pwrite
+    calls = 0
+
+    def interrupt_twice(descriptor: int, data: bytes, offset: int) -> int:
+        nonlocal calls
+        calls += 1
+        if calls in (2, 3):
+            raise KeyboardInterrupt
+        return real_write(descriptor, data, offset)
+
+    monkeypatch.setattr(os, "pwrite", interrupt_twice)
+    assert main(["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]) == 3
+    assert "unknown state: pyproject.toml" in capsys.readouterr().err
+    assert (tmp_path / "backend/pyproject.toml").read_bytes() == before["backend/pyproject.toml"]
+    assert calls == 4
+
+
+class _ClosedStream(io.StringIO):
+    @override
+    def write(self, text: str, /) -> int:
+        raise self.error
+
+    def __init__(self, error: BaseException) -> None:
+        super().__init__()
+        self.error = error
+
+
+@pytest.mark.parametrize("error", [OSError(errno.EIO, "injected EIO"), ValueError("I/O operation on closed file")])
+def test_upgrade_unwritable_stdout_and_stderr_after_success_stay_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    proposal = _upgrade_fixture(tmp_path)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: proposal.target)
+    monkeypatch.setattr(sys, "stdout", _ClosedStream(error))
+    monkeypatch.setattr(sys, "stderr", _ClosedStream(error))
+    assert main(["upgrade", "--repo", str(tmp_path), "--approve", proposal.digest, "--no-git-check"]) == 0
+    assert b"blueprint-v1" in (tmp_path / "pyproject.toml").read_bytes()
 
 
 @pytest.mark.parametrize("approved", [False, True])

@@ -53,7 +53,7 @@ _ROWS = {
     **rows(
         "outcome: the list is an order (a priority, a rendering order), not a branch; a new member is placed in it on purpose",
         f"{_P}/any-llm/src/any_llm/select.py:<module>:ProviderName",
-        (f"{_P}/blueprint/src/blueprint/plan.py:<module>:FixedBy", 2),
+        (f"{_P}/blueprint/src/blueprint/plan.py:<module>:FixedBy", 1),
     ),
     **rows(
         "outcome: the breaker trips on the listed verdicts only, by the comment above it: a URL-level miss must not trip it",
