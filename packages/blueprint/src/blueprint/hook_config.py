@@ -8,16 +8,30 @@ The root file is read only while repos on older pins move, so a repo that has no
 from __future__ import annotations
 
 import re
+import shlex
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from pathlib import Path
+from blueprint.stack_manifests import python_stack_folder
 
+if TYPE_CHECKING:
     from blueprint.model import Context
 
 ROOT = ".pre-commit-config.yaml"
 MOVED = ".config/pre-commit-config.yaml"
 MOVED_INSTALL = f"prek install -c {MOVED}"
+RECIPE = Path(__file__).with_name("recipes") / "pre-commit-config.yaml"
+_UV_RUN = re.compile(r"\buv run (?!--project)")
+
+
+def recipe_text(repo: Path) -> str:
+    """The shipped hook recipe for this repo: hooks run at the repo root, so a Python project in a module folder is named by `--project`."""
+    text = RECIPE.read_text(encoding="utf-8")
+    folder = python_stack_folder(repo)
+    if folder == ".":
+        return text
+    named = f"uv run --project {shlex.quote(folder)} "
+    return "".join(_UV_RUN.sub(named, ln) if ln.lstrip().startswith("entry:") else ln for ln in text.splitlines(keepends=True))
 
 
 def locate(repo: Path) -> str:
