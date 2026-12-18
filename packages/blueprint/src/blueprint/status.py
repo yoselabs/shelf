@@ -15,8 +15,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import apply as row_fixes
-from blueprint import config, init, plan, render, report, upgrade
-from blueprint.model import Verdict
+from blueprint import config, init, plan, render, report, tally, upgrade
 from blueprint.profile import detect, load_state
 from blueprint.runner import run as audit_run
 from blueprint.runner import run_audit
@@ -109,15 +108,6 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     )
 
 
-def _not_run(found: Status) -> str:
-    rows = found.run.rows
-    passed = sum(r.verdict is Verdict.PASSING for r in rows)
-    failing = sum(r.verdict.is_bad for r in rows)
-    unchecked = sum(r.verdict is Verdict.NOT_CHECKED for r in rows)
-    unrun = unchecked + found.skipped_audit
-    return f"{passed} pass, {failing} fail, {unrun} not run ({found.skipped_audit} audit-only, {unchecked} not checked)"
-
-
 def text(found: Status) -> str:
     """The report: State, Detected, Plan, Not run, Next, in that order."""
     out = [f"State: {found.state}", "", "Detected:"]
@@ -134,7 +124,7 @@ def text(found: Status) -> str:
         if rows:
             out.append(f"  {kind.value} ({len(rows)}):")
             out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
-    out += ["", f"Not run: {_not_run(found)}", ""]
+    out += ["", f"Not run: {tally.line(found.run)}", ""]
     out.append(f"Next: blueprint apply --approve {found.digest}" if found.state in _WRITES else "Next: nothing to write")
     return "\n".join(out)
 
@@ -148,7 +138,7 @@ def as_json(found: Status) -> str:
             "writes": list(found.writes),
             "drift": list(found.drift),
             "digest": found.digest,
-            "not_run": _not_run(found),
+            "not_run": tally.line(found.run),
         },
         indent=2,
     )

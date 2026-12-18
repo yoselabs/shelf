@@ -2,5 +2,5 @@ id = "uv"
 title = "uv as an installed tool"
 default = "detected"
 requires = ["python"]
-rows = ["stack.python-uv.uv-tool"]
-modules = ["uv.uv_tool"]
+rows = ["stack.python-uv.uv-tool", "stack.python-uv.locked-parity"]
+modules = ["uv.uv_tool", "uv.locked_parity"]

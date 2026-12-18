@@ -39,6 +39,8 @@ class Row:
     version: int = 1
     # ADR 0036: the project (folder) the row judges: a stack row's toolchain folder; empty for a repo-wide row. Not part of `key`.
     project: str = ""
+    # What turned a red row green: "override" or "waiver", else empty. Such a row counts as excused, not as a pass.
+    excused: str = ""
 
     @property
     def key(self) -> str:
@@ -251,12 +253,14 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     verdict, evidence = finding.verdict, finding.evidence
     # A scoped override acts inside its check (Context.excused); only an unscoped one overrides the whole row.
     override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
+    excused = ""
     if override is not None and verdict.is_quiet and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
     if override is not None and verdict.is_bad:
         problem = override.problem(today)
         if problem is None:
             verdict = Verdict.PASSING
+            excused = "override"
             kind = f" {override.code}" if override.code else ""
             evidence = f"override{kind} {override.lasts}, decided by {override.decided_by}: {override.reason} (saw: {evidence})"
         else:
@@ -273,6 +277,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
             f"waived until {waiver.until.isoformat()} ({waiver.days_left(today)} days left): {waiver.reason.strip()} (saw: {evidence})"  # type: ignore[union-attr]
         )
         verdict = Verdict.PASSING
+        excused = "waiver"
     return Row(
         sub.id,
         sub.concern,
@@ -287,6 +292,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
         chk.layer,
         chk.version,
         project,
+        excused,
     )
 
 

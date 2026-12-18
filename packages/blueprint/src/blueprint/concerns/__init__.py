@@ -32,6 +32,7 @@ MODULES = (
     "stacks.hidden_files",
     "shell.shell",
     "uv.uv_tool",
+    "uv.locked_parity",
     "tools.banned",
     "release.content",
     "mise.no_ranges",
