@@ -252,7 +252,7 @@ def write_npmrc(repo: Path) -> list[str]:
     return written
 
 
-def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
+def plan_steps(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
@@ -474,7 +474,7 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
         )
     first = audit_run(repo, env=dict(env))
     _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
-    steps = _plan(repo, profile.stacks, env, hooks=hooks, beads=beads)
+    steps = plan_steps(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
     applied = _move_and_apply(repo, steps, env, profile, hooks=hooks)
     if isinstance(applied, int):
