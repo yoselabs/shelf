@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, walk
+from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 _ID = "layout.no-stray-tool-config"
 _STATEMENT = "a tool config for a stack the repo does not have is deprecated and removed (ADR 0042)"
@@ -29,7 +30,7 @@ _OWNED: tuple[tuple[frozenset[str], tuple[str, ...]], ...] = (
             ".dependency-cruiser.mjs",
         ),
     ),
-    (frozenset({"python", "python-uv"}), ("ruff.toml", ".ruff.toml", "pyrefly.toml", ".importlinter")),
+    (frozenset({"python", "python-uv"}), (*RUFF_CONFIG_FILES, "pyrefly.toml", ".importlinter")),
 )
 
 

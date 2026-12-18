@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, toml_table, walk
+from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,7 +41,7 @@ class Tool:
 
 
 TOOLS = (
-    Tool("ruff", ("ruff.toml", ".ruff.toml"), "ruff.toml", lambda rel: f'extend = "{rel}" in its ruff.toml (or `[tool.ruff] extend`)'),
+    Tool("ruff", RUFF_CONFIG_FILES, "ruff.toml", lambda rel: f'extend = "{rel}" in its ruff.toml (or `[tool.ruff] extend`)'),
     Tool("tsconfig", ("tsconfig.json",), "tsconfig.base.json", lambda rel: f'"extends": "{rel}" in its tsconfig.json'),
     Tool("biome", ("biome.json", "biome.jsonc"), "biome.json", lambda rel: f'"extends": ["{rel}"] in its biome.json'),
     Tool("eslint", (".eslintrc.json",), ".eslintrc.base.json", lambda rel: f'"extends": "{rel}" in its .eslintrc.json'),
