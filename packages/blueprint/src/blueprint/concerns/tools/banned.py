@@ -141,26 +141,41 @@ def _toml_tables(ctx: Context, tool: Tool) -> list[str]:
     return found
 
 
-def _dependency_names(data: dict[str, object]) -> set[str]:
-    """Canonical names of every dependency string in a pyproject: project, optional-dependencies, dependency-groups."""
-    specs: list[object] = []
-    direct = toml_table(data, "project").get("dependencies")
-    specs += direct if isinstance(direct, list) else []
-    for table in (toml_table(data, "project", "optional-dependencies"), toml_table(data, "dependency-groups")):
-        for group in table.values():
-            specs += group if isinstance(group, list) else []
-    return {canonical_name(m.group(0)) for s in specs if isinstance(s, str) and (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", s.strip()))}
+def _dependency_specs(data: dict[str, object]) -> list[tuple[tuple[str, ...], str]]:
+    """`(uv flags that name the place, canonical name)` for every dependency string in a pyproject: project (no flags),
+    optional-dependencies (`--optional extra`), dependency-groups (`--group name`)."""
+    found: list[tuple[tuple[str, ...], str]] = []
+
+    def add(flags: tuple[str, ...], specs: object) -> None:
+        for spec in specs if isinstance(specs, list) else []:
+            named = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", spec.strip()) if isinstance(spec, str) else None
+            if named:
+                found.append((flags, canonical_name(named.group(0))))
+
+    add((), toml_table(data, "project").get("dependencies"))
+    for table, flag in (
+        (toml_table(data, "project", "optional-dependencies"), "--optional"),
+        (toml_table(data, "dependency-groups"), "--group"),
+    ):
+        for group, specs in table.items():
+            add((flag, group), specs)
+    return found
+
+
+def python_dep_hits(ctx: Context, tool: Tool) -> list[tuple[str, tuple[str, ...], str]]:
+    """`(pyproject, uv flags, name)` for each of the tool's `deps` found in a pyproject."""
+    wanted = {canonical_name(d) for d in tool.deps}
+    found: list[tuple[str, tuple[str, ...], str]] = []
+    for path in _walk(ctx, "pyproject.toml", 3):
+        found += [(_rel(ctx, path), flags, name) for flags, name in _dependency_specs(ctx.toml(_rel(ctx, path))) if name in wanted]
+    return sorted(set(found))
 
 
 def _deps(ctx: Context, tool: Tool) -> list[str]:
     if not tool.deps:
         return []
-    wanted = {canonical_name(d) for d in tool.deps}
-    found: list[str] = []
-    for path in _walk(ctx, "pyproject.toml", 3):
-        data = ctx.toml(_rel(ctx, path))
-        found += [f"dependency {name} in {_rel(ctx, path)}" for name in sorted(_dependency_names(data) & wanted)]
-    return found
+    names = {(rel, name) for rel, _, name in python_dep_hits(ctx, tool)}
+    return [f"dependency {name} in {rel}" for rel, name in sorted(names)]
 
 
 def node_dep_hits(ctx: Context, tool: Tool) -> list[tuple[str, str]]:

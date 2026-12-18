@@ -2,6 +2,10 @@
 # The tool versions blueprint advertises for a python-uv repo: `stack.python-uv.locked-parity` fails a repo locking one below it.
 
 [[tool]]
+name = "rust-just"
+version = "1.59.0"
+
+[[tool]]
 name = "ruff"
 version = "0.17.6"
 
@@ -18,12 +22,24 @@ name = "deptry"
 version = "0.25.1"
 
 [[tool]]
-name = "import-linter"
-version = "2.17"
-
-[[tool]]
 name = "pytest"
 version = "9.2.0"
+
+[[tool]]
+name = "pytest-xdist"
+version = "3.8.0"
+
+[[tool]]
+name = "pytest-timeout"
+version = "2.4.0"
+
+[[tool]]
+name = "pytest-cov"
+version = "7.1.0"
+
+[[tool]]
+name = "import-linter"
+version = "2.17"
 
 [[tool]]
 name = "pip-audit"

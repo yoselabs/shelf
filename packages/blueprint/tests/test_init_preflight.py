@@ -226,7 +226,8 @@ def test_configured_hooks_path_refuses_install_before_any_write(
         assert f"core.hooksPath is set to {value}: prek will not install hooks" in captured.err
         unset = "git config --global --unset core.hooksPath" if scope == "global" else "git config --unset core.hooksPath"
         assert unset in captured.err
-        assert "no-hooks = true" in captured.err
+        assert "blueprint apply" in captured.err
+        assert "no-hooks" not in captured.err
         assert {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
         assert set(repo.root.rglob("*")) == directories
     else:

@@ -3,7 +3,7 @@
 One command decides done: `just check`. Humans, agents and hooks call the same one.
 
 - Bare: no `|`, no `>`. Slow → run it in the background.
-- Red → read its log, don't re-run.
+- Green prints one line: read nothing. Red lists the failing steps with their log paths → read that log, don't re-run. `GATE_VERBOSE=1` restores the per-step lines.
 - `just check-all` (every test, coverage floor) → only before a release tag.
 
 ## Never bypass
