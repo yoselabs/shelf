@@ -1,0 +1,59 @@
+"""The audit a plan reports, judged on the repo as the plan would leave it (shelf-nbmm.141).
+
+A plan that judges the repo as it is lists rows (and hides some) the next plan, after `apply`, no longer shows: a legacy part still
+on disk fails rows its render would pass. So the plan writes into a throwaway copy of the working tree, the legacy parts reconciled
+and the files `apply` writes in place, and judges that copy. The live checkout is only read. A plan that cannot be written in the
+copy (a blocked part, a refusal) is judged as the repo is: apply refuses it too.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from blueprint import apply, audit_clone, init, reconcile
+from blueprint.model import Context
+from blueprint.profile import detect, load_state
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from blueprint.runner import Row, Run
+
+
+@dataclass(frozen=True)
+class Planned:
+    """The rows a plan reports, and the rows whose fixes `apply` still runs (judged before those fixes were written)."""
+
+    run: Run
+    fixable: tuple[Row, ...]
+
+
+def _as_it_is(found: Run) -> Planned:
+    return Planned(found, tuple(found.rows))
+
+
+def _has_writes(repo: Path, env: Mapping[str, str]) -> bool:
+    profile = detect(repo, load_state(repo))
+    return bool(reconcile.candidates(repo)) or bool(profile.stacks and init.plan_steps(repo, profile.stacks, env, hooks=True, beads=True))
+
+
+def judge(repo: Path, env: Mapping[str, str], taken: frozenset[str], judge_at: Callable[[Path], Run]) -> Planned:
+    """`judge_at` on a copy of `repo` with the plan's writes applied; on `repo` itself when nothing is to be written or the copy refuses."""
+    if not _has_writes(repo, env):
+        return _as_it_is(judge_at(repo))
+    context = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
+    with tempfile.TemporaryDirectory(prefix="blueprint-plan-") as tmp:
+        copy = Path(tmp) / repo.name
+        copy.mkdir()
+        if not audit_clone.snapshot(context, copy):
+            return _as_it_is(judge_at(repo))
+        reconcile.remove(copy, list(reconcile.candidates(repo)))
+        written = init.write_plan(copy, env, taken, None)
+        if isinstance(written, int):
+            return _as_it_is(judge_at(repo))
+        found = judge_at(copy)
+        # The row fixes `apply` makes last: their files change rows the first judgment of the copy still shows failing.
+        return Planned(judge_at(copy) if apply.write_files(copy, env, found.rows) else found, tuple(found.rows))

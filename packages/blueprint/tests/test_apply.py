@@ -117,7 +117,8 @@ def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) 
         return apply.Result(applied=yes, message="applied")
 
     monkeypatch.setattr(status.row_fixes, "apply", fake)
-    digest = status.build(repo.root, repo.env, run(repo.root, env=repo.env)).digest
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    digest = status.build(repo.root, repo.env, planned.run, planned.fixable).digest
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     assert _ROW in seen
 

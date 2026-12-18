@@ -241,6 +241,25 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
 
 
+def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> int:
+    """The file edits, creates and deletes of every failing row's fix, never its commands; how many rows had one. A throwaway copy of
+    the repo takes them, so a plan can judge what `apply` would leave."""
+    done = 0
+    for row in rows:
+        fix = _FIXES[row.id](_context(root, env)) if row.id in _FIXES and row.verdict.is_bad else None
+        if fix is None:
+            continue
+        for rel, edit in fix.edits.items():
+            (root / rel).write_text(edit((root / rel).read_text(encoding="utf-8")), encoding="utf-8")
+        for rel, text in fix.creates.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        for rel in fix.deletes:
+            (root / rel).unlink(missing_ok=True)
+        done += 1
+    return done
+
+
 def fixes(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> dict[str, str]:
     """Row id -> the diff of its fix, for each failing row that has one: what `blueprint` lists in its Plan."""
     found: dict[str, str] = {}

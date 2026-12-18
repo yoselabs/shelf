@@ -23,7 +23,7 @@ PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
 
 def _digest(repo: Repo) -> str:
-    return status.build(repo.root, repo.env, run(repo.root, env=repo.env)).digest
+    return _build(repo).digest
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -84,6 +84,7 @@ def test_an_apply_when_nothing_is_stale_writes_nothing(repo: Repo) -> None:
     assert _tree(root) == again
 
 
+@pytest.mark.slow(budget=62, reason="the plan judges the repo twice: as it is, and in a copy with the plan written")
 def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -133,18 +134,18 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
     _pinned(repo, "blueprint-v0")
-    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    found = _build(repo)
     assert any("shelf pins to blueprint-v1" in step for step in found.writes)
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
     assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
-    assert not any("shelf pins" in step for step in status.build(repo.root, repo.env, run(repo.root, env=repo.env)).writes)
+    assert not any("shelf pins" in step for step in _build(repo).writes)
     assert "wrote" in capsys.readouterr().out
 
 
 def test_current_shelf_pins_add_nothing_to_the_plan(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     _pinned(repo, "blueprint-v1")
-    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    found = _build(repo)
     assert not any("shelf pins" in step for step in found.writes)
 
 
@@ -163,7 +164,7 @@ def _legacy_part(repo: Repo, *, committed: bool = True) -> None:
 def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(repo: Repo) -> None:
     """shelf-nbmm.141: apply refused (exit 2) the very parts its plan listed; the fix is known: delete the part, render it."""
     _legacy_part(repo)
-    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    found = _build(repo)
     assert any(step.startswith(f"reconcile legacy part {_BASE}") for step in found.writes)
     assert not any("legacy part, cannot tell" in line for line in found.drift)
     assert any(label == f"reconcile {_BASE}" and "the old hand-copied base" in diff for label, diff in found.reconciles)
@@ -202,7 +203,8 @@ def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
 
 
 def _build(repo: Repo) -> status.Status:
-    return status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    return status.build(repo.root, repo.env, planned.run, planned.fixable)
 
 
 def test_apply_prints_what_it_wrote_once_and_never_claims_nothing_after_writing(
