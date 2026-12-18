@@ -5,13 +5,15 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ValidationError
 
+from layered_config.extends import ExtendsRefused, _leaves, resolve
+
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from pathlib import Path
+    from collections.abc import Callable, Mapping
 
     from pydantic_core import ErrorDetails
 
@@ -41,6 +43,11 @@ class Loaded[M: BaseModel]:
 
     value: M
     sources: Mapping[str, Source] = field(default_factory=dict)
+    origins: Mapping[str, Path] = field(default_factory=dict)
+
+    def origin_of(self, key: str) -> Path | None:
+        """The file that set the dotted `key` (the file itself or a base it extends); None for a flag, a default or text without a path."""
+        return self.origins.get(key)
 
     def source_of(self, key: str) -> Source:
         """The layer that set the dotted `key`; a model field neither layer set is DEFAULT; anything else raises KeyError."""
@@ -49,14 +56,6 @@ class Loaded[M: BaseModel]:
         if key.split(".", 1)[0] in self.value.__class__.model_fields:
             return Source.DEFAULT
         raise KeyError(key)
-
-
-def _leaves(table: Mapping[str, object], prefix: str = "") -> dict[str, object]:
-    found: dict[str, object] = {}
-    for name, value in table.items():
-        path = f"{prefix}{name}"
-        found.update(_leaves(value, f"{path}.") if isinstance(value, dict) and value else {path: value})
-    return found
 
 
 def _nested(leaves: Mapping[str, object]) -> dict[str, object]:
@@ -86,6 +85,7 @@ class ConfigLayers[M: BaseModel, R: StrEnum]:
     toml: R
     default: R
     by_error: Mapping[str, R] = field(default_factory=dict)
+    extends: R | None = None
 
     def load(self, text: str | None, flags: Mapping[str, object] | None = None, home: Path | None = None) -> Loaded[M] | Refused[R]:
         """The file's text (None: no file), then the flags (a None value names no flag), over the model's defaults.
@@ -96,8 +96,27 @@ class ConfigLayers[M: BaseModel, R: StrEnum]:
             table = tomllib.loads(text or "")
         except tomllib.TOMLDecodeError as error:
             return Refused(self.toml, "", str(error))
+        return self._layered(_leaves(table), {}, flags, home)
+
+    def load_file(
+        self, path: Path, flags: Mapping[str, object] | None = None, home: Path | None = None, read: Callable[[Path], str] = Path.read_text
+    ) -> Loaded[M] | Refused[R]:
+        """Like `load`, from the TOML file at `path` and the base files its `extends` key names (a path or a list, relative to the file).
+
+        Bases merge in order and the file itself last: tables merge, lists concatenate and dedupe, scalars override.
+        A cycle, a chain over 8 files, an unreadable base or a bad `extends` value is refused as the `extends` reason
+        (`default` when none is given), the detail naming the file chain; bad TOML keeps the `toml` reason and names its file.
+        `Loaded.origin_of(key)` names the file that set each key. `read` is the one file access; swap it to stay pure.
+        """
+        found = resolve(path, read)
+        if isinstance(found, ExtendsRefused):
+            return Refused(self.toml if found.kind == "toml" else self.extends or self.default, "", found.detail)
+        return self._layered(found.leaves, found.origins, flags, home)
+
+    def _layered(
+        self, from_file: dict[str, object], origins: Mapping[str, Path], flags: Mapping[str, object] | None, home: Path | None
+    ) -> Loaded[M] | Refused[R]:
         context: dict[str, object] = {"home": home}
-        from_file = _leaves(table)
         given = {key: value for key, value in (flags or {}).items() if value is not None}
         # The file layer alone first: a key it sets must be valid even when a flag replaces it; a field it omits is not its fault.
         alone = self._validated(from_file, context)
@@ -106,7 +125,8 @@ class ConfigLayers[M: BaseModel, R: StrEnum]:
         if isinstance(merged, list):
             errors += merged
         elif not errors:
-            return Loaded(merged, dict.fromkeys(from_file, Source.FILE) | dict.fromkeys(given, Source.FLAG))
+            kept = {key: path for key, path in origins.items() if key not in given}
+            return Loaded(merged, dict.fromkeys(from_file, Source.FILE) | dict.fromkeys(given, Source.FLAG), kept)
         first = errors[0]
         return Refused(self.by_error.get(first["type"], self.default), ".".join(str(part) for part in first["loc"]), first["msg"])
 
