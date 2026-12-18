@@ -205,3 +205,23 @@ def parses(ctx: Context) -> Finding:
             "prek parses the whole file or runs nothing",
         )
     return passing("every entry, name and args value is readable YAML")
+
+
+# The hooks whose entry the recipe owns: the rest of a hook config is the consumer's.
+_RECIPE_OWNED = ("blueprint-hook", "gate")
+
+
+@check("hooks.entry-is-the-recipe", "the blueprint-hook and gate entries are the recipe's, so a hand edit shows as drift")
+def entry_is_the_recipe(ctx: Context) -> Finding:
+    """The recipe is written once; an entry edited since (the gate as bare `just check`, which has no pre-push skip) drifts silently."""
+    config = hook_config.read(ctx)
+    if config is None:
+        return not_applicable(_NONE)
+    shipped = {h.id: h.entry for h in hooks_in(hook_config.recipe_text(ctx.repo)) if h.id in _RECIPE_OWNED}
+    drifted = [(h, shipped[h.id]) for h in hooks_in(config) if h.id in shipped and h.entry != shipped[h.id]]
+    if drifted:
+        return failing(
+            "a hook entry differs from the recipe: " + "; ".join(f"{h.id} (line {h.line}) should be `{want}`" for h, want in drifted),
+            "restore the recipe's entry, or delete the hook and run `blueprint apply` to write it again",
+        )
+    return passing("the recipe-owned hook entries are the recipe's")
