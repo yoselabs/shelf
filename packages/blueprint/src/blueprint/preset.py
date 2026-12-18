@@ -37,6 +37,7 @@ import tomllib
 from pathlib import Path
 
 from blueprint.model import as_strs, python_folder, toml_table
+from blueprint.tools import ruff as ruff_tool
 
 REFERENCE = Path(__file__).resolve().parent / "preset.toml"
 
@@ -57,20 +58,22 @@ def _load(path: Path) -> dict[str, object]:
         return tomllib.load(fh)
 
 
-# Ruff reads the nearest of these in a folder, first one wins; a `[tool.ruff]` table in pyproject.toml comes last.
-_RUFF_FILES = (".ruff.toml", "ruff.toml")
-
-
 def _ruff(config: dict[str, object], key: str) -> set[str]:
     return set(as_strs(toml_table(config, "tool", "ruff", "lint").get(key)))
 
 
 def _effective_ruff(repo: Path, consumer: dict[str, object]) -> tuple[dict[str, object], str | None]:
     """The config ruff reads in `repo`, shaped as a pyproject (`tool.ruff`), and the file name when that file is not pyproject.toml."""
-    for name in _RUFF_FILES:
-        if (repo / name).is_file():
-            return {"tool": {"ruff": _load(repo / name)}}, name
-    return consumer, None
+
+    def load(name: str) -> dict[str, object] | None:
+        if name == "pyproject.toml":
+            return consumer
+        return _load(repo / name) if (repo / name).is_file() else None
+
+    found = ruff_tool.resolve(load)
+    if found is None or found.source == "pyproject.toml":
+        return consumer, None
+    return {"tool": {"ruff": found.settings}}, found.source
 
 
 def _pyrefly_errors(config: dict[str, object]) -> set[str]:

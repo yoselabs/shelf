@@ -21,8 +21,9 @@ from pathlib import Path
 
 from blueprint import config
 from blueprint.model import toml_table
+from blueprint.tools.ruff import FILES as RUFF_FILES
 
-LINT_CONFIGS = ("pyproject.toml", "ruff.toml", ".ruff.toml")
+LINT_CONFIGS = RUFF_FILES
 SPELL_CONFIGS = ("pyproject.toml", ".codespellrc")
 _TIMEOUT = 3600.0  # seconds one tool may take
 
