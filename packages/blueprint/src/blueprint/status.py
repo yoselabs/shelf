@@ -11,9 +11,10 @@ import json
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config, init, plan, render
+from blueprint import config, init, plan, render, report
 from blueprint.model import Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run as audit_run
@@ -68,8 +69,10 @@ def _git(repo: Path) -> str:
 
 def _facts(repo: Path, env: Mapping[str, str]) -> tuple[Profile, list[str], list[str], str]:
     """The profile, what would be written, what differs from the render, and the state: the plan the digest names."""
-    profile = detect(repo, load_state(repo))
-    writes = init.plan_steps(repo, profile.stacks, env, hooks=True, beads=False) if profile.stacks else []
+    loaded = load_state(repo)
+    profile = detect(repo, loaded)
+    setup = loaded.settings
+    writes = init.plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads) if profile.stacks else []
     drift = render.drift(repo)
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
     return profile, writes, drift, state
@@ -133,11 +136,15 @@ def as_json(found: Status) -> str:
     )
 
 
-def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool) -> int:
+def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
     """Print the report; 0 when current and nothing fails, else 1."""
     root = repo.resolve()
-    found = build(root, env, (run_audit if audit else audit_run)(root, env=dict(env)))
+    found = build(root, env, (run_audit if audit else audit_run)(root, concern=concern, env=dict(env)))
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
+    if write:
+        saved = report.write_concern if concern else report.write
+        for path in saved(found.run, root, date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
+            sys.stderr.write(f"wrote {path}\n")
     bad = any(r.verdict.is_bad for r in found.run.rows)
     return 1 if found.state != "current" or bad else 0
 
@@ -189,4 +196,4 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     if isinstance(written, int):
         return written
     sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n\n")
-    return command(repo, env, audit=False, as_json_=False)
+    return command(repo, env, audit=False, as_json_=False, concern=None, write=False)

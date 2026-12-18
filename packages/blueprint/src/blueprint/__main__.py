@@ -94,6 +94,18 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
         help="bare `blueprint`: also run the slow rows and the ones needing this machine's state",
     )
     parser.add_argument("--json", action="store_true", dest="bare_json", help="bare `blueprint`: print JSON")
+    parser.add_argument("--concern", dest="bare_concern", help="bare `blueprint`: only this concern's rows")
+    parser.add_argument(
+        "--list",
+        nargs="?",
+        const="",
+        dest="bare_list",
+        metavar="PREFIX",
+        help="bare `blueprint`: list the rows (those starting with PREFIX)",
+    )
+    parser.add_argument(
+        "--write", action="store_true", dest="bare_write", help="bare `blueprint`: write the reports (git-ignored) and the audit record"
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -203,8 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     if rest:
         args.rest = rest
     if args.command is None:
-        root, _ = locate(args.bare_repo.expanduser(), os.environ)
-        return status.command(root, os.environ, audit=args.bare_audit, as_json_=args.bare_json)
+        return _bare(args)
     if args.command == "init":
         return init.run(args.repo, hooks=not args.no_hooks, beads=args.beads, env=os.environ)
     if args.command == "gate":
@@ -222,6 +233,17 @@ def main(argv: list[str] | None = None) -> int:
         for path in write(result, args.repo.resolve(), date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
             sys.stderr.write(f"wrote {path}\n")
     return result.exit_code
+
+
+def _bare(args: argparse.Namespace) -> int:
+    if args.bare_list is not None:
+        rows = checkpoints.listing(args.bare_list)
+        sys.stdout.write((checkpoints.as_json(rows) if args.bare_json else checkpoints.as_table(rows)) + "\n")
+        return 0
+    root, _ = locate(args.bare_repo.expanduser(), os.environ)
+    return status.command(
+        root, os.environ, audit=args.bare_audit, as_json_=args.bare_json, concern=args.bare_concern, write=args.bare_write
+    )
 
 
 def _plan_verb(args: argparse.Namespace) -> int:

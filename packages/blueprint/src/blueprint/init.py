@@ -393,8 +393,9 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str]) -> lis
     if isinstance(state, int):
         return state
     profile = detect(repo, state)
-    steps = plan_steps(repo, profile.stacks, env, hooks=True, beads=False)
-    applied = _move_and_apply(repo, steps, env, profile, hooks=True, taken=taken)
+    setup = state.settings
+    steps = plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads)
+    applied = _move_and_apply(repo, steps, env, profile, hooks=not setup.no_hooks, taken=taken)
     return applied if isinstance(applied, int) else applied[0]
 
 

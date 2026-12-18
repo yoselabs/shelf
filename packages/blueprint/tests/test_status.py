@@ -4,6 +4,7 @@ write, how much did not run, and the next command. It writes nothing."""
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -101,3 +102,40 @@ def test_the_next_line_names_a_command_or_says_nothing_to_do(repo: Repo) -> None
     _python(repo)
     out = run_cli(["--repo", str(repo.root)]).stdout
     assert "Next: " in out
+
+
+def test_hooks_are_planned_unless_the_config_says_no_hooks(repo: Repo) -> None:
+    _python(repo)
+    assert any("hook" in step for step in _build(repo).writes)
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    assert not any("hook" in step for step in _build(repo).writes)
+
+
+def test_beads_are_planned_only_when_the_config_says_beads(repo: Repo) -> None:
+    _python(repo)
+    assert not any("beads" in step for step in _build(repo).writes)
+    repo.write(".config/blueprint.toml", "[settings]\nbeads = true\n")
+    assert any("beads" in step for step in _build(repo).writes)
+
+
+def test_list_prints_the_checkpoints_and_a_prefix_narrows_it(repo: Repo) -> None:
+    _python(repo)
+    everything = json.loads(run_cli(["--repo", str(repo.root), "--list", "--json"]).stdout)
+    narrowed = json.loads(run_cli(["--repo", str(repo.root), "--list", "stack.", "--json"]).stdout)
+    assert {row["id"].split(".")[0] for row in everything} > {"stack", "gate"}
+    assert narrowed
+    assert all(row["id"].startswith("stack.") for row in narrowed)
+
+
+def test_concern_limits_the_rows_judged(repo: Repo) -> None:
+    _python(repo)
+    full = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    only = status.build(repo.root, repo.env, run(repo.root, concern="stack", env=repo.env))
+    assert len(only.run.rows) < len(full.run.rows)
+    assert run_cli(["--repo", str(repo.root), "--concern", "stack"]).stdout.startswith("State:")
+
+
+def test_write_leaves_the_report_files(repo: Repo) -> None:
+    _python(repo)
+    done = run_cli(["--repo", str(repo.root), "--write"])
+    assert "wrote " in done.stderr
