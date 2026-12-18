@@ -76,7 +76,12 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
 def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     _python(repo)
     parts = render.parts(repo.root)
-    assert sorted(parts) == [".config/blueprint/base.just", ".config/blueprint/python.just", ".config/blueprint/step-inputs.toml"]
+    assert sorted(parts) == [
+        ".config/blueprint/base.just",
+        ".config/blueprint/python.just",
+        ".config/blueprint/step-inputs.toml",
+        ".config/blueprint/workspace-init",
+    ]
     assert '"lint-changed" "typecheck"' in parts[".config/blueprint/base.just"]
     assert "\ntypecheck:" in parts[".config/blueprint/python.just"]
 
@@ -93,7 +98,9 @@ def test_a_path_the_repo_excepts_from_detection_does_not_make_a_part(repo: Repo)
 def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) -> None:
     _python_and_shell(repo)
     parts = render.parts(repo.root)
-    assert sorted(parts) == [f".config/blueprint/{n}" for n in ("base.just", "python.just", "shell.just", "step-inputs.toml")]
+    assert sorted(parts) == [
+        f".config/blueprint/{n}" for n in ("base.just", "python.just", "shell.just", "step-inputs.toml", "workspace-init")
+    ]
     assert '"scripts"' in parts[".config/blueprint/base.just"]
 
 

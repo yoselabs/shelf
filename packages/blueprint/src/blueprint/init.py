@@ -121,7 +121,7 @@ def _write_hooks(repo: Path, env: Mapping[str, str]) -> list[str]:
     changed: list[str] = []
     if _hook_config_missing(repo):
         (repo / hook_config.MOVED).parent.mkdir(parents=True, exist_ok=True)
-        (repo / hook_config.MOVED).write_text((RECIPES / "pre-commit-config.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+        (repo / hook_config.MOVED).write_text(hook_config.recipe_text(repo), encoding="utf-8")
         changed.append(hook_config.MOVED)
     if shutil.which("prek", path=env.get("PATH")) is not None and changed:
         changed.append(_hook_install_result(repo, env))

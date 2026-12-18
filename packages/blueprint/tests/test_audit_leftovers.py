@@ -45,6 +45,12 @@ def test_the_state_file_and_hand_written_notes_are_not_leftovers(repo: Repo) -> 
     assert _row(repo).verdict is Verdict.PASSING
 
 
+def test_a_consumer_note_titled_blueprint_something_is_not_a_report(repo: Repo) -> None:
+    repo.write("docs/blueprint/feedback.md", "# Blueprint onboarding feedback\n")
+    repo.commit()
+    assert _row(repo).verdict is Verdict.PASSING
+
+
 def test_a_repo_that_deleted_them_passes(repo: Repo) -> None:
     repo.write("docs/blueprint/checkpoints.txt", "x@1\n")
     repo.commit()

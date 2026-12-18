@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=1b61961400aa1d83: never edit -->
+<!-- rendered by `blueprint gate render` sha256=dd3b991a4cb7c014: never edit -->
 # The gate
 
 One command decides done: `just check`. Humans, agents and hooks call the same one.
@@ -27,6 +27,8 @@ In order, as plain commands (before `mise trust` every mise shim refuses, uv and
 2. The stack's sync (python: `uv sync --locked`)
 3. Beads repo: `bd bootstrap`
 4. `prek install -c .config/pre-commit-config.yaml`
+
+One command does all four, idempotent and timed per stage: `sh .config/blueprint/workspace-init` (a repo with a mise config or beads; the SessionStart hook and delegate workers run it). An untrusted mise config gets a diagnosis and exit 3 before anything changes; `mise trust` stays the owner's yes.
 
 After a pin bump: `just tools`.
 

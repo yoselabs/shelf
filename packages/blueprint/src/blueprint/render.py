@@ -45,6 +45,7 @@ from blueprint import (
     rendered_header,
     values,
     workflows_gate,
+    workspace_init,
 )
 from blueprint.gate_graph import JUSTFILES
 
@@ -206,6 +207,8 @@ def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
+    if workspace_init.wanted(repo, py_folder):  # after the folder rewrite: the script is no recipe
+        rendered[workspace_init.PATH] = workspace_init.render(py_folder)
     if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered_header.just_parts(rendered)

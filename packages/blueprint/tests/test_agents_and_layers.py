@@ -8,7 +8,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import report
+from blueprint import report, workspace_init
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -18,7 +18,9 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _HOOKS = {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "bd prime --hook-json"}]}],
+    "SessionStart": [
+        {"hooks": [{"type": "command", "command": "bd prime --hook-json"}, {"type": "command", "command": workspace_init.HOOK_COMMAND}]}
+    ],
     "Stop": [{"hooks": [{"type": "command", "command": "bd list --status in_progress --json"}]}],
 }
 

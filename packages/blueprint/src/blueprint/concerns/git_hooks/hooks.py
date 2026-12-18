@@ -29,9 +29,11 @@ _ENTRY = re.compile(r"^\s*entry:\s*(.+?)\s*$", re.MULTILINE)
 # Per-commit stages: a hook here delays every commit, so it must be fast. A hook with no `stages:` runs at pre-commit.
 _AT_COMMIT = {"pre-commit", "commit", "prepare-commit-msg", "commit-msg", "pre-merge-commit"}
 _TESTS = re.compile(
-    r"\bpytest\b|\bjust\s+(?:check|test)\b|\bmake\s+(?:check|test)\b|\bdotnet\s+test\b|\bnpm\s+(?:run\s+)?test\b|\bcargo\s+test\b|\bgo\s+test\b"
+    r"\bpytest\b|\bjust\s+(?:check|test-all)\b|\bmake\s+(?:check|test)\b|\bdotnet\s+test\b|\bnpm\s+(?:run\s+)?test\b|\bcargo\s+test\b|\bgo\s+test\b"
     r"|\byarn\s+test\b|\bpnpm\s+(?:run\s+)?test\b"
 )
+# The keyed entries: `gate-runner` skips a unit whose inputs already passed, so they cost nothing on a repeat commit.
+_KEYED_TESTS = re.compile(r"\bblueprint\s+gate\s+test\b|\bjust\s+test(?![\w-])")
 _GATE = re.compile(r"\b(?:just|make)\s+check\b")
 _BD = re.compile(r"\bbd\s+(?:hooks\s+run|dolt\s+push|sync)\b")
 # Git LFS uploads its objects from its own pre-push hook, which prek replaces: a hook that runs it is not a second gate.
@@ -93,11 +95,12 @@ def no_tests_at_commit(ctx: Context) -> Finding:
     config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
-    slow = [h for h in hooks_in(config) if h.at_commit and _TESTS.search(h.entry)]
+    slow = [h for h in hooks_in(config) if h.at_commit and _TESTS.search(_KEYED_TESTS.sub("", h.entry))]
     if slow:
         return failing(
             f"a commit-time hook runs tests: {_named(slow)}",
-            "set `stages: [pre-push]` on it, or delete it: the pre-push `gate` hook runs `just check`; commit hooks stay format and lint",
+            "set `stages: [pre-push]` on it, or delete it: the pre-push `gate` hook runs `just check`; commit hooks stay format and lint "
+            "(`blueprint gate test` and `just test` are allowed: they skip a unit whose inputs already passed)",
         )
     return passing("no commit-time hook runs tests or the gate")
 
@@ -202,3 +205,23 @@ def parses(ctx: Context) -> Finding:
             "prek parses the whole file or runs nothing",
         )
     return passing("every entry, name and args value is readable YAML")
+
+
+# The hooks whose entry the recipe owns: the rest of a hook config is the consumer's.
+_RECIPE_OWNED = ("blueprint-hook", "gate")
+
+
+@check("hooks.entry-is-the-recipe", "the blueprint-hook and gate entries are the recipe's, so a hand edit shows as drift")
+def entry_is_the_recipe(ctx: Context) -> Finding:
+    """The recipe is written once; an entry edited since (the gate as bare `just check`, which has no pre-push skip) drifts silently."""
+    config = hook_config.read(ctx)
+    if config is None:
+        return not_applicable(_NONE)
+    shipped = {h.id: h.entry for h in hooks_in(hook_config.recipe_text(ctx.repo)) if h.id in _RECIPE_OWNED}
+    drifted = [(h, shipped[h.id]) for h in hooks_in(config) if h.id in shipped and h.entry != shipped[h.id]]
+    if drifted:
+        return failing(
+            "a hook entry differs from the recipe: " + "; ".join(f"{h.id} (line {h.line}) should be `{want}`" for h, want in drifted),
+            "restore the recipe's entry, or delete the hook and run `blueprint apply` to write it again",
+        )
+    return passing("the recipe-owned hook entries are the recipe's")
