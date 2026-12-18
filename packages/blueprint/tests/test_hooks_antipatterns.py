@@ -46,7 +46,7 @@ def _rows(repo: Repo, config: str | None) -> dict[str, tuple[Verdict, str]]:
 def test_a_lean_config_passes_every_hook_checkpoint(repo: Repo) -> None:
     rows = _rows(repo, _GOOD)
     assert {v for v, _ in rows.values()} == {Verdict.PASSING}
-    assert len(rows) == 6
+    assert len(rows) == 7
 
 
 def test_a_repo_without_a_hook_config_has_nothing_to_judge(repo: Repo) -> None:
@@ -60,6 +60,17 @@ def test_tests_at_commit_fail_and_name_the_line(repo: Repo, entry: str) -> None:
     assert verdict is Verdict.FAILING
     assert "slow" in evidence
     assert "line 16" in evidence
+
+
+@pytest.mark.parametrize("entry", ["uv run blueprint gate test", "uv run --project backend blueprint gate test", "just test"])
+def test_the_keyed_test_entry_is_allowed_at_commit(repo: Repo, entry: str) -> None:
+    """`blueprint gate test` skips a unit whose inputs already passed, so it is the cheap way to test at commit."""
+    assert _rows(repo, _GOOD + _hook("keyed", entry))["hooks.no-tests-at-commit"][0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("entry", ["just test-all", "uv run blueprint gate test && uv run pytest -q"])
+def test_the_whole_suite_stays_rejected_at_commit(repo: Repo, entry: str) -> None:
+    assert _rows(repo, _GOOD + _hook("slow", entry))["hooks.no-tests-at-commit"][0] is Verdict.FAILING
 
 
 def test_a_hook_without_stages_runs_at_commit(repo: Repo) -> None:
@@ -179,3 +190,25 @@ def test_an_unquoted_colon_space_in_an_entry_fails_and_names_the_line(repo: Repo
 def test_a_quoted_entry_with_a_colon_is_readable(repo: Repo) -> None:
     config = _GOOD + _hook("ok", "\"sh -c 'echo FAILED: now'\"")
     assert _rows(repo, config)["hooks.parses"][0] is Verdict.PASSING
+
+
+_RECIPE_GATE = "uv run python -m gate_runner pre-push --gate check -- uv run just check"
+
+
+def test_a_hook_entry_hand_edited_away_from_the_recipe_is_drift(repo: Repo) -> None:
+    config = _GOOD.replace(_RECIPE_GATE, "uv run just check")
+    verdict, evidence = _rows(repo, config)["hooks.entry-is-the-recipe"]
+    assert verdict is Verdict.FAILING
+    assert "gate" in evidence
+    assert _RECIPE_GATE in evidence
+
+
+def test_a_hook_entry_that_is_the_recipe_passes_and_other_hooks_are_free(repo: Repo) -> None:
+    assert _rows(repo, _GOOD + _hook("mine", "uv run my-lint"))["hooks.entry-is-the-recipe"][0] is Verdict.PASSING
+
+
+def test_the_recipe_entry_names_the_project_in_a_module_folder(repo: Repo) -> None:
+    repo.write("backend/pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    plain = _rows(repo, _GOOD)["hooks.entry-is-the-recipe"]
+    assert plain[0] is Verdict.FAILING
+    assert "uv run --project backend python -m gate_runner" in plain[1]
