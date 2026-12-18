@@ -1,5 +1,12 @@
 # settings-base
 
+**Shim: this package is now `layered_config.env`.** Same names, same behavior; `settings_base` only re-exports them for consumers that
+still import it. New code: `from layered_config.env import ...` (depends on `layered-config`).
+
+**Default view:** the re-exported names below.
+
+**Opt-ins:** none.
+
 **Stop re-deriving the same three chores in every app's `settings.py`.** The schema
 (fields, defaults, which are secret) belongs to your app; the plumbing does not.
 

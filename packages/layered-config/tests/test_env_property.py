@@ -1,4 +1,4 @@
-"""Property-based tests, additive on top of test_settings_base.py.
+"""Property-based tests, additive on top of test_env.py.
 
 See docs/runbooks/property-based-testing.md for the convention this follows and why.
 Covers the two invariant-bearing functions: ${VAR} interpolation (including a
@@ -16,7 +16,8 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from pydantic_settings import BaseSettings
-from settings_base import SecretStrippingYamlSource, resolve_env_refs
+
+from layered_config.env import SecretStrippingYamlSource, resolve_env_refs
 
 _VAR_NAME = st.text(alphabet=string.ascii_uppercase + "_", min_size=1, max_size=8).filter(lambda s: s[0] != "_" or len(s) > 1)
 _PLAIN_TEXT = st.text(alphabet=string.printable, max_size=40)
@@ -50,7 +51,7 @@ def test_property_unset_var_left_literal(name: str) -> None:
 @settings(max_examples=200)
 def test_property_no_refs_is_identity(text: str) -> None:
     """Invariant: a string with no ${...} pattern passes through unchanged."""
-    from settings_base import _ENV_REF_RE  # noqa: PLC0415
+    from layered_config.env import _ENV_REF_RE  # noqa: PLC0415
 
     if not _ENV_REF_RE.search(text):
         assert resolve_env_refs(text) == text

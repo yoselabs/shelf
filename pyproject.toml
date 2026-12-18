@@ -45,7 +45,7 @@ any-plan = { workspace = true }
 mcp-app = { workspace = true }
 any-pipeline = { workspace = true }
 any-versioned = { workspace = true }
-# layered-config is standalone (pydantic only).
+# layered-config is standalone (pydantic, pydantic-settings).
 layered-config = { workspace = true }
 any-printable = { workspace = true }
 # the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.

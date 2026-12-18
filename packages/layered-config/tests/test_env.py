@@ -1,4 +1,4 @@
-"""settings-base — package-level unit tests.
+"""layered_config.env — package-level unit tests.
 
 Covers ${VAR} interpolation, optional-config-path resolution, and the
 secret-stripping YAML source.
@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from settings_base import (
+
+from layered_config.env import (
     ConfigOverrideError,
     SecretsFileModeError,
     SecretsFileSource,

@@ -7,4 +7,4 @@ why = "a2web configures from A2WEB_* env vars plus an optional YAML file, with $
 needs = "resolve_env_refs(value) for ${VAR} expansion, resolve_config_path(env_var, default) for the file-gated path, and SecretStrippingYamlSource(exclude=...) to drop the caller-named secret fields from the YAML layer."
 sponsor = "yoselabs"
 requester = "a2web"
-status = "active"          # active | retired
+status = "retired"         # active | retired (a2web is deprecated, owner 2026-12-18)
