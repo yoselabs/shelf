@@ -21,7 +21,7 @@ _ROW = "stack.python-uv.locked-parity"
 @pytest.fixture(autouse=True)
 def advertised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     file = tmp_path / "advertised.toml"
-    file.write_text('[tools]\nruff = "0.17.6"\npyrefly = "1.5.2"\n', encoding="utf-8")
+    file.write_text('[[tool]]\nname = "ruff"\nversion = "0.17.6"\n[[tool]]\nname = "pyrefly"\nversion = "1.5.2"\n', encoding="utf-8")
     monkeypatch.setattr(locked_parity, "_ADVERTISED", file)
 
 

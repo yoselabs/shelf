@@ -23,24 +23,24 @@ _ADVERTISED = Path(__file__).resolve().parent.parent.parent / "tool_versions.tom
 
 
 def _advertised() -> dict[str, str]:
-    tools = tomllib.loads(_ADVERTISED.read_text(encoding="utf-8")).get("tools", {})
-    return {canonical_name(str(name)): str(version) for name, version in tools.items()}
+    rows = tomllib.loads(_ADVERTISED.read_text(encoding="utf-8")).get("tool", [])
+    return {canonical_name(str(r["name"])): str(r["version"]) for r in rows}
 
 
-def _applies(profile: Profile) -> bool:
+def _on_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-def _locked(ctx: Context) -> dict[str, str]:
+def _lock_versions(ctx: Context) -> dict[str, str]:
     raw = ctx.toml(ctx.py(uv_files.LOCK)).get("package")
     packages = raw if isinstance(raw, list) else []
     return {canonical_name(str(p["name"])): str(p["version"]) for p in packages if isinstance(p, dict) and "name" in p and "version" in p}
 
 
-@check_each(_ID, _STATEMENT, applies=_applies, layer="stack")
+@check_each(_ID, _STATEMENT, applies=_on_python_uv, layer="stack")
 def locked_parity(ctx: Context) -> list[Sub]:
     """Compare each advertised tool the lock holds with its advertised version."""
-    locked = _locked(ctx)
+    locked = _lock_versions(ctx)
     held = {name: version for name, version in _advertised().items() if name in locked}
     if not held:
         return [Sub("stack/python-uv", _ID, _STATEMENT, not_applicable("uv.lock locks none of the advertised tools"))]
