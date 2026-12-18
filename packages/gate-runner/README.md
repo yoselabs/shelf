@@ -61,9 +61,11 @@ stages); a .NET one would wrap `dotnet test`.
 python -m gate_runner steps --runner just guard lint typecheck test      # each name is a recipe the runner is asked to run
 ```
 
-Runs every step at once, each into its own log, then prints the `skipped ...` lines the steps printed, the log of each failed step, one
-timing line (`gate: guard 0s · lint 2s ⚠ over 1s · test 9s ✗ -- total 9s`), a warning when the whole gate went over its budget, and the names
-that failed (exit 1). `GATE_STEP_BUDGET` (default 60) and `GATE_BUDGET` are seconds (without it the gate budget is measured: the p90 of the last 20 runs of the same steps plus 25%, silent without 5 such runs). A step reaches the terminal while its output
+Runs every step at once, each into its own log, and prints little (an agent reads it, tokens are the cost): green is one line,
+`gate ok: 13 steps (2 skipped), 142s`; red is per failed step `FAIL lint (exit 1) 2s | log PATH` (plus its pytest `FAILED ...` ids) and
+`gate FAIL: lint (1 of 13 steps), 142s` (exit 1). A gate queued for the machine-wide slot says so once, then every 5 minutes, naming the
+holder, and `gate: got the gate slot after Ns` when it gets it. `GATE_VERBOSE=1` brings back the long form: header, one line per step as it
+starts and ends, heartbeats, the head and tail of each failed log, one line per step at the end, the budget warning. `GATE_STEP_BUDGET` (default 60) and `GATE_BUDGET` are seconds (without it the gate budget is measured: the p90 of the last 20 runs of the same steps plus 25%, silent without 5 such runs). A step reaches the terminal while its output
 goes to its log through the descriptor in `GATE_NOTICE_FD` (a test slot's "waiting" line uses it). Because each name stays a recipe in the
 justfile, the gate graph still reads its edges.
 

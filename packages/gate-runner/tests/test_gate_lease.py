@@ -49,29 +49,30 @@ def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path
     assert "got the gate slot after" in said[1]
 
 
-def test_a_long_wait_ticks_a_short_line_with_the_seconds_waited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("gate_runner.gate_lease.TICK_WAIT_NOTICE", 0.1)
+def test_a_long_wait_says_nothing_between_the_notices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint secrets lint-changed")
     threading.Timer(0.6, first.release).start()
     _, said = _hold(tmp_path)
-    ticks = [line for line in said if line.startswith("gate: still waiting for the gate slot")]
-    assert len(ticks) >= 2
-    assert "gate in /other (branch b)" in ticks[0]
-    assert "blueprint" not in ticks[0]
-    assert "s," in ticks[0]
-    assert len(ticks[0]) < 120
+    assert [line.split(",")[0].split(":")[0] for line in said] == ["gate", "gate"]  # the notice, then "got the gate slot"
+    assert not any("still waiting" in line for line in said)
+
+
+def test_a_wait_repeats_its_notice_only_every_repeat_interval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("gate_runner.gate_lease.REPEAT_WAIT_NOTICE", 0.25)
+    first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b)")
+    threading.Timer(0.8, first.release).start()
+    _, said = _hold(tmp_path)
+    notices = [line for line in said if "waiting for a gate slot" in line]
+    assert 2 <= len(notices) <= 4
+    assert "gate in /other (branch b)" in notices[0]
 
 
 def test_a_waiting_gate_names_the_holder_by_its_agent_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("gate_runner.gate_lease.TICK_WAIT_NOTICE", 0.1)
     who = 'Claude session "Fix - the gate" (7e30e21f)'
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint", meta={"holder": who})
     threading.Timer(0.6, first.release).start()
     _, said = _hold(tmp_path)
     assert f"held by {who}, gate in /other (branch b)" in said[0]
-    ticks = [line for line in said if line.startswith("gate: still waiting for the gate slot")]
-    assert ticks
-    assert ticks[0].endswith(f"held by {who}")
 
 
 def test_a_gate_writes_its_holder_where_waiters_read_it(tmp_path: Path) -> None:
