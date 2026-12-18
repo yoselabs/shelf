@@ -28,28 +28,15 @@ Stack-neutral. The stack file names the tools.
 
 ## Where a test goes
 
-| the behaviour is | the test is | it goes in |
-|---|---|---|
-| something an actor does or sees | a scenario | `{{scenario_dir}}` |
-| one function's logic or a single-call rule | a unit test, table-style | `{{unit_dir}}`, mirroring the source path |
-| a shelf package's own contract | that package's tests, in the shelf | never here; one wiring scenario here |
-| an architecture rule | the architecture check ([architecture.md](architecture.md)) | `{{architecture_dir}}` |
+- Actor-visible behaviour → scenario in `{{scenario_dir}}`.
+- One function's rule → table-style unit test in `{{unit_dir}}`, mirroring the source path.
+- Architecture rule → `{{architecture_dir}}` ([architecture.md](architecture.md)).
+- A shelf package's own contract → that package's tests; here one wiring scenario.
 
 ## Slow tests
 
-A test costing seconds (a real build, a wheel, a browser) gets the `slow` marker. Per-commit pass: left out; a second pass
-runs it only for a suite whose key changed since it last passed (editing the test or code it reaches; docs-only → none).
-Release run: always.
-
-| run | what runs | how |
-|---|---|---|
-| `just check` | every test but `slow`; plus the `slow` tests of each suite whose key changed since they last passed | `[tool.blueprint.test] marks = "not slow"` in `pyproject.toml` (never pytest's `addopts`: `check-all` would skip them too) |
-| `just check-all` | every test, `slow` too, with the coverage floor | `test-all` ignores `marks` |
-| only the slow ones | `just test-all -m slow` (floor off: a partial run can't meet a whole-repo floor) | arguments go to pytest |
-| a name | `just test -k name`, `just test -m "not net"` | the later `-m` wins over the configured one |
-
-`test` and `test-all` take pytest's arguments. A run with arguments is an override → writes **no receipts** (a later plain run
-would skip a unit nobody ran in full).
+`slow` marker for seconds-long tests (real build, wheel, browser). `just check` skips them unless their suite's key changed;
+`just check-all` runs all. Arguments to `just test` / `test-all` are an override → no receipts.
 
 ## Don't
 

@@ -1,17 +1,7 @@
-<!-- rendered by `blueprint gate render` sha256=bd623bd26071cefe: never edit -->
+<!-- rendered by `blueprint gate render` sha256=409f8f932aba0bda: never edit -->
 # Working with agents
 
-Session start → handoff, for agents and people.
-
-## Session loop
-
-1. Read AGENTS.md, then only the `docs/agents/` files its table triggers.
-2. `bd ready` → pick one bead → `bd update <id> --claim` as the first write.
-3. Read the bead's acceptance criteria. None → ask, don't guess.
-4. Test first ([testing.md](testing.md)); touch only files the bead needs.
-5. `just check` green ([gate.md](gate.md)).
-6. `bd close <id> --reason "..."`. New work found → a new bead.
-7. Report: files changed, gate result, bead state, next command.
+Rules for agents and people, session start to handoff. Not-ready states and `bd` traps: [issue-tracker.md](issue-tracker.md).
 
 ## Worktrees: one agent, one checkout
 
@@ -28,16 +18,6 @@ edits while it runs; another agent's write to the same folder meanwhile is lost 
 | sync | ≥ daily: rebase on main; merge finished slices the same day. No worktree a day out of step with main either way (`agents.worktrees-in-sync`); long task → small merged steps. Behind → `git merge origin/main` (a merge in progress counts). Unmerged work → land it |
 
 Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git add -A` reaches another tree.
-
-## Beads: three "not ready" states
-
-| situation | use |
-|---|---|
-| Waiting on another bead | `bd dep add <id> <blocker> --type blocks` (stays open; `bd blocked` lists it) |
-| Shelved, nothing blocking | `bd defer <id> --reason "<the trigger>"`; no named trigger = incomplete |
-| Waiting on a person or access, no bead | `bd update <id> --status blocked` + a comment naming what is needed |
-
-Never invent a blocker bead for "not started". Commands: [issue-tracker.md](issue-tracker.md).
 
 ## Rules
 
@@ -63,13 +43,3 @@ actions, tickets, branch, exclusions, duration. Never assume one. A grant the ow
   pushed", not "done".
 - The owner narrows or revokes any time ("stop at commit", "no more pushes") → drop to the narrower scope at once.
 - The runtime refuses an action the grant covers → stop and report the refusal; do not look for another route.
-
-## After a blueprint run
-
-- Survey: copy the questions of `survey.toml` (installed blueprint package) to `docs/blueprint/survey.md`, one table per
-  section (`id | question | answer | evidence`). Answer every row from the file's closed `answers` set, with one line of
-  evidence. A row with no answer, or a non-yes with no evidence → not done.
-- Answer as a critic of the run: a "yes" without evidence is a "partly".
-- A gap in blueprint (no profile, no checkpoint) → one bead in the shelf repo, `blueprint lacks: <what>`. Never patch
-  blueprint from this repo.
-- Tell the owner the survey path in one line, to relay to the shelf.
