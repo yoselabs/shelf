@@ -40,6 +40,7 @@ def candidates(repo: Path) -> dict[str, str]:
         return {}
     found: dict[str, str] = {}
     for name in _recoverable(repo, legacy) if legacy else []:
+        # lossy-ok: display: the plan only shows this text; apply deletes the file, git HEAD keeps the bytes
         old = (repo / name).read_text(encoding="utf-8", errors="replace").splitlines()
         lines = list(difflib.unified_diff(old, rendered.get(name, "").splitlines(), f"a/{name}", f"b/{name}", lineterm=""))
         hidden = len(lines) - _SHOWN_LINES

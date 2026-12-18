@@ -159,15 +159,12 @@ _SETTINGS = ".claude/settings.json"
 
 def _session_start_hook(ctx: Context) -> Fix | None:
     """The SessionStart hook that runs the workspace init (`agents.workspace-init-hook`): added to the settings the repo has, never
-    replacing what is there; a settings file that is not a JSON object is left to its owner."""
+    replacing what is there; a settings file of another shape is left to its owner."""
     entry = {"hooks": [{"type": "command", "command": workspace_init.HOOK_COMMAND}]}
     target = ctx.repo / _SETTINGS
     if not target.is_file():
         return Fix(creates={_SETTINGS: json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"})
-    try:
-        loaded = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
     if (
         not isinstance(loaded, dict)
         or not isinstance(loaded.get("hooks", {}), dict)
