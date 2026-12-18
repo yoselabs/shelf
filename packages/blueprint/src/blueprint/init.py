@@ -32,6 +32,7 @@ from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.runner import run as audit_run
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -78,7 +79,7 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     tool = data.get("tool", {})
     tool = tool if isinstance(tool, dict) else dict[str, object]()
     chunks: dict[str, str] = {}
-    if "ruff" not in tool and not any((repo / n).is_file() for n in (".ruff.toml", "ruff.toml")):
+    if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
         select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
         chunks["tool.ruff.lint"] = f"[tool.ruff.lint]\nselect = {select}\nignore = {ignore}\n"
     if "pyrefly" not in tool and not (repo / "pyrefly.toml").is_file():
