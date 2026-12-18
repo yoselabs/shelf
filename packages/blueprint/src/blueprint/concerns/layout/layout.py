@@ -1,7 +1,8 @@
-"""`layout.stacks-in-own-folders`: with two code bases the root holds repo-level files only (ADR 0034).
+"""`layout.stacks-in-own-folders`: the repo is one service at its root or many services in folders (ADR 0034, 0043).
 
-One code base stays at the root. Two code bases each live in a folder named `backend/` or `frontend/`: a Python, .NET, Go or Rust code
-base is the backend, a node one the frontend. A node folder that only runs build tools (`node-tooling`) is a tool, not a code base.
+One code base stays at the root: in a folder it fails (the root is the service). Two code bases each live in a folder named
+`backend/` or `frontend/`: a Python, .NET, Go or Rust code base is the backend, a node one the frontend.
+A node folder that only runs build tools (`node-tooling`) is a tool, not a code base.
 """
 
 from __future__ import annotations
@@ -23,7 +24,9 @@ if TYPE_CHECKING:
     from blueprint.model import Profile
 
 _ID = "layout.stacks-in-own-folders"
-_STATEMENT = "with two code bases the root holds repo-level files only: each lives in backend/ or frontend/ (ADR 0034)"
+_STATEMENT = (
+    "one code base is the repo root; two or more each live in backend/ or frontend/, the root holding repo-level files only (ADR 0034)"
+)
 _NODE = frozenset({"node"})
 _TOOLS = frozenset({"node-tooling"})
 # Root folders that are never a code base's own: they belong to the repo (docs, deploy, per-repo tooling folders).
@@ -112,6 +115,13 @@ def judge(ctx: Context) -> Finding:
         return not_applicable("no code base detected: there is no layout to judge")
     if len(bases) == 1:
         stack, folder = bases[0]
+        if folder != ".":
+            return failing(
+                f"one code base ({stack}) in {folder}/: with one stack the repo root is the service, a folder is a layer for nothing",
+                f"move {folder}/'s contents to the repo root (`git mv {folder}/<each> .`), then `uv run blueprint gate render` and fix "
+                "each path the move breaks; two code bases would each live in backend/ and frontend/",
+                FixedBy.OWNER,
+            )
         return passing(f"one code base ({stack}), at {'the repo root' if folder == '.' else folder + '/'}")
     misplaced = [(s, f) for s, f in bases if f != _wanted(s)]
     if not misplaced:

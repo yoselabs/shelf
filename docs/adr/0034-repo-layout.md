@@ -32,3 +32,4 @@ Owner decision 2026-11-28 (bead shelf-e722; a2kay is the first repo to move).
 ## History
 
 - 2026-11-28: decided by the owner; a2kay (Python at root + `ui/`) is the reference case.
+- 2026-12-18: amended by ADR 0043: one code base is the root and never sits in a folder; each service is judged on its own.

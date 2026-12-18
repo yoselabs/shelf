@@ -40,6 +40,32 @@ def test_one_code_base_at_the_root_passes(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.PASSING
 
 
+def test_one_code_base_in_backend_fails_and_says_to_move_it_to_the_root(repo: Repo) -> None:
+    """Owner 2026-12-18 (shelf-nbmm.112): one stack means the root is the service; `backend/` alone is a folder for nothing."""
+    _python(repo, "backend/")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "one code base (python-uv) in backend/" in row.evidence
+    assert "repo root" in row.remediation
+
+
+def test_a_tooling_only_package_json_is_no_stack(repo: Repo) -> None:
+    """devDependencies only, no dev or start script, no framework: a tool at the root beside backend/ and frontend/."""
+    _python(repo, "backend/")
+    _node(repo, "frontend")
+    repo.write("package.json", json.dumps({"name": "repo", "devDependencies": {"prettier": "3"}, "scripts": {"format": "prettier ."}}))
+    row = _row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_a_package_json_with_a_dev_script_is_a_stack(repo: Repo) -> None:
+    _python(repo, "backend/")
+    repo.write("package.json", json.dumps({"name": "web", "devDependencies": {"vite": "6"}, "scripts": {"dev": "vite"}}))
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "node at the repo root" in row.evidence
+
+
 def test_a_node_tool_beside_the_one_code_base_passes(repo: Repo) -> None:
     _python(repo)
     _node(repo, ".", _TOOL)
