@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from blueprint import hook_config
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 from blueprint.projects import discover
+from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -49,7 +50,7 @@ _DEPLOY_EDITS = (
 
 # (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)
 _CACHES: tuple[tuple[tuple[str, ...], str, str, tuple[str, ...]], ...] = (
-    (("tool", "ruff"), "cache-dir", ".cache/ruff", ("ruff.toml", ".ruff.toml")),
+    (("tool", "ruff"), "cache-dir", ".cache/ruff", RUFF_CONFIG_FILES),
     (("tool", "coverage", "run"), "data_file", ".cache/coverage", (".coveragerc",)),
 )
 

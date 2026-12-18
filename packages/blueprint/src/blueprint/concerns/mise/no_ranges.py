@@ -17,15 +17,14 @@ from typing import TYPE_CHECKING
 
 from blueprint.concerns.mise.tool_pins import exact_version, floored
 from blueprint.model import check, failing, not_applicable, passing, toml_table
+from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _FLOOR = re.compile(r"^>=\s*\d")
 # Config files of other tools: never a mise config, so never opened.
-_NOT_MISE = frozenset(
-    {"pyproject.toml", "Cargo.toml", "uv.toml", "ruff.toml", ".ruff.toml", "pyrefly.toml", "blueprint.toml", "rustfmt.toml"}
-)
+_NOT_MISE = frozenset({"pyproject.toml", "Cargo.toml", "uv.toml", *RUFF_CONFIG_FILES, "pyrefly.toml", "blueprint.toml", "rustfmt.toml"})
 _SHOWN = 6
 _SPEC_TYPES = frozenset({str, dict, list})
 _WHY = (

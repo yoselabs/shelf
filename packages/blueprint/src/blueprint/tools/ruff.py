@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 # ruff reads the first of these that is a config, and that one whole, never a merge (probed with `ruff check --show-settings`).
 FILES = (".ruff.toml", "ruff.toml", "pyproject.toml")
+# The two that are ruff's own files: pyproject.toml also holds other tools' settings.
+CONFIG_FILES = FILES[:2]
 
 
 @dataclass(frozen=True)
