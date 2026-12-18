@@ -1,7 +1,7 @@
 ---
 id: 0024
 title: mise pins every repo tool, locked
-statement: Tools with no native channel (uv, just, prek, bd, gitleaks, rg, ast-grep, editors) are pinned exactly in mise.toml, locked in mise.lock; a tool the stack ships (ruff, pyrefly, pnpm-run JS tools) is a locked dev dependency, never fetched at gate time; agent CLIs are never pinned, git gets a floor.
+statement: Tools with no native channel are pinned exactly in mise.toml, locked; a stack-native tool is a locked dev dependency, never fetched at gate time.
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
