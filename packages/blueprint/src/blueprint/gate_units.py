@@ -358,7 +358,7 @@ def keys(repo: Path, config: Config) -> dict[str, str]:
 
 def _read_files(repo: Path, glob: str) -> list[Path]:
     """The files one `reads` glob matches, without the folders `paths` skip (`__pycache__`, `node_modules`, ...)."""
-    return [f for f in repo.glob(_files_glob(glob)) if f.is_file() and not _SKIP_PARTS & set(f.relative_to(repo).parts)]
+    return [f for f in sorted(repo.glob(_files_glob(glob))) if f.is_file() and not _SKIP_PARTS & set(f.relative_to(repo).parts)]
 
 
 def _files_glob(glob: str) -> str:
