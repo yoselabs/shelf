@@ -1378,6 +1378,7 @@ repo-tests = "tests"
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
 "test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
 "test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
+"test_roadmap.py" = ["tools/*"]
 "test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
 "test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
 "test_shelf_discovery_on_this_repo.py" = ["packages/*"]

@@ -54,6 +54,23 @@ tag-check:
 version-watch *args:
     uv run python tools/version_watch/version_watch.py {{ args }}
 
+# The beads roadmap as a live local web page (tools/roadmap): starts the server once, opens the browser. Pid in .cache/roadmap.pid.
+[script('bash')]
+tasks:
+    mkdir -p .cache
+    if [ -f .cache/roadmap.pid ] && kill -0 "$(cat .cache/roadmap.pid)" 2>/dev/null; then
+        echo "roadmap already running"
+    else
+        nohup python3 -I tools/roadmap/roadmap.py --port 3100 > .cache/roadmap.log 2>&1 &
+        sleep 1
+    fi
+    open http://127.0.0.1:3100
+
+# Stops the roadmap server started by tasks.
+[script('bash')]
+tasks-stop:
+    if [ -f .cache/roadmap.pid ]; then kill "$(cat .cache/roadmap.pid)" 2>/dev/null || true; rm -f .cache/roadmap.pid; echo stopped; else echo "not running"; fi
+
 # Per consumer repo: blueprint pin lag, exceptions, CI left over (constitution Article XI). Files only; not part of `check`.
 fleet-report *args:
     uv run python tools/fleet_report/fleet_report.py {{ args }}
