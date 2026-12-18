@@ -1,4 +1,4 @@
-"""The `stack.python-uv.locked-parity` row: a locked tool version equals the advertised one, or the row names the exact remedy."""
+"""The `stack.python-uv.locked-parity` row: a locked tool version is no lower than the advertised one, or the row names the exact remedy."""
 
 from __future__ import annotations
 
@@ -38,7 +38,16 @@ def test_matching_versions_pass(repo: Repo) -> None:
     assert _row(repo, {"ruff": "0.17.6", "pyrefly": "1.5.2", "other": "1"}).verdict is Verdict.PASSING
 
 
-def test_a_differing_version_fails_with_the_exact_remedy(repo: Repo) -> None:
+def test_a_version_ahead_of_the_advertised_one_passes(repo: Repo) -> None:
+    assert _row(repo, {"ruff": "0.18.0", "pyrefly": "1.10.0"}).verdict is Verdict.PASSING
+
+
+def test_numeric_segments_compare_as_numbers_not_text(repo: Repo) -> None:
+    assert _row(repo, {"ruff": "0.17.10", "pyrefly": "1.5.2"}).verdict is Verdict.PASSING
+    assert _row(repo, {"ruff": "0.9.9", "pyrefly": "1.5.2"}).verdict is Verdict.FAILING
+
+
+def test_a_lower_version_fails_with_the_exact_remedy(repo: Repo) -> None:
     row = _row(repo, {"ruff": "0.16.0", "pyrefly": "1.5.2"})
     assert row.verdict is Verdict.FAILING
     assert "ruff 0.16.0 (advertised 0.17.6)" in row.evidence

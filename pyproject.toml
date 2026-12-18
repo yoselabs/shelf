@@ -1384,6 +1384,7 @@ repo-tests = "tests"
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
 "test_tag_check.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
+"test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]
 "test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 
