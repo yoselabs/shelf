@@ -24,7 +24,7 @@ expires = 2027-01-01
 decided_by = "owner"
 
 [agents]
-core = "src/"
+layer_config = "src/"
 """
 PYPROJECT = """[project]
 name = "x"
@@ -93,7 +93,7 @@ def test_an_unknown_nested_key_is_named(tmp_path: Path, state: str, pyproject: s
 
 
 def test_an_agents_value_no_template_uses_is_named(tmp_path: Path) -> None:
-    found = config.problems(_repo(tmp_path, STATE.replace('core = "src/"', 'core = "src/"\ncroe = "typo"')))
+    found = config.problems(_repo(tmp_path, STATE.replace('layer_config = "src/"', 'layer_config = "src/"\ncroe = "typo"')))
     assert [p for p in found if p.startswith(".config/blueprint.toml: `agents.croe`")]
 
 
