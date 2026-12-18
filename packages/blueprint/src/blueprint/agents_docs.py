@@ -189,15 +189,31 @@ def _ours(current: str, text: str) -> bool:
     return (current.startswith(HEADER) and not _edited(current)) or current in {body, _LEGACY_HEADER + body}
 
 
-def _require_legacy_reconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> None:
+def _legacy_unreconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> list[str]:
+    """The docs among `paths` with a legacy header whose body is not exactly what renders: an edit cannot be told from an update."""
+    found: list[str] = []
     for path in sorted(paths):
         current = _read_doc(repo, path)
         if current is None or not current.startswith(_LEGACY_HEADER):
             continue
         if path in texts and _ours(current, texts[path]):
             continue
-        message = f"cannot write agent doc {path}: {_LEGACY_DRIFT}"
-        raise ModuleNotFoundError(message, path=path)
+        found.append(path)
+    return found
+
+
+def legacy_docs(repo: Path) -> list[str]:
+    """Every agent doc `preflight` refuses for a legacy header (the plan reconciles them: delete, then render)."""
+    if not agents_block.on(repo):
+        return []
+    texts, missing = rendered(repo)
+    return _legacy_unreconciled(repo, texts, set(texts) | set(missing) | set(_unlinked(repo, set(texts) | set(missing))))
+
+
+def _require_legacy_reconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> None:
+    if blocked := _legacy_unreconciled(repo, texts, paths):
+        message = "".join(f"cannot write agent doc {path}: {_LEGACY_DRIFT}\n" for path in blocked).rstrip("\n")
+        raise ModuleNotFoundError(message, path=blocked[0])
 
 
 def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:

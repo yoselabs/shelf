@@ -4,9 +4,11 @@ keeps the repo's own config, refuses a changed plan and uncommitted work in file
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import TYPE_CHECKING
 
-from blueprint import render, shelf_sources, status, upgrade_steps
+import pytest
+from blueprint import render, shelf_sources, status, upgrade, upgrade_steps, workspace_init
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
@@ -15,7 +17,6 @@ from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -69,6 +70,7 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
 
 
+@pytest.mark.slow(budget=45, reason="two applies on a real python repo, each audits with real tool probes and renders the parts")
 def test_an_apply_when_nothing_is_stale_writes_nothing(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -143,3 +145,120 @@ def test_current_shelf_pins_add_nothing_to_the_plan(repo: Repo, monkeypatch: pyt
     _pinned(repo, "blueprint-v1")
     found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
     assert not any("shelf pins" in step for step in found.writes)
+
+
+_LEGACY = "check:\n    echo the old hand-copied base\n"
+_BASE = ".config/blueprint/base.just"
+
+
+def _legacy_part(repo: Repo, *, committed: bool = True) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.write(_BASE, _LEGACY)
+    if committed:
+        repo.commit()
+
+
+def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(repo: Repo) -> None:
+    """shelf-nbmm.141: apply refused (exit 2) the very parts its plan listed; the fix is known: delete the part, render it."""
+    _legacy_part(repo)
+    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    assert any(step.startswith(f"reconcile legacy part {_BASE}") for step in found.writes)
+    assert not any("legacy part, cannot tell" in line for line in found.drift)
+    assert any(label == f"reconcile {_BASE}" and "the old hand-copied base" in diff for label, diff in found.reconciles)
+    done = _apply(repo, found.digest)
+    assert "cannot write rendered parts" not in done.stderr
+    assert done.returncode in {0, 1}, done.stderr
+    assert (repo.root / _BASE).read_text().startswith("# rendered by `blueprint gate render`")
+    assert _LEGACY not in (repo.root / _BASE).read_text()
+    assert not any("legacy part" in step for step in _build(repo).writes)
+
+
+def test_the_plan_text_shows_the_reconcile_diff(repo: Repo) -> None:
+    _legacy_part(repo)
+    shown = run_cli(["--repo", str(repo.root)], cwd=repo.root).stdout
+    assert f"reconcile {_BASE}:" in shown
+    assert "-    echo the old hand-copied base" in shown
+
+
+def test_a_legacy_part_git_does_not_hold_is_blocked_with_the_step_and_apply_offers_no_write_of_it(repo: Repo) -> None:
+    _legacy_part(repo, committed=False)
+    found = _build(repo)
+    assert not any("legacy part" in step for step in found.writes)
+    shown = run_cli(["--repo", str(repo.root)], cwd=repo.root).stdout
+    assert f"blocked: {_BASE}" in shown
+    assert "Next: blocked" in shown
+    assert (repo.root / _BASE).read_text() == _LEGACY
+
+
+def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    render.write(repo.root)
+    (repo.root / _BASE).write_text((repo.root / _BASE).read_text() + "\nmine:\n    echo mine\n")
+    repo.commit()
+    assert not any("reconcile" in step for step in _build(repo).writes)
+
+
+def _build(repo: Repo) -> status.Status:
+    return status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+
+
+def test_apply_prints_what_it_wrote_once_and_never_claims_nothing_after_writing(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+    _pinned(repo, "blueprint-v0")
+    status.apply(repo.root, repo.env, _build(repo).digest)
+    out = capsys.readouterr().out
+    assert out.count("wrote ") >= 1
+    assert "apply: wrote nothing" not in out
+
+
+def test_a_repo_with_a_failing_row_is_not_current(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.commit()
+    _apply(repo, _digest(repo))
+    found = _build(repo)
+    assert any(r.verdict.is_bad for r in found.run.rows)
+    assert found.state == "failing"
+    assert run_cli(["--repo", str(repo.root)], cwd=repo.root).returncode == 1
+
+
+def test_apply_exits_nonzero_while_a_row_still_fails(repo: Repo) -> None:
+    _python(repo)
+    assert _apply(repo, _digest(repo)).returncode == 1
+
+
+def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write(".claude/settings.json", '{"permissions": {"allow": ["Bash(ls)"]}}\n')
+    repo.commit()
+    found = _build(repo)
+    assert any(row_id == "agents.workspace-init-hook" for row_id, _ in found.diffs)
+    _apply(repo, found.digest)
+    settings = json.loads((repo.root / ".claude/settings.json").read_text())
+    assert settings["permissions"] == {"allow": ["Bash(ls)"]}
+    commands = [h["command"] for entry in settings["hooks"]["SessionStart"] for h in entry["hooks"]]
+    assert commands == [workspace_init.HOOK_COMMAND]
+    rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
+    assert rows["agents.workspace-init-hook"].is_bad is False
+
+
+def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ogy proof 2026-12-18: `shelf pins: cannot be read` read as a change; the plan must call it blocked and not approve it."""
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.commit()
+    monkeypatch.setattr(upgrade, "pending", lambda *_args: "blocked entry pyproject.toml: a dependency was removed (use verbs)")
+    found = _build(repo)
+    assert any(line.lstrip().startswith("shelf pins: cannot be read") for line in found.drift)
+    shown = status.text(found)
+    assert "blocked: shelf pins: cannot be read" in shown
+    assert "would change: shelf pins" not in shown
+    assert "Next: blocked" in shown
+    monkeypatch.setattr(upgrade, "pending", lambda *_args: "another reason")
+    assert _build(repo).digest == found.digest

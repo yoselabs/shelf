@@ -502,6 +502,11 @@ def _present(repo: Path) -> list[str]:
     )
 
 
+def legacy_parts(repo: Path) -> list[str]:
+    """The headerless parts `write` refuses until they are reconciled (deleted, then rendered)."""
+    return rendered_header.legacy_parts(repo, parts(repo), _present(repo))
+
+
 def drift(repo: Path) -> list[str]:
     """What differs between the committed parts and what is rendered now, one line each."""
     if unavailable := agents_docs.template_diagnostics(repo):

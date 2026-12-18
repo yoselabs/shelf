@@ -15,8 +15,9 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import apply as row_fixes
-from blueprint import config, init, plan, render, report, tally, upgrade
+from blueprint import config, init, plan, reconcile, render, report, tally, upgrade
 from blueprint.profile import detect, load_state
+from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
 from blueprint.runner import run_audit
 
@@ -43,17 +44,22 @@ class Status:
     digest: str
     skipped_audit: int
     diffs: tuple[tuple[str, str], ...] = ()
+    reconciles: tuple[tuple[str, str], ...] = ()
 
 
-def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str]) -> str:
-    """`new` without a blueprint config; with one, `stale` when anything would be written or differs, else `current`."""
+def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], failing: Sequence[str] = ()) -> str:
+    """`new` without a blueprint config; with one, `stale` when anything would be written or differs, `failing` when nothing would
+    be written but a row still fails (an auto, agent or owner item is open), else `current`."""
     if not has_state:
         return "new"
-    return "stale" if writes or drift else "current"
+    if writes or drift:
+        return "stale"
+    return "failing" if failing else "current"
 
 
 def _digest(state: str, writes: Sequence[str], drift: Sequence[str]) -> str:
-    plan_text = json.dumps([state, sorted(writes), sorted(drift)])
+    """Blocked lines are not in it: apply cannot perform them, so approving the plan never approves them."""
+    plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line))])
     return hashlib.sha256(plan_text.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
 
 
@@ -65,13 +71,19 @@ def _git(repo: Path) -> str:
     return "clean" if not changed else f"{len(changed)} changed file(s)"
 
 
-def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, list[str], list[str], str, dict[str, str]]:
-    """The profile, what would be written, what differs from the render, and the state: the plan the digest names."""
+def _reconciled(line: str, names: Sequence[str]) -> bool:
+    return any(line.strip().startswith((f"{name}: {LEGACY_PART}", f"{name}: legacy header")) for name in names)
+
+
+def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:
+    """The profile, what would be written, what differs from the render, the state and the diffs: the plan the digest names."""
     loaded = load_state(repo)
     profile = detect(repo, loaded)
     setup = loaded.settings
     writes = init.plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads) if profile.stacks else []
-    drift = render.drift(repo)
+    legacy = reconcile.candidates(repo)  # a plan item with a diff, not drift: apply deletes the part, then renders it
+    drift = [line for line in render.drift(repo) if not _reconciled(line, list(legacy))]
+    writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = upgrade.pending(repo, env)
     if isinstance(pins, tuple):
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
@@ -79,14 +91,15 @@ def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, li
         drift = [*drift, f"shelf pins: cannot be read: {pins}"]
     diffs = row_fixes.fixes(repo, env, result.rows)
     writes = [*writes, *(f"fix {row_id} [{_digest('', [diff], [])[:8]}]" for row_id, diff in diffs.items())]
-    state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
-    return profile, writes, drift, state, diffs
+    failing = [row.id for row in result.rows if row.verdict.is_bad]
+    state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift, failing=failing)
+    return profile, writes, drift, state, diffs, legacy
 
 
 def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     """Read the repo: detect, take the judged rows `result`, list what the render would change."""
     repo = repo.resolve()
-    profile, writes, drift, state, diffs = _facts(repo, env, result)
+    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -105,6 +118,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
         _digest(state, writes, drift),
         result.skipped_audit,
         tuple(diffs.items()),
+        tuple((f"reconcile {name}", diff) for name, diff in legacy.items()),
     )
 
 
@@ -114,7 +128,11 @@ def text(found: Status) -> str:
     out += [f"  {line}" for line in found.detected]
     out += ["", "Plan:"]
     out += [f"  would write: {step}" for step in found.writes]
-    out += [f"  would change:{line}" if line.startswith(" ") else f"  would change: {line}" for line in found.drift]
+    out += [f"  blocked: {line.strip()}" if _blocked(line) else f"  would change: {line.strip()}" for line in found.drift]
+    if found.reconciles:
+        out.append("  (the rows below are judged before the reconcile; apply judges them again after it)")
+    for label, diff in found.reconciles:
+        out += [f"  {label}:", *(f"    {line}" for line in diff.splitlines())]
     for row_id, diff in found.diffs:
         out += [f"  fix {row_id}:", *(f"    {line}" for line in diff.splitlines())]
     if not found.writes and not found.drift:
@@ -125,8 +143,24 @@ def text(found: Status) -> str:
             out.append(f"  {kind.value} ({len(rows)}):")
             out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
     out += ["", f"Not run: {tally.line(found.run)}", ""]
-    out.append(f"Next: blueprint apply --approve {found.digest}" if found.state in _WRITES else "Next: nothing to write")
+    out.append(_next(found))
     return "\n".join(out)
+
+
+def _blocked(line: str) -> bool:
+    """A drift line apply cannot perform: a part with no provenance and no git copy, an edited one, a shelf pin that cannot move."""
+    return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
+
+
+def _next(found: Status) -> str:
+    if any(_blocked(line) for line in found.drift):
+        return "Next: blocked: take the step named on each blocked line, then run blueprint again"
+    if found.state in _WRITES:
+        return f"Next: blueprint apply --approve {found.digest}"
+    if found.state == "failing":
+        open_rows = [row for row in found.run.rows if row.verdict.is_bad]
+        return f"Next: nothing to write; {len(open_rows)} failing row(s) are listed under Plan, each for its fixer"
+    return "Next: nothing to write"
 
 
 def as_json(found: Status) -> str:
@@ -193,16 +227,24 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> 
 
 
 def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
-    """The three writes of a plan, in order: shelf pins, files, row fixes. 0, or the first non-zero exit."""
+    """The writes of a plan, in order: legacy parts, shelf pins, files, row fixes. 0, or the first non-zero exit. What was written is
+    printed once: the pins' own lines (they publish the parts too), then the files `apply` wrote beyond those."""
+    legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
+    sys.stdout.write("".join(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy))
     pins = upgrade.pending(repo, env)
+    published = False
     if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
         moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
         if moved:
             return moved
+        published = True
     written = init.write_plan(repo, env, _taken(drift), None)
     if isinstance(written, int):
         return written
-    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n")
+    if written:
+        sys.stdout.write(f"apply: wrote {', '.join(written)}\n")
+    elif not published and not legacy:
+        sys.stdout.write("apply: wrote nothing\n")
     return _run_fixes(repo, env, diffs)
 
 
@@ -210,16 +252,16 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
     repo = repo.resolve()
     judged = audit_run(repo, env=dict(env))
-    _, writes, drift, state, diffs = _facts(repo, env, judged)
+    _, writes, drift, state, diffs, _ = _facts(repo, env, judged)
     now = _digest(state, writes, drift)
     if digest != now:
         sys.stderr.write(
             f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
         )
         return 2
-    if state == "current":
+    if state not in _WRITES:
         sys.stdout.write("apply: nothing to write\n")
-        return 0
+        return 1 if state == "failing" else 0
     if dirty := _uncommitted(repo):
         sys.stderr.write(
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
