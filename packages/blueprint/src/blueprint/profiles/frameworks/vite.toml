@@ -29,3 +29,36 @@ role = "project-hygiene"
 tool = ".npmrc with engine-strict=true in the Vite folder, so a Node or pnpm outside package.json's engines range refuses to install"
 install = "`blueprint apply` writes {root}/.npmrc with the line `engine-strict=true` (appended, never overwriting the file); package.json already carries `engines.node` and `packageManager` (node.toml toolchain)"
 config = [{ path = "{root}/.npmrc", contains = "engine-strict=true" }]
+
+[[role]]
+role = "framework-version"
+tool = "vite in the front end's package.json devDependencies, resolved in the folder's committed pnpm-lock.yaml (the lockfile is the pin; a build never floats)"
+install = "`pnpm add -D vite` in the Vite folder (the lockfile is committed and installed frozen: node.toml toolchain); a Vite major bump is a deliberate change that runs the gate"
+config = [
+    { path = "{root}/package.json", contains = '"vite"' },
+    { path = "{root}/pnpm-lock.yaml" },
+]
+
+[[role]]
+role = "binary-assets"
+na = "a Vite front end serves small web assets the build hashes (images, fonts, icons); large binaries are the repo's own LFS decision, not a Vite standard"
+
+[[role]]
+role = "embedded-script-lint"
+na = "Biome (the node profile's formatter and linter rows) covers the TypeScript and JavaScript; Vite embeds no second script language"
+
+[[role]]
+role = "tests"
+tool = "vitest on the same Vite pipeline: the tests run under the plugins and aliases the build uses (a vitest.config that merges vite.config, or a `test` block in vite.config), headless, run once"
+install = "`pnpm add -D vitest`; vitest.config.ts with `mergeConfig(viteConfig, defineConfig({ test: { ... } }))`, or a `test` key in vite.config.ts; the gate runs `vitest run` (node.toml tests and coverage rows judge the runner and its floor)"
+config = [{ any = [{ path = "{root}/vitest.config.*" }, { path = "{root}/vite.config.*", contains = "test" }] }]
+outcome = "runs"
+runs = ['\bvitest\b', '\bblueprint\.node_test\b']
+
+[[role]]
+role = "architecture"
+na = "the node profile's architecture row (dependency-cruiser) judges the front end's layers; Vite adds no layering of its own"
+
+[[role]]
+role = "hooks"
+na = "the node profile's hooks row (prek runs biome and typos on staged files) covers a Vite folder; no Vite-specific hook exists"
