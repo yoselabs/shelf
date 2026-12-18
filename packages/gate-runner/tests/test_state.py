@@ -204,7 +204,7 @@ def test_the_push_hook_still_runs_a_step_that_reads_the_commits_when_the_tree_is
     pushed = _push_with_runner(repo, receipts, PRE_COMMIT_TO_REF=repo.git("rev-parse", "HEAD"))
     out = pushed.stdout + pushed.stderr
     # the runner fails the step, so the step ran; the gate command and the other wide step did not
-    assert (pushed.returncode, "gate FAIL secrets" in out, "gate ran" in out, "spell" in out) == (1, True, False, False)
+    assert (pushed.returncode, "gate FAIL: secrets" in out, "gate ran" in out, "spell" in out) == (1, True, False, False)
 
 
 def test_the_push_hook_with_no_commit_reading_step_skips_as_before(repo: Git, tmp_path: Path) -> None:

@@ -447,6 +447,7 @@ def run_and_report(
     heavy: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
     load: Callable[[], str] | None = None,
+    outline: Callable[..., list[str]] | None = None,
 ) -> int:
     """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
     0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
@@ -455,10 +456,15 @@ def run_and_report(
     the report once every step ended (never after a Ctrl-C or a signal): the gate leaves its receipts there.
     `labels` maps a step to the name the gate prints for it (`backend:lint`, the project and the step); recipes and log files keep the name.
 
+    With `outline` (`gate_runner.compact.outline`) the gate is quiet while it runs (no header, no step lines, no heartbeat, no failure
+    block) and prints only `outline(report, why=, labels=)` at the end; the logs, receipts and exit code are the same.
+
     With a `hook` folder (made by `opens.prepare`) the hook runs but nothing is printed (`reads` reads it afterwards).
     With an `opens` folder (made by `opens.prepare`) each step's file opens and process starts are counted and printed last.
     """
-    say(header(cwd or Path.cwd(), names, why, labels))
+    quiet = outline is not None
+    if not quiet:
+        say(header(cwd or Path.cwd(), names, why, labels))
     shown: list[str] = []
     telling = threading.Lock()  # one writer at a time: a failed step's block is never split by another step's line
 
@@ -468,6 +474,8 @@ def run_and_report(
 
     def land(step: Step) -> None:
         shown.append(step.name)
+        if quiet:
+            return
         with telling:
             for line in failure_lines(step, labels):
                 say(line)
@@ -483,8 +491,8 @@ def run_and_report(
         on_done=land,
         opens=opens or hook,
         logs=logs,
-        progress=told,
-        heartbeat=heartbeat,
+        progress=None if quiet else told,
+        heartbeat=0 if quiet else heartbeat,
         started=started,
         ended=ended,
         labels=labels,
@@ -493,8 +501,12 @@ def run_and_report(
     )
     if finished is not None:
         finished(report)
-    for line in render(
-        report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels, load=load() if load else ""
+    for line in (
+        outline(report, why=why, labels=labels)
+        if outline is not None
+        else render(
+            report, step_budget=step_budget, gate_budget=gate_budget, shown=shown, why=why, labels=labels, load=load() if load else ""
+        )
     ):
         say(line)
     if opens is not None:

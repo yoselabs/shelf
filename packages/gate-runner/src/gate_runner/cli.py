@@ -1,12 +1,15 @@
 """`python -m gate_runner`: `test`, `changed`, `steps`, and the gate's state verbs `start`, `passed` and `pre-push`.
 
-`steps [--runner just] [--fail-fast] [--step-limit S] STEP...` runs the gate's steps at once, each into its own log, shows a failed
-step's log the moment it ends, then prints one timing line (see `gate_runner.steps`); exit 1 when one failed.
+`steps [--runner just] [--fail-fast] [--step-limit S] STEP...` runs the gate's steps at once, each into its own log; exit 1 when one failed.
 Exit codes of `steps`: 0 every step passed; 1 a check failed (or was not judged); 2 usage; 70 the gate itself failed (an internal
 error in a step's run, not a check); 75 another gate holds the slot and `--wait` allowed no queuing.
-The gate says what it does while it does it, on stderr: line 1 `gate: run <id> logs <folder>`, then per step `gate NAME: running`,
-`skipped (why)`, `pass Ns` or `FAIL (exit N) Ns`, and `gate NAME: still running Ns, last output Ns ago` for a step silent `--heartbeat`
-seconds (default 30). Step logs are written as the step runs in that folder; `summary.json` there (and in its parent, the worktree's latest)
+Output is small by default (`gate_runner.compact`): green is one line `gate ok: 13 steps (2 skipped), 142s`; red is per failed step
+`FAIL NAME (exit N) Ns | log PATH` (plus its pytest `FAILED ...` ids) and `gate FAIL: a b (2 of 13 steps), 142s`. A queued gate says so
+once, then every 5 minutes, naming the holder, and `got the gate slot after Ns` once. `$GATE_VERBOSE` set restores the long form on
+stderr: line 1 `gate: run <id> logs <folder>`, then per step `gate NAME: running`, `skipped (why)`, `pass Ns` or `FAIL (exit N) Ns`,
+and `gate NAME: still running Ns, last output Ns ago` for a step silent `--heartbeat` seconds (default 30), a failed step's log head and
+tail, one line per step.
+Step logs are written as the step runs in the run's folder; `summary.json` there (and in its parent, the worktree's latest)
 says per step why it ran or was skipped, its state while the run goes, the load average and the rerun command (see `gate_runner.runlog`).
 `--plan` prints what would run for the current changes and why, and runs nothing.
 `--opens` prints, after the timing line, the file opens and process starts each step's Python processes made (`gate_runner.opens`).
@@ -61,6 +64,7 @@ from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.cli_history import history_parser, run_history
 from gate_runner.cli_steps import steps_parser
+from gate_runner.compact import outline
 from gate_runner.errors import GateError
 from gate_runner.gate_lease import (
     BUSY,
@@ -281,8 +285,8 @@ def _steps(args: argparse.Namespace) -> int:
         return _plan(args, repo)
     run = open_run(repo, os.environ, argv=["python", "-m", "gate_runner", *args.argv], runner=args.runner)
     if run is None:
-        _say("gate: logs are not kept: no folder could be written (a failed step's log is still printed)")
-    else:
+        _say("gate: logs are not kept: no folder could be written (a failed step's log is shown only with $GATE_VERBOSE)")
+    elif os.environ.get("GATE_VERBOSE"):  # compact output names each failed step's log; the run's folder is for the full output
         _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
     args.receipts = _receipts(None, repo)
     args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
@@ -372,6 +376,7 @@ def _gate_held(
             heartbeat=args.heartbeat,
             started=began,
             ended=ended,
+            outline=None if os.environ.get("GATE_VERBOSE") else outline,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
             slot=heavy_slot(
