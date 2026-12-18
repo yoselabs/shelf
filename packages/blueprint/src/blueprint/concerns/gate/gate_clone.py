@@ -114,6 +114,22 @@ def failed_steps(done: subprocess.CompletedProcess[str]) -> tuple[list[str], str
     return names, "\n".join(logs)
 
 
+# What gate-runner says when it waited behind other sessions' gates on this machine (gate_lease: `got the gate slot after 12.3s`).
+_QUEUE_WAIT = re.compile(r"got (?:the gate|a heavy|a test) slot after (\d+(?:\.\d+)?)s")
+_SKIPPED_STEP = re.compile(r"^gate \S+: skipped \(", re.MULTILINE)
+
+
+def queued_seconds(done: subprocess.CompletedProcess[str]) -> int:
+    """The seconds the clone's gate logged waiting for a machine-wide slot: other sessions' time, not this repo's."""
+    return round(sum(float(n) for n in _QUEUE_WAIT.findall(f"{done.stdout}\n{done.stderr}")))
+
+
+def _warm_note(done: subprocess.CompletedProcess[str]) -> str:
+    """Step receipts are shared across worktrees, so a clone can skip steps: such a run is warm, a poor baseline."""
+    skipped = len(_SKIPPED_STEP.findall(f"{done.stdout}\n{done.stderr}"))
+    return f"; warm: {skipped} step(s) skipped by receipts, not a cold baseline" if skipped else ""
+
+
 def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context) -> Finding:
     if done is None:
         return failing("`just check` in a fresh clone did not finish within an hour", "find the step that hangs")
@@ -125,21 +141,25 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
             f"`just check` {step}fails in a fresh clone ({took}s): {_cause(done)}{shown}",
             "make the gate pass from a clean checkout (a clone of a worktree also needs MISE_TRUSTED_CONFIG_PATHS set for bd's mise shim)",
         )
+    queued = queued_seconds(done)
+    ran = took - queued  # the budget is this repo's own time: the wait behind other sessions' gates is not charged to it
+    shown = f"{took}s, of which queued {queued}s" if queued else f"{took}s"
+    warm = _warm_note(done)
     if not isinstance(budget, int):
         return not_set_up(
-            f"fresh-clone gate passed in {took}s; no budget recorded",
+            f"fresh-clone gate passed in {shown}; no budget recorded{warm}",
             f"record `clean-clone-seconds = {took * 2}` under [settings] in .config/blueprint.toml",
             FixedBy.AUTO,
         )
-    if took > budget:
+    if ran > budget:
         # The load is context for the owner's call (a busy machine reads as a slow gate), never a threshold.
         return failing(
-            f"fresh-clone gate took {took}s, budget {budget}s, this machine's {_load_average(ctx)}",
+            f"fresh-clone gate took {shown}, budget {budget}s (queue excluded), this machine's {_load_average(ctx)}{warm}",
             f"speed the gate up, or with the owner raise `clean-clone-seconds` under [settings] in .config/blueprint.toml "
             f"(`{took * 2}` is twice this run; rerun on an idle machine first, the load above is this run's)",
             FixedBy.OWNER,
         )
-    return passing(f"fresh-clone gate passed in {took}s (budget {budget}s)")
+    return passing(f"fresh-clone gate passed in {shown} (budget {budget}s{', queue excluded' if queued else ''}){warm}")
 
 
 # `uptime` on macOS ("load averages: 2.31 2.05 1.90") and Linux ("load average: 0.08, 0.03, 0.05"): the 1-minute first.

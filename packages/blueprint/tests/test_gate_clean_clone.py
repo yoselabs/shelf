@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import pathlib
 import shutil
 import subprocess
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from blueprint.runner import run
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.model import Finding
     from blueprint.testing import Repo
 from packages.blueprint.tests.gate_support import prek_hook, verdict_of
 
@@ -454,3 +456,30 @@ def test_an_over_budget_clone_names_the_setting_and_twice_the_run(tmp_path: Path
     assert finding.verdict is Verdict.FAILING
     assert "`clean-clone-seconds`" in finding.remediation
     assert "`414`" in finding.remediation
+
+
+def _judged(out: str, took: int, budget: int) -> Finding:
+    done = subprocess.CompletedProcess(("just", "check"), 0, out, "")
+    return gate_clone._judge_clone(done, took, budget, Context(pathlib.Path(), Profile("", (), (), (), None)))
+
+
+def test_the_queue_wait_is_reported_and_not_charged_to_the_budget() -> None:
+    # shelf-nbmm.127: 536 s measured, most of it waiting behind other sessions' gates.
+    found = _judged("gate: got the gate slot after 400.4s\ngate test: got a heavy slot after 80s\n", 536, 100)
+    assert found.verdict is Verdict.PASSING
+    assert found.evidence == "fresh-clone gate passed in 536s, of which queued 480s (budget 100s, queue excluded)"
+
+
+def test_a_queue_free_run_reads_as_before() -> None:
+    assert _judged("", 90, 100).evidence == "fresh-clone gate passed in 90s (budget 100s)"
+
+
+def test_a_run_over_budget_after_the_queue_still_fails() -> None:
+    found = _judged("gate: got the gate slot after 10s\n", 300, 100)
+    assert found.verdict is Verdict.FAILING
+    assert "took 300s, of which queued 10s, budget 100s (queue excluded)" in found.evidence
+
+
+def test_receipt_skipped_steps_name_the_run_warm() -> None:
+    found = _judged("gate lint: skipped (receipt)\ngate test: skipped (receipt)\ngate arch: pass\n", 30, 100)
+    assert found.evidence.endswith("; warm: 2 step(s) skipped by receipts, not a cold baseline")
