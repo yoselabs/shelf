@@ -32,7 +32,9 @@ from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.runner import run as audit_run
+from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -82,7 +84,7 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
         select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
         chunks["tool.ruff.lint"] = f"[tool.ruff.lint]\nselect = {select}\nignore = {ignore}\n"
-    if "pyrefly" not in tool and not (repo / "pyrefly.toml").is_file():
+    if "pyrefly" not in tool and not (repo / PYREFLY_FILE).is_file():
         kinds = "".join(f'{k} = "error"\n' for k in reference["pyrefly-errors"])
         chunks["tool.pyrefly.errors"] = f"[tool.pyrefly.errors]\n{kinds}"
     if "shelf-size" not in tool:
@@ -185,7 +187,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
-    (repo / ".config" / "mise.toml").write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    (repo / ".config" / mise_tool.CONFIG).write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
     changed = [".config/mise.toml"]
     if shutil.which("mise", path=env.get("PATH")) is not None:
         failed = _launch(["mise", "lock"], repo, env)
@@ -267,7 +269,7 @@ def _plan(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks:
         steps.append("the hook config, then the git hooks")
     if beads and not (repo / ".beads").is_dir():
         steps.append("beads (bd init --skip-hooks)")
-    if not any((repo / p).is_file() for p in (".config/mise.toml", "mise.toml")) and _mise_needed(repo, profile, env):
+    if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and _mise_needed(repo, profile, env):
         steps.append("mise.toml pins, from the versions of the tools on PATH")
     return steps
 
@@ -290,7 +292,7 @@ def _apply(
         written += _write_hooks(repo, env)
     if any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
-    if any(s.startswith("mise.toml") for s in steps):  # last: the pins follow what the steps above made the repo run
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):  # last: the pins follow what the steps above made the repo run
         written += _write_mise(repo, detect(repo, load_state(repo)), env)
     return written
 
@@ -317,7 +319,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
     if any(s.startswith("beads") for s in steps) and shutil.which("bd", path=env.get("PATH")) is not None:
         _preflight_directory(repo, repo / ".beads")
         targets += [".gitignore", ".gitattributes"]
-    if any(s.startswith("mise.toml") for s in steps):
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
     for target in targets:
         agents_docs.require_writable(repo, target)

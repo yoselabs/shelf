@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, hook_config
 from blueprint.model import check, failing, passing
+from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -50,7 +51,7 @@ def scanner(ctx: Context) -> Finding:
     """Sops seals what is meant to be secret; the scanner catches what was never meant to be committed (a key in code, a `.env`)."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
-    if not _SCANNER_PIN.search(ctx.read("mise.toml") or ""):
+    if not _SCANNER_PIN.search(ctx.read(mise_tool.CONFIG) or ""):
         return failing(
             "no gitleaks pin in mise.toml (ADR 0024: every tool the repo runs is pinned)",
             'add `gitleaks = "<version>"` under [tools] in mise.toml, then `mise lock`',

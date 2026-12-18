@@ -13,6 +13,8 @@ import re
 from typing import TYPE_CHECKING
 
 from blueprint.model import FixedBy, Sub, check, check_each, dockerfiles, failing, not_applicable, not_set_up, passing, toml_table
+from blueprint.tools import mise as mise_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -78,9 +80,9 @@ def _range(ctx: Context) -> Finding:
 
 
 def _uv_version(ctx: Context) -> Finding:
-    for rel in ("uv.toml", "pyproject.toml"):
+    for rel in (uv_tool.CONFIG, "pyproject.toml"):
         data = ctx.toml(ctx.py(rel))
-        floor = (data if rel == "uv.toml" else toml_table(data, "tool", "uv")).get("required-version")
+        floor = (data if rel == uv_tool.CONFIG else toml_table(data, "tool", "uv")).get("required-version")
         if floor:
             return passing(f"{rel}: required-version {floor}")
     return not_set_up(
@@ -92,9 +94,9 @@ def _uv_version(ctx: Context) -> Finding:
 
 def _uv_pin(ctx: Context) -> tuple[str, str] | None:
     """The one uv version the repo runs: mise.toml's (ADR 0024), the owner of that fact (owners.toml)."""
-    spec = toml_table(ctx.toml("mise.toml"), "tools").get("uv")
+    spec = toml_table(ctx.toml(mise_tool.CONFIG), "tools").get("uv")
     version = str(spec.get("version", "")) if isinstance(spec, dict) else str(spec or "")
-    return (version, "mise.toml") if re.match(r"^\d+\.\d+\.\d+$", version) else None
+    return (version, mise_tool.CONFIG) if re.match(r"^\d+\.\d+\.\d+$", version) else None
 
 
 def _uv_images(ctx: Context) -> Finding:

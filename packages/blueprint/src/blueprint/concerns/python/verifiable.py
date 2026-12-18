@@ -24,6 +24,7 @@ from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, parse_tool
 from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
+from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
@@ -58,8 +59,8 @@ def _subtable(data: dict[str, object], *keys: str) -> dict[str, object]:
 
 def _pyrefly(ctx: Context) -> dict[str, object] | None:
     """The pyrefly config's table (pyrefly.toml wins, as pyrefly reads it first), or None when the repo has none."""
-    if ctx.read(ctx.py("pyrefly.toml")) is not None:
-        return _toml(ctx, "pyrefly.toml")
+    if ctx.read(ctx.py(PYREFLY_FILE)) is not None:
+        return _toml(ctx, PYREFLY_FILE)
     return _subtable(_toml(ctx, "pyproject.toml"), "tool", "pyrefly") or None
 
 

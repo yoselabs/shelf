@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
+from blueprint.tools import uv as uv_tool
 
 _ID = "layout.no-stray-pyproject"
 _STATEMENT = "a pyproject.toml has Python code under it; with none it is deprecated and removed (ADR 0042)"
@@ -44,7 +45,7 @@ def judge(ctx: Context) -> Finding:
         + [
             f"{Path(rel).parent.as_posix()}/uv.lock".removeprefix("./")
             for rel in stray
-            if (ctx.repo / Path(rel).parent / "uv.lock").is_file()
+            if (ctx.repo / Path(rel).parent / uv_tool.LOCK).is_file()
         ]
     )
     return failing(

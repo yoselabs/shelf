@@ -5,12 +5,15 @@ from __future__ import annotations
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
+JSON = "biome.json"
+JSONC = "biome.jsonc"
+FILES = (JSON, JSONC)
 _BIOME_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
 
 
 def _hidden_biome(at: At) -> list[Hider]:
     root = at.repo / at.folder
-    biome = read_jsonc(root / "biome.json") or read_jsonc(root / "biome.jsonc")
+    biome = read_jsonc(root / JSON) or read_jsonc(root / JSONC)
     files, out = as_table(biome.get("files")), list[Hider]()
     includes = strings(files.get("includes"))
     out += [Hider("biome includes negation", join(norm(g[1:]), at.folder)) for g in includes if g.startswith("!")]

@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 
 from blueprint.model import dockerfiles, python_folder, walk
+from blueprint.tools import typescript as typescript_tool
+from blueprint.tools import uv as uv_tool
 
 # Compose files by name; a repo with many (one per service folder) still gets one `compose` table.
 COMPOSE_FILES = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
@@ -43,7 +45,7 @@ def _builds_tooling_only(manifest: Path) -> bool:
         data = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    if not isinstance(data, dict) or (manifest.parent / "tsconfig.json").is_file():
+    if not isinstance(data, dict) or (manifest.parent / typescript_tool.TSCONFIG).is_file():
         return False
     scripts = data.get("scripts")
     if not isinstance(scripts, dict) or not scripts:
@@ -61,7 +63,7 @@ def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     if (folder := python_folder(repo, skip)) is not None:
         prefix = "" if folder == "." else f"{folder}/"
-        locked = (repo / prefix / "uv.lock").is_file()
+        locked = (repo / prefix / uv_tool.LOCK).is_file()
         found["python-uv" if locked else "python"] = [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
     dotnet = [*walk(repo, "*.sln", 2, skip), *walk(repo, "*.slnx", 2, skip), *walk(repo, "*.csproj", 3, skip)]
     if dotnet:

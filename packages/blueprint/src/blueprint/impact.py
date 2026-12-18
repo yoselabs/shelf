@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from blueprint.migration import Entry
 from blueprint.names import canonical_name
 from blueprint.release_inventory import strings, table
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -55,7 +56,7 @@ class Impact:
                 id=f"{project}/impact/{index}/{row.kind}/{row.scope}/{row.package}",
                 project=project,
                 kind=row.kind,
-                file="" if row.kind == "tool" else "uv.lock",
+                file="" if row.kind == "tool" else uv_tool.LOCK,
                 selector=f"{row.scope}:{row.package}",
                 before=row.before,
                 after=row.after,
@@ -415,7 +416,7 @@ def assess_impact(
     try:
         traversal.nodes = _lock(lock_text)
     except (ValueError, KeyError, TypeError) as error:
-        traversal.block("uv.lock", "runtime", f"unparsable lock: {error}", direct=False)
+        traversal.block(uv_tool.LOCK, "runtime", f"unparsable lock: {error}", direct=False)
     traversal.roots(requirements, "runtime")
     for label, scopes in (("optional", optional or {}), ("dev", groups or {})):
         for group, items in sorted(scopes.items()):

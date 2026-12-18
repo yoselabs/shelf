@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 from blueprint.facts import package_json
 from blueprint.model import Context, Finding, FixedBy, check, dockerfiles, failing, passing, toml_table, walk
 from blueprint.names import canonical_name
+from blueprint.tools import mise as mise_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -34,7 +36,7 @@ _RECIPE_FILES = (
     "*.sh",
     ".pre-commit-config.yaml",
     "pre-commit-config.yaml",
-    "mise.toml",
+    mise_tool.CONFIG,
     ".mise.toml",
 )
 _MANAGER = re.compile(r'"packageManager"\s*:\s*"([^"]+)"')
@@ -124,7 +126,7 @@ def _named_files(ctx: Context, tool: Tool) -> list[str]:
             rel = _rel(ctx, path)
             if not fnmatch(rel, pattern) and "/" in pattern:
                 continue
-            if name.startswith("requirements") and (path.parent / "uv.lock").is_file():
+            if name.startswith("requirements") and (path.parent / uv_tool.LOCK).is_file():
                 continue
             found.append(rel)
     return sorted(set(found))

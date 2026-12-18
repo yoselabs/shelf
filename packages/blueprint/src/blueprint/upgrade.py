@@ -29,6 +29,7 @@ from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import Profile, without_git_location
 from blueprint.projects import locate
 from blueprint.runner import Run
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -222,7 +223,7 @@ def apply(
     if not patches:
         return _upgrade_empty(repo, proposal, started)
     steps = upgrade_steps.Steps(repo, upgrade_steps.lock_owners(repo, tuple(patches)))
-    steps.capture(tuple((Path(owner) / "uv.lock").as_posix() for owner in steps.owners))
+    steps.capture(tuple((Path(owner) / uv_tool.LOCK).as_posix() for owner in steps.owners))
     with ExitStack() as stack:
         destinations = [_upgrade_destination(repo, filename, proposal, stack) for filename in sorted(patches)]
         try:

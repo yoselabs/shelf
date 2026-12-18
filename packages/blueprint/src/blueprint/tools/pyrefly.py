@@ -6,10 +6,12 @@ from blueprint.config_at import as_table, gap, join, norm, read_toml, strings
 from blueprint.stdlib_shadow import tracked_python
 from blueprint.tools.base import At, Hider, Tool
 
+FILE = "pyrefly.toml"
+
 
 def _hidden_pyrefly(at: At) -> list[Hider]:
-    """`pyrefly.toml` and `[tool.pyrefly]` are merged, the pyproject last."""
-    pyrefly = {**as_table(read_toml(at.repo / at.folder / "pyrefly.toml")), **as_table(at.tool.get("pyrefly"))}
+    """The pyrefly file and `[tool.pyrefly]` are merged, the pyproject last."""
+    pyrefly = {**as_table(read_toml(at.repo / at.folder / FILE)), **as_table(at.tool.get("pyrefly"))}
     out = [Hider("pyrefly project-excludes", join(norm(g), at.folder)) for g in strings(pyrefly.get("project-excludes"))]
     if includes := strings(pyrefly.get("project-includes")):
         prefix = "" if at.folder == "." else f"{at.folder}/"

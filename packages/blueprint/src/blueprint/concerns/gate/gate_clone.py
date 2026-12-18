@@ -28,6 +28,8 @@ from blueprint.model import (
     passing,
     python_folder,
 )
+from blueprint.tools import mise as mise_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     import subprocess
@@ -154,10 +156,10 @@ def _load_average(ctx: Context) -> str:
 # What a fresh clone needs before its gate can run, in order: until `mise trust` every mise shim refuses (uv
 # included), and a beads repo's database is not in git, it is pulled from refs/dolt/data (a2kay: shelf-45k, 8q7).
 _FRESH_CLONE_STEPS = (
-    ("mise.toml", ("mise", "trust", "--yes", ".")),
-    ("mise.toml", ("mise", "install", "--locked")),
+    (mise_tool.CONFIG, ("mise", "trust", "--yes", ".")),
+    (mise_tool.CONFIG, ("mise", "install", "--locked")),
     # The stack's sync once, before the gate's parallel steps each start building the same environment at once.
-    ("uv.lock", ("uv", "sync", "--locked")),
+    (uv_tool.LOCK, ("uv", "sync", "--locked")),
     (".beads/config.yaml", ("bd", "bootstrap", "--yes")),
 )
 
@@ -202,7 +204,7 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
     }
     for marker, argv in _FRESH_CLONE_STEPS:
         # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
-        folder = clone / (python_folder(clone) or ".") if marker == "uv.lock" else clone
+        folder = clone / (python_folder(clone) or ".") if marker == uv_tool.LOCK else clone
         if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
         with timings.stage(" ".join(argv[:2])) as stage:
