@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+from blueprint import agents_docs, config, init, mise_trust, plan, progress, reconcile, render, report, tally, upgrade
 from blueprint import apply as row_fixes
-from blueprint import config, init, mise_trust, plan, progress, reconcile, render, report, tally, upgrade
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
@@ -207,8 +207,24 @@ _OWNED = (".config/blueprint/", "docs/agents/")
 _EDITED_MARKS = ("edited by hand", "hand-written")
 
 
+def _rendered_now(repo: Path) -> dict[str, str]:
+    try:
+        return {**render.parts(repo), **agents_docs.rendered(repo)[0]}
+    except ModuleNotFoundError:
+        return {}
+
+
+def _written_by_apply(repo: Path, rendered: Mapping[str, str], name: str) -> bool:
+    """A dirty file that is what the plan would write now (an earlier apply wrote it), or is gone and no render wants it."""
+    path = repo / name
+    if not path.is_file():
+        return name not in rendered
+    return name in rendered and path.read_bytes() == rendered[name].encode("utf-8")
+
+
 def _uncommitted(repo: Path) -> list[str]:
-    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's."""
+    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's. A change that
+    is exactly what an earlier apply wrote (the render now) is not the owner's."""
     done = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED],
         cwd=repo,
@@ -217,7 +233,11 @@ def _uncommitted(repo: Path) -> list[str]:
         check=False,
         timeout=60,
     )
-    return [line[3:] for line in done.stdout.splitlines() if line.strip()] if done.returncode == 0 else []
+    if done.returncode != 0:
+        return []
+    dirty = [line[3:] for line in done.stdout.splitlines() if line.strip()]
+    rendered = _rendered_now(repo) if dirty else {}
+    return [name for name in dirty if not _written_by_apply(repo, rendered, name)]
 
 
 def _taken(drift: Sequence[str]) -> frozenset[str]:
@@ -283,7 +303,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
         )
         return 2
-    if state not in _WRITES:
+    if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         return 1 if state == "failing" else 0
     if dirty := _uncommitted(repo):

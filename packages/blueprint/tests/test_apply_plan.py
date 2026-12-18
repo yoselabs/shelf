@@ -265,6 +265,78 @@ def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, mon
     assert _build(repo).digest == found.digest
 
 
+_OLD_SHELL = ".config/blueprint/shell.just"
+_OLD_IMPORT = f"import '{_OLD_SHELL}'"
+
+
+def _legacy_part_the_justfile_imports(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.write(_OLD_SHELL, "scripts:\n    echo old\n")
+    repo.write("justfile", f"{_OLD_IMPORT}\n\nmine:\n    echo mine\n")
+    repo.commit()
+
+
+def test_removing_a_legacy_part_also_drops_the_justfile_import_of_it_and_the_plan_shows_the_edit(repo: Repo) -> None:
+    """shelf-nbmm.147: apply deleted a legacy part the repo's justfile still imported, so `just check` could not start."""
+    _legacy_part_the_justfile_imports(repo)
+    found = _build(repo)
+    shown = status.text(found)
+    assert any(label == f"reconcile {_OLD_SHELL}" and f"-{_OLD_IMPORT}" in diff for label, diff in found.reconciles)
+    assert f"-{_OLD_IMPORT}" in shown
+    done = _apply(repo, found.digest)
+    assert done.returncode in {0, 1}, done.stderr
+    assert not (repo.root / _OLD_SHELL).exists()
+    text = (repo.root / "justfile").read_text()
+    assert _OLD_SHELL not in text
+    assert "mine:\n    echo mine" in text
+
+
+def test_the_import_edit_is_covered_by_the_digest(repo: Repo) -> None:
+    _legacy_part_the_justfile_imports(repo)
+    with_import = _build(repo).digest
+    (repo.root / "justfile").write_text("mine:\n    echo mine\n")
+    repo.commit()
+    assert _build(repo).digest != with_import
+
+
+def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
+    _legacy_part(repo)
+    repo.write("justfile", f"import '{_BASE}'\n")
+    repo.commit()
+    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    assert f"import '{_BASE}'" in (repo.root / "justfile").read_text()
+
+
+def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; with only a blocked pin left, nothing is to write."""
+    _legacy_part(repo)
+    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    monkeypatch.setattr(upgrade, "pending", lambda *_args: "blocked entry pyproject.toml: a dependency was removed")
+    capsys.readouterr()
+    assert status.apply(repo.root, repo.env, _build(repo).digest) in {0, 1}
+    out = capsys.readouterr()
+    assert "uncommitted" not in out.err
+    assert "nothing to write" in out.out
+
+
+def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(repo: Repo) -> None:
+    _legacy_part(repo)
+    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    assert (repo.root / _BASE).read_text() != _LEGACY  # base.just is a tracked file apply rewrote: dirty
+    assert status._uncommitted(repo.root) == []
+
+
+def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(repo: Repo) -> None:
+    _legacy_part(repo)
+    _apply(repo, _digest(repo))
+    path = repo.root / _BASE
+    path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
+    assert status._uncommitted(repo.root) == [_BASE]
+
+
 def test_apply_prints_a_progress_line_per_stage_on_stderr(repo: Repo) -> None:
     _python(repo)
     done = _apply(repo, _digest(repo))
