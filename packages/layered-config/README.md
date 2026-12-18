@@ -39,3 +39,8 @@ match found:
 | `source_of` | a model field neither layer set is `DEFAULT`; a name that is no field raises `KeyError` |
 
 Not here: reading the file or the environment, secrets, YAML (see settings-base), where a config lives (see app-dirs). Underneath: pydantic v2 only.
+
+**Extends:** `load_file(path, flags, home)` reads a TOML file and the bases its `extends` key names (a path or a list, relative to the
+extending file). Bases merge in order, the file last: tables merge, lists concatenate and dedupe, scalars override. A cycle, a chain over
+8 files, a missing base or a bad `extends` value is refused as the `extends=` reason you pass to `ConfigLayers` (else `default`), the
+detail naming the file chain. `Loaded.origin_of("a.b")` names the file that set a key (None for a flag or a default).
