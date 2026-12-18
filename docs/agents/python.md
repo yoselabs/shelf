@@ -1,9 +1,7 @@
-<!-- rendered by `blueprint gate render` sha256=75839d67dde23db2: never edit -->
+<!-- rendered by `blueprint gate render` sha256=9004617f909d8426: never edit -->
 # Python conventions
 
-Stack: python-uv. Gate: `just check`.
-
-## Tools per role
+Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; always `uv run <tool>`, never a global interpreter or `pip`.
 
 | role | tool | run by |
 |---|---|---|
@@ -18,56 +16,18 @@ Stack: python-uv. Gate: `just check`.
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
 | hooks | prek: ruff check and ruff format on staged `.py` | [gate.md](gate.md) |
 
-One tool per role, strictest preset.
-
-Config that replaces a test (blueprint rows, no change to the code's syntax): the pyrefly kinds `unused-coroutine`, `explicit-any`, `no-any-return-explicit`,
-`no-any-return-implicit`, `unused-ignore` and `unused-type-ignore` are `error`; ruff keeps B023, B006, RUF012, PLW0603, PLW2901, A001, F811 and
-ASYNC selected. A repo with a pure core declares it (`[tool.blueprint.verify] pure-core = ["pkg.core"]`) and an import-linter `forbidden`
-contract bans `time`, `os`, `socket`, `random` and `datetime` there; one that claims several OSes declares `platforms = ["win32", "linux"]`
-and runs `mypy --platform <os>` for each (pyrefly does not apply typeshed's platform gating).
-
-## Run
-
-```bash
-uv sync                  # environment from the lockfile
-just check               # the gate: whole repo
-uv run pytest path::name # one test while iterating; the gate still decides done
-just test                # the tests the change reaches
-```
-
-Always `uv run <tool>`; never a global interpreter or `pip install`. New dependency → `uv add` (`--dev` for tooling), commit `uv.lock`.
-
-## Versions
-
-| file | rule |
-|---|---|
-| `.python-version` | one `X.Y` line; every run uses it (dev, agents) |
-| `requires-python` | `">=X.Y"` in every pyproject, no upper cap, the pin inside it |
-| `[tool.uv] required-version` | uv's floor; a different uv rewrites `uv.lock` |
-
-Change the pin and the floors together, then `uv lock` (shelf ADR 0016).
+Inner loop: just test                # the tests the change reaches
 
 ## Code rules
 
-- Full type annotations. No `Any` without a one-line reason; no `# type: ignore` without the error code and a reason.
-- Suppress a lint rule per path in `pyproject.toml` with a reason, never inline `# noqa`.
-- `pathlib` over `os.path`; `from __future__ import annotations`; `X | None` over `Optional`.
-- Every command answers `--help` with its usage and changes nothing, and refuses an unknown flag (ADR 0025): `parse_args`,
-  never `parse_known_args`; keep `add_help`. Each console script has a test running it with `--help`
-  (`stack.python-uv.cli-help-tested`). Agents probe with `--help` before use.
-- Dependencies injected at the edge (parameters, a factory); no module-level I/O or global state ([testing.md](testing.md)).
-- Comments say why (units, invariant, workaround with a link), never what; a docstring only states a public contract.
+- `pathlib` over `os.path`; `from __future__ import annotations`; `X | None`.
+- Comments say why, never what; a docstring only states a public contract.
 - No `print` in library code → return values or log.
-- A dataclass or small class owns its derived state; no loose dicts passed around.
-
-## Layout and naming
-
-| thing | convention |
-|---|---|
-| Source | `src/<package>/`, one concept per module |
-| Tests | `tests/<mirrored source path>/test_<module>.py`; scenarios in `packages/<name>/tests/features/` |
-| Names | modules and functions `snake_case`, classes `PascalCase`, constants `UPPER_SNAKE`; a domain term spelled as in `CONTEXT.md` |
-| Test names | `test_<behaviour>`; never after a bead or fix |
+- Dependencies injected at the edge; no module-level I/O or global state ([testing.md](testing.md)).
+- Every command answers `--help` with usage, changes nothing, refuses an unknown flag (ADR 0025): `parse_args`, never
+  `parse_known_args`; keep `add_help`. Each console script has a test running it with `--help`
+  (`stack.python-uv.cli-help-tested`). Agents probe with `--help` before use.
+- Names: a domain term spelled as in `CONTEXT.md`; test names `test_<behaviour>`, never after a bead.
 
 ## Traps
 

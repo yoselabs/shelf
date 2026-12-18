@@ -1,22 +1,15 @@
-<!-- rendered by `blueprint gate render` sha256=40d50d2bdbe239b6: never edit -->
+<!-- rendered by `blueprint gate render` sha256=8e5e7ac7607bd8e9: never edit -->
 # Architecture
 
-Layers: declared once, in one place, enforced by a tool that fails the gate. Prose-only is not a rule.
-
-## Layers
-
-The layer map: `[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py`. Read it there; it is never restated here.
+Layer map: `[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
 
 ## Rules
 
 - **Core is framework-free**: no UI, engine, web, database or OS API in the layer holding the rules.
-- Dependencies point inward only: shell → core, never the reverse.
-- Wire in one **composition root**; the core receives what it needs.
-- The layer map lives in one file the tool reads (`[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py`); never restate it in prose.
+- Dependencies point inward: shell → core, never the reverse. Wire in one **composition root**.
 - Banned APIs (clock, random, global state, network in the core): one list, a reason per entry (Python:
-  `[tool.ruff.lint.flake8-tidy-imports.banned-api]`, run by `ruff check`).
-- A new edge the map forbids = a design change → ask the owner, update the map in its own commit.
-- Shared domain terms live in CONTEXT.md and name the code ([domain.md](domain.md)).
+  `[tool.ruff.lint.flake8-tidy-imports.banned-api]`).
+- A new edge the map forbids = a design change → ask the owner; edit map and enforcer config together, own commit, record an ADR.
 
 ## Where code goes
 
@@ -26,10 +19,3 @@ The layer map: `[tool.importlinter] in pyproject.toml; the tools/ layer: tools/a
 | A call to the outside (file, network, engine) | an adapter in the outer layer behind a core-owned interface | adapter imports core, not reverse |
 | A screen, command or endpoint | the surface layer: parse input, call core, format output; no rules | no rule logic outside core |
 | A cross-cutting helper | the lowest layer that needs it; generic → promote it to the shelf | grep the shelf first |
-
-One concept per file ([constitution.md](constitution.md) article 6).
-
-## Changing a layer
-
-Edit the map and the enforcer config together (an exhaustive layers contract fails on an unlisted module → place a new module
-on purpose) → plant a forbidden edge, see the gate fail, remove it → record an ADR.
