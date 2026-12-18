@@ -91,6 +91,11 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     return sorted(seen.items())
 
 
+def _tasks_recipes(repo: Path) -> str:
+    """The tasks board recipes (`tasks`, `tasks-stop`) when the repo tracks work in beads, else nothing."""
+    return "\n" + (_TEMPLATES / "tasks.just").read_text() if (repo / ".beads").is_dir() else ""
+
+
 def _python_folder(repo: Path) -> str:
     """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034), as detection finds it."""
     return python_stack_folder(repo)
@@ -177,7 +182,7 @@ def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
         if (repo / folder / node_gate.LOCKFILE).is_file()
     ]
     base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
-    rendered = {f"{FOLDER}/base.just": base}
+    rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
     if node:
         rendered.update(node.files)
     rendered.update(module_parts.standalone(repo))

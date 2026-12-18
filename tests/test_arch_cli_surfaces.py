@@ -54,7 +54,9 @@ _ALLOWED = {
             "tools/release_blueprint/release_blueprint.py": (
                 "release tool uses workspace blueprint.release_inventory with stdlib argparse, independent of verb-cli"
             ),
-            "tools/roadmap/roadmap.py": "a repo tool script, run by `just tasks`: stdlib only, one --port flag, no workspace import",
+            "packages/blueprint/src/blueprint/tasks_board/board.py": (
+                "the tasks board server, run by the rendered `tasks` recipe: stdlib only, one --port flag, no workspace import"
+            ),
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/verbs/src/verbs/_cli.py": "a type annotation only (`parser`'s return type); the CLI is built on verb-cli",
             "packages/gate-runner/src/gate_runner/cli.py": (
