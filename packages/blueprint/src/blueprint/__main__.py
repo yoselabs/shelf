@@ -3,7 +3,7 @@
   blueprint         (no verb) the state, what was detected, the plan and what did not run; writes nothing
   blueprint apply   write the plan: `--approve DIGEST` (the digest `blueprint` printed); stops if the plan changed since
   blueprint relay   the block a run ends with, to paste into a shelf session
-  blueprint gate    the steps of `just check` (guard, preset, render, test): the justfile and the git hooks
+  blueprint gate    the steps of `just check` (guard, mise_trust, preset, render, test): the justfile and the git hooks
                     call them; you rarely type one
 
 Installed as a dev dependency (`uv run blueprint --repo .`), or from a shelf clone with no install:
@@ -23,7 +23,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import checkpoints, config, gate_hook, gate_py, gate_test, guard, preset, ratchet, relay, render, report, status
+from blueprint import checkpoints, config, gate_hook, gate_py, gate_test, guard, mise_trust, preset, ratchet, relay, render, report, status
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -236,6 +236,9 @@ def _preset(args: argparse.Namespace) -> int:
 
 def _render(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
+    if line := mise_trust.diagnosis(repo, os.environ):
+        sys.stderr.write(f"render: {line}\n")
+        return mise_trust.EXIT
     if args.check:
         return render.check(repo)
     try:
@@ -250,6 +253,9 @@ def _render(args: argparse.Namespace) -> int:
 
 def _blueprint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
+    if line := mise_trust.diagnosis(repo, os.environ):
+        sys.stderr.write(f"blueprint: {line}\n")
+        return mise_trust.EXIT
     with walk_cache():  # read-only: the audit walks the same tree hundreds of times
         codes = [guard.check(committed=True), preset.check(repo), render.check(repo)]
         result = run(repo)

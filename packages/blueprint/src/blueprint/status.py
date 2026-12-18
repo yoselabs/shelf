@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, config, init, plan, reconcile, render, report, tally, upgrade
+from blueprint import agents_docs, config, init, mise_trust, plan, progress, reconcile, render, report, tally, upgrade
 from blueprint import apply as row_fixes
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
@@ -154,13 +154,20 @@ def _blocked(line: str) -> bool:
 
 def _next(found: Status) -> str:
     if any(_blocked(line) for line in found.drift):
-        return "Next: blocked: take the step named on each blocked line, then run blueprint again"
+        return "Next: blocked: take the step named on each blocked line, then run `blueprint` again"
     if found.state in _WRITES:
-        return f"Next: blueprint apply --approve {found.digest}"
+        return f"Next: blueprint apply --approve {found.digest}"  # == _next_command
     if found.state == "failing":
         open_rows = [row for row in found.run.rows if row.verdict.is_bad]
         return f"Next: nothing to write; {len(open_rows)} failing row(s) are listed under Plan, each for its fixer"
     return "Next: nothing to write"
+
+
+def _next_command(found: Status) -> str | None:
+    """The exact command the Next line names, or None when the state has none to run."""
+    if any(_blocked(line) for line in found.drift):
+        return "blueprint"
+    return f"blueprint apply --approve {found.digest}" if found.state in _WRITES else None
 
 
 def as_json(found: Status) -> str:
@@ -172,6 +179,7 @@ def as_json(found: Status) -> str:
             "writes": list(found.writes),
             "drift": list(found.drift),
             "digest": found.digest,
+            "next": _next_command(found),
             "not_run": tally.line(found.run),
         },
         indent=2,
@@ -181,7 +189,11 @@ def as_json(found: Status) -> str:
 def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
     """Print the report; 0 when current and nothing fails, else 1."""
     root = repo.resolve()
-    found = build(root, env, (run_audit if audit else audit_run)(root, concern=concern, env=dict(env)))
+    sink = None if as_json_ else sys.stderr
+    with progress.stage("audit", sink):
+        judged = (run_audit if audit else audit_run)(root, concern=concern, env=dict(env))
+    with progress.stage("plan", sink):
+        found = build(root, env, judged)
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
         saved = report.write_concern if concern else report.write
@@ -248,31 +260,43 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> 
 
 def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
     """The writes of a plan, in order: legacy parts, shelf pins, files, row fixes. 0, or the first non-zero exit. What was written is
-    printed once: the pins' own lines (they publish the parts too), then the files `apply` wrote beyond those."""
-    legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
+    printed once: the pins' own lines (they publish the parts too), then the files `apply` wrote beyond those. Each stage prints its
+    progress line on stderr."""
+    err = sys.stderr
+    with progress.stage("reconcile legacy parts", err):
+        legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
     sys.stdout.write("".join(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy))
     pins = upgrade.pending(repo, env)
     published = False
     if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
-        moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
+        with progress.stage("shelf pins", err):
+            moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
         if moved:
             return moved
         published = True
-    written = init.write_plan(repo, env, _taken(drift), None)
+    with progress.stage("write files", err):
+        written = init.write_plan(repo, env, _taken(drift), None)
     if isinstance(written, int):
         return written
     if written:
         sys.stdout.write(f"apply: wrote {', '.join(written)}\n")
     elif not published and not legacy:
         sys.stdout.write("apply: wrote nothing\n")
-    return _run_fixes(repo, env, diffs)
+    with progress.stage("row fixes", err):
+        return _run_fixes(repo, env, diffs)
 
 
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
     repo = repo.resolve()
-    judged = audit_run(repo, env=dict(env))
-    _, writes, drift, state, diffs, _ = _facts(repo, env, judged)
+    if line := mise_trust.diagnosis(repo, env):
+        sys.stderr.write(f"apply: {line}\n")
+        return mise_trust.EXIT
+    err = sys.stderr
+    with progress.stage("audit", err):
+        judged = audit_run(repo, env=dict(env))
+    with progress.stage("plan", err):
+        _, writes, drift, state, diffs, _ = _facts(repo, env, judged)
     now = _digest(state, writes, drift)
     if digest != now:
         sys.stderr.write(
@@ -280,14 +304,15 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         )
         return 2
     if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
-        sys.stdout.write("apply: nothing to write\n")
+        sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         return 1 if state == "failing" else 0
     if dirty := _uncommitted(repo):
         sys.stderr.write(
-            f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
+            f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run "
+            f"`blueprint apply --approve {digest}` again\n"
         )
         return 2
     if failed := _write_plan(repo, env, drift, diffs):
         return failed
     sys.stdout.write("\n")
-    return command(repo, env, audit=False, as_json_=False, concern=None, write=False)
+    return command(repo, env, audit=False, as_json_=False, concern=None, write=False)  # judges again: its own stage lines follow

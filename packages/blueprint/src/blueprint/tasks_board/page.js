@@ -52,7 +52,7 @@ async function refresh() {
     document.querySelector('main').innerHTML = data.sections;
     apply();
   } catch (err) {
-    document.title = 'Roadmap (offline)';
+    document.title = 'Tasks (offline)';
   }
 }
 apply();

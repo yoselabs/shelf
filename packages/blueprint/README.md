@@ -69,6 +69,10 @@ Exit codes: `0` everything passes or does not apply · `1` something fails or is
 
 Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number of seconds (a float) to raise the timeout on loaded machines. Each call uses the greater of its own timeout and this environment value; the variable never lowers a call's timeout. Git timeouts are reported with the command and elapsed timeout.
 
+## The tasks board
+
+The one beads UI blueprint gives every repo that has a `.beads` folder: a live local page (tree, board, filters) served by `python -m blueprint.tasks_board`. `just tasks` starts it and opens the browser, `just tasks-stop` stops it. Needs `bd` on PATH; a worktree reaches the main database through BEADS_DIR.
+
 ## Verdicts
 
 `agents.instructions`: keep instructions in `AGENTS.md` as the single source. An optional regular `CLAUDE.md`
