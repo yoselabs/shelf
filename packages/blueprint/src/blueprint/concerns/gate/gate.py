@@ -5,6 +5,7 @@ from __future__ import annotations
 from blueprint.concerns.gate import (
     gate_arg,
     gate_audit_leftovers,
+    gate_check_managed,
     gate_clone,
     gate_command,
     gate_git,
@@ -29,6 +30,9 @@ from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
 
 check("gate.one-command", "`just check` exists and every recipe it names resolves")(gate_command.one_command)
+check("gate.check-managed", "`just check` is blueprint's rendered gate: the repo defines no `check` recipe of its own")(
+    gate_check_managed.check_managed
+)
 check("gate.runner", "the gate runner is just: a justfile holds the gate, not a Makefile")(gate_command.runner)
 check("gate.no-ci", "the repo holds no GitHub Actions configuration (no repository has CI, ADR 0027)")(gate_no_ci.no_ci)
 check(

@@ -8,6 +8,7 @@ repo's own file, created once.
 from __future__ import annotations
 
 import os
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from blueprint import node_gate, snippets
@@ -21,6 +22,24 @@ _BODY_HEADER = (
     "# Rendered by `blueprint gate render` -- never edit. The body of the `{name}` module: `{folder}/mod.just` imports it and holds the\n"
     "# repo's own recipes for the folder. Each block below is a snippet of a plugin; call a recipe as `{name}::<recipe>`.\n"
 )
+
+
+class Made(Enum):
+    """What `create_once` found: it wrote the file, or the repo's own file was already there."""
+
+    CREATED = "created"
+    KEPT = "kept"
+
+
+def create_once(path: Path, text: str) -> Made:
+    """Write `text` to `path` only if nothing is there (exclusive create, so no check precedes the write)."""
+    try:
+        handle = path.open("x", encoding="utf-8")
+    except FileExistsError:
+        return Made.KEPT
+    with handle:
+        handle.write(text)
+    return Made.CREATED
 
 
 def _node_folder(repo: Path) -> str | None:
