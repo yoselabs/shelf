@@ -62,3 +62,34 @@ def test_the_hygiene_row_wants_engine_strict_in_the_folders_npmrc(repo: Repo) ->
     assert _rows(repo)["framework.vite.project-hygiene"][0] in _NOT_PASSING
     repo.write("ui/.npmrc", "engine-strict=true\n")
     assert _rows(repo)["framework.vite.project-hygiene"][0] is Verdict.PASSING
+
+
+def test_no_vite_row_is_left_without_a_standard(repo: Repo) -> None:
+    _vite(repo)
+    assert [row for row, (verdict, _) in _rows(repo).items() if verdict is Verdict.NOT_CHECKED] == []
+
+
+def test_the_version_row_wants_vite_declared_and_the_lockfile_committed(repo: Repo) -> None:
+    _vite(repo)
+    assert _rows(repo)["framework.vite.framework-version"][0] in _NOT_PASSING
+    repo.write("ui/package.json", '{"devDependencies":{"vite":"8.4.0"}}')
+    assert _rows(repo)["framework.vite.framework-version"][0] in _NOT_PASSING
+    repo.write("ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    assert _rows(repo)["framework.vite.framework-version"][0] is Verdict.PASSING
+
+
+def test_the_tests_row_wants_a_vitest_config_and_a_gate_that_runs_it(repo: Repo) -> None:
+    _vite(repo)
+    repo.write("justfile", "check:\n\ttrue\n")
+    assert _rows(repo)["framework.vite.tests"][0] in _NOT_PASSING
+    repo.write("ui/vitest.config.ts", "export default {};\n")
+    assert _rows(repo)["framework.vite.tests"][0] in _NOT_PASSING
+    repo.write("justfile", "check:\n\tpnpm exec vitest run\n")
+    assert _rows(repo)["framework.vite.tests"][0] is Verdict.PASSING
+
+
+def test_the_roles_the_node_profile_owns_are_not_applicable_here(repo: Repo) -> None:
+    _vite(repo)
+    rows = _rows(repo)
+    owned = ("binary-assets", "architecture", "hooks")
+    assert {role: rows[f"framework.vite.{role}"][0] for role in owned} == dict.fromkeys(owned, Verdict.NOT_APPLICABLE)
