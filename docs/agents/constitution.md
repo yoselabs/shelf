@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=8b5607104777f728: never edit -->
+<!-- rendered by `blueprint gate render` sha256=4ae73bad113e7081: never edit -->
 # Constitution
 
 Extends the shelf constitution (https://github.com/yoselabs/shelf/blob/main/docs/constitution.md). On conflict this file wins
@@ -34,4 +34,3 @@ and says why. Done and no-bypass rules: the AGENTS.md block.
 
 Ask as: the decision, why it matters, the options with cost, your recommendation. Never a bare question.
 
-Before planning → [health.md](health.md). A bad trend = a defect in slicing or the system, not noise.

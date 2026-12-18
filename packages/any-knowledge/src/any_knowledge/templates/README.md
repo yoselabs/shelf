@@ -11,7 +11,6 @@ a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 | `agents/gate.md` | `docs/agents/gate.md` | always |
 | `agents/testing.md` | `docs/agents/testing.md` | always (fill `scenario_dir`, `unit_dir`, `architecture_dir`) |
 | `agents/architecture.md` | `docs/agents/architecture.md` | always (fill `layer_config`) |
-| `agents/health.md` | `docs/agents/health.md` | always (fill `hot_files`, `core`) |
 | `agents/issue-tracker.md` | `docs/agents/issue-tracker.md` | always while the tracker is beads |
 | `agents/editing.md` | `docs/agents/editing.md` | always |
 | `agents/domain.md` | `docs/agents/domain.md` | always |

@@ -18,8 +18,6 @@ scenario_dir = "tests/features/"
 unit_dir = "tests/"
 architecture_dir = "tests/"
 layer_config = "[tool.importlinter] in pyproject.toml"
-hot_files = "uv.lock"
-core = "src/core"
 """
 
 

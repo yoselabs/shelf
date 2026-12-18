@@ -7,7 +7,6 @@ required = [
     "editing",
     "gate",
     "godot",
-    "health",
     "issue-tracker",
     "mcp",
     "nix",
@@ -20,4 +19,4 @@ required = [
 ]
 
 # Move names here only when a previously managed doc loses its template and block link.
-retired = []
+retired = ["health"]

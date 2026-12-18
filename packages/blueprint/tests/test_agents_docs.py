@@ -63,10 +63,10 @@ def test_a_template_update_rewrites_only_an_unedited_render(tmp_path: Path, monk
 
 
 def test_a_missing_value_names_the_key_and_the_file_is_not_written(tmp_path: Path) -> None:
-    root = _repo(tmp_path, values=VALUES.replace('core = "src/core"\n', ""))
+    root = _repo(tmp_path, values=VALUES.replace('layer_config = "[tool.importlinter] in pyproject.toml"\n', ""))
     render.write(root)
-    assert not (root / "docs/agents/health.md").exists()
-    assert "  docs/agents/health.md: set `core` under [agents] in .config/blueprint.toml" in _lines(root)
+    assert not (root / "docs/agents/architecture.md").exists()
+    assert "  docs/agents/architecture.md: set `layer_config` under [agents] in .config/blueprint.toml" in _lines(root)
 
 
 def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_path: Path) -> None:

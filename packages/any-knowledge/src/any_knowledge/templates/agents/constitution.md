@@ -33,4 +33,3 @@ and says why. Done and no-bypass rules: the AGENTS.md block.
 
 Ask as: the decision, why it matters, the options with cost, your recommendation. Never a bare question.
 
-Before planning → [health.md](health.md). A bad trend = a defect in slicing or the system, not noise.
