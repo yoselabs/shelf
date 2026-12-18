@@ -62,6 +62,17 @@ def test_tests_at_commit_fail_and_name_the_line(repo: Repo, entry: str) -> None:
     assert "line 16" in evidence
 
 
+@pytest.mark.parametrize("entry", ["uv run blueprint gate test", "uv run --project backend blueprint gate test", "just test"])
+def test_the_keyed_test_entry_is_allowed_at_commit(repo: Repo, entry: str) -> None:
+    """`blueprint gate test` skips a unit whose inputs already passed, so it is the cheap way to test at commit."""
+    assert _rows(repo, _GOOD + _hook("keyed", entry))["hooks.no-tests-at-commit"][0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("entry", ["just test-all", "uv run blueprint gate test && uv run pytest -q"])
+def test_the_whole_suite_stays_rejected_at_commit(repo: Repo, entry: str) -> None:
+    assert _rows(repo, _GOOD + _hook("slow", entry))["hooks.no-tests-at-commit"][0] is Verdict.FAILING
+
+
 def test_a_hook_without_stages_runs_at_commit(repo: Repo) -> None:
     verdict, _ = _rows(repo, _GOOD + _hook("slow", "uv run pytest", stages=None))["hooks.no-tests-at-commit"]
     assert verdict is Verdict.FAILING
