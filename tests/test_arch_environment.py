@@ -1,7 +1,7 @@
 """Constitution II as a check: libraries take ``env: Mapping``, only the edge reads the process environment.
 
 ``os.environ`` / ``os.getenv`` / ``os.putenv`` / ``os.unsetenv`` and ``Path.home()`` are read in packages' ``src`` only in:
-a ``__main__.py``, a ``cli.py`` / ``cli_*.py`` module, and the two owner packages ``settings-base`` and ``app-dirs``.
+a ``__main__.py``, a ``cli.py`` / ``cli_*.py`` module, and the owner package ``app-dirs`` and the one owner module ``layered_config.env``.
 Every other file that reads them is a recorded row in ``_ALLOWLIST`` below with a one-line reason.
 A stale entry (the file no longer reads the environment) fails too, so the list can only shrink.
 """
@@ -14,7 +14,8 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 _PACKAGES = _ROOT / "packages"
 
-_OWNER_PACKAGES = frozenset({"settings-base", "app-dirs"})
+_OWNER_PACKAGES = frozenset({"app-dirs"})
+_OWNER_MODULES = frozenset({"layered-config/src/layered_config/env.py"})
 _OS_NAMES = frozenset({"environ", "getenv", "putenv", "unsetenv"})
 
 # path (relative to packages/) -> reason. Recorded rows: blueprint is a stdlib-only engine whose Context default and
@@ -30,7 +31,12 @@ _ALLOWLIST = {
 
 def _is_edge(path: Path) -> bool:
     rel = path.relative_to(_PACKAGES)
-    return rel.parts[0] in _OWNER_PACKAGES or path.name in {"__main__.py", "cli.py"} or path.name.startswith("cli_")
+    return (
+        rel.parts[0] in _OWNER_PACKAGES
+        or rel.as_posix() in _OWNER_MODULES
+        or path.name in {"__main__.py", "cli.py"}
+        or path.name.startswith("cli_")
+    )
 
 
 def _reads_in(source: str) -> list[tuple[int, str]]:
@@ -62,7 +68,7 @@ def _readers() -> dict[str, list[tuple[int, str]]]:
 def test_only_the_edge_reads_the_process_environment() -> None:
     offenders = {rel: hits for rel, hits in _readers().items() if not _is_edge(_PACKAGES / rel) and rel not in _ALLOWLIST}
     assert not offenders, (
-        "os.environ / os.getenv / Path.home() belong to __main__, cli modules, settings-base and app-dirs; "
+        "os.environ / os.getenv / Path.home() belong to __main__, cli modules, layered_config.env and app-dirs; "
         f"take `env: Mapping[str, str]` (and `home: Path`) instead: {offenders}"
     )
 
@@ -94,9 +100,15 @@ def test_the_detector_sees_every_read_shape() -> None:
         assert not _reads_in(src), src
 
 
-def test_the_edge_is_main_cli_and_the_two_owners() -> None:
-    edge = ("a/src/a/__main__.py", "a/src/a/cli.py", "a/src/a/cli_run.py", "settings-base/src/x.py", "app-dirs/src/x.py")
+def test_the_edge_is_main_cli_and_the_owners() -> None:
+    edge = ("a/src/a/__main__.py", "a/src/a/cli.py", "a/src/a/cli_run.py", "layered-config/src/layered_config/env.py", "app-dirs/src/x.py")
     for rel in edge:
         assert _is_edge(_PACKAGES / rel), rel
-    for rel in ("a/src/a/core.py", "a/src/a/client.py", "child-env/src/child_env/__init__.py"):
+    for rel in (
+        "a/src/a/core.py",
+        "a/src/a/client.py",
+        "child-env/src/child_env/__init__.py",
+        "settings-base/src/settings_base/__init__.py",
+        "layered-config/src/layered_config/layers.py",
+    ):
         assert not _is_edge(_PACKAGES / rel), rel

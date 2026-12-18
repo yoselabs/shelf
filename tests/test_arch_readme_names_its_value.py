@@ -154,7 +154,6 @@ _ALLOWED = {
         ("process-lock", 2),
         ("py-symbols", 2),
         ("record-mine", 2),
-        ("settings-base", 2),
         ("shelf-vendor", 2),
         ("sqlite-resource", 2),
         ("sqlite-sidecar", 2),
