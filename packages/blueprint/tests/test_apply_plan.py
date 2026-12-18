@@ -305,3 +305,32 @@ def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
     repo.commit()
     assert _apply(repo, _digest(repo)).returncode in {0, 1}
     assert f"import '{_BASE}'" in (repo.root / "justfile").read_text()
+
+
+def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; with only a blocked pin left, nothing is to write."""
+    _legacy_part(repo)
+    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    monkeypatch.setattr(upgrade, "pending", lambda *_args: "blocked entry pyproject.toml: a dependency was removed")
+    capsys.readouterr()
+    assert status.apply(repo.root, repo.env, _build(repo).digest) in {0, 1}
+    out = capsys.readouterr()
+    assert "uncommitted" not in out.err
+    assert "nothing to write" in out.out
+
+
+def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(repo: Repo) -> None:
+    _legacy_part(repo)
+    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    assert (repo.root / _BASE).read_text() != _LEGACY  # base.just is a tracked file apply rewrote: dirty
+    assert status._uncommitted(repo.root) == []
+
+
+def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(repo: Repo) -> None:
+    _legacy_part(repo)
+    _apply(repo, _digest(repo))
+    path = repo.root / _BASE
+    path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
+    assert status._uncommitted(repo.root) == [_BASE]
