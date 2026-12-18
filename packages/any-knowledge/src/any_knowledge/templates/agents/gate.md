@@ -27,6 +27,8 @@ In order, as plain commands (before `mise trust` every mise shim refuses, uv and
 3. Beads repo: `bd bootstrap`
 4. `prek install -c .config/pre-commit-config.yaml`
 
+One command does all four, idempotent and timed per stage: `sh .config/blueprint/workspace-init` (a repo with a mise config or beads; the SessionStart hook and delegate workers run it). An untrusted mise config gets a diagnosis and exit 3 before anything changes; `mise trust` stays the owner's yes.
+
 After a pin bump: `just tools`.
 
 ## No CI

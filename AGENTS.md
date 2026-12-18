@@ -24,7 +24,8 @@ file", "a separate change" are not done. `just check-all` (every test, coverage 
 a config preset, not a CLI: ADR 0004).
 
 Fresh clone, as plain commands: `mise trust --yes && mise install --locked` → `uv sync --locked` → `bd bootstrap` →
-`prek install -c .config/pre-commit-config.yaml` (a clone made before 2026-11-30 re-runs it once). After a pin bump: `uv run just tools`.
+`prek install -c .config/pre-commit-config.yaml` (a clone made before 2026-11-30 re-runs it once). The same, idempotent and timed: `sh .config/blueprint/workspace-init` (the SessionStart hook runs it; an untrusted mise config is
+diagnosed, never trusted for you). After a pin bump: `uv run just tools`.
 Never install those tools another way.
 
 ### Constitution, the load-bearing rules

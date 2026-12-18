@@ -9,6 +9,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.config/blueprint/workspace-init\""
+          },
+          {
+            "type": "command",
             "command": "bd prime --hook-json"
           }
         ]

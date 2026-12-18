@@ -9,7 +9,9 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import workspace_init
 from blueprint.model import FixedBy, check, failing, not_applicable, not_checked, not_set_up, passing
+from blueprint.profile import python_stack_folder
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -283,3 +285,23 @@ def other_worktrees(ctx: Context) -> Finding:
 
 def _ago(stamp: int) -> str:
     return f"{(time.time() - stamp) / 3600:.0f}h ago"
+
+
+@check(
+    "agents.workspace-init-hook",
+    "a SessionStart hook runs the workspace init, so a fresh clone or worktree runs `just check` with no manual step",
+    layer="agent",
+)
+def workspace_init_hook(ctx: Context) -> Finding:
+    """The init script is rendered where the repo has a mise config or a beads database; the hook is what runs it each session."""
+    if not workspace_init.wanted(ctx.repo, python_stack_folder(ctx.repo)):
+        return not_applicable("nothing to initialise: no mise config, no beads database")
+    raw = ctx.read(".claude/settings.json") or ""
+    if workspace_init.PATH in raw:
+        return passing(f"SessionStart runs {workspace_init.PATH}")
+    return not_set_up(
+        f"no SessionStart hook runs {workspace_init.PATH}",
+        f"add a SessionStart hook with the command `{workspace_init.HOOK_COMMAND}` to .claude/settings.json "
+        "(delegate workers run the same command; mise trust stays the owner's yes)",
+        FixedBy.AUTO,
+    )
