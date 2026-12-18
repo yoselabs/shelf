@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from blueprint.profile import Profile
     from blueprint.runner import Run
 
 _DIGEST_LENGTH = 12
@@ -65,10 +66,19 @@ def _git(repo: Path) -> str:
     return "clean" if not changed else f"{len(changed)} changed file(s)"
 
 
+def _facts(repo: Path, env: Mapping[str, str]) -> tuple[Profile, list[str], list[str], str]:
+    """The profile, what would be written, what differs from the render, and the state: the plan the digest names."""
+    profile = detect(repo, load_state(repo))
+    writes = init.plan_steps(repo, profile.stacks, env, hooks=True, beads=False) if profile.stacks else []
+    drift = render.drift(repo)
+    state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
+    return profile, writes, drift, state
+
+
 def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     """Read the repo: detect, take the judged rows `result`, list what the render would change."""
     repo = repo.resolve()
-    profile = detect(repo, load_state(repo))
+    profile, writes, drift, state = _facts(repo, env)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -76,9 +86,6 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     detected.append(f"services: {folders or 'none'}")
     detected.append(f"git: {_git(repo)}")
     detected.append(f"exceptions in effect: {len(result.overrides)}")
-    writes = init.plan_steps(repo, profile.stacks, env, hooks=True, beads=False) if profile.stacks else []
-    drift = render.drift(repo)
-    state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
     return Status(state, tuple(detected), tuple(writes), tuple(drift), result, _digest(state, writes, drift), result.skipped_audit)
 
 
@@ -133,3 +140,53 @@ def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool) 
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     bad = any(r.verdict.is_bad for r in found.run.rows)
     return 1 if found.state != "current" or bad else 0
+
+
+_OWNED = (".config/blueprint/", "docs/agents/")
+_EDITED_MARKS = ("edited by hand", "hand-written")
+
+
+def _uncommitted(repo: Path) -> list[str]:
+    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's."""
+    done = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return [line[3:] for line in done.stdout.splitlines() if line.strip()] if done.returncode == 0 else []
+
+
+def _taken(drift: Sequence[str]) -> frozenset[str]:
+    """The agent docs the plan shows as edited by hand: the digest was read with them, so `apply` may overwrite them."""
+    lines = [line.strip() for line in drift]
+    return frozenset(
+        line.split(":", 1)[0] for line in lines if line.startswith("docs/agents/") and any(mark in line for mark in _EDITED_MARKS)
+    )
+
+
+def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
+    """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
+    repo = repo.resolve()
+    _, writes, drift, state = _facts(repo, env)
+    now = _digest(state, writes, drift)
+    if digest != now:
+        sys.stderr.write(
+            f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
+        )
+        return 2
+    if state == "current":
+        sys.stdout.write("apply: nothing to write\n")
+        return 0
+    if dirty := _uncommitted(repo):
+        sys.stderr.write(
+            f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
+        )
+        return 2
+    written = init.write_plan(repo, env, _taken(drift))
+    if isinstance(written, int):
+        return written
+    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n\n")
+    return command(repo, env, audit=False, as_json_=False)
