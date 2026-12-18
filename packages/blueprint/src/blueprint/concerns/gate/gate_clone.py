@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
-import shutil
 import sys
 import tempfile
 import threading
@@ -15,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph
+from blueprint import audit_clone, gate_graph
 from blueprint.concerns.gate.gate_lfs import LFS_PACKAGE, uses_lfs
 from blueprint.model import (
     Context,
@@ -256,20 +254,8 @@ def clean_clone(ctx: Context) -> Finding:
     budget = round(seconds) if seconds is not None else None
     timings = _CloneTimings()
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
-        # GIT_LFS_SKIP_SMUDGE: a git-lfs on PATH that fails (a mise shim in an untrusted checkout) must not fail the clone itself.
-        # core.hooksPath: a clone has no hooks of its own, and a global post-checkout that fails fails `git clone` itself.
         with timings.stage("clone") as stage:
-            clone = ctx.run_fresh(
-                "git",
-                "-c",
-                f"core.hooksPath={os.devnull}",
-                "clone",
-                "--quiet",
-                str(ctx.repo),
-                tmp,
-                timeout=300,
-                env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
-            )
+            clone = audit_clone.clone_head(ctx, Path(tmp))
             stage.passed = clone is not None and clone.returncode == 0
         if clone is None or clone.returncode != 0:
             return timings.finding(not_checked("could not clone the repository"))
@@ -285,7 +271,7 @@ def clean_clone(ctx: Context) -> Finding:
     if judged.verdict is not Verdict.FAILING or not uncommitted:
         return judged
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
-        if not _snapshot(ctx, Path(tmp)):
+        if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
         if _gate_in(ctx, Path(tmp), budget).verdict is Verdict.FAILING:
             return judged
@@ -321,24 +307,3 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
         done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
         stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
-
-
-def _snapshot(ctx: Context, folder: Path) -> bool:
-    """A one-commit repo of the working tree as it is: tracked and untracked files git does not ignore."""
-    listed = ctx.git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    if listed is None:
-        return False
-    for rel in filter(None, listed.split("\0")):
-        source = ctx.path(rel)
-        if source.is_file():
-            target = folder / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
-    # A throwaway commit: the machine's signing key (commit.gpgsign) or global hooks (core.hooksPath) must not stop it.
-    quiet = ("-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "-c", "user.email=blueprint@invalid")
-    steps = (
-        ("init", "-q"),
-        ("add", "-A"),
-        (*quiet, "-c", "user.name=blueprint", "commit", "-qm", "snapshot"),
-    )
-    return all((done := ctx.run("git", *args, cwd=folder, timeout=300)) is not None and done.returncode == 0 for args in steps)

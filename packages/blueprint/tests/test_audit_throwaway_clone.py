@@ -1,0 +1,120 @@
+"""`blueprint --audit` judges its audit-only rows in a throwaway clone of HEAD and leaves the live checkout's git state alone."""
+
+from __future__ import annotations
+
+import subprocess
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint import audit_clone
+from blueprint.model import REGISTRY, Context, Finding, Verdict, check, passing
+from blueprint.runner import run, run_audit
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from blueprint.testing import Repo
+
+_SEEN: list[Path] = []
+
+
+@pytest.fixture
+def probes() -> Iterator[None]:
+    before = list(REGISTRY)
+    _SEEN.clear()
+
+    @check("scratch.in-clone", "an audit-only row", audit_only=True)
+    def in_clone(ctx: Context) -> Finding:
+        _SEEN.append(ctx.repo)
+        (ctx.repo / "written-by-the-audit.txt").write_text("x", encoding="utf-8")
+        return passing(f"judged in {ctx.repo.name}")
+
+    @check("gate.scratch-live", "an audit-only row that reads this checkout's own git state", audit_only=True)
+    def live(ctx: Context) -> Finding:
+        _SEEN.append(ctx.repo)
+        return passing("judged live")
+
+    yield
+    REGISTRY[:] = before
+
+
+def _git_state(repo: Repo) -> dict[str, str]:
+    """Everything the issue names: HEAD, index, status, refs, untracked files, stash, and the bytes of .git itself."""
+    env = {**repo.env, "GIT_OPTIONAL_LOCKS": "0"}
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo.root, env=env, check=True, capture_output=True, text=True).stdout
+
+    dot_git = repo.root / ".git"
+    files = {p.relative_to(dot_git).as_posix(): p.read_bytes() for p in sorted(dot_git.rglob("*")) if p.is_file()}
+    return {
+        "head": git("rev-parse", "HEAD"),
+        "index": git("ls-files", "--stage"),
+        "status": git("status", "--porcelain=v2", "--branch", "--untracked-files=all", "--ignored"),
+        "refs": git("for-each-ref"),
+        "untracked": git("ls-files", "--others", "--exclude-standard"),
+        "stash": git("stash", "list"),
+        "dot-git": repr(files),
+    }
+
+
+def _messy_checkout(repo: Repo) -> None:
+    repo.write("justfile", "check:\n\ttrue\n")
+    repo.write("kept.txt", "one\n")
+    repo.commit()
+    repo.git("tag", "v1")
+    repo.write("kept.txt", "two\n")
+    repo.write("stashed.txt", "s\n")
+    repo.git("stash", "push", "-u", "-m", "audit-test-stash")
+    repo.write("staged.txt", "staged\n")
+    repo.git("add", "staged.txt")
+    repo.write("kept.txt", "dirty\n")
+    repo.write("untracked.txt", "u\n")
+
+
+def test_the_live_checkout_git_state_is_byte_identical_after_an_audit(repo: Repo, probes: None) -> None:
+    _messy_checkout(repo)
+    before = _git_state(repo)
+    run_audit(repo.root, env=repo.env)
+    assert _git_state(repo) == before
+
+
+def test_an_audit_only_row_runs_in_a_clone_and_the_clone_is_deleted(repo: Repo, probes: None) -> None:
+    _messy_checkout(repo)
+    rows = {r.id: r for r in run_audit(repo.root, env=repo.env).rows}
+    clone = _SEEN[0]
+    assert clone != repo.root.resolve()
+    assert not clone.exists()
+    assert not (repo.root / "written-by-the-audit.txt").exists()
+    assert rows["scratch.in-clone"].verdict is Verdict.PASSING
+
+
+def test_a_row_reading_this_checkouts_git_state_runs_live(repo: Repo, probes: None) -> None:
+    _messy_checkout(repo)
+    run_audit(repo.root, env=repo.env)
+    assert repo.root.resolve() in _SEEN
+
+
+def test_the_per_commit_gate_makes_no_clone(repo: Repo, probes: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    _messy_checkout(repo)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        message = "a clone was made"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(audit_clone, "throwaway", refuse)
+    run(repo.root, env=repo.env)
+
+
+def test_the_clone_holds_the_working_tree_as_it_is_uncommitted_work_included(repo: Repo, probes: None) -> None:
+    repo.write("untracked.txt", "u\n")
+    seen: list[str] = []
+
+    @check("scratch.sees-tree", "reads the tree it is judged in", audit_only=True)
+    def sees_tree(ctx: Context) -> Finding:
+        seen.append((ctx.repo / "untracked.txt").read_text(encoding="utf-8"))
+        return passing("read")
+
+    run_audit(repo.root, env=repo.env)
+    assert seen == ["u\n"]
