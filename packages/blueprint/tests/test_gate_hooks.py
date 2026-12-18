@@ -71,12 +71,10 @@ def test_a_config_missing_bds_events_fails(repo: Repo) -> None:
     assert "post-checkout" in evidence
 
 
-def test_a_second_hook_manager_fails(repo: Repo) -> None:
+def test_a_second_hook_manager_is_the_prek_only_rows_not_this_ones(repo: Repo) -> None:
     repo.write(".pre-commit-config.yaml", _recipe())
     repo.write("lefthook.yml", "pre-commit: {}\n")
-    verdict, evidence = verdict_of(repo, "gate.hooks-recipe")
-    assert verdict is Verdict.FAILING
-    assert "lefthook" in evidence
+    assert verdict_of(repo, "gate.hooks-recipe")[0] is Verdict.PASSING
 
 
 def test_tracked_bd_hook_files_fail(repo: Repo) -> None:

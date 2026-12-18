@@ -9,15 +9,18 @@ from __future__ import annotations
 import difflib
 import json
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import hook_config
+from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.concerns.tools import banned
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
-from blueprint.runner import run
+from blueprint.runner import run_audit
 from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
@@ -103,7 +106,46 @@ def _replace_with_biome(ctx: Context) -> Fix | None:
     return Fix(commands=commands, creates=creates, deletes=sorted(set(files)))
 
 
+def _manifest_folder(manifest: str) -> str:
+    return str(PurePosixPath(manifest).parent).removeprefix(".")
+
+
+def _hooks_install(ctx: Context) -> list[str]:
+    return shlex.split(hook_config.install_command(ctx.repo))
+
+
+def _hook_config_to_write(ctx: Context) -> dict[str, str]:
+    """The recipe, unless the repo already has a hook config (prek then reads it)."""
+    where = hook_config.locate(ctx.repo)
+    return {} if (ctx.repo / where).is_file() else {where: hook_config.recipe_text(ctx.repo)}
+
+
+def _replace_with_prek(ctx: Context) -> Fix | None:
+    """One git hook tool (owner decision 2026-12-18): remove the foreign tool (node dependencies, config files), write the hook config
+    when the repo has none, install prek's hooks."""
+    family = next(f for f in banned.families() if f.id == "prek-only")
+    removals: dict[str, list[str]] = {}
+    files: list[str] = []
+    for tool in family.tools:
+        for manifest, name in banned.node_dep_hits(ctx, tool):
+            removals.setdefault(manifest, []).append(name)
+        files += banned.named_files(ctx, tool)
+    commands = [_pnpm_in(_manifest_folder(m), "remove", *sorted(names)) for m, names in sorted(removals.items())]
+    return Fix(commands=[*commands, _hooks_install(ctx)], creates=_hook_config_to_write(ctx), deletes=sorted(set(files)))
+
+
+def _unset_hooks_path(ctx: Context) -> Fix | None:
+    """core.hooksPath set: unset it at the scope that holds it (`git config --show-scope`), then install prek's hooks."""
+    scope, value = gate_hooks.held_hooks_path(ctx)
+    if not value:
+        return None
+    unset = ["git", "config", f"--{scope}", "--unset", "core.hooksPath"]
+    return Fix(commands=[unset, _hooks_install(ctx)], creates=_hook_config_to_write(ctx))
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
+    "tools.prek-only": _replace_with_prek,
+    "gate.hooks-installed": _unset_hooks_path,
     "stack.node.coverage": _c8_for_a_test_script,
     "tools.biome-only": _replace_with_biome,
 }
@@ -138,7 +180,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
     if row_id not in _FIXES:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
-    row = next((r for r in run(root, env=dict(env)).rows if r.id == row_id), None)
+    row = next((r for r in run_audit(root, env=dict(env)).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
     fix = _FIXES[row_id](_context(root, env))
@@ -154,6 +196,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
         target = root / rel
         target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
     for rel, text in fix.creates.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     for rel in fix.deletes:
         (root / rel).unlink(missing_ok=True)
