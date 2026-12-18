@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, concerns, config, waivers
+from blueprint import agents_block, agents_docs, audit_clone, concerns, config, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -341,13 +341,14 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
     checks = active(profile, concern, not_asked)
     dead: list[str] = []
     # A check such as stack.roles reports rows of other plugins (stack.<name>.<role>): drop the ones of a plugin not asked.
-    rows = tuple(
-        _row(c, sub, state, today, dead, roots=roots)
-        for c in checks
-        if audit or not c.audit_only
-        for sub in _judge(c, ctx)
-        if plugin_of(sub.id) not in not_asked
-    )
+    with audit_clone.judging(ctx, checks, audit=audit, judge=_judge) as judge_check:
+        rows = tuple(
+            _row(c, sub, state, today, dead, roots=roots)
+            for c in checks
+            if audit or not c.audit_only
+            for sub in judge_check(c)
+            if plugin_of(sub.id) not in not_asked
+        )
     if audit and (branches := gate_git.unmerged_gate_branches(ctx)):
         rows = tuple(_branch_aware(r, branches) for r in rows)
     skipped = 0 if audit else sum(c.audit_only for c in checks)
