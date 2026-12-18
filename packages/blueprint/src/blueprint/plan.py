@@ -185,7 +185,7 @@ def text(value: Run | MigrationPlan) -> str:
         out += [
             "",
             f"migration: {proposal.target} ({approval})",
-            *(["approve with blueprint upgrade --approve <digest>"] if _approvable(proposal) else []),
+            *(["approve with blueprint apply --approve <digest of bare blueprint>"] if _approvable(proposal) else []),
             f"projects: {', '.join(proposal.projects)}",
             f"entries ({len(proposal.entries)}):",
         ]

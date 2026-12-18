@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `upgrade` retires: a stale shelf pin shows in the Plan of bare `blueprint` and `blueprint apply --approve DIGEST` moves it with the files (pins first, then the render). `apply ROW` stays (shelf-nbmm.122).
 - Removed the verbs `init`, `check` and `plan`. Bare `blueprint` reports (State, Detected, Plan, Not run, Next) and `blueprint apply --approve DIGEST` writes. `check --brief` is gone; `upgrade` and `apply ROW` stay until the shelf-pin migration moves into `apply` (shelf-nbmm.121).
 - Beads and git hooks are settings, not flags: `[settings] beads = true` and `no-hooks = true` in `.config/blueprint.toml`, read by bare `blueprint` (Plan) and by `blueprint apply`. Bare `blueprint` takes `check`'s `--concern`, `--list [PREFIX]` and `--write`, ahead of retiring `init`, `check` and `plan`.
 - Bare `blueprint` prints the state (new, current, stale), what it detected, the plan, what did not run and the next command, with a plan digest; it writes nothing. `blueprint apply --approve DIGEST` writes exactly that plan (init writes, render, hook config), overwrites an agent doc the plan showed as hand-edited, keeps the repo's config, and refuses a changed plan or uncommitted work in `.config/blueprint/` and `docs/agents/`. The `init`, `check`, `plan` and `upgrade` verbs stay until the follow-up retires them (docs/missions/blueprint-next/cli-design.md).

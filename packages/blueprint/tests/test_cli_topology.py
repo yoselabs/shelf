@@ -1,4 +1,4 @@
-"""The CLI verbs: bare, apply, upgrade, relay and the gate steps (verb-review.md; `template` became `gate render`: shelf-m9xf.2)."""
+"""The CLI verbs: bare, apply, relay and the gate steps (verb-review.md; `template` became `gate render`: shelf-m9xf.2)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
 
 def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_check(capsys: pytest.CaptureFixture[str]) -> None:
     out = _help(capsys)
-    for word in ("apply", "upgrade", "relay", "gate", "steps of `just check`"):
+    for word in ("apply", "relay", "gate", "steps of `just check`"):
         assert word in out
     for gone in ("survey", "recipe", "checkpoints", "template"):
         assert gone not in out

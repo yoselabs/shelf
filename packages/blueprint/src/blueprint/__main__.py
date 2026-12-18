@@ -23,7 +23,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, preset, relay, render, report, status, upgrade
+from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, preset, relay, render, report, status
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -52,12 +52,7 @@ def _friction(value: str) -> str:
 
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `apply`, `upgrade` and `relay` verbs."""
-    upg = sub.add_parser("upgrade", help="publish the reviewed snapshot migration (lock/sync/render follow in slice 5b)")
-    upg.add_argument("--repo", default=".", type=Path, help="the repository root (default: cwd)")
-    upg.add_argument("--approve", metavar="DIGEST", help="approve exactly this live plan digest")
-    upg.add_argument("--no-git-check", action="store_true", help="unsafe: skip verification of a clean git HEAD recovery copy")
-    upg.add_argument("--json", action="store_true", help="print JSON")
+    """The `apply` and `relay` verbs."""
     app = sub.add_parser(
         "apply", help="write the plan `blueprint` printed (--approve DIGEST); or show one failing row's install fix as a diff (ROW, --yes)"
     )
@@ -105,7 +100,7 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,upgrade,relay,gate}")
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,relay,gate}")
     _verb_parsers(sub)
     gate = sub.add_parser(
         "gate",
@@ -199,10 +194,6 @@ def _bare(args: argparse.Namespace) -> int:
     return status.command(
         root, os.environ, audit=args.bare_audit, as_json_=args.bare_json, concern=args.bare_concern, write=args.bare_write
     )
-
-
-def _upgrade_verb(args: argparse.Namespace) -> int:
-    return upgrade.command(args.repo, args.approve, as_json=args.json, no_git_check=args.no_git_check, env=os.environ)
 
 
 def _apply_verb(args: argparse.Namespace) -> int:
@@ -319,7 +310,7 @@ _GATE_STEPS = {
 
 
 # The verbs with one handler each; `check` and `init` stay in `main`.
-_VERBS = {"apply": _apply_verb, "relay": _relay, "upgrade": _upgrade_verb}
+_VERBS = {"apply": _apply_verb, "relay": _relay}
 
 
 if __name__ == "__main__":

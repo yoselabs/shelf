@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from blueprint import render, status
+from blueprint import render, shelf_sources, status, upgrade_steps
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
@@ -15,6 +15,7 @@ from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -112,3 +113,33 @@ def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_wr
     assert done.returncode == 2
     assert "uncommitted" in done.stderr
     assert _tree(root) == before
+
+
+_PIN = '[tool.uv.sources]\nany-agent = {git="https://github.com/yoselabs/shelf", subdirectory="packages/any-agent", tag="%s"}\n'
+
+
+def _pinned(repo: Repo, tag: str) -> None:
+    repo.write("pyproject.toml", PY + _PIN % tag)
+    repo.write("uv.lock", "version = 1\n")
+    repo.commit()
+
+
+def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+    _pinned(repo, "blueprint-v0")
+    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    assert any("shelf pins to blueprint-v1" in step for step in found.writes)
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert not any("shelf pins" in step for step in status.build(repo.root, repo.env, run(repo.root, env=repo.env)).writes)
+    assert "wrote" in capsys.readouterr().out
+
+
+def test_current_shelf_pins_add_nothing_to_the_plan(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    _pinned(repo, "blueprint-v1")
+    found = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    assert not any("shelf pins" in step for step in found.writes)

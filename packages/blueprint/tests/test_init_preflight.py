@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, shelf_sources
+from blueprint import agents_docs, init, render
 from blueprint.__main__ import main
 from blueprint.config import SettingsConfig
 
@@ -142,26 +142,6 @@ def test_dangling_write_link_checks_its_destination(tmp_path: Path, destination:
             require(tmp_path, "output")
     finally:
         restricted.chmod(0o755)
-
-
-def test_shelf_sources_step_reports_drift_without_changing_pins(setup_repo: Repo) -> None:
-    repo = setup_repo
-    with (repo.root / "pyproject.toml").open("a") as stream:
-        stream.write(f'\n[tool.uv.sources]\nblueprint = {{git = "{shelf_sources.canonical_url()}", tag = "old"}}\n')
-    assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 0
-    notes = init.setup_notes(repo.root, repo.env, hooks=False, beads=False)
-    assert any(note.startswith("shelf pins: the root pyproject.toml differs from") for note in notes)
-    assert 'tag = "old"' in (repo.root / "pyproject.toml").read_text()
-
-
-@pytest.mark.parametrize(("name", "drift"), [("ANY_GATE", True), ("MCP_FEEDBACK", False)])
-def test_init_root_drift_normalizes_renamed_and_removed_names(setup_repo: Repo, name: str, *, drift: bool) -> None:
-    tag = shelf_sources.snapshot_tag() if drift else "old"
-    setup_repo.write(
-        "pyproject.toml",
-        f'[tool.uv.sources]\n{name} = {{git = "{shelf_sources.canonical_url()}", tag = "{tag}"}}\n',
-    )
-    assert init.shelf_sources_drift(setup_repo.root) is drift
 
 
 def test_invalid_pyproject_is_refused_before_writes(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
