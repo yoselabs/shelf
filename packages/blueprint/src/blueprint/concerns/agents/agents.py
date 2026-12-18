@@ -233,7 +233,7 @@ def worktrees_in_sync(ctx: Context) -> Finding:
     """The run is inside a linked worktree: its own branch is within a day of main, both ways.
 
     Why: a worktree that drifts for days turns its merge into conflict resolution and lets the agent build on a main that no
-    longer exists (owner, 2026-10-11). Only this worktree: the agent cannot act on another session's (a2kay, 2026-11-21).
+    longer exists (owner, 2026-10-11). Only this worktree: the agent cannot act on another session's.
     """
     branch = _current_branch(ctx)
     if branch is None:

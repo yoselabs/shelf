@@ -1,7 +1,7 @@
 """`blueprint relay`: the block that ends a run, which the owner pastes into a shelf session (SKILL.md used to hold the template).
 
 Friction is classed, so the shelf does not blame blueprint for what is not its own: an engine defect, a template or CLI ergonomics
-problem, the harness, or an agent's mistake (a2kay feedback, 2026-11-08).
+problem, the harness, or an agent's mistake (consumer feedback, 2026-11-08).
 """
 
 from __future__ import annotations

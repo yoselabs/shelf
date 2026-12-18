@@ -154,7 +154,7 @@ def _load_average(ctx: Context) -> str:
 
 
 # What a fresh clone needs before its gate can run, in order: until `mise trust` every mise shim refuses (uv
-# included), and a beads repo's database is not in git, it is pulled from refs/dolt/data (a2kay: shelf-45k, 8q7).
+# included), and a beads repo's database is not in git, it is pulled from refs/dolt/data (shelf-45k, 8q7).
 _FRESH_CLONE_STEPS = (
     (mise_tool.CONFIG, ("mise", "trust", "--yes", ".")),
     (mise_tool.CONFIG, ("mise", "install", "--locked")),
@@ -226,7 +226,7 @@ def clean_clone(ctx: Context) -> Finding:
     """Clone HEAD into a temp dir and run `just check` there, timed.
 
     When HEAD fails and the working tree holds uncommitted changes, the same run on a snapshot of the working tree tells
-    "commit to verify" (mid-remediation, a2kay: shelf-83g) from a real failure; the row passes only on HEAD.
+    "commit to verify" (mid-remediation, shelf-83g) from a real failure; the row passes only on HEAD.
     """
     if ctx.git("rev-parse", "HEAD") is None:
         return not_checked("no commit to clone")

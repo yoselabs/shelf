@@ -1,9 +1,9 @@
 """`blueprint gate node-test`: the node folder's vitest files the change reaches, else every one (the node twin of `gate test`'s planner).
 
-Before this, any change under the node folder reran every vitest file with the coverage floor (ogy's `ui/`: 31 files, 3.5 s without
+Before this, any change under the node folder reran every vitest file with the coverage floor (a consumer's `ui/`: 31 files, 3.5 s without
 coverage, 20.6 s with it; `vitest related` on one source file: ~1 s). The saving is mostly coverage, not selection, so the two go together:
 
-- **Related run**: `vitest related --run --passWithNoTests <changed source files>`, never with `--coverage`. Measured on ogy: vitest scopes
+- **Related run**: `vitest related --run --passWithNoTests <changed source files>`, never with `--coverage`. Measured: vitest scopes
   coverage to the changed files on a partial run, so the folder's whole-run floor (`thresholds`) fails a partial run that is fine
   (touching `tone.ts` alone: branches 50% against a floor of 84%).
 - **Full run**: `vitest run`, with `--coverage` where the folder measures it: the floor is judged here. Full runs are the fallbacks

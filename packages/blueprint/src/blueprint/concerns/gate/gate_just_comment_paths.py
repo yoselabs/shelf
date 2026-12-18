@@ -9,7 +9,7 @@ Design (strict first, widen only after the shelf and a fixture show no false fin
   Never: a glob, a URL, a flag, a placeholder (`<x>`, `$X`, `{{ }}`), a command (it has spaces), an absolute or `~` path, a bare
   word such as `pass/fail` (no extension, no trailing slash).
 - Where it resolves: from the repo root, then from the folder of the module the comment sits in (a module's recipes run there), then
-  from the `[working-directory('x')]` of the recipe the comment sits above or inside (a2kay: `evals/` above a backend recipe
+  from the `[working-directory('x')]` of the recipe the comment sits above or inside (e.g. `evals/` above a backend recipe
   is `backend/evals/`).
 - Generated paths: a path git ignores (`coverage.xml`, `dist/`) is a build output a clean clone lacks, so it is skipped.
 - Not done yet: checking that a word after the path is inside the file.
@@ -94,7 +94,7 @@ def _wds(attribute_line: str) -> list[str]:
 
 def _comments(text: str) -> list[tuple[int, str, list[str]]]:
     """(line number, comment, folders the recipe it belongs to runs in): a comment above `[working-directory('backend')]` or inside
-    that recipe's body names paths relative to `backend` (a2kay's justfile, 2026-12-04: `evals/` means `backend/evals/`)."""
+    that recipe's body names paths relative to `backend` (e.g. `evals/` means `backend/evals/`)."""
     lines = text.splitlines()
     found: list[tuple[int, str, list[str]]] = []
     pending: list[str] = []  # working directories of the attribute lines just read, for the recipe header that follows

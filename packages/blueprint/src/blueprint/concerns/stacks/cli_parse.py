@@ -82,7 +82,7 @@ _QUOTED_GLOB = re.compile(r"""["']([^"'\s]*\*[^"'\s]*)["']""")
 
 
 def _dotted(rel: str) -> str:
-    """`src/a2kay/__main__.py` -> `a2kay`; `tools/a.py` -> `tools.a`: the module name `python -m` takes."""
+    """`src/pkg/__main__.py` -> `pkg`; `tools/a.py` -> `tools.a`: the module name `python -m` takes."""
     name = rel.removesuffix(".py").removeprefix("src/").replace("/", ".")
     return name.removesuffix(".__main__").removesuffix(".__init__")
 

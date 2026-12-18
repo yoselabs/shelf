@@ -83,7 +83,7 @@ def strict_config(ctx: Context) -> Finding:
     if wrong:
         fix = _remediation(wrong)
         if ctx.path(".git").is_file():
-            # A worktree's bd reads the main checkout's .beads (homelab: `bd where`), not the file this tree holds.
+            # A worktree's bd reads the main checkout's .beads (`bd where`), not the file this tree holds.
             fix += (
                 "; in a git worktree bd reads the main checkout's .beads/config.yaml (`bd where`): the row passes once this branch merges"
             )
@@ -394,14 +394,14 @@ def lint(ctx: Context) -> Finding:
     if probe is None:
         return not_checked("`bd` did not answer", _NO_BD)
     if probe.returncode != 0:
-        # On a database that is missing or uninitialized `bd lint` checks 0 issues and exits 0 (a2kay, shelf-9g7).
+        # On a database that is missing or uninitialized `bd lint` checks 0 issues and exits 0 (shelf-9g7).
         cause = next((ln.strip() for ln in (probe.stderr + probe.stdout).splitlines() if ln.strip().startswith("Error")), "bd list failed")
         fix = (
             "in a fresh clone, in order: `mise trust --yes && mise install --locked` (until trusted every mise shim refuses, bd "
             "included), then `bd bootstrap` (pulls the database from refs/dolt/data); then re-run"
         )
         if "not initialized" in cause:
-            # bd bootstrap calls an existing but uninitialized database "nothing to do" (a2kay, shelf-9g7).
+            # bd bootstrap calls an existing but uninitialized database "nothing to do" (shelf-9g7).
             fix = "the local database exists but is broken: mv .beads/embeddeddolt .beads/embeddeddolt.broken, then bd bootstrap"
         return failing(f"bd's database does not answer in this clone: {cause}", fix)
     failed: list[str] = []
@@ -445,7 +445,7 @@ def no_tracker_file(ctx: Context) -> Finding:
 
 
 # The fixer hook seen failing on bd's own files: `bd bootstrap` leaves .beads/metadata.json without a final newline, so
-# end-of-file-fixer over every file failed `just check` in each fresh clone (homelab, 2026-10-11). Other fixers join the
+# end-of-file-fixer over every file failed `just check` in each fresh clone. Other fixers join the
 # list when one is seen failing there, not before.
 _FIXERS = ("end-of-file-fixer",)
 _HOOK_ID = re.compile(r"^(\s*)-\s*id:\s*([\w-]+)", re.MULTILINE)

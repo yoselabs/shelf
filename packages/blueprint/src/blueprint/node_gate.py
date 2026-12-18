@@ -1,6 +1,6 @@
 """The node stack's gate steps, rendered from the tool configs a folder commits (`blueprint gate render`).
 
-a2kay wrote these by hand for its `ui/` folder: Biome, tsc, knip, dependency-cruiser and vitest, behind one locked install. The tool is the
+Hand-written first for a `ui/` folder: Biome, tsc, knip, dependency-cruiser and vitest, behind one locked install. The tool is the
 repo's choice, read from its config file: a folder with no `biome.json` gets no `lint`, one with ESLint is left to its own recipe.
 A folder below the root is a just module named after it (shelf-zc4m.2): the steps are `<folder>::<slot>` (`ui::arch` is the node twin of
 python's `arch`: both are the layering check, over different languages), the recipes run in the folder, and `<folder>/mod.just` is the

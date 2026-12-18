@@ -1,21 +1,21 @@
 # Stack profile (see python-uv.toml for the format). Nix flakes (NixOS hosts, dev shells), nixos-26.05 / Nix 2.34, late 2026.
 # Research: docs/research/blueprint-skill/research/nix-compose-profile.md (shelf-v2p). Detection: a flake.nix within three levels.
-# Tested 2026-10-11 inside the nixos/nix Docker image (arm64 Linux on a Mac, no local Nix) against a scratch copy of homelab (hosts/bee, hosts/sol).
+# Tested 2026-10-11 inside the nixos/nix Docker image (arm64 Linux on a Mac, no local Nix) against a scratch copy of a consumer (two host dirs).
 stack = "nix"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "artifact"
 status = "provisional"
-source = "nix-compose-profile.md (2026-10-11): nixfmt 1.5.0, statix, deadnix 1.3.2 and `nix eval ...toplevel.drvPath` run in nixos/nix (Nix 2.34.7) on homelab's 28 .nix files; the eval seen red on a planted misspelled option and green on the real host; homelab is the only consumer"
+source = "nix-compose-profile.md (2026-10-11): nixfmt 1.5.0, statix, deadnix 1.3.2 and `nix eval ...toplevel.drvPath` run in nixos/nix (Nix 2.34.7) on a consumer's 28 .nix files; the eval seen red on a planted misspelled option and green on the real host; one consumer so far"
 
 [[role]]
 role = "toolchain"
 tool = """flake.lock committed beside every flake.nix (pins nixpkgs and every input); the Nix that runs the gate is pinned too (the nixos/nix image by digest, or the host's own pinned Nix), never `:latest`; \
 `nix flake lock --no-update-lock-file` fails when flake.nix and flake.lock disagree; a lock-age check bounds how stale nixpkgs may get"""
 install = """commit flake.lock (`nix flake lock`); gate: `nix flake lock --no-update-lock-file path:<flake dir>` per flake; pin the container: `nixos/nix:2.34.7@sha256:<digest>`; \
-homelab already has tools/check-lock-age.py for the age bound. Open: the lock-drift command was not seen red here (the plant needed a GitHub fetch and hit the API rate limit, an unrelated failure)"""
+a consumer already has a check-lock-age script for the age bound. Open: the lock-drift command was not seen red here (the plant needed a GitHub fetch and hit the API rate limit, an unrelated failure)"""
 config = [
     { any = [{ path = "flake.lock" }, { path = "*/flake.lock" }, { path = "*/*/flake.lock" }] },
-    # The Nix that runs the gate is never an unpinned image (homelab's check-host.sh ran nixos/nix:latest, shelf-2hs).
+    # The Nix that runs the gate is never an unpinned image (a consumer's check-host.sh ran nixos/nix:latest, shelf-2hs).
     { path = "justfile", lacks = "nixos/nix:latest" },
     { path = "tools/*.sh", lacks = "nixos/nix:latest" },
     { path = "scripts/*.sh", lacks = "nixos/nix:latest" },
@@ -25,7 +25,7 @@ gate = "--no-update-lock-file"
 [[role]]
 role = "formatter"
 tool = """nixfmt 1.5.0 (the official RFC 166 formatter, NixOS/nixfmt, released 2026-09, in nixpkgs as `nixfmt`): `nixfmt --check` over every .nix file. Refused: nixpkgs-fmt (archived 2024-07); alejandra 4.0.0 (maintained, but not the official style, so a second opinion on layout nobody else shares)"""
-install = "run through the flake's pinned nixpkgs: `nix shell nixpkgs/<locked rev>#nixfmt -c nixfmt --check $(git ls-files '*.nix')`; just fmt runs `nixfmt` without --check. Seen on homelab: 27 of 28 files are not nixfmt-clean (hand-formatted), so adoption is one reformat commit"
+install = "run through the flake's pinned nixpkgs: `nix shell nixpkgs/<locked rev>#nixfmt -c nixfmt --check $(git ls-files '*.nix')`; just fmt runs `nixfmt` without --check. Seen on a consumer: 27 of 28 files are not nixfmt-clean (hand-formatted), so adoption is one reformat commit"
 config = [{ any = [{ path = ".pre-commit-config.yaml", contains = "nixfmt" }, { any = [{ path = "justfile", contains = "nixfmt" }] }, { path = "flake.nix", contains = "nixfmt" }] }]
 gate = "nixfmt --check"
 
@@ -33,7 +33,7 @@ gate = "nixfmt --check"
 role = "linter"
 tool = """statix (anti-pattern lints, `statix check`, exit 1 on any finding) AND deadnix (`deadnix --fail`, unused bindings and lambda arguments; without --fail it always exits 0). Use the nixpkgs build of statix: upstream (oppiliappan) moved to tangled.org and its README points at the Molybdenum Software fork that nixpkgs packages. \
 Findings are fixed or switched off in statix.toml `disabled = [...]` with a reason; never a blanket disable"""
-install = """justfile: `statix check .` and `deadnix --fail .`, both through the same pinned nixpkgs as the formatter. Seen on homelab: statix 7 warnings (empty pattern `{ ... }:`, repeated attribute keys), deadnix unused lambda patterns (`{ config, lib, pkgs, ... }:` with config unused), exit 1 on both. \
+install = """justfile: `statix check .` and `deadnix --fail .`, both through the same pinned nixpkgs as the formatter. Seen on a consumer: statix 7 warnings (empty pattern `{ ... }:`, repeated attribute keys), deadnix unused lambda patterns (`{ config, lib, pkgs, ... }:` with config unused), exit 1 on both. \
 Open: for module files that take `{ config, lib, pkgs, ... }:` by convention, decide between `deadnix --no-lambda-pattern-names` (-L) and trimming the arguments; trimming is the strict answer"""
 config = [{ any = [{ path = "justfile", contains = "deadnix --fail" }] }]
 gate = "statix check"
@@ -41,7 +41,7 @@ gate = "statix check"
 [[role]]
 role = "types"
 tool = """evaluating every output the repo deploys: `nix eval "path:<repo>?dir=hosts/<h>#nixosConfigurations.<h>.config.system.build.toplevel.drvPath" --raw` per host. The module system type-checks every option value, rejects unknown/misspelled options, fires module assertions and undefined variables; evaluation is architecture-independent, so an x86_64 host evaluates on an arm64 Mac. Seen red on a planted misspelled option (exit 1, `The option services.avahi.<typo> does not exist`), green on the real host. A `path:` flake ref checks the working tree, a `git+file:` ref misses uncommitted files"""
-install = """a `just check-hosts` that loops over hosts/*/flake.nix and runs the eval (inside the pinned nixos/nix image when Nix is not installed), and is reached by `just check`. homelab has the command (tools/check-host.sh, `just check-host`) but `just check` never reaches it. \
+install = """a `just check-hosts` that loops over hosts/*/flake.nix and runs the eval (inside the pinned nixos/nix image when Nix is not installed), and is reached by `just check`. a consumer has the command (a check-host script, `just check-host`) but `just check` never reaches it. \
 Cost: 40 s warm to 3 min cold per host. `nix flake check --no-build "path:<repo>?dir=hosts/<h>"` is the equal alternative (tested green on bee: it evaluates `nixosConfigurations.bee`, 2 min cold; not seen red) and also runs `checks.*` if the flake defines any"""
 config = [{ any = [{ path = "tools/check-host.sh" }, { any = [{ path = "justfile", contains = "nixosConfigurations" }] }, { path = "flake.nix", contains = "checks" }] }]
 gate = "nixosConfigurations"
@@ -58,7 +58,7 @@ config = [{ any = [{ path = "flake.nix", contains = "follows" }, { path = "*/fla
 
 [[role]]
 role = "tests"
-tool = "two tiers. (1) eval tests, no KVM: `nix eval --impure --raw --file tests/nix/<name>.nix`, a nix file that reads nixosConfigurations.<host>.config and `assert`s/throws on the values a past incident depended on (udev rule filters, firewall rules, option values); exit 1 and the throw text when one is gone. (2) NixOS VM tests (`pkgs.testers.runNixOSTest`, exposed as flake `checks.x86_64-linux.<name>`) for what only a booted system shows (udev coldplug, mount order, unit ordering), run locally on a machine with /dev/kvm. Seen: the eval tier red and green on a homelab host module (the udev automount filters behind a recorded incident) under nix 2.20; the VM tier not yet run"
+tool = "two tiers. (1) eval tests, no KVM: `nix eval --impure --raw --file tests/nix/<name>.nix`, a nix file that reads nixosConfigurations.<host>.config and `assert`s/throws on the values a past incident depended on (udev rule filters, firewall rules, option values); exit 1 and the throw text when one is gone. (2) NixOS VM tests (`pkgs.testers.runNixOSTest`, exposed as flake `checks.x86_64-linux.<name>`) for what only a booted system shows (udev coldplug, mount order, unit ordering), run locally on a machine with /dev/kvm. Seen: the eval tier red and green on a consumer host module (the udev automount filters behind a recorded incident) under nix 2.20; the VM tier not yet run"
 install = "tests/nix/*.nix + a `nix-test` recipe looping them (a dependency of `check`); VM tier: flake checks run on a KVM machine with `nix build .#checks.x86_64-linux.<name>`, not part of `just check` (needs KVM)"
 config = [{ path = "tests/nix/*.nix" }]
 gate = "nix eval"

@@ -82,7 +82,7 @@ def gate_text(ctx: Context) -> str:
     """Everything `just check` reaches, the hook config it runs, lefthook's."""
     gate = gate_graph.load(ctx)
     parts = [gate.gate_recipes() if gate else ""]
-    # Hooks the gate runs (`just lint` -> `pre-commit run --all-files`) are the gate's checks too (homelab, shelf-0kz).
+    # Hooks the gate runs (`just lint` -> `pre-commit run --all-files`) are the gate's checks too (shelf-0kz).
     if gate_graph.HOOK_RUN.search(parts[0]):
         parts.append(hook_config.read(ctx) or "")
     parts += [ctx.read(f) or "" for f in ("lefthook.yml", "lefthook.yaml")]
@@ -321,7 +321,7 @@ def _sdk_versions(ctx: Context, exe: Path) -> list[tuple[int, int, int]]:
 def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Judged:
     """global.json must be satisfiable by an SDK of every dotnet install the tools may resolve.
 
-    Why: lifesim pinned the SDK of the dotnet on PATH, and Godot's .NET editor resolved the other install,
+    Why: a consumer repo pinned the SDK of the dotnet on PATH, and Godot's .NET editor resolved the other install,
     whose newer feature band the pin does not accept: `just build` passed, the editor's build exited 155.
     """
     try:
@@ -418,7 +418,7 @@ _UNPROVEN = "unproven-standard: "
 def provisional_finding(status: str, finding: Finding) -> Finding:
     """A red row from a provisional profile is the owner's to fix, its standard named unproven.
 
-    Why: a provisional recipe applied on a blanket yes broke lifesim clones (shelf-o5a: a tool pin
+    Why: a provisional recipe applied on a blanket yes broke consumer clones (shelf-o5a: a tool pin
     that broke git clone) and package compiles (shelf-ir7: a csc.rsp that hit packages); until the
     profile is evidenced in a second repo, each red row needs the owner's own decision, so its
     evidence and remediation carry the prefix and `fixed_by` is the owner's. Every other verdict —

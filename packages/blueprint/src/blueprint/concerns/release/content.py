@@ -1,6 +1,6 @@
 """`release.content`: what an artifact the repo ships holds (shelf-nbmm.67).
 
-A fda-docs-agent zip shipped `build_zip.py` and the whole `tests/` folder to a client with every gate green: blueprint had no concept of a
+A consumer's zip shipped `build_zip.py` and the whole `tests/` folder to a client with every gate green: blueprint had no concept of a
 released artifact. A repo declares one in `.config/blueprint.toml`:
 
     [[release]]

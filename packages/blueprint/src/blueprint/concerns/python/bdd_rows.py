@@ -1,7 +1,7 @@
 """`stack.python-uv.bdd-rows-collected`: every scenario and Examples row in a `.feature` file has a collected pytest-bdd test (shelf-wvf6).
 
-Why it exists: a2kay bumped to pytest-bdd 9 and one Examples row (a `colour` cut expecting `invalid_argument`) failed that had passed
-under 8. Reproduced 2026-12-01 with a2kay at pytest-bdd 8.1.0: that row was collected, ran with its own value (the docstring
+Why it exists: a repo bumped to pytest-bdd 9 and one Examples row (a `colour` cut expecting `invalid_argument`) failed that had passed
+under 8. Reproduced 2026-12-01 with a consumer repo at pytest-bdd 8.1.0: that row was collected, ran with its own value (the docstring
 placeholder was substituted) and passed. So 8 did not drop or merge it, and this row would not have caught that bug: the cause was
 in step resolution or the assertion, which nothing here reads. What this row does catch is the sibling failure, a row that never runs:
 a `.feature` no `scenarios()` / `@scenario` binds, a scenario a module forgot. pytest-bdd keeps rows with equal values (ids `red-ok0`,

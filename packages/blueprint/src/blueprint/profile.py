@@ -243,7 +243,7 @@ def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
     reason = raw.reason
     expires = _date_or_none(raw.expires)
     adr_number = raw.adr
-    # Missing means nobody recorded who decided; "agent" would claim it (a2kay 2026-10-12: an owner's yes read as agent).
+    # Missing means nobody recorded who decided; "agent" would claim it (seen 2026-10-12: an owner's yes read as agent).
     decided_by = raw.decided_by or "unknown"
     what = f"override {oid!r}" + (f" ({scope})" if scope else "")
     unjustified = justification_problem(what, reason, expires, adr_number)

@@ -158,7 +158,7 @@ def just_command(ctx: Context) -> str:
 def load(ctx: Context) -> Gate | None:
     """The repo's gate: its justfile, or None.
 
-    Read once per run: a dozen checkpoints ask, and each ask used to run `just --dump` again (measured on a2kay, 2026-11-27).
+    Read once per run: a dozen checkpoints ask, and each ask used to run `just --dump` again (measured 2026-11-27).
     """
     if "gate" not in ctx.memo:
         ctx.memo["gate"] = _read_gate(ctx)

@@ -11,6 +11,7 @@ from hashlib import sha256
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
+from blueprint import shelf_sources
 from blueprint.migration import Entry
 from blueprint.names import canonical_name
 from blueprint.release_inventory import strings, table
@@ -140,7 +141,7 @@ def _shelf_repository(source: dict[str, object]) -> bool:
     parsed = urlsplit(raw)
     host = (parsed.hostname or "").removeprefix("www.")
     path = parsed.path.rstrip("/").removesuffix(".git").strip("/")
-    return host == "github.com" and path == "yoselabs/shelf"
+    return (host, path) == shelf_sources.host_and_repository()
 
 
 def _shelf_git(source: dict[str, object]) -> bool:

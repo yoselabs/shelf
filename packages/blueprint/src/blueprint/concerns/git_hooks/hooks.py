@@ -123,7 +123,7 @@ def pre_push_is_the_gate(ctx: Context) -> Finding:
 
 @check("hooks.fail-closed", "no hook swallows its own failure (`|| true`, a trailing `exit 0`)")
 def fail_closed(ctx: Context) -> Finding:
-    """A hook that cannot fail says nothing: a2kay's push `Passed` while the Dolt push failed."""
+    """A hook that cannot fail says nothing: a consumer's push `Passed` while the Dolt push failed."""
     config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)

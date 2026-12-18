@@ -2,7 +2,7 @@
 """Static integrity of a Godot 4 project, no editor needed: the checks the headless import log does not make.
 
 Why: `godot --headless --import` only parses what the editor loads (main scene, project theme); a broken ext_resource
-or a garbage line in any other scene or .tres passes it silently (seen on Godot 4.7.2, lifesim scratch copy, 2026-10-11).
+or a garbage line in any other scene or .tres passes it silently (seen on Godot 4.7.2, scratch copy, 2026-10-11).
 
 A blueprint recipe (`blueprint init`): the repo copies it and owns the copy.
 

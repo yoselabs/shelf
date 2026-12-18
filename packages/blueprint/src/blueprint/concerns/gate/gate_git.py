@@ -58,7 +58,7 @@ def git_remote(ctx: Context) -> Finding:
 
 
 def git_config_clean(ctx: Context) -> Finding:
-    """A leaked GIT_WORK_TREE once wrote core.worktree into .git/config (homelab, lifesim): every worktree then ran git against one tree."""
+    """A leaked GIT_WORK_TREE once wrote core.worktree into .git/config: every worktree then ran git against one tree."""
     if not ctx.path(".git").is_dir():
         return not_applicable("not the main checkout of a non-bare clone (a linked worktree or no git repository)")
     worktree = (ctx.git("config", "--local", "--get", "core.worktree") or "").strip()
