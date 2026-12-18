@@ -35,6 +35,12 @@ def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
 
 _NODE_CODE_TOOLS = frozenset({"typescript", "vitest", "jest", "mocha", "ava", "tap", "@playwright/test"})
 _NODE_TEST_SCRIPT = re.compile(r"\b(?:test|vitest|jest|mocha|tsc)\b")
+# A manifest that runs or serves something is a service, not a tool (owner 2026-12-18, shelf-nbmm.112): a framework, a runtime
+# dependency or a dev/start/serve script.
+_NODE_FRAMEWORKS = frozenset(
+    {"react", "vue", "svelte", "solid-js", "preact", "next", "nuxt", "astro", "vite", "express", "fastify", "koa", "hono", "@angular/core"}
+)
+_NODE_RUN_SCRIPTS = frozenset({"dev", "start", "serve", "preview"})
 
 
 def _builds_tooling_only(manifest: Path) -> bool:
@@ -51,7 +57,13 @@ def _builds_tooling_only(manifest: Path) -> bool:
     if not isinstance(scripts, dict) or not scripts:
         return False
     deps = {k for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for k in data[table]}
-    return not _NODE_CODE_TOOLS & deps and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
+    runs = _NODE_RUN_SCRIPTS & set(scripts)
+    return (
+        not data.get("dependencies")
+        and not runs
+        and not (_NODE_CODE_TOOLS | _NODE_FRAMEWORKS) & deps
+        and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
+    )
 
 
 # How many folders down a node manifest is looked for: bounded, since an unbounded walk reads vendored trees (shelf-nbmm.65).
@@ -79,7 +91,15 @@ def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
         # A node manifest may sit well below the root (apps/web, skill/x/ui: shelf-nbmm.65); walk() never enters dependency folders.
         if manifests := walk(repo, manifest, NODE_MANIFEST_DEPTH if stack == "node" else 2, skip):
             files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
-            found["node-tooling" if stack == "node" and _builds_tooling_only(repo / files[0]) else stack] = files
+            if stack != "node":
+                found[stack] = files
+                continue
+            # Each manifest is judged on its own: a tooling file at the root must not hide the app below it (shelf-nbmm.112).
+            tools = [f for f in files if _builds_tooling_only(repo / f)]
+            if apps := [f for f in files if f not in tools]:
+                found["node"] = apps
+            if tools:
+                found["node-tooling"] = tools
     if scripts := _shell_scripts(repo, skip):
         found["shell"] = scripts
     return found

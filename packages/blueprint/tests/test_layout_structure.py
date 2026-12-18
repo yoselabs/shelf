@@ -1,0 +1,128 @@
+"""`layout.service-structure`: each service (a `[[module]]` path or a detected code base, "." included) has its stack's shape."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import TYPE_CHECKING
+
+from blueprint.model import Verdict
+from blueprint.runner import run
+
+if TYPE_CHECKING:
+    from blueprint.testing import Repo
+
+_ROW = "layout.service-structure"
+_TS = json.dumps({"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1", "typescript": "5"}})
+
+
+def _python(repo: Repo, folder: str = "", package: str = "src/app") -> None:
+    repo.write(f"{folder}pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write(f"{folder}uv.lock", "version = 1\n")
+    repo.write(f"{folder}{package}/__init__.py", "")
+    repo.write(f"{folder}tests/test_app.py", "")
+
+
+def _node(repo: Repo, folder: str = "") -> None:
+    repo.write(f"{folder}package.json", _TS)
+    repo.write(f"{folder}package-lock.json", "{}")
+    repo.write(f"{folder}tsconfig.json", "{}")
+    repo.write(f"{folder}src/main.ts", "export const x = 1\n")
+
+
+def _result(repo: Repo):
+    result = run(repo.root, concern="layout", env=repo.env, today=date(2026, 12, 18))
+    return {r.id: r for r in result.rows}[_ROW], result.notices
+
+
+def test_a_python_service_with_src_and_tests_beside_it_passes(repo: Repo) -> None:
+    _python(repo)
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_a_python_package_beside_pyproject_without_src_fails_by_name(repo: Repo) -> None:
+    _python(repo, package="app")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "app/" in row.evidence
+    assert "src/" in row.remediation
+
+
+def test_tests_inside_the_shipped_package_fail(repo: Repo) -> None:
+    _python(repo)
+    repo.write("src/app/tests/test_inner.py", "")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "src/app/tests" in row.evidence
+
+
+def test_a_folder_of_26_code_files_fails_and_25_passes(repo: Repo) -> None:
+    _python(repo)
+    for i in range(24):
+        repo.write(f"src/app/m{i}.py", "")
+    row, _ = _result(repo)  # 24 + __init__ = 25
+    assert row.verdict is Verdict.PASSING, row.evidence
+    repo.write("src/app/m24.py", "")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "src/app/ holds 26 files" in row.evidence
+
+
+def test_a_file_over_500_lines_warns_and_over_800_fails(repo: Repo) -> None:
+    _python(repo)
+    repo.write("src/app/long.py", "x = 1\n" * 678)
+    row, notices = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    assert any("src/app/long.py" in n and "678" in n for n in notices)
+    repo.write("src/app/long.py", "x = 1\n" * 801)
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "src/app/long.py" in row.evidence
+
+
+def test_a_node_service_keeps_its_source_under_src(repo: Repo) -> None:
+    _node(repo)
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    repo.write("main.ts", "export const y = 2\n")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "main.ts" in row.evidence
+
+
+def test_each_service_is_judged_at_its_own_path(repo: Repo) -> None:
+    _python(repo, "backend/")
+    _node(repo, "frontend/")
+    for i in range(26):
+        repo.write(f"frontend/src/c{i}.ts", "")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "frontend/src/ holds 27 files" in row.evidence
+    assert "backend" not in row.evidence
+
+
+def test_a_declared_module_is_judged_where_it_is_declared(repo: Repo) -> None:
+    _python(repo, "svc/", package="app")
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "svc"\nstack = "python"\n')
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "svc/app/" in row.evidence
+
+
+def test_a_uv_workspace_root_is_not_a_service_its_members_are_libraries(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "ws"\nversion = "0"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("packages/lib/pyproject.toml", '[project]\nname = "lib"\nversion = "0"\n')
+    for i in range(30):
+        repo.write(f"packages/lib/lib/m{i}.py", "")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.NOT_APPLICABLE, row.evidence
+
+
+def test_a_tooling_manifest_is_named_once_and_never_judged_as_a_service(repo: Repo) -> None:
+    _python(repo)
+    repo.write("package.json", json.dumps({"name": "t", "devDependencies": {"prettier": "3"}, "scripts": {"format": "prettier ."}}))
+    row, notices = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    assert sum("is tooling" in n for n in notices) == 1
