@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
-"""Render the beads backlog as one self-contained HTML roadmap: what is ready now, and what each closed bead opens up.
+"""Render the beads backlog as one self-contained HTML board: what is ready now, and what each closed bead opens up.
 
 Serves the page on 127.0.0.1 from `bd list --all --json --limit 0`, re-read per request (cached 2 s);
 the page polls /data every 5 s (inline CSS and JS, no network). Per epic, every open bead
 hangs under the open beads that block it, so closing one visibly unlocks its children; roots are the beads ready now. Stdlib only,
-no repo-specific ids: any repo with beads can reuse this file.
+no repo-specific ids. `bd` runs in the working directory with the caller's environment, so BEADS_DIR (a worktree pointing at the
+main checkout's database) reaches it.
 """
 
 from __future__ import annotations
@@ -23,8 +23,7 @@ from typing import TYPE_CHECKING, Required, TypedDict
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-ROOT = Path(__file__).resolve().parents[2]
-PID_FILE = Path(".cache/roadmap.pid")
+PID_FILE = Path(".cache/tasks-board.pid")
 DEFAULT_PORT = 3100
 _STATUS_ORDER = ("in_progress", "open", "blocked", "deferred", "closed")
 _QUESTION_MARK = "owner decision"
@@ -259,7 +258,7 @@ def render(issues: list[_RoadmapIssue], epic_id: str | None) -> str:
     css = (_ASSETS / "page.css").read_text(encoding="utf-8")
     js = (_ASSETS / "page.js").read_text(encoding="utf-8")
     return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Roadmap</title>'
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tasks</title>'
         f"<style>{css}</style></head><body><header>"
         f'<label>Epic <select id="epic-pick">{options}</select></label>'
         '<button data-view="tree">Tree</button><button data-view="board">Board</button>'
@@ -330,18 +329,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     snapshot = Snapshot(bd_issues, time.monotonic, ttl=2.0)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), _roadmap_handler(snapshot))
-    pid_file = ROOT / PID_FILE
+    pid_file = PID_FILE
     pid_file.parent.mkdir(parents=True, exist_ok=True)
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
-    print(f"roadmap: http://127.0.0.1:{args.port}", flush=True)
+    sys.stdout.write(f"tasks board: http://127.0.0.1:{args.port}\n")
+    sys.stdout.flush()
     try:
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
     finally:
         pid_file.unlink(missing_ok=True)
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -1,31 +1,24 @@
-"""The roadmap page: ready beads are roots, a bead hangs under its open blockers, owner questions surface, cycles terminate."""
+"""The tasks board page: ready beads are roots, a bead hangs under its open blockers, owner questions surface, cycles terminate."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
+
+from blueprint.tasks_board import board
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 _Bead = dict[str, object]
 
-_ROOT = Path(__file__).resolve().parent.parent
-_SCRIPT = _ROOT / "tools" / "roadmap" / "roadmap.py"
-
 
 def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("roadmap_tool", _SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return board
 
 
 def _bead(bead_id: str, *, blocked_by: tuple[str, ...] = (), **fields: object) -> _Bead:
@@ -95,7 +88,9 @@ def test_text_is_escaped() -> None:
 
 
 def test_help_exits_zero_and_changes_nothing() -> None:
-    done = subprocess.run([sys.executable, "-I", str(_SCRIPT), "--help"], capture_output=True, text=True, check=False, timeout=60)
+    done = subprocess.run(
+        [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60
+    )
     assert done.returncode == 0
     assert "usage" in done.stdout.lower()
 
@@ -156,3 +151,21 @@ def test_the_epic_shows_left_as_open_plus_in_progress_and_done_as_closed_without
     assert "done: 1" in page
     assert '<progress value="1" max="4">' in page
     assert 'data-bead="e-1"' not in page
+
+
+@given(first=st.integers(min_value=0, max_value=6), second=st.integers(min_value=0, max_value=6))
+def test_the_default_epic_has_the_most_open_children_and_the_data_payload_names_an_epic(first: int, second: int) -> None:
+    other = {**_EPIC, "id": "e-2"}
+    issues = [
+        _EPIC,
+        other,
+        *(_bead(f"a-{n}") for n in range(first)),
+        *(_bead(f"b-{n}", parent="e-2") for n in range(second)),
+    ]
+    tool = _load()
+    chosen = tool.default_epic(issues)
+    if first == second == 0:
+        assert chosen in {None, "e-1", "e-2"}
+    else:
+        assert chosen == ("e-1" if first >= second else "e-2")
+    assert json.loads(tool.data_json(issues))["chosen"] in {"e-1", "e-2", "all"}
