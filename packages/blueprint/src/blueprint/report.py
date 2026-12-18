@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
-from blueprint import facts, parts_folder
+from blueprint import facts, parts_folder, tally
 from blueprint.model import FixedBy, Verdict, without_git_location
 from blueprint.runner import active
 
@@ -235,9 +235,8 @@ def gate(run: Run) -> str:
         for r in run.rows
         if not r.verdict.is_quiet
     ]
-    passed = sum(r.verdict is Verdict.PASSING for r in run.rows)
     cut = any(len(r.evidence) > _BRIEF_EVIDENCE or len(r.remediation) > _BRIEF_FIX for r in run.rows if not r.verdict.is_quiet)
-    lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})" + (" · cut text: bare `blueprint`" if cut else ""))
+    lines.append(f"blueprint: {tally.line(run)} (set {run.set_hash})" + (" · cut text: bare `blueprint`" if cut else ""))
     return "\n".join(lines)
 
 
