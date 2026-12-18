@@ -271,6 +271,11 @@ class RatchetEntry:
 
     name: str
     command: tuple[str, ...]
+    # An adoption baseline (a frozen count) is an exception: it needs `until` and the owner's yes (ratchet_baseline.py).
+    baseline: bool = field(default=False)
+    until: date | None = None
+    decided_by: str = ""
+    confirmed_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -393,7 +398,12 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
         tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
         tuple(SharedEntry(s.text("path"), s.text("reason")) for s in t.tables("shared")),
-        tuple(RatchetEntry(r.text("name"), r.texts("command")) for r in t.tables("ratchet")),
+        tuple(
+            RatchetEntry(
+                r.text("name"), r.texts("command"), r.flag("baseline"), r.day("until"), r.text("decided_by"), r.day("confirmed_on")
+            )
+            for r in t.tables("ratchet")
+        ),
     )
     return state, t.unknown()
 
