@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.model import SKIP_DIRS, as_list, toml_table
 from blueprint.names import canonical_name
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -129,7 +130,7 @@ def manifest_paths(repo: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
 def lock_owner(repo: Path, folder: Path) -> str:
     """The nearest on-disk lock boundary, defaulting to the repository root."""
     for parent in (folder, *folder.parents):
-        if (parent / "uv.lock").is_file() or parent == repo:
+        if (parent / uv_tool.LOCK).is_file() or parent == repo:
             return parent.relative_to(repo).as_posix()
     message = f"manifest is outside repository: {folder}"
     raise ValueError(message)

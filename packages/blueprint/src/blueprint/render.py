@@ -51,6 +51,7 @@ from blueprint.gate_graph import JUSTFILES
 if TYPE_CHECKING:
     from collections.abc import Callable
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
+from blueprint.tools import importlinter as importlinter_tool
 
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
@@ -242,7 +243,7 @@ def _python_root(repo: Path) -> Path:
 
 def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
     """Whether the repo declares import-linter contracts: `[tool.importlinter]` in the root pyproject.toml, or a `.importlinter` file."""
-    if (_python_root(repo) / ".importlinter").is_file():
+    if (_python_root(repo) / importlinter_tool.FILE).is_file():
         return True
     pyproject = gate_py.manifest(repo)
     if pyproject_text is None and not pyproject.is_file():

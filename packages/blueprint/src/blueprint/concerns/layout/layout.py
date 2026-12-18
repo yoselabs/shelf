@@ -12,6 +12,12 @@ from typing import TYPE_CHECKING
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing
 from blueprint.profile import load_state
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import knip as knip_tool
+from blueprint.tools import ruff as ruff_tool
+from blueprint.tools import typescript as typescript_tool
+from blueprint.tools import uv as uv_tool
+from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
     from blueprint.model import Profile
@@ -22,8 +28,16 @@ _NODE = frozenset({"node"})
 _TOOLS = frozenset({"node-tooling"})
 # Root folders that are never a code base's own: they belong to the repo (docs, deploy, per-repo tooling folders).
 _REPO_LEVEL = frozenset({"docs", "deploy", "packaging", "contract", "scripts", "tools", "backend", "frontend", "packages"})
-_PYTHON_FILES = ("pyproject.toml", "uv.lock", ".python-version", "pyrefly.toml", "ruff.toml")
-_NODE_FILES = ("package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "tsconfig.json", "biome.json", "knip.json")
+_PYTHON_FILES = ("pyproject.toml", uv_tool.LOCK, ".python-version", PYREFLY_FILE, ruff_tool.PLAIN)
+_NODE_FILES = (
+    "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    typescript_tool.TSCONFIG,
+    biome_tool.JSON,
+    knip_tool.JSON,
+)
 _NODE_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".html")
 _CODE_SUFFIX = {"backend": (".py", ".cs", ".go", ".rs"), "frontend": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".html")}
 

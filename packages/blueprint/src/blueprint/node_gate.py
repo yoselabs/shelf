@@ -20,6 +20,10 @@ from typing import TYPE_CHECKING
 from blueprint import gate_graph, snippets
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import knip as knip_tool
+from blueprint.tools import typescript as typescript_tool
+from blueprint.tools import typos as typos_tool
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -162,7 +166,7 @@ def _has(root: Path, *names: str) -> bool:
     return any((root / name).is_file() for name in names)
 
 
-_TYPOS_CONFIGS = ("typos.toml", "_typos.toml", ".typos.toml")
+_TYPOS_CONFIGS = (typos_tool.PLAIN, typos_tool.UNDERSCORE, ".typos.toml")
 
 
 def _typos_command(repo: Path, root: Path) -> str | None:
@@ -251,16 +255,16 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
         return command_recipe(slot, doc, f"{RUN} {command}")
 
     out: list[tuple[str, str]] = []
-    if _has(root, "biome.json", "biome.jsonc"):
+    if _has(root, biome_tool.JSON, biome_tool.JSONC):
         out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
     if typos := _typos_command(repo, root):
         # No install: typos is a mise-pinned binary, not a node package; it reads its config from the folder upward.
         name = "spell" if module else "ui-spell"
         doc = "# typos over the folder, with the repo's committed config."
         out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, typos)}"))
-    if _has(root, "tsconfig.json"):
+    if _has(root, typescript_tool.TSCONFIG):
         out.append(recipe("types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
-    if _has(root, "knip.json", "knip.jsonc") or _package_mentions(root, '"knip"'):
+    if _has(root, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(root, '"knip"'):
         out.append(recipe("deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
     if _has(root, ".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"):
         config = next(n for n in (".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs") if (root / n).is_file())

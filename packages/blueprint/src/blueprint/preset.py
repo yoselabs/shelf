@@ -38,6 +38,7 @@ from pathlib import Path
 
 from blueprint.model import as_strs, python_folder, toml_table
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools import uv as uv_tool
 
 REFERENCE = Path(__file__).resolve().parent / "preset.toml"
 
@@ -84,7 +85,7 @@ def _pyrefly_errors(config: dict[str, object]) -> set[str]:
 
 def _locked_linters(repo: Path) -> dict[str, str]:
     """name -> version of each linter in the repo's uv.lock; empty when there is no lock."""
-    path = repo / "uv.lock"
+    path = repo / uv_tool.LOCK
     if not path.is_file():
         return {}
     packages = tomllib.loads(path.read_text()).get("package", [])

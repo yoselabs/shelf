@@ -36,6 +36,7 @@ from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import toml_table, without_git_location
 from blueprint.names import canonical_name
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -218,7 +219,7 @@ class Steps:
 
     def execute(self, process: Process, env: Mapping[str, str]) -> None:
         environment = process_environment(env)
-        locks = tuple((Path(owner) / "uv.lock").as_posix() for owner in self.owners)
+        locks = tuple((Path(owner) / uv_tool.LOCK).as_posix() for owner in self.owners)
         self.mark(locks)
         self.measure("lock", lambda: self.invoke(process, ("uv", "lock"), environment))
         self.measure("forecast", self.check_forecast)
@@ -304,7 +305,7 @@ def _steps_lock_owner(repo: Path, folder: Path) -> Path:
             return candidate.relative_to(repo) if _steps_workspace_contains(candidate, project, workspace) else folder
         if candidate != project and "project" in _steps_manifest(candidate / "pyproject.toml"):
             return folder
-        if fallback is None and (candidate / "uv.lock").is_file():
+        if fallback is None and (candidate / uv_tool.LOCK).is_file():
             fallback = candidate.relative_to(repo)
     return fallback if fallback is not None and not standalone else folder
 
@@ -415,7 +416,7 @@ def _steps_lock_drift(repo: Path, filename: str) -> list[str]:
     if not sources:
         return []
     owner = lock_owners(repo, (filename,))[0]
-    lock = repo / owner / "uv.lock"
+    lock = repo / owner / uv_tool.LOCK
     if not lock.is_file():
         return [f"lock is missing: run uv lock in {owner}"]
     try:

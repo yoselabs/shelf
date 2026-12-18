@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, workflow_pins
 from blueprint.model import check, failing, not_applicable, passing
+from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -30,7 +31,7 @@ def lint(ctx: Context) -> Finding:
     files = workflow_pins.workflow_files(ctx.repo)
     if not files:
         return not_applicable("no .github/workflows/*.yml")
-    if not _PIN.search(ctx.read("mise.toml") or ""):
+    if not _PIN.search(ctx.read(mise_tool.CONFIG) or ""):
         return failing(
             f"{len(files)} workflow(s) and no actionlint pin in mise.toml (ADR 0024: every tool the repo runs is pinned)",
             'add `actionlint = "<version>"` under [tools] in .config/mise.toml, then `mise lock`; '

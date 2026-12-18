@@ -13,6 +13,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, toml_table, walk
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import eslint as eslint_tool
+from blueprint.tools import gitleaks as gitleaks_tool
+from blueprint.tools import ruff as ruff_tool
+from blueprint.tools import typescript as typescript_tool
+from blueprint.tools import typos as typos_tool
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
@@ -41,13 +47,13 @@ class Tool:
 
 
 TOOLS = (
-    Tool("ruff", RUFF_CONFIG_FILES, "ruff.toml", lambda rel: f'extend = "{rel}" in its ruff.toml (or `[tool.ruff] extend`)'),
-    Tool("tsconfig", ("tsconfig.json",), "tsconfig.base.json", lambda rel: f'"extends": "{rel}" in its tsconfig.json'),
-    Tool("biome", ("biome.json", "biome.jsonc"), "biome.json", lambda rel: f'"extends": ["{rel}"] in its biome.json'),
-    Tool("eslint", (".eslintrc.json",), ".eslintrc.base.json", lambda rel: f'"extends": "{rel}" in its .eslintrc.json'),
+    Tool("ruff", RUFF_CONFIG_FILES, ruff_tool.PLAIN, lambda rel: f'extend = "{rel}" in its ruff.toml (or `[tool.ruff] extend`)'),
+    Tool("tsconfig", (typescript_tool.TSCONFIG,), typescript_tool.BASE, lambda rel: f'"extends": "{rel}" in its tsconfig.json'),
+    Tool("biome", (biome_tool.JSON, biome_tool.JSONC), biome_tool.JSON, lambda rel: f'"extends": ["{rel}"] in its biome.json'),
+    Tool("eslint", (eslint_tool.RC_JSON,), ".eslintrc.base.json", lambda rel: f'"extends": "{rel}" in its .eslintrc.json'),
     Tool(
         "gitleaks",
-        (".gitleaks.toml", "gitleaks.toml"),
+        (gitleaks_tool.DOT, gitleaks_tool.PLAIN),
         ".config/gitleaks.toml",
         lambda rel: f'`[extend] path = "{rel}"` in its gitleaks.toml',
         ("extend",),
@@ -55,7 +61,7 @@ TOOLS = (
     Tool("hadolint", (".hadolint.yaml", "hadolint.yaml"), ".config/hadolint.yaml", None),
     Tool("yamlfmt", (".yamlfmt.yaml", ".yamlfmt"), ".config/yamlfmt.yaml", None),
     Tool("dclint", (".dclintrc", ".dclintrc.json", "dclintrc.json"), ".config/dclintrc.json", None),
-    Tool("typos", ("typos.toml", "_typos.toml", ".typos.toml"), ".config/typos.toml", None),
+    Tool("typos", (typos_tool.PLAIN, typos_tool.UNDERSCORE, ".typos.toml"), ".config/typos.toml", None),
     Tool("prettier", (".prettierrc", ".prettierrc.json", "prettier.config.json"), ".prettierrc", None),
 )
 

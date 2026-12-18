@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 
 from blueprint.concerns.mise.tool_pins import exact_version, floored
 from blueprint.model import check, failing, not_applicable, passing, toml_table
+from blueprint.tools import uv as uv_tool
+from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
@@ -24,7 +26,7 @@ if TYPE_CHECKING:
 
 _FLOOR = re.compile(r"^>=\s*\d")
 # Config files of other tools: never a mise config, so never opened.
-_NOT_MISE = frozenset({"pyproject.toml", "Cargo.toml", "uv.toml", *RUFF_CONFIG_FILES, "pyrefly.toml", "blueprint.toml", "rustfmt.toml"})
+_NOT_MISE = frozenset({"pyproject.toml", "Cargo.toml", uv_tool.CONFIG, *RUFF_CONFIG_FILES, PYREFLY_FILE, "blueprint.toml", "rustfmt.toml"})
 _SHOWN = 6
 _SPEC_TYPES = frozenset({str, dict, list})
 _WHY = (

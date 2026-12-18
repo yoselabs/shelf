@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
 from blueprint.config import SettingsConfig
+from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 # Never walked: tool caches, environments and build output hold no repo decisions, and a
 # virtualenv alone can be gigabytes.
 # Files that moved to `.config/` (ADR 0035): read there first, at the root second, while repos on older pins move.
-CONFIG_HOMED = frozenset({"mise.toml", "mise.lock"})
+CONFIG_HOMED = frozenset({mise_tool.CONFIG, mise_tool.LOCK})
 SKIP_DIRS = frozenset(
     {
         ".git",

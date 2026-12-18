@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from blueprint import gate_graph, hook_config
 from blueprint.model import Finding, Sub, check_each, failing, not_applicable, not_checked, passing
 from blueprint.names import canonical_name
+from blueprint.tools import uv as uv_files
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Profile
@@ -65,7 +66,7 @@ def uv_tool(ctx: Context) -> list[Sub]:
         installed = {}
     if not installed:
         return _single(not_checked(f"could not list the packages of the {name} tool environment"))
-    raw = ctx.toml("uv.lock").get("package")
+    raw = ctx.toml(uv_files.LOCK).get("package")
     packages: list[object] = raw if isinstance(raw, list) else []
     locked = {canonical_name(str(p["name"])): str(p["version"]) for p in packages if isinstance(p, dict) and "name" in p and "version" in p}
     drift = [

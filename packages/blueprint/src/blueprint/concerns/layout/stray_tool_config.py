@@ -9,6 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, walk
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import importlinter as importlinter_tool
+from blueprint.tools import knip as knip_tool
+from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 _ID = "layout.no-stray-tool-config"
@@ -21,16 +25,16 @@ _OWNED: tuple[tuple[frozenset[str], tuple[str, ...]], ...] = (
     (
         frozenset({"node", "node-tooling"}),
         (
-            "biome.json",
-            "biome.jsonc",
-            "knip.json",
-            "knip.jsonc",
+            biome_tool.JSON,
+            biome_tool.JSONC,
+            knip_tool.JSON,
+            knip_tool.JSONC,
             ".dependency-cruiser.cjs",
             ".dependency-cruiser.js",
             ".dependency-cruiser.mjs",
         ),
     ),
-    (frozenset({"python", "python-uv"}), (*RUFF_CONFIG_FILES, "pyrefly.toml", ".importlinter")),
+    (frozenset({"python", "python-uv"}), (*RUFF_CONFIG_FILES, PYREFLY_FILE, importlinter_tool.FILE)),
 )
 
 

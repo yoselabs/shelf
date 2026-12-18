@@ -14,6 +14,10 @@ from typing import TYPE_CHECKING
 from blueprint import hook_config
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 from blueprint.projects import discover
+from blueprint.tools import coverage as coverage_tool
+from blueprint.tools import gitleaks as gitleaks_tool
+from blueprint.tools import mise as mise_tool
+from blueprint.tools import typos as typos_tool
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 
 if TYPE_CHECKING:
@@ -24,19 +28,19 @@ _STATEMENT = "tool config files sit in .config/ and caches in .cache/, not at th
 
 # root name -> where it goes; the rendered recipes pass the flag (hadolint -c, yamlfmt -conf, dclint -c, gitleaks --config).
 MOVABLE: dict[str, str] = {
-    ".gitleaks.toml": ".config/gitleaks.toml",
+    gitleaks_tool.DOT: ".config/gitleaks.toml",
     ".hadolint.yaml": ".config/hadolint.yaml",
     ".hadolint.yml": ".config/hadolint.yaml",
     ".yamlfmt.yaml": ".config/yamlfmt.yaml",
     ".yamlfmt": ".config/yamlfmt.yaml",
     ".dclintrc": ".config/dclintrc.json",
     ".dclintrc.json": ".config/dclintrc.json",
-    "typos.toml": ".config/typos.toml",
-    "_typos.toml": ".config/typos.toml",
+    typos_tool.PLAIN: ".config/typos.toml",
+    typos_tool.UNDERSCORE: ".config/typos.toml",
     ".typos.toml": ".config/typos.toml",
     ".pre-commit-config.yaml": ".config/pre-commit-config.yaml",
-    "mise.toml": ".config/mise.toml",
-    "mise.lock": ".config/mise.lock",
+    mise_tool.CONFIG: ".config/mise.toml",
+    mise_tool.LOCK: ".config/mise.lock",
     "gate-inputs.toml": ".config/gate-inputs.toml",
 }
 
@@ -51,7 +55,7 @@ _DEPLOY_EDITS = (
 # (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)
 _CACHES: tuple[tuple[tuple[str, ...], str, str, tuple[str, ...]], ...] = (
     (("tool", "ruff"), "cache-dir", ".cache/ruff", RUFF_CONFIG_FILES),
-    (("tool", "coverage", "run"), "data_file", ".cache/coverage", (".coveragerc",)),
+    (("tool", "coverage", "run"), "data_file", ".cache/coverage", (coverage_tool.RC,)),
 )
 
 

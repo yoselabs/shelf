@@ -13,7 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 # ruff reads the first of these that is a config, and that one whole, never a merge (probed with `ruff check --show-settings`).
-FILES = (".ruff.toml", "ruff.toml", "pyproject.toml")
+DOT = ".ruff.toml"
+PLAIN = "ruff.toml"
+FILES = (DOT, PLAIN, "pyproject.toml")
 # The two that are ruff's own files: pyproject.toml also holds other tools' settings.
 CONFIG_FILES = FILES[:2]
 

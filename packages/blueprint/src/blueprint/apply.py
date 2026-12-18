@@ -19,6 +19,7 @@ from blueprint.concerns.tools import banned
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.runner import run
+from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -96,7 +97,7 @@ def _replace_with_biome(ctx: Context) -> Fix | None:
     folders = [str(PurePosixPath(m).parent).removeprefix(".") for m in sorted(removals)] or [""]
     commands = [_pnpm_in(str(PurePosixPath(m).parent).removeprefix("."), "remove", *sorted(names)) for m, names in sorted(removals.items())]
     commands.append(_pnpm_in(folders[0], *family.replace_with[1:]))
-    config = str(PurePosixPath(folders[0]) / "biome.json").removeprefix("./")
+    config = str(PurePosixPath(folders[0]) / biome_tool.JSON).removeprefix("./")
     creates = {} if any((ctx.repo / c).is_file() for c in (config, config + "c")) else {config: _BIOME_CONFIG}
     return Fix(commands=commands, creates=creates, deletes=sorted(set(files)))
 

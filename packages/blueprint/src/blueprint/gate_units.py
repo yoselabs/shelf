@@ -34,6 +34,8 @@ from typing import TYPE_CHECKING
 
 from blueprint.config import UnitConfig, parse_tool
 from blueprint.model import as_strs, toml_table
+from blueprint.tools import coverage as coverage_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -382,7 +384,7 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
         digest.update(file.relative_to(repo).as_posix().encode())
         digest.update(b"\0")
         digest.update(reader.data(file))
-    for rel in ("uv.lock", "pytest.ini", ".coveragerc", "setup.cfg", "tox.ini", ".python-version"):
+    for rel in (uv_tool.LOCK, "pytest.ini", coverage_tool.RC, "setup.cfg", "tox.ini", ".python-version"):
         if (repo / rel).is_file():
             digest.update(rel.encode())
             digest.update(reader.data(repo / rel))

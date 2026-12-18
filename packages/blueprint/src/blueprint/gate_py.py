@@ -21,10 +21,11 @@ from pathlib import Path
 
 from blueprint import config
 from blueprint.model import toml_table
+from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
 LINT_CONFIGS = RUFF_FILES
-SPELL_CONFIGS = ("pyproject.toml", ".codespellrc")
+SPELL_CONFIGS = ("pyproject.toml", codespell_tool.RC)
 _TIMEOUT = 3600.0  # seconds one tool may take
 
 

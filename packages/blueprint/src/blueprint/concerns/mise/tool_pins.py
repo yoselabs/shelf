@@ -17,11 +17,12 @@ from typing import TYPE_CHECKING
 from blueprint import gate_graph, hook_config
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
+from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
-_MISE, _LOCK = "mise.toml", "mise.lock"
+_MISE, _LOCK = mise_tool.CONFIG, mise_tool.LOCK
 # An exact version: three numbers, then anything (`4.7.2-stable`); `latest`, `1.58` or `^1` are ranges to mise.
 _EXACT = re.compile(r"^v?\d+\.\d+\.\d+")
 _TWO_PART = re.compile(r"v?\d+\.\d+")

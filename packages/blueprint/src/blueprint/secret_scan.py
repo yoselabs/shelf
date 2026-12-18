@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.errors import BlueprintError
+from blueprint.tools import gitleaks as gitleaks_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 _BASE = ("gitleaks", "--no-banner", "--no-color", "--redact", "--log-level", "error")
 # The repo's gitleaks config, in the order gitleaks itself would look, plus `.config/` (ADR 0035). Passed by path: a scan of a copy of the
 # untracked files finds no config in its own root.
-_CONFIGS = (".config/gitleaks.toml", ".gitleaks.toml")
+_CONFIGS = (".config/gitleaks.toml", gitleaks_tool.DOT)
 
 
 def _config(repo: Path) -> list[str]:
