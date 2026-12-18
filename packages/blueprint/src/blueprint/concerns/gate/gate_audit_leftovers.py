@@ -17,7 +17,7 @@ BASELINE = f"{_DIR}/checkpoints.txt"
 
 
 def audit_leftovers(ctx: Context) -> Finding:
-    """`git ls-files docs/blueprint` lists no `checkpoints.txt` and no Markdown report (a file whose first line is `# Blueprint`)."""
+    """`git ls-files docs/blueprint` lists no `checkpoints.txt` and no audit report (Markdown headed `# Blueprint` or `# Blueprint: `)."""
     listed = ctx.git("ls-files", "-z", "--", _DIR)
     if listed is None:
         return ctx.not_a_repository()
@@ -53,7 +53,7 @@ def clean(repo: Path) -> int:
 
     def report(rel: str) -> bool:
         try:
-            return (repo / rel).read_text(encoding="utf-8").startswith("# Blueprint")
+            return _is_report_text((repo / rel).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             return False
 
@@ -70,4 +70,10 @@ def clean(repo: Path) -> int:
 
 
 def _is_report(ctx: Context, rel: str) -> bool:
-    return (ctx.read(rel) or "").startswith("# Blueprint")
+    return _is_report_text(ctx.read(rel) or "")
+
+
+def _is_report_text(text: str) -> bool:
+    """The audit report's own headers: `# Blueprint` (README) or `# Blueprint: <concern> (...)`; `# Blueprint onboarding` is not."""
+    first = text.split("\n", 1)[0].rstrip()
+    return first == "# Blueprint" or first.startswith("# Blueprint: ")
