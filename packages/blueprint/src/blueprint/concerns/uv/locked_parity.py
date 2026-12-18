@@ -27,7 +27,7 @@ def _advertised() -> dict[str, str]:
     return {canonical_name(str(r["name"])): str(r["version"]) for r in rows}
 
 
-def _on_python_uv(profile: Profile) -> bool:
+def _for_locked_parity(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
@@ -37,7 +37,7 @@ def _lock_versions(ctx: Context) -> dict[str, str]:
     return {canonical_name(str(p["name"])): str(p["version"]) for p in packages if isinstance(p, dict) and "name" in p and "version" in p}
 
 
-@check_each(_ID, _STATEMENT, applies=_on_python_uv, layer="stack")
+@check_each(_ID, _STATEMENT, applies=_for_locked_parity, layer="stack")
 def locked_parity(ctx: Context) -> list[Sub]:
     """Compare each advertised tool the lock holds with its advertised version."""
     locked = _lock_versions(ctx)
