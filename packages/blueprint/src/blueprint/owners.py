@@ -8,12 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import versions
+
 if TYPE_CHECKING:
     from blueprint.model import Context
 
 TABLE = Path(__file__).resolve().parent / "owners.toml"
 # A version spec that names one version: `==1.2.3`, `1.2.3`; a floor (`>=`) or range is not a copy of the pin.
-_EXACT = re.compile(r"^(==\s*)?\d+(\.\d+)+\S*$")
+_PIN_OPERATOR = re.compile(r"==\s*")
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ def _holds(ctx: Context, copy: dict[str, object]) -> bool:
     found = _dig(ctx.toml(file), str(copy["toml"]))
     if found is None:
         return False
-    return not copy.get("exact") or bool(_EXACT.match(str(found).strip()))
+    return not copy.get("exact") or (isinstance(found, str) and versions.is_release(_PIN_OPERATOR.sub("", found.strip(), count=1)))
 
 
 def violations(ctx: Context, owner: str | None = None) -> list[str]:

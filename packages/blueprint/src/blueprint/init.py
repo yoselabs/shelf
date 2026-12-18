@@ -22,7 +22,7 @@ import sys
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, config, facts, hook_config, init_hooks, node_gate, preset, render, shelf_sources
+from blueprint import agents_block, agents_docs, config, facts, hook_config, init_hooks, node_gate, preset, render, shelf_sources, versions
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
@@ -156,19 +156,17 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
     return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
 
 
-_SAID = re.compile(r"\d+\.\d+\.\d+")
 # tool -> the line mise.toml holds for it ({version} filled in); bd ships under another name.
 _MISE_LINE = {"bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}'}
 
 
 def _installed_version(tool: str, env: Mapping[str, str]) -> str | None:
-    """The x.y.z a tool on PATH says it is, the way the audit asks (`uv --version`, `bd --version`)."""
+    """The release a tool on PATH says it is, the way the audit asks (`uv --version`, `bd --version`)."""
     argv = tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
     done = subprocess.run(argv, env=dict(env), capture_output=True, text=True, check=False, timeout=30)
-    found = _SAID.search(done.stdout) if done.returncode == 0 else None
-    return found.group() if found else None
+    return versions.printed_release(done.stdout) if done.returncode == 0 else None
 
 
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:

@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules
+from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules, versions
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
 from blueprint.model import (
     Finding,
@@ -276,7 +276,6 @@ def _judge_set_up(ctx: Context, stack: str, spec: Role, role: str, gate_text: st
     return judged
 
 
-_SDK_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 # global.json rollForward -> how far from the requested SDK an installed one may be: 0 = same feature band,
 # 1 = any band of the same major.minor, 2 = any minor of the same major, 3 = any major; `disable` is exact.
 _ROLL_REACH = {"patch": 0, "latestpatch": 0, "feature": 1, "latestfeature": 1, "minor": 2, "latestminor": 2, "major": 3, "latestmajor": 3}
@@ -312,10 +311,16 @@ def _dotnet_executables(ctx: Context, spec: Role) -> list[Path]:
     return found
 
 
+def _sdk_triple(text: str) -> tuple[int, int, int] | None:
+    """major, minor, patch of an SDK version given in full (`10.0.100`, `10.0.100-preview.1`), else `None`."""
+    numbers = versions.release_numbers(text)
+    return (numbers[0], numbers[1], numbers[2]) if numbers else None
+
+
 def _sdk_versions(ctx: Context, exe: Path) -> list[tuple[int, int, int]]:
     done = ctx.run(str(exe), "--list-sdks", timeout=30)
     lines: list[str] = done.stdout.splitlines() if done is not None and done.returncode == 0 else []
-    return [(int(m[1]), int(m[2]), int(m[3])) for line in lines if (m := _SDK_VERSION.match(line.strip()))]
+    return [sdk for line in lines if (sdk := _sdk_triple(line.split()[0] if line.split() else ""))]
 
 
 def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Judged:
@@ -328,11 +333,11 @@ def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Jud
         sdk = json.loads(ctx.read("global.json") or "{}").get("sdk", {})
     except json.JSONDecodeError:
         return judged
-    pin = _SDK_VERSION.match(str(sdk.get("version", "")))
+    want = _sdk_triple(str(sdk.get("version", "")))
     exes = _dotnet_executables(ctx, spec)
-    if pin is None or not exes:
+    if want is None or not exes:
         return judged
-    want, roll = (int(pin[1]), int(pin[2]), int(pin[3])), str(sdk.get("rollForward", "latestPatch"))
+    roll = str(sdk.get("rollForward", "latestPatch"))
     listed = [(exe, _sdk_versions(ctx, exe)) for exe in exes]
     show = [f"{exe} (SDKs {', '.join('.'.join(map(str, v)) for v in versions) or 'none'})" for exe, versions in listed]
     lacking = [i for i, (_, versions) in enumerate(listed) if not any(_sdk_ok(want, v, roll) for v in versions)]
