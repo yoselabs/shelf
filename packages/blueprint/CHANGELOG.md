@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New rows and fixes from parallel tracks (2026-12-18): `layout.service-structure` (per service: a folder over 25 files fails, a file over 500 lines warns and over 800 fails; Python `src/<pkg>/` with tests beside it) and a tooling-only manifest is no stack (shelf-nbmm.101, .112, ADR 0043 proposed); `gate.ratchets` with `[[ratchet]]` and `blueprint gate ratchet [--lock]` (.108); `agents.workspace-init-hook` and a rendered `workspace-init` run at session start so a fresh worktree is ready for `just check` (.104); `hooks.entry-is-the-recipe`, hook entries carry `--project <folder>`, `blueprint gate test` is allowed at commit (.123, .125, .128); `gate.no-audit-leftovers` matches only the audit's own header, unit `reads` globs skip caches, clean-clone reports queued seconds (.124, .126, .127 in part); the gate prints one line when green and only failures when red, `GATE_VERBOSE=1` restores the old output (.130).
+
 - `apply ROW` retires: a failing row's install fix (`stack.node.coverage`, `tools.biome-only`) shows as a diff in the Plan of bare `blueprint`, is part of its digest, and `blueprint apply --approve DIGEST` runs it. The verbs are now bare, `apply --approve`, `relay`, `gate` (shelf-nbmm.122).
 - `upgrade` retires: a stale shelf pin shows in the Plan of bare `blueprint` and `blueprint apply --approve DIGEST` moves it with the files (pins first, then the render). `apply ROW` stays (shelf-nbmm.122).
 - Removed the verbs `init`, `check` and `plan`. Bare `blueprint` reports (State, Detected, Plan, Not run, Next) and `blueprint apply --approve DIGEST` writes. `check --brief` is gone; `upgrade` and `apply ROW` stay until the shelf-pin migration moves into `apply` (shelf-nbmm.121).
