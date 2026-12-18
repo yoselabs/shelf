@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `tools.locked-tools` fails a gate recipe of a Python stack that fetches a tool at run time (`uv tool run`, `uvx`, `uv tool install`, `pipx`, `npx`, `pnpm dlx`); the python-uv profile no longer accepts `uv tool run ruff@x` as the gate running ruff: ruff is a locked dev dependency run as `uv run --locked ruff` (ADR 0024, amended 2026-12-18).
 - `stack.hidden-files` leaves audit-only and runs in `just check` (~0.6 s on the shelf): a new ignore that hides a file from the lint or type gate with no written reason now fails at commit, not at the next `/blueprint` audit.
 
 ## 0.43.13

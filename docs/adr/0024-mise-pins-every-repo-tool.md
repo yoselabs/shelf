@@ -1,11 +1,11 @@
 ---
 id: 0024
 title: mise pins every repo tool, locked
-statement: Each repo pins the tools that build or test it exactly in mise.toml, locked in mise.lock; agent CLIs are never pinned, git gets a floor; uv keeps Python, global.json the .NET SDK.
+statement: Tools with no native channel (uv, just, prek, bd, gitleaks, rg, ast-grep, editors) are pinned exactly in mise.toml, locked in mise.lock; a tool the stack ships (ruff, pyrefly, pnpm-run JS tools) is a locked dev dependency, never fetched at gate time; agent CLIs are never pinned, git gets a floor.
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
-updated: 2026-12-03
+updated: 2026-12-18
 distilled_into: blueprint stack.tool-pins, stack.agent-cli-pins, stack.tools-installed (concerns/tool_pins.py); the shelf's mise.toml, mise.lock and `just tools`
 ---
 
@@ -30,11 +30,19 @@ pin is false the day they do and fights macOS and NixOS installs. A machine-owne
 (`git = ">=2.40"`), not an exact pin; the audit checks the installed version meets it. `stack.agent-cli-pins` flags a
 pinned agent CLI (list: `blueprint/tools.toml`); as a new checkpoint it warns until the repo's next audit (ADR 0018).
 
+Amended 2026-12-18 (owner, shelf-nbmm.17): a tool the stack ships through its own channel is installed there, not by mise. Python tools (ruff,
+pyrefly, import-linter, codespell, deptry, pytest) are dev dependencies locked in `uv.lock` and run as `uv run --locked <tool>`; JS tools are
+`devDependencies` run with `pnpm exec`. mise keeps only what has no native channel (uv itself, just, prek, bd, gitleaks, rg, ast-grep, shfmt,
+shellcheck, the editors). A gate recipe never fetches a tool at run time (`uv tool run`, `uvx`, `uv tool install`, `pipx`, `npx`, `pnpm dlx`):
+that writes the machine's global tool directory and needs a network, which a sandboxed worker has neither of. `tools.locked-tools` fails such a
+recipe, and the python-uv profile no longer accepts `uv tool run ruff@x` as the gate running ruff. Open: whether `uvx` has any use outside recipes
+(owner: "maaaaybe"); an advertised version per tool with a locked-parity row is shelf-nbmm.116.
+
 ## Rejected
 
 - proto: third-party .NET plugin that cannot read global.json, hand-written plugins, unstable lockfile, trust step.
 - aqua: no .NET or mono Godot without a local registry and policy; duplicates every pin.
-- Native pins only: leaves just, prek, bd and the Godot editor unpinned.
+- Native pins only: leaves just, prek, bd and the Godot editor unpinned (still true: the 2026-12-18 amendment applies native pins only where the stack ships the tool).
 
 ## History
 
@@ -46,3 +54,4 @@ pinned agent CLI (list: `blueprint/tools.toml`); as a new checkpoint it warns un
 - 2026-11-20: gitleaks returns to the pins (mission blueprint-multi-stack-contracts, task 6). The 2026-10-27 removal paid for a full-history scan in the gate; the scan now covers only staged or changed code (`python -m blueprint.secret_scan staged|range|full`), and `secrets.scanner` checks the pin and that a hook or the gate runs it.
 - 2026-11-20: amended (shelf-y4je, owner): agent CLIs are never pinned; machine-owned tools get a floor.
 - 2026-12-03: amended (shelf-aawb, owner): every repo with a code stack pins ripgrep (rg) and ast-grep, locked; agents search with rg and bulk-edit with ast-grep, and an unpinned one sends them hunting for a binary on disk. `stack.tool-pins` requires both; `stack.tools-installed` asks their version.
+- 2026-12-18: amended (shelf-nbmm.17 owner decision, shelf-nbmm.103): stack-native tools are locked dev dependencies; mise only for tools with no native channel; recipes never fetch a tool.

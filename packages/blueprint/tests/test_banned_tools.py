@@ -13,7 +13,7 @@ from blueprint.runner import run
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-PNPM, UV, PYREFLY = "tools.pnpm-only", "tools.uv-only", "tools.pyrefly-only"
+PNPM, UV, PYREFLY, LOCKED = "tools.pnpm-only", "tools.uv-only", "tools.pyrefly-only", "tools.locked-tools"
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
 
@@ -214,5 +214,50 @@ def test_base_ui_with_or_without_shadcn_and_a_repo_without_radix_pass(repo: Repo
     """shadcn is styled code copied over an engine: on Base UI it is the goal, not a hit."""
     repo.write("package.json", _UI % deps)
     row = _row(repo, BASE_UI)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("recipe", "tool", "remedy"),
+    [
+        ('uv tool run "ruff@$(just pin ruff)" check .', "uv tool run", "uv run --locked"),
+        ("uvx ruff@0.9.1 format --check .", "uvx", "uv run --locked"),
+        ("uv tool install ruff", "uv tool install", "uv run --locked"),
+        ("pipx run codespell", "pipx", "uv run --locked"),
+        ("npx biome check .", "npx", "pnpm exec"),
+        ("pnpm dlx knip", "pnpm dlx", "pnpm exec"),
+    ],
+)
+def test_a_gate_recipe_that_runs_a_tool_from_outside_the_lock_fails_naming_the_remedy(
+    repo: Repo, recipe: str, tool: str, remedy: str
+) -> None:
+    """Owner 2026-12-18 (.17): a tool is a locked dev dependency; fetching it at gate time writes global state and needs a network."""
+    _python(repo)
+    repo.write("justfile", f"lint:\n    {recipe}\n")
+    row = _row(repo, LOCKED)
+    assert row is not None
+    assert row.verdict is Verdict.FAILING
+    assert f"you use {tool}" in row.evidence
+    assert "justfile:2" in row.evidence
+    assert remedy in row.remediation
+
+
+def test_locked_tools_pass_and_a_comment_or_an_echo_runs_nothing(repo: Repo) -> None:
+    _python(repo)
+    repo.write("justfile", '# uvx was here\nlint:\n    uv run --locked ruff check .\n    echo "uvx ruff"\n')
+    row = _row(repo, LOCKED)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_the_locked_tools_row_is_waivable(repo: Repo) -> None:
+    _python(repo)
+    repo.write("justfile", "lint:\n    uvx ruff check .\n")
+    repo.write(
+        ".config/blueprint.toml",
+        '[[tool.blueprint.waivers]]\nid = "tools.locked-tools"\nreason = "one-off migration"\nsince = "2026-12-01"\nuntil = "2026-12-20"\n',
+    )
+    row = _row(repo, LOCKED)
     assert row is not None
     assert row.verdict is Verdict.PASSING
