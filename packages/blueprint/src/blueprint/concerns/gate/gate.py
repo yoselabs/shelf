@@ -20,6 +20,7 @@ from blueprint.concerns.gate import (
     gate_module_snippets,
     gate_no_ci,
     gate_one_test_run,
+    gate_ratchets,
     gate_recipes,
     gate_script,
     gate_shellcheck,
@@ -117,3 +118,7 @@ check(
     "gate.module-snippets",
     "the plugin snippets composed into a module do not collide with each other or with its mod.just, and fit its stacks",
 )(gate_module_snippets.module_snippets)
+check(
+    "gate.ratchets",
+    "every declared [[ratchet]] measures at or below its recorded number in .config/ratchets.json: a ratchet only shrinks",
+)(gate_ratchets.ratchets)

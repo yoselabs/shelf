@@ -23,7 +23,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import checkpoints, gate_hook, gate_py, gate_test, guard, preset, relay, render, report, status
+from blueprint import checkpoints, config, gate_hook, gate_py, gate_test, guard, preset, ratchet, relay, render, report, status
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -36,6 +36,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   hook       the commit hook, one process: secret scan, guard, preset drift, ruff check and format over the staged files
   guard      refuse a local shelf path in [tool.uv.sources] (`just guard`)
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
+  ratchet    judge the declared [[ratchet]]s (numbers that only shrink); --lock lowers the recorded ones
   render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
   test       run the tests the change reaches, through gate-runner (`just test`)
   lint (ruff and codespell), format, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
@@ -134,6 +135,9 @@ def _parser() -> argparse.ArgumentParser:
         sp = steps.add_parser(name, help=f"{text} over `[tool.blueprint.gate]` paths (`just {name}`)")
         sp.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
         sp.add_argument("--changed", action="store_true", help="only the files changed against the base (the per-commit gate)")
+    rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
+    rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
     fmt = steps.add_parser("format", help="ruff format over `[tool.blueprint.gate]` lint-paths (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ta = steps.add_parser("test-all", help="`test` over every suite and mark, receipts ignored, floor if declared (`just test-all`)")
@@ -215,6 +219,13 @@ def _hook(args: argparse.Namespace) -> int:
     return gate_hook.run(args.repo.expanduser().resolve())
 
 
+def _ratchet(args: argparse.Namespace) -> int:
+    repo = args.repo.expanduser().resolve()
+    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock)
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return code
+
+
 def _clean_reports(args: argparse.Namespace) -> int:
     return gate_audit_leftovers.clean(args.repo.expanduser().resolve())
 
@@ -291,6 +302,7 @@ _GATE_STEPS = {
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,
+    "ratchet": _ratchet,
     "render": _render,
     "test": _test_changed,
     "lint": _lint,
