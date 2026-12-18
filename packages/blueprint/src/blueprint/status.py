@@ -202,7 +202,7 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> 
     return 0
 
 
-def _write(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
+def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
     """The three writes of a plan, in order: shelf pins, files, row fixes. 0, or the first non-zero exit."""
     pins = upgrade.pending(repo, env)
     if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
@@ -235,7 +235,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
         )
         return 2
-    if failed := _write(repo, env, drift, diffs):
+    if failed := _write_plan(repo, env, drift, diffs):
         return failed
     sys.stdout.write("\n")
     return command(repo, env, audit=False, as_json_=False, concern=None, write=False)
