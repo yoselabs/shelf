@@ -197,7 +197,7 @@ def _fix(repo: Repo, check_id: str) -> str:
 
 def test_a_repo_with_no_code_that_declares_python_gets_the_onboarding_fix(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
-    assert "blueprint init" in _fix(repo, "gate.one-command")
+    assert "blueprint apply" in _fix(repo, "gate.one-command")
 
 
 def test_a_repo_with_no_stack_is_told_how_to_declare_one(repo: Repo) -> None:

@@ -1,18 +1,16 @@
 """blueprint: the shelf's standard for a software repo, as one installed tool.
 
   blueprint         (no verb) the state, what was detected, the plan and what did not run; writes nothing
-  blueprint init    set a repo up: detect its stack, audit, plan, write only what is missing (no shelf clone needed)
-  blueprint check   judge the repo against every checkpoint that applies, and say what to fix
-  blueprint plan    the audit's findings as one plan: what is fixed by the engine, the agent, the owner
+  blueprint apply   write the plan: `--approve DIGEST` (the digest `blueprint` printed); stops if the plan changed since
   blueprint relay   the block a run ends with, to paste into a shelf session
   blueprint gate    the steps of `just check` (guard, preset, render, test): the justfile and the git hooks
                     call them; you rarely type one
 
-Installed as a dev dependency (`uv run blueprint check --repo .`), or from a shelf clone with no install:
+Installed as a dev dependency (`uv run blueprint --repo .`), or from a shelf clone with no install:
 
-    PYTHONPATH=<shelf>/packages/blueprint/src python3 -m blueprint check --repo .
+    PYTHONPATH=<shelf>/packages/blueprint/src python3 -m blueprint --repo .
 
-Exit codes of `check`: 0 every checkpoint passes or does not apply · 1 something fails or is not set up ·
+Exit codes of bare `blueprint`: 0 every checkpoint passes or does not apply · 1 something fails or is not set up ·
 2 nothing fails but something could not be checked (never a pass).
 """
 

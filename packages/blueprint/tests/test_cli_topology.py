@@ -1,4 +1,4 @@
-"""The CLI verbs: init, check, plan, relay and the gate steps (verb-review.md; `template` became `gate render`: shelf-m9xf.2)."""
+"""The CLI verbs: bare, apply, upgrade, relay and the gate steps (verb-review.md; `template` became `gate render`: shelf-m9xf.2)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
 
 def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_check(capsys: pytest.CaptureFixture[str]) -> None:
     out = _help(capsys)
-    for word in ("init", "check", "plan", "relay", "gate", "steps of `just check`"):
+    for word in ("apply", "upgrade", "relay", "gate", "steps of `just check`"):
         assert word in out
     for gone in ("survey", "recipe", "checkpoints", "template"):
         assert gone not in out
@@ -35,12 +35,15 @@ def test_the_old_top_level_verbs_are_gone(old: str) -> None:
     assert stop.value.code == 2
 
 
-def test_check_has_no_summary_or_gate_flag_but_a_brief_one() -> None:
+def test_the_bare_command_has_no_summary_or_gate_flag() -> None:
     for flag in ("--summary", "--gate"):
         with pytest.raises(SystemExit) as stop:
-            main(["check", flag])
+            main([flag])
         assert stop.value.code == 2
 
 
-def test_init_answers_help_and_names_no_hooks(capsys: pytest.CaptureFixture[str]) -> None:
-    assert "--no-hooks" in _help(capsys, "init")
+@pytest.mark.parametrize("gone", ["init", "check", "plan"])
+def test_the_retired_verbs_are_refused(gone: str) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main([gone])
+    assert stop.value.code == 2

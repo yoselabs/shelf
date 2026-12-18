@@ -10,12 +10,13 @@ import shutil
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, rendered_header, template
+from blueprint import agents_docs, plan, render, rendered_header, report, runner, template
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import BEGIN, EDITED, END, LEGACY_HEADER, VALUES
 from packages.blueprint.tests.agents_docs_support import agent_lines as _lines
 from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -108,7 +109,7 @@ def test_unreadable_stale_doc_refuses_before_any_write(
             message = lines[0]
         else:
             if command == "init":
-                code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+                code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
             else:
                 code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
             assert code == 2
@@ -155,7 +156,7 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
         restricted.chmod(0 if problem == "permission" else 0o555)
     try:
         if command == "init":
-            code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+            code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
         else:
             code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
         assert code == 2
@@ -221,9 +222,7 @@ def test_render_checks_write_permissions_before_mutation(
     restricted.chmod(0o555 if restricted.is_dir() else 0o444)
     try:
         code = (
-            init.run(root, hooks=False, beads=False, env={"PATH": ""})
-            if command == "init"
-            else main(["gate", "render", "--repo", str(root)])
+            apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
         )
         assert code == 2
         message = capsys.readouterr().err
@@ -259,8 +258,14 @@ def test_render_does_not_require_write_access_to_preserved_docs(tmp_path: Path, 
         linked.chmod(mode)
 
 
+def _printed(root: Path, command: str) -> str:
+    """What the removed `blueprint check`/`plan` printed, from the report functions they called."""
+    result = runner.run(root)
+    return plan.text(result) if command == "plan" else report.markdown(result)
+
+
 @pytest.mark.parametrize("command", ["check", "plan"])
-def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str) -> None:
+def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, command: str) -> None:
     """shelf-nbmm.31: write permissions are irrelevant to read-only reporting."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
@@ -269,8 +274,7 @@ def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, capsy
     (root / "docs/agents/stale.md").write_text((root / "docs/agents/gate.md").read_text())
     (root / ".config/blueprint/base.just").unlink()
     before = render.drift(root)
-    main([command, "--repo", str(root)])
-    expected = capsys.readouterr()
+    expected = _printed(root, command)
     folder = root / "docs/agents"
     mode = folder.stat().st_mode
     folder.chmod(0o555)
@@ -278,9 +282,7 @@ def test_read_only_stale_doc_does_not_change_audit_or_plan(tmp_path: Path, capsy
         assert render.drift(root) == before
         assert "  docs/agents/stale.md: no longer rendered" in before
         assert "  .config/blueprint/base.just: missing" in before
-        main([command, "--repo", str(root)])
-        actual = capsys.readouterr()
-        assert actual == expected
+        assert _printed(root, command) == expected
     finally:
         folder.chmod(mode)
 
@@ -302,7 +304,7 @@ def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypa
 
     monkeypatch.setattr(type(project), "write_text", write)
     with pytest.raises(ModuleNotFoundError, match="unrelated missing module"):
-        init.run(root, hooks=False, beads=False, env={"PATH": ""})
+        apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
 
 
 @pytest.mark.parametrize("blocked", ["new-size-part", "tools", "policy", "npmrc", "pyproject", "hooks", "beads", "mise"])
@@ -355,7 +357,7 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     mode = restricted.stat().st_mode
     restricted.chmod(0o555 if restricted.is_dir() else 0o444)
     try:
-        assert init.run(root, hooks=blocked == "hooks", beads=blocked == "beads", env={"PATH": str(bin_dir)}) == 2
+        assert apply_plan(root, {"PATH": str(bin_dir)}, hooks=blocked == "hooks", beads=blocked == "beads") == 2
         message = capsys.readouterr().err
         assert target in message
         assert "permission denied" in message
@@ -402,10 +404,7 @@ def test_stale_doc_changes_during_render_are_handled_safely(
 
     monkeypatch.setattr(type(part), "write_text", write)
     monkeypatch.setattr(type(stale), "unlink", unlink)
-    if command == "init":
-        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
-    else:
-        code = main(["gate", "render", "--repo", str(root)])
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     message = capsys.readouterr().err
     assert "Traceback" not in message
     if change == "denied":
@@ -413,7 +412,7 @@ def test_stale_doc_changes_during_render_are_handled_safely(
         assert message.strip() == f"{command}: cannot remove agent doc docs/agents/stale.md: permission denied"
         assert stale.read_text() == content
     else:
-        assert code == (1 if command == "init" else 0)
+        assert code == 0
         if change == "gone":
             assert not stale.exists()
         else:
@@ -450,7 +449,7 @@ def test_a_retired_link_is_dropped_and_only_its_generated_doc_is_removed(
     assert not any("templates unavailable" in line for line in render.drift(root))
     if command == "init":
         # This minimal repo still has audit findings (1); a template refusal returns 2 before applying anything.
-        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 1
+        assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 0
     elif command == "cli":
         assert main(["gate", "render", "--repo", str(root)]) == 0
     else:

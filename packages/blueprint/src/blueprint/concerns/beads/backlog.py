@@ -209,9 +209,7 @@ def hooks_recipe(ctx: Context) -> Finding:
     where = hook_config.locate(ctx.repo)
     config = hook_config.read(ctx)
     if config is None:
-        return not_set_up(
-            f"no hook config ({where})", "`uv run blueprint init` writes the recipe (gate.hooks-recipe asks for it too)", FixedBy.AUTO
-        )
+        return not_set_up(f"no hook config ({where})", "`uv run blueprint apply --approve DIGEST` writes the recipe", FixedBy.AUTO)
     problems: list[str] = []
     tracked = (ctx.git("ls-files", ".beads/hooks", ".beads-hooks") or "").split()
     if tracked:
@@ -230,7 +228,7 @@ def hooks_recipe(ctx: Context) -> Finding:
         return failing(
             "; ".join(problems),
             f"merge the recipe's bd `repo: local` block first under `repos:` in {where} and `default_install_hook_types` at the top, "
-            f"keeping the hooks the repo already has (`blueprint init` writes the recipe); then `{hook_config.install_command(ctx.repo)}`",
+            f"keeping the hooks the repo already has (`blueprint apply` writes the recipe); then `{hook_config.install_command(ctx.repo)}`",
         )
     return passing(f"{where} runs bd's five events")
 

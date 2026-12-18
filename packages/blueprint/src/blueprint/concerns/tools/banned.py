@@ -2,7 +2,7 @@
 
 The table is the data: a tool is a bit of TOML (files, tables, dependency names, `packageManager`, recipe patterns), never code. Each
 row says per tool what was found, what replaces it and how to move. A tool that cannot be avoided waits through a waiver (ADR 0018).
-Not audit-only: it reads files only, so `blueprint check` (the audit after a pin bump) and the gate step both run it.
+Not audit-only: it reads files only, so bare `blueprint` (the audit after a pin bump) and the gate step both run it.
 """
 
 from __future__ import annotations

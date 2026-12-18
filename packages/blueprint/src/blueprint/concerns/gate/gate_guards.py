@@ -74,10 +74,10 @@ def runs_blueprint(ctx: Context) -> Finding:
     if "blueprint check" not in recipes and "blueprint gate blueprint" not in recipes:  # the second runs the checkpoints in one process
         return not_set_up(
             "`just check` never runs blueprint",
-            "copy the shelf's `blueprint` recipe into the justfile and add it to `check` (`blueprint init` does both)",
+            "copy the shelf's `blueprint` recipe into the justfile and add it to `check` (`blueprint apply` does both)",
             FixedBy.AUTO,
         )
-    return passing("`just check` reaches the blueprint checkpoints (`blueprint check --brief`, or `blueprint gate blueprint`)")
+    return passing("`just check` reaches the blueprint checkpoints (`blueprint gate blueprint`)")
 
 
 def guards_have_red_tests(ctx: Context) -> Finding:
@@ -161,7 +161,7 @@ _SUPERSEDED = {
     "gate_state.py": "`python -m gate_runner start|passed|pre-push` (gate-runner)",
     "changed.py": "`python -m gate_runner changed` (gate-runner)",
     "affected.py": "`python -m gate_runner test` with the gate-runner-python adapter",
-    "preset_drift.py": "the `preset` step of `blueprint check` (blueprint)",
+    "preset_drift.py": "the `preset` step of `blueprint gate blueprint`",
 }
 
 

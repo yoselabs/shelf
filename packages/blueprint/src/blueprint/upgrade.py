@@ -1,7 +1,7 @@
 """Publish approved patches in place, verifying touched files are clean against git HEAD first.
 
 Writes never truncate a file to empty: a kill mid-write can leave one file partly new.
-Recover with `git checkout -- <file>`; this verb never commits. Rerun `blueprint plan`
+Recover with `git checkout -- <file>`; this verb never commits. Rerun bare `blueprint`
 to see the remaining plan. In-process failures roll back; failed restores name unknown
 files and exit 3. `--no-git-check` is unsafe: original bytes may have no recovery copy.
 Lock/sync/render failures restore originals in reverse write order.

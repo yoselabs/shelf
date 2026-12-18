@@ -1,15 +1,16 @@
-"""ADR 0036: run from a project folder, `blueprint check` judges only that project; from the repo root, every project."""
+"""ADR 0036: run from a project folder, bare `blueprint` judges only that project; from the repo root, every project."""
 
 from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
 
-from blueprint import __main__ as cli
 from blueprint.projects import locate
+from blueprint.runner import run, scoped
 
 if TYPE_CHECKING:
-    import pytest
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _TS = json.dumps({"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1", "typescript": "5"}})
@@ -21,19 +22,19 @@ def _two_projects(repo: Repo) -> None:
     repo.write("frontend/package.json", _TS)
 
 
-def _rows(capsys: pytest.CaptureFixture[str], where: object) -> dict[str, str]:
-    cli.main(["check", "--repo", str(where), "--concern", "stack", "--json"])
-    return {r["id"]: r.get("project", "") for r in json.loads(capsys.readouterr().out)["rows"]}
+def _rows(repo: Repo, where: Path) -> dict[str, str]:
+    root, project = locate(where, repo.env)
+    return {r.id: r.project for r in scoped(run(root, concern="stack", env=repo.env), project).rows}
 
 
-def test_from_the_root_every_project_is_judged(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_from_the_root_every_project_is_judged(repo: Repo) -> None:
     _two_projects(repo)
-    assert {p for p in _rows(capsys, repo.root).values() if p} == {"backend", "frontend"}
+    assert {p for p in _rows(repo, repo.root).values() if p} == {"backend", "frontend"}
 
 
-def test_from_a_project_folder_only_that_project_is_judged(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_from_a_project_folder_only_that_project_is_judged(repo: Repo) -> None:
     _two_projects(repo)
-    rows = _rows(capsys, repo.root / "frontend")
+    rows = _rows(repo, repo.root / "frontend")
     assert rows
     assert set(rows.values()) == {"frontend"}
 

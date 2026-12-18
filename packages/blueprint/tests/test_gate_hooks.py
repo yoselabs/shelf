@@ -59,7 +59,7 @@ def test_the_recipe_passes_both_halves_with_beads(repo: Repo) -> None:
 def test_no_hook_config_is_not_set_up_with_the_recipe_as_auto_fix(repo: Repo) -> None:
     row = next(r for r in run_audit(repo.root, concern="gate", env=repo.env).rows if r.id == "gate.hooks-recipe")
     assert row.verdict is Verdict.NOT_SET_UP
-    assert "blueprint init" in row.remediation
+    assert "blueprint apply --approve" in row.remediation
     assert row.fixed_by == "auto"
 
 

@@ -116,12 +116,12 @@ When onboarding a project (`consuming-the-shelf.md`), copy from this repo:
    writes `.config/blueprint/base.just` (`check guard preset render blueprint tools` ...) and one part per stack (python: `lint format typecheck
    spell deps test cov sync`; shell: `scripts`), and your `justfile` keeps `set allow-duplicate-recipes` plus an `import` per part and owns
    the rest. A recipe you define replaces the rendered one of the same name; `check-extra` runs one more thing in the gate. `just render`
-   (a step of `check`) fails on any difference from what the blueprint renders. `blueprint init` writes the parts and the preset
+   (a step of `check`) fails on any difference from what the blueprint renders. `blueprint apply` writes the parts and the preset
    tables, so no recipe is copied and no shelf clone is needed. `test` is `uv run blueprint gate test`: the tests the change
    reaches through `gate-runner` and the `gate-runner-python` adapter (a repo with no `packages/*` runs its whole suite as one unit), no
    coverage floor; `just cov` measures. Pin the runner with `uv add --dev rust-just` and run it as `uv run just check`. `guard` is what
    actually enforces the no-committed-local-shelf-source rule; the pre-commit hook is fast feedback, not enforcement (a hook is
-   per-clone and any tool claiming `core.hooksPath` can disable it silently). `blueprint init` re-runs any time, idempotently
+   per-clone and any tool claiming `core.hooksPath` can disable it silently). `blueprint apply` re-runs any time, idempotently
    (it writes only what is missing); it is not a `check` prerequisite.
 3. The `dev` dependency-group (pytest, pytest-cov, ruff, pyrefly, codespell, deptry).
 
@@ -131,7 +131,7 @@ choice, visible in your own `pyproject`. The shelf is the baseline you converge 
 ### Making the divergence actually visible — `just preset`
 
 "Visible" was the word ADR 0004 used, and for a year nothing made it so. The onboarding copy
-(`blueprint init`) is append-only by design: it never opens a table a consumer already
+(`blueprint apply`) is append-only by design: it never opens a table a consumer already
 owns, so it reports *"already current"* for a repo missing two whole rule families. Ten repos here
 reached ten rule sets without anyone deciding to.
 

@@ -87,7 +87,7 @@ def test_the_brief_form_clips_long_evidence_and_points_to_the_full_report(repo: 
     line = next(ln for ln in brief.splitlines() if "gate.no-ci" in ln)
     assert "…" in line
     assert "x" * 60 + "5" not in brief
-    assert "cut text: `blueprint check`" in brief
+    assert "cut text: bare `blueprint`" in brief
     assert "x" * 60 + "5" in markdown_report(result)
 
 

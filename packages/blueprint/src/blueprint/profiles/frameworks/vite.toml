@@ -27,5 +27,5 @@ gate = "--emptyOutDir"
 [[role]]
 role = "project-hygiene"
 tool = ".npmrc with engine-strict=true in the Vite folder, so a Node or pnpm outside package.json's engines range refuses to install"
-install = "`blueprint init` writes {root}/.npmrc with the line `engine-strict=true` (appended, never overwriting the file); package.json already carries `engines.node` and `packageManager` (node.toml toolchain)"
+install = "`blueprint apply` writes {root}/.npmrc with the line `engine-strict=true` (appended, never overwriting the file); package.json already carries `engines.node` and `packageManager` (node.toml toolchain)"
 config = [{ path = "{root}/.npmrc", contains = "engine-strict=true" }]

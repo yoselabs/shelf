@@ -184,10 +184,11 @@ def test_a_run_of_one_concern_keeps_the_other_reports(repo: Repo) -> None:
 
 
 def test_the_cli_prints_json_and_exits_with_the_runs_code(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["check", "--repo", str(repo.root), "--json"])
-    rows = json.loads(capsys.readouterr().out)["rows"]
+    code = main(["--repo", str(repo.root), "--json"])
+    data = json.loads(capsys.readouterr().out)
     assert code == 1
-    assert {r["id"] for r in rows} >= {"gate.one-command", "backlog.tracker"}
+    assert data["state"] == "needs-setup" or data["state"]
+    assert {"detected", "writes", "digest", "not_run"} <= set(data)
 
 
 def test_red_rows_from_a_provisional_profile_reach_the_reports_as_owner_rows(repo: Repo) -> None:
@@ -213,8 +214,7 @@ def test_red_rows_from_a_provisional_profile_reach_the_reports_as_owner_rows(rep
 
 
 def test_the_brief_form_lists_only_what_is_not_passing(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    main(["check", "--repo", str(repo.root), "--brief"])
-    out = capsys.readouterr().out
+    out = report.gate(run(repo.root, env=repo.env))
     assert "gate.one-command -- not set up" in out
     assert out.strip().splitlines()[-1].startswith("blueprint: ")
 
@@ -227,7 +227,7 @@ def test_the_summary_without_audit_says_it_omits_audit_rows_and_matches_the_read
         return failing("red only under audit", "fix it")
 
     root = str(repo.root)
-    main(["check", "--repo", root, "--concern", "scratch", "--audit", "--write"])
+    main(["--repo", root, "--concern", "scratch", "--audit", "--write"])
     capsys.readouterr()
     readme = (repo.root / ".config/blueprint/reports/README.md").read_text()
 

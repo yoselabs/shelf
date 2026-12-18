@@ -11,6 +11,9 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import agents_docs, init, render, shelf_sources
 from blueprint.__main__ import main
+from blueprint.config import SettingsConfig
+
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -34,6 +37,12 @@ def setup_repo(repo: Repo) -> Repo:
     return repo
 
 
+def _written(root: Path, repo: Repo, *, hooks: bool) -> list[str]:
+    written = init.write_plan(root, repo.env, frozenset(), SettingsConfig(no_hooks=not hooks))
+    assert isinstance(written, list)
+    return written
+
+
 def _installer(repo: Repo) -> None:
     script = repo.bin_dir / "prek"
     script.write_text(
@@ -55,7 +64,7 @@ def test_hooks_accept_read_only_foreign_hook_in_writable_directory(setup_repo: R
     hook.write_text("owner hook\n")
     hook.chmod(0o444)
     _installer(repo)
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
+    assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 0
     assert hook.read_text() == "installed\n"
     assert hook.with_suffix(".legacy").read_text() == "owner hook\n"
 
@@ -77,7 +86,7 @@ def test_setup_refuses_blocked_destinations_before_writes(setup_repo: Repo, caps
     mode = target.stat().st_mode
     target.chmod(0o555 if target.is_dir() else 0o444)
     try:
-        assert init.run(repo.root, hooks=True, beads=False, env=repo.env) == 2
+        assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 2
         assert ("is a directory" if blocked == "legacy" else "permission denied") in capsys.readouterr().err
         assert {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
     finally:
@@ -96,7 +105,7 @@ def test_bad_git_file_is_a_refusal_before_writes(setup_repo: Repo, capsys: pytes
         gitfile.chmod(0o000)
     _installer(repo)
     try:
-        assert init.run(repo.root, hooks=True, beads=False, env=repo.env) == 2
+        assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 2
         assert "hooks" in capsys.readouterr().err
         assert not (repo.root / "justfile").exists()
         assert not (repo.root / ".config/pre-commit-config.yaml").exists()
@@ -109,7 +118,7 @@ def test_hooks_lookup_ignores_inherited_git_location(setup_repo: Repo) -> None:
     repo.env.update(GIT_DIR=str(repo.root / "absent"), GIT_WORK_TREE=str(repo.root / "elsewhere"))
     _installer(repo)
     # The setup tool gets the same isolated location environment as the preflight query.
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
+    assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 0
     assert (repo.root / ".git/hooks/pre-commit").read_text() == "installed\n"
 
 
@@ -135,14 +144,13 @@ def test_dangling_write_link_checks_its_destination(tmp_path: Path, destination:
         restricted.chmod(0o755)
 
 
-def test_shelf_sources_step_reports_drift_without_changing_pins(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_shelf_sources_step_reports_drift_without_changing_pins(setup_repo: Repo) -> None:
     repo = setup_repo
     with (repo.root / "pyproject.toml").open("a") as stream:
         stream.write(f'\n[tool.uv.sources]\nblueprint = {{git = "{shelf_sources.canonical_url()}", tag = "old"}}\n')
-    assert init.run(repo.root, hooks=False, beads=False, env=repo.env) in {0, 1}
-    output = capsys.readouterr().out
-    assert "existing shelf pins differ" not in output.split("plan:")[1].split("apply:")[0]
-    assert "root pyproject.toml shelf pins differ" in output.split("suggested:")[1]
+    assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 0
+    notes = init.setup_notes(repo.root, repo.env, hooks=False, beads=False)
+    assert any(note.startswith("shelf pins: the root pyproject.toml differs from") for note in notes)
     assert 'tag = "old"' in (repo.root / "pyproject.toml").read_text()
 
 
@@ -153,14 +161,14 @@ def test_init_root_drift_normalizes_renamed_and_removed_names(setup_repo: Repo, 
         "pyproject.toml",
         f'[tool.uv.sources]\n{name} = {{git = "{shelf_sources.canonical_url()}", tag = "{tag}"}}\n',
     )
-    assert init._shelf_sources_drift(setup_repo.root) is drift
+    assert init.shelf_sources_drift(setup_repo.root) is drift
 
 
 def test_invalid_pyproject_is_refused_before_writes(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     repo = setup_repo
     repo.write("pyproject.toml", "[project\n")
     before = set(repo.root.rglob("*"))
-    assert init.run(repo.root, hooks=False, beads=False, env=repo.env) == 2
+    assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 2
     assert "Expected ']'" in capsys.readouterr().err
     assert set(repo.root.rglob("*")) == before
 
@@ -169,7 +177,7 @@ def test_preset_that_would_make_invalid_toml_preserves_the_owner_manifest(setup_
     repo = setup_repo
     original = "tool = {}\n" + (repo.root / "pyproject.toml").read_text()
     repo.write("pyproject.toml", original)
-    assert init.run(repo.root, hooks=False, beads=False, env=repo.env) in {0, 1}
+    assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 0
     assert (repo.root / "pyproject.toml").read_text() == original
     assert (repo.root / ".config/blueprint/python.just").is_file()
     assert not (repo.root / ".config/blueprint/guards.just").exists()
@@ -188,13 +196,13 @@ def test_planned_manifest_derives_additional_render_targets(setup_repo: Repo) ->
     assert set(after) - set(before) == {".config/blueprint/guards.just"}
 
 
-def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo) -> None:
     repo = setup_repo
     repo.fake_tool(repo.bin_dir / "uv", "uv 0.13.0")
     repo.write_executable("../bin/mise", '#!/bin/sh\n[ "$1" != lock ] || echo locked > .config/mise.lock\n')
-    assert init.run(repo.root, hooks=False, beads=False, env=repo.env) in {0, 1}
+    written = _written(repo.root, repo, hooks=False)
     assert (repo.root / ".config/mise.lock").read_text() == "locked\n"
-    assert ".config/mise.lock" in capsys.readouterr().out
+    assert any(".config/mise.lock" in row for row in written)
 
 
 @pytest.mark.parametrize("linked", ["gitfile", "commondir"])
@@ -210,7 +218,7 @@ def test_hook_preflight_resolves_linked_git_metadata(setup_repo: Repo, linked: s
         (gitdir / "HEAD").write_text("ref: refs/heads/main\n")
     repo.write(".git", f"gitdir: ../{gitdir.name}\n")
     _installer(repo)
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
+    assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 0
     assert (shared / "hooks/pre-commit").read_text() == "installed\n"
 
 
@@ -231,35 +239,32 @@ def test_configured_hooks_path_refuses_install_before_any_write(
     (repo.bin_dir / "prek").symlink_to(prek)
     before = {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
     directories = set(repo.root.rglob("*"))
-    code = init.run(repo.root, hooks=hooks, beads=False, env=repo.env)
+    code = apply_plan(repo.root, repo.env, hooks=hooks, beads=False)
     captured = capsys.readouterr()
     if hooks:
         assert code == 2
         assert f"core.hooksPath is set to {value}: prek will not install hooks" in captured.err
         unset = "git config --global --unset core.hooksPath" if scope == "global" else "git config --unset core.hooksPath"
         assert unset in captured.err
-        assert "--no-hooks" in captured.err
+        assert "no-hooks = true" in captured.err
         assert {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
         assert set(repo.root.rglob("*")) == directories
     else:
-        assert code in {0, 1}
+        assert code == 0
         assert (repo.root / "justfile").exists()
 
 
 @pytest.mark.parametrize("missing", ["repository", "git"])
-def test_missing_git_setup_keeps_other_init_writes_and_reports_a_note(
-    setup_repo: Repo, capsys: pytest.CaptureFixture[str], missing: str
-) -> None:
+def test_missing_git_setup_keeps_other_init_writes_and_reports_a_note(setup_repo: Repo, missing: str) -> None:
     repo = setup_repo
     if missing == "repository":
         shutil.rmtree(repo.root / ".git")
     else:
         (repo.bin_dir / "git").unlink()
     repo.fake_tool(repo.bin_dir / "prek", "prek 0.6.0")
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
-    captured = capsys.readouterr()
-    assert ("not a git repository: hooks not installed" if missing == "repository" else "git not found") in captured.out
-    assert "git hooks FAILED" not in captured.out
+    out = "\n".join(_written(repo.root, repo, hooks=True))
+    assert ("not a git repository: hooks not installed" if missing == "repository" else "git not found") in out
+    assert "git hooks FAILED" not in out
     assert (repo.root / ".config/pre-commit-config.yaml").is_file()
     assert (repo.root / "justfile").is_file()
 
@@ -273,7 +278,7 @@ def test_read_only_managed_hook_is_refused_before_any_write(setup_repo: Repo, ca
     hook.chmod(0o444)
     repo.fake_tool(repo.bin_dir / "prek", "prek 0.6.0")
     before = {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) == 2
+    assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 2
     assert "read-only" in capsys.readouterr().err
     assert {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
 
@@ -294,7 +299,7 @@ def test_dangling_hooks_directory_is_refused_before_writes(setup_repo: Repo, cap
     (repo.root / ".git/hooks").symlink_to(repo.root / "missing-hooks", target_is_directory=True)
     repo.fake_tool(repo.bin_dir / "prek", "prek 0.6.0")
     before = {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) == 2
+    assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 2
     assert "dangling directory symlink" in capsys.readouterr().err
     assert {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()} == before
 
@@ -332,7 +337,7 @@ def test_unrelated_tree_obstacles_do_not_refuse_init(setup_repo: Repo, obstacle:
     else:
         (repo.root / "unused.just").symlink_to(repo.root / "missing.just")
     try:
-        assert init.run(repo.root, hooks=False, beads=False, env=repo.env) in {0, 1}
+        assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 0
         assert (repo.root / ".config/blueprint/guards.just").is_file()
     finally:
         folder.chmod(0o755)
@@ -347,7 +352,7 @@ def test_looping_render_target_is_an_exit_two_refusal(setup_repo: Repo, capsys: 
     code = (
         main(["gate", "render", "--repo", str(repo.root)])
         if command == "render"
-        else init.run(repo.root, hooks=False, beads=False, env=repo.env)
+        else apply_plan(repo.root, repo.env, hooks=False, beads=False)
     )
     assert code == 2
     assert "cannot write" in capsys.readouterr().err
@@ -364,29 +369,24 @@ def test_empty_hooks_path_allows_installation(setup_repo: Repo, capsys: pytest.C
     assert prek is not None
     (repo.bin_dir / "prek").symlink_to(prek)
     repo.env["PREK_HOME"] = str(repo.root.parent / "prek-home")
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
-    captured = capsys.readouterr()
-    assert "apply:" in captured.out
-    assert "git hooks" in captured.out
-    assert "core.hooksPath is set to" not in captured.err
+    written = _written(repo.root, repo, hooks=True)
+    assert "git hooks" in "\n".join(written)
+    assert "core.hooksPath is set to" not in capsys.readouterr().err
     assert (repo.root / ".config/pre-commit-config.yaml").is_file()
 
 
-def test_hooks_install_from_a_subfolder_of_a_git_worktree(setup_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_hooks_install_from_a_subfolder_of_a_git_worktree(setup_repo: Repo) -> None:
     repo = setup_repo
     nested = repo.root / "nested"
     nested.mkdir()
     shutil.move(repo.root / "pyproject.toml", nested / "pyproject.toml")
     shutil.move(repo.root / "uv.lock", nested / "uv.lock")
     _installer(repo)
-    assert init.run(nested, hooks=True, beads=False, env=repo.env) in {0, 1}
-    assert "not a git repository" not in capsys.readouterr().out
+    assert "not a git repository" not in "\n".join(_written(nested, repo, hooks=True))
     assert (repo.root / ".git/hooks/pre-commit").read_text() == "installed\n"
 
 
-def test_git_timeout_after_writes_reports_the_completed_setup(
-    setup_repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = setup_repo
     _installer(repo)
     original = subprocess.run
@@ -408,10 +408,7 @@ def test_git_timeout_after_writes_reports_the_completed_setup(
         return original(argv, cwd=cwd, env=env, capture_output=capture_output, text=True, check=check, timeout=timeout, errors=errors)
 
     monkeypatch.setattr(init.subprocess, "run", query)
-    assert init.run(repo.root, hooks=True, beads=False, env=repo.env) in {0, 1}
-    captured = capsys.readouterr()
-    assert "apply:" in captured.out
-    assert "pyproject.toml" in captured.out.split("apply:")[1]
-    assert ".config/pre-commit-config.yaml" in captured.out.split("apply:")[1]
-    assert "git hooks FAILED:" in captured.out
-    assert "timed out" in captured.out
+    out = "\n".join(_written(repo.root, repo, hooks=True))
+    assert ".config/pre-commit-config.yaml" in out
+    assert "git hooks FAILED:" in out
+    assert "timed out" in out

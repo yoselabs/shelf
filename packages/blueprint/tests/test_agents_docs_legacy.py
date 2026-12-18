@@ -9,12 +9,13 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render
+from blueprint import agents_docs, render
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import EDITED, LEGACY_DRIFT, LEGACY_HEADER
 from packages.blueprint.tests.agents_docs_support import agent_lines as _lines
 from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -139,9 +140,7 @@ def test_ambiguous_legacy_doc_refuses_every_write(
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
     assert f"{target.relative_to(root)}: {LEGACY_DRIFT}" in "\n".join(render.drift(root))
-    code = (
-        init.run(root, hooks=False, beads=False, env={"PATH": ""}) if command == "init" else main(["gate", "render", "--repo", str(root)])
-    )
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     assert code == 2
     assert LEGACY_DRIFT in capsys.readouterr().err
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before

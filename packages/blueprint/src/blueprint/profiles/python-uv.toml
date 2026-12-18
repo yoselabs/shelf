@@ -15,7 +15,7 @@ family = "language"
 status = "evidenced"  # evidenced: the shelf and a consumer run it | provisional: written, not yet proven
 source = "the shelf's own gate (pyproject.toml, justfile; ADR 0004, 0023)"
 # Stack-wide answers other concerns read (shelf-51yk): the tools to pin, the gate's onboarding command, the runner's pin.
-onboard = "`uv run blueprint init` writes the gate (justfile parts, preset tables, docs/agents, hooks)"
+onboard = "`uv run blueprint apply --approve DIGEST` writes the gate (justfile parts, preset tables, docs/agents, hooks)"
 runner_pin = "`uv add --dev rust-just`"
 runner_run = "run it as `uv run just check`"
 
@@ -37,7 +37,7 @@ gate = "uv lock --check"
 [[role]]
 role = "formatter"
 tool = "ruff format"
-install = "uv add --dev ruff; copy [tool.ruff] from the shelf (`blueprint init` writes it)"
+install = "uv add --dev ruff; copy [tool.ruff] from the shelf (`blueprint apply` writes it)"
 config = [{ any = [
     { path = "{py}pyproject.toml", contains = "[tool.ruff" },
     { path = "{py}ruff.toml" },
@@ -56,7 +56,7 @@ gate = 'blueprint gate lint'
 [[role]]
 role = "linter"
 tool = "ruff check, the shelf's rule set"
-install = "copy [tool.ruff.lint] from the shelf (`blueprint init` writes it); it selects `S` (security) and `C90` (complexity), or `ALL`"
+install = "copy [tool.ruff.lint] from the shelf (`blueprint apply` writes it); it selects `S` (security) and `C90` (complexity), or `ALL`"
 config = [
   { any = [
     { path = "{py}pyproject.toml", contains = "[tool.ruff.lint]" },
@@ -79,7 +79,7 @@ gate = 'blueprint gate lint'
 [[role]]
 role = "types"
 tool = "pyrefly, strict preset"
-install = "uv add --dev pyrefly; copy [tool.pyrefly] from the shelf (`blueprint init` writes it)"
+install = "uv add --dev pyrefly; copy [tool.pyrefly] from the shelf (`blueprint apply` writes it)"
 # use-ignore-files = false: with ignore files on, a worktree under an ignored path (.claude/worktrees/) checks no file and passes.
 config = [
     { any = [{ path = "{py}pyproject.toml", contains = "[tool.pyrefly]" }, { path = "{py}pyrefly.toml" }] },

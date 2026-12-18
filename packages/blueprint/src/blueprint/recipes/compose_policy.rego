@@ -1,4 +1,4 @@
-# Compose policy (a blueprint recipe: `blueprint init` writes it): architecture (five deny rules) and the healthcheck rule tests read. conftest reads the compose YAML directly,
+# Compose policy (a blueprint recipe: `blueprint apply` writes it): architecture (five deny rules) and the healthcheck rule tests read. conftest reads the compose YAML directly,
 # no Docker CLI needed:
 #   conftest test --combine --policy policy .config/blueprint.toml $(git ls-files 'compose.y*ml')
 # --combine hands the policy every file at once as input[i] = {path, contents}. .config/blueprint.toml is one of
