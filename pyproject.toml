@@ -1033,6 +1033,8 @@ ignore_imports = [
     "any_workflow.load -> content_digest",
     "sqlite_journal -> any_pipeline",
     "sqlite_journal -> sqlite_sidecar",
+    # The settings-base shim re-exports layered_config.env.
+    "settings_base -> layered_config",
     "any_mailbox -> atomic_io",
     "any_mailbox -> process_lock",
     "any_plan.real -> atomic_io",
