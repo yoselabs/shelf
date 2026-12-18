@@ -89,6 +89,8 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     detected.append(f"services: {folders or 'none'}")
     detected.append(f"git: {_git(repo)}")
     detected.append(f"exceptions in effect: {len(result.overrides)}")
+    setup = load_state(repo).settings
+    detected += init.setup_notes(repo, env, hooks=not setup.no_hooks, beads=setup.beads)
     return Status(state, tuple(detected), tuple(writes), tuple(drift), result, _digest(state, writes, drift), result.skipped_audit)
 
 

@@ -25,11 +25,11 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, status, upgrade
+from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, preset, relay, render, report, status, upgrade
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
-from blueprint.runner import run, run_audit, scoped
+from blueprint.runner import run, scoped
 
 _GATE_HELP = """\
 The steps of `just check`. The justfile and the git hooks run them; each one is also a recipe (`just guard`, `just preset`, ...).
@@ -54,11 +54,7 @@ def _friction(value: str) -> str:
 
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `plan` and `relay` verbs."""
-    pln = sub.add_parser("plan", help="the findings as one plan, by who fixes them (auto, agent, owner), with the facts to classify")
-    pln.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    pln.add_argument("--audit", action="store_true", help="include the audit-only checkpoints")
-    pln.add_argument("--json", action="store_true", help="print JSON")
+    """The `apply`, `upgrade` and `relay` verbs."""
     upg = sub.add_parser("upgrade", help="publish the reviewed snapshot migration (lock/sync/render follow in slice 5b)")
     upg.add_argument("--repo", default=".", type=Path, help="the repository root (default: cwd)")
     upg.add_argument("--approve", metavar="DIGEST", help="approve exactly this live plan digest")
@@ -111,34 +107,7 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{init,check,plan,apply,upgrade,relay,gate}")
-    ini = sub.add_parser("init", help="set the repo up: detect, audit, plan, write only what is missing; ends with what it could not")
-    ini.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    ini.add_argument("--beads", action="store_true", help="also set up beads (`bd init --skip-hooks`); init only suggests it otherwise")
-    ini.add_argument("--no-hooks", action="store_true", help="write no hook config and install no git hooks")
-    chk = sub.add_parser("check", help="judge the repo against every checkpoint that applies")
-    chk.add_argument("--repo", default=".", type=Path, help="the repository to judge (default: cwd)")
-    chk.add_argument("--concern", help="only this concern's checkpoints")
-    chk.add_argument(
-        "--audit",
-        action="store_true",
-        help="also run the audit-only checkpoints: slow ones, and ones needing this machine's own state (bd's database)",
-    )
-    chk.add_argument(
-        "--list",
-        nargs="?",
-        const="",
-        metavar="PREFIX",
-        help="list the checkpoints instead (id, statement, what turns it on), only ids starting with PREFIX; --json for JSON",
-    )
-    form = chk.add_mutually_exclusive_group()
-    form.add_argument("--json", action="store_true", help="print JSON")
-    form.add_argument("--brief", action="store_true", help="print only what is not passing, one line each (what `just blueprint` prints)")
-    chk.add_argument(
-        "--write",
-        action="store_true",
-        help="write the reports to .config/blueprint/reports/ (git-ignored), the audit record to docs/blueprint/",
-    )
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,upgrade,relay,gate}")
     _verb_parsers(sub)
     gate = sub.add_parser(
         "gate",
@@ -216,23 +185,11 @@ def main(argv: list[str] | None = None) -> int:
         args.rest = rest
     if args.command is None:
         return _bare(args)
-    if args.command == "init":
-        return init.run(args.repo, hooks=not args.no_hooks, beads=args.beads, env=os.environ)
     if args.command == "gate":
         return _GATE_STEPS[args.step](args)
     if args.command in _VERBS:
         return _VERBS[args.command](args)
-    if args.list is not None:
-        return _list(args)
-    root, project = locate(args.repo.expanduser(), os.environ)
-    result = scoped((run_audit if args.audit else run)(root, concern=args.concern), project)
-    text = report.as_json(result) if args.json else report.gate(result) if args.brief else report.markdown(result)
-    sys.stdout.write(text + "\n")
-    if args.write:
-        write = report.write_concern if args.concern else report.write
-        for path in write(result, args.repo.resolve(), date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
-            sys.stderr.write(f"wrote {path}\n")
-    return result.exit_code
+    raise AssertionError(args.command)  # argparse admits only the verbs above
 
 
 def _bare(args: argparse.Namespace) -> int:
@@ -244,14 +201,6 @@ def _bare(args: argparse.Namespace) -> int:
     return status.command(
         root, os.environ, audit=args.bare_audit, as_json_=args.bare_json, concern=args.bare_concern, write=args.bare_write
     )
-
-
-def _plan_verb(args: argparse.Namespace) -> int:
-    root, project = locate(args.repo.expanduser(), os.environ)
-    result = scoped((run_audit if args.audit else run)(root), project)
-    proposal = plan.build(result, repo=root, projects=(project,))
-    sys.stdout.write((plan.as_json(proposal) if args.json else plan.text(proposal)) + "\n")
-    return 0
 
 
 def _upgrade_verb(args: argparse.Namespace) -> int:
@@ -275,12 +224,6 @@ def _relay(args: argparse.Namespace) -> int:
         sys.stdout.write(f"no {relay.SURVEY}: fill the survey (survey.toml) before the relay\n")
         return 1
     sys.stdout.write(text + "\n")
-    return 0
-
-
-def _list(args: argparse.Namespace) -> int:
-    rows = checkpoints.listing(args.list)
-    sys.stdout.write((checkpoints.as_json(rows) if args.json else checkpoints.as_table(rows)) + "\n")
     return 0
 
 
@@ -378,7 +321,7 @@ _GATE_STEPS = {
 
 
 # The verbs with one handler each; `check` and `init` stay in `main`.
-_VERBS = {"plan": _plan_verb, "apply": _apply_verb, "relay": _relay, "upgrade": _upgrade_verb}
+_VERBS = {"apply": _apply_verb, "relay": _relay, "upgrade": _upgrade_verb}
 
 
 if __name__ == "__main__":
