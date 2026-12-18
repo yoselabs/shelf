@@ -1,5 +1,6 @@
 """blueprint: the shelf's standard for a software repo, as one installed tool.
 
+  blueprint         (no verb) the state, what was detected, the plan and what did not run; writes nothing
   blueprint init    set a repo up: detect its stack, audit, plan, write only what is missing (no shelf clone needed)
   blueprint check   judge the repo against every checkpoint that applies, and say what to fix
   blueprint plan    the audit's findings as one plan: what is fixed by the engine, the agent, the owner
@@ -24,7 +25,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, upgrade
+from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, status, upgrade
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -80,9 +81,22 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     )
 
 
+def _bare_args(parser: argparse.ArgumentParser) -> None:
+    """The flags of bare `blueprint` (state, detected, plan), which names no verb."""
+    parser.add_argument("--repo", default=".", type=Path, dest="bare_repo", help="bare `blueprint`: the repository (default: cwd)")
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        dest="bare_audit",
+        help="bare `blueprint`: also run the slow rows and the ones needing this machine's state",
+    )
+    parser.add_argument("--json", action="store_true", dest="bare_json", help="bare `blueprint`: print JSON")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="command", required=True, metavar="{init,check,plan,apply,upgrade,relay,gate}")
+    _bare_args(parser)
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{init,check,plan,apply,upgrade,relay,gate}")
     ini = sub.add_parser("init", help="set the repo up: detect, audit, plan, write only what is missing; ends with what it could not")
     ini.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ini.add_argument("--beads", action="store_true", help="also set up beads (`bd init --skip-hooks`); init only suggests it otherwise")
@@ -185,6 +199,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(words)
     if rest:
         args.rest = rest
+    if args.command is None:
+        root, _ = locate(args.bare_repo.expanduser(), os.environ)
+        return status.command(root, os.environ, audit=args.bare_audit, as_json_=args.bare_json)
     if args.command == "init":
         return init.run(args.repo, hooks=not args.no_hooks, beads=args.beads, env=os.environ)
     if args.command == "gate":

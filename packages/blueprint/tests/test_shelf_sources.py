@@ -113,7 +113,7 @@ def test_a_removed_package_alone_is_still_named_and_no_tag_complaint_follows(rep
 
 def test_init_drift_ignores_a_removed_package_held_at_its_own_tag(repo: Repo) -> None:
     repo.write("pyproject.toml", _pyproject(_src("argparse-mcp", "argparse-mcp-v0.1.0")))
-    steps = init._plan(repo.root, (), repo.env, hooks=False, beads=False)
+    steps = init.plan_steps(repo.root, (), repo.env, hooks=False, beads=False)
     assert not any("existing shelf pins differ" in step for step in steps)
 
 
