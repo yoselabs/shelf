@@ -7,11 +7,13 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import init, render
+from blueprint import render
 from blueprint.concerns.layout.blueprint_toml import judge
 from blueprint.model import Context, Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run
+
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -126,7 +128,7 @@ def test_init_config_conflicts_abort_before_any_write(state_location: tuple[Path
         return
     (root / "pyproject.toml").write_text('[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
     before = _snapshot(root)
-    assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+    assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
     error = capsys.readouterr().err
     assert "state conflict" in error
     assert ("both exist" if location == "conflict" else "not valid TOML") in error
@@ -142,43 +144,35 @@ def test_init_moves_only_legacy_config_losslessly_and_second_run_writes_nothing(
     content = b'# keep comments and CRLF\r\n[profile]\r\nstacks = ["shell"]\r\n'
     canonical.write_bytes(content)
     env = {"PATH": ""}
-    init.run(tmp_path, hooks=False, beads=False, env=env)
+    apply_plan(tmp_path, env, hooks=False, beads=False)
     source = tmp_path / location
     if source != canonical:
         source.parent.mkdir(parents=True, exist_ok=True)
         canonical.rename(source)
     before = _snapshot(tmp_path)
-    init.run(tmp_path, hooks=False, beads=False, env=env)
+    apply_plan(tmp_path, env, hooks=False, beads=False)
     assert canonical.read_bytes() == content
     if source != canonical:
         assert not source.exists()
     expected = dict(before)
     expected[".config/blueprint.toml"] = expected.pop(location)
     assert _snapshot(tmp_path) == expected
-    capsys.readouterr()
-    init.run(tmp_path, hooks=False, beads=False, env=env)
-    output = capsys.readouterr().out
-    assert "apply: nothing to write" in output
-    assert "BLUEPRINT_PROTECTED_APPROVED=" not in output
+    apply_plan(tmp_path, env, hooks=False, beads=False)
     assert _snapshot(tmp_path) == expected
 
 
 @pytest.mark.parametrize("location", ["blueprint.toml", "docs/blueprint/blueprint.toml"])
-def test_init_renders_protected_state_at_its_destination_once(tmp_path: Path, location: str, capsys: pytest.CaptureFixture[str]) -> None:
+def test_init_renders_protected_state_at_its_destination_once(tmp_path: Path, location: str) -> None:
     # shelf-nbmm.2: the protected table must name the moved state on the first run.
     source = tmp_path / location
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_text(
         '[profile]\nstacks = ["shell"]\n[[protected]]\npath = "tests/rules.json"\nmay = "own change"\nstop = "other changes"\n'
     )
-    assert init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""}) in {0, 1}
-    output = capsys.readouterr().out
-    assert f"BLUEPRINT_PROTECTED_APPROVED={location},.config/blueprint.toml" in output.splitlines()
+    assert apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False) == 0
+    assert not source.exists()
     before = _snapshot(tmp_path)
-    assert init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""}) in {0, 1}
-    output = capsys.readouterr().out
-    assert "apply: nothing to write" in output
-    assert "BLUEPRINT_PROTECTED_APPROVED=" not in output
+    assert apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False) == 0
     assert _snapshot(tmp_path) == before
     assert not render.drift(tmp_path)
     assert "| `.config/blueprint.toml` |" in (tmp_path / "AGENTS.md").read_text()
@@ -193,9 +187,8 @@ def test_init_reports_waiver_problems_without_refusing_valid_state(tmp_path: Pat
         '[[tool.blueprint.waivers]]\nid = "gate.runner"\nreason = "waiting"\nsince = "2000-01-01"\nuntil = "2000-01-02"\n'
     )
     assert load_state(tmp_path).problems
-    assert init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""}) in {0, 1}
+    assert apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False) == 0
     captured = capsys.readouterr()
-    assert "apply:" in captured.out
     assert "state conflict" not in captured.err
     assert any("expired" in problem for problem in run(tmp_path, env={"PATH": ""}).problems)
 
@@ -224,7 +217,7 @@ def test_init_refuses_unsafe_state_moves_without_partial_writes(
         monkeypatch.setattr(type(source), "rename", rename)
     before = _snapshot(root)
     paths = set(root.rglob("*"))
-    assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+    assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
     error = capsys.readouterr().err
     assert ".config" in error
     assert ("outside" if failure == "outside-config" else "cross-device link") in error
@@ -265,7 +258,7 @@ def test_init_refuses_legacy_state_symlinks_before_writing(
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "app"\n')
     before = _snapshot(tmp_path)
     paths = set(tmp_path.rglob("*"))
-    assert init.run(tmp_path, hooks=True, beads=True, env={"PATH": ""}) == 2
+    assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
     assert location in error and "symlink" in error
     assert source.is_symlink() and str(source.readlink()) == "settings.toml"
@@ -287,7 +280,7 @@ def test_init_refuses_an_occupied_state_destination_before_writing(
         target.symlink_to("missing.toml")
     before = _snapshot(tmp_path)
     paths = set(tmp_path.rglob("*"))
-    assert init.run(tmp_path, hooks=True, beads=True, env={"PATH": ""}) == 2
+    assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
     assert "state conflict" in error and ".config/blueprint.toml" in error
     assert _snapshot(tmp_path) == before
@@ -325,7 +318,7 @@ def test_init_preflights_every_write_before_moving_state(tmp_path: Path, blocked
     mode = target.stat().st_mode
     target.chmod(0o555 if target.is_dir() else 0o444)
     try:
-        assert init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""}) == 2
+        assert apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False) == 2
         error = capsys.readouterr().err
         assert "permission denied" in error
         assert _snapshot(tmp_path) == before
@@ -339,7 +332,7 @@ def test_init_checks_state_destination_permissions_when_render_is_current(tmp_pa
     canonical = tmp_path / ".config/blueprint.toml"
     canonical.parent.mkdir()
     canonical.write_text('[profile]\nstacks = ["shell"]\n')
-    init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""})
+    apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False)
     canonical.rename(tmp_path / "blueprint.toml")
     assert not render.drift(tmp_path)
     capsys.readouterr()
@@ -348,7 +341,7 @@ def test_init_checks_state_destination_permissions_when_render_is_current(tmp_pa
     mode = canonical.parent.stat().st_mode
     canonical.parent.chmod(0o555)
     try:
-        assert init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""}) == 2
+        assert apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False) == 2
         assert ".config/blueprint.toml: permission denied" in capsys.readouterr().err
         assert _snapshot(tmp_path) == before
         assert set(tmp_path.rglob("*")) == paths

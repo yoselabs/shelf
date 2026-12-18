@@ -6,12 +6,11 @@ projects) the linter reference. The full agent behaviour lives in one place —
 [`agent-loop.md`](agent-loop.md) — and matures there; what follows explains each piece and why it
 exists.
 
-**To onboard a project, run `uv run blueprint init`** in its root (a dev dependency pinned by git tag; no shelf clone). It detects the
+**To onboard a project, run bare `uv run blueprint`, then `uv run blueprint apply --approve DIGEST`** in its root (a dev dependency pinned by git tag; no shelf clone). It detects the
 stack, audits, then writes only what is missing: the justfile parts, the linter preset tables, the
-stack's recipe files, and the hook config with `prek install` (`--no-hooks` skips both). It never overwrites a file you have, and ends with
-the rows it could not set up. It also writes `.config/mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `init` suggests it, and
-`blueprint init --beads` runs `bd init --skip-hooks` (see `runbooks/adopt-beads.md`). Not done by `init`: the shelf git+tag dependencies of §1 (it points at
-the catalog) and the resolver block of §3; `blueprint check` lists what is still missing. This file stays the reference
+stack's recipe files, and the hook config with `prek install` (`no-hooks = true` under `[settings]` in `.config/blueprint.toml` skips both). It never overwrites a file you have, and ends with
+the rows it could not set up. It also writes `.config/mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `[settings] beads = true` in `.config/blueprint.toml` makes `apply` run `bd init --skip-hooks` (see `runbooks/adopt-beads.md`). Not done by `apply`: the shelf git+tag dependencies of §1 (it points at
+the catalog) and the resolver block of §3; bare `blueprint` lists what is still missing. This file stays the reference
 for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers the broader adoption sweep.
 
 ## 1. Depend on the shelf (git + tag — distributable, never a local path)
@@ -41,7 +40,7 @@ Note what the gate does *not* read: your working tree. An **uncommitted** local 
 supported co-development workflow (§1) and stays legitimate.
 
 **The hooks are prek's** (blueprint's hook recipe, `research/hooks-and-beads.md` in the blueprint
-change). `blueprint init` writes `.config/pre-commit-config.yaml` and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
+change). `blueprint apply` writes `.config/pre-commit-config.yaml` and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
 
 | entry | stage | what it does |
 |---|---|---|
@@ -117,7 +116,7 @@ copy the `[tool.ruff|codespell|coverage]` blocks + the `justfile` recipes + the 
 from this repo into yours, then override anything you genuinely need to. Full toolchain and the exact
 copy list: **[linting.md](linting.md)**. `just check` green (whole-repo, no carve-outs) is the bar.
 
-`blueprint init` does this copy for you (python+uv only), per table rather than overwriting: a project that already has its own
+`blueprint apply` does this copy for you (python+uv only), per table rather than overwriting: a project that already has its own
 `[tool.ruff]`, `ruff.toml` or `pyrefly.toml` keeps it exactly as written. The tables come from the preset packaged in `blueprint`
 (rule lists, error kinds, size caps), so no shelf clone is needed.
 
@@ -151,8 +150,8 @@ Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compa
 
 `uv lock` fails on a shelf package that no longer exists at the new tag, before the new engine can say why. So judge the pins first, with the engine at the target tag:
 
-1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint check --repo . --concern stack`: `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`.
-2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `packages/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint init` rewrites the pyproject lines.
+1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint --repo . --concern stack`: `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`.
+2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `packages/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint apply` rewrites the pyproject lines.
 3. A removed package: move off it. Until then hold it at its own last tag (`argparse-mcp-v0.1.0`); a held removed package is not counted as a second snapshot tag.
 4. Then set every other shelf source to `blueprint-vX.Y.Z`, `uv lock`, `uv sync --locked`, `uv run blueprint gate render`, and audit.
 

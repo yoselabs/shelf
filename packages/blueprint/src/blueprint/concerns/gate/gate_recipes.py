@@ -105,8 +105,8 @@ def shadowing(ctx: Context) -> Finding:
 
 # --- gate.recipe-calls: what a recipe runs of blueprint must exist, and come from the pinned engine ----------------------------
 
-# `uv run blueprint check ...`, `python3 -m blueprint gate test ...`, `blueprint check ...`: the words after the program name.
-_CALL = re.compile(r"(?:\bblueprint|-m\s+blueprint)\s+((?:check|gate|init)\b[^\n;&|]*)")
+# `uv run blueprint --repo .`, `python3 -m blueprint gate test ...`, `blueprint apply ...`: the words after the program name.
+_CALL = re.compile(r"(?:\bblueprint|-m\s+blueprint)\s+((?:(?:gate|apply|upgrade|relay)\b|--)[^\n;&|]*)")
 # The engine run from a shelf clone: it moves with whatever is checked out there, so another session's commit breaks this gate.
 _LIVE_CLONE = re.compile(r"PYTHONPATH=\S*packages/blueprint|\S*/shelf/packages/blueprint/src|--reference\s+\S*shelf")
 

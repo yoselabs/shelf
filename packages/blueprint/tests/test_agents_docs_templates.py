@@ -13,15 +13,27 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, init, render, runner, template
+from blueprint import agents_docs, plan, render, report, runner, template
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import END, LEGACY_HEADER, VALUES
 from packages.blueprint.tests.agents_docs_support import agent_repo as _repo
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from importlib.machinery import ModuleSpec
     from pathlib import Path
+
+
+def _reported(root: Path, command: tuple[str, ...]) -> str:
+    """What the removed `blueprint check`/`plan` printed, from the report functions they called."""
+    result = runner.run(root)
+    json_ = "--json" in command
+    if command[0] == "plan":
+        return plan.as_json(result) if json_ else plan.text(result)
+    if json_:
+        return report.as_json(result)
+    return report.gate(result) if "--brief" in command else report.markdown(result)
 
 
 @pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
@@ -29,7 +41,6 @@ if TYPE_CHECKING:
 def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdicts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     unavailable: str,
     command: tuple[str, ...],
 ) -> None:
@@ -56,9 +67,7 @@ def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdic
     assert result.rows == baseline.rows
     assert result.exit_code == baseline.exit_code
     assert result.set_hash == baseline.set_hash
-    capsys.readouterr()
-    main([command[0], "--repo", str(root), *command[1:]])
-    output = capsys.readouterr().out
+    output = _reported(root, command)
     existing = next(n for n in baseline.notices if n.startswith("plugin `beads` is not asked:"))
     if "--json" in command:
         assert json.loads(output)["notices"].count(existing) == 1
@@ -76,9 +85,7 @@ def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdic
 
 @pytest.mark.parametrize("command", [("check",), ("check", "--json"), ("check", "--brief"), ("plan",), ("plan", "--json")])
 @pytest.mark.parametrize("unreadable", ["utf-8", "permission", "directory"])
-def test_check_and_plan_do_not_crash_on_unreadable_agents(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: tuple[str, ...], unreadable: str
-) -> None:
+def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, command: tuple[str, ...], unreadable: str) -> None:
     """shelf-nbmm.21: template notices cannot bypass the checkpoint crash guard."""
     if unreadable == "permission" and os.geteuid() == 0:
         pytest.skip("root can read files with no read permission")
@@ -98,13 +105,12 @@ def test_check_and_plan_do_not_crash_on_unreadable_agents(
         reasons = {"utf-8": "invalid UTF-8", "permission": "Permission denied", "directory": "Is a directory"}
         notice = f"cannot read AGENTS.md: {reasons[unreadable]}"
         assert result.notices.count(notice) == 1
-        assert main([command[0], "--repo", str(root), *command[1:]]) == (result.exit_code if command[0] == "check" else 0)
-        captured = capsys.readouterr()
+        output = _reported(root, command)
         if "--json" in command:
-            assert json.loads(captured.out)["notices"].count(notice) == 1
+            assert json.loads(output)["notices"].count(notice) == 1
         else:
-            assert captured.out.count(notice) == 1
-        assert "Traceback" not in captured.out + captured.err
+            assert output.count(notice) == 1
+        assert "Traceback" not in output
     finally:
         agents.chmod(mode)
 
@@ -135,7 +141,6 @@ def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monk
 def test_template_read_failures_name_templates_in_reports(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     command: tuple[str, ...],
     broken: str,
 ) -> None:
@@ -155,13 +160,12 @@ def test_template_read_failures_name_templates_in_reports(
     result = runner.run(root)
     assert result.problems == baseline.problems
     assert result.exit_code == baseline.exit_code
-    main([command[0], "--repo", str(root), *command[1:]])
-    captured = capsys.readouterr()
-    output = str(json.loads(captured.out)["notices"]) if "--json" in command else captured.out
+    output = _reported(root, command)
+    output = str(json.loads(output)["notices"]) if "--json" in command else output
     assert "agent-doc templates unavailable:" in output
     assert broken in output
     assert "cannot read AGENTS.md" not in output
-    assert "Traceback" not in captured.out + captured.err
+    assert "Traceback" not in output
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
@@ -181,19 +185,17 @@ def test_fresh_repo_missing_templates_refuses_before_writing(
     monkeypatch.setattr(template, "templates_dir", lambda: folder)
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
-    code = (
-        init.run(root, hooks=False, beads=False, env={"PATH": ""}) if command == "init" else main(["gate", "render", "--repo", str(root)])
-    )
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     assert code == 2
     assert missing in capsys.readouterr().err
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
-@pytest.mark.parametrize("command", [("gate", "render"), ("init",)])
+@pytest.mark.parametrize("command", ["render", "init"])
 @pytest.mark.parametrize("unavailable", ["absent", "import-error"])
 def test_missing_templates_refuse_commands_before_any_mutation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: tuple[str, ...], unavailable: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, unavailable: str
 ) -> None:
     """shelf-nbmm.1: unavailable any-knowledge must never turn the render set into a deletion plan."""
     root = _repo(tmp_path)
@@ -213,7 +215,9 @@ def test_missing_templates_refuse_commands_before_any_mutation(
 
     monkeypatch.setattr(template.importlib.util, "find_spec", find_spec)
     try:
-        code = main([*command, "--repo", str(root)])
+        code = (
+            apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
+        )
     except SystemExit as exc:
         code = exc.code
     evidence = code if isinstance(code, str) else capsys.readouterr().err
@@ -283,7 +287,7 @@ def test_incomplete_templates_fail_before_any_write(
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
 
     if command == "init":
-        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+        assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
         message = capsys.readouterr().err
     elif command == "cli":
         assert main(["gate", "render", "--repo", str(root)]) == 2
@@ -345,10 +349,7 @@ def test_invalid_manifest_refuses_commands_before_any_write(
     before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
 
-    if command == "init":
-        code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
-    else:
-        code = main(["gate", "render", "--repo", str(root)])
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
     assert code == 2
@@ -401,9 +402,11 @@ def test_linked_template_read_failure_preserves_tree(
     directories = {p.relative_to(root) for p in root.rglob("*") if p.is_dir()}
     try:
         if command == "init":
-            code = init.run(root, hooks=False, beads=False, env={"PATH": ""})
+            code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
         elif command == "check":
-            code = main(["check", "--repo", str(root), "--json"])
+            checked = runner.run(root)
+            code = checked.exit_code
+            sys.stdout.write(report.as_json(checked))
         else:
             code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "render-check" else [])])
         assert code == (baseline.exit_code if command == "check" else 2)
@@ -436,7 +439,7 @@ def test_previously_linked_stack_template_outside_required_manifest_refuses(
     manifest = folder / "agent-docs.toml"
     manifest.write_text(manifest.read_text().replace('    "python",\n', ""))
     if command == "init":
-        assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+        assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
     else:
         with pytest.raises(ModuleNotFoundError, match=r"agents/python\.md"):
             render.write(root)
@@ -461,7 +464,7 @@ def test_manifest_owns_supported_subjects_before_first_adoption(tmp_path: Path, 
 def test_directory_agents_is_a_typed_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str) -> None:
     (tmp_path / "AGENTS.md").mkdir()
     if command == "init":
-        code = init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""})
+        code = apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False)
     else:
         code = main(["gate", "render", "--repo", str(tmp_path), *(["--check"] if command == "render-check" else [])])
     assert code == 2
@@ -488,7 +491,7 @@ def test_unreadable_agents_is_a_typed_refusal(
     if problem == "permission":
         monkeypatch.setattr(type(path), "read_text", denied)
     if command == "init":
-        code = init.run(tmp_path, hooks=False, beads=False, env={"PATH": ""})
+        code = apply_plan(tmp_path, {"PATH": ""}, hooks=False, beads=False)
     else:
         code = main(["gate", "render", "--repo", str(tmp_path), *(["--check"] if command == "render-check" else [])])
     assert code == 2

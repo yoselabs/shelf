@@ -24,6 +24,6 @@ def shelf_sources_agree(ctx: Context) -> Finding:
         return not_applicable("no shelf git source in pyproject.toml")
     found = shelf_sources.problems(pyproject)
     if found:
-        remedy = f"run `blueprint plan` to review migration to {shelf_sources.snapshot_tag()}; upgrades require separate approval"
+        remedy = f"run bare `blueprint` to review migration to {shelf_sources.snapshot_tag()}; upgrades require separate approval"
         return failing("; ".join(found), remedy)
     return passing(f"{len(shelf)} shelf sources at one tag and one spelling")

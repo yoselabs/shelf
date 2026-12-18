@@ -77,7 +77,7 @@ def problems(pyproject: dict[str, object]) -> list[str]:
         out.append(f"{', '.join(wrong_url)}: URL is not {canonical_url()} (no `.git`, no trailing slash)")
     for name in sorted(shelf):
         if name in renamed():
-            out.append(f"{name} was renamed {renamed()[name]}: review the dependency and its source with `blueprint plan`")
+            out.append(f"{name} was renamed {renamed()[name]}: review the dependency and its source with bare `blueprint`")
         if name in removed():
             gone = removed()[name]
             out.append(f"{name} was removed at {gone['at']} (use {gone['use']}): holding it at its own tag works until you move off it")

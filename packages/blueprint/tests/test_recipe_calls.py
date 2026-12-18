@@ -21,9 +21,9 @@ def _calls(repo: Repo, body: str) -> tuple[Verdict, str]:
 @pytest.mark.parametrize(
     "body",
     [
-        "uv run blueprint check --repo . --brief",
+        "uv run blueprint --repo . --json",
         "uv run blueprint gate test --repo . --pytest-args=''",
-        "python3 -m blueprint check --repo . --json",
+        "python3 -m blueprint --repo . --audit",
         "uv run blueprint gate preset",
         'uv run blueprint gate test -- -m slow --maxfail=1 "$@"',  # after `--` the words are pytest's, not blueprint's
         "echo nothing to see",
@@ -34,16 +34,16 @@ def test_calls_with_flags_that_exist_pass(repo: Repo, body: str) -> None:
 
 
 def test_a_flag_blueprint_never_had_fails_naming_recipe_command_and_flag(repo: Repo) -> None:
-    verdict, evidence = _calls(repo, "uv run blueprint check --repo . --nonsense")
+    verdict, evidence = _calls(repo, "uv run blueprint gate test --repo . --nonsense")
     assert verdict is Verdict.FAILING
     assert "blueprint" in evidence
-    assert "`blueprint check`" in evidence
+    assert "`blueprint gate test`" in evidence
     assert "--nonsense" in evidence
 
 
 def test_the_removed_gate_flag_fails_the_recipe_that_still_calls_it(repo: Repo) -> None:
     # 2026-11-21: `check --gate` was removed for `--brief`; its pre-push gate found out at the push, not at the audit.
-    verdict, evidence = _calls(repo, "python3 -m blueprint check --repo . --gate")
+    verdict, evidence = _calls(repo, "python3 -m blueprint gate test --repo . --gate")
     assert verdict is Verdict.FAILING
     assert "--gate" in evidence
 
@@ -57,7 +57,7 @@ def test_a_flag_on_the_wrong_command_fails(repo: Repo) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        "PYTHONPATH=$HOME/Workspaces/shelf/packages/blueprint/src python3 -m blueprint check --repo . --brief",
+        "PYTHONPATH=$HOME/Workspaces/shelf/packages/blueprint/src python3 -m blueprint --repo . --json",
         "python3 ~/Workspaces/shelf/packages/blueprint/src/blueprint/__main__.py check",
         "uv run blueprint gate preset --reference ~/Workspaces/shelf/preset.toml",
     ],

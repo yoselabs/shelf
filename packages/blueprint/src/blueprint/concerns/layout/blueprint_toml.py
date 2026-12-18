@@ -29,7 +29,7 @@ def judge(ctx: Context) -> Finding:
     return failing(
         "; ".join(f"{name} outside .config/" for name in legacy),
         "; ".join(f"git mv {name} {STATE_FILE}" for name in legacy)
-        + " (blueprint init moves one valid legacy file; conflicting files must be merged into one first)",
+        + " (blueprint apply moves one valid legacy file; conflicting files must be merged into one first)",
         FixedBy.OWNER,
     )
 

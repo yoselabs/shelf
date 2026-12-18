@@ -29,7 +29,7 @@ _OTHER_MANAGERS = {
     "husky": (".husky",),
     "githooks": (".githooks",),
 }
-_RECIPE = f"`uv run blueprint init` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`; `--no-hooks` skips both)"
+_RECIPE = f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`)"
 
 
 # The fix for an existing hook config: merge the recipe in (shelf-3gl: `>` destroyed a consumer's own ~20 hooks). Its `gate`
@@ -39,7 +39,7 @@ def _merge_fix(where: str, install: str) -> str:
     return (
         f"merge the recipe into the existing {where}, never overwrite it: `default_install_hook_types` at the top and the "
         "recipe's hooks under `repos:`, and keep every hook the repo already has "
-        f"(`blueprint init` writes the recipe); then `{install}`"
+        f"(`blueprint apply` writes the recipe); then `{install}`"
     )
 
 

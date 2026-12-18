@@ -29,7 +29,6 @@ from blueprint.model import Context, toml_table, without_git_location
 from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
-from blueprint.runner import run as audit_run
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -38,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from blueprint.config import SettingsConfig
     from blueprint.model import Profile
     from blueprint.profile import State
 
@@ -207,12 +207,12 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
         return ["beads FAILED: bd is not installed"]
     if _linked_worktree(repo, env):
         # 2026-12-15: bd init from a linked worktree wrote .beads into the main checkout and auto-committed editor files there.
-        return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `blueprint init --beads` there"]
+        return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `beads = true` in [settings] there"]
     failed = _launch(["bd", "init", "--skip-hooks"], repo, env)
     return [".beads/ (bd init --skip-hooks)" if failed is None else f"beads FAILED: {failed}"]
 
 
-def _shelf_sources_drift(repo: Path) -> bool:
+def shelf_sources_drift(repo: Path) -> bool:
     """Check only the root manifest; full manifest discovery belongs to `blueprint plan`."""
     data, ok = _tables(repo)
     return ok and any(
@@ -387,66 +387,44 @@ def _report_move(*, moved: bool, source: str, repo: Path) -> None:
         _out(f"{APPROVED_ENV}={source},{config.STATE_FILE}")
 
 
-def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str]) -> list[str] | int:
-    """What `blueprint apply` writes: the `plan_steps` plan (hooks on, beads off), `taken` docs overwritten. The files, or an exit code."""
-    state = _validate(repo)
-    if isinstance(state, int):
-        return state
-    profile = detect(repo, state)
-    setup = state.settings
-    steps = plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads)
-    applied = _move_and_apply(repo, steps, env, profile, hooks=not setup.no_hooks, taken=taken)
-    return applied if isinstance(applied, int) else applied[0]
-
-
-def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
-    """detect, audit, plan, apply, then list what is left; the exit code of `blueprint init`."""
-    repo = repo.expanduser().resolve()
+def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen: SettingsConfig | None) -> list[str] | int:
+    """What `blueprint apply` writes (hooks and beads by the config, or `chosen`), `taken` docs overwritten: the files, or an exit code."""
     state = _validate(repo)
     if isinstance(state, int):
         return state
     profile = detect(repo, state)
     if not profile.stacks:
-        sys.stderr.write(f"init: no stack detected in {repo} (no manifest found); declare one in .config/blueprint.toml\n")
+        sys.stderr.write(f"apply: no stack detected in {repo} (no manifest found); declare one in .config/blueprint.toml\n")
         return 2
-    files = dict(profile.stack_files)
-    for stack in profile.stacks:
-        _out(f"detect: {stack} ({files.get(stack, 'declared')})")
     if unprofiled := [s for s in profile.stacks if not _profiled(s)]:
-        sys.stderr.write("".join(f"init: {s} has no profile: blueprint cannot set it up or judge it\n" for s in unprofiled))
+        sys.stderr.write("".join(f"apply: {s} has no profile: blueprint cannot set it up or judge it\n" for s in unprofiled))
         return 2
+    setup = chosen or state.settings
+    steps = plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads)
+    applied = _move_and_apply(repo, steps, env, profile, hooks=not setup.no_hooks, taken=taken)
+    if isinstance(applied, int):
+        return applied
+    written, moved, source = applied
+    _report_move(moved=moved, source=source, repo=repo)
+    return written
+
+
+def setup_notes(repo: Path, env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
+    """What the owner should know about the repo's setup beyond the files: a missing manifest, hooks, shelf pins, beads."""
+    notes: list[str] = []
     if not (repo / "pyproject.toml").is_file():
-        _out(
+        notes.append(
             "needs: the rendered gate runs `uv run python -m gate_runner` (ADR 0023) and this repo has no pyproject.toml, so "
             f"`just check` fails with `No module named gate_runner` until a pyproject.toml pins blueprint and gate-runner at "
             f"{shelf_sources.snapshot_tag()}"
         )
-    first = audit_run(repo, env=dict(env))
-    _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
-    steps = plan_steps(repo, profile.stacks, env, hooks=hooks, beads=beads)
-    _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
-    applied = _move_and_apply(repo, steps, env, profile, hooks=hooks, taken=frozenset())
-    if isinstance(applied, int):
-        return applied
-    written, moved, source = applied
-    _out("apply: " + (", ".join(written) if written else "nothing to write"))
-    _report_move(moved=moved, source=source, repo=repo)
-    has_beads = beads or (repo / ".beads").is_dir()
-    # Beads is the owner's choice: until it is made, its rows are a suggestion, not something init failed to set up.
-    left = [r for r in audit_run(repo, env=dict(env)).rows if r.verdict.is_bad and (has_beads or r.concern != "backlog")]
-    prek_missing = hooks and shutil.which("prek", path=env.get("PATH")) is None and not _hook_config_missing(repo)
-    install = hook_config.install_command(repo)
-    notes = [f"hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `{install}`"] * prek_missing
-    notes += [] if hooks else ["hooks: not installed (--no-hooks); run `blueprint init` without --no-hooks to install them"]
-    _out("left:" + ("" if left or notes else " nothing"))
-    for note in notes:
-        _out(f"  {note}")
-    for row in left:
-        _out(f"  {row.id}: {row.evidence} -> {row.remediation}")
-    _out("suggested:")
-    if _shelf_sources_drift(repo):
-        _out(f"  root pyproject.toml shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan` for all manifests")
-    if not has_beads:
-        _out("  beads tracks the work and is recommended: `blueprint init --beads` (runs `bd init --skip-hooks`; needs bd installed)")
-    _out("  the shelf's packages (git+tag dependencies) are listed in its catalog/README.md: depend on one only when it wins")
-    return 1 if left else 0
+    if not hooks:
+        notes.append("hooks: off (`no-hooks = true` in [settings]); no git hook is installed")
+    elif shutil.which("prek", path=env.get("PATH")) is None and not _hook_config_missing(repo):
+        install = hook_config.install_command(repo)
+        notes.append(f"hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `{install}`")
+    if shelf_sources_drift(repo):
+        notes.append(f"shelf pins: the root pyproject.toml differs from {shelf_sources.snapshot_tag()}; `blueprint upgrade` moves them")
+    if not (beads or (repo / ".beads").is_dir()):
+        notes.append("beads: not set up (`beads = true` in [settings] makes apply run `bd init --skip-hooks`; needs bd installed)")
+    return notes

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a blueprint release changes for the repositories it judges: run `blueprint check` over the corpus with two versions, print the diff.
+"""What a blueprint release changes for the repositories it judges: run the checkpoints over the corpus with two versions, print the diff.
 
 A new or changed checkpoint can fail dozens of repos at once; that was learned after the release, by hand (blueprint 0.14.x, 2026-11-23).
 This runs before the tag: `--base` is a rev (default: the newest `blueprint-v*` tag), `--head` another rev or, by default, the working
@@ -48,10 +48,14 @@ def export_src(repo: Path, rev: str, into: Path) -> Path:
     return into / SRC
 
 
+# `blueprint check --json` is gone: the same rows, through the runner and report every engine version has.
+_JUDGE = "import sys, pathlib; from blueprint import report, runner; print(report.as_json(runner.run(pathlib.Path(sys.argv[1]))))"
+
+
 def start(src: Path, target: Path) -> subprocess.Popen[str]:
     """One engine judging one repo, started; read it with `finish`."""
     env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "PYTHONPATH": str(src), "HOME": str(Path.home())}
-    argv = [sys.executable, "-m", "blueprint", "check", "--repo", str(target), "--json"]
+    argv = [sys.executable, "-c", _JUDGE, str(target)]
     return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
 
 

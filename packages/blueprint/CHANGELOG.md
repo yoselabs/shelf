@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Removed the verbs `init`, `check` and `plan`. Bare `blueprint` reports (State, Detected, Plan, Not run, Next) and `blueprint apply --approve DIGEST` writes. `check --brief` is gone; `upgrade` and `apply ROW` stay until the shelf-pin migration moves into `apply` (shelf-nbmm.121).
 - Beads and git hooks are settings, not flags: `[settings] beads = true` and `no-hooks = true` in `.config/blueprint.toml`, read by bare `blueprint` (Plan) and by `blueprint apply`. Bare `blueprint` takes `check`'s `--concern`, `--list [PREFIX]` and `--write`, ahead of retiring `init`, `check` and `plan`.
 - Bare `blueprint` prints the state (new, current, stale), what it detected, the plan, what did not run and the next command, with a plan digest; it writes nothing. `blueprint apply --approve DIGEST` writes exactly that plan (init writes, render, hook config), overwrites an agent doc the plan showed as hand-edited, keeps the repo's config, and refuses a changed plan or uncommitted work in `.config/blueprint/` and `docs/agents/`. The `init`, `check`, `plan` and `upgrade` verbs stay until the follow-up retires them (docs/missions/blueprint-next/cli-design.md).
 - `tools.locked-tools` fails a gate recipe of a Python stack that fetches a tool at run time (`uv tool run`, `uvx`, `uv tool install`, `pipx`, `npx`, `pnpm dlx`); the python-uv profile no longer accepts `uv tool run ruff@x` as the gate running ruff: ruff is a locked dev dependency run as `uv run --locked ruff` (ADR 0024, amended 2026-12-18).

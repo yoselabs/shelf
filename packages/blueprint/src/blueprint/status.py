@@ -28,10 +28,7 @@ if TYPE_CHECKING:
     from blueprint.runner import Run
 
 _DIGEST_LENGTH = 12
-_NEXT = {
-    "new": "blueprint init",  # until the apply command lands (shelf-nbmm.118)
-    "stale": "blueprint gate render",  # until the apply command lands (shelf-nbmm.118)
-}
+_WRITES = ("new", "stale")  # the states `blueprint apply` has something to write for
 
 
 @dataclass(frozen=True)
@@ -89,6 +86,8 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     detected.append(f"services: {folders or 'none'}")
     detected.append(f"git: {_git(repo)}")
     detected.append(f"exceptions in effect: {len(result.overrides)}")
+    setup = load_state(repo).settings
+    detected += init.setup_notes(repo, env, hooks=not setup.no_hooks, beads=setup.beads)
     return Status(state, tuple(detected), tuple(writes), tuple(drift), result, _digest(state, writes, drift), result.skipped_audit)
 
 
@@ -116,8 +115,7 @@ def text(found: Status) -> str:
             out.append(f"  {kind.value} ({len(rows)}):")
             out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
     out += ["", f"Not run: {_not_run(found)}", ""]
-    nxt = _NEXT.get(found.state)
-    out.append(f"Next: {nxt} (plan {found.digest})" if nxt else "Next: nothing to write")
+    out.append(f"Next: blueprint apply --approve {found.digest}" if found.state in _WRITES else "Next: nothing to write")
     return "\n".join(out)
 
 
@@ -192,7 +190,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
         )
         return 2
-    written = init.write_plan(repo, env, _taken(drift))
+    written = init.write_plan(repo, env, _taken(drift), None)
     if isinstance(written, int):
         return written
     sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n\n")

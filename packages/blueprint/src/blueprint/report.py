@@ -237,7 +237,7 @@ def gate(run: Run) -> str:
     ]
     passed = sum(r.verdict is Verdict.PASSING for r in run.rows)
     cut = any(len(r.evidence) > _BRIEF_EVIDENCE or len(r.remediation) > _BRIEF_FIX for r in run.rows if not r.verdict.is_quiet)
-    lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})" + (" · cut text: `blueprint check`" if cut else ""))
+    lines.append(f"blueprint: {passed}/{len(run.rows)} passing (set {run.set_hash})" + (" · cut text: bare `blueprint`" if cut else ""))
     return "\n".join(lines)
 
 

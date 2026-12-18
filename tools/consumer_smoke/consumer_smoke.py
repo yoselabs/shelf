@@ -3,7 +3,7 @@
 
 `corpus-diff` compares rendered files only, so an engine break that still renders passes it. This makes a throwaway git worktree of the
 consumer's `origin/main` (its own checkout is never touched), repoints every shelf source of its `backend/pyproject.toml` at this working
-tree, and runs the cheap gate there: `blueprint gate test` collecting only, then the `blueprint check` audit. One line per command with exit
+tree, and runs the cheap gate there: `blueprint gate test` collecting only, then the bare `blueprint` report. One line per command with exit
 code and seconds; non-zero when any command exits non-zero. The worktree is removed afterwards. Stdlib only.
 """
 
@@ -58,7 +58,7 @@ def commands(project: str = PROJECT) -> list[list[str]]:
             "--collect-only",
             "-q",
         ],
-        [*base, "check", "--repo", "."],
+        [*base, "--repo", "."],
     ]
 
 

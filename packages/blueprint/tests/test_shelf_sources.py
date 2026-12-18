@@ -1,4 +1,4 @@
-"""One snapshot, one spelling: audit diagnoses pin drift; init preserves held pins."""
+"""One snapshot, one spelling: audit diagnoses pin drift; apply preserves held pins."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import pytest
 from blueprint import init, shelf_sources
 from blueprint.model import Verdict
 from blueprint.runner import run
+
+from packages.blueprint.tests.apply_support import apply_plan
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -67,25 +69,17 @@ def test_a_repo_with_no_shelf_source_is_not_concerned(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize(("name", "url"), [("any-agent", _URL), ("any-gate", _URL), ("any-agent", _URL + ".git")])
-def test_init_preserves_existing_pins_and_reports_the_migration_plan(
-    repo: Repo, capsys: pytest.CaptureFixture[str], name: str, url: str
-) -> None:
+def test_apply_preserves_existing_pins(repo: Repo, name: str, url: str) -> None:
     repo.write("pyproject.toml", _pyproject())
     repo.write("uv.lock", "")
-    init.run(repo.root, hooks=False, beads=False, env=repo.env)
-    capsys.readouterr()
+    apply_plan(repo.root, repo.env, hooks=False, beads=False)
     path = repo.root / "pyproject.toml"
     held = path.read_bytes().replace(
         b"[tool.uv.sources]\n",
         ("[tool.uv.sources]\n" + _src(name, "blueprint-v0.1", url) + _src("any-b", "blueprint-v0.1")).encode(),
     )
     path.write_bytes(held)
-    init.run(repo.root, hooks=False, beads=False, env=repo.env)
-    output = capsys.readouterr().out
-    assert "shelf pins differ" not in output.split("plan:")[1].split("apply:")[0]
-    assert (
-        f"root pyproject.toml shelf pins differ from {shelf_sources.snapshot_tag()}: run `blueprint plan`" in output.split("suggested:")[1]
-    )
+    apply_plan(repo.root, repo.env, hooks=False, beads=False)
     assert path.read_bytes() == held
 
 
@@ -117,10 +111,10 @@ def test_init_drift_ignores_a_removed_package_held_at_its_own_tag(repo: Repo) ->
     assert not any("existing shelf pins differ" in step for step in steps)
 
 
-def test_audit_remediation_directs_pin_changes_to_plan(repo: Repo) -> None:
+def test_audit_remediation_directs_pin_changes_to_the_bare_report(repo: Repo) -> None:
     repo.write("pyproject.toml", _pyproject(_src("any-a", "any-a-v1"), _src("any-b", "any-b-v2")))
     row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ID)
-    assert "blueprint plan" in row.remediation
+    assert "bare `blueprint`" in row.remediation
     assert "blueprint init" not in row.remediation
 
 

@@ -6,7 +6,7 @@ concerns: [stack, gate, workflow]
 status: accepted
 decided_by: owner
 updated: 2026-11-28
-distilled_into: blueprint facts.py (facts, evidence, closed lists, classification), profile.py ([[override]] with scope, [profile] classified/rejected), checkpoints.py (`blueprint check --list`), stack.py (requires = shipped-image | deployed), tools/changed.py and the justfile (changed-file linting); bead shelf-6q1
+distilled_into: blueprint facts.py (facts, evidence, closed lists, classification), profile.py ([[override]] with scope, [profile] classified/rejected), checkpoints.py (`blueprint --list`), stack.py (requires = shipped-image | deployed), tools/changed.py and the justfile (changed-file linting); bead shelf-6q1
 ---
 
 # 0026 — checkpoints follow facts about the repo, never its size; one override format
@@ -34,7 +34,7 @@ distilled_into: blueprint facts.py (facts, evidence, closed lists, classificatio
   compose policy reads the same file (`conftest test --combine --policy policy .config/blueprint.toml <compose files>`; conftest 0.71.1 loads only `.json`/`.yaml` through `--data`, so the TOML goes in as an input, tried 2026-10-12). A linter's
   own suppression (`# noqa`, hadolint `ignored:`, `# shellcheck disable`) stays where the linter reads it and carries
   a reason. Every report lists every override at the top.
-- **`blueprint check --list`** lists each checkpoint, what it checks and the fact that turns it on, so an agent knows
+- **`blueprint --list`** lists each checkpoint, what it checks and the fact that turns it on, so an agent knows
   what to declare or override.
 - **Per-file linters run on changed files.** A detected technology's per-file linters (hadolint, dockerfmt,
   shellcheck, shfmt, compose config, nix fmt, ruff) run on the files changed against the base branch; checks that
@@ -64,3 +64,4 @@ five shapes in two days.
 - 2026-11-05: the shelf itself no longer pins hadolint or dockerfmt (its Docker gate is gone, ADR 0027); the Dockerfile checkpoints above stay for consumer repos that have Dockerfiles, via blueprint's dockerfile profile.
 - 2026-11-20: ADR 0027 (no repository has CI): no workflow is read, so `ships-image`, `deployed` and `scheduled-jobs` are classified by the agent, not detected; `ship-smoke` is gone and `ship-updater` applies once `ships-image` is classified; high-confidence `deployed` evidence no longer exists.
 - 2026-11-28: amended by ADR 0027: the whole-repo run is `just check-all`, not CI. `blueprint init` writes the compose policy `policy/compose.rego` only for a deployed repo (nothing ran it in a consumer that deploys nothing).
+- 2026-12-18: the verbs `init`, `check` and `plan` are gone (shelf-nbmm.119): bare `blueprint` audits, `blueprint apply --approve DIGEST` writes, `blueprint --list` lists the checkpoints.

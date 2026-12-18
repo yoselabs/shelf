@@ -1,7 +1,7 @@
 """Guard: a consumer's linter config matches the shelf's, or says why not.
 
 The shelf's `pyproject.toml` IS the linter preset (ADR 0004) and a consumer inherits it by **copying**: "inherit the judgment, own the
-result". That resolution also says drift is acceptable *and visible*. `blueprint init` is append-only by design, so it
+result". That resolution also says drift is acceptable *and visible*. `blueprint apply` is append-only by design, so it
 reports "already current" for a repo missing two whole rule families, which is how ten repos here reached ten different rule sets with no
 one deciding to.
 

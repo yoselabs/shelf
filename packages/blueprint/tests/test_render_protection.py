@@ -11,6 +11,8 @@ import pytest
 from blueprint import init, render
 from blueprint.__main__ import main
 
+from packages.blueprint.tests.apply_support import apply_plan
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -70,9 +72,7 @@ def test_ambiguous_parts_refuse_all_writes(
     (root / ".config/blueprint/base.just").unlink()
     (root / "justfile").write_text("# Keep my recipes\n")
     before = _part_snapshot(root)
-    code = (
-        init.run(root, hooks=False, beads=False, env={"PATH": ""}) if command == "init" else main(["gate", "render", "--repo", str(root)])
-    )
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     assert code == 2
     reason = (
         "legacy part, cannot tell an edit from an update; reconcile then render"
@@ -122,7 +122,7 @@ def test_init_refuses_legacy_parts_changed_by_its_planned_manifest_before_writes
     target = root / ".config/blueprint/base.just"
     target.write_text(target.read_text().partition("\n")[2])
     before = _part_snapshot(root)
-    assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+    assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
     assert "legacy part, cannot tell an edit from an update; reconcile then render" in capsys.readouterr().err
     assert _part_snapshot(root) == before
 
@@ -138,9 +138,7 @@ def test_case_variant_part_refuses_before_writing_or_unlinking(
     present = render._present(root)
     monkeypatch.setattr(render, "_present", lambda _repo: [n.replace("/base.just", "/Base.just") for n in present])
     before = _part_snapshot(root)
-    code = (
-        init.run(root, hooks=False, beads=False, env={"PATH": ""}) if command == "init" else main(["gate", "render", "--repo", str(root)])
-    )
+    code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False) if command == "init" else main(["gate", "render", "--repo", str(root)])
     assert code == 2
     assert "case-variant part .config/blueprint/Base.just" in capsys.readouterr().err
     assert target.is_file()
@@ -184,7 +182,7 @@ def test_init_refuses_a_legacy_part_removed_by_the_plan_before_moving_state(
     planned = original.partition("\n[tool.shelf-size]")[0]
     monkeypatch.setattr(init, "_planned_preset", lambda _repo: (planned, ["tool.shelf-size"]))
     before = _part_snapshot(root)
-    assert init.run(root, hooks=False, beads=False, env={"PATH": ""}) == 2
+    assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 2
     assert "legacy part" in capsys.readouterr().err
     assert _part_snapshot(root) == before
     assert (root / "blueprint.toml").is_file()

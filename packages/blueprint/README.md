@@ -11,7 +11,7 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 Preview and `--approve <digest>` verify touched files are committed and clean against git HEAD, refusing assume-unchanged and
 skip-worktree flags. Approval writes the reviewed edits in place.
 Writes never truncate a file to empty; a kill mid-write can leave one file partly new. Recover with `git checkout -- <file>`
-(the verb never commits), then rerun `blueprint plan` to see the remaining plan. `--no-git-check` is unsafe: it skips the
+(the verb never commits), then rerun bare `blueprint` to see the remaining plan. `--no-git-check` is unsafe: it skips the
 recovery-copy check, allowing dirty or non-git files whose original bytes may be lost on process kill. In-process failures
 roll back. Exit codes: 0 success/nothing to upgrade, 2 refusal with no changes retained, 3 failed restoration with files in an
 unknown state named in the error. A closed output pipe after success is reported on stderr and keeps exit 0. `--json` reports
@@ -51,15 +51,14 @@ Two module folders with names differing only by case (for example `apps/UI` and 
 destinations. Rename a module folder and update its `[[module]]` path before rendering; deleting the part cannot resolve that collision.
 `render --check` uses the same refusal preflight as render: exit 2 means reconcile or fix access first; exit 1 means renderable drift.
 
-`blueprint init` sets a repo up; `blueprint check` judges it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). From any repo, with a shelf clone beside it — no install:
+Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, the Plan with a DIGEST, Not run and Next. `blueprint apply --approve DIGEST` writes the plan that digest names (it stops if the plan changed or an owned file has uncommitted changes); `blueprint apply ROW --yes` applies one row's install fix; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). Beads and git hooks are settings in `.config/blueprint.toml`: `[settings] beads = true`, `no-hooks = true`. From any repo, with a shelf clone beside it — no install:
 
 ```bash
-PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint check --repo .
+PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint --repo .
 ```
 
 | flag | effect |
 |---|---|
-| `--brief` | one line per checkpoint that is not passing; what `just blueprint` prints |
 | `--list [PREFIX]` | list the checkpoints instead (id, statement, the fact that turns each on), with `--json` as JSON |
 | `--json` | the run as JSON, for agents and evals |
 | `--write` | `.config/blueprint/reports/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern: a git-ignored folder; the audit writes nothing tracked (ADR 0018) |
@@ -145,7 +144,7 @@ moves with whatever any session has checked out there. `gate.recipe-calls` fails
 
 ## State: `.config/blueprint.toml`
 
-The canonical location is `.config/blueprint.toml`. The audit still reads a single legacy `docs/blueprint/blueprint.toml` or root `blueprint.toml`; row `layout.blueprint-toml-in-config` fails either legacy location with the exact move (enforced from the pin, ADR 0018). `blueprint init` moves one valid legacy file without changing its bytes. Multiple locations or malformed TOML stop init before it writes anything. A second run on a configured repo writes nothing.
+The canonical location is `.config/blueprint.toml`. The audit still reads a single legacy `docs/blueprint/blueprint.toml` or root `blueprint.toml`; row `layout.blueprint-toml-in-config` fails either legacy location with the exact move (enforced from the pin, ADR 0018). `blueprint apply` moves one valid legacy file without changing its bytes. Multiple locations or malformed TOML stop the apply before it writes anything. A second run on a configured repo writes nothing.
 
 Waiver, override, plugin and edge findings remain audit problems; they do not block init. Init refuses non-regular state paths,
 symlinks and a `.config` symlink resolving outside the repo. A failed move exits 2 before any later setup write.
@@ -184,7 +183,7 @@ clean-clone-seconds = 120 # gate.clean-clone's budget
 
 # Every exception to a checkpoint is one [[override]] (ADR 0026); nothing else excuses a row.
 [[override]]              # counts as passing while it is justified
-id = "gate.hooks-recipe"   # a checkpoint id (`blueprint check --list`)
+id = "gate.hooks-recipe"   # a checkpoint id (`blueprint --list`)
 reason = "the owner installs hooks by hand on each machine"
 decided_by = "owner"      # owner | agent; missing reads "unknown" in the report
 adr = "0003"              # cites the decision record that makes the exception durable (not read by blueprint); no expiry needed
@@ -247,7 +246,7 @@ The engine finds each stack's root, from its manifest at the repo root or one fo
 - The commit guard, preset-drift, the commit hook, `gate lint`/`spell` (their changed-file selection asks git from the top level), the
   clean-clone `uv sync` and the `generated` steps read and run in the Python folder.
 
-Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `.config/blueprint.toml`), `blueprint init`'s writes
+Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `.config/blueprint.toml`), `blueprint apply`'s writes
 to `pyproject.toml`, and a test unit's `reads` that name files outside the folder.
 
 ## Concerns in v0.1
@@ -264,7 +263,7 @@ to `pyproject.toml`, and a test unit's `reads` that name files outside the folde
 With `--audit`, a gate row that is failing or not set up (`one-command`, `runner`, `hooks-recipe`, `runs-blueprint`, `clean-clone`) also names any remote-tracking branch (`origin/*`, local refs, no fetch) ahead of the default branch that changes a gate file (justfile, Makefile, hook config), and hands the fix to the owner: merge that branch or remediate on main, not a parallel gate. The branch itself is never checked.
 
 Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
-from it (`blueprint init` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `--no-hooks`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint init` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
+from it (`blueprint apply` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `no-hooks = true` in `[settings]`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint apply` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
 
 A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
 every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.

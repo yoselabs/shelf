@@ -1,6 +1,6 @@
 ---
 name: blueprint
-description: The shelf's standard for every software repository — start a new repo, or audit an existing one, against it. Runs the blueprint check engine over the repo, writes a summary and a verdict table per concern to .config/blueprint/reports/, proposes a remediation per finding (auto, agent or owner), and applies them only after the owner's yes. Invoke as /blueprint in the repository to judge.
+description: The shelf's standard for every software repository — start a new repo, or audit an existing one, against it. Runs the blueprint engine (bare `blueprint`) over the repo, writes a summary and a verdict table per concern to .config/blueprint/reports/, proposes a remediation per finding (auto, agent or owner), and applies them only after the owner's yes. Invoke as /blueprint in the repository to judge.
 disable-model-invocation: true
 ---
 
@@ -16,25 +16,25 @@ owner only what is theirs.
 - **Verdicts come from the engine only.** Never ✅ a row the engine reported otherwise. `not checked` is never a pass. A fix
   not seen ✅ on a re-run is unverified: say so.
 - **Resume** (after compaction or a new session): re-invoke the skill, read `.config/blueprint/reports/README.md` (missing →
-  re-run `check --audit --write`; the folder is git-ignored), continue from the first concern not all ✅.
+  re-run `blueprint --audit --write`; the folder is git-ignored), continue from the first concern not all ✅.
 
 ## 1. Find the engine
 
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint/src`, first that exists (`$SHELF_HOME`,
 `../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `PYTHONPATH=<engine>/packages/blueprint/src python3 -m
-blueprint …` (Python 3.11+). `blueprint --help`: every command. `blueprint check --list [prefix]`: every checkpoint, its
+blueprint …` (Python 3.11+). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. `apply ROW --repo .` shows the install fix of a failing row as a diff (a dry run); the
 owner's yes is `--yes`, which writes the files and runs the commands (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome).
 
 ## 2. Audit (changes nothing tracked)
 
-1. `check --repo . --audit --write`. Read the README and `--audit` only; open a concern's file only to remediate it.
+1. Run bare `blueprint --repo . --audit --write`: read-only. Read the README and `--audit` only; open a concern's file only to remediate it.
 2. A `not checked` row that is not a blueprint gap → find why (a missing tool, no commits).
-3. `plan --repo . --audit` is the plan: summary, rows by who fixes them, facts to classify. Judge each fact first, in
+3. The same output is the plan (State, Detected, Plan with its DIGEST, Not run, Next): rows by who fixes them, facts to classify. Judge each fact first, in
    `.config/blueprint.toml`: `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
    = `agent`, or `owner` with the reason in their words. Accept facts and high-confidence evidence; judge low-confidence
    evidence yourself; ask the owner what nothing detects: one numbered question round, grouped, each with your recommended
-   answer.
+   answer. Only the owner can decide those (and every `owner` row); settings such as `[settings] beads = true` or `no-hooks = true` in `.config/blueprint.toml` are theirs to choose.
 4. Reply as §4 says and stop.
 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
@@ -45,20 +45,20 @@ written only after they said it in words. The audit row `layout.exceptions-confi
 
 ## 3. Remediate (after the owner's yes)
 
-The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. Per concern, in the plan's order:
+The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. Per concern, in the plan's order. Once the owner has answered what only they can decide, run `blueprint apply --approve DIGEST` (the digest from the plan you showed; it writes that plan only, and stops if the plan changed or owned files have uncommitted changes). Then the rest:
 
 - `auto` rows: run the remediation as written. `agent` rows: do it, or delegate (§4).
 - `owner` rows: one decision per row, asked by name; a blanket yes never applies an owner row. An `unproven-standard:` row is
   a provisional profile's recipe: show its evidence with the question.
 - A row right to leave failing → an `[[override]]` in `.config/blueprint.toml`, only on the owner's yes: `id`,
-  optional `scope`, `reason`, `decided_by = "owner"`, `confirmed_on`, `expires` or `adr`. `check --list` names the ids.
-- Re-run `check --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
+  optional `scope`, `reason`, `decided_by = "owner"`, `confirmed_on`, `expires` or `adr`. `blueprint --list` names the ids.
+- Re-run `blueprint --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.
 
 ## 4. What the owner sees, who does the work
 
-Outcomes and decisions only. The chat reply is exactly, in order: the summary table (`check --audit` as printed), **Need
+Outcomes and decisions only. The chat reply is exactly, in order: the summary table (`blueprint --audit` as printed), **Need
 from you** (≤3, one line each with your default), mistakes that reached the owner (one line each), the relay (§6).
 Nothing else: no opening line, no per-concern findings (the table's `first to fix` column is the findings), no
 tool-by-tool narration. Marks: ✅ ❌ ⚠️ needs the owner · 🔒 not checked.
@@ -69,7 +69,7 @@ report file and rows, take back "done / not done + why". Your context: the READM
 
 ## 5. Start, reabsorb
 
-- **Start:** audit the empty repo; on the yes `blueprint init`; fill every `{{name}}` from the repo, then the profile. Never
+- **Start:** audit the empty repo; on the yes `blueprint apply --approve DIGEST`; fill every `{{name}}` from the repo, then the profile. Never
   add CI (ADR 0027).
 - **Reabsorb:** a blueprint gap, or anything no checkpoint covers → one bead in the **shelf**, `blueprint lacks: <what>`
   (repo, evidence, the checkpoint you'd add). Never change blueprint from the consumer.
@@ -90,7 +90,7 @@ end your last message with it, or send it to the shelf's session when the harnes
 
 - Never let bd install its own hooks (`bd init --skip-hooks`; never `bd hooks install`).
 - Set beads up from the main checkout, never a linked worktree: `bd init` there writes `.beads` into the main checkout and auto-commits
-  editor files (`blueprint init --beads` refuses in a worktree). A worktree reads the main one through `BEADS_DIR`.
+  editor files (`[settings] beads = true` refuses in a worktree). A worktree reads the main one through `BEADS_DIR`.
 - First push of a new repo: add the remote and push the code with `BD_DOLT_PUSH_OPTIONAL=1 git push -u origin main` (the `bd sync` hook
   has no Dolt remote yet and blocks a plain push), then `bd dolt push`. Leave `sync.remote` unset while git's origin carries it
   (`backlog.no-duplicate-remote`).
