@@ -12,7 +12,6 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/gate.md](docs/agents/gate.md) | when a check fails, or you add one or touch hooks |
 | [docs/agents/testing.md](docs/agents/testing.md) | before writing or changing any test |
 | [docs/agents/architecture.md](docs/agents/architecture.md) | before adding a module, dependency or layer |
-| [docs/agents/health.md](docs/agents/health.md) | before planning a bead: the trends that say slicing is failing |
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
 | [docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
