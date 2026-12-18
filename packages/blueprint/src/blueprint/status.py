@@ -65,10 +65,9 @@ def _git(repo: Path) -> str:
     return "clean" if not changed else f"{len(changed)} changed file(s)"
 
 
-def build(repo: Path, env: Mapping[str, str], *, audit: bool = False) -> Status:
-    """Read the repo: detect, judge every checkpoint that applies, list what the render would change."""
+def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
+    """Read the repo: detect, take the judged rows `result`, list what the render would change."""
     repo = repo.resolve()
-    result = (run_audit if audit else audit_run)(repo, env=dict(env))
     profile = detect(repo, load_state(repo))
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
@@ -129,7 +128,8 @@ def as_json(found: Status) -> str:
 
 def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool) -> int:
     """Print the report; 0 when current and nothing fails, else 1."""
-    found = build(repo, env, audit=audit)
+    root = repo.resolve()
+    found = build(root, env, (run_audit if audit else audit_run)(root, env=dict(env)))
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     bad = any(r.verdict.is_bad for r in found.run.rows)
     return 1 if found.state != "current" or bad else 0

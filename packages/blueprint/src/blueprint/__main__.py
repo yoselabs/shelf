@@ -84,7 +84,12 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 def _bare_args(parser: argparse.ArgumentParser) -> None:
     """The flags of bare `blueprint` (state, detected, plan), which names no verb."""
     parser.add_argument("--repo", default=".", type=Path, dest="bare_repo", help="bare `blueprint`: the repository (default: cwd)")
-    parser.add_argument("--audit", action="store_true", dest="bare_audit", help="bare `blueprint`: include the audit-only checkpoints")
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        dest="bare_audit",
+        help="bare `blueprint`: also run the slow rows and the ones needing this machine's state",
+    )
     parser.add_argument("--json", action="store_true", dest="bare_json", help="bare `blueprint`: print JSON")
 
 

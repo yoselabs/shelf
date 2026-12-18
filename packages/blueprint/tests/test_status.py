@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import status
+from blueprint.runner import run
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -25,6 +26,10 @@ def _tree(root: Path) -> dict[str, str]:
         for p in sorted(root.rglob("*"))
         if p.is_file() and ".git/" not in p.as_posix()
     }
+
+
+def _build(repo: Repo) -> status.Status:
+    return status.build(repo.root, repo.env, run(repo.root, env=repo.env))
 
 
 def _python(repo: Repo) -> None:
@@ -76,11 +81,11 @@ def test_a_repo_with_config_and_missing_parts_is_stale_and_names_what_would_be_w
 
 def test_the_digest_is_stable_and_follows_the_plan(repo: Repo) -> None:
     _python(repo)
-    first = status.build(repo.root, repo.env)
-    assert status.build(repo.root, repo.env).digest == first.digest
+    first = _build(repo)
+    assert _build(repo).digest == first.digest
     assert len(first.digest) == 12
     repo.write(".config/blueprint.toml", "")
-    assert status.build(repo.root, repo.env).digest != first.digest
+    assert _build(repo).digest != first.digest
 
 
 def test_the_not_run_line_says_how_many_did_not_run(repo: Repo) -> None:
