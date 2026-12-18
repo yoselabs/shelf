@@ -1291,7 +1291,18 @@ repo-tests = "tests"
 "gate-inputs.toml" = ["blueprint", "gate-runner"]
 ".pre-commit-config.yaml" = ["blueprint"]
 ".python-version" = ["blueprint"]
-".config/*" = ["blueprint", "gate-runner"]
+".config/gate-inputs.toml" = ["blueprint", "gate-runner"]
+# The other .config files, one by one: blueprint's tests read them, gate-runner's do not (grep of packages/*/tests, 2026-12-18), so a change
+# there no longer selects gate-runner and with it every suite. A new .config file is unmapped on purpose: it selects every package until named here.
+".config/blueprint.toml" = ["blueprint"]
+".config/hidden-files/*" = ["blueprint"]
+".config/dep-audit/*" = ["blueprint"]
+".config/stdlib-shadow/*" = ["blueprint"]
+".config/corpus-diff/*" = ["blueprint"]
+".config/tag-check/*" = ["blueprint"]
+".config/gitleaks.toml" = ["blueprint"]
+".config/mise.*" = ["blueprint"]
+".config/pre-commit-config.yaml" = ["blueprint"]
 
 # What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
 # `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
