@@ -42,8 +42,8 @@ def hooks_directory(repo: Path, env: Mapping[str, str]) -> Path | str:
         flag = " --global" if scope == "global" else ""
         message = (
             f"core.hooksPath is set to {value}: prek will not install hooks; "
-            f"unset it (git config{flag} --unset core.hooksPath; origin {origin}) "
-            "or set `no-hooks = true` in [settings]"
+            f"unset it (git config{flag} --unset core.hooksPath; origin {origin}): "
+            "the fix is in the Plan of bare `blueprint`, `blueprint apply --approve DIGEST` runs it"
         )
         raise ValueError(message)
     if configured.returncode not in {0, 1}:

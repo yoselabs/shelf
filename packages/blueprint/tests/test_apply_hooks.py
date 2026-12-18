@@ -67,6 +67,22 @@ def test_a_pre_commit_dependency_fails(repo: Repo) -> None:
     assert _verdict(repo, _ROW) is Verdict.FAILING
 
 
+def test_the_fix_removes_a_python_pre_commit_dependency_with_uv_at_its_place(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "x"\nversion = "0"\ndependencies = ["pre-commit>=3"]\n[dependency-groups]\ndev = ["pre_commit"]\n',
+    )
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=_Runner(), env=repo.env)
+    assert "run: uv remove pre-commit" in shown.diff
+    assert "run: uv remove --group dev pre-commit" in shown.diff
+
+
+def test_a_python_dependency_in_a_nested_project_is_removed_in_its_folder(repo: Repo) -> None:
+    repo.write("svc/pyproject.toml", '[project]\nname = "x"\nversion = "0"\n[dependency-groups]\ndev = ["pre-commit"]\n')
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=_Runner(), env=repo.env)
+    assert "run: uv remove --directory svc --group dev pre-commit" in shown.diff
+
+
 def test_a_repo_already_on_prek_is_untouched(repo: Repo) -> None:
     repo.write(hook_config.MOVED, hook_config.RECIPE.read_text(encoding="utf-8"))
     prek_hook(repo)

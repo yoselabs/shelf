@@ -120,6 +120,16 @@ def _hook_config_to_write(ctx: Context) -> dict[str, str]:
     return {} if (ctx.repo / where).is_file() else {where: hook_config.recipe_text(ctx.repo)}
 
 
+def _uv_removals(ctx: Context, family: banned.Family) -> list[list[str]]:
+    """`uv remove` per python dependency of a foreign hook tool, at the place (group, extra) and in the folder that holds it."""
+    hits = sorted({hit for tool in family.tools for hit in banned.python_dep_hits(ctx, tool)})
+    return [
+        ["uv", "remove", *(["--directory", folder] if folder else []), *flags, name]
+        for manifest, flags, name in hits
+        for folder in [_manifest_folder(manifest)]
+    ]
+
+
 def _replace_with_prek(ctx: Context) -> Fix | None:
     """One git hook tool (owner decision 2026-12-18): remove the foreign tool (node dependencies, config files), write the hook config
     when the repo has none, install prek's hooks."""
@@ -131,6 +141,7 @@ def _replace_with_prek(ctx: Context) -> Fix | None:
             removals.setdefault(manifest, []).append(name)
         files += banned.named_files(ctx, tool)
     commands = [_pnpm_in(_manifest_folder(m), "remove", *sorted(names)) for m, names in sorted(removals.items())]
+    commands += _uv_removals(ctx, family)
     return Fix(commands=[*commands, _hooks_install(ctx)], creates=_hook_config_to_write(ctx), deletes=sorted(set(files)))
 
 
