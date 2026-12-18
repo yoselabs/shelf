@@ -67,3 +67,18 @@ Why second: the epic's headline ("upgrade blueprint and just run it") needs the 
 ## Parked
 
 `.81` per-file test selection (priority 4); `.54` per-test time budget flakes under load; `.61` move whole-repo scan tests out of pytest into the arch step.
+
+
+## Parallel tracks (2026-12-18)
+
+The CLI is down to bare `blueprint`, `apply --approve DIGEST`, `relay`, `gate <step>` (`.115`, `.117` to `.122`). Next work runs as independent tracks, one worktree and one PR each; a track's beads share files, tracks share none, so they merge in any order.
+
+| track | beads | touches | depends on |
+|---|---|---|---|
+| structure rows | `.112` then `.101` | layout concern, stack detection | none |
+| ratchets | `.108` (answers the data side of `.84`) | new gate concern | none; `.84` stays an owner call |
+| cold clone | `.104` then `.3` | beads/agents render, init | none (`.3` waits for `.104`) |
+| hook fixes | `.123`, `.125`, `.128` | hook render, `hooks.py` | none |
+| gate row fixes | `.124`, `.126`, `.127` (with `.14`) | gate concern, `gate_test.py`, clean-clone | none |
+
+Later, one at a time: `.105` config extends, then `.106`, `.107`; `.109`, `.110`, `.116`; `.120` re-judge of the old upgrade-defect beads; `.129` design note.

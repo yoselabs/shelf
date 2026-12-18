@@ -23,7 +23,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import apply, checkpoints, config, gate_hook, gate_py, gate_test, guard, preset, ratchet, relay, render, report, status
+from blueprint import checkpoints, config, gate_hook, gate_py, gate_test, guard, preset, ratchet, relay, render, report, status
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -54,13 +54,9 @@ def _friction(value: str) -> str:
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """The `apply` and `relay` verbs."""
-    app = sub.add_parser(
-        "apply", help="write the plan `blueprint` printed (--approve DIGEST); or show one failing row's install fix as a diff (ROW, --yes)"
-    )
-    app.add_argument("row", nargs="?", help="the row id, e.g. stack.node.coverage (its install fix); or --approve for the whole plan")
-    app.add_argument("--approve", metavar="DIGEST", help="write the plan `blueprint` printed under this digest")
+    app = sub.add_parser("apply", help="write the plan `blueprint` printed: --approve DIGEST (it stops if the plan changed since)")
+    app.add_argument("--approve", metavar="DIGEST", required=True, help="the digest `blueprint` printed")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    app.add_argument("--yes", action="store_true", help="the owner's yes: write the files and run the commands the diff shows")
     rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
     rly.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rly.add_argument("--bead", action="append", default=[], metavar="ID=TITLE", help="a bead filed in the shelf (repeat)")
@@ -202,12 +198,7 @@ def _bare(args: argparse.Namespace) -> int:
 
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
-    if args.approve:
-        return status.apply(root, os.environ, args.approve)
-    if not args.row:
-        sys.stderr.write("apply: pass --approve DIGEST (the digest `blueprint` printed) or a row id\n")
-        return 2
-    return apply.command(root, args.row, yes=args.yes, env=os.environ)
+    return status.apply(root, os.environ, args.approve)
 
 
 def _relay(args: argparse.Namespace) -> int:

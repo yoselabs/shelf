@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+from blueprint import apply as row_fixes
 from blueprint import config, init, plan, render, report, upgrade
 from blueprint.model import Verdict
 from blueprint.profile import detect, load_state
@@ -42,6 +43,7 @@ class Status:
     run: Run
     digest: str
     skipped_audit: int
+    diffs: tuple[tuple[str, str], ...] = ()
 
 
 def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str]) -> str:
@@ -64,7 +66,7 @@ def _git(repo: Path) -> str:
     return "clean" if not changed else f"{len(changed)} changed file(s)"
 
 
-def _facts(repo: Path, env: Mapping[str, str]) -> tuple[Profile, list[str], list[str], str]:
+def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, list[str], list[str], str, dict[str, str]]:
     """The profile, what would be written, what differs from the render, and the state: the plan the digest names."""
     loaded = load_state(repo)
     profile = detect(repo, loaded)
@@ -76,14 +78,16 @@ def _facts(repo: Path, env: Mapping[str, str]) -> tuple[Profile, list[str], list
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
     elif pins is not None:
         drift = [*drift, f"shelf pins: cannot be read: {pins}"]
+    diffs = row_fixes.fixes(repo, env, result.rows)
+    writes = [*writes, *(f"fix {row_id} [{_digest('', [diff], [])[:8]}]" for row_id, diff in diffs.items())]
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
-    return profile, writes, drift, state
+    return profile, writes, drift, state, diffs
 
 
 def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     """Read the repo: detect, take the judged rows `result`, list what the render would change."""
     repo = repo.resolve()
-    profile, writes, drift, state = _facts(repo, env)
+    profile, writes, drift, state, diffs = _facts(repo, env, result)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -93,7 +97,16 @@ def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
     detected.append(f"exceptions in effect: {len(result.overrides)}")
     setup = load_state(repo).settings
     detected += init.setup_notes(repo, env, hooks=not setup.no_hooks, beads=setup.beads)
-    return Status(state, tuple(detected), tuple(writes), tuple(drift), result, _digest(state, writes, drift), result.skipped_audit)
+    return Status(
+        state,
+        tuple(detected),
+        tuple(writes),
+        tuple(drift),
+        result,
+        _digest(state, writes, drift),
+        result.skipped_audit,
+        tuple(diffs.items()),
+    )
 
 
 def _not_run(found: Status) -> str:
@@ -112,6 +125,8 @@ def text(found: Status) -> str:
     out += ["", "Plan:"]
     out += [f"  would write: {step}" for step in found.writes]
     out += [f"  would change:{line}" if line.startswith(" ") else f"  would change: {line}" for line in found.drift]
+    for row_id, diff in found.diffs:
+        out += [f"  fix {row_id}:", *(f"    {line}" for line in diff.splitlines())]
     if not found.writes and not found.drift:
         out.append("  nothing to write")
     grouped = plan.groups(found.run)
@@ -177,10 +192,35 @@ def _taken(drift: Sequence[str]) -> frozenset[str]:
     )
 
 
+def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> int:
+    """Run each row's install fix the plan listed; 1 at the first that was not made."""
+    for row_id in diffs:
+        fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
+        sys.stdout.write(f"apply: {row_id}: {fixed.message}\n")
+        if not fixed.applied:
+            return 1
+    return 0
+
+
+def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
+    """The three writes of a plan, in order: shelf pins, files, row fixes. 0, or the first non-zero exit."""
+    pins = upgrade.pending(repo, env)
+    if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
+        moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
+        if moved:
+            return moved
+    written = init.write_plan(repo, env, _taken(drift), None)
+    if isinstance(written, int):
+        return written
+    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n")
+    return _run_fixes(repo, env, diffs)
+
+
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
     repo = repo.resolve()
-    _, writes, drift, state = _facts(repo, env)
+    judged = audit_run(repo, env=dict(env))
+    _, writes, drift, state, diffs = _facts(repo, env, judged)
     now = _digest(state, writes, drift)
     if digest != now:
         sys.stderr.write(
@@ -195,14 +235,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
         )
         return 2
-    pins = upgrade.pending(repo, env)
-    if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
-        moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
-        if moved:
-            return moved
-    written = init.write_plan(repo, env, _taken(drift), None)
-    if isinstance(written, int):
-        return written
-    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n")
+    if failed := _write_plan(repo, env, drift, diffs):
+        return failed
     sys.stdout.write("\n")
     return command(repo, env, audit=False, as_json_=False, concern=None, write=False)

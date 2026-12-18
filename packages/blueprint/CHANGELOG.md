@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `apply ROW` retires: a failing row's install fix (`stack.node.coverage`, `tools.biome-only`) shows as a diff in the Plan of bare `blueprint`, is part of its digest, and `blueprint apply --approve DIGEST` runs it. The verbs are now bare, `apply --approve`, `relay`, `gate` (shelf-nbmm.122).
 - `upgrade` retires: a stale shelf pin shows in the Plan of bare `blueprint` and `blueprint apply --approve DIGEST` moves it with the files (pins first, then the render). `apply ROW` stays (shelf-nbmm.122).
 - Removed the verbs `init`, `check` and `plan`. Bare `blueprint` reports (State, Detected, Plan, Not run, Next) and `blueprint apply --approve DIGEST` writes. `check --brief` is gone; `upgrade` and `apply ROW` stay until the shelf-pin migration moves into `apply` (shelf-nbmm.121).
 - Beads and git hooks are settings, not flags: `[settings] beads = true` and `no-hooks = true` in `.config/blueprint.toml`, read by bare `blueprint` (Plan) and by `blueprint apply`. Bare `blueprint` takes `check`'s `--concern`, `--list [PREFIX]` and `--write`, ahead of retiring `init`, `check` and `plan`.
