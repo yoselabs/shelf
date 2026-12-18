@@ -280,9 +280,7 @@ def _upgrade_command(
             return _upgrade_empty(repo, proposal, started)
         if not no_git_check:
             _upgrade_git_clean(repo, sorted(patches), env)
-        command = f"blueprint upgrade --repo {shlex.quote(str(repository))} --approve {proposal.digest}"
-        if no_git_check:
-            command += " --no-git-check"
+        command = f"blueprint apply --repo {shlex.quote(str(repository))} --approve <the digest bare blueprint prints>"
         return Upgraded((), proposal.target, proposal.digest, command)
     except UpgradeRecoveryError as error:
         return UpgradeRefused(str(error), 3)
@@ -297,6 +295,14 @@ def _upgrade_command(
     ) as error:
         notes = "; ".join(getattr(error, "__notes__", ()))
         return UpgradeRefused(f"{error}; {notes}" if notes else str(error))
+
+
+def pending(repository: Path, env: Mapping[str, str]) -> tuple[str, str] | str | None:
+    """The shelf-pin migration the repo still needs: (digest, target tag), why it cannot be read, or None when none is needed."""
+    outcome = _upgrade_command(repository, None, no_git_check=False, env=env)
+    if isinstance(outcome, UpgradeRefused):
+        return outcome.error
+    return (outcome.digest, outcome.target) if outcome.approve is not None else None
 
 
 def command(repository: Path, approved_digest: str | None, *, as_json: bool, no_git_check: bool, env: Mapping[str, str]) -> int:

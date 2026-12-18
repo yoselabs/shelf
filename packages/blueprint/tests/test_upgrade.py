@@ -10,17 +10,15 @@ import stat
 import subprocess
 import sys
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
-from blueprint.__main__ import main
 from blueprint.model import Profile
 from blueprint.runner import Run
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from blueprint.migration import MigrationPlan
     from blueprint.migration_snapshot import Snapshot
     from blueprint.testing import Repo
@@ -37,6 +35,15 @@ def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upgrade_steps.render, "write", lambda repo: [])
     monkeypatch.setattr(upgrade_steps.runner, "run_audit", lambda *args, **kwargs: Run(Profile("library", (), (), (), None), "", (), ()))
     monkeypatch.setattr(upgrade_steps, "convergence_problems", lambda *args: ())
+
+
+def main(argv: list[str]) -> int:
+    """The old `blueprint upgrade` command line, kept as a test shim over `upgrade.command` (the verb moved into `apply`)."""
+    words = argv[1:]
+    options = {words[i]: words[i + 1] for i, w in enumerate(words) if w in {"--repo", "--approve"} and i + 1 < len(words)}
+    return upgrade.command(
+        Path(options["--repo"]), options.get("--approve"), as_json="--json" in words, no_git_check="--no-git-check" in words, env=os.environ
+    )
 
 
 def _upgrade_fixture(repo: Path) -> MigrationPlan:
@@ -201,7 +208,7 @@ def test_upgrade_cli_approval_replay_and_errors(
     assert main(base) == 0
     text = capsys.readouterr().out
     assert proposal.digest in text
-    assert f"blueprint upgrade --repo {tmp_path} --approve {proposal.digest} --no-git-check" in text
+    assert f"blueprint apply --repo {tmp_path} --approve" in text
     assert _upgrade_tree(tmp_path) == before
     assert main([*base, "--approve", "stale"]) == 2
     assert "stale" in capsys.readouterr().err
@@ -223,16 +230,6 @@ def test_upgrade_cli_approval_replay_and_errors(
     assert main([*base, "--approve", empty.digest]) == 0
     assert "nothing to upgrade" in capsys.readouterr().out
     assert {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in identities} == identities
-
-
-def test_upgrade_help_and_unknown_flag(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as help_exit:
-        main(["upgrade", "--help"])
-    assert help_exit.value.code == 0
-    assert "--approve" in capsys.readouterr().out
-    with pytest.raises(SystemExit) as unknown_exit:
-        main(["upgrade", "--unknown"])
-    assert unknown_exit.value.code == 2
 
 
 @pytest.mark.parametrize("state", ["clean", "dirty", "staged", "untracked"])
@@ -361,13 +358,13 @@ def test_upgrade_preview_never_offers_unusable_approval(
 def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> None:
     proposal = _upgrade_fixture(tmp_path)
     script = (
-        "import sys\nfrom blueprint import shelf_sources, upgrade_steps\nfrom blueprint.__main__ import main\n"
+        "import os\nimport sys\nfrom pathlib import Path\nfrom blueprint import shelf_sources, upgrade, upgrade_steps\n"
         "from blueprint.model import Profile\nfrom blueprint.runner import Run\n"
         # The child cannot inherit the fixture's fakes; only publication and the broken pipe are under test.
         "upgrade_steps.run_process = lambda *args, **kwargs: None\n"
         "upgrade_steps.runner.run_audit = lambda *args, **kwargs: Run(Profile('library', (), (), (), None), '', (), ())\n"
         f"shelf_sources.snapshot_tag = lambda: {proposal.target!r}\n"
-        f"sys.exit(main(['upgrade', '--repo', {str(tmp_path)!r}, '--approve', {proposal.digest!r}, '--no-git-check']))\n"
+        f"sys.exit(upgrade.command(Path({str(tmp_path)!r}), {proposal.digest!r}, as_json=False, no_git_check=True, env=os.environ))\n"
     )
     read_end, write_end = os.pipe()
     os.close(read_end)

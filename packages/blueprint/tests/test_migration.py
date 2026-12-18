@@ -294,7 +294,7 @@ def test_text_counts_migration_decisions_with_audit_owner_requests() -> None:
     value = plan.build(audit(), supplied_entries()[:1], target="new-tag")
     output = plan.text(value)
     assert "need from the owner: 2 " in output
-    assert "blueprint upgrade --approve <digest>" in output
+    assert "blueprint apply --approve <digest of bare blueprint>" in output
 
 
 @pytest.mark.parametrize("projects", ["backend", ("backend", 1)])
@@ -322,7 +322,7 @@ def test_blocked_plan_offers_no_migration_approval(entries: list[Entry]) -> None
     assert "digest" not in json.loads(plan.as_json(value))
     output = plan.text(value)
     assert "need from the owner: 1 " in output
-    assert "blueprint upgrade --approve" not in output
+    assert "blueprint apply --approve" not in output
     assert "digest `" not in output
 
 

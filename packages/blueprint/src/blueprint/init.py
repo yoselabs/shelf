@@ -26,7 +26,6 @@ from blueprint import agents_block, agents_docs, config, facts, hook_config, ini
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
-from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.tools import mise as mise_tool
@@ -210,18 +209,6 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
         return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `beads = true` in [settings] there"]
     failed = _launch(["bd", "init", "--skip-hooks"], repo, env)
     return [".beads/ (bd init --skip-hooks)" if failed is None else f"beads FAILED: {failed}"]
-
-
-def shelf_sources_drift(repo: Path) -> bool:
-    """Check only the root manifest; full manifest discovery belongs to `blueprint plan`."""
-    data, ok = _tables(repo)
-    return ok and any(
-        source.get("tag") != shelf_sources.snapshot_tag()
-        or source.get("git") != shelf_sources.canonical_url()
-        or canonical_name(name) in shelf_sources.renamed()
-        for name, source in shelf_sources.sources(data).items()
-        if canonical_name(name) not in shelf_sources.removed()
-    )
 
 
 _ENGINE_STRICT = re.compile(r"^\s*engine-strict\s*=\s*(\S*)", re.MULTILINE)
@@ -423,8 +410,6 @@ def setup_notes(repo: Path, env: Mapping[str, str], *, hooks: bool, beads: bool)
     elif shutil.which("prek", path=env.get("PATH")) is None and not _hook_config_missing(repo):
         install = hook_config.install_command(repo)
         notes.append(f"hooks: prek is not installed, so no git hook was installed; run `mise install --locked`, then `{install}`")
-    if shelf_sources_drift(repo):
-        notes.append(f"shelf pins: the root pyproject.toml differs from {shelf_sources.snapshot_tag()}; `blueprint upgrade` moves them")
     if not (beads or (repo / ".beads").is_dir()):
         notes.append("beads: not set up (`beads = true` in [settings] makes apply run `bd init --skip-hooks`; needs bd installed)")
     return notes

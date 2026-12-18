@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config, init, plan, render, report
+from blueprint import config, init, plan, render, report, upgrade
 from blueprint.model import Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run as audit_run
@@ -71,6 +71,11 @@ def _facts(repo: Path, env: Mapping[str, str]) -> tuple[Profile, list[str], list
     setup = loaded.settings
     writes = init.plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads) if profile.stacks else []
     drift = render.drift(repo)
+    pins = upgrade.pending(repo, env)
+    if isinstance(pins, tuple):
+        writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
+    elif pins is not None:
+        drift = [*drift, f"shelf pins: cannot be read: {pins}"]
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift)
     return profile, writes, drift, state
 
@@ -190,8 +195,14 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run it again\n"
         )
         return 2
+    pins = upgrade.pending(repo, env)
+    if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
+        moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
+        if moved:
+            return moved
     written = init.write_plan(repo, env, _taken(drift), None)
     if isinstance(written, int):
         return written
-    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n\n")
+    sys.stdout.write("apply: wrote " + (", ".join(written) if written else "nothing") + "\n")
+    sys.stdout.write("\n")
     return command(repo, env, audit=False, as_json_=False, concern=None, write=False)
