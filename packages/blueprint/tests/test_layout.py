@@ -100,7 +100,7 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     _node(repo, "ui")
     repo.write(
         ".config/blueprint.toml",
-        f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the a2kay split"\nsince = "2026-12-01"\nuntil = "2026-12-31"\n',
+        f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the acme split"\nsince = "2026-12-01"\nuntil = "2026-12-31"\n',
     )
     row = _row(repo)
     assert row.verdict is Verdict.PASSING
@@ -145,7 +145,7 @@ def test_an_undeclared_shared_folder_is_still_asked_to_move(repo: Repo) -> None:
 
 
 def test_a_declared_shared_folder_is_not_asked_to_move(repo: Repo) -> None:
-    """shelf-nbmm.86 (fda-docs-agent item 38): `[[shared]]` names a folder two modules read; the layout row leaves it where it is."""
+    """shelf-nbmm.86: `[[shared]]` names a folder two modules read; the layout row leaves it where it is."""
     _two_at_the_root_with_demo(repo, _SHARED)
     row = _row(repo)
     assert row.verdict is Verdict.FAILING  # two code bases at the root still fail

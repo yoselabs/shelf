@@ -160,7 +160,7 @@ def test_a_snapshot_round_trips_through_its_text(shelf: Path) -> None:
 
 
 # ── shelf-bv5: the same config under another ruff is another rule set ─────────
-# a2kay's `uv lock --upgrade` moved ruff 0.15 -> 0.17 under an identical config: 30 new findings.
+# A consumer's `uv lock --upgrade` moved ruff 0.15 -> 0.17 under an identical config: 30 new findings.
 
 
 def _lock(root: Path, **versions: str) -> None:
@@ -194,7 +194,7 @@ def test_a_declared_linter_version_difference_passes(tmp_path: Path, shelf: Path
 
 
 # ── the EFFECTIVE ruff config: ruff.toml wins over pyproject, as ruff does (shelf-166r) ──
-# OGY showed 252 errors under the preset while `blueprint gate preset` passed: a ruff.toml shadowed the preset block in pyproject.toml.
+# A repo showed 252 errors under the preset while `blueprint gate preset` passed: a ruff.toml shadowed the preset block in pyproject.toml.
 
 _OLD_RULES = '[lint]\nselect = ["F"]\nignore = []\n'
 

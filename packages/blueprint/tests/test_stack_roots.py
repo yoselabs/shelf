@@ -281,7 +281,7 @@ def _context(repo: Repo, result):
 
 
 def test_a_node_project_three_folders_deep_is_a_node_stack_and_banned_tools_see_it(repo: Repo) -> None:
-    """shelf-nbmm.65: fda-docs-agent's only manifest was skill/sds-drift-review/ui/package.json; it read as 'stacks: none'."""
+    """shelf-nbmm.65: a consumer's only manifest was skill/sds-drift-review/ui/package.json; it read as 'stacks: none'."""
     repo.write("skill/sds-drift-review/ui/package.json", _TS_PACKAGE)
     repo.write("skill/sds-drift-review/ui/package-lock.json", "{}")
     profile = _profile(repo)

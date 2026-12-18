@@ -42,7 +42,7 @@ def test_a_flag_blueprint_never_had_fails_naming_recipe_command_and_flag(repo: R
 
 
 def test_the_removed_gate_flag_fails_the_recipe_that_still_calls_it(repo: Repo) -> None:
-    # homelab, 2026-11-21: `check --gate` was removed for `--brief`; its pre-push gate found out at the push, not at the audit.
+    # 2026-11-21: `check --gate` was removed for `--brief`; its pre-push gate found out at the push, not at the audit.
     verdict, evidence = _calls(repo, "python3 -m blueprint check --repo . --gate")
     assert verdict is Verdict.FAILING
     assert "--gate" in evidence

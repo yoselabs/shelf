@@ -220,7 +220,7 @@ def test_the_runner_fix_in_a_python_repo_is_uv_add_rust_just(repo: Repo) -> None
 
 
 def test_the_runner_fix_without_a_pyproject_pins_just_in_mise(repo: Repo) -> None:
-    # lifesim (Unity/.NET): no pyproject, so `uv add` has nothing to add to.
+    # a Unity/.NET repo: no pyproject, so `uv add` has nothing to add to.
     repo.write("Makefile", "check:\n\ttrue\n")
     fix = _runner_fix(repo)
     assert "uv add" not in fix

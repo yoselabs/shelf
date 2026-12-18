@@ -91,7 +91,7 @@ def test_scan_stats_each_entry_once_without_following_symlinks(tmp_path: Path, m
         'tool.uv.sources.verbs = {path = "../local"}',
         '[tool.uv]\nsources.verbs = {path = "../local"}',
         'tool = {uv = {sources.verbs = {path = "../local"}}}',
-        '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/a2kit"]',
+        '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]',
         '[project]\ndependencies = ["mylib @ ../shelf"]',
     ],
 )

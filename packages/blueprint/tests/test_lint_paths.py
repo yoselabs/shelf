@@ -79,13 +79,13 @@ def _backend(repo: Repo, paths: str) -> None:
     repo.write("backend/uv.lock", "version = 1\n")
     repo.write("backend/src/a/m.py", "x = 1\n")
     repo.write("backend/tests/t.py", "x = 1\n")
-    repo.write(".a2kay/jobs/j.py", "x = 1\n")
+    repo.write(".acme/jobs/j.py", "x = 1\n")
     repo.write("frontend/package.json", "{}")
     repo.commit()
 
 
 def test_in_backend_an_entry_names_a_folder_below_backend(repo: Repo) -> None:
-    _backend(repo, '["src", "tests", "../.a2kay/jobs"]')
+    _backend(repo, '["src", "tests", "../.acme/jobs"]')
     assert _row(repo).verdict is Verdict.PASSING
 
 
@@ -93,11 +93,11 @@ def test_in_backend_dot_covers_backend_only_not_the_repo(repo: Repo) -> None:
     _backend(repo, '["."]')
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
-    assert ".a2kay/jobs" in row.evidence
+    assert ".acme/jobs" in row.evidence
 
 
 def test_in_backend_a_missing_entry_is_named_as_the_entry_to_write(repo: Repo) -> None:
-    _backend(repo, '["src", "../.a2kay/jobs"]')
+    _backend(repo, '["src", "../.acme/jobs"]')
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert "backend/tests" in row.evidence

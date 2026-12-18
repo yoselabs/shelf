@@ -120,7 +120,7 @@ def test_a_settled_decision_is_an_adr_backed_override_that_never_expires(repo: R
 
 
 def test_the_hooks_fix_merges_into_an_existing_config_and_never_overwrites_it(repo: Repo) -> None:
-    # homelab (shelf-3gl): ~20 hooks of its own, and the fix said `blueprint recipe hooks > .pre-commit-config.yaml`.
+    # a repo (shelf-3gl) with ~20 hooks of its own, where the fix said `blueprint recipe hooks > .pre-commit-config.yaml`.
     repo.write(".beads/config.yaml", "")
     repo.write(".pre-commit-config.yaml", "repos:\n- repo: local\n  hooks:\n  - id: doctor\n    entry: uv run tools/doctor.py\n")
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")

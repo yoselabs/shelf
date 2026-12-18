@@ -214,7 +214,7 @@ def test_clean_clone_over_budget_without_a_load_reading_still_fails_and_says_so(
 
 
 def test_clean_clone_never_passes_on_an_uncommitted_file_and_names_it(repo: Repo) -> None:
-    # HEAD fails, the working tree passes: the row says what to commit (a2kay, shelf-83g), and never passes on it.
+    # HEAD fails, the working tree passes: the row says what to commit (a consumer, shelf-83g), and never passes on it.
     repo.write("justfile", "check:\n\ttest -f generated.txt\n")
     repo.commit()
     repo.write("generated.txt", "only on this machine")
@@ -232,7 +232,7 @@ def test_clean_clone_still_fails_when_the_working_tree_fails_too(repo: Repo) -> 
 
 
 def test_clean_clone_evidence_is_the_cause_not_the_runners_own_trailer(repo: Repo) -> None:
-    # a2kay: the runner's "recipe `check` failed" trailer said nothing; the cause was the line printed before it.
+    # a consumer: the runner's "recipe `check` failed" trailer said nothing; the cause was the line printed before it.
     repo.write("justfile", "check:\n\t@echo 'cannot read missing-config.toml' >&2\n\t@exit 3\n")
     repo.commit()
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
@@ -248,7 +248,7 @@ def test_clean_clone_evidence_names_the_command_that_failed(repo: Repo) -> None:
 
 
 def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> None:
-    # a2kay (shelf-45k, shelf-8q7): an untrusted mise.toml and a clone with no bd database failed every fresh clone.
+    # a consumer (shelf-45k, shelf-8q7): an untrusted mise.toml and a clone with no bd database failed every fresh clone.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
     repo.write(".beads/config.yaml", "")
@@ -286,7 +286,7 @@ def test_clean_clone_names_a_fresh_clone_step_that_failed(repo: Repo) -> None:
 
 
 def test_clean_clone_retries_bd_bootstrap_over_the_other_transport(repo: Repo) -> None:
-    # a2kay: its committed remote is https, the devbox has only an SSH key; CI is the reverse.
+    # a consumer: its committed remote is https, the devbox has only an SSH key; CI is the reverse.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "")
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
@@ -297,7 +297,7 @@ def test_clean_clone_retries_bd_bootstrap_over_the_other_transport(repo: Repo) -
 
 
 def test_clean_clone_does_not_count_a_dirty_submodule_as_uncommitted(repo: Repo, tmp_path: Path) -> None:
-    # lifesim: Unity's import rewrote materials inside a licensed submodule; that is not this repo's uncommitted work.
+    # a consumer: Unity's import rewrote materials inside a licensed submodule; that is not this repo's uncommitted work.
     vendor = tmp_path / "vendor"
     vendor.mkdir()
     for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
@@ -316,7 +316,7 @@ def test_clean_clone_does_not_count_a_dirty_submodule_as_uncommitted(repo: Repo,
 
 
 def test_clean_clone_is_not_failed_by_an_lfs_smudge_filter(repo: Repo, tmp_path: Path) -> None:
-    # lifesim: git ran the git-lfs shim as the smudge filter during clone and it errored; the clone skips smudge.
+    # a consumer: git ran the git-lfs shim as the smudge filter during clone and it errored; the clone skips smudge.
     repo.fake_tool(repo.bin_dir / "git-lfs", "")
     (repo.bin_dir / "git-lfs").write_text(
         '#!/bin/sh\n[ "$1" = pull ] || [ "$1" = version ] && exit 0\n[ -n "$GIT_LFS_SKIP_SMUDGE" ] && cat && exit 0\nexit 1\n'

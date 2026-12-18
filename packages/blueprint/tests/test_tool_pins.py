@@ -253,7 +253,7 @@ def test_a_probe_failing_for_another_reason_is_still_not_installed(repo: Repo) -
 
 
 def test_git_lfs_is_not_asked_for_in_mise_even_when_gitattributes_uses_lfs(repo: Repo) -> None:
-    # lifesim: a mise shim for git-lfs breaks `git clone` of an untrusted checkout (git runs it as a filter before `mise trust`).
+    # a consumer: a mise shim for git-lfs breaks `git clone` of an untrusted checkout (git runs it as a filter before `mise trust`).
     _tools_repo(repo)
     repo.write(".gitattributes", "*.png filter=lfs diff=lfs merge=lfs -text\n")
     assert _rows(repo)["stack.tool-pins"][0] is Verdict.PASSING

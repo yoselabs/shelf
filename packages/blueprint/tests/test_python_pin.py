@@ -112,7 +112,7 @@ def _application(repo: Repo, makefile: str = "check:\n\ttrue\n") -> None:
 
 
 def test_a_tool_env_older_than_the_lock_fails_and_names_the_repos_reinstall_step(repo: Repo) -> None:
-    # a2kay: src imported sqlite_sidecar.prepare (0.2.0) while the tool env kept 0.1.0; the daemon died on start.
+    # src imported sqlite_sidecar.prepare (0.2.0) while the tool env kept 0.1.0; the daemon died on start.
     _application(repo, "check:\n\ttrue\ninstall:\n\tuv tool install --reinstall --editable .\n")
     _installed_tool(repo, {"sqlite-sidecar": "0.1.0", "mytool": "0.1.0"})
     verdict, evidence, remediation = _tool_row(repo)

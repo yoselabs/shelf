@@ -1,7 +1,7 @@
 """The "generated file is current" step: a generator writes into a temp folder, and what it wrote must equal the committed files.
 
 A repo declares each generated output in `[[tool.blueprint.gate.generated]]` (name, command with `{out}`, outputs, reads); blueprint renders
-one `generated-<name>` step per entry and runs it as `python -m blueprint.generated <name>`. a2kay's `contract-check` and
+one `generated-<name>` step per entry and runs it as `python -m blueprint.generated <name>`. a consumer's `contract-check` and
 `ui-css-check` are two entries.
 """
 

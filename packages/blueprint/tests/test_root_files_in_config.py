@@ -143,7 +143,7 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
     repo.write(".gitleaks.toml", "")
     repo.write(
         ".config/blueprint.toml",
-        f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the next a2kay change"\n'
+        f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "moves with the next acme change"\n'
         f'since = "2026-12-01"\nuntil = "2026-12-31"\n',
     )
     row = _row(repo)
@@ -181,7 +181,7 @@ def test_a_json_dclintrc_is_still_a_plain_git_mv(repo: Repo) -> None:
     assert "git mv .dclintrc .config/dclintrc.json" in _row(repo).remediation
 
 
-# --- shelf-nbmm.94 (fda-docs-agent item 28): the Python stack in backend/ keeps its caches in the repo's `.cache/` -------------
+# --- shelf-nbmm.94: the Python stack in backend/ keeps its caches in the repo's `.cache/` -------------
 
 
 def _backend(repo: Repo, ruff: str, coverage: str) -> None:

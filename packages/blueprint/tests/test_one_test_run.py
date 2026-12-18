@@ -1,4 +1,4 @@
-"""`gate.one-test-run` (shelf-nbmm.91, fda-docs-agent item 30): a second pytest under `check-extra` runs the suite twice."""
+"""`gate.one-test-run` (shelf-nbmm.91, consumer item 30): a second pytest under `check-extra` runs the suite twice."""
 
 from __future__ import annotations
 

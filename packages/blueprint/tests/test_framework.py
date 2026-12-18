@@ -147,7 +147,7 @@ def test_a_declared_framework_is_judged_even_when_nothing_is_detected(repo: Repo
     assert "framework.mcp.profile" in _rows(repo)
 
 
-def _a2kay_shaped(repo: Repo) -> None:
+def _app_shaped(repo: Repo) -> None:
     _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]')
     repo.write("uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
@@ -162,8 +162,8 @@ def _a2kay_shaped(repo: Repo) -> None:
     repo.write("justfile", "check:\n\tuv run pytest\n")
 
 
-def test_a_repo_shaped_like_a2kay_passes_the_configured_roles(repo: Repo) -> None:
-    _a2kay_shaped(repo)
+def test_a_repo_shaped_like_app_passes_the_configured_roles(repo: Repo) -> None:
+    _app_shaped(repo)
     rows = _rows(repo)
     for role in ("framework-version", "project-hygiene", "build", "tests", "surface-integrity"):
         assert rows[f"framework.mcp.{role}"][0] is Verdict.PASSING, role
@@ -171,8 +171,8 @@ def test_a_repo_shaped_like_a2kay_passes_the_configured_roles(repo: Repo) -> Non
 
 
 def test_the_rendered_test_step_counts_as_running_pytest_for_the_mcp_rows(repo: Repo) -> None:
-    # The standard step is `uv run blueprint gate test`, which runs pytest without the word (a2kay, 2026-11-23).
-    _a2kay_shaped(repo)
+    # The standard step is `uv run blueprint gate test`, which runs pytest without the word (a consumer, 2026-11-23).
+    _app_shaped(repo)
     repo.write("justfile", "check:\n\tuv run blueprint gate test\n")
     rows = _rows(repo)
     for role in ("build", "tests", "surface-integrity"):
@@ -180,7 +180,7 @@ def test_the_rendered_test_step_counts_as_running_pytest_for_the_mcp_rows(repo: 
 
 
 def test_the_mcp_rows_still_fail_when_the_gate_runs_no_tests(repo: Repo) -> None:
-    _a2kay_shaped(repo)
+    _app_shaped(repo)
     repo.write("justfile", "check:\n\ttrue\n")
     rows = _rows(repo)
     for role in ("build", "tests", "surface-integrity"):
@@ -188,7 +188,7 @@ def test_the_mcp_rows_still_fail_when_the_gate_runs_no_tests(repo: Repo) -> None
 
 
 def test_a_server_without_a_tool_list_snapshot_is_not_set_up(repo: Repo) -> None:
-    _a2kay_shaped(repo)
+    _app_shaped(repo)
     (repo.root / "tests/contracts/tools.snapshot.json").unlink()
     assert _rows(repo)["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP
 
@@ -236,8 +236,8 @@ def test_unitys_library_cache_is_not_walked_but_a_folder_named_library_elsewhere
 
 
 def test_reading_initialize_result_without_asserting_the_protocol_version_is_not_set_up(repo: Repo) -> None:
-    # a2kay (shelf-n6i): tests read .instructions and serverInfo.version off initialize_result; none asserted protocolVersion.
-    _a2kay_shaped(repo)
+    # a consumer (shelf-n6i): tests read .instructions and serverInfo.version off initialize_result; none asserted protocolVersion.
+    _app_shaped(repo)
     repo.write("tests/test_server.py", "async def t(c):\n    r = await c.initialize_result\n    assert r.instructions\n")
     verdict, evidence = _rows(repo)["framework.mcp.framework-version"]
     assert verdict is Verdict.NOT_SET_UP
@@ -258,8 +258,8 @@ forbidden_modules = ["fastmcp", "mcp"]
 
 
 def test_the_mcp_architecture_row_wants_a_contract_keeping_the_framework_out_of_the_core(repo: Repo) -> None:
-    # a2kay (shelf-pt0): the row was a blueprint gap; the standard is an import-linter forbidden contract.
-    _a2kay_shaped(repo)
+    # a consumer (shelf-pt0): the row was a blueprint gap; the standard is an import-linter forbidden contract.
+    _app_shaped(repo)
     verdict, evidence = _rows(repo)["framework.mcp.architecture"]
     assert verdict is Verdict.NOT_SET_UP
     assert "include_external_packages" in evidence
@@ -271,8 +271,8 @@ def test_the_mcp_architecture_row_wants_a_contract_keeping_the_framework_out_of_
 def _unity_architecture(repo: Repo, root: str = "Game") -> None:
     """Everything the architecture role wants except the per-assembly compiler files."""
     _unity(repo, root)
-    repo.write(f"{root}/Assets/Scripts/Core/Lifesim.Core.asmdef", '{"noEngineReferences": true}\n')
-    repo.write(f"{root}/Assets/Scripts/Runtime/Lifesim.Runtime.asmdef", '{"references": ["Lifesim.Core"]}\n')
+    repo.write(f"{root}/Assets/Scripts/Core/Acme.Core.asmdef", '{"noEngineReferences": true}\n')
+    repo.write(f"{root}/Assets/Scripts/Runtime/Acme.Runtime.asmdef", '{"references": ["Acme.Core"]}\n')
     repo.write("Directory.Build.props", "<GlobalAnalyzerConfigFiles />\n")
     exemptions = "is_global = true\ndotnet_diagnostic.CA1822.severity = none\ndotnet_diagnostic.CA2007.severity = none\n"
     repo.write(f"{root}/Assets/Unity.globalconfig", exemptions)
@@ -299,7 +299,7 @@ def test_unity_strict_compile_passes_with_a_csc_rsp_beside_every_project_asmdef(
 
 
 def test_unity_analyzer_props_in_the_project_folder_count_when_the_repo_root_props_hold_none(repo: Repo) -> None:
-    # shelf-eyz: lifesim scopes the analyzers in client/Directory.Build.props and keeps the root one free of Unity settings.
+    # shelf-eyz: a consumer scopes the analyzers in client/Directory.Build.props and keeps the root one free of Unity settings.
     _unity_architecture(repo)
     repo.write("Directory.Build.props", "<Project><PropertyGroup><LangVersion>14</LangVersion></PropertyGroup></Project>\n")
     repo.write("Game/Directory.Build.props", "<GlobalAnalyzerConfigFiles />\n")
@@ -355,7 +355,7 @@ def _hygiene(repo: Repo) -> tuple[Verdict, str]:
 
 
 def test_unity_ignores_in_the_project_folders_own_gitignore_count(repo: Repo) -> None:
-    # lifesim keeps client/.gitignore with Library/ and UserSettings/; the repo-root .gitignore has none of them.
+    # a consumer keeps client/.gitignore with Library/ and UserSettings/; the repo-root .gitignore has none of them.
     _unity(repo, "client")
     repo.write(".gitignore", "*.log\n")
     repo.write("client/.gitignore", "/[Ll]ibrary/\n/[Uu]ser[Ss]ettings/\n")
@@ -371,8 +371,8 @@ def test_unity_ignores_missing_everywhere_still_fail(repo: Repo) -> None:
 # --- shelf-meqv: the Python stack in backend/ (ADR 0034) ----------------------------------------------------------------------
 
 
-def _a2kay_in_backend(repo: Repo) -> None:
-    """`_a2kay_shaped`, with every file the mcp rows read moved into backend/ and a frontend/ beside it."""
+def _app_in_backend(repo: Repo) -> None:
+    """`_app_shaped`, with every file the mcp rows read moved into backend/ and a frontend/ beside it."""
     _mcp(repo, dependency=_WITH_VERBS + '\n[tool.ruff.lint]\nselect = ["T20"]', root="backend")
     repo.write("backend/uv.lock", '[[package]]\nname = "fastmcp"\n')
     repo.write(
@@ -389,14 +389,14 @@ def _a2kay_in_backend(repo: Repo) -> None:
 
 
 def test_the_mcp_rows_read_the_python_folder_when_the_server_is_in_backend(repo: Repo) -> None:
-    _a2kay_in_backend(repo)
+    _app_in_backend(repo)
     rows = _rows(repo)
     for role in ("framework-version", "project-hygiene", "build", "tests", "surface-integrity"):
         assert rows[f"framework.mcp.{role}"][0] is Verdict.PASSING, (role, rows[f"framework.mcp.{role}"])
 
 
 def test_the_mcp_architecture_row_reads_backends_pyproject(repo: Repo) -> None:
-    _a2kay_in_backend(repo)
+    _app_in_backend(repo)
     repo.write(
         "backend/pyproject.toml",
         '[project]\nname = "demo"\nversion = "0"\n' + _DEPENDS + "\n[tool.importlinter]\ninclude_external_packages = true\n"
@@ -407,7 +407,7 @@ def test_the_mcp_architecture_row_reads_backends_pyproject(repo: Repo) -> None:
 
 
 def test_the_mcp_rows_in_backend_still_fail_when_the_files_are_missing(repo: Repo) -> None:
-    _a2kay_in_backend(repo)
+    _app_in_backend(repo)
     (repo.root / "backend/tests/contracts/tools.snapshot.json").unlink()
     (repo.root / "backend/uv.lock").unlink()
     rows = _rows(repo)
@@ -415,6 +415,6 @@ def test_the_mcp_rows_in_backend_still_fail_when_the_files_are_missing(repo: Rep
 
 
 def test_a_server_that_does_not_declare_its_tools_with_verbs_is_not_set_up(repo: Repo) -> None:
-    _a2kay_shaped(repo)
+    _app_shaped(repo)
     repo.write("pyproject.toml", '[project]\nname = "demo"\nversion = "0"\n' + _DEPENDS + '\n[tool.ruff.lint]\nselect = ["T20"]')
     assert _rows(repo)["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP

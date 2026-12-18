@@ -249,7 +249,7 @@ def test_one_compose_file_in_a_python_repo_is_the_full_compose_stack(repo: Repo)
 
 
 def test_an_ignored_script_is_not_a_shell_stack(repo: Repo) -> None:
-    # a2kay 2026-10-12: two macOS-only, hand-run scripts; an ignore naming a file (not a folder) must hold.
+    # a consumer, 2026-10-12: two macOS-only, hand-run scripts; an ignore naming a file (not a folder) must hold.
     repo.write_executable("packaging/macos/build_app.sh", _LONG)
     reason = 'reason = "macOS-only tool the owner runs by hand"\nexpires = 2099-01-01\n'
     repo.write(".config/blueprint.toml", f'[[profile.ignore]]\npath = "packaging/macos/build_app.sh"\n{reason}')
@@ -373,7 +373,7 @@ _IMAGES_LOOP = (
 
 
 def test_the_rendered_images_loop_builds_a_dockerfile_wherever_it_sits(repo: Repo) -> None:
-    # blueprint 0.25.0 on a2kay: deploy/Dockerfile read as "nothing builds" because only a glob accident covered a root Dockerfile.
+    # blueprint 0.25.0 on a consumer: deploy/Dockerfile read as "nothing builds" because only a glob accident covered a root Dockerfile.
     repo.write("deploy/Dockerfile", "FROM python:3.12-slim\n")
     repo.write("justfile", _IMAGES_LOOP)
     assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.PASSING

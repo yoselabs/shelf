@@ -1,8 +1,8 @@
-"""The a2kay layout (backend/ + frontend/, images, workflows) renders, resolves in just, and passes every just row (shelf-sxo1).
+"""The two-codebase layout (backend/ + frontend/, images, workflows) renders, resolves in just, and passes every just row (shelf-sxo1).
 
-a2kay itself fails these rows today for one reason: its `.config/blueprint/*.just` were rendered by blueprint 0.27 (flat `ui-*`, shebang
+a repo using it fails these rows today for one reason: its `.config/blueprint/*.just` were rendered by blueprint 0.27 (flat `ui-*`, shebang
 recipes, no `set minimum-version`). This fixture is what a fresh `blueprint gate render` writes for that layout; if it passes, every
-finding on a2kay that comes from an old render is the consumer's to re-render, not the row's to fix.
+finding on such a consumer that comes from an old render is the consumer's to re-render, not the row's to fix.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ ROWS = (
 )
 
 
-def _a2kay(repo: Repo) -> None:
+def _two_codebase(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", '[project]\nname = "a"\nversion = "0"\nrequires-python = ">=3.12"\n')
     repo.write("backend/uv.lock", "version = 1\n")
     repo.write("frontend/package.json", '{"name":"web","scripts":{"test":"vitest run"},"devDependencies":{"vitest":"1"}}')
@@ -51,8 +51,8 @@ def _a2kay(repo: Repo) -> None:
 
 
 @needs_just
-def test_the_a2kay_layout_resolves_in_just_and_its_check_dry_runs(repo: Repo) -> None:
-    _a2kay(repo)
+def test_the_two_codebase_layout_resolves_in_just_and_its_check_dry_runs(repo: Repo) -> None:
+    _two_codebase(repo)
     listed = subprocess.run(["just", "--list", "--list-submodules"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert listed.returncode == 0, listed.stderr
     assert "frontend" in listed.stdout
@@ -61,8 +61,8 @@ def test_the_a2kay_layout_resolves_in_just_and_its_check_dry_runs(repo: Repo) ->
 
 
 @needs_just
-def test_a_fresh_render_of_the_a2kay_layout_passes_every_just_row(repo: Repo) -> None:
-    _a2kay(repo)
+def test_a_fresh_render_of_the_two_codebase_layout_passes_every_just_row(repo: Repo) -> None:
+    _two_codebase(repo)
     rows = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}
     failing = {
         row: f"{rows[row].verdict.value}: {rows[row].evidence}" for row in ROWS if row in rows and rows[row].verdict is Verdict.FAILING

@@ -139,7 +139,7 @@ def test_a_role_with_no_config_is_not_set_up_and_says_what_to_install(repo: Repo
     [(False, Verdict.NOT_SET_UP), (True, Verdict.FAILING)],
 )
 def test_a_red_row_from_a_provisional_profile_is_the_owners_to_fix(repo: Repo, configured: bool, verdict: Verdict) -> None:
-    # shelf-fkx: provisional recipes applied on a blanket yes broke lifesim clones (shelf-o5a) and packages (shelf-ir7).
+    # shelf-fkx: provisional recipes applied on a blanket yes broke consumer clones (shelf-o5a) and packages (shelf-ir7).
     _dotnet_repo(repo)
     if configured:
         repo.write(".config/dotnet-tools.json", '{"tools": {"csharpier": {"version": "1.3.0"}}}')
@@ -264,7 +264,7 @@ def _gate_with_cov(repo: Repo, recipe: str, *, pyproject: str = _PYPROJECT) -> N
     ],
 )
 def test_coverage_py_floor_on_the_command_line_counts_as_a_floor(repo: Repo, recipe: str) -> None:
-    # a2kay: pytest-cov breaks duckdb's lazy C-extension import, so the floor is coverage.py's own.
+    # a consumer: pytest-cov breaks duckdb's lazy C-extension import, so the floor is coverage.py's own.
     _gate_with_cov(repo, recipe)
     assert _rows(repo)["stack.python-uv.coverage"][0] is Verdict.PASSING
 
@@ -313,7 +313,7 @@ def test_the_profile_row_names_the_file_that_set_the_stack(repo: Repo) -> None:
 
 
 def test_a_global_json_a_second_dotnet_install_cannot_satisfy_fails_naming_both(repo: Repo) -> None:
-    # lifesim: pinned the PATH install's 10.0.301 latestPatch; Godot's editor used 10.0.401 and its build exited 155.
+    # a consumer: pinned the PATH install's 10.0.301 latestPatch; Godot's editor used 10.0.401 and its build exited 155.
     _dotnet_repo(repo)
     _two_installs(repo, on_path="10.0.301", elsewhere="10.0.401")
     verdict, evidence, _ = _rows(repo)["stack.dotnet.toolchain"]
@@ -398,7 +398,7 @@ def test_dotnet_coverage_floor_run_by_the_gate_passes(repo: Repo) -> None:
     ("collector", "verdict"), [(_COVERLET, Verdict.PASSING), (_MS_COVERAGE, Verdict.PASSING), ("", Verdict.NOT_SET_UP)]
 )
 def test_dotnet_coverage_accepts_either_collector(repo: Repo, collector: str, verdict: Verdict) -> None:
-    # lifesim measured Microsoft.Testing.Extensions.CodeCoverage against coverlet.MTP: same coverage, faster (owner ruling 2026-10-29).
+    # a consumer measured Microsoft.Testing.Extensions.CodeCoverage against coverlet.MTP: same coverage, faster (owner ruling 2026-10-29).
     _coverage_files(repo, collector)
     repo.write("justfile", "check: coverage\ncoverage:\n    python3 tools/check_coverage.py cov/Summary.json coverage-floor.json\n")
     assert _rows(repo)["stack.dotnet.coverage"][0] is verdict
@@ -413,7 +413,7 @@ def test_dotnet_coverage_collector_alone_passes_without_a_floor(repo: Repo) -> N
 
 
 def test_a_role_nothing_configures_and_the_gate_never_runs_is_not_set_up(repo: Repo) -> None:
-    # homelab (shelf-8bi): no deptry anywhere, yet the row read "deptry set up, but the gate never runs it".
+    # a consumer (shelf-8bi): no deptry anywhere, yet the row read "deptry set up, but the gate never runs it".
     _python_repo(repo)
     verdict, evidence, _ = _rows(repo)["stack.python-uv.dependencies"]
     assert verdict is Verdict.NOT_SET_UP
@@ -435,7 +435,7 @@ _HOOKS = """repos:
 
 
 def test_checks_a_make_gate_runs_through_pre_commit_count_as_run(repo: Repo) -> None:
-    # homelab (shelf-0kz): `make check` -> `make lint` -> `pre-commit run --all-files`; every tool lives in the hook config.
+    # a consumer (shelf-0kz): `make check` -> `make lint` -> `pre-commit run --all-files`; every tool lives in the hook config.
     _python_repo(repo)
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")
     repo.write(".pre-commit-config.yaml", _HOOKS)
@@ -455,7 +455,7 @@ def test_a_hook_config_the_gate_never_runs_counts_for_nothing(repo: Repo) -> Non
 
 
 def test_an_unpinned_nix_image_fails_the_nix_toolchain(repo: Repo) -> None:
-    # homelab (shelf-2hs): tools/check-host.sh ran `nixos/nix:latest`, which the row's own statement forbids.
+    # a consumer (shelf-2hs): tools/check-host.sh ran `nixos/nix:latest`, which the row's own statement forbids.
     repo.write("hosts/bee/flake.nix", "{ }")
     repo.write("hosts/bee/flake.lock", "{}")
     repo.write("justfile", "check:\n    nix flake lock --no-update-lock-file path:hosts/bee\n")
@@ -467,7 +467,7 @@ def test_an_unpinned_nix_image_fails_the_nix_toolchain(repo: Repo) -> None:
 
 
 def test_pyrefly_must_not_read_ignore_files(repo: Repo) -> None:
-    # homelab: in a worktree under .claude/worktrees/ (excluded by .git/info/exclude) pyrefly matched no file and passed.
+    # a consumer: in a worktree under .claude/worktrees/ (excluded by .git/info/exclude) pyrefly matched no file and passed.
     _python_repo(repo)
     repo.write("pyproject.toml", _PYPROJECT + '\n[tool.pyrefly]\npreset = "strict"\n')
     verdict, evidence, _ = _rows(repo)["stack.python-uv.types"]
