@@ -159,8 +159,8 @@ class Steps:
             restored.add(name)
             try:
                 self.restored.append(self.restore_file(name))
-            except (OSError, PrepareError) as error:
-                errors.append(OSError(f"unknown state: {name}; restore failed: {error}"))
+            except (OSError, PrepareError, KeyboardInterrupt) as error:
+                errors.append(OSError(f"unknown state: {name}; restore failed: {type(error).__name__}: {error}"))
         return [*errors, *self.restore_directories()]
 
     def restore_directories(self) -> list[Exception]:
@@ -303,10 +303,10 @@ def _steps_lock_owner(repo: Path, folder: Path) -> Path:
         workspace = _steps_workspace_definition(candidate)
         if workspace is not None:
             return candidate.relative_to(repo) if _steps_workspace_contains(candidate, project, workspace) else folder
-        if candidate != project and "project" in _steps_manifest(candidate / "pyproject.toml"):
-            return folder
         if fallback is None and (candidate / uv_tool.LOCK).is_file():
             fallback = candidate.relative_to(repo)
+        if candidate != project and "project" in _steps_manifest(candidate / "pyproject.toml"):
+            return folder if standalone or fallback is None else fallback
     return fallback if fallback is not None and not standalone else folder
 
 

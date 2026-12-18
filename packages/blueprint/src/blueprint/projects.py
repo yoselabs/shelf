@@ -137,7 +137,7 @@ def locate(path: Path, env: Mapping[str, str]) -> tuple[Path, str]:
             check=True,
             timeout=30,
             env=without_git_location(env),
-        ).stdout.strip()
+        ).stdout.rstrip("\n")  # a folder name may end in whitespace: only git's own newline goes
     except (OSError, subprocess.SubprocessError):
         return here, "."
     root = type(here)(top).resolve()

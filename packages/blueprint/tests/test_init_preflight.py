@@ -392,3 +392,62 @@ def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, 
     assert ".config/pre-commit-config.yaml" in out
     assert "git hooks FAILED:" in out
     assert "timed out" in out
+
+
+def test_state_move_is_reported_when_a_later_step_refuses(
+    setup_repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup_repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
+
+    def refuse(*args: object, **kwargs: object) -> list[str]:
+        message = "injected later failure"
+        raise ValueError(message)
+
+    monkeypatch.setattr(init, "_apply", refuse)
+    assert apply_plan(setup_repo.root, setup_repo.env, hooks=False, beads=False) == 2
+    error = capsys.readouterr().err
+    assert "injected later failure" in error
+    assert "docs/blueprint/blueprint.toml -> .config/blueprint.toml" in error
+    assert (setup_repo.root / ".config/blueprint.toml").is_file()
+
+
+def test_beads_git_failure_reports_the_files_already_written(setup_repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = setup_repo.bin_dir / "bd"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+
+    def unresolvable(*args: object, **kwargs: object) -> object:
+        message = "cannot resolve git hooks: injected"
+        raise ValueError(message)
+
+    monkeypatch.setattr(init.init_hooks, "git_query", unresolvable)
+    written = init.write_plan(setup_repo.root, setup_repo.env, frozenset(), SettingsConfig(beads=True, no_hooks=True))
+    assert isinstance(written, list)
+    assert any(path.endswith("base.just") for path in written)
+    assert any(line.startswith("beads FAILED:") and "injected" in line for line in written)
+
+
+def _fake_git(common_dir: str, *, config_code: int = 1, common_code: int = 0) -> object:
+    def query(repo: Path, env: Mapping[str, str], argv: list[str]) -> subprocess.CompletedProcess[str]:
+        if "--is-inside-work-tree" in argv:
+            return subprocess.CompletedProcess(argv, 0, "true\n", "")
+        if "config" in argv:
+            return subprocess.CompletedProcess(argv, config_code, "", "config exploded")
+        return subprocess.CompletedProcess(argv, common_code, common_dir, "common exploded")
+
+    return query
+
+
+@pytest.mark.parametrize(("config_code", "common_code", "command"), [(2, 0, "git config"), (1, 2, "git rev-parse --git-common-dir")])
+def test_hook_resolution_errors_name_the_failed_command(
+    setup_repo: Repo, monkeypatch: pytest.MonkeyPatch, config_code: int, common_code: int, command: str
+) -> None:
+    monkeypatch.setattr(init.init_hooks, "git_query", _fake_git("", config_code=config_code, common_code=common_code))
+    with pytest.raises(ValueError, match="cannot resolve git hooks") as raised:
+        init.init_hooks.hooks_directory(setup_repo.root, setup_repo.env)
+    assert command in str(raised.value)
+
+
+def test_hooks_directory_keeps_whitespace_in_the_git_reported_path(setup_repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(init.init_hooks, "git_query", _fake_git("padded \n"))
+    assert init.init_hooks.hooks_directory(setup_repo.root, setup_repo.env) == setup_repo.root / "padded " / "hooks"

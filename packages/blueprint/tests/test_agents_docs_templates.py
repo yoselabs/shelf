@@ -13,7 +13,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, plan, render, report, runner, template
+from blueprint import agents_docs, render, report, runner, template
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import END, LEGACY_HEADER, VALUES
@@ -26,25 +26,22 @@ if TYPE_CHECKING:
 
 
 def _reported(root: Path, command: tuple[str, ...]) -> str:
-    """What the removed `blueprint check`/`plan` printed, from the report functions they called."""
+    """What the removed `blueprint check` printed, from the report functions it called."""
     result = runner.run(root)
-    json_ = "--json" in command
-    if command[0] == "plan":
-        return plan.as_json(result) if json_ else plan.text(result)
-    if json_:
+    if "--json" in command:
         return report.as_json(result)
     return report.gate(result) if "--brief" in command else report.markdown(result)
 
 
 @pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json"), ("plan",), ("plan", "--json")])
-def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdicts(
+@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json")])
+def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     unavailable: str,
     command: tuple[str, ...],
 ) -> None:
-    """shelf-nbmm.21: the audit and plan retain the exact template diagnostic, with no new checkpoint."""
+    """shelf-nbmm.21: the audit retains the exact template diagnostic, with no new checkpoint."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root, values=VALUES + "\n[plugins]\nbeads = false\n")
@@ -83,7 +80,7 @@ def test_check_and_plan_name_unavailable_agent_templates_without_changing_verdic
         assert "agent-doc templates unavailable:" not in output
 
 
-@pytest.mark.parametrize("command", [("check",), ("check", "--json"), ("check", "--brief"), ("plan",), ("plan", "--json")])
+@pytest.mark.parametrize("command", [("check",), ("check", "--json"), ("check", "--brief")])
 @pytest.mark.parametrize("unreadable", ["utf-8", "permission", "directory"])
 def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, command: tuple[str, ...], unreadable: str) -> None:
     """shelf-nbmm.21: template notices cannot bypass the checkpoint crash guard."""
@@ -136,7 +133,7 @@ def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monk
         manifest.chmod(mode)
 
 
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json"), ("plan", "--json")])
+@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json")])
 @pytest.mark.parametrize("broken", ["agents-md-block.md", "agents"])
 def test_template_read_failures_name_templates_in_reports(
     tmp_path: Path,

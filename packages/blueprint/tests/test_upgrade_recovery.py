@@ -119,6 +119,22 @@ def test_symlinked_agents_is_explicitly_refused_before_writes(
     assert (tmp_path / "pyproject.toml").read_bytes() == original
 
 
+def test_linked_justfile_is_refused_before_lock_and_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], recovery_plan: MigrationPlan
+) -> None:
+    held = tmp_path / "held.just"
+    held.write_text("# owner recipes\n")
+    (tmp_path / "justfile").symlink_to(held)
+    original = (tmp_path / "pyproject.toml").read_bytes()
+    calls: list[object] = []
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: calls.append(args))
+    assert upgrade.command(tmp_path, recovery_plan.digest, as_json=False, no_git_check=True, env={}) == 2
+    assert "justfile" in capsys.readouterr().err
+    assert not calls
+    assert held.read_text() == "# owner recipes\n"
+    assert (tmp_path / "pyproject.toml").read_bytes() == original
+
+
 def test_restore_skips_identical_read_only_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     held = tmp_path / "held.just"
     held.write_bytes(b"# unchanged\r\n")
@@ -191,17 +207,19 @@ def test_targets_discovered_after_patch_are_backed_up_before_render(
     if existing:
         generated.write_bytes(b"# original generated file\r\n")
     ready = False
+    synced = False
     capture = upgrade_steps.Steps.capture
 
     def fake_step(argv: tuple[str, ...], **kwargs: object) -> None:
-        nonlocal ready
-        if argv[1] == "sync" and stage == "sync":
-            ready = True
+        nonlocal ready, synced
+        if argv[1] == "sync":
+            synced = True
+            ready = ready or stage == "sync"
 
     def changing_capture(self: upgrade_steps.Steps, names: tuple[str, ...]) -> None:
         nonlocal ready
         capture(self, names)
-        if "AGENTS.md" in names and stage == "capture":
+        if "AGENTS.md" in names and stage == "capture" and synced:
             ready = True
 
     def target_after_patch(repo: Path) -> dict[str, str]:

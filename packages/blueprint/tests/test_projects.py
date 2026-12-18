@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from typing import TYPE_CHECKING
 
-from blueprint.projects import discover
+from blueprint.projects import discover, locate
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _PYPROJECT = '[project]\nname = "{name}"\nversion = "0"\n'
@@ -84,3 +88,11 @@ def test_a_path_the_repo_declared_throwaway_is_not_a_project(repo: Repo) -> None
     _py(repo, "backend/")
     _py(repo, "scratch/")
     assert [p.folder for p in discover(repo.root, skip=("scratch",))] == ["backend"]
+
+
+def test_locate_keeps_trailing_whitespace_of_the_top_level_folder(tmp_path: Path) -> None:
+    root = tmp_path / "padded "
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=30)
+    (root / "sub").mkdir()
+    assert locate(root / "sub", dict(os.environ)) == (root.resolve(), ".")

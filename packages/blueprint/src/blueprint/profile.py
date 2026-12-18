@@ -33,9 +33,11 @@ from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
+    as_list,
     is_skipped,
     override_toml,
     python_folder,
+    toml_table,
     walk,
 )
 from blueprint.module_decl import Module, load_modules
@@ -398,12 +400,12 @@ _NOT_SOURCE = SKIP_DIRS | {"tests", "test"}
 def _runtime_dependencies(pyproject: Path) -> set[str]:
     """Normalized (PEP 503) names in [project] dependencies and optional-dependencies; dev groups are left out."""
     try:
-        project = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {})
+        project = toml_table(tomllib.loads(pyproject.read_text(encoding="utf-8")), "project")
     except (tomllib.TOMLDecodeError, OSError):
         return set()
-    specs = list(project.get("dependencies", []))
-    for extra in project.get("optional-dependencies", {}).values():
-        specs += extra
+    specs = list(as_list(project.get("dependencies")))
+    for extra in toml_table(project, "optional-dependencies").values():
+        specs += as_list(extra)
     names = (re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(spec).strip()) for spec in specs)
     return {canonical_name(m.group()) for m in names if m}
 
@@ -440,7 +442,7 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
     pyproject = repo / (python_folder(repo, skip) or ".") / "pyproject.toml"
     if pyproject.is_file():
         data = tomllib.loads(pyproject.read_text())
-        if "workspace" in data.get("tool", {}).get("uv", {}) and not data.get("project", {}).get("scripts"):
+        if "workspace" in toml_table(data, "tool", "uv") and not toml_table(data, "project").get("scripts"):
             return "library"
     if (repo / "package.json").is_file():
         manifest = package_json(repo / "package.json")
