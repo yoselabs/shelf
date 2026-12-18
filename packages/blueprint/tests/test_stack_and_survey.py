@@ -43,16 +43,23 @@ def test_a_role_configured_and_run_by_the_gate_passes(repo: Repo) -> None:
     assert rows["stack.python-uv.toolchain"][0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("ruff", ['uv tool run "ruff@$(just pin ruff)"', "uv tool run ruff@0.9.1", "uvx ruff@0.9.1"])
+@pytest.mark.parametrize("ruff", ["uv run --locked ruff", "uv run ruff", "ruff"])
 @pytest.mark.parametrize(("role", "args"), [("linter", "check"), ("formatter", "format --check")])
 @pytest.mark.parametrize(("prefix", "verdict"), [("", Verdict.PASSING), ("# ", Verdict.FAILING), ("echo ", Verdict.FAILING)])
-def test_pinned_ruff_counts_only_when_the_gate_runs_it(
-    repo: Repo, *, ruff: str, role: str, args: str, prefix: str, verdict: Verdict
-) -> None:
+def test_ruff_counts_only_when_the_gate_runs_it(repo: Repo, *, ruff: str, role: str, args: str, prefix: str, verdict: Verdict) -> None:
     _python_repo(repo)
     repo.write("justfile", "")
     repo.write("justfile", f"check:\n    {prefix}{ruff} {args} .\n    true\n")
     assert _rows(repo)[f"stack.python-uv.{role}"][0] is verdict
+
+
+@pytest.mark.parametrize("ruff", ['uv tool run "ruff@$(just pin ruff)"', "uv tool run ruff@0.9.1", "uvx ruff@0.9.1"])
+@pytest.mark.parametrize(("role", "args"), [("linter", "check"), ("formatter", "format --check")])
+def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruff: str, role: str, args: str) -> None:
+    """Owner 2026-12-18 (.17): ruff is a locked dev dependency; `uv tool run` and `uvx` write uv's global tool dir."""
+    _python_repo(repo)
+    repo.write("justfile", f"check:\n    {ruff} {args} .\n    true\n")
+    assert _rows(repo)[f"stack.python-uv.{role}"][0] is Verdict.FAILING
 
 
 @pytest.mark.parametrize("config_path", ["pyproject.toml", "ruff.toml", ".ruff.toml"])

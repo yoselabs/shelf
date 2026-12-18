@@ -110,3 +110,39 @@ files = [".prettierrc", ".prettierrc.*", "prettier.config.*", ".prettierignore"]
 node-deps = ["prettier", "prettier-plugin-*"]
 patterns = ['(?<![\w-])prettier\b']
 fix = "`blueprint apply tools.biome-only` (dry run first): remove prettier and its plugins, delete the prettier config, install `@biomejs/biome` with a biome.json; then replace each `prettier` recipe line with `biome ci .`"
+
+[[family]]
+id = "locked-tools"
+statement = "a Python stack runs its tools from the lock: no gate recipe fetches one through uv tool run, uvx, pipx, npx or pnpm dlx"
+required = "a locked dev dependency"
+stacks = ["python", "python-uv"]
+
+[[family.tool]]
+name = "uv tool run"
+patterns = ['(?<![\w-])uv tool run\b']
+fix = "`uv add --dev <tool>==<version>` and run `uv run --locked <tool>`: the lock pins it, the run writes nothing global and needs no network"
+
+[[family.tool]]
+name = "uvx"
+patterns = ['(?<![\w-])uvx\b']
+fix = "`uv add --dev <tool>==<version>` and run `uv run --locked <tool>`: uvx fetches into uv's global cache at gate time"
+
+[[family.tool]]
+name = "uv tool install"
+patterns = ['(?<![\w-])uv tool install\b']
+fix = "`uv add --dev <tool>==<version>` and run `uv run --locked <tool>`: an install in a recipe writes the machine, not the repo"
+
+[[family.tool]]
+name = "pipx"
+patterns = ['(?<![\w-])pipx (?:run|install)\b']
+fix = "`uv add --dev <tool>==<version>` and run `uv run --locked <tool>`"
+
+[[family.tool]]
+name = "npx"
+patterns = ['(?<![\w-])npx\b']
+fix = "a JS tool in a Python repo is a devDependency of a tooling package.json: `pnpm add -D <tool>` and run `pnpm exec <tool>`; then `uv run --locked` stays for Python tools"
+
+[[family.tool]]
+name = "pnpm dlx"
+patterns = ['(?<![\w-])pnpm dlx\b']
+fix = "`pnpm add -D <tool>` in the tooling package.json and run `pnpm exec <tool>`"
