@@ -130,6 +130,8 @@ included), then the stack's sync and `bd bootstrap`; after a pin bump, `just too
 `stack.tools-installed` checks this machine's versions in the audit. Agent CLIs (codex, claude code, opencode, gemini) are never pinned: they update themselves per machine, and `stack.agent-cli-pins` flags a pin (the list is `blueprint/tools.toml`); a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not an exact pin. A repo that declares LFS patterns is also checked
 for binaries outside LFS (`gate.lfs-binaries`) and, in the audit, for this clone's LFS filter (`gate.lfs-installed`); `gate.git-config-clean` flags a stray `core.worktree` or `core.bare` in the clone's config.
 
+Blueprint advertises each tool's version as a floor exported from the shelf lock (`tools/tool_versions`). Raising a floor is a breaking event for consumers (a repo locking below it fails `stack.python-uv.locked-parity`), so a blueprint release's notes list which floors moved. `just stale-pins` (network, report only, never a gate) writes `.cache/stale-pins.md` listing floors more than one minor behind PyPI.
+
 ## 6. Migrating a gate rendered before modules and `[script]`
 
 Two changes break an older consumer on its next `blueprint gate render` or audit; neither has a fallback (the shelf keeps no backward compatibility).
