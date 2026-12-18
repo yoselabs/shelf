@@ -1,5 +1,7 @@
 # One adaptive command (bead `shelf-nbmm.115`)
 
+Status: proposed 2026-12-18, awaiting the owner's approval. The owner's own words below are direction; the table design is mine.
+
 Owner direction 2026-12-18 (verbatim on `.5` and `.115`): one command that initializes, checks and upgrades by what the repo is; every mutating command has a read-only counterpart that only prescribes; a stale repo is wiped and re-rendered; the only non-compliance is an exception with a reason; a hand-edited rendered file is never overwritten silently.
 
 ## The pair
