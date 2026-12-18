@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 _JUST_HEADER = "# rendered by `blueprint gate render`"
+LEGACY_PART = "legacy part, cannot tell an edit from an update"
 _JUST_HASH = re.compile(rf"{re.escape(_JUST_HEADER)} sha256=([0-9a-f]{{16}}): never edit")
 
 
@@ -74,7 +75,7 @@ def _just_refusal(repo: Path, name: str, expected: str | None) -> str | None:
     base_paths = {f"{parts_folder.FOLDER}/base.just", f"{parts_folder.LEGACY}/base.just"}
     if name in base_paths and expected is not None and current in _former_bodies():
         return None
-    return f"{name}: legacy part, cannot tell an edit from an update; reconcile then render; {_part_recovery(name)}"
+    return f"{name}: {LEGACY_PART}; reconcile then render; {_part_recovery(name)}"
 
 
 def part_refusals(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> dict[str, str]:
@@ -98,6 +99,11 @@ def part_refusals(repo: Path, rendered: dict[str, str], present: Iterable[str]) 
         elif reason := _just_refusal(repo, name, rendered.get(twin)):
             refused[name] = reason
     return refused
+
+
+def legacy_parts(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> list[str]:
+    """The parts with no header and no known former body: provenance unknown, so only the owner's approved plan may replace them."""
+    return sorted(name for name, reason in part_refusals(repo, rendered, present).items() if LEGACY_PART in reason)
 
 
 def stale_parts(rendered: dict[str, str], present: Iterable[str]) -> list[str]:

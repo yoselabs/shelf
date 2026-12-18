@@ -39,6 +39,12 @@ def _python(repo: Repo) -> None:
     repo.commit()
 
 
+def test_a_failing_row_keeps_the_state_from_being_current() -> None:
+    assert status.classify(has_state=True, writes=[], drift=[], failing=["gate.one-command"]) == "failing"
+    assert status.classify(has_state=True, writes=["x"], drift=[], failing=["gate.one-command"]) == "stale"
+    assert status.classify(has_state=False, writes=[], drift=[], failing=["gate.one-command"]) == "new"
+
+
 @pytest.mark.parametrize(
     ("has_state", "writes", "drift", "expected"),
     [
@@ -106,9 +112,9 @@ def test_the_next_line_names_a_command_or_says_nothing_to_do(repo: Repo) -> None
 
 def test_hooks_are_planned_unless_the_config_says_no_hooks(repo: Repo) -> None:
     _python(repo)
-    assert any("hook" in step for step in _build(repo).writes)
+    assert any(step.startswith("the hook") for step in _build(repo).writes)
     repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
-    assert not any("hook" in step for step in _build(repo).writes)
+    assert not any(step.startswith("the hook") for step in _build(repo).writes)
 
 
 def test_beads_are_planned_only_when_the_config_says_beads(repo: Repo) -> None:

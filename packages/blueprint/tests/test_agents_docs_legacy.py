@@ -147,6 +147,21 @@ def test_ambiguous_legacy_doc_refuses_every_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
+def test_the_refusal_names_every_blocked_doc_not_only_the_first(tmp_path: Path) -> None:
+    """ogy proof 2026-12-18: eleven legacy docs blocked, the error named one."""
+    root = tmp_path
+    (root / "AGENTS.md").write_text("<!-- blueprint:begin -->\n<!-- blueprint:end -->\n")
+    (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
+    (root / "uv.lock").write_text("")
+    render.write(root)
+    for name in ("gate.md", "testing.md"):
+        (root / "docs/agents" / name).write_text(LEGACY_HEADER + "owner's rule\n")
+    with pytest.raises(ModuleNotFoundError) as caught:
+        render.preflight(root)
+    assert "docs/agents/gate.md" in str(caught.value)
+    assert "docs/agents/testing.md" in str(caught.value)
+
+
 @pytest.mark.parametrize("missing", [False, True])
 def test_check_and_render_agree_on_legacy_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, missing: bool) -> None:
     root = _repo(tmp_path)

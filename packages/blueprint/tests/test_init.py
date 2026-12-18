@@ -311,6 +311,13 @@ def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anyth
     assert "needs:" not in again
 
 
+def test_the_needs_line_checks_the_project_folder_the_gate_names(repo: Repo) -> None:
+    """2026-12-18 (shelf-nbmm.142): backend/pyproject.toml existed and the gate runs `uv run --project backend`; the line still fired."""
+    repo.write("backend/pyproject.toml", _PYPROJECT)
+    repo.write("backend/uv.lock", "")
+    assert "needs:" not in "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
+
+
 def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT)
     repo.write("backend/uv.lock", "")

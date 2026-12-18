@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config
+from blueprint import hook_config, workspace_init
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.concerns.tools import banned
 from blueprint.model import Context
@@ -154,11 +154,38 @@ def _unset_hooks_path(ctx: Context) -> Fix | None:
     return Fix(commands=[unset, _hooks_install(ctx)], creates=_hook_config_to_write(ctx))
 
 
+_SETTINGS = ".claude/settings.json"
+
+
+def _session_start_hook(ctx: Context) -> Fix | None:
+    """The SessionStart hook that runs the workspace init (`agents.workspace-init-hook`): added to the settings the repo has, never
+    replacing what is there; a settings file of another shape is left to its owner."""
+    entry = {"hooks": [{"type": "command", "command": workspace_init.HOOK_COMMAND}]}
+    target = ctx.repo / _SETTINGS
+    if not target.is_file():
+        return Fix(creates={_SETTINGS: json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"})
+    loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
+    if (
+        not isinstance(loaded, dict)
+        or not isinstance(loaded.get("hooks", {}), dict)
+        or not isinstance(loaded.get("hooks", {}).get("SessionStart", []), list)
+    ):
+        return None
+
+    def add(text: str) -> str:
+        data = json.loads(text)
+        data.setdefault("hooks", {}).setdefault("SessionStart", []).append(entry)
+        return json.dumps(data, indent=_json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+
+    return Fix(edits={_SETTINGS: add})
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "tools.prek-only": _replace_with_prek,
     "gate.hooks-installed": _unset_hooks_path,
     "stack.node.coverage": _c8_for_a_test_script,
     "tools.biome-only": _replace_with_biome,
+    "agents.workspace-init-hook": _session_start_hook,
 }
 
 

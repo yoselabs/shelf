@@ -28,6 +28,7 @@ from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
+from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -408,10 +409,13 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen
 def setup_notes(repo: Path, env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
     """What the owner should know about the repo's setup beyond the files: a missing manifest, hooks, shelf pins, beads."""
     notes: list[str] = []
-    if not (repo / "pyproject.toml").is_file():
+    folder = python_stack_folder(repo)  # the project the rendered gate names (`uv run --project <folder>`; ADR 0034)
+    manifest = "pyproject.toml" if folder == "." else f"{folder}/pyproject.toml"
+    if not (repo / manifest).is_file():
+        run = "uv run python -m gate_runner" if folder == "." else f"uv run --project {folder} python -m gate_runner"
         notes.append(
-            "needs: the rendered gate runs `uv run python -m gate_runner` (ADR 0023) and this repo has no pyproject.toml, so "
-            f"`just check` fails with `No module named gate_runner` until a pyproject.toml pins blueprint and gate-runner at "
+            f"needs: the rendered gate runs `{run}` (ADR 0023) and this repo has no {manifest}, so "
+            f"`just check` fails with `No module named gate_runner` until a {manifest} pins blueprint and gate-runner at "
             f"{shelf_sources.snapshot_tag()}"
         )
     if not hooks:
