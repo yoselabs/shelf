@@ -275,7 +275,14 @@ def plan_steps(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, h
 
 
 def _apply(
-    repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]], *, moved: list[str], hooks: bool
+    repo: Path,
+    steps: list[str],
+    env: Mapping[str, str],
+    planned_preset: tuple[str, list[str]],
+    *,
+    moved: list[str],
+    hooks: bool,
+    taken: frozenset[str],
 ) -> list[str]:
     written = list(moved)
     text, names = planned_preset
@@ -283,7 +290,7 @@ def _apply(
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
         written.append(f"pyproject.toml ({', '.join(names)})")
     if written or any(s.startswith("the justfile") for s in steps):
-        written += render.write(repo)
+        written += render.write(repo, taken)
     if any(s.startswith("the stack's recipe") for s in steps):
         written += _write_recipes(repo, _kinds(detect(repo, load_state(repo))))
     if any(s.startswith("the .npmrc") for s in steps):
@@ -419,7 +426,7 @@ def _validate(repo: Path) -> State | int:
 
 
 def _move_and_apply(
-    repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool
+    repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool, taken: frozenset[str]
 ) -> tuple[list[str], bool, str] | int:
     try:
         planned_preset = _planned_preset(repo) if _PYTHON & set(profile.stacks) else ("", [])
@@ -430,7 +437,7 @@ def _move_and_apply(
         except OSError as exc:
             msg = f"cannot move blueprint state to {config.STATE_FILE}: {exc.strerror or exc}"
             raise ValueError(msg) from exc
-        written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks)
+        written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks, taken=taken)
     except ValueError as exc:
         sys.stderr.write(f"init: {exc}\n")
         return 2
@@ -448,6 +455,17 @@ def _report_move(*, moved: bool, source: str, repo: Path) -> None:
     if moved and config.state(repo)[0].protected:
         _out("protected: the owner must approve both state paths when running the gate:")
         _out(f"{APPROVED_ENV}={source},{config.STATE_FILE}")
+
+
+def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str]) -> list[str] | int:
+    """What `blueprint apply` writes: the `plan_steps` plan (hooks on, beads off), `taken` docs overwritten. The files, or an exit code."""
+    state = _validate(repo)
+    if isinstance(state, int):
+        return state
+    profile = detect(repo, state)
+    steps = plan_steps(repo, profile.stacks, env, hooks=True, beads=False)
+    applied = _move_and_apply(repo, steps, env, profile, hooks=True, taken=taken)
+    return applied if isinstance(applied, int) else applied[0]
 
 
 def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
@@ -476,7 +494,7 @@ def run(repo: Path, *, hooks: bool, beads: bool, env: Mapping[str, str]) -> int:
     _out(f"audit: {sum(r.verdict.is_bad for r in first.rows)} of {len(first.rows)} checkpoints not passing")
     steps = plan_steps(repo, profile.stacks, env, hooks=hooks, beads=beads)
     _out("plan: " + ("; ".join(steps) if steps else "nothing missing"))
-    applied = _move_and_apply(repo, steps, env, profile, hooks=hooks)
+    applied = _move_and_apply(repo, steps, env, profile, hooks=hooks, taken=frozenset())
     if isinstance(applied, int):
         return applied
     written, moved, source = applied

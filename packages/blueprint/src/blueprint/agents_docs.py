@@ -252,8 +252,11 @@ def drift(repo: Path) -> list[str]:
     return found
 
 
-def write(repo: Path) -> list[str]:
-    """Write each renderable doc that is missing or rendered before, remove stale ones; return what changed."""
+def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
+    """Write each renderable doc that is missing or rendered before, remove stale ones; return what changed.
+
+    `taken`: docs the owner approved overwriting after reading that they were edited by hand (`blueprint apply --approve`).
+    """
     if not agents_block.on(repo):
         return []
     texts, missing = preflight(repo)
@@ -262,7 +265,7 @@ def write(repo: Path) -> list[str]:
     for path, text in texts.items():
         target = repo / path
         current = _read_doc(repo, path)
-        if current is not None and (current == text or not _ours(current, text)):
+        if current is not None and (current == text or (path not in taken and not _ours(current, text))):
             continue
         try:
             target.parent.mkdir(parents=True, exist_ok=True)

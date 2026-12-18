@@ -443,8 +443,11 @@ def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str
     return rendered
 
 
-def write(repo: Path) -> list[str]:
-    """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest)."""
+def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
+    """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest).
+
+    `taken`: agent docs edited by hand that the owner approved overwriting.
+    """
     rendered = preflight(repo)
     (repo / FOLDER).mkdir(parents=True, exist_ok=True)
     changed: list[str] = []
@@ -478,7 +481,7 @@ def write(repo: Path) -> list[str]:
         head = "\n".join(lines).rstrip("\n") + "\n"
         justfile.write_text(head + ("\n" + existing if existing else ""))
         changed.append(justfile.name)
-    return changed + agents_block.write(repo) + agents_docs.write(repo) + values.write(repo)
+    return changed + agents_block.write(repo) + agents_docs.write(repo, taken) + values.write(repo)
 
 
 def _legacy_imports(text: str) -> str:

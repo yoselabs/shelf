@@ -64,8 +64,11 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     upg.add_argument("--approve", metavar="DIGEST", help="approve exactly this live plan digest")
     upg.add_argument("--no-git-check", action="store_true", help="unsafe: skip verification of a clean git HEAD recovery copy")
     upg.add_argument("--json", action="store_true", help="print JSON")
-    app = sub.add_parser("apply", help="show the install fix of a failing row as a diff; with --yes, make it (ADR 0042)")
-    app.add_argument("row", help="the row id, e.g. stack.node.coverage")
+    app = sub.add_parser(
+        "apply", help="write the plan `blueprint` printed (--approve DIGEST); or show one failing row's install fix as a diff (ROW, --yes)"
+    )
+    app.add_argument("row", nargs="?", help="the row id, e.g. stack.node.coverage (its install fix); or --approve for the whole plan")
+    app.add_argument("--approve", metavar="DIGEST", help="write the plan `blueprint` printed under this digest")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     app.add_argument("--yes", action="store_true", help="the owner's yes: write the files and run the commands the diff shows")
     rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
@@ -235,6 +238,11 @@ def _upgrade_verb(args: argparse.Namespace) -> int:
 
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
+    if args.approve:
+        return status.apply(root, os.environ, args.approve)
+    if not args.row:
+        sys.stderr.write("apply: pass --approve DIGEST (the digest `blueprint` printed) or a row id\n")
+        return 2
     return apply.command(root, args.row, yes=args.yes, env=os.environ)
 
 
