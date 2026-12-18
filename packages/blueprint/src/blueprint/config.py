@@ -266,6 +266,14 @@ class ValueEntry:
 
 
 @dataclass(frozen=True)
+class RatchetEntry:
+    """One `[[ratchet]]`: a name and the command (argv, no shell) whose output is the number or numbers that may only shrink."""
+
+    name: str
+    command: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ProtectedEntry:
     """One `[[protected]]`: a file (an fnmatch pattern) that judges the agent's work, what it may do to it and when it must stop."""
 
@@ -315,6 +323,7 @@ class StateConfig:
     values: tuple[ValueEntry, ...] = ()
     protected: tuple[ProtectedEntry, ...] = ()
     shared: tuple[SharedEntry, ...] = ()
+    ratchets: tuple[RatchetEntry, ...] = ()
 
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
@@ -384,6 +393,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
         tuple(ValueEntry(v.text("name"), v.text("tag"), v.text("text")) for v in t.tables("values")),
         tuple(ProtectedEntry(f.text("path"), f.text("may"), f.text("stop")) for f in t.tables("protected")),
         tuple(SharedEntry(s.text("path"), s.text("reason")) for s in t.tables("shared")),
+        tuple(RatchetEntry(r.text("name"), r.texts("command")) for r in t.tables("ratchet")),
     )
     return state, t.unknown()
 
