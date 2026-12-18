@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, hook_config
+from blueprint import gate_graph, hook_config, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 from blueprint.tools import mise as mise_tool
@@ -23,9 +23,6 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _MISE, _LOCK = mise_tool.CONFIG, mise_tool.LOCK
-# An exact version: three numbers, then anything (`4.7.2-stable`); `latest`, `1.58` or `^1` are ranges to mise.
-_EXACT = re.compile(r"^v?\d+\.\d+\.\d+")
-_TWO_PART = re.compile(r"v?\d+\.\d+")
 # PEP 440 release segments have no fixed component count. Full matching keeps selectors out of suffixes too.
 _PYTHON_EXACT = re.compile(
     r"v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
@@ -35,10 +32,8 @@ _PYTHON_EXACT = re.compile(
     r"(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?",
     re.IGNORECASE | re.ASCII,
 )
-_NUMBERS = re.compile(r"\d+(?:\.\d+)*")
-# The first x.y.z a tool prints is its own version (`bd version 1.3.1 (c1c4b642a)`, `git-lfs/3.7.1 (...; go 1.25.3)`).
-_SAID = re.compile(r"\d+\.\d+\.\d+")
-_FLOOR = re.compile(r">=\s*(\d+(?:\.\d+)*)")
+_NUMBERS = re.compile(r"[0-9]+(?:\.[0-9]+)*")
+_FLOOR = re.compile(r">=\s*([0-9]+(?:\.[0-9]+)*)")
 # A tool's mise key names its source (`github:gastownhall/beads`); these sources ship the tool under another name.
 _ALIASES = {"beads": "bd", "ripgrep": "rg"}
 # How each tool says its version, for the audit; a tool not listed here is not asked.
@@ -117,9 +112,9 @@ def exact_version(key: str, version: str) -> bool:
     """Whether a mise tool names an exact version under its ecosystem's release scheme."""
     if key.startswith(("pipx:", "uv:")):
         return _PYTHON_EXACT.fullmatch(version) is not None
-    if re.split(r"[:/]", key)[-1] in two_component() and _TWO_PART.fullmatch(version):
+    if re.split(r"[:/]", key)[-1] in two_component() and versions.is_two_part(version):
         return True
-    return _EXACT.match(version) is not None
+    return versions.is_release(version)
 
 
 def _name(key: str, spec: object) -> str:
@@ -272,14 +267,14 @@ def tools_installed(ctx: Context) -> Finding:
         if done.returncode != 0 and (complaint := _trust_complaint(done.stderr)) is not None:
             untrusted.append(f"{tool}: {complaint}")
             continue
-        said = _SAID.search(done.stdout) if done.returncode == 0 else None
+        said = versions.printed_release(done.stdout) if done.returncode == 0 else None
         if said is None:
             drift.append(f"{tool} is not installed")
         elif (floor := _FLOOR.match(pinned)) and tool in floored():
-            if _numbers(said.group()) < _numbers(floor.group(1)):
-                drift.append(f"{tool} {said.group()} (floor {floor.group()})")
-        elif _numbers(said.group()) != _numbers(pinned.removeprefix("v")):
-            drift.append(f"{tool} {said.group()} (pin {pinned})")
+            if _numbers(said) < _numbers(floor.group(1)):
+                drift.append(f"{tool} {said} (floor {floor.group()})")
+        elif _numbers(said) != _numbers(pinned.removeprefix("v")):
+            drift.append(f"{tool} {said} (pin {pinned})")
     if untrusted:
         # One untrusted config makes every mise-managed probe refuse the same way, so any not-installed
         # diagnoses beside it are the same cause misread (live run #6: three wrong remediations).

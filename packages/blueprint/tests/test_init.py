@@ -229,6 +229,21 @@ def test_mise_toml_is_written_from_the_versions_of_the_tools_on_path(repo: Repo)
     assert (repo.bin_dir / "mise.calls").read_text().splitlines()[-1] == "lock"
 
 
+def test_a_labelled_release_is_pinned_whole_not_truncated(repo: Repo) -> None:
+    _python_repo(repo)
+    _fake(repo, "uv", "uv 0.13.0-rc.1 (abc 2026-01-01)")
+    _init(repo)
+    assert tomllib.loads((repo.root / ".config" / "mise.toml").read_text())["tools"]["uv"] == "0.13.0-rc.1"
+
+
+def test_unicode_digits_or_a_bare_pair_are_no_version_to_pin(repo: Repo) -> None:
+    _python_repo(repo)
+    _fake(repo, "uv", "uv \uff10.\uff11\uff13.\uff10 and 0.13 (abc)")
+    _init(repo)
+    written = repo.root / ".config" / "mise.toml"
+    assert "uv" not in (tomllib.loads(written.read_text())["tools"] if written.exists() else {})
+
+
 def test_an_existing_mise_toml_in_dot_config_is_kept(repo: Repo) -> None:
     _python_repo(repo)
     repo.write(".config/mise.toml", '[tools]\nuv = "0.9.0"\n')

@@ -45,11 +45,13 @@ def _tracked_toml(ctx: Context) -> list[str]:
 
 
 def _tools(ctx: Context, rel: str) -> dict[str, object]:
-    """The `[tools]` table of `rel`, empty when it has none or is not a mise one (every value a string, a table or a list)."""
+    """The entries of `rel`'s `[tools]` table that are mise specs (a string, a table or a list), empty when it has none.
+
+    A scalar entry (`flags = true`) is no spec and is skipped, never hiding its neighbours; a table of only scalars is no mise config.
+    """
     if "tools" not in (ctx.read(rel) or ""):
         return {}
-    table = toml_table(ctx.toml(rel), "tools")
-    return table if all(type(v) in _SPEC_TYPES for v in table.values()) else {}
+    return {key: spec for key, spec in toml_table(ctx.toml(rel), "tools").items() if type(spec) in _SPEC_TYPES}
 
 
 def _versions(spec: object) -> list[str]:

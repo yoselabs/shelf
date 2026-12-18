@@ -81,3 +81,32 @@ def test_a_toml_without_a_tools_table_is_not_a_mise_config(repo: Repo) -> None:
 def test_a_tools_table_of_something_else_is_not_read_as_versions(repo: Repo) -> None:
     repo.write("other/app.toml", "[tools]\nlist = 3\nflags = true\n")
     assert _verdict(repo)[0] is Verdict.NOT_APPLICABLE
+
+
+def test_a_scalar_entry_does_not_hide_the_entries_beside_it(repo: Repo) -> None:
+    repo.write("mise.toml", '[tools]\nretries = 1\nfoo = "latest"\n')
+    verdict, evidence = _verdict(repo)
+    assert verdict is Verdict.FAILING
+    assert "foo" in evidence
+    assert "retries" not in evidence
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["\uff11.\uff12.\uff13", "1.2.3 || 2", "1.2.3,", "vv1.2.3", "V1.2.3", "v.1.2.3", "v1.2", "1.2.3-", "1.2.3 ", "1.2.3*", "1.2.3~x"],
+)
+def test_a_version_is_exact_only_as_a_whole_string(repo: Repo, version: str) -> None:
+    repo.write("mise.toml", f'[tools]\nfoo = "{version}"\n')
+    assert _verdict(repo)[0] is Verdict.FAILING
+
+
+@pytest.mark.parametrize("version", ["1.2.3", "v1.2.3", "4.7.2-stable", "1.2.3+build.5", "1.2.3.4", "10.0.100-preview.1"])
+def test_a_release_with_a_label_is_exact(repo: Repo, version: str) -> None:
+    repo.write("mise.toml", f'[tools]\nfoo = "{version}"\n')
+    assert _verdict(repo)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("spec", ["{ version = 1 }", "{ version = 1.5 }", "{ version = true }", "{ bin = 'x' }", "[1, 2]", "[3.4]"])
+def test_a_non_string_version_is_not_exact(repo: Repo, spec: str) -> None:
+    repo.write("mise.toml", f"[tools]\nfoo = {spec}\n")
+    assert _verdict(repo)[0] is Verdict.FAILING

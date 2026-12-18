@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import owners
 from blueprint.model import Verdict
 from blueprint.runner import run
@@ -65,4 +66,26 @@ def test_an_exact_uv_required_version_is_a_second_copy_of_mises_pin(repo: Repo) 
 
 def test_a_uv_floor_is_not_a_copy(repo: Repo) -> None:
     _sound(repo)
+    assert _row(repo)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("pin", ["==0.13.0", "== 0.13.0", "0.13.0", "==v0.13.0", "==0.13.0-rc.1"])
+def test_a_whole_release_is_a_copy(repo: Repo, pin: str) -> None:
+    _sound(repo)
+    repo.write("pyproject.toml", _PYPROJECT.replace('">=0.10"', f'"{pin}"'))
+    assert "the owner is mise.toml" in _row(repo)[1]
+
+
+@pytest.mark.parametrize(
+    "pin", ["==\uff10.13.0", "==0.13.0 || 1", "==0.13.0,<1", "===0.13.0", "==vv0.13.0", "==v.0.13.0", "==0.13", "<0.13.0", "0.13.0*"]
+)
+def test_a_spec_that_is_not_one_whole_release_is_not_a_copy(repo: Repo, pin: str) -> None:
+    _sound(repo)
+    repo.write("pyproject.toml", _PYPROJECT.replace('">=0.10"', f'"{pin}"'))
+    assert _row(repo)[0] is Verdict.PASSING
+
+
+def test_a_non_string_required_version_is_not_a_copy(repo: Repo) -> None:
+    _sound(repo)
+    repo.write("pyproject.toml", _PYPROJECT.replace('">=0.10"', "13"))
     assert _row(repo)[0] is Verdict.PASSING

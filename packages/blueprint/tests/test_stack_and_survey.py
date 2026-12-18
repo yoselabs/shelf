@@ -651,3 +651,18 @@ def test_the_linter_row_reads_the_rule_set_not_the_text(repo: Repo, table: str) 
 def test_the_linter_row_accepts_a_rule_set_that_holds_security_and_complexity(repo: Repo, table: str) -> None:
     _lint_config(repo, table)
     assert _rows(repo)["stack.python-uv.linter"][0] is Verdict.PASSING
+
+
+def test_an_sdk_line_with_unicode_digits_is_no_installed_sdk(repo: Repo) -> None:
+    _dotnet_repo(repo)
+    _two_installs(repo, on_path="10.0.301", elsewhere="\uff11\uff10.0.301")
+    verdict, evidence, _ = _rows(repo)["stack.dotnet.toolchain"]
+    assert verdict is Verdict.FAILING
+    assert "SDKs none" in evidence
+
+
+def test_a_global_json_pin_with_a_label_is_still_judged_in_full(repo: Repo) -> None:
+    _dotnet_repo(repo)
+    repo.write("global.json", '{"sdk": {"version": "10.0.301-preview.1", "rollForward": "latestPatch"}}')
+    _two_installs(repo, on_path="10.0.301", elsewhere="10.0.401")
+    assert _rows(repo)["stack.dotnet.toolchain"][0] is Verdict.FAILING
