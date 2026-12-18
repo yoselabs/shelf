@@ -145,3 +145,31 @@ def test_write_leaves_the_report_files(repo: Repo) -> None:
     _python(repo)
     done = run_cli(["--repo", str(repo.root), "--write"])
     assert "wrote " in done.stderr
+
+
+def test_a_long_run_prints_one_progress_line_per_stage_on_stderr(repo: Repo) -> None:
+    _python(repo)
+    done = run_cli(["--repo", str(repo.root)])
+    stages = [line for line in done.stderr.splitlines() if line.startswith("blueprint: ")]
+    assert any(line.startswith("blueprint: audit done ") and line.endswith("s") for line in stages)
+    assert any(line.startswith("blueprint: plan done ") for line in stages)
+    assert "blueprint:" not in done.stdout
+
+
+def test_json_output_is_silent_on_stderr(repo: Repo) -> None:
+    _python(repo)
+    done = run_cli(["--repo", str(repo.root), "--json"])
+    assert "blueprint:" not in done.stderr
+    json.loads(done.stdout)
+
+
+def test_the_json_names_the_next_command(repo: Repo) -> None:
+    _python(repo)
+    loaded = json.loads(run_cli(["--repo", str(repo.root), "--json"]).stdout)
+    assert loaded["next"] == f"blueprint apply --approve {loaded['digest']}"
+
+
+def test_a_state_with_no_write_says_so_and_names_no_digest(repo: Repo) -> None:
+    found = _build(repo)
+    nothing = status.Status("current", found.detected, (), (), found.run, "abc123abc123", 0, ())
+    assert status.text(nothing).splitlines()[-1] == "Next: nothing to write"

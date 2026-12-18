@@ -114,6 +114,7 @@ def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_wr
     done = _apply(repo, digest)
     assert done.returncode == 2
     assert "uncommitted" in done.stderr
+    assert f"blueprint apply --approve {digest}" in done.stderr
     assert _tree(root) == before
 
 
@@ -262,3 +263,22 @@ def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, mon
     assert "Next: blocked" in shown
     monkeypatch.setattr(upgrade, "pending", lambda *_args: "another reason")
     assert _build(repo).digest == found.digest
+
+
+def test_apply_prints_a_progress_line_per_stage_on_stderr(repo: Repo) -> None:
+    _python(repo)
+    done = _apply(repo, _digest(repo))
+    stages = [line.split(" done ")[0] for line in done.stderr.splitlines() if line.startswith("blueprint: ") and " done " in line]
+    assert stages[:2] == ["blueprint: audit", "blueprint: plan"]
+    assert "blueprint: write files" in stages
+    assert stages.count("blueprint: audit") == 2  # the plan is judged, then the result is judged again
+
+
+def test_nothing_to_write_names_the_plan_digest(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.commit()
+    _apply(repo, _digest(repo))
+    digest = _digest(repo)
+    done = _apply(repo, digest)
+    assert f"apply: nothing to write (plan {digest})" in done.stdout, done.stderr

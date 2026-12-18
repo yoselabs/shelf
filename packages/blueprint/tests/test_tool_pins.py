@@ -168,6 +168,33 @@ def test_a_pin_missing_from_the_lock_fails(repo: Repo) -> None:
     assert "no mise.lock" in _pins(repo)[1]
 
 
+def _lock_for(platforms: dict[str, tuple[str, ...]]) -> str:
+    """A lock with one entry per tool, each holding the platforms given."""
+    out = "lockfile_version = 3\n"
+    for tool, version in (("prek", "0.5.5"), ("github:gastownhall/beads", "1.3.1"), ("just", "1.58.0"), ("conda:ffmpeg", "8.0.1")):
+        if tool in platforms:
+            out += f'\n[[tools."{tool}"]]\nversion = "{version}"\n'
+            out += "".join(f'\n[tools."{tool}"."platforms.{p}"]\nchecksum = "sha256:x"\n' for p in platforms[tool])
+    return out
+
+
+def test_a_tool_locked_for_fewer_platforms_than_its_neighbours_fails(repo: Repo) -> None:
+    """shelf-nbmm.140: a fresh clone on the missing platform fails `mise install --locked`."""
+    both = ("macos-arm64", "linux-x64")
+    _tools_repo(repo, lock=_lock_for({"prek": both, "github:gastownhall/beads": both, "just": ("macos-arm64",)}))
+    verdict, evidence = _pins(repo)
+    assert verdict is Verdict.FAILING
+    assert "just is locked for no linux-x64" in evidence
+
+
+def test_an_os_restricted_tool_needs_no_lock_entry_for_the_other_platforms(repo: Repo) -> None:
+    both = ("macos-arm64", "linux-x64")
+    pins = _PINS + '"conda:ffmpeg" = { version = "8.0.1", os = ["linux"] }\n'
+    lock = _lock_for({"prek": both, "github:gastownhall/beads": both, "just": both, "conda:ffmpeg": ("linux-x64",)})
+    _tools_repo(repo, pins, lock)
+    assert _pins(repo)[0] is Verdict.PASSING
+
+
 def test_no_recipe_installing_the_lock_fails(repo: Repo) -> None:
     _tools_repo(repo)
     repo.write("justfile", "check:\n    true\n")

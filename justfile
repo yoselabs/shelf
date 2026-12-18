@@ -54,6 +54,10 @@ tag-check:
 version-watch *args:
     uv run python tools/version_watch/version_watch.py {{ args }}
 
+# Advertised tool floors more than one minor behind the latest PyPI release, to .cache/stale-pins.md. Network; not part of check.
+stale-pins *args:
+    uv run python tools/stale_pins/stale_pins.py {{ args }}
+
 # Per consumer repo: blueprint pin lag, exceptions, CI left over (constitution Article XI). Files only; not part of `check`.
 fleet-report *args:
     uv run python tools/fleet_report/fleet_report.py {{ args }}
