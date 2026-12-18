@@ -32,6 +32,39 @@ def test_the_common_words_hold_for_any_vendor_choice():
         assert reason("401 unauthorized", only=only) == "logged_out"
 
 
+@pytest.mark.parametrize("only", [(), ("xai",)])
+@pytest.mark.parametrize(
+    "message",
+    [
+        'xAI token refresh failed (400): {"error":"invalid_grant","error_description":"Invalid or unknown refresh token"}',
+        "invalid_grant",
+        "unknown refresh token",
+        "invalid refresh token",
+        "token refresh failed",
+    ],
+)
+def test_xai_refresh_token_failures_are_logged_out(message, only):
+    assert reason(message, only=only, harness="opencode") == "logged_out"
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("getaddrinfo ENOTFOUND api.x.ai", "network"),
+        ("refresh token request: ECONNRESET", "network"),
+        ("request failed (400)", "vendor_blip"),
+        ("invalid_grant_type", "vendor_blip"),
+    ],
+)
+def test_xai_unrelated_errors_are_not_logged_out(message, expected):
+    assert reason(message, only=("xai",), harness="opencode") == expected
+
+
+@pytest.mark.parametrize("only", [("anthropic",), ("openai",)])
+def test_xai_refresh_token_words_do_not_apply_to_other_vendors(only):
+    assert reason("invalid_grant: invalid refresh token; token refresh failed", only=only, harness="opencode") == "vendor_blip"
+
+
 def test_the_clis_own_words_hold_for_any_vendor_choice():
     assert reason("No conversation found with session ID x", only=("openai",)) == "bad_request"
     assert reason("no rollout found for thread th-1", only=("anthropic",)) == "bad_request"

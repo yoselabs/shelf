@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.40.2: the xAI vendor words name a dead login (`invalid_grant`, an invalid or unknown refresh token, a failed token refresh), so an expired Grok login classifies `logged_out` instead of `vendor_blip`.
+
 - 0.40.1: `ClaudeHarness.transcript` looks in the launch environment's `CLAUDE_CONFIG_DIR` (a separate login folder) before `~/.claude`.
 
 - 0.40.0: `Outcome.exhaustion` (`window_exhausted | credit_exhausted | none`) separates proven exhaustion from generic throttling without changing reasons; `Summary.rate_limits` / `Evidence.rate_limits` retain safe `RateLimit(window, exhausted, resets_at, status)` evidence from Claude `rate_limit_event` and Codex reached quota telemetry; `classify(..., rate_limits=())` and attempt finalization carry it through. Plain 429s, login failures and rate-limit words alone do not prove exhaustion.
