@@ -31,4 +31,19 @@ def test_the_committed_advertised_versions_equal_a_fresh_export_of_the_lock() ->
 def test_every_rostered_tool_is_in_the_lock() -> None:
     export = _load()
     locked = export.locked_versions(_ROOT / "uv.lock")
-    assert [name for name in export.ROSTER if name not in locked] == []
+    assert [name for name in export.roster() if name not in locked] == []
+
+
+def test_the_roster_is_the_tools_the_profiles_install(tmp_path: Path) -> None:
+    export = _load()
+    (tmp_path / "a.toml").write_text(
+        'install = "uv add --dev Ruff; copy it"\ninstall2 = "`uv add --dev pytest pytest-cov`, then \'x\'"\n'
+        'install3 = "uv add --dev \'import-linter>=2.17,<3\'; more"\ninstall4 = "uv add --dev ruff"\n',
+        encoding="utf-8",
+    )
+    assert export.roster(tmp_path) == ("ruff", "pytest", "pytest-cov", "import-linter")
+
+
+def test_a_tool_the_profiles_name_is_in_the_roster() -> None:
+    export = _load()
+    assert {"ruff", "pyrefly", "pip-audit", "import-linter"} <= set(export.roster())
