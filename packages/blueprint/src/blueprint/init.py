@@ -15,16 +15,14 @@ is left, 1 when some are, 2 when it could not start. A second run on a finished 
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
 import sys
 import tomllib
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, config, facts, hook_config, node_gate, preset, render, shelf_sources
+from blueprint import agents_block, agents_docs, config, facts, hook_config, init_hooks, node_gate, preset, render, shelf_sources
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
@@ -38,11 +36,12 @@ from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from blueprint.model import Profile
     from blueprint.profile import State
 
-RECIPES = Path(__file__).resolve().parent / "recipes"
+RECIPES = init_hooks.RECIPES
 # What a stack or framework needs beside the justfile: the recipe file, and where the repo keeps its own copy of it. A copy the repo
 # has is never rewritten: "the repo copies it and owns the copy".
 RECIPE_TARGETS = {
@@ -132,7 +131,7 @@ def _write_hooks(repo: Path, env: Mapping[str, str]) -> list[str]:
 
 def _hook_install_result(repo: Path, env: Mapping[str, str]) -> str:
     try:
-        location = _hooks_directory(repo, env)
+        location = init_hooks.hooks_directory(repo, env)
     except ValueError as exc:
         return f"git hooks FAILED: {exc}"
     if isinstance(location, str):
@@ -197,8 +196,8 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
 
 def _linked_worktree(repo: Path, env: Mapping[str, str]) -> bool:
     """True when `repo` is a linked worktree: its git dir is not the shared one."""
-    own = _hooks_git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-dir"]).stdout.strip()
-    shared = _hooks_git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
+    own = init_hooks.git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-dir"]).stdout.strip()
+    shared = init_hooks.git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
     return bool(own) and bool(shared) and own != shared
 
 
@@ -322,83 +321,14 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
     if any(s.startswith("the hook") for s in steps):
         targets.append(hook_config.MOVED)
         if shutil.which("prek", path=env.get("PATH")) is not None:
-            _preflight_hooks(repo, env)
+            init_hooks.preflight_hooks(repo, env)
     if any(s.startswith("beads") for s in steps) and shutil.which("bd", path=env.get("PATH")) is not None:
-        _preflight_directory(repo, repo / ".beads")
+        init_hooks.preflight_directory(repo, repo / ".beads")
         targets += [".gitignore", ".gitattributes"]
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
     for target in targets:
         agents_docs.require_writable(repo, target)
-
-
-def _preflight_directory(repo: Path, directory: Path) -> None:
-    agents_docs.require_writable_directory(repo, directory.relative_to(repo, walk_up=True).as_posix())
-
-
-def _hooks_git_query(repo: Path, env: Mapping[str, str], argv: list[str]) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(argv, cwd=repo, env=without_git_location(env), capture_output=True, text=True, check=False, timeout=30)
-    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired) as exc:
-        message = f"cannot resolve git hooks: {exc}"
-        raise ValueError(message) from exc
-
-
-def _hooks_directory(repo: Path, env: Mapping[str, str]) -> Path | str:
-    if shutil.which("git", path=env.get("PATH")) is None:
-        return "git not found: hooks not installed"
-    inside = _hooks_git_query(repo, env, ["git", "rev-parse", "--is-inside-work-tree"])
-    if inside.stdout.strip() != "true" and not (repo / ".git").exists() and not (repo / ".git").is_symlink():
-        return "not a git repository: hooks not installed"
-    configured = _hooks_git_query(repo, env, ["git", "config", "--show-origin", "--show-scope", "--get", "core.hooksPath"])
-    scope, _, value = configured.stdout.rstrip("\n").partition("\t")
-    origin, _, value = value.partition("\t")
-    if configured.returncode == 0 and value:
-        flag = " --global" if scope == "global" else ""
-        message = (
-            f"core.hooksPath is set to {value}: prek will not install hooks; "
-            f"unset it (git config{flag} --unset core.hooksPath; origin {origin}) or run init with --no-hooks"
-        )
-        raise ValueError(message)
-    if configured.returncode not in {0, 1}:
-        message = f"cannot resolve git hooks: {configured.stderr.strip()}"
-        raise ValueError(message)
-    done = _hooks_git_query(repo, env, ["git", "rev-parse", "--git-common-dir"])
-    if done.returncode != 0 or not done.stdout.strip():
-        message = f"cannot resolve git hooks: {done.stderr.strip() or 'git returned no hooks directory'}"
-        raise ValueError(message)
-    return repo / done.stdout.strip() / "hooks"
-
-
-def _preflight_hooks(repo: Path, env: Mapping[str, str]) -> None:
-    folder = _hooks_directory(repo, env)
-    if isinstance(folder, str):
-        return
-    _preflight_directory(repo, folder)
-    recipe = (RECIPES / "pre-commit-config.yaml").read_text(encoding="utf-8")
-    for name in hook_config.install_types(recipe):
-        for target in (folder / name, folder / f"{name}.legacy"):
-            relative = target.relative_to(repo, walk_up=True).as_posix()
-            if target.name == name:
-                _require_replaceable_hook(target, relative)
-            if target.is_file() or target.is_symlink():
-                agents_docs.require_removable(repo, relative)
-            else:
-                agents_docs.require_writable(repo, relative)
-
-
-def _require_replaceable_hook(target: Path, relative: str) -> None:
-    if not target.is_file() or os.access(target, os.W_OK):
-        return
-    try:
-        content = target.read_bytes()
-    except OSError as exc:
-        message = f"cannot read hook {relative}: {exc}"
-        raise ValueError(message) from exc
-    markers = (b"File generated by prek", b"File generated by pre-commit", b"138fd403232d2ddd5efb44317e38c552")
-    if any(marker in content for marker in markers):
-        message = f"cannot write hook {relative}: existing prek/pre-commit hook is read-only; make it writable before init"
-        raise ValueError(message)
 
 
 def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:

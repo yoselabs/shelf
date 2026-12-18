@@ -6,10 +6,11 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from agents_docs_support import VALUES, agent_repo
 from blueprint import render, status
 from blueprint.runner import run
 from blueprint.testing import run_cli
+
+from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
