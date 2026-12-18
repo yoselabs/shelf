@@ -1,7 +1,7 @@
 """Gate lint paths: `[tool.blueprint.gate] lint-paths` narrows what ruff reads; a Python file outside it is never linted.
 
 The rendered lint recipe runs ruff inside the Python stack's folder (ADR 0034), so an entry is relative to that folder: `src` in
-`backend/` is `backend/src`, and `../.a2kay/jobs` is `.a2kay/jobs`. The row reads them the same way, as repo paths.
+`backend/` is `backend/src`, and `../.data/jobs` is `.data/jobs`. The row reads them the same way, as repo paths.
 """
 
 from __future__ import annotations
@@ -40,5 +40,5 @@ def lint_paths_cover(ctx: Context) -> Finding:
 
 
 def _entry(stack_folder: str, repo_path: str) -> str:
-    """`repo_path` as a lint-paths entry: relative to the stack folder (`tests` for `backend/tests`, `../.a2kay/jobs` for `.a2kay/jobs`)."""
+    """`repo_path` as a lint-paths entry: relative to the stack folder (`tests` for `backend/tests`, `../.data/jobs` for `.data/jobs`)."""
     return posixpath.relpath(repo_path, stack_folder)

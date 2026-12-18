@@ -5,7 +5,7 @@
 # Research: docs/research/blueprint-skill/research/mcp-profile.md
 stack = "mcp"
 status = "provisional"
-source = "mcp-profile.md (2026-10-11): fastmcp 3.4.8 and 4.1.0 and mcp 2.3.0 run in scratch venvs (in-memory Client, list_tools, bad-argument call, stdio handshake, `fastmcp inspect`); MCP spec 2025-11-25 and 2026-07-28 read; a2kay (fastmcp 3.4.4, mcp 1.28.1) read, its contract tests are the pattern; a2kay is the only consumer"
+source = "mcp-profile.md (2026-10-11): fastmcp 3.4.8 and 4.1.0 and mcp 2.3.0 run in scratch venvs (in-memory Client, list_tools, bad-argument call, stdio handshake, `fastmcp inspect`); MCP spec 2025-11-25 and 2026-07-28 read; a consumer (fastmcp 3.4.4, mcp 1.28.1) read, its contract tests are the pattern; one consumer so far"
 
 [[role]]
 role = "framework-version"
@@ -20,7 +20,7 @@ config = [
         { path = "{py}pyproject.toml", contains = "fastmcp~=" },
     ] },
     { path = "{py}uv.lock", contains = 'name = "fastmcp"' },
-    # The assertion itself, not a read of initialize_result for something else (a2kay read .instructions: shelf-n6i).
+    # The assertion itself, not a read of initialize_result for something else (a consumer read .instructions: shelf-n6i).
     { any = [
         { path = "{py}tests/*.py", contains = "protocolVersion" },
         { path = "{py}tests/*/*.py", contains = "protocolVersion" },
@@ -46,7 +46,7 @@ na = "Python only: ruff in the python-uv profile is the lint; there is no second
 role = "build"
 tool = "a stdio smoke test starts the real entrypoint (`python -m <pkg>` or the console script) as a subprocess with fastmcp's StdioTransport, completes the handshake, lists tools, makes one call and one bad call; it runs inside `just check` as an ordinary pytest test"
 install = """tests/test_stdio_serves.py: `Client(StdioTransport(command=sys.executable, args=["-m", "<pkg>", "serve"], env=..., cwd=tmp_path))`; assert the tool-name set, one round trip, and that a bad call returns `is_error` and not a transport failure. \
-Pattern: a2kay tests/test_serve_stdio_e2e.py. A server with a Streamable HTTP mode gets the same test over a loopback port (shelf package async-scope[asgi] owns the uvicorn traps)"""
+Pattern: a consumer's tests/test_serve_stdio_e2e.py. A server with a Streamable HTTP mode gets the same test over a loopback port (shelf package async-scope[asgi] owns the uvicorn traps)"""
 config = [
     { any = [
         { path = "{py}tests/*.py", contains = "StdioTransport" },
@@ -86,9 +86,9 @@ role = "surface-integrity"
 tool = "every tool is declared with the shelf's `verbs` (`@verbs.read(open_world=...)` or `@verbs.write(destructive=..., idempotent=..., open_world=...)` on an `App`; the four hints are required, and the build check refuses a tool missing one), and one test runs `verbs.lint` so a raw `.tool(`, `add_tool(` or `FunctionTool.from_function(` fails `just check`; the tool list is a committed snapshot: wire JSON of list_tools (names, descriptions, inputSchema, outputSchema, annotations), sorted, diffed by a test; plus property tests over the live list: every tool has a description, annotations that are set (not the pessimistic defaults; with `verbs` the build check refuses a tool missing any of the four), and inputSchema.additionalProperties false"
 install = """`uv add 'verbs>=0.3,<1'`; build with `verbs.App(name, version=...)`, `app.include(router, group=...)`, `await app.server()`; policy is a parameter, the app passes only what it alone knows: `App(wire=ErrorWire(...), hint_for=, shape=)`, `server(**fastmcp)`, `cli(shared=, hooks=CliHooks(...), commands=)`, `api(auth=, read_only=)`; a verb that must stay raw carries `# verbs: raw <reason>` for `verbs.lint`. tests/test_verbs_declared.py: `from verbs.lint import main; assert main(["src"]) == 0`. \
 tests/contracts/test_tool_list.py: build the server, `list_tools()` through the in-memory Client, dump each tool with `model_dump(mode="json", by_alias=True, exclude_none=True)` (by_alias is required: tested, fastmcp 4.1.0 dumps annotations as read_only_hint without it, 3.4.8 dumps readOnlyHint either way; 4 also adds a `title` field, so a 3 to 4 bump shows in the snapshot), \
-sort by name, compare with tests/contracts/<name>.snapshot.json; regenerate only on purpose through an env var (a2kay: A2KAY_UPDATE_SNAPSHOT=1). \
+sort by name, compare with tests/contracts/<name>.snapshot.json; regenerate only on purpose through an env var (e.g. <APP>_UPDATE_SNAPSHOT=1). \
 Property asserts: description non-empty; `annotations` present with all of readOnlyHint, destructiveHint, idempotentHint, openWorldHint set explicitly (FastMCP defaults are readOnly false, destructive true, openWorld true); a read tool is readOnly and not destructive; no dotted or prefixed names that the code lacks; total serialized size under a budget. \
-Pattern: a2kay tests/contracts/test_mcp_tool_list.py"""
+Pattern: a consumer's tests/contracts/test_mcp_tool_list.py"""
 config = [
     { path = "{py}pyproject.toml", contains = '"verbs>=' },
     { any = [
@@ -123,7 +123,7 @@ tool = "the domain core does not import fastmcp; the server module is a thin ada
 install = """import-linter (the python-uv architecture tool) in [tool.importlinter] with `include_external_packages = true` and one \
 `forbidden` contract: source_modules = the core packages (the domain logic), forbidden_modules = ["fastmcp", "mcp"]; the modules that may import \
 fastmcp (the server entry point, the tool registration, the transport) stay out of source_modules. `lint-imports` runs from `just check`. \
-Proposed by a2kay's audit (shelf-pt0, 2026-10-11): a2kay keeps fastmcp out of its core with its own layer contracts; not yet proven by a second server"""
+Proposed by a consumer's audit (shelf-pt0, 2026-10-11): it keeps fastmcp out of its core with its own layer contracts; not yet proven by a second server"""
 # A "fastmcp" in quotes is a module name in a contract (a dependency spec reads "fastmcp>=...").
 config = [
     { path = "{py}pyproject.toml", contains = "include_external_packages = true" },

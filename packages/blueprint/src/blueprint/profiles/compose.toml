@@ -1,25 +1,25 @@
 # Stack profile (see python-uv.toml for the format). Docker Compose files (compose.y*ml / docker-compose.y*ml), Compose v5, late 2026.
 # Research: docs/research/blueprint-skill/research/nix-compose-profile.md (shelf-v2p). Detection: a compose file within three levels.
 # A stack, not a framework: a repo with 19 compose files should get one table, and framework detection yields one table per marker folder.
-# Tested 2026-10-11 with Docker Compose v5.1.2 and dclint 3.1.0 on a scratch copy of homelab (19 stacks/*/compose.yml).
+# Tested 2026-10-11 with Docker Compose v5.1.2 and dclint 3.1.0 on a scratch copy of a consumer (19 stacks/*/compose.yml).
 stack = "compose"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "artifact"
 status = "provisional"
-source = "nix-compose-profile.md (2026-10-11): `docker compose config --no-interpolate`, a jq digest-pin check and dclint 3.1.0 seen red on planted violations and green on homelab's real files; hadolint 2.15.1 run on images/devbox/Dockerfile (2 real warnings, exit 1); homelab is the only consumer"
+source = "nix-compose-profile.md (2026-10-11): `docker compose config --no-interpolate`, a jq digest-pin check and dclint 3.1.0 seen red on planted violations and green on the consumer's real files; hadolint 2.15.1 run on images/devbox/Dockerfile (2 real warnings, exit 1); one consumer so far"
 
 [[role]]
 role = "toolchain"
-na = "Compose has no language or SDK version: the top-level `version:` key is obsolete, and the engine and compose plugin are properties of the host (homelab: the NixOS docker module in the pinned nixpkgs). Image digests are the lockfile; see the dependencies row"
+na = "Compose has no language or SDK version: the top-level `version:` key is obsolete, and the engine and compose plugin are properties of the host (e.g. the NixOS docker module in the pinned nixpkgs). Image digests are the lockfile; see the dependencies row"
 
 [[role]]
 role = "formatter"
 tool = """yamlfmt 0.21.0 (google/yamlfmt; mise `yamlfmt`, pinned) `-lint` over hand-written compose files, with a committed .yamlfmt.yaml (`formatter: {type: basic, retain_line_breaks_single: true}`). \
-Seen red on a planted badly indented file (exit 1) and green after `yamlfmt` rewrote it (exit 0); comments are kept (comment count unchanged on all 19 homelab stacks/*/compose.yml) \
+Seen red on a planted badly indented file (exit 1) and green after `yamlfmt` rewrote it (exit 0); comments are kept (comment count unchanged on all 19 stacks/*/compose.yml) \
 but trailing comments are re-spaced to one space, so hand-aligned comment columns are lost. Prettier 3.6.2 behaves the same and also expands flow lists `[..]` into block form (201 diff lines against yamlfmt's 116). \
-Generated compose (homelab hosts/*/rendered, 20 of 20 files not clean) is not formatted: the renderer is its formatter, and it is changed at its source"""
+Generated compose (hosts/*/rendered, 20 of 20 files not clean) is not formatted: the renderer is its formatter, and it is changed at its source"""
 install = """.config/mise.toml: yamlfmt = "0.21.0"; justfile recipe `yamlfmt -lint $(git ls-files 'stacks/*/compose.y*ml')` (exclude generated files); fix with `yamlfmt`. \
-Adopting on a repo whose compose files are deploy inputs (homelab: 14 of 19 not clean, 83 diff lines with retain_line_breaks_single) costs one redeploy-triggering reformat commit: plan it, do not disable the gate"""
+Adopting on a repo whose compose files are deploy inputs (measured: 14 of 19 not clean, 83 diff lines with retain_line_breaks_single) costs one redeploy-triggering reformat commit: plan it, do not disable the gate"""
 config = [{ any = [{ path = ".yamlfmt.yaml" }, { path = ".yamlfmt" }, { path = ".config/yamlfmt.yaml" }] }, { any = [{ path = "justfile", contains = "yamlfmt" }, { path = ".config/blueprint/images.just", contains = "yamlfmt" }, { path = ".blueprint/images.just", contains = "yamlfmt" }, { path = ".pre-commit-config.yaml", contains = "yamlfmt" }] }]
 gate = "yamlfmt"
 
@@ -29,9 +29,9 @@ tool = """dclint 3.1.0 (zavoloklom/docker-compose-linter, npm `dclint`, pinned) 
 Seen red on a planted file: no-unbound-port-interfaces and service-image-require-explicit-tag are errors (exit 1); on real files the default exit code is 0 even with warnings, so --max-warnings 0 is what makes the gate fail. \
 It does NOT flag `privileged: true` (no such rule), so the policy row below carries that. Watch item: last release 2025-07-24 and last non-CI commit 2025-09; not abandoned yet (issues still opened 2026-04), but if it goes a full year without a release the role passes to a conftest policy. \
 Dockerfiles beside the compose files are the dockerfile stack's (its linter row: hadolint)"""
-install = """npm: `npx dclint@3.1.0 --max-warnings 0 $(git ls-files '*compose*.y*ml')` (or the dclint Docker image); .dclintrc with `rules:` overrides, each with a comment saying why. Seen on homelab: 19 compose files trip require-project-name-field, service-keys-order, require-quotes-in-ports; \
+install = """npm: `npx dclint@3.1.0 --max-warnings 0 $(git ls-files '*compose*.y*ml')` (or the dclint Docker image); .dclintrc with `rules:` overrides, each with a comment saying why. Seen on a consumer: 19 compose files trip require-project-name-field, service-keys-order, require-quotes-in-ports; \
 the strict answer is to fix them, not to disable the rules. \
-Where compose files are deploy inputs (a change redeploys the service on push, homelab's ci_deploy), a fix costs a redeploy: batch fixes into a planned deploy, \
+Where compose files are deploy inputs (a change redeploys the service on push, a ci_deploy job), a fix costs a redeploy: batch fixes into a planned deploy, \
 or disable the rule in .dclintrc with that reason until one. Where the deployed files are rendered from templates, lint the rendered output and fix findings at the renderer"""
 config = [{ any = [{ path = ".dclintrc" }, { path = ".dclintrc.json" }, { path = ".config/dclintrc.json" }, { path = "dclint.config.js" }, { path = ".pre-commit-config.yaml", contains = "dclint" }, { any = [{ path = "justfile", contains = "dclint" }, { path = ".config/blueprint/images.just", contains = "dclint" }, { path = ".blueprint/images.just", contains = "dclint" }] }] }]
 gate = "dclint"
@@ -39,7 +39,7 @@ gate = "dclint"
 [[role]]
 role = "types"
 tool = """`docker compose -f <file> config --no-interpolate -q` per compose file: Docker's own schema validation (unknown keys, wrong types), no environment needed. Seen red on a planted unknown key (`additional properties 'bogus_key' not allowed`) and on a wrong type (`restart must be a string`), green on three real stacks. \
-Without --no-interpolate the command fails on any `${VAR:?}` (homelab: A2WEB_ZYTE_KEY missing) and warns on every unset ${VAR}; homelab's own tools/doctor.py instead fills each referenced variable with a placeholder so types are checked after interpolation, which is stricter and also acceptable"""
+Without --no-interpolate the command fails on any `${VAR:?}` (a required key variable missing) and warns on every unset ${VAR}; a repo's own doctor script instead fills each referenced variable with a placeholder so types are checked after interpolation, which is stricter and also acceptable"""
 install = """justfile: `for f in $(git ls-files '*compose*.y*ml'); do docker compose -f $$f config --no-interpolate -q || exit 1; done`. Needs a Docker CLI with the compose plugin (Compose v2+); no daemon connection is made"""
 config = [{ any = [{ any = [{ path = "justfile", contains = "config --no-interpolate" }, { path = ".config/blueprint/images.just", contains = "config --no-interpolate" }, { path = ".blueprint/images.just", contains = "config --no-interpolate" }] }, { path = "tools/doctor.py", contains = "compose" }] }]
 gate = "config --no-interpolate"
@@ -50,8 +50,8 @@ path = "tools/doctor.py"
 
 [[role]]
 role = "dependencies"
-tool = """every `image:` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine): `docker compose -f <file> config --no-interpolate --format json | jq -e '[.services[].image // empty | select(test("@sha256:[0-9a-f]{64}$") | not)] | length == 0'`. Seen red on a planted `nginx:latest`, green on two real stacks; homelab has 0 unpinned images across its 19 files and already enforces the same rule in tools/doctor.py (DIGEST_RE), which CI runs but `just check` does not. \
-Staying current is a separate, reported job (homelab: tools/check-updates.py, read-only report of images behind upstream) so a pin never means a frozen stack"""
+tool = """every `image:` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine): `docker compose -f <file> config --no-interpolate --format json | jq -e '[.services[].image // empty | select(test("@sha256:[0-9a-f]{64}$") | not)] | length == 0'`. Seen red on a planted `nginx:latest`, green on two real stacks; the consumer has 0 unpinned images across its 19 files and already enforces the same rule in its own doctor script, which CI runs but `just check` does not. \
+Staying current is a separate, reported job (e.g. a check-updates script, a read-only report of images behind upstream) so a pin never means a frozen stack"""
 install = "justfile recipe looping over compose files with the jq filter above (jq is preinstalled on macOS and the GitHub runners); an updater (Renovate's docker-compose manager or the repo's own check-updates) proposes digest bumps as reviewable commits"
 config = [{ any = [{ any = [{ path = "justfile", contains = "@sha256" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_pins" }, { path = ".blueprint/images.just", contains = "blueprint.compose_pins" }] }, { path = "tools/check-updates.py" }, { path = "renovate.json" }, { path = ".github/renovate.json" }] }]
 gate = "sha256"
@@ -76,9 +76,9 @@ path = "tools/doctor.py"
 role = "tests"
 requires = "deployed"
 tool = """two static checks over what is deployed, because a stack smoke (`docker compose up --wait`) needs a daemon and the stacks' secrets. \
-(1) healthcheck policy: every service has a healthcheck (conftest rule in the compose-policy recipe), because the deploy waits on health; seen red on a planted file and on 8 real homelab services (cadvisor, vector x2 hosts, openobserve, keys, qbittorrent-mcp, oauth2-proxy), exit 1. \
-(2) a pytest over the deploy bundle: build the bundle and assert each tracked executable file ships executable (the 2026-10-01 abiotic-factor incident: a 0644 start script crash-looped). Seen red (exit 1) on a planted mode-644 start script and green at 755; homelab's existing 44 deploy tests stayed GREEN on the same plant, so they do not cover it"""
-install = """conftest test --combine --policy <dir> .config/blueprint.toml over the deployed compose files (see architecture); a pytest over the deploy bundle (homelab: tools/tests/test_bundle_modes.py) calls the bundle builder and asserts `tarinfo.mode & 0o111` for every executable tracked file. Both run in `just check`. \
+(1) healthcheck policy: every service has a healthcheck (conftest rule in the compose-policy recipe), because the deploy waits on health; seen red on a planted file and on 8 real services (cadvisor, vector x2 hosts, openobserve, keys, qbittorrent-mcp, oauth2-proxy), exit 1. \
+(2) a pytest over the deploy bundle: build the bundle and assert each tracked executable file ships executable (the 2026-10-01 abiotic-factor incident: a 0644 start script crash-looped). Seen red (exit 1) on a planted mode-644 start script and green at 755; the consumer's existing 44 deploy tests stayed GREEN on the same plant, so they do not cover it"""
+install = """conftest test --combine --policy <dir> .config/blueprint.toml over the deployed compose files (see architecture); a pytest over the deploy bundle (e.g. a test_bundle_modes.py) calls the bundle builder and asserts `tarinfo.mode & 0o111` for every executable tracked file. Both run in `just check`. \
 Still untested: a real `up --wait` (no Docker daemon was available)"""
 config = [{ path = "policy/*.rego", contains = "healthcheck" }]
 gate = "conftest"
@@ -111,8 +111,8 @@ role = "architecture"
 requires = "deployed"
 tool = """conftest 0.71.1 (OPA 1.21.1; mise `conftest`, pinned) with policy/compose.rego (recipe `compose-policy`), run on the compose YAML directly: `conftest test --combine --policy policy .config/blueprint.toml $(git ls-files 'hosts/*/rendered/*/compose.y*ml')` (--combine hands the policy the compose files and blueprint.toml together; conftest 0.71.1 loads only .json/.yaml through `--data`, so the TOML is an input, not `data.override`); no Docker CLI or `compose config` needed. \
 Five deny rules: privileged, network_mode: host, docker socket mount (short and long volume syntax), a published port with no host IP (short and long syntax), a service on no declared network (no `networks:` key, or a name absent from top-level `networks:`). \
-An exception is an `[[override]]` in .config/blueprint.toml (the one override format): `id = "compose.<rule>"` (privileged, host_network, docker_socket, unbound_port, default_network, healthcheck), `scope = "service:<name>"`, a reason, `decided_by`, and `expires` or `adr`; a blank reason or an expired date does not count. It sits outside the compose files, so recording an exemption recreates no container (homelab 2026-10: a per-service key would have redeployed 19 placements). The old `x-policy-exempt` key still excuses, with a conftest warning that names the override to write; a run without `--combine` warns too and reads no overrides. Seen green on a clean planted file (exit 0), red on 6 of 6 planted violations (exit 1; the exempted 7th service passed), and the rego unit tests pass (`conftest verify`). \
-On homelab's 20 rendered files it reports 34 findings (privileged and host network: cadvisor/node-exporter/vector/victoria x2 hosts; docker.sock: traefik, vector, game-ops logs; unbound ports: traefik 80, game UDP ports; no network: 16 services), all of which homelab accepts today through stack.toml allow entries, so adopting means copying those into `[[override]]` entries. \
+An exception is an `[[override]]` in .config/blueprint.toml (the one override format): `id = "compose.<rule>"` (privileged, host_network, docker_socket, unbound_port, default_network, healthcheck), `scope = "service:<name>"`, a reason, `decided_by`, and `expires` or `adr`; a blank reason or an expired date does not count. It sits outside the compose files, so recording an exemption recreates no container (measured 2026-10: a per-service key would have redeployed 19 placements). The old `x-policy-exempt` key still excuses, with a conftest warning that names the override to write; a run without `--combine` warns too and reads no overrides. Seen green on a clean planted file (exit 0), red on 6 of 6 planted violations (exit 1; the exempted 7th service passed), and the rego unit tests pass (`conftest verify`). \
+On a consumer's 20 rendered files it reports 34 findings (privileged and host network: cadvisor/node-exporter/vector/victoria x2 hosts; docker.sock: traefik, vector, game-ops logs; unbound ports: traefik 80, game UDP ports; no network: 16 services), all of which that consumer accepts today through stack.toml allow entries, so adopting means copying those into `[[override]]` entries. \
 The caveat: it reads the file as written, so `${VAR}`-built ports and multi-file merges (compose.override) are not resolved; run it on the merged `config --format json` where those exist"""
 install = """.config/mise.toml: conftest = "0.71.1"; `blueprint init` writes policy/compose.rego for a deployed repo only; justfile recipe `conftest test --combine --policy policy .config/blueprint.toml <compose files>`, a dependency of `check`; `conftest verify --policy policy` for the unit tests. Copy each existing allowance into an `[[override]]` (`id = \"compose.<rule>\"`, `scope = \"service:<name>\"`) in .config/blueprint.toml"""
 config = [{ path = "policy/*.rego", contains = "deny contains" }, { any = [{ path = "justfile", contains = "conftest" }, { path = ".pre-commit-config.yaml", contains = "conftest" }] }]

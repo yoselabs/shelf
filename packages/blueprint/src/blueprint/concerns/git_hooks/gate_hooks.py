@@ -32,9 +32,9 @@ _OTHER_MANAGERS = {
 _RECIPE = f"`uv run blueprint init` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`; `--no-hooks` skips both)"
 
 
-# The fix for an existing hook config: merge the recipe in (shelf-3gl: `>` destroyed homelab's own ~20 hooks). Its `gate`
+# The fix for an existing hook config: merge the recipe in (shelf-3gl: `>` destroyed a consumer's own ~20 hooks). Its `gate`
 # hook stays: it is pre-push only and `prek run --all-files` runs the pre-commit stage, so a gate that runs the hooks does
-# not recurse through it (homelab, 2026-10-11).
+# not recurse through it.
 def _merge_fix(where: str, install: str) -> str:
     return (
         f"merge the recipe into the existing {where}, never overwrite it: `default_install_hook_types` at the top and the "

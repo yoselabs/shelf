@@ -302,7 +302,7 @@ def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
         "*\n", encoding="utf-8"
     )  # the folder ignores itself, this file included: no edit of the repo's .gitignore
     # Not "Generated ...; do not edit": a repo's own generated-file guard fails a tracked file that claims a generator it does
-    # not know (homelab's tools/generate.py did).
+    # not know (a consumer's generator did).
     stamp = f"{_STAMP_OPENING}{today.isoformat()}; rewritten only when a checkpoint verdict changes."
     written: list[Path] = []
 

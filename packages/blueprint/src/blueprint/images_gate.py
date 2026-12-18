@@ -1,6 +1,6 @@
 """The `images` gate step, rendered when a Dockerfile or a compose file is tracked (`blueprint gate render`).
 
-a2kay wrote it by hand: hadolint, dockerfmt and BuildKit's `docker build --check` over the Dockerfiles; dclint, yamlfmt and Compose's own
+Hand-written first: hadolint, dockerfmt and BuildKit's `docker build --check` over the Dockerfiles; dclint, yamlfmt and Compose's own
 schema check over the compose files. Each tool runs only for the kind of file the repo has;
 a missing tool is named (exit 2), never skipped.
 The digest-pin check is optional (`[tool.blueprint.gate] image-pins = true`, `image-pin-contexts = ["<build context>"]`): it runs

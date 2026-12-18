@@ -5,7 +5,7 @@ stack = "node"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "language"
 status = "provisional"
-source = "node-go-rust-layering.md (2026-11-20, web research); a2kay ui/ (the hand-written set the renders follow); ogy ui/ (2026-12-08: the roles audited on origin/main, all 11 rows passing with no root vitest config; red with the vitest thresholds renamed and knip's config removed: coverage failing, dependencies not set up). Not yet run: ogy's own `just check` over the rendered ui:: steps"
+source = "node-go-rust-layering.md (2026-11-20, web research); a consumer's ui/ (the hand-written set the renders follow); a second consumer's ui/ (2026-12-08: the roles audited on origin/main, all 11 rows passing with no root vitest config; red with the vitest thresholds renamed and knip's config removed: coverage failing, dependencies not set up). Not yet run: that consumer's own `just check` over the rendered ui:: steps"
 
 [[role]]
 role = "toolchain"

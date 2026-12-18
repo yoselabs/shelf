@@ -1,7 +1,7 @@
 """One snapshot, one spelling: a consumer's shelf git sources share one tag and one URL; no override re-pins a shelf package.
 
 The rule is `shelf_sources.toml`. Why: a package whose siblings are `workspace = true` resolves them at its parent's own
-URL and tag, so mixed tags or spellings make `uv lock` fail with conflicting URLs (ogy kept four overrides over it).
+URL and tag, so mixed tags or spellings make `uv lock` fail with conflicting URLs (a consumer kept four overrides over it).
 """
 
 from __future__ import annotations
@@ -10,16 +10,22 @@ import re
 import tomllib
 from importlib import metadata
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from blueprint.names import canonical_name
 
 TABLE = Path(__file__).resolve().parent / "shelf_sources.toml"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
-_SHELF = "yoselabs/shelf"
 
 
 def canonical_url() -> str:
     return str(tomllib.loads(TABLE.read_text())["url"])
+
+
+def host_and_repository() -> tuple[str, str]:
+    """`("github.com", "yoselabs/shelf")`: the host and `owner/name` of the one URL the rule spells."""
+    parts = urlsplit(canonical_url())
+    return (parts.hostname or ""), parts.path.strip("/")
 
 
 def blueprint_version() -> str:
@@ -52,7 +58,7 @@ def sources(pyproject: dict[str, object]) -> dict[str, dict[str, object]]:
     found = uv.get("sources") if isinstance(uv, dict) else None
     if not isinstance(found, dict):
         return {}
-    return {n: s for n, s in found.items() if isinstance(s, dict) and _SHELF in str(s.get("git", ""))}
+    return {n: s for n, s in found.items() if isinstance(s, dict) and host_and_repository()[1] in str(s.get("git", ""))}
 
 
 def _overrides(pyproject: dict[str, object]) -> list[str]:

@@ -1,7 +1,7 @@
 # Stack profile (see python-uv.toml for the format). Container images built from a Dockerfile / Containerfile, hadolint 2.15.1, late 2026.
 # Research: docs/research/blueprint-skill/research/hadolint-and-ci-uv.md (shelf-1y4.20). Detection: a Dockerfile, *.Dockerfile,
 # Dockerfile.<suffix> or Containerfile within three levels (not *.dockerignore). A stack of its own, not a compose role: a repo
-# with images and no compose file (a2kay) is still linted.
+# with images and no compose file is still linted.
 stack = "dockerfile"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "artifact"
@@ -42,7 +42,7 @@ role = "dependencies"
 optional = true
 tool = """every FROM, `COPY --from=<image>` and `RUN --mount=from=<image>` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine; hadolint DL3006/DL3007 force a tag, never a digest), \
 judged by the `dockerfile-pins` recipe (stdlib, no network). Exempt: `scratch`, an earlier stage alias, a stage number, and a bare name in COPY --from (a `--build-context`, e.g. `--from=shelf`). An ARG default before the first FROM is substituted; an ARG with no default is a finding. \
-Seen red (exit 1) on a planted file (`:latest`, a bare `nginx`, an ARG-built `python:${PY}-slim`, a `COPY --from=uv:0.13.0`) and on 9 real unpinned references in 4 Dockerfiles; green (exit 0) on homelab's images/devbox (digest-pinned) and on a planted file of pinned forms. \
+Seen red (exit 1) on a planted file (`:latest`, a bare `nginx`, an ARG-built `python:${PY}-slim`, a `COPY --from=uv:0.13.0`) and on 9 real unpinned references in 4 Dockerfiles; green (exit 0) on a consumer's devbox image (digest-pinned) and on a planted file of pinned forms. \
 The digest to write comes from `crane digest <image:tag>` (network; seen: exit 0, one sha256 line). Keeping a pin from freezing a shipped image is the ship-updater row's"""
 install = "optional: `[tool.blueprint.gate] image-pins = true` (and `image-pin-contexts = [\"<name>\"]`) makes the rendered `images` step run `python -m blueprint.recipes.check_dockerfile_pins`, so a repo copies no script; pin with `crane digest`"
 config = [{ any = [{ path = "justfile", contains = "check_dockerfile_pins" }, { path = ".config/blueprint/images.just", contains = "check_dockerfile_pins" }, { path = ".blueprint/images.just", contains = "check_dockerfile_pins" }] }]
@@ -51,7 +51,7 @@ gate = "check_dockerfile_pins"
 [[role]]
 role = "tests"
 tool = """every image is built by the gate (a Dockerfile nothing builds is untested, and a build that breaks is found at the deploy). \
-A test image the gate builds (a2kay's scripts/prune/test.Dockerfile, the shelf's tools/gate/gate.Dockerfile) is exercised by that gate: a recipe `just check` reaches names its path (`docker build -f <path>`). \
+A test image the gate builds (a consumer's scripts/prune/test.Dockerfile, the shelf's tools/gate/gate.Dockerfile) is exercised by that gate: a recipe `just check` reaches names its path (`docker build -f <path>`). \
 Each Dockerfile is judged on its own: a `docker build` line in the gate names its path (`docker build -f <path>`). `docker build --check -f <path>` counts: BuildKit parses and lints the file in about a second and runs no layer, so a failing `RUN` is found only by a full build; a path in a comment or an `echo` counts for nothing."""
 install = """an image nothing builds is first a question: if nothing deploys it, delete it. Otherwise a recipe `just check` reaches builds it with `docker build -f <path>`, or the cheap proof `docker build --check -f <path> <context>` (syntax and lint, no layers)."""
 config = [{ built = "dockerfiles" }]
@@ -78,6 +78,6 @@ config = [{ path = ".pre-commit-config.yaml", contains = "hadolint" }]
 [[role]]
 role = "ship-updater"
 requires = "shipped-image"
-tool = """a pinned base image does not freeze a shipped image: an updater proposes the digest bumps, Dependabot's docker ecosystem (built into GitHub; whether it reads a `*.Dockerfile` name is not verified, so its first PR is the check), Renovate `pinDigests`, or the repo's own report of images behind upstream (homelab: tools/check-updates.py)"""
+tool = """a pinned base image does not freeze a shipped image: an updater proposes the digest bumps, Dependabot's docker ecosystem (built into GitHub; whether it reads a `*.Dockerfile` name is not verified, so its first PR is the check), Renovate `pinDigests`, or the repo's own report of images behind upstream (e.g. a check-updates script)"""
 install = ".github/dependabot.yml with a `docker` entry per Dockerfile folder, renovate.json with `pinDigests: true`, or a check-updates script"
 config = [{ any = [{ path = ".github/dependabot.yml", contains = "docker" }, { path = "renovate.json", contains = "pinDigests" }, { path = ".github/renovate.json", contains = "pinDigests" }, { path = "tools/check-updates.py" }] }]

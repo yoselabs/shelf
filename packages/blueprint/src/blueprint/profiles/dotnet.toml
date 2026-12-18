@@ -1,12 +1,12 @@
 # Stack profile (see python-uv.toml for the format). .NET 10 SDK, C# 14, late 2026.
 # Research: docs/research/blueprint-skill/research/dotnet-godot-layering.md (tool, evidence URL + date, verdict per role).
-# Coverage: docs/research/blueprint-skill/research/dotnet-coverage.md (coverlet.MTP floor seen red and green on a copy of lifesim).
+# Coverage: docs/research/blueprint-skill/research/dotnet-coverage.md (coverlet.MTP floor seen red and green on a copy of a consumer).
 # Every property below can sit in Directory.Build.props or Directory.Packages.props; the config entries accept either.
 stack = "dotnet"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "language"
 status = "provisional"
-source = "dotnet-godot-layering.md (2026-10-10 roles; 2026-10-11 linter + architecture re-researched hands-on, scratch solution + Godot 4.7.2 csproj built clean with the adopted set; 2026-10-11 coverage floor seen red and green under MTP on a copy of lifesim); lifesim is the only consumer"
+source = "dotnet-godot-layering.md (2026-10-10 roles; 2026-10-11 linter + architecture re-researched hands-on, scratch solution + Godot 4.7.2 csproj built clean with the adopted set; 2026-10-11 coverage floor seen red and green under MTP on a copy of a consumer); one consumer so far"
 
 [[role]]
 role = "toolchain"
@@ -19,7 +19,7 @@ config = [
     { path = "global.json", contains = '"rollForward"' },
     { path = "Directory.Build.props", contains = "RestorePackagesWithLockFile" },
 ]
-# Every dotnet the tools may resolve must carry an SDK global.json accepts (lifesim: Godot's editor used the other install).
+# Every dotnet the tools may resolve must carry an SDK global.json accepts (on a consumer, Godot's editor used the other install).
 installs = ["$PATH", "$DOTNET_ROOT", "/usr/local/share/dotnet", "/usr/share/dotnet", "/usr/lib/dotnet"]
 
 [[role]]
@@ -102,7 +102,7 @@ coverlet.MTP 10.1.0 (MIT) collects cobertura under Microsoft.Testing.Platform; R
 a 15-line script fails the gate when merged line or branch coverage is under the committed floor (coverage-floor.json). First-party assemblies only (`--coverlet-include '[Prefix.*]*'`). \
 A repo with ONE test project may use coverlet's own `--coverlet-threshold N --coverlet-threshold-type line,branch --coverlet-threshold-stat total` instead (exit code 14 under the floor). \
 Accepted alternative: Microsoft.Testing.Extensions.CodeCoverage 18.12.0 (closed-source engine, no threshold option, so it needs the same coverage-floor script; \
-measured on lifesim 2026-10-29, same commit, build included: `just coverage` 5m42s with coverlet.MTP vs 4m36s with it, tests 5m15s vs 3m57s, line coverage 94.1% both, branch 85.2% vs 86.8%, no covered source file missing). \
+measured on a consumer 2026-10-29, same commit, build included: `just coverage` 5m42s with coverlet.MTP vs 4m36s with it, tests 5m15s vs 3m57s, line coverage 94.1% both, branch 85.2% vs 86.8%, no covered source file missing). \
 coverlet stays the default for a new repo (open source, own threshold option for a one-project repo)"""
 install = """The collector is the whole requirement. Everything from "ReportGenerator" below on is the OPTIONAL floor: adopt it only when the repo wants a coverage floor. \
 Directory.Packages.props: <PackageVersion Include="coverlet.MTP" Version="10.1.0" />; tests/Directory.Build.props: <PackageReference Include="coverlet.MTP" PrivateAssets="all" /> \

@@ -2,7 +2,7 @@
 
 `uv tool install --editable .` follows the source, not the lockfile: a dependency bump in uv.lock reaches
 the tool only on a reinstall. `just check` runs in `.venv`, so it stays green while the installed tool
-imports a name its old dependency lacks (a2kay: the daemon died on start, the KB MCP was down).
+imports a name its old dependency lacks (e.g. the daemon died on start, the KB MCP was down).
 """
 
 from __future__ import annotations

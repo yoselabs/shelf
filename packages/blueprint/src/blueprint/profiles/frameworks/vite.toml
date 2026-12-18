@@ -1,13 +1,13 @@
 # Framework profile (see ../python-uv.toml for the format). Layers on node.toml for a Vite front end: every node.toml rule applies
 # (Biome, tsc, knip, dependency-cruiser, vitest and its coverage floor, typos, the pnpm lockfile); the rows here add what is Vite's.
-# `{root}` is the folder holding vite.config.* (ogy: ui). Detection (profile.py FRAMEWORK_MARKERS): a `vite.config.*` file.
-# Extracted, not invented: every row is something ogy's ui/ already does and its gate runs. a2kay's frontend/ has no Vite (vitest and
+# `{root}` is the folder holding vite.config.* (e.g. ui). Detection (profile.py FRAMEWORK_MARKERS): a `vite.config.*` file.
+# Extracted, not invented: every row is something a consumer's ui/ already does and its gate runs. Another consumer's frontend/ has no Vite (vitest and
 # a hand-served page), so it is no evidence for any row here.
 # Left out as one consumer's own choice (see the CHANGELOG entry): the plugin list (react, tailwindcss), the happy-dom docblock environment,
 # `mergeConfig(viteConfig, ...)` in vitest.config, `allowBuilds` in pnpm-workspace.yaml (needed only when a dependency has a build script).
 stack = "vite"
 status = "provisional"
-source = "ogy ui/ (vite 8.4.0, vitest 5.1.2, pnpm 12), read 2026-12-08: build.outDir into a committed folder, rebuilt into a temp dir and diffed by ogy's ui-build-check; .npmrc engine-strict=true; ogy is the only consumer"
+source = "consumer ui/ (vite 8.4.0, vitest 5.1.2, pnpm 12), read 2026-12-08: build.outDir into a committed folder, rebuilt into a temp dir and diffed by its ui-build-check; .npmrc engine-strict=true; one consumer so far"
 
 [[role]]
 role = "build"
@@ -18,7 +18,7 @@ gate = "vite build"
 
 [[role]]
 role = "surface-integrity"
-tool = """a committed build cannot go stale: when build.outDir is a committed folder (ogy: ../src/ogy/web/static, served by the Python app), the gate rebuilds into a temp dir and diffs it against the committed folder. \
+tool = """a committed build cannot go stale: when build.outDir is a committed folder (e.g. ../src/app/web/static, served by the Python app), the gate rebuilds into a temp dir and diffs it against the committed folder. \
 Judged by the gate running `vite build --emptyOutDir` (the flag a rebuild into another folder needs). A repo whose build folder is ignored, not committed, waives this row with an [[override]]"""
 install = """declare the committed build folder in the module: `[[module]] path = "<node folder>" stack = "node" build = "<folder, relative to the repo root>"` in .config/blueprint.toml, then `blueprint gate render` writes the `build-check` step: a rebuild with `vite build --outDir <temp> --emptyOutDir` diffed against that folder (and its inputs include the folder, so a hand edit of the committed build starts it). The folder is declared, never parsed from vite.config"""
 config = [{ path = "{root}/vite.config.*", contains = "outDir" }]

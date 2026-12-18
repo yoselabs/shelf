@@ -91,7 +91,7 @@ def needed(ctx: Context) -> dict[str, str]:
     if ctx.read("justfile") is not None and not _rust_just(ctx):
         needed["just"] = "justfile"
     # git-lfs is deliberately absent: git runs it as a filter during `git clone`, before `mise trust` can run, so a mise
-    # shim breaks cloning an untrusted checkout (lifesim, 2026-10-12). It comes from the system package manager.
+    # shim breaks cloning an untrusted checkout. It comes from the system package manager.
     if any(name == "godot" for name, _ in ctx.profile.frameworks):
         needed["godot"] = "project.godot"
     return needed
