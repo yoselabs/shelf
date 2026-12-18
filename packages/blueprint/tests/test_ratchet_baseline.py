@@ -7,6 +7,7 @@ import sys
 from datetime import date
 from typing import TYPE_CHECKING
 
+from blueprint import config, ratchet
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -77,3 +78,33 @@ def test_the_check_runs_without_a_measure(repo: Repo) -> None:
     _declare(repo, "baseline = true\n")
     repo.write("measure.json", "not json")
     assert "until" in _row(repo)[1]
+
+
+def _cli(repo: Repo, *, lock_it: bool, today: date = TODAY) -> tuple[int, str]:
+    code, lines = ratchet.command(repo.root, config.state(repo.root)[0].ratchets, repo.env, today, lock_it=lock_it)
+    return code, "\n".join(lines)
+
+
+def test_the_cli_refuses_a_baseline_missing_the_owners_yes_and_measures_nothing(repo: Repo) -> None:
+    _declare(repo, "baseline = true\nuntil = 2027-02-01\n")
+    repo.write("measure.json", "not json")
+    code, text = _cli(repo, lock_it=False)
+    assert code == 1
+    assert "decided_by" in text
+    assert "confirmed_on" in text
+
+
+def test_the_cli_refuses_to_lock_an_expired_baseline(repo: Repo) -> None:
+    _declare(repo, _FULL.replace("2027-02-01", "2026-12-17"))
+    repo.write(".config/ratchets.json", "{}")
+    code, text = _cli(repo, lock_it=True)
+    assert code == 1
+    assert "expired 2026-12-17" in text
+    assert (repo.root / ".config/ratchets.json").read_text() == "{}"
+
+
+def test_the_cli_runs_a_whole_baseline_and_a_plain_ratchet(repo: Repo) -> None:
+    _declare(repo, _FULL)
+    assert _cli(repo, lock_it=False)[0] == 0
+    _declare(repo, "")
+    assert _cli(repo, lock_it=False)[0] == 0
