@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, config, init, mise_trust, plan, progress, reconcile, render, report, tally, upgrade
+from blueprint import agents_docs, config, init, mise_trust, plan, predicted, progress, reconcile, render, report, tally, upgrade
 from blueprint import apply as row_fixes
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.profile import Profile
-    from blueprint.runner import Run
+    from blueprint.runner import Row, Run
 
 _DIGEST_LENGTH = 12
 _WRITES = ("new", "stale")  # the states `blueprint apply` has something to write for
@@ -75,7 +75,9 @@ def _reconciled(line: str, names: Sequence[str]) -> bool:
     return any(line.strip().startswith((f"{name}: {LEGACY_PART}", f"{name}: legacy header")) for name in names)
 
 
-def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:
+def _facts(
+    repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row]
+) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:
     """The profile, what would be written, what differs from the render, the state and the diffs: the plan the digest names."""
     loaded = load_state(repo)
     profile = detect(repo, loaded)
@@ -89,17 +91,18 @@ def _facts(repo: Path, env: Mapping[str, str], result: Run) -> tuple[Profile, li
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
     elif pins is not None:
         drift = [*drift, f"shelf pins: cannot be read: {pins}"]
-    diffs = row_fixes.fixes(repo, env, result.rows)
+    diffs = row_fixes.fixes(repo, env, fixable)
     writes = [*writes, *(f"fix {row_id} [{_digest('', [diff], [])[:8]}]" for row_id, diff in diffs.items())]
     failing = [row.id for row in result.rows if row.verdict.is_bad]
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift, failing=failing)
     return profile, writes, drift, state, diffs, legacy
 
 
-def build(repo: Path, env: Mapping[str, str], result: Run) -> Status:
-    """Read the repo: detect, take the judged rows `result`, list what the render would change."""
+def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None) -> Status:
+    """Read the repo: detect, take the judged rows `result`, list what the render would change. `fixable`: the rows whose fixes
+    apply runs (default: all of `result`)."""
     repo = repo.resolve()
-    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result)
+    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, result.rows if fixable is None else fixable)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -130,7 +133,7 @@ def text(found: Status) -> str:
     out += [f"  would write: {step}" for step in found.writes]
     out += [f"  blocked: {line.strip()}" if _blocked(line) else f"  would change: {line.strip()}" for line in found.drift]
     if found.reconciles:
-        out.append("  (the rows below are judged before the reconcile; apply judges them again after it)")
+        out.append("  (the rows below are judged on the repo as this plan would leave it)")
     for label, diff in found.reconciles:
         out += [f"  {label}:", *(f"    {line}" for line in diff.splitlines())]
     for row_id, diff in found.diffs:
@@ -186,14 +189,21 @@ def as_json(found: Status) -> str:
     )
 
 
+def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None) -> predicted.Planned:
+    """The rows of the plan: judged on the repo as `apply` would leave it, so the plan after the apply lists the same rows."""
+    judge_at = run_audit if audit else audit_run
+    taken = _taken(render.drift(repo))
+    return predicted.judge(repo, env, taken, lambda at: judge_at(at, concern=concern, env=dict(env)))
+
+
 def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
     """Print the report; 0 when current and nothing fails, else 1."""
     root = repo.resolve()
     sink = None if as_json_ else sys.stderr
     with progress.stage("audit", sink):
-        judged = (run_audit if audit else audit_run)(root, concern=concern, env=dict(env))
+        planned = judged(root, env, audit=audit, concern=concern)
     with progress.stage("plan", sink):
-        found = build(root, env, judged)
+        found = build(root, env, planned.run, planned.fixable)
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
         saved = report.write_concern if concern else report.write
@@ -294,9 +304,9 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         return mise_trust.EXIT
     err = sys.stderr
     with progress.stage("audit", err):
-        judged = audit_run(repo, env=dict(env))
+        planned = judged(repo, env, audit=False, concern=None)
     with progress.stage("plan", err):
-        _, writes, drift, state, diffs, _ = _facts(repo, env, judged)
+        _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable)
     now = _digest(state, writes, drift)
     if digest != now:
         sys.stderr.write(
