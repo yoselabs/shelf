@@ -176,6 +176,8 @@ def _load_average(ctx: Context) -> str:
 # What a fresh clone needs before its gate can run, in order: until `mise trust` every mise shim refuses (uv
 # included), and a beads repo's database is not in git, it is pulled from refs/dolt/data (shelf-45k, 8q7).
 _FRESH_CLONE_STEPS = (
+    # Not a silent trust of the owner's config (shelf-nbmm.3): it runs with cwd = the temp clone, so it trusts that throwaway
+    # path only, committed content the owner already vouched for by committing it. The owner's checkout is never trusted here.
     (mise_tool.CONFIG, ("mise", "trust", "--yes", ".")),
     (mise_tool.CONFIG, ("mise", "install", "--locked")),
     # The stack's sync once, before the gate's parallel steps each start building the same environment at once.

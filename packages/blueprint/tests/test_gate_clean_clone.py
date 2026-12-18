@@ -263,6 +263,22 @@ def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> N
     assert calls[:3] == ["mise trust --yes .", "mise install --locked", "bd bootstrap --yes"]
 
 
+def test_clean_clone_trusts_only_its_own_throwaway_clone_never_the_owners_checkout(repo: Repo) -> None:
+    # shelf-nbmm.3: `mise trust` here trusts committed content copied to a temp dir; the owner's real checkout stays untrusted.
+    repo.write("justfile", "check:\n\ttrue\n")
+    repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.commit()
+    seen = repo.bin_dir / "trust-cwd.log"
+    (repo.bin_dir / "mise").write_text(f'#!/bin/sh\n[ "$1" = trust ] && pwd -P >> "{seen}"\nexit 0\n')
+    (repo.bin_dir / "mise").chmod(0o755)
+    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
+    trusted = [pathlib.Path(line).resolve() for line in seen.read_text().splitlines()]
+    assert len(trusted) == 1
+    assert trusted[0] != repo.root.resolve()
+    assert trusted[0].name.startswith("blueprint-clone-")
+
+
 def test_clean_clone_ignores_the_injected_homes_and_the_system_mise_config(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
