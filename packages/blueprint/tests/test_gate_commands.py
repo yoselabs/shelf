@@ -100,7 +100,7 @@ def test_a_leftover_override_of_a_removed_ci_checkpoint_is_a_notice_not_a_failur
 
 def test_a_copied_gate_script_the_shelf_now_ships_as_a_package_is_flagged(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("tools/gate_state.py", "# a2kay's copy\n")
+    repo.write("tools/gate_state.py", "# app's copy\n")
     repo.write("scripts/changed.py", "")
     repo.write("tools/check_images.py", "")  # the repo's own, not a retired shelf script
     verdict, evidence = verdict_of(repo, "gate.superseded-scripts")

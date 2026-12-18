@@ -1,4 +1,4 @@
-"""The node rows judge the node project's folder: a project in ui/ keeps its vitest config and floor there (a2kay, 2026-11-22)."""
+"""The node rows judge the node project's folder: a project in ui/ keeps its vitest config and floor there (2026-11-22)."""
 
 from __future__ import annotations
 

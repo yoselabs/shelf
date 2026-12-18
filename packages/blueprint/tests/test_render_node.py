@@ -1,7 +1,7 @@
 """`blueprint gate render` for a node stack: a just module named after the folder (`ui::lint`), each step rendered only for the tool whose
 config the folder commits.
 
-The recipes are what a2kay wrote by hand (Biome, tsc, knip, dependency-cruiser, vitest, one locked `pnpm install`); the tool is the
+The recipes are what a consumer wrote by hand (Biome, tsc, knip, dependency-cruiser, vitest, one locked `pnpm install`); the tool is the
 repo's choice, read from its config file, never hard-coded: no `biome.json`, no `lint`. A folder below the root is a module
 (shelf-zc4m.2): `<folder>/mod.just` is the repo's, the rendered recipes are imported into it. A node folder at the root stays flat.
 """
@@ -97,7 +97,7 @@ def test_a_spell_step_runs_typos_from_the_folder_when_a_typos_config_is_committe
 
 def test_the_typos_config_may_sit_above_the_folder_where_typos_finds_it(repo: Repo) -> None:
     _node(repo)
-    repo.write("typos.toml", "[default]\n")  # ogy keeps it at the repo root; `cd ui && typos` reads it from there
+    repo.write("typos.toml", "[default]\n")  # a consumer keeps it at the repo root; `cd ui && typos` reads it from there
     assert "ui::spell" in _steps(repo)
 
 

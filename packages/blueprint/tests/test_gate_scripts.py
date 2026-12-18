@@ -13,16 +13,16 @@ if TYPE_CHECKING:
 from packages.blueprint.tests.gate_support import verdict_of
 
 
-def _homelab_shaped(repo: Repo) -> None:
+def _hook_config_shaped(repo: Repo) -> None:
     """`make check` runs no script itself: it runs pre-commit, whose local hooks run the repo's guards."""
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")
-    repo.write(".pre-commit-config.yaml", _HOMELAB_HOOKS)
+    repo.write(".pre-commit-config.yaml", _HOOK_CONFIG)
     repo.write("tools/doctor.py", "")
     repo.write("tools/check-lock-age.py", "")
     repo.write("tools/tests/test_doctor.py", "# plants a violation and runs tools/doctor.py\n")
 
 
-_HOMELAB_HOOKS = """repos:
+_HOOK_CONFIG = """repos:
   - repo: local
     hooks:
       - id: doctor
@@ -37,7 +37,7 @@ _HOMELAB_HOOKS = """repos:
 """
 
 
-# a2kay, 2026-10-12: `python3 -I tools/check_dockerfile_pins.py` was not seen as a gate script at all.
+# a consumer, 2026-10-12: `python3 -I tools/check_dockerfile_pins.py` was not seen as a gate script at all.
 def _pins_recipe() -> str:
     return (RECIPES / "check_dockerfile_pins.py").read_text()
 
@@ -67,7 +67,7 @@ def test_guard_scripts_do_not_apply_when_check_runs_none(repo: Repo) -> None:
 
 
 def test_guards_run_through_pre_commit_hooks_are_judged_for_a_naming_test(repo: Repo) -> None:
-    _homelab_shaped(repo)
+    _hook_config_shaped(repo)
     verdict, evidence = verdict_of(repo, "gate.guards-have-red-tests")
     assert verdict is Verdict.FAILING
     assert "tools/check-lock-age.py" in evidence
@@ -80,7 +80,7 @@ def test_guards_run_through_pre_commit_hooks_are_judged_for_a_naming_test(repo: 
 
 
 def test_hook_scripts_are_not_followed_when_the_gate_never_runs_the_hooks(repo: Repo) -> None:
-    _homelab_shaped(repo)
+    _hook_config_shaped(repo)
     repo.write("justfile", "check:\n\ttrue\n")
     assert verdict_of(repo, "gate.guards-have-red-tests")[0] is Verdict.NOT_APPLICABLE
 
@@ -123,7 +123,7 @@ def test_no_checker_scripts_means_the_check_does_not_apply(repo: Repo) -> None:
 
 
 def test_the_untested_script_fix_tells_a_guard_from_a_helper(repo: Repo) -> None:
-    # a2kay (shelf-i6k): scripts/container_slot.py is a job queue, and the fix asked it to "plant the violation it guards".
+    # a consumer (shelf-i6k): scripts/container_slot.py is a job queue, and the fix asked it to "plant the violation it guards".
     repo.write("justfile", "check:\n    python3 scripts/container_slot.py\n")
     repo.write("scripts/container_slot.py", "print('slot')\n")
     row = next(r for r in run(repo.root, concern="gate", env=repo.env).rows if r.id == "gate.guards-have-red-tests")

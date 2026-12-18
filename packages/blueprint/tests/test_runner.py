@@ -463,7 +463,7 @@ def test_a_written_report_names_the_engine_and_the_scope(repo: Repo) -> None:
 
 
 def test_the_summary_cuts_a_long_first_to_fix_at_a_word_and_marks_the_cut() -> None:
-    # homelab (shelf-3oe): cells ended mid-word ("validation.on-", "the Nix that r").
+    # a consumer (shelf-3oe): cells ended mid-word ("validation.on-", "the Nix that r").
     text = "flake.lock committed beside every flake.nix (pins nixpkgs and every input); the Nix that runs the gate is pinned"
     cut = clip(text, 90)
     assert len(cut) <= 90
@@ -484,7 +484,7 @@ def test_a_hooks_git_variables_never_reach_the_repo_they_name(repo: Repo, tmp_pa
     before = (victim / ".git/config").read_text()
     repo.write(".gitignore", ".worktrees/\n")
     repo.commit()
-    # homelab saw the other symptom: with the work tree inherited too, the init wrote core.worktree instead.
+    # a consumer saw the other symptom: with the work tree inherited too, the init wrote core.worktree instead.
     leaked = {**repo.env, "GIT_DIR": str(victim / ".git/worktrees/wt"), "GIT_WORK_TREE": str(tmp_path / "wt")}
     run(repo.root, env=leaked)
     assert (victim / ".git/config").read_text() == before

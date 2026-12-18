@@ -277,7 +277,7 @@ def test_no_spell_paths_means_codespell_reads_only_its_own_folder(repo: Repo) ->
 
 
 def test_a_declared_test_script_is_the_tests_role_without_vitest(repo: Repo) -> None:
-    """shelf-nbmm.7 (fda-docs-agent item 35): jsdom suites run by `pnpm test` were the tests; the row wanted vitest in package.json."""
+    """shelf-nbmm.7 (consumer item 35): jsdom suites run by `pnpm test` were the tests; the row wanted vitest in package.json."""
     _set_up(repo, "node")
     repo.write(
         "package.json",

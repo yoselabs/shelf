@@ -1,6 +1,6 @@
 """`blueprint gate render` for images: one `images` step when a Dockerfile or compose file is tracked, each tool for the files present.
 
-The recipe is what a2kay wrote by hand (hadolint, dockerfmt, docker build --check, dclint, yamlfmt, compose config). The digest-pin check
+The recipe was first written by hand (hadolint, dockerfmt, docker build --check, dclint, yamlfmt, compose config). The digest-pin check
 is optional: `[tool.blueprint.gate] image-pins = true` adds it, run as
 `python -m blueprint.recipes.check_dockerfile_pins` so a repo copies nothing.
 """
@@ -116,7 +116,7 @@ def test_the_pins_row_passes_when_the_rendered_images_recipe_runs_the_check(repo
 
 
 def test_the_compose_dependencies_row_passes_when_the_rendered_images_recipe_runs_compose_pins(repo: Repo) -> None:
-    # shelf-0lv1: a2kay on 0.17.0 got "not set up" for a gate that pins images by the rendered step.
+    # shelf-0lv1: a consumer on 0.17.0 got "not set up" for a gate that pins images by the rendered step.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17@sha256:" + "a" * 64 + "\n")
     repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nimage-pins = true\n')
     repo.commit()
@@ -127,7 +127,7 @@ def test_the_compose_dependencies_row_passes_when_the_rendered_images_recipe_run
 
 
 def test_the_compose_dependencies_row_passes_with_the_images_recipe_still_at_the_old_blueprint_folder(repo: Repo) -> None:
-    # corpus diff 0.25.0: a2kay (not yet moved) went passing -> failing when only `.config/blueprint/images.just` was read.
+    # corpus diff 0.25.0: a consumer (not yet moved) went passing -> failing when only `.config/blueprint/images.just` was read.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17@sha256:" + "a" * 64 + "\n")
     repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nimage-pins = true\n')
     repo.write("justfile", "import '.blueprint/images.just'\ncheck:\n\tjust images\n")
@@ -200,7 +200,7 @@ def _pin_repo(repo: Repo, *, exempt: str = "") -> None:
 
 
 def test_an_exemption_with_a_dollar_carries_the_shellcheck_waiver_for_its_single_quotes(repo: Repo) -> None:
-    """a2kay's `images` step (2026-12-04): `'ghcr.io/org/app:${IMAGE_TAG:?'` is a literal prefix; SC2016 flagged it, the row was right."""
+    """an `images` step (2026-12-04): `'ghcr.io/org/app:${IMAGE_TAG:?'` is a literal prefix; SC2016 flagged it, the row was right."""
     repo.write("compose.yml", COMPOSE)
     _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
     lines = _images(repo).splitlines()

@@ -117,7 +117,7 @@ def test_a_clean_git_config_passes(repo: Repo) -> None:
 
 
 def test_a_stray_core_worktree_in_the_clone_config_fails_with_the_unset_command(repo: Repo, tmp_path: Path) -> None:
-    # A leaked GIT_WORK_TREE once wrote core.worktree: git then ran against another tree (homelab, lifesim).
+    # A leaked GIT_WORK_TREE once wrote core.worktree: git then ran against another tree (seen on consumers).
     repo.git("config", "--local", "core.worktree", str(tmp_path))
     verdict, evidence, fix = _git_config_row(repo)
     assert verdict is Verdict.FAILING
@@ -137,7 +137,7 @@ def test_core_bare_true_in_a_non_bare_clone_fails_with_the_fix(repo: Repo) -> No
 def test_git_timeout_reports_command_and_checkpoint(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, configured: str | None, expected: float
 ) -> None:
-    """lifesim-gfr.12: a loaded machine is not a missing repository."""
+    """A loaded machine is not a missing repository."""
     repo.env.pop("BLUEPRINT_TIMEOUT", None)
     if configured is not None:
         repo.env["BLUEPRINT_TIMEOUT"] = configured

@@ -1,4 +1,4 @@
-"""shelf-nbmm.85: items 30 and 31 of the fda-docs-agent report, pinned as what blueprint does today."""
+"""shelf-nbmm.85: items 30 and 31 of the consumer report, pinned as what blueprint does today."""
 
 from __future__ import annotations
 

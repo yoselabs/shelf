@@ -62,7 +62,7 @@ def _show(repo: Repo, *entries: tuple[str, str, str]) -> None:
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_value_only_in_bds_database_fails_whatever_order_bd_lists_it_in(repo: Repo, reverse: bool) -> None:
-    # a2kay: `bd config set import.auto false` wrote the database; bd then listed the key twice
+    # a consumer: `bd config set import.auto false` wrote the database; bd then listed the key twice
     # (default true, database false) in random order, and the verdict flipped between runs.
     _beads(repo)
     pair = [("import.auto", "true", "default"), ("import.auto", "false", "database")]
@@ -144,28 +144,27 @@ def test_a_blocked_bead_is_linted_too(repo: Repo) -> None:
 
 _LINT = """Template warnings (3 issues, 4 warnings):
 
-a2kay-p6hj [epic]: Search rewrite
+app-p6hj [epic]: Search rewrite
   \u26a0 Missing: ## Success Criteria
 
-a2kay-aa11 [bug]: Crash on empty query
+app-aa11 [bug]: Crash on empty query
   \u26a0 Missing: ## Steps to Reproduce
   \u26a0 Missing: ## Acceptance Criteria
 
-a2kay-bb22 [task]: Rename the thing
+app-bb22 [task]: Rename the thing
   \u26a0 Missing: ## Acceptance Criteria
 """
 
 
 def test_lint_evidence_counts_beads_and_missing_sections_and_names_the_first_few(repo: Repo) -> None:
-    # a2kay printed `Template warnings (166 issues, 202 warnings): /  / a2kay-p6hj [epic]: ...`: blank lines as
+    # a consumer printed `Template warnings (166 issues, 202 warnings): /  / app-p6hj [epic]: ...`: blank lines as
     # empty segments, one bead named, nothing to size the cleanup by.
     repo.write(".beads/config.yaml", "")
     repo.fake_bd(STRICT, lint_exit=1, lint_out=_LINT)
     row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
     assert row.verdict is Verdict.FAILING
     assert row.evidence == (
-        "3 beads miss sections: Acceptance Criteria x2, Steps to Reproduce x1, Success Criteria x1; "
-        "first: a2kay-p6hj, a2kay-aa11, a2kay-bb22"
+        "3 beads miss sections: Acceptance Criteria x2, Steps to Reproduce x1, Success Criteria x1; first: app-p6hj, app-aa11, app-bb22"
     )
 
 
@@ -201,7 +200,7 @@ def test_the_gate_run_leaves_out_what_needs_bds_database(repo: Repo) -> None:
 
 
 def test_bds_root_lock_file_must_be_git_ignored(repo: Repo) -> None:
-    # bd 1.3.1 writes .beads.gate.lock beside .beads/; homelab's audit found it untracked in `git status` (2026-10-11).
+    # bd 1.3.1 writes .beads.gate.lock beside .beads/; a consumer's audit found it untracked in `git status` (2026-10-11).
     _beads(repo)
     (repo.root / ".gitignore").unlink()
     verdict = _verdicts(repo)["backlog.lock-ignored"]
@@ -211,7 +210,7 @@ def test_bds_root_lock_file_must_be_git_ignored(repo: Repo) -> None:
 
 
 def test_a_clone_whose_bd_database_does_not_answer_fails_lint(repo: Repo) -> None:
-    # a2kay (shelf-9g7): an uninitialized database made `bd lint` say "0 issues checked" and exit 0.
+    # a consumer (shelf-9g7): an uninitialized database made `bd lint` say "0 issues checked" and exit 0.
     _beads(repo)
     real = (repo.bin_dir / "bd").read_text()
     (repo.bin_dir / "bd").write_text(
@@ -238,7 +237,7 @@ def test_an_uninitialized_database_gets_the_fix_bootstrap_alone_cannot_make(repo
     assert "embeddeddolt.broken" in row.remediation
 
 
-# homelab, 2026-10-11: `bd bootstrap` in a fresh clone rewrites .beads/metadata.json without a final newline, so an
+# a consumer, 2026-10-11: `bd bootstrap` in a fresh clone rewrites .beads/metadata.json without a final newline, so an
 # end-of-file-fixer over every file failed `just check` in every new clone.
 _FIXER = (
     "repos:\n- repo: https://github.com/pre-commit/pre-commit-hooks\n  rev: v6.0.0\n  hooks:\n"

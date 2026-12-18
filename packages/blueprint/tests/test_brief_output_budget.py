@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from blueprint.testing import Repo, run_cli
 
-PER_ROW = 500  # bytes one non-passing row may take in the brief form (a2web: 52 rows took 11.9 KB, 229 each)
+PER_ROW = 500  # bytes one non-passing row may take in the brief form (52 rows took 11.9 KB, 229 each)
 
 
 def test_the_brief_form_takes_at_most_500_bytes_per_failing_row(repo: Repo) -> None:
