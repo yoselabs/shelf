@@ -2,8 +2,8 @@
 """Bump blueprint's version, emit its inventory, and verify committed inventory freshness before tagging.
 
 `bump X.Y.Z` edits `packages/blueprint/pyproject.toml` (`version`), `catalog/blueprint.toml` (`release`) and the CHANGELOG heading
-(`## Unreleased` becomes `## X.Y.Z`; absent, the heading is added), then runs `uv lock` and the catalog
-projection (`uv run python tools/catalog/catalog.py`) and emits the packaged release inventory.
+(`## Unreleased` becomes `## X.Y.Z`; absent, the heading is added), then runs `uv lock`, exports the advertised tool versions from it
+(`tools/tool_versions`), runs the catalog projection (`uv run python tools/catalog/catalog.py`) and emits the packaged release inventory.
 It commits nothing.
 `emit` regenerates only the packaged inventory, validating removals against its previous contents.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
@@ -32,9 +32,10 @@ PYPROJECT = "packages/blueprint/pyproject.toml"
 CATALOG_ENTRY = "catalog/blueprint.toml"
 CHANGELOG = "packages/blueprint/CHANGELOG.md"
 INVENTORY = "packages/blueprint/src/blueprint/data/release_inventory.json"
+TOOL_VERSIONS = "packages/blueprint/src/blueprint/tool_versions.toml"
 POLICY = "packages/blueprint/src/blueprint/shelf_sources.toml"
 # What a version bump touches or derives: all of it must be committed before the tag.
-VERSION_FILES = [PYPROJECT, CATALOG_ENTRY, CHANGELOG, "catalog/README.md", "uv.lock", INVENTORY]
+VERSION_FILES = [PYPROJECT, CATALOG_ENTRY, CHANGELOG, "catalog/README.md", "uv.lock", INVENTORY, TOOL_VERSIONS]
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 TIMEOUT = 600.0  # seconds one command may take: `uv lock` can resolve over the network
 
@@ -120,6 +121,7 @@ def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run)
     log = repo / CHANGELOG
     log.write_text(changelog_heading(log.read_text(encoding="utf-8"), version), encoding="utf-8")
     run(["uv", "lock"], repo)
+    run(["python3", "-I", "tools/tool_versions/tool_versions.py"], repo)
     run(["uv", "run", "python", "tools/catalog/catalog.py"], repo)
     emit_inventory(repo)
 

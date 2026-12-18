@@ -67,7 +67,8 @@ def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_pa
     assert "## Unreleased" not in log
     assert ["uv", "lock"] in ran
     assert ["uv", "run", "python", "tools/catalog/catalog.py"] in ran
-    assert ran.index(["uv", "lock"]) > -1
+    assert ran.index(["uv", "lock"]) < ran.index(["python3", "-I", "tools/tool_versions/tool_versions.py"])
+    assert rb.TOOL_VERSIONS in rb.VERSION_FILES
     inventory = Inventory.from_json((repo / rb.INVENTORY).read_text(encoding="utf-8"))
     assert inventory.packages[0].version == "0.26.1"
     assert rb.INVENTORY in rb.VERSION_FILES
