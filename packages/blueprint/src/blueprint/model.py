@@ -84,7 +84,8 @@ def is_skipped(rel: str, skip: tuple[str, ...]) -> bool:
     return any(fnmatch(rel, p.rstrip("/")) or rel.startswith(p.rstrip("/") + "/") for p in skip)
 
 
-_TREES: ContextVar[dict[Path, list[tuple[Path, int, list[str]]]] | None] = ContextVar("blueprint_trees", default=None)
+_Folder = tuple[Path, str, int, list[str]]  # the folder, its repo-relative slash path ("" for the root), its depth, its file names
+_TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_trees", default=None)
 
 
 @contextmanager
@@ -93,6 +94,9 @@ def walk_cache() -> Generator[None]:
 
     Nothing a run writes shows up in a cached listing, so a command that writes files must not use it.
     """
+    if _TREES.get() is not None:  # already inside one: share its listings
+        yield
+        return
     token = _TREES.set({})
     try:
         yield
@@ -100,16 +104,17 @@ def walk_cache() -> Generator[None]:
         _TREES.reset(token)
 
 
-def _listing(root: Path) -> list[tuple[Path, int, list[str]]]:
-    """Every folder under `root` that SKIP_DIRS and the Unity caches leave in: (folder, depth, its file names), parents first."""
+def _listing(root: Path) -> list[_Folder]:
+    """Every folder under `root` that SKIP_DIRS and the Unity caches leave in, parents first."""
     cache = _TREES.get()
     if cache is not None and root in cache:
         return cache[root]
-    found: list[tuple[Path, int, list[str]]] = []
+    found: list[_Folder] = []
     for here, dirs, files in os.walk(root):
         here_path = Path(here)
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (d in UNITY_CACHES and (here_path / "ProjectSettings").is_dir())]
-        found.append((here_path, len(here_path.relative_to(root).parts), files))
+        parts = here_path.relative_to(root).parts
+        found.append((here_path, "/".join(parts), len(parts), files))
     if cache is not None:
         cache[root] = found
     return found
@@ -118,14 +123,16 @@ def _listing(root: Path) -> list[tuple[Path, int, list[str]]]:
 def walk(root: Path, pattern: str, max_depth: int | None = None, skip: tuple[str, ...] = ()) -> list[Path]:
     """Files under `root` matching `pattern`, skipping SKIP_DIRS and the repo-declared `skip` paths, at most `max_depth` levels down."""
     found: list[Path] = []
-    pruned: set[Path] = set()
-    for here, depth, files in _listing(root):
-        if here != root and (
-            here.parent in pruned or (max_depth is not None and depth >= max_depth) or is_skipped(here.relative_to(root).as_posix(), skip)
-        ):
-            pruned.add(here)
-            continue
-        found += [here / f for f in files if fnmatch(f, pattern) and not is_skipped((here / f).relative_to(root).as_posix(), skip)]
+    pruned: set[str] = set()
+    for here, rel, depth, files in _listing(root):
+        if rel:
+            parent = rel.rpartition("/")[0]
+            if (parent and parent in pruned) or (max_depth is not None and depth >= max_depth) or (skip and is_skipped(rel, skip)):
+                pruned.add(rel)
+                continue
+        found.extend(
+            here / name for name in files if fnmatch(name, pattern) and not (skip and is_skipped(f"{rel}/{name}" if rel else name, skip))
+        )
     return sorted(found)
 
 
