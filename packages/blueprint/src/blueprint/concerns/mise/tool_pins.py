@@ -147,6 +147,29 @@ def _locked(ctx: Context) -> dict[str, set[str]]:
     return found
 
 
+def _os_restricted(spec: object) -> bool:
+    return isinstance(spec, dict) and bool(spec.get("os"))
+
+
+def _lock_platform_gaps(ctx: Context) -> list[str]:
+    """Tools locked for fewer platforms than the lock's other tools: `mise install --locked` fails there (shelf-nbmm.140).
+
+    The platforms the lock declares are the union over the tools that run everywhere; an `os`-restricted tool is exempt.
+    """
+    pins = toml_table(ctx.toml(_MISE), "tools")
+    held: dict[str, set[str]] = {}
+    for key, entries in toml_table(ctx.toml(_LOCK), "tools").items():
+        rows = entries if isinstance(entries, list) else [entries]
+        held[key] = {name.removeprefix("platforms.") for e in rows if isinstance(e, dict) for name in e if name.startswith("platforms.")}
+    everywhere = {key: got for key, got in held.items() if not _os_restricted(pins.get(key))}
+    declared = set().union(*everywhere.values())
+    return [
+        f"{key} is locked for no {', '.join(sorted(declared - got))} (run `mise lock`)"
+        for key, got in sorted(everywhere.items())
+        if key in pins and declared - got
+    ]
+
+
 def _godot_sdk(ctx: Context) -> str | None:
     """The Godot.NET.Sdk version a csproj beside project.godot pins."""
     for _, root in ctx.profile.frameworks:
@@ -218,6 +241,7 @@ def tool_pins(ctx: Context) -> Finding:
             for tool, (key, version) in pins.items()
             if version not in locked.get(key, set()) and not (tool in machine_owned and _FLOOR.match(version))
         ]
+        problems += _lock_platform_gaps(ctx)
     if not _installs_locked(ctx):
         problems.append(f"no {_INSTALL}: the user's own `latest` tools would make `--locked` fail")
     if problems:
