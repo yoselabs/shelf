@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-    from blueprint.model import Row
+    from blueprint.runner import Row
 
     Runner = Callable[[list[str], Path], int]
 
