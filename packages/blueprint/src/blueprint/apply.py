@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config, workspace_init
+from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.concerns.tools import banned
 from blueprint.model import Context
@@ -180,12 +181,19 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     return Fix(edits={_SETTINGS: add})
 
 
+def _managed_check(ctx: Context) -> Fix | None:
+    """A hand-written `check`: the rendered parts are written and imported, the recipe is dropped (what it ran stays the owner's)."""
+    swap = gate_check_managed.replacement(ctx)
+    return None if swap is None else Fix(edits=swap[0], creates=swap[1])
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "tools.prek-only": _replace_with_prek,
     "gate.hooks-installed": _unset_hooks_path,
     "stack.node.coverage": _c8_for_a_test_script,
     "tools.biome-only": _replace_with_biome,
     "agents.workspace-init-hook": _session_start_hook,
+    "gate.check-managed": _managed_check,
 }
 
 

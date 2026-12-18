@@ -234,6 +234,7 @@ def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> 
     # shelf-50w.1: domain ownership must not change the checkpoint contract.
     expected = (
         ("gate.one-command", 1, False),
+        ("gate.check-managed", 1, False),
         ("gate.runner", 1, False),
         ("gate.no-ci", 1, False),
         ("gate.no-audit-leftovers", 1, False),

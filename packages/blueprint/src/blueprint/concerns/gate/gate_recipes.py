@@ -15,6 +15,8 @@ from blueprint.model import Context, Finding, failing, not_applicable, not_check
 ID = "gate.recipe-shadowing"
 # The extension point base.just declares for a repo to define; every other rendered name is blueprint's.
 EXTENSION_POINTS = frozenset({"check-extra"})
+# `check` is no extension point and no override excuses it: gate.check-managed judges it.
+CHECK = "check"
 
 
 def _dump_recipe_names(ctx: Context, path: str) -> set[str] | None:
@@ -38,7 +40,7 @@ def _dump_parts(ctx: Context, parts: list[Path]) -> set[str] | None:
     return {name for name, _ in gate_graph.flatten(json.loads(done.stdout), "")}
 
 
-def _declared_names(text: str) -> set[str]:
+def declared_names(text: str) -> set[str]:
     """The recipe names a just source declares at the top level (a line that starts in column 0 and is not an assignment)."""
     names: set[str] = set()
     for line in text.splitlines():
@@ -63,7 +65,7 @@ def _module_clashes(parts: list[Path], definitions: set[str]) -> list[str]:
             body, own = part.parent / "modules" / f"{name}.just", (part.parent / path).resolve()
             if not (body.is_file() and own.is_file()):
                 continue
-            both = _declared_names(own.read_text(encoding="utf-8")) & _declared_names(body.read_text(encoding="utf-8"))
+            both = declared_names(own.read_text(encoding="utf-8")) & declared_names(body.read_text(encoding="utf-8"))
             clashes += [f"{name}::{recipe}" for recipe in sorted(both) if f"{name}::{recipe}" in definitions]
     return clashes
 
@@ -86,8 +88,8 @@ def shadowing(ctx: Context) -> Finding:
         )
     # The dump flattens imports and loses source locations. Attribute its validated names to consumer declarations; do not interpret
     # parameter/default syntax. Assignments have a separate := token and indented lines belong to recipe bodies.
-    consumer = _declared_names(render.own_recipe_text(ctx.repo))
-    clashes = sorted(consumer & definitions & owned - EXTENSION_POINTS)
+    consumer = declared_names(render.own_recipe_text(ctx.repo))
+    clashes = sorted(consumer & definitions & owned - EXTENSION_POINTS - {CHECK})
     clashes += _module_clashes(parts, definitions)
     excused = {name: o for name in clashes if (o := ctx.excused(ID, name)) is not None}
     open_ = [name for name in clashes if name not in excused]

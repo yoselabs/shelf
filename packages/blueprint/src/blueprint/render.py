@@ -26,7 +26,6 @@ import re
 import shlex
 import sys
 import tomllib
-from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -376,46 +375,40 @@ def own_recipe_text_with_modules(repo: Path) -> str:
 
 
 def _own_text(repo: Path, more: Callable[[Path, str], list[Path]]) -> str:
+    return "\n".join(_own_sources(repo, more).values())
+
+
+def own_recipe_files(repo: Path) -> dict[str, str]:
+    """`own_recipe_text` by file: repo-relative path -> the file's text with its comment lines dropped."""
+    return {path.relative_to(repo.resolve()).as_posix(): text for path, text in _own_sources(repo, lambda _base, _text: []).items()}
+
+
+def _own_sources(repo: Path, more: Callable[[Path, str], list[Path]]) -> dict[Path, str]:
     pending = [repo / name for name in JUSTFILES]
-    seen: set[Path] = set()
-    texts: list[str] = []
+    seen: dict[Path, str] = {}
     while pending:
         path = pending.pop().resolve()
         own_parts = any(path.is_relative_to((repo / f).resolve()) for f in (FOLDER, parts_folder.LEGACY))
         if path in seen or not path.is_relative_to(repo.resolve()) or not path.is_file() or own_parts:
             continue
-        seen.add(path)
         text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
-        texts.append(text)
+        seen[path] = text
         pending += [path.parent / name for name in re.findall(r"(?m)^import\??\s+['\"]([^'\"]+)['\"]", text)]
         pending += more(path.parent, text)
-    return "\n".join(texts)
+    return seen
 
 
 def _justfile(repo: Path) -> Path:
     return next((repo / n for n in JUSTFILES if (repo / n).is_file()), repo / "justfile")
 
 
+def justfile_name(repo: Path) -> str:
+    """The repo-relative path of the repo's justfile (`justfile` when it has none yet)."""
+    return _justfile(repo).relative_to(repo).as_posix()
+
+
 def _imports(name: str) -> str:
     return f"import '{name}'"
-
-
-class Made(Enum):
-    """What `_create_once` found: it wrote the file, or the repo's own file was already there."""
-
-    CREATED = "created"
-    KEPT = "kept"
-
-
-def _create_once(path: Path, text: str) -> Made:
-    """Write `text` to `path` only if nothing is there (exclusive create, so no check precedes the write)."""
-    try:
-        handle = path.open("x", encoding="utf-8")
-    except FileExistsError:
-        return Made.KEPT
-    with handle:
-        handle.write(text)
-    return Made.CREATED
 
 
 def _root_parts(rendered: dict[str, str]) -> list[str]:
@@ -471,7 +464,8 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
     changed.extend(
         node_gate.module_justfile(folder)
         for folder in module_parts.own_folders(repo)
-        if _create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n") is Made.CREATED
+        if module_parts.create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n")
+        is module_parts.Made.CREATED
     )
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
@@ -480,15 +474,22 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
         justfile.write_text(moved)
         existing = moved
         changed.append(justfile.name)
+    updated = with_imports(existing, rendered)
+    if updated != existing:
+        justfile.write_text(updated)
+        changed.append(justfile.name)
+    return changed + agents_block.write(repo) + agents_docs.write(repo, taken) + values.write(repo)
+
+
+def with_imports(existing: str, rendered: dict[str, str]) -> str:
+    """The repo's justfile text with the setting and the import line of each rendered root part it lacks, added at the top."""
     lines = [] if existing else [_HEADER]
     if _SETTING not in existing:
         lines.append(_SETTING)
     lines += [_imports(name) for name in _root_parts(rendered) if _imports(name) not in existing]
-    if lines:
-        head = "\n".join(lines).rstrip("\n") + "\n"
-        justfile.write_text(head + ("\n" + existing if existing else ""))
-        changed.append(justfile.name)
-    return changed + agents_block.write(repo) + agents_docs.write(repo, taken) + values.write(repo)
+    if not lines:
+        return existing
+    return "\n".join(lines).rstrip("\n") + "\n" + ("\n" + existing if existing else "")
 
 
 def _legacy_imports(text: str) -> str:
