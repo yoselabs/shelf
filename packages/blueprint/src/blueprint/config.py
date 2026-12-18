@@ -295,6 +295,8 @@ class SettingsConfig:
 
     worktree_sync_hours: float | None = None
     clean_clone_seconds: float | None = None
+    beads: bool = False  # `blueprint apply` also sets up beads (`bd init --skip-hooks`)
+    no_hooks: bool = False  # `blueprint apply` writes no hook config and installs no git hooks
 
 
 @dataclass(frozen=True)
@@ -365,7 +367,12 @@ def parse_state(data: object) -> tuple[StateConfig, list[str]]:
             )
             for o in t.tables("override")
         ),
-        SettingsConfig(settings.number("worktree-sync-hours"), settings.number("clean-clone-seconds")),
+        SettingsConfig(
+            settings.number("worktree-sync-hours"),
+            settings.number("clean-clone-seconds"),
+            settings.flag("beads"),
+            settings.flag("no-hooks"),
+        ),
         {k: plugins.raw(k) for k in plugins.names()},
         tuple(EdgeEntry(e.text("from"), e.text("to"), e.text("via"), e.text("reason")) for e in t.tables("edge")),
         {k: str(agents.raw(k)) for k in agents.names()},
