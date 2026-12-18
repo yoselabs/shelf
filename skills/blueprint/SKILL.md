@@ -23,8 +23,7 @@ owner only what is theirs.
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint/src`, first that exists (`$SHELF_HOME`,
 `../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `PYTHONPATH=<engine>/packages/blueprint/src python3 -m
 blueprint …` (Python 3.11+). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
-statement, the fact that turns it on. `apply ROW --repo .` shows the install fix of a failing row as a diff (a dry run); the
-owner's yes is `--yes`, which writes the files and runs the commands (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome).
+statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
 ## 2. Audit (changes nothing tracked)
 

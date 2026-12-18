@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from blueprint import apply
+import pytest  # noqa: TC002 -- the monkeypatch fixture type
+from blueprint import apply, status
 from blueprint.model import Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -94,14 +96,30 @@ def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
     assert "no fix Blueprint can apply" in result.message
 
 
-def test_the_cli_verb_is_a_dry_run_until_yes(repo: Repo) -> None:
-    from blueprint.testing import run_cli  # noqa: PLC0415 -- only this test drives the command line
-
+def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> None:
     _node_script_project(repo)
-    shown = run_cli(["apply", _ROW, "--repo", str(repo.root)])
-    assert shown.returncode == 0
-    assert "pnpm add -D -E c8" in shown.stdout
+    before = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    assert any(step.startswith(f"fix {_ROW} [") for step in before.writes)
+    assert "pnpm add -D -E c8" in status.text(before)
     assert "c8" not in (repo.root / "package.json").read_text(encoding="utf-8")
+    repo.write("package.json", json.dumps({**_PACKAGE, "devDependencies": {"knip": "5.0.0", "c8": "10.1.3"}}))
+    after = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
+    assert before.digest != after.digest
+
+
+def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_script_project(repo)
+    repo.commit()
+    seen: list[str] = []
+
+    def fake(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str]) -> apply.Result:
+        seen.append(row_id)
+        return apply.Result(applied=yes, message="applied")
+
+    monkeypatch.setattr(status.row_fixes, "apply", fake)
+    digest = status.build(repo.root, repo.env, run(repo.root, env=repo.env)).digest
+    assert status.apply(repo.root, repo.env, digest) in {0, 1}
+    assert _ROW in seen
 
 
 _BIOME = "tools.biome-only"

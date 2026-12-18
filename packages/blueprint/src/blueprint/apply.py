@@ -1,7 +1,7 @@
-"""`blueprint apply ROW`: the fix of a failing row, shown as a diff first, applied only on the owner's yes (ADR 0042).
+"""The fix of a failing row, shown as a diff in the Plan of bare `blueprint` and applied by `apply --approve DIGEST` (ADR 0042).
 
 A fix is a function of the repo: it returns the commands it would run, the edits it would make and the files it would delete or
-create, or None when it has nothing to do. Without `--yes` nothing is written and no command runs.
+create, or None when it has nothing to do. Without `yes` nothing is written and no command runs.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import difflib
 import json
 import re
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -22,8 +21,10 @@ from blueprint.runner import run
 from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
+
+    from blueprint.model import Row
 
     Runner = Callable[[list[str], Path], int]
 
@@ -159,10 +160,11 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
 
 
-def command(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str]) -> int:
-    """The `apply` verb: print the diff and the message; exit 1 when a fix was wanted and not made."""
-    result = apply(root, row_id, yes=yes, env=env)
-    if result.diff:
-        sys.stdout.write(result.diff + "\n")
-    sys.stdout.write(result.message + "\n")
-    return 0 if result.applied or (not yes and result.diff) else 1
+def fixes(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> dict[str, str]:
+    """Row id -> the diff of its fix, for each failing row that has one: what `blueprint` lists in its Plan."""
+    found: dict[str, str] = {}
+    for row in rows:
+        fix = _FIXES[row.id](_context(root, env)) if row.id in _FIXES and row.verdict.is_bad else None
+        if fix is not None:
+            found[row.id] = _diff(root, fix)
+    return found

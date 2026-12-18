@@ -50,7 +50,7 @@ Two module folders with names differing only by case (for example `apps/UI` and 
 destinations. Rename a module folder and update its `[[module]]` path before rendering; deleting the part cannot resolve that collision.
 `render --check` uses the same refusal preflight as render: exit 2 means reconcile or fix access first; exit 1 means renderable drift.
 
-Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, the Plan with a DIGEST, Not run and Next. `blueprint apply --approve DIGEST` writes the plan that digest names (it stops if the plan changed or an owned file has uncommitted changes); `blueprint apply ROW --yes` applies one row's install fix; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). Beads and git hooks are settings in `.config/blueprint.toml`: `[settings] beads = true`, `no-hooks = true`. From any repo, with a shelf clone beside it — no install:
+Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, the Plan with a DIGEST, Not run and Next. `blueprint apply --approve DIGEST` writes the plan that digest names (it stops if the plan changed or an owned file has uncommitted changes); a failing row's install fix shows as a diff in the Plan and the same `apply` runs it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). Beads and git hooks are settings in `.config/blueprint.toml`: `[settings] beads = true`, `no-hooks = true`. From any repo, with a shelf clone beside it — no install:
 
 ```bash
 PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint --repo .
