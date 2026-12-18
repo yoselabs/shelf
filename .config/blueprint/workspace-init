@@ -1,0 +1,111 @@
+#!/bin/sh
+# Rendered by `blueprint gate render` -- never edit; the change belongs in blueprint.
+# One idempotent init for a fresh clone or worktree: after it, `just check` runs with no manual step. The SessionStart hook runs it,
+# and so does every delegate worker (`sh .config/blueprint/workspace-init`): one command, one place that knows the order.
+#
+# Why a script and not a just recipe: until mise trusts the repo's config every mise shim refuses, uv and just included, so
+# nothing the gate runs can run first. Why a hook and not each recipe: one marker check per session, not one per recipe.
+# Why it never trusts mise config itself: that config can run code (env, templates); trusting it is the owner's yes
+# (mise trusts the same path in a linked worktree of a trusted checkout on its own). Untrusted: diagnosis, exit 3, no change.
+#
+# Usage: sh .config/blueprint/workspace-init [--force]
+#   --force  run every stage again, whatever the marker says
+# Exit: 0 ready (or nothing to do) - 1 a stage failed - 2 bad usage - 3 mise config untrusted, nothing changed.
+set -eu
+
+case "${1:-}" in
+    "") force=0 ;;
+    --force) force=1 ;;
+    -h | --help)
+        sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'
+        exit 0
+        ;;
+    *)
+        echo "workspace-init: unknown argument: $1 (try --help)" >&2
+        exit 2
+        ;;
+esac
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+mise_config=
+for candidate in .config/mise.toml mise.toml; do
+    if [ -f "$candidate" ]; then
+        mise_config=$candidate
+        break
+    fi
+done
+lock=
+for candidate in .config/mise.lock mise.lock; do
+    [ -f "$candidate" ] && lock=$candidate && break
+done
+uv_folder='.'
+
+# The marker lives in this worktree's own git dir: never committed, never shared with a sibling worktree.
+marker=$(git rev-parse --git-path blueprint-workspace-init)
+inputs="$mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
+stamp=$(for f in $inputs; do [ -f "$f" ] && cat "$f"; done | cksum)
+bead_db=0
+[ -d .beads/embeddeddolt ] && bead_db=1
+if [ "$force" = 0 ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$stamp" ] && { [ ! -f .beads/config.yaml ] || [ "$bead_db" = 1 ]; }; then
+    exit 0
+fi
+
+# 1. Diagnosis before any change: an untrusted config is named, with the one command that fixes it.
+if [ -n "$mise_config" ] && command -v mise >/dev/null 2>&1; then
+    untrusted=$(mise trust --show 2>/dev/null </dev/null | grep -F "$root" | grep ': untrusted' || true)
+    if [ -n "$untrusted" ]; then
+        {
+            echo "workspace-init: mise config is untrusted, so every mise shim (uv, just, bd) refuses here. Nothing was changed."
+            echo "$untrusted"
+            echo "Why: $mise_config can run code (env, templates); trusting it is the owner's yes, never done silently."
+            echo "Fix: read $mise_config, then run: mise trust --yes $mise_config"
+            echo "     (trust in the main checkout carries to its worktrees; or set MISE_TRUSTED_CONFIG_PATHS=$root for one run)"
+            echo "Then re-run: sh .config/blueprint/workspace-init"
+        } >&2
+        exit 3
+    fi
+fi
+
+stage() { # name, then the command: timed, one line on stderr
+    name=$1
+    shift
+    start=$(date +%s)
+    if "$@" >&2; then
+        echo "workspace-init: $name ok $(($(date +%s) - start))s" >&2
+    else
+        echo "workspace-init: $name FAILED after $(($(date +%s) - start))s: $*" >&2
+        exit 1
+    fi
+}
+
+# 2. The pinned tools; the user's and the machine's mise configs are left out (their unlocked tools would make --locked refuse).
+if [ -n "$lock" ]; then
+    stage "mise install" env MISE_IGNORED_CONFIG_PATHS="${HOME:-/}/.config/mise" MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml \
+        mise install --locked
+fi
+
+# 3. The stack's environment, once, before the gate's parallel steps each start building it.
+if [ -f "$uv_folder/uv.lock" ]; then
+    stage "uv sync" sh -c 'cd "$1" && uv sync --locked' sh "$uv_folder"
+fi
+
+# 4. The backlog: bd refuses a .beads folder others can read, and its database is pulled from refs/dolt/data, not cloned.
+if [ -f .beads/config.yaml ]; then
+    chmod 700 .beads
+    if [ ! -d .beads/embeddeddolt ]; then
+        stage "bd bootstrap" env BD_DISABLE_METRICS=1 bd bootstrap --yes
+    fi
+    if ! BD_DISABLE_METRICS=1 bd list --all --limit 1 --json 2>/dev/null | grep -q '"id"'; then
+        echo "workspace-init: warning: bd's database holds no bead after bootstrap, so beads-lint would pass on nothing." >&2
+        echo "  Check sync.remote in .beads/config.yaml and that refs/dolt/data exists on the remote (git ls-remote origin refs/dolt/data)." >&2
+    fi
+fi
+
+# 5. The commit hooks, once per git dir (a linked worktree shares its main checkout's hooks).
+if [ -f .config/pre-commit-config.yaml ] && [ ! -f "$(git rev-parse --git-path hooks/pre-commit)" ]; then
+    stage "prek install" prek install -c .config/pre-commit-config.yaml
+fi
+
+echo "$stamp" >"$marker"
