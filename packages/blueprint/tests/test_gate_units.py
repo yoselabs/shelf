@@ -677,3 +677,16 @@ def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_
         repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
     )
     assert code == 0
+
+
+def test_reads_skip_bytecode_so_the_key_repeats(repo: Repo) -> None:
+    config = _loose(repo, '[tool.blueprint.test.units.root]\npaths = ["tests/test_a.py"]\nreads = ["tests/**"]\n')
+    repo.write("tests/__pycache__/test_a.cpython-312.pyc", "one")
+    first = gate_units.keys(repo.root, config)
+    repo.write("tests/__pycache__/test_a.cpython-312.pyc", "two")
+    assert gate_units.keys(repo.root, config) == first
+
+
+def test_a_reads_glob_that_matches_nothing_is_a_problem(repo: Repo) -> None:
+    config = _loose(repo, '[tool.blueprint.test.units.root]\npaths = ["tests/test_a.py"]\nreads = ["fixtures/**"]\n')
+    assert any("reads" in p and "fixtures/**" in p and "matches nothing" in p for p in config.problems)
