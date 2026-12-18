@@ -26,6 +26,7 @@ from pathlib import Path
 
 from blueprint import apply, checkpoints, gate_hook, gate_py, gate_test, guard, init, plan, preset, relay, render, report, upgrade
 from blueprint.concerns.gate import gate_audit_leftovers
+from blueprint.model import walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, run_audit, scoped
 
@@ -268,8 +269,9 @@ def _render(args: argparse.Namespace) -> int:
 
 def _blueprint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    codes = [guard.check(committed=True), preset.check(repo), render.check(repo)]
-    result = run(repo)
+    with walk_cache():  # read-only: the audit walks the same tree hundreds of times
+        codes = [guard.check(committed=True), preset.check(repo), render.check(repo)]
+        result = run(repo)
     sys.stdout.write(report.gate(result) + "\n")
     return max(*codes, result.exit_code)
 
