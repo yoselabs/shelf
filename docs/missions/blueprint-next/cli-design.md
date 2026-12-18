@@ -1,6 +1,6 @@
 # One adaptive command (bead `shelf-nbmm.115`)
 
-Status: proposed 2026-12-18, awaiting the owner's approval. The owner's own words below are direction; the table design is mine.
+Status: approved by the owner 2026-12-18 ("Approve design"), with one addition: before any approval the command gives the plan and says what it detected.
 
 Owner direction 2026-12-18 (verbatim on `.5` and `.115`): one command that initializes, checks and upgrades by what the repo is; every mutating command has a read-only counterpart that only prescribes; a stale repo is wiped and re-rendered; the only non-compliance is an exception with a reason; a hand-edited rendered file is never overwritten silently.
 
@@ -20,6 +20,16 @@ State is detected, never chosen:
 | stale | config present, the full render differs from disk | the files that would change, hand-edited ones marked "would lose", plus failing rows |
 
 No version number and no version gap. Render is deterministic, so "stale" is the diff itself: a repo one release behind and a repo ten releases behind take the same path. An old repo is not migrated step by step; its rendered files are rewritten from the current templates.
+
+## What `blueprint` prints, in order
+
+1. **State:** new, current or stale, one line.
+2. **Detected:** what the repo is, so the owner can check the guess before approving: each service with its path (`.` for a single service) and stack, the package manager and lock files found, tools declared and where they come from, git state (clean or not, hooks installed), exceptions in effect with their expiry, rendered files by status (untouched, hand-edited, no header).
+3. **Plan:** the files `apply` would write or change (hand-edited ones under "would lose" with the diff), the commands it would run, then the rows it cannot fix, by who acts: auto (apply does it), agent (prescription for an agent), owner (a decision).
+4. **Not run:** one line, `98 pass, 0 fail, 24 not run (17 audit-only, 6 no standard, 1 override)`.
+5. **Next:** the exact command, `blueprint apply --approve <digest>`, or "nothing to do".
+
+A wrong detection is therefore visible before anything is written, and the owner fixes it in `.config/blueprint.toml` (`[[module]]`) and reruns the same command.
 
 ## What a run touches
 
