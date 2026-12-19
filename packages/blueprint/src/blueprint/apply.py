@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from blueprint import hook_config, readonly_allowlist, workspace_init
 from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
-from blueprint.concerns.git_hooks import gate_hooks
+from blueprint.concerns.git_hooks import gate_hooks, hooks
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context
 from blueprint.profile import detect, load_state
@@ -189,6 +189,15 @@ def _render_allowlist(ctx: Context) -> Fix | None:
     return Fix(edits={_SETTINGS: lambda text: allowlist.merge(text, lacking)})
 
 
+def _restore_hook_entries(ctx: Context) -> Fix | None:
+    """A recipe-owned hook (`blueprint-hook`, `gate`) whose entry drifted: its `entry:` line becomes the recipe's, the rest stays."""
+    where = hook_config.locate(ctx.repo)
+    shipped = hooks.recipe_owned_entries(ctx.repo)
+    if not (ctx.repo / where).is_file():
+        return None
+    return Fix(edits={where: lambda text: hooks.restore_entries(text, shipped)})
+
+
 def _managed_check(ctx: Context) -> Fix | None:
     """A hand-written `check`: the rendered parts are written and imported, the recipe is dropped (what it ran stays the owner's)."""
     swap = gate_check_managed.replacement(ctx)
@@ -203,6 +212,7 @@ _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "agents.workspace-init-hook": _session_start_hook,
     "agents.read-only-allowlist": _render_allowlist,
     "gate.check-managed": _managed_check,
+    "hooks.entry-is-the-recipe": _restore_hook_entries,
 }
 
 
