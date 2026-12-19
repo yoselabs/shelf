@@ -308,6 +308,8 @@ def clean_clone(ctx: Context) -> Finding:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
         snapshot_timings = _CloneTimings(tree=SNAPSHOT_TREE)
+        why = judged.evidence.splitlines()[0]
+        _clone_notice(f"second pass on the {SNAPSHOT_TREE}: the {HEAD_TREE} failed ({why}) and files are uncommitted")
         if _gate_in(ctx, Path(tmp), budget, snapshot_timings).verdict is Verdict.FAILING:
             return judged
     named = ", ".join(uncommitted[:5]) + (f" and {len(uncommitted) - 5} more" if len(uncommitted) > 5 else "")

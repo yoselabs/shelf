@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 _ROW = "hooks.entry-is-the-recipe"
 _BLUEPRINT_HOOK = "uv run --project backend --frozen blueprint gate hook"
-_GATE = "uv run --project backend python -m gate_runner pre-push --gate check -- uv run --project backend just check"
+_GATE = "uv run --project backend --frozen python -m gate_runner pre-push --gate check -- uv run --project backend --frozen just check"
 _CONFIG = """\
 repos:
 - repo: local
@@ -61,6 +61,19 @@ def test_an_entry_that_runs_something_else_is_still_drift(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.FAILING
 
 
+def test_the_recipes_gate_entry_runs_both_uv_runs_from_the_lock() -> None:
+    assert _GATE.count("--frozen") == 2
+
+
+def test_an_entry_without_the_recipes_frozen_is_drift_and_the_fix_writes_it_back(repo: Repo) -> None:
+    # A gate that runs without --frozen can rewrite the consumer's lock at a push: the recipe's --frozen is not optional.
+    unlocked = _GATE.replace(" --frozen", "")
+    _arrange(repo, hook=_BLUEPRINT_HOOK, gate=unlocked)
+    assert _row(repo).verdict is Verdict.FAILING
+    assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
+    assert f"entry: {_GATE}\n" in (repo.root / hook_config.MOVED).read_text(encoding="utf-8")
+
+
 def test_the_fix_writes_the_recipes_entries_and_only_those_lines(repo: Repo) -> None:
     _arrange(
         repo,
@@ -71,7 +84,7 @@ def test_the_fix_writes_the_recipes_entries_and_only_those_lines(repo: Repo) -> 
     assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
     after = (repo.root / hook_config.MOVED).read_text(encoding="utf-8")
     assert after == before.replace("entry: uv run blueprint gate hook", f"entry: {_BLUEPRINT_HOOK}").replace(
-        "-- just check", "-- uv run --project backend just check"
-    ).replace("uv run --frozen --project backend python", "uv run --project backend python")
+        "entry: uv run --frozen --project backend python -m gate_runner pre-push --gate check -- just check", f"entry: {_GATE}"
+    )
     assert _row(repo).verdict is Verdict.PASSING
     assert not apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied  # a second apply writes nothing

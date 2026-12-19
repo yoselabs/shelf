@@ -80,8 +80,14 @@ def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], s
     except BlueprintError as error:
         sys.stderr.write(f"apply: verification could not run: {error}\n")
         return 1
-    failing = verification.failing_rows(found)
-    said.append(f"apply: {verification.summary(found)}\napply: failing rows after verification: {failing}\n")
+    said.append(
+        f"apply: {verification.summary(found)}\n"
+        f"apply: failing rows after verification: {verification.failing_rows(found)}\n"
+        f"apply: audit-only rows failing (the bare plan does not run these; `blueprint --audit` lists them): "
+        f"{verification.audit_only_failing_rows(found)}\n"
+    )
+    if clone := verification.clone_line(found):
+        said.append(f"apply: verify: {clone}")
     return 0
 
 
