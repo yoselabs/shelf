@@ -183,7 +183,7 @@ godot = "src/Game.Godot"
 
 [settings]
 clean-clone-seconds = 120 # gate.clean-clone's budget
-allow = ["Bash(just check:*)"] # added to blueprint's read-only base in permissions.allow (readonly_allowlist.py)
+allow = ["Bash(just check:*)"] # added to the allow rules computed from tool_manifest.toml (read class of the detected stacks; deny rules computed too)
 
 # Every exception to a checkpoint is one [[override]] (ADR 0026); nothing else excuses a row.
 [[override]]              # counts as passing while it is justified

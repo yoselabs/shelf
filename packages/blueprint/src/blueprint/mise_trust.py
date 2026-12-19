@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint.model import Context
+from blueprint.model import Context, walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.tools import mise as mise_tool
 
@@ -23,7 +23,8 @@ def diagnosis(repo: Path, env: Mapping[str, str]) -> str | None:
     """One line naming the untrusted mise config of `repo` and the command that trusts it; None when trusted or no mise."""
     if not any((repo / name).is_file() for name in (mise_tool.CONFIG, f".config/{mise_tool.CONFIG}")):
         return None
-    ctx = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
+    with walk_cache():  # detection asks the tree dozens of questions: list it once, not once per question
+        ctx = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
     shown = ctx.run_fresh("mise", "trust", "--show", timeout=30)
     if shown is None:
         return None  # no mise on PATH, or it did not answer: nothing to diagnose

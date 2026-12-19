@@ -1,0 +1,36 @@
+"""What test_apply_plan shares: the CLI run with a repo's fake tools, and a copy of a repo built and applied once (shelf-nbmm.153)."""
+
+from __future__ import annotations
+
+import shutil
+from contextlib import contextmanager
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint import upgrade_steps
+from blueprint.testing import Repo
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+    from pathlib import Path
+
+
+@contextmanager
+def plan_cli_env(repo: Repo) -> Generator[None]:
+    """`run_cli` reads the process env, so apply ran the developer's own `mise lock` (network, ~3 s a call): a test is not an install.
+
+    The `uv lock` / `uv sync --locked` an apply's upgrade steps start are a function call here (`test_upgrade_process.py` proves the
+    real invocation): the plan tests prove what apply writes and refuses, not that uv can resolve a fixture's one-line lock.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("PATH", "TMPDIR", "BLUEPRINT_SYSTEM_ROOT"):
+            patch.setenv(name, repo.env[name])
+        patch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(repo.root.parent.resolve()))
+        patch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+        yield
+
+
+def copy_of(source: Repo, into: Path) -> Repo:
+    """A repo of its own with `source`'s files, history and fake tools: a test that changes it leaves the shared one as built."""
+    shutil.copytree(source.root.parent, into, symlinks=True)
+    return Repo(into / source.root.name, into / source.bin_dir.name)
