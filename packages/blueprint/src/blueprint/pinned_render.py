@@ -1,16 +1,21 @@
-"""Render with the blueprint the repo pins, not the one that runs `apply` (shelf-nbmm.162).
+"""Render, and judge the render, with the blueprint the repo pins, not the one that runs `apply` (shelf-nbmm.162, .164).
 
 The gate's `repo:blueprint` step runs the repo's pinned `blueprint gate render --check`. `apply` renders with the engine in its own
 process, which may be another build than the pin (a checkout ahead of the tag it names), so the two renders differ and the gate is red
-the moment apply ends. A consumer must be reproducible from its pin: the last write of an apply is the pinned engine's own render.
+the moment apply ends. A consumer must be reproducible from its pin: the last write of an apply is the pinned engine's own render,
+and the plan that follows judges the render with that same engine (the engine that renders is the engine that judges), so an apply
+leaves a plan with nothing to write.
 """
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import tomllib
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_sources, upgrade_steps
+from blueprint import render, shelf_sources, upgrade_steps
 from blueprint.names import canonical_name
 from blueprint.stack_manifests import python_stack_folder
 
@@ -19,6 +24,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _PACKAGE = "blueprint"
+_TIMEOUT = 300
+_SUMMARY = "render: "  # the pinned engine's `--check` heads its list "render: N difference(s) from what the blueprint renders:"
 
 
 def command(repo: Path) -> tuple[str, ...] | None:
@@ -43,3 +50,45 @@ def run(repo: Path, env: Mapping[str, str]) -> tuple[str, ...] | None:
     if argv is not None:
         upgrade_steps.run_process(argv, cwd=repo, env=env)
     return argv
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What the pinned engine's `gate render --check` answered."""
+
+    code: int
+    stderr: str
+
+
+def run_check(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> Checked:
+    done = subprocess.run(argv, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    return Checked(done.returncode, done.stderr)
+
+
+def _differences(stderr: str) -> list[str]:
+    """The drift lines of a `--check` report: the indented lines under its heading, up to the blank line before its advice."""
+    lines = stderr.splitlines()
+    heads = [at for at, line in enumerate(lines) if line.startswith(_SUMMARY) and "difference(s)" in line]
+    if not heads:
+        return []
+    rest = lines[heads[0] + 1 :]
+    return rest[: rest.index("")] if "" in rest else rest
+
+
+def drift(repo: Path, env: Mapping[str, str]) -> list[str]:
+    """What differs between the repo and its render, as the pinned engine judges it (the gate's own verdict); the running engine's
+    when the repo pins no blueprint, or the pinned one cannot answer (said on stderr: the verdict is then not the gate's)."""
+    argv = command(repo)
+    if argv is None:
+        return render.drift(repo)
+    try:
+        done = run_check((*argv, "--check"), cwd=repo, env=upgrade_steps.process_environment(env))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render ({error}); judged with the running engine\n")
+        return render.drift(repo)
+    if done.code == 0:
+        return []
+    if found := _differences(done.stderr):
+        return found
+    sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render (exit {done.code}); judged with the running engine\n")
+    return render.drift(repo)

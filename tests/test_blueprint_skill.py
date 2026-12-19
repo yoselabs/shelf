@@ -96,3 +96,19 @@ def test_a_repo_without_mise_runs_the_command(tmp_path: Path) -> None:
     repo, env = _clone(tmp_path, trusted=False)
     (repo / ".config" / "mise.toml").unlink()
     assert _launch(repo, env, "engine").returncode == 0
+
+
+def test_mise_reports_the_folder_and_the_launcher_names_the_config_file_to_trust(tmp_path: Path) -> None:
+    """shelf-nbmm.166: the real `mise trust --show` lists the folder (home abbreviated as ~); the line must name the file."""
+    repo, env = _clone(tmp_path, trusted=False)
+    env["HOME"] = str(tmp_path.resolve())
+    (repo / "mise.toml").write_text("[tools]\n")
+    shown = f"~/{repo.name}: untrusted"
+    (tmp_path / "bin" / "mise").write_text(f'#!/bin/sh\ncase "$1" in\n    trust) echo "{shown}" ;;\n    *) exit 1 ;;\nesac\n')
+    done = _launch(repo, env, "engine")
+    base = repo.resolve()
+    assert done.returncode == 3
+    assert done.stderr == (
+        f"blueprint: mise config {base}/.config/mise.toml, {base}/mise.toml is untrusted, so every mise shim (uv, just, bd) refuses "
+        f"here; read it, then run: mise trust --yes {base}/.config/mise.toml; mise trust --yes {base}/mise.toml\n"
+    )

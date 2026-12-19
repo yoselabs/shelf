@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 
     from blueprint.audit_memory import Answers
 
+    _Env = dict[str, str] | None
+    _Ids = frozenset[str]
+
 concerns.load()
 
 
@@ -321,20 +324,33 @@ def run(
 
 
 def run_audit(
-    repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None, memory: Answers | None = None
+    repo: Path,
+    *,
+    concern: str | None = None,
+    today: date | None = None,
+    env: dict[str, str] | None = None,
+    memory: Answers | None = None,
+    skip: frozenset[str] = frozenset(),
 ) -> Run:
-    """Run every applicable check on `repo`, the slow and machine-state (audit-only) ones too."""
-    return _run_checks(repo, concern=concern, audit=True, today=today, env=env, memory=memory)
+    """Run every applicable check on `repo`, the slow and machine-state (audit-only) ones too, except the check ids in `skip`."""
+    return _run_checks(repo, concern=concern, audit=True, today=today, env=env, memory=memory, skip=skip)
 
 
 def _run_checks(
-    repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None, memory: Answers | None
+    repo: Path,
+    *,
+    concern: str | None,
+    audit: bool,
+    today: date | None,
+    env: dict[str, str] | None,
+    memory: Answers | None,
+    skip: frozenset[str] = frozenset(),
 ) -> Run:
     with walk_cache():  # an audit reads the repo and never writes it, and asks the same tree hundreds of times
-        return _judged(repo, concern=concern, audit=audit, today=today, env=env, memory=memory)
+        return _judged(repo, concern=concern, audit=audit, today=today, env=env, memory=memory, skip=skip)
 
 
-def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None, memory: Answers | None) -> Run:
+def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: _Env, memory: Answers | None, skip: _Ids) -> Run:
     repo = repo.resolve()
     today = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
     state = load_state(repo, today)
@@ -346,7 +362,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
     roots = dict(profile.stack_roots)
     folders = tuple(dict.fromkeys((*(p.folder for p in discover(repo, state.skip)), *(f for _, f in profile.stack_folders))))
     not_asked = resolve(state.plugins)
-    checks = active(profile, concern, not_asked)
+    checks = [c for c in active(profile, concern, not_asked) if c.id not in skip]
     dead: list[str] = []
     judge = _judge
     if memory is not None:
@@ -366,7 +382,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
     skipped = 0 if audit else sum(c.audit_only for c in checks)
     # Only a whole run knows which ids exist: a one-concern run would call every other concern's override an orphan.
     orphans = (
-        orphan_override_notices(state.overrides, {r.id for r in rows}, {c.id for c in checks if c.audit_only and not audit})
+        orphan_override_notices(state.overrides, {r.id for r in rows}, {c.id for c in checks if c.audit_only and not audit} | skip)
         if concern is None
         else ()
     )

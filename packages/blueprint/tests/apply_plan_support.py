@@ -22,6 +22,10 @@ def plan_cli_env(repo: Repo) -> Generator[None]:
     The `uv lock` / `uv sync --locked` an apply's upgrade steps start are a function call here (`test_upgrade_process.py` proves the
     real invocation): the plan tests prove what apply writes and refuses, not that uv can resolve a fixture's one-line lock.
     """
+    uv = repo.bin_dir / "uv"
+    if not uv.exists():  # the pinned blueprint's `uv run` is a process too: no repo here has one installed (shelf-nbmm.164)
+        uv.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        uv.chmod(0o755)
     with pytest.MonkeyPatch.context() as patch:
         for name in ("PATH", "TMPDIR", "BLUEPRINT_SYSTEM_ROOT"):
             patch.setenv(name, repo.env[name])

@@ -4,16 +4,17 @@ every file back, and the last write is the pinned blueprint's own render, so the
 from __future__ import annotations
 
 import hashlib
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import shelf_sources, status, upgrade_steps
+from blueprint import rendered_header, shelf_sources, status, upgrade_steps
 from blueprint.errors import BlueprintError
 
 from packages.blueprint.tests.apply_plan_support import plan_cli_env
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -71,7 +72,9 @@ def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(repo: Re
     assert repo.git("status", "--porcelain") == status_before
 
 
-def test_an_apply_restores_files_it_deleted_and_folders_it_made(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_apply_restores_files_it_deleted_and_folders_it_made(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
 
     def refuse_the_render(argv: tuple[str, ...], **_kwargs: object) -> None:
@@ -84,6 +87,7 @@ def test_an_apply_restores_files_it_deleted_and_folders_it_made(repo: Repo, monk
     assert _approve(repo) == 1
     assert _tree(repo.root) == before
     assert (repo.root / _PART).is_file()
+    assert "wrote" not in capsys.readouterr().out  # the migration's own "wrote ..." lines were undone too (shelf-nbmm.166)
 
 
 def test_the_last_write_of_an_apply_is_the_pinned_blueprints_render(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,3 +113,112 @@ def test_a_repo_that_pins_no_blueprint_is_not_rendered_by_a_second_engine(repo: 
     monkeypatch.setattr(upgrade_steps, "run_process", lambda argv, **_kwargs: calls.append(argv))
     assert _approve(repo) in {0, 1}
     assert not any("gate" in argv for argv in calls)
+
+
+_PINNED_BODY = "# by the pinned engine\n"
+_PINNED_ENGINE = """#!/bin/sh
+# the pinned blueprint: `uv run --frozen blueprint gate render [--check]`; its render of base.just is not the running engine's
+if [ "$1" != run ]; then exit 0; fi
+part=.config/blueprint/base.just
+render() {{ printf '%s\\n%s\\n' '# rendered by `blueprint gate render` sha256={digest}: never edit' '# by the pinned engine'; }}
+case " $* " in
+*" --check "*)
+    [ "$(cat $part 2>/dev/null)" = "$(render)" ] && exit 0
+    echo "render: 1 difference(s) from what the blueprint renders:" >&2
+    echo "  $part: differs from what the blueprint renders (never hand-edit it; put the change in your own justfile)" >&2
+    echo >&2
+    echo "Run \\`uv run blueprint gate render\\` and commit the result." >&2
+    exit 1 ;;
+*) mkdir -p .config/blueprint; render > $part ;;
+esac
+"""
+
+
+def _pin_differs_from_the_running_engine(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, pinned_tag: str = "blueprint-v1") -> None:
+    """A repo on a pin of blueprint whose pinned engine renders base.just its own way; `blueprint-v1` is the current tag."""
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    repo.write("pyproject.toml", _PY + _SOURCE.format(name="blueprint", tag=pinned_tag))
+    repo.write("uv.lock", "version = 1\n")
+    repo.write(".config/blueprint.toml", "")
+    repo.write_executable("../bin/uv", _PINNED_ENGINE.format(digest=rendered_header.body_digest(_PINNED_BODY)))
+    repo.commit()
+
+    def run_the_stub(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None:
+        if "gate" in argv:
+            subprocess.run(argv, cwd=cwd, env=upgrade_steps.process_environment(env), check=True, capture_output=True)
+
+    monkeypatch.setattr(upgrade_steps, "run_process", run_the_stub)
+
+
+def _plan(repo: Repo) -> status.Status:
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    return status.build(repo.root, repo.env, planned.run, planned.fixable)
+
+
+def test_after_an_apply_the_plan_does_not_list_what_the_pinned_engine_rendered(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-nbmm.164: apply ended with the pinned render but the plan judged it with the running engine: 3 render diffs, forever."""
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    assert any(".config/blueprint/base.just" in line for line in _plan(repo).drift)
+    assert _approve(repo) in {0, 1}
+    found = _plan(repo)
+    assert found.drift == ()
+    assert not found.writes, (found.state, found.writes)
+
+
+def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The proof's path: the pin moves inside the apply, and the engine at the new pin renders last."""
+    _pin_differs_from_the_running_engine(repo, monkeypatch, pinned_tag="blueprint-v0")
+    assert any("shelf pins to blueprint-v1" in step for step in _plan(repo).writes)
+    assert _approve(repo) in {0, 1}
+    found = _plan(repo)
+    assert (found.drift, found.writes) == ((), ())
+
+
+def test_a_second_apply_writes_no_file_and_is_not_refused_for_what_the_first_wrote(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    assert _approve(repo) in {0, 1}
+    after_the_first = _tree(repo.root)
+    capsys.readouterr()
+    assert _approve(repo) in {0, 1}
+    seen = capsys.readouterr()
+    assert _tree(repo.root) == after_the_first
+    assert "nothing to write" in seen.out
+    assert "uncommitted changes" not in seen.err
+
+
+def test_a_pinned_engine_that_cannot_answer_is_said_and_the_running_engine_judges(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    (repo.bin_dir / "uv").write_text("#!/bin/sh\nexit 7\n")
+    assert any("base.just" in line for line in _plan(repo).drift)
+    assert "pinned blueprint could not judge the render (exit 7)" in capsys.readouterr().err
+
+
+def test_a_failed_apply_says_what_failed_and_prints_none_of_what_it_had_done(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.166: 'reconciled legacy part ...' after 'every file is back' read as done."""
+    _stale_pin_and_a_legacy_part(repo, "any-agent", monkeypatch)
+
+    def dead_index(argv: tuple[str, ...], **_kwargs: object) -> None:
+        message = f"{' '.join(argv)}: no route to the index"
+        raise BlueprintError(message)
+
+    monkeypatch.setattr(upgrade_steps, "run_process", dead_index)
+    assert _approve(repo) != 0
+    seen = capsys.readouterr()
+    assert "every file is back" in seen.err
+    assert "no route to the index" in seen.err
+    assert "reconciled" not in seen.out + seen.err
+
+
+def test_a_successful_apply_still_says_what_it_reconciled(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _stale_pin_and_a_legacy_part(repo, "any-agent", monkeypatch)
+    monkeypatch.setattr(upgrade_steps, "run_process", lambda *_args, **_kwargs: None)
+    assert _approve(repo) in {0, 1}
+    assert f"apply: reconciled legacy part {_PART}" in capsys.readouterr().out

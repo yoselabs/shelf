@@ -94,3 +94,12 @@ def test_relay_stops_with_the_line_too(repo: Repo, monkeypatch: pytest.MonkeyPat
     done = run_cli(["relay", "--repo", str(repo.root)], cwd=repo.root)
     assert done.returncode == mise_trust.EXIT
     assert f"mise trust --yes {config}" in done.stderr
+
+
+def test_a_folder_listed_by_mise_is_named_by_its_config_file(repo: Repo) -> None:
+    """shelf-nbmm.166: `mise trust --show` lists the folder; `mise trust --yes <folder>` is not the config file the owner reads."""
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.fake_tool(repo.bin_dir / "mise", f"{repo.root}: untrusted")
+    line = mise_trust.diagnosis(repo.root, repo.env)
+    assert line is not None
+    assert line.endswith(f"mise trust --yes {repo.root}/.config/mise.toml")
