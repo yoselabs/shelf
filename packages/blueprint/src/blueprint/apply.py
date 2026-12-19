@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config, readonly_allowlist, workspace_init
+from blueprint import hook_config, readonly_allowlist, tool_manifest, workspace_init
 from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks
@@ -159,7 +159,10 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     target = ctx.repo / _SETTINGS
     if not target.is_file():
         fresh = json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"
-        rules = readonly_allowlist.render_allow(ctx.settings.allow)  # a new file is born whole
+        stacks = ctx.profile.stacks  # a new file is born whole
+        rules = tool_manifest.Rendered(
+            tuple(readonly_allowlist.render_allow(stacks, ctx.settings.allow)), tuple(readonly_allowlist.render_deny(stacks))
+        )
         return Fix(creates={_SETTINGS: allowlist.merge(fresh, rules)})
     loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
     if (
@@ -180,7 +183,7 @@ def _session_start_hook(ctx: Context) -> Fix | None:
 def _render_allowlist(ctx: Context) -> Fix | None:
     """The rendered read-only allowlist appended to `permissions.allow`; the file is created when only `[settings] allow` asks for it."""
     lacking = allowlist.missing(ctx)
-    if not lacking:
+    if lacking is None or not (lacking.allow or lacking.deny):
         return None
     if not (ctx.repo / _SETTINGS).is_file():
         return Fix(creates={_SETTINGS: allowlist.merge("{}\n", lacking)})
