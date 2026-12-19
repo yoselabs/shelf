@@ -315,6 +315,7 @@ def _steps(args: argparse.Namespace) -> int:
     args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
     holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
+    queued_at = time.monotonic()
     try:
         with (
             hold(
@@ -330,7 +331,8 @@ def _steps(args: argparse.Namespace) -> int:
             ) as env,
             tempfile.TemporaryDirectory() as folder,
         ):
-            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder)
+            queued = time.monotonic() - queued_at  # the wait behind other sessions' gates: reported apart from the work
+            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder, queued=queued)
     except LeaseBusyError as busy:
         _say(f"gate: busy: {busy}")
         if run is not None:
@@ -356,6 +358,7 @@ def _gate_held(
     folder: str,
     fail_fast: bool,
     holder: str,
+    queued: float,
 ) -> int:
     """The gate with the slot held: decide what to skip, run the steps, record what passed."""
     receipts = args.receipts
@@ -400,6 +403,7 @@ def _gate_held(
             started=began,
             ended=ended,
             outline=None if os.environ.get("GATE_VERBOSE") else outline,
+            queued=queued,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
             slot=heavy_slot(

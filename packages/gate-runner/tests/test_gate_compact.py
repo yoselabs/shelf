@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from gate_runner.compact import outline
-from gate_runner.steps import Report, Step
+from gate_runner.steps import Report, Step, render
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -99,3 +99,18 @@ def test_steps_skipped_by_a_receipt_name_the_run_warm() -> None:
         Step("types", 0, 0, "skipped types: none of *.py changed\n"),
     )
     assert outline(Report(steps, 3)) == ["gate ok: 3 steps (2 skipped; warm: 1 by receipt, not a cold baseline), 3s"]
+
+
+def test_queue_wait_is_named_apart_from_work_time_green_and_red() -> None:
+    assert outline(Report((Step("lint", 0, 1, ""),), 4, queued=95)) == ["gate ok: 1 steps, 4s work, queued 95s"]
+    red = outline(Report((Step("lint", 1, 1, "", log_path="/l"),), 4, queued=7))
+    assert red[-1] == "gate FAIL: lint (1 of 1 steps), 4s work, queued 7s"
+
+
+def test_no_queue_wait_leaves_the_total_line_as_it_was() -> None:
+    assert outline(Report((Step("lint", 0, 1, ""),), 4)) == ["gate ok: 1 steps, 4s"]
+
+
+def test_a_gate_that_queued_says_so_in_the_verbose_total_too() -> None:
+    shown = render(Report((Step("lint", 0, 1, ""),), 4, queued=95), step_budget=60.0, gate_budget=180.0)
+    assert shown[-1].endswith("| 4s work, queued 95s")
