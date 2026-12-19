@@ -14,8 +14,24 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, config, init, mise_trust, plan, predicted, progress, reconcile, render, report, tally, upgrade
+from blueprint import (
+    agents_docs,
+    apply_transaction,
+    config,
+    init,
+    mise_trust,
+    pinned_render,
+    plan,
+    predicted,
+    progress,
+    reconcile,
+    render,
+    report,
+    tally,
+    upgrade,
+)
 from blueprint import apply as row_fixes
+from blueprint.errors import BlueprintError
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
@@ -273,10 +289,8 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> 
     return 0
 
 
-def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
-    """The writes of a plan, in order: legacy parts, shelf pins, files, row fixes. 0, or the first non-zero exit. What was written is
-    printed once: the pins' own lines (they publish the parts too), then the files `apply` wrote beyond those. Each stage prints its
-    progress line on stderr."""
+def _write_stages(repo: Path, env: Mapping[str, str], drift: Sequence[str]) -> int:
+    """Legacy parts, shelf pins, files; each prints its progress line on stderr. 0, or the first non-zero exit."""
     err = sys.stderr
     with progress.stage("reconcile legacy parts", err):
         legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
@@ -297,8 +311,42 @@ def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs:
         sys.stdout.write(f"apply: wrote {', '.join(written)}\n")
     elif not published and not legacy:
         sys.stdout.write("apply: wrote nothing\n")
-    with progress.stage("row fixes", err):
-        return _run_fixes(repo, env, diffs)
+    return 0
+
+
+def _render_pinned(repo: Path, env: Mapping[str, str]) -> int:
+    """The last write: the render of the blueprint the repo pins. 0, or 1 with the command to run by hand."""
+    try:
+        with progress.stage("render with the pinned blueprint", sys.stderr):
+            ran = pinned_render.run(repo, env)
+    except BlueprintError as error:
+        sys.stderr.write(f"apply: the pinned blueprint could not render: {error}\n")
+        return 1
+    if ran is not None:
+        sys.stdout.write(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
+    return 0
+
+
+def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
+    """The writes of a plan, in order: legacy parts, shelf pins, files, row fixes, the pinned render. 0, or the first non-zero exit.
+
+    One transaction: a failed stage puts every file back as it was (shelf-nbmm.161). A row fix that fails keeps what the stages before
+    it wrote, as it always did; its own message says so. The pinned render runs even then, so what is written agrees with the pin.
+    """
+    held = apply_transaction.Transaction.begin(repo)
+    try:
+        if failed := _write_stages(repo, env, drift):
+            held.restore()
+            return failed
+        with progress.stage("row fixes", sys.stderr):
+            fixes = _run_fixes(repo, env, diffs)
+        if rendered := _render_pinned(repo, env):
+            held.restore()
+            return rendered
+    except BaseException:
+        held.restore()
+        raise
+    return fixes
 
 
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
