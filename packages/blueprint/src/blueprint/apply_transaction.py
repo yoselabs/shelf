@@ -59,8 +59,6 @@ def _txn_put_back(repo: Path, name: str, held: _Held) -> None:
     if held.data is None:
         path.unlink(missing_ok=True)
         return
-    if path.is_file() and path.read_bytes() == held.data:
-        return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(held.data)
     path.chmod(held.mode)

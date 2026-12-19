@@ -6,6 +6,7 @@ packages (shelf-ir7), so the skill's remediate step must ask for each owner row'
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -55,7 +56,8 @@ def _clone(tmp_path: Path, *, trusted: bool) -> tuple[Path, dict[str, str]]:
     trust_flag = tmp_path / "trusted"
     if trusted:
         trust_flag.touch()
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "STUB_TRUSTED": str(trust_flag), "HOME": str(tmp_path)}
+    host = ":".join(sorted({str(Path(found).parent) for found in map(shutil.which, ("sh", "git", "grep", "head")) if found}))
+    env = {"PATH": f"{bin_dir}:{host}", "STUB_TRUSTED": str(trust_flag), "HOME": str(tmp_path)}
     return repo, env
 
 
