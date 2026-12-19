@@ -14,6 +14,7 @@ from errno import ELOOP
 from typing import TYPE_CHECKING
 
 from blueprint import agent_docs_manifest, agents_block, config, rendered_header, template
+from blueprint.errors import BlueprintError
 from blueprint.profile import STATE_FILE
 
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ _LINK = re.compile(r"docs/agents/([a-z0-9-]+)\.md")
 _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
-class UnwritableError(ModuleNotFoundError):
+class UnwritableError(BlueprintError, ModuleNotFoundError):
     """A render target the process may not write or remove: a read-only checkout can still be judged, not changed."""
 
 

@@ -540,8 +540,9 @@ def check(repo: Path) -> int:
     """The exit code of `blueprint gate render --check`."""
     try:
         preflight(repo)
-    except agents_docs.UnwritableError:
-        pass  # a read-only checkout is judged, not changed: drift below is the answer (exit 1), not a refusal (exit 2)
+    except agents_docs.UnwritableError as exc:
+        # A read-only checkout is judged, not changed: drift below is the answer (exit 1), not a refusal (exit 2).
+        sys.stderr.write(f"render: read-only checkout, judging drift only ({exc})\n")
     except ModuleNotFoundError as exc:
         sys.stderr.write(f"render: {exc}\n")
         return 2
