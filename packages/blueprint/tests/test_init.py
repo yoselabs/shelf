@@ -327,6 +327,9 @@ def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(rep
     entries = [ln.strip() for ln in config.splitlines() if ln.strip().startswith("entry: uv run")]
     assert entries == [
         "entry: uv run --project backend --frozen blueprint gate hook",
-        "entry: uv run --project backend python -m gate_runner pre-push --gate check -- uv run --project backend just check",
+        (
+            "entry: uv run --project backend --frozen python -m gate_runner pre-push --gate check "
+            "-- uv run --project backend --frozen just check"
+        ),
     ]
     assert "five `uv run` starts" in config

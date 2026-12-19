@@ -22,7 +22,7 @@ repos:
     stages: [pre-commit]
   - id: gate
     name: just check
-    entry: uv run python -m gate_runner pre-push --gate check -- uv run just check
+    entry: uv run --frozen python -m gate_runner pre-push --gate check -- uv run --frozen just check
     language: system
     always_run: true
     pass_filenames: false
@@ -192,7 +192,7 @@ def test_a_quoted_entry_with_a_colon_is_readable(repo: Repo) -> None:
     assert _rows(repo, config)["hooks.parses"][0] is Verdict.PASSING
 
 
-_RECIPE_GATE = "uv run python -m gate_runner pre-push --gate check -- uv run just check"
+_RECIPE_GATE = "uv run --frozen python -m gate_runner pre-push --gate check -- uv run --frozen just check"
 
 
 def test_a_hook_entry_hand_edited_away_from_the_recipe_is_drift(repo: Repo) -> None:
@@ -211,4 +211,4 @@ def test_the_recipe_entry_names_the_project_in_a_module_folder(repo: Repo) -> No
     repo.write("backend/pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     plain = _rows(repo, _GOOD)["hooks.entry-is-the-recipe"]
     assert plain[0] is Verdict.FAILING
-    assert "uv run --project backend python -m gate_runner" in plain[1]
+    assert "uv run --project backend --frozen python -m gate_runner" in plain[1]

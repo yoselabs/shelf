@@ -91,7 +91,7 @@ def test_a_failure_planted_in_the_clean_clone_check_is_caught_by_the_end_verific
     out = capsys.readouterr().out
     assert calls == [_CLONE]
     assert f"{_CLONE}: PLANTED: a fresh clone fails `just check`" in out
-    (listed,) = (ln for ln in out.splitlines() if ln.startswith("apply: failing rows after verification: "))
+    (listed,) = (ln for ln in out.splitlines() if ln.startswith("apply: audit-only rows failing"))
     assert _CLONE in listed.split(": ")[-1].split(", ")  # named whatever else fails: the list is not capped
 
 
@@ -119,3 +119,34 @@ def test_a_fix_is_judged_without_the_clean_clone_check(repo: Repo, _registry: No
     fixed = row_fixes.apply(repo.root, "agents.workspace-init-hook", yes=True, env=repo.env)
     assert fixed.applied, fixed.message
     assert calls == []
+
+
+def _listed(out: str, label: str) -> list[str]:
+    (line,) = (ln for ln in out.splitlines() if ln.startswith(label))
+    names = line.split(": ")[-1]
+    return [] if names == "none" else names.split(", ")
+
+
+def test_apply_lists_the_failing_rows_the_bare_plan_lists(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The full audit judges audit-only rows too, which the bare plan never runs: they are listed apart, so the two lists agree.
+    _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    status.apply(repo.root, repo.env, digest)
+    out = capsys.readouterr().out
+    applied = _listed(out, "apply: failing rows after verification: ")
+    bare = sorted(r.id for r in status.judged(repo.root, repo.env, audit=False, concern=None).run.rows if r.verdict.is_bad)
+    assert sorted(applied) == bare
+    assert _CLONE not in applied
+    assert _CLONE in _listed(out, "apply: audit-only rows failing")
+
+
+def test_the_apply_output_tells_the_clean_clone_passes_whole(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    told = "second pass, a different tree (working tree snapshot, run because HEAD clone failed); HEAD clone stages: check 255s"
+    _clone_check_answers(failing(told, "fix it"))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    status.apply(repo.root, repo.env, digest)
+    assert f"apply: verify: {_CLONE}: {told}" in capsys.readouterr().out

@@ -10,13 +10,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint import runner
-from blueprint.model import without_git_location
+from blueprint.model import REGISTRY, without_git_location
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
 _SHOWN = 5  # failures named in the summary
+CLONE_ROW = "gate.clean-clone"  # the verification's slow part: its evidence names the passes, their trees, why and their seconds
 
 
 def once(repo: Path, env: Mapping[str, str]) -> runner.Run:
@@ -37,6 +38,10 @@ def counts(found: runner.Run) -> dict[str, int]:
     return tally
 
 
+def _audit_only() -> frozenset[str]:
+    return frozenset(chk.id for chk in REGISTRY if chk.audit_only)
+
+
 def failures(found: runner.Run) -> list[str]:
     """Every failing row as `id: evidence`, then the run's own problems."""
     named = [f"{row.id}: {row.evidence}" for row in found.rows if row.verdict.is_bad]
@@ -44,11 +49,25 @@ def failures(found: runner.Run) -> list[str]:
 
 
 def summary(found: runner.Run) -> str:
-    """The verdict counts, the failure count and the first failures."""
+    """The verdict counts, the failure count and the first failures (the clean-clone row apart: `clone_line` tells it whole)."""
     named = failures(found)
-    return "\n".join([f"verification: {counts(found)}; {len(named)} failure(s)", *named[:_SHOWN]])
+    shown = [line for line in named if not line.startswith(f"{CLONE_ROW}: ")]
+    return "\n".join([f"verification: {counts(found)}; {len(named)} failure(s)", *shown[:_SHOWN]])
 
 
 def failing_rows(found: runner.Run) -> str:
-    """Every failing row id, uncapped: the summary names the first few with their evidence, this names them all."""
-    return ", ".join(row.id for row in found.rows if row.verdict.is_bad) or "none"
+    """The failing rows the bare plan lists too: the rows of the per-commit run, uncapped (the summary names only the first few)."""
+    left_out = _audit_only()
+    return ", ".join(row.id for row in found.rows if row.verdict.is_bad and row.id not in left_out) or "none"
+
+
+def audit_only_failing_rows(found: runner.Run) -> str:
+    """The failing rows only the full audit judges: the bare plan skips them (`blueprint --audit` lists them)."""
+    only = _audit_only()
+    return ", ".join(row.id for row in found.rows if row.verdict.is_bad and row.id in only) or "none"
+
+
+def clone_line(found: runner.Run) -> str:
+    """What the clean-clone row said, whole: each pass with its tree, why a second ran, the seconds. Empty when it did not run."""
+    row = next((r for r in found.rows if r.id == CLONE_ROW), None)
+    return f"{CLONE_ROW}: {row.evidence}\n" if row is not None else ""

@@ -80,7 +80,7 @@ repos:
     # Skipped only when the working tree is clean and HEAD's tree already passed `just check` (`gate-runner`); any doubt runs it.
     # The one place the whole gate runs from a hook: a merge or pull runs none (2026-12-19: a post-merge gate ran on every merge, then the push
     # ran it again). A tree no receipt names, merged ones included, gets its full gate here, before it leaves the machine.
-    entry: uv run python -m gate_runner pre-push --gate check -- uv run just check
+    entry: uv run --frozen python -m gate_runner pre-push --gate check -- uv run --frozen just check
     language: system
     always_run: true
     pass_filenames: false
