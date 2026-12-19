@@ -10,7 +10,7 @@ edits while it runs; another agent's write to the same folder meanwhile is lost 
 | step | do |
 |---|---|
 | start | the harness's worktree mode (Claude Code: `.claude/worktrees/`) or `git worktree add .worktrees/<name> -b <branch>` |
-| set up | the stack's sync in the new tree (python: `uv sync`); copy nothing from the main checkout. A new clone (not a worktree) first: `mise trust --yes && mise install --locked`, `bd bootstrap` ([gate.md](gate.md)) |
+| set up | the stack's sync in the new tree (python: `uv sync`); copy nothing from the main checkout. A new clone (not a worktree) first: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked`, `bd bootstrap` ([gate.md](gate.md)) |
 | beads | `bd` uses the main checkout's database; never `bd init` in a worktree |
 | hooks | prek hooks install once per repo, run in every worktree; never install per worktree |
 | finish | `just check` green in the worktree → on the owner's yes: rebase on main, merge fast-forward → `git worktree remove` |
