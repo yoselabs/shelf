@@ -90,3 +90,12 @@ def test_a_label_names_the_step_and_a_step_not_judged_is_said() -> None:
 def test_a_step_that_did_nothing_though_told_to_run_is_a_warning() -> None:
     lines = outline(Report((Step("deps", 0, 1, "gate-note: 0 pkgs reached\n"),), 1), why={"deps": "run deps: changed files unknown"})
     assert lines == ["WARN deps did nothing though told to run", "gate ok: 1 steps, 1s"]
+
+
+def test_steps_skipped_by_a_receipt_name_the_run_warm() -> None:
+    steps = (
+        Step("lint", 0, 0, "skipped lint: receipt 1a2b3c4d\n"),
+        Step("test", 0, 3, ""),
+        Step("types", 0, 0, "skipped types: none of *.py changed\n"),
+    )
+    assert outline(Report(steps, 3)) == ["gate ok: 3 steps (2 skipped; warm: 1 by receipt, not a cold baseline), 3s"]

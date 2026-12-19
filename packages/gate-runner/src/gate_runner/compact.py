@@ -1,6 +1,7 @@
 """The gate's default output, small for an agent that pays per token: one summary line when green, the failures when red.
 
-Green: `gate ok: 13 steps (2 skipped), 142s`. Red: per failed step `FAIL NAME (exit N) Ns | log PATH` and its pytest `FAILED ...` ids, then
+Green: `gate ok: 13 steps (2 skipped), 142s`; a step skipped by a receipt adds `; warm: N by receipt, not a cold baseline`.
+Red: per failed step `FAIL NAME (exit N) Ns | log PATH` and its pytest `FAILED ...` ids, then
 `gate FAIL: a b (2 of 13 steps), 142s`. A step that did nothing when told to run (WARN) and the steps not judged under --fail-fast get
 their own line; nothing else is printed, no header, no per-step line. `$GATE_VERBOSE` set brings the full output back (`gate_runner.steps`).
 """
@@ -43,7 +44,9 @@ def outline(report: Report, *, why: Mapping[str, str] | None = None, labels: Map
     if report.not_judged:
         lines.append("not judged (stopped by --fail-fast): " + " ".join(_label(labels, s.name) for s in report.not_judged))
     skipped = sum(_is_skipped(step) for step in report.steps)
-    count = f"{len(report.steps)} steps" + (f" ({skipped} skipped)" if skipped else "")
+    warm = sum(_is_skipped(step) and "receipt" in step.log.splitlines()[0] for step in report.steps)
+    note = f"; warm: {warm} by receipt, not a cold baseline" if warm else ""
+    count = f"{len(report.steps)} steps" + (f" ({skipped} skipped{note})" if skipped else "")
     if report.failed:
         names = " ".join(_label(labels, step.name) for step in report.failed)
         lines.append(f"gate FAIL: {names} ({len(report.failed)} of {len(report.steps)} steps), {report.total}s")
