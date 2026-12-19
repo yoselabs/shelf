@@ -20,6 +20,8 @@ owner only what is theirs.
 
 ## 1. Find the engine
 
+Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLAUDE_SKILL_DIR}/trust-first uv run blueprint --repo .`): in a clone whose mise config is untrusted, `uv` and `python3` are shims that die with raw mise errors before blueprint starts; the launcher prints the one-line diagnosis naming `mise trust --yes <config>` (exit 3) and runs nothing. Never run that command for the owner.
+
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint/src`, first that exists (`$SHELF_HOME`,
 `../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `PYTHONPATH=<engine>/packages/blueprint/src python3 -m
 blueprint …` (Python 3.11+). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its

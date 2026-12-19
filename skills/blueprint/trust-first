@@ -1,0 +1,28 @@
+#!/bin/sh
+# Run a command after checking that the repo's mise config is trusted: `sh trust-first <command> [args]`.
+#
+# Why a script: an untrusted mise config makes every mise shim (uv, python3, just) refuse with raw mise errors before any python
+# starts, so blueprint's own diagnosis can never print. Only a plain sh can say it first. It never runs `mise trust`: the config
+# can run code, trusting it is the owner's yes. The repo is the value after `--repo` in the command, else the current directory.
+# Exit: 3 untrusted (one line on stderr, the command not run), else the command's own.
+repo=.
+prev=
+for arg in "$@"; do
+    case $arg in
+        --repo=*) repo=${arg#--repo=} ;;
+        *) [ "$prev" = --repo ] && repo=$arg ;;
+    esac
+    prev=$arg
+done
+case $repo in "~"*) repo="$HOME${repo#"~"}" ;; esac
+root=$(cd "$repo" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || root=
+if [ -n "$root" ] && { [ -f "$root/mise.toml" ] || [ -f "$root/.config/mise.toml" ]; } && command -v mise >/dev/null 2>&1; then
+    root=$(cd "$root" && pwd -P)
+    untrusted=$(cd "$root" && mise trust --show 2>/dev/null </dev/null | grep -F "$root" | grep ': untrusted' | head -n 1 || true)
+    if [ -n "$untrusted" ]; then
+        path=${untrusted%: untrusted}
+        echo "blueprint: mise config $path is untrusted, so every mise shim (uv, just, bd) refuses here; read it, then run: mise trust --yes $path" >&2
+        exit 3
+    fi
+fi
+exec "$@"

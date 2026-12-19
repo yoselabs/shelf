@@ -120,6 +120,10 @@ _ALLOWED = {
         "outcome: a union option that fails its shape is the answer to is-this-option-the-fit (False), not an error to hide",
         ("packages/blueprint/src/blueprint/toml_shape.py:_fits", 1),
     ),
+    **rows(
+        "outcome: a manifest that cannot be read or parsed pins nothing here (None); the shape rows report the parse failure",
+        ("packages/blueprint/src/blueprint/pinned_render.py:command", 1),
+    ),
     # --- debt-defect: 17 rows, 19 hits ---
     **rows(
         _DEBT_DEFECT,
