@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import report, workspace_init
 from blueprint.model import Verdict
+from blueprint.readonly_allowlist import BASE
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -32,7 +33,8 @@ def _verdicts(repo: Repo) -> dict[str, Verdict]:
 def _sound(repo: Repo) -> None:
     repo.write(".beads/config.yaml", "")
     repo.write("AGENTS.md", "# map\n")
-    repo.write(".claude/settings.json", json.dumps({"env": {"BD_DISABLE_METRICS": "1"}, "hooks": _HOOKS}))
+    settings = {"env": {"BD_DISABLE_METRICS": "1"}, "hooks": _HOOKS, "permissions": {"allow": list(BASE)}}
+    repo.write(".claude/settings.json", json.dumps(settings))
     repo.write(".gitignore", ".claude/worktrees/\n.worktrees/\n")
 
 

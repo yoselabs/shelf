@@ -18,6 +18,8 @@ from blueprint.projects import discover
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.audit_memory import Answers
+
 concerns.load()
 
 
@@ -311,22 +313,28 @@ def scoped(result: Run, project: str) -> Run:
     return replace(result, rows=tuple(r for r in result.rows if r.project == project))
 
 
-def run(repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None) -> Run:
-    """Run every applicable check on `repo` except the audit-only ones: the per-commit gate."""
-    return _run_checks(repo, concern=concern, audit=False, today=today, env=env)
+def run(
+    repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None, memory: Answers | None = None
+) -> Run:
+    """Run every applicable check on `repo` except the audit-only ones: the per-commit gate. `memory`: see `audit_memory`."""
+    return _run_checks(repo, concern=concern, audit=False, today=today, env=env, memory=memory)
 
 
-def run_audit(repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None) -> Run:
+def run_audit(
+    repo: Path, *, concern: str | None = None, today: date | None = None, env: dict[str, str] | None = None, memory: Answers | None = None
+) -> Run:
     """Run every applicable check on `repo`, the slow and machine-state (audit-only) ones too."""
-    return _run_checks(repo, concern=concern, audit=True, today=today, env=env)
+    return _run_checks(repo, concern=concern, audit=True, today=today, env=env, memory=memory)
 
 
-def _run_checks(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None) -> Run:
+def _run_checks(
+    repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None, memory: Answers | None
+) -> Run:
     with walk_cache():  # an audit reads the repo and never writes it, and asks the same tree hundreds of times
-        return _judged(repo, concern=concern, audit=audit, today=today, env=env)
+        return _judged(repo, concern=concern, audit=audit, today=today, env=env, memory=memory)
 
 
-def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None) -> Run:
+def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None, env: dict[str, str] | None, memory: Answers | None) -> Run:
     repo = repo.resolve()
     today = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
     state = load_state(repo, today)
@@ -340,8 +348,12 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
     not_asked = resolve(state.plugins)
     checks = active(profile, concern, not_asked)
     dead: list[str] = []
+    judge = _judge
+    if memory is not None:
+        memory.begin(profile)
+        judge = memory.judging(_judge)
     # A check such as stack.roles reports rows of other plugins (stack.<name>.<role>): drop the ones of a plugin not asked.
-    with audit_clone.judging(ctx, checks, audit=audit, judge=_judge) as judge_check:
+    with audit_clone.judging(ctx, checks, audit=audit, judge=judge) as judge_check:
         rows = tuple(
             _row(c, sub, state, today, dead, roots=roots)
             for c in checks

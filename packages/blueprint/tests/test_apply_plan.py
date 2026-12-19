@@ -283,7 +283,7 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
     assert any(row_id == "agents.workspace-init-hook" for row_id, _ in found.diffs)
     _apply(repo, found.digest)
     settings = json.loads((repo.root / ".claude/settings.json").read_text())
-    assert settings["permissions"] == {"allow": ["Bash(ls)"]}
+    assert settings["permissions"]["allow"][0] == "Bash(ls)"
     commands = [h["command"] for entry in settings["hooks"]["SessionStart"] for h in entry["hooks"]]
     assert commands == [workspace_init.HOOK_COMMAND]
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
