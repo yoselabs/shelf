@@ -28,10 +28,17 @@ def on(repo: Path) -> bool:
     return BEGIN in read_agents(repo) or (repo / template.FOLDER).is_dir()
 
 
+_MAX_AGENTS_BYTES = 1_048_576
+
+
 def read_agents(repo: Path) -> str:
-    """Read AGENTS.md, with missing content empty and unreadable content a typed refusal."""
+    """Read AGENTS.md, with missing content empty and unreadable or over-1-MiB content a typed refusal."""
     try:
-        return (repo / FILE).read_text(encoding="utf-8")
+        path = repo / FILE
+        if path.stat().st_size > _MAX_AGENTS_BYTES:
+            message = f"cannot read AGENTS.md: larger than {_MAX_AGENTS_BYTES} bytes"
+            raise ModuleNotFoundError(message, path=FILE)
+        return path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return ""
     except (OSError, UnicodeDecodeError) as exc:

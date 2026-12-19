@@ -253,6 +253,19 @@ def test_a_repo_that_never_rendered_fails_the_check_not_passes(repo: Repo) -> No
     assert render.check(repo.root) == 1
 
 
+def test_the_check_on_a_read_only_checkout_reports_drift_as_one_not_two(repo: Repo) -> None:
+    _python(repo)
+    render.write(repo.root)
+    (repo.root / ".config" / "blueprint" / "base.just").unlink()
+    for path in (repo.root / ".config" / "blueprint", repo.root / ".config", repo.root):
+        path.chmod(0o555)
+    try:
+        assert render.check(repo.root) == 1
+    finally:
+        for path in (repo.root, repo.root / ".config", repo.root / ".config" / "blueprint"):
+            path.chmod(0o755)
+
+
 def test_the_cli_writes_then_checks(repo: Repo, tmp_path: Path) -> None:
     _python(repo)
     assert main(["gate", "render", "--repo", str(repo.root), "--check"]) == 1
