@@ -14,12 +14,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+from blueprint import apply as row_fixes
 from blueprint import (
-    agents_docs,
     apply_write,
     config,
     init,
     mise_trust,
+    pinned_render,
     plan,
     predicted,
     progress,
@@ -29,7 +30,6 @@ from blueprint import (
     tally,
     upgrade,
 )
-from blueprint import apply as row_fixes
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
@@ -89,18 +89,37 @@ def _reconciled(line: str, names: Sequence[str]) -> bool:
     return any(line.strip().startswith((f"{name}: {LEGACY_PART}", f"{name}: legacy header")) for name in names)
 
 
+@dataclass(frozen=True)
+class Verdict:
+    """The two facts the plan is built on, read once per plan: the shelf-pin migration still needed, and what differs from the render."""
+
+    pins: tuple[str, str] | str | None
+    drift: tuple[str, ...]
+
+
+def render_verdict(repo: Path, env: Mapping[str, str]) -> Verdict:
+    """The engine that renders is the engine that judges (shelf-nbmm.164): a repo whose pin is current is rendered, by apply, with the
+    pinned blueprint, so the pinned one says what differs. A repo whose pin apply will move is rendered by the engine that runs."""
+    pins = upgrade.pending(repo, env)
+    return Verdict(pins, tuple(render.drift(repo) if isinstance(pins, tuple) else pinned_render.drift(repo, env)))
+
+
 def _facts(
-    repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row]
+    repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row], verdict: Verdict
 ) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:
     """The profile, what would be written, what differs from the render, the state and the diffs: the plan the digest names."""
     loaded = load_state(repo)
     profile = detect(repo, loaded)
     setup = loaded.settings
-    writes = init.plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads) if profile.stacks else []
+    writes = (
+        init.plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads, drift=verdict.drift)
+        if profile.stacks
+        else []
+    )
     legacy = reconcile.candidates(repo)  # a plan item with a diff, not drift: apply deletes the part, then renders it
-    drift = [line for line in render.drift(repo) if not _reconciled(line, list(legacy))]
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
-    pins = upgrade.pending(repo, env)
+    pins = verdict.pins
+    drift = [line for line in verdict.drift if not _reconciled(line, list(legacy))]
     if isinstance(pins, tuple):
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
     elif pins is not None:
@@ -112,11 +131,13 @@ def _facts(
     return profile, writes, drift, state, diffs, legacy
 
 
-def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None) -> Status:
+def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None, verdict: Verdict | None = None) -> Status:
     """Read the repo: detect, take the judged rows `result`, list what the render would change. `fixable`: the rows whose fixes
-    apply runs (default: all of `result`)."""
+    apply runs (default: all of `result`); `verdict`: the pins and the render drift, read here when the caller has not."""
     repo = repo.resolve()
-    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, result.rows if fixable is None else fixable)
+    profile, writes, drift, state, diffs, legacy = _facts(
+        repo, env, result, result.rows if fixable is None else fixable, verdict or render_verdict(repo, env)
+    )
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -205,11 +226,11 @@ def as_json(found: Status) -> str:
     )
 
 
-def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None) -> predicted.Planned:
+def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: Verdict | None = None) -> predicted.Planned:
     """The rows of the plan: judged on the repo as `apply` would leave it, so the plan after the apply lists the same rows."""
     judge_at = run_audit if audit else audit_run
-    taken = _taken(render.drift(repo))
-    return predicted.judge(repo, env, taken, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
+    drift = (verdict or render_verdict(repo, env)).drift
+    return predicted.judge(repo, env, _taken(drift), drift, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
 
 
 def command(
@@ -229,9 +250,10 @@ def command(
         return mise_trust.EXIT
     sink = None if as_json_ else sys.stderr
     with progress.stage("audit", sink, ledger):
-        planned = judged(root, env, audit=audit, concern=concern)
+        verdict = render_verdict(root, env)
+        planned = judged(root, env, audit=audit, concern=concern, verdict=verdict)
     with progress.stage("plan", sink, ledger):
-        found = build(root, env, planned.run, planned.fixable)
+        found = build(root, env, planned.run, planned.fixable, verdict)
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
         saved = report.write_concern if concern else report.write
@@ -245,24 +267,14 @@ _OWNED = (".config/blueprint/", "docs/agents/")
 _EDITED_MARKS = ("edited by hand", "hand-written")
 
 
-def _rendered_now(repo: Path) -> dict[str, str]:
-    try:
-        return {**render.parts(repo), **agents_docs.rendered(repo)[0]}
-    except ModuleNotFoundError:
-        return {}
+def _drift_names(drift: Sequence[str], name: str) -> bool:
+    return any(name in line for line in drift)
 
 
-def _written_by_apply(repo: Path, rendered: Mapping[str, str], name: str) -> bool:
-    """A dirty file that is what the plan would write now (an earlier apply wrote it), or is gone and no render wants it."""
-    path = repo / name
-    if not path.is_file():
-        return name not in rendered
-    return name in rendered and path.read_bytes() == rendered[name].encode("utf-8")
-
-
-def _uncommitted(repo: Path) -> list[str]:
-    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's. A change that
-    is exactly what an earlier apply wrote (the render now) is not the owner's."""
+def _uncommitted(repo: Path, drift: Sequence[str]) -> list[str]:
+    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's. A changed file
+    the render no longer differs from (an earlier apply wrote it) is not the owner's: `drift` is the plan's, judged by the engine
+    that renders."""
     done = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED],
         cwd=repo,
@@ -274,8 +286,7 @@ def _uncommitted(repo: Path) -> list[str]:
     if done.returncode != 0:
         return []
     dirty = [line[3:] for line in done.stdout.splitlines() if line.strip()]
-    rendered = _rendered_now(repo) if dirty else {}
-    return [name for name in dirty if not _written_by_apply(repo, rendered, name)]
+    return [name for name in dirty if _drift_names(drift, name)]
 
 
 def _taken(drift: Sequence[str]) -> frozenset[str]:
@@ -295,9 +306,10 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     err = sys.stderr
     ledger: dict[str, float] = {}
     with progress.stage("audit", err, ledger):
-        planned = judged(repo, env, audit=False, concern=None)
+        verdict = render_verdict(repo, env)
+        planned = judged(repo, env, audit=False, concern=None, verdict=verdict)
     with progress.stage("plan", err, ledger):
-        _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable)
+        _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable, verdict)
     now = _digest(state, writes, drift)
     if digest != now:
         sys.stderr.write(
@@ -307,7 +319,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         return 1 if state == "failing" else 0
-    if dirty := _uncommitted(repo):
+    if dirty := _uncommitted(repo, drift):
         sys.stderr.write(
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run "
             f"`blueprint apply --approve {digest}` again\n"

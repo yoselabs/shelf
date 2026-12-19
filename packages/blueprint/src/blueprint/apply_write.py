@@ -6,6 +6,8 @@ fails before the row fixes puts every file back. Each stage's seconds go to the 
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 from typing import TYPE_CHECKING
 
@@ -18,42 +20,45 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> int:
+def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], said: list[str]) -> int:
     """Run each row's install fix the plan listed; 1 at the first that was not made."""
     for row_id in diffs:
         fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
-        sys.stdout.write(f"apply: {row_id}: {fixed.message}\n")
+        said.append(f"apply: {row_id}: {fixed.message}\n")
         if not fixed.applied:
             return 1
     return 0
 
 
-def _write_stages(repo: Path, env: Mapping[str, str], taken: frozenset[str], ledger: dict[str, float]) -> int:
-    """Legacy parts, shelf pins, files; each prints its progress line on stderr. 0, or the first non-zero exit."""
+def _write_stages(repo: Path, env: Mapping[str, str], taken: frozenset[str], ledger: dict[str, float], said: list[str]) -> int:
+    """Legacy parts, shelf pins, files; each prints its progress line on stderr. 0, or the first non-zero exit. What it did goes to
+    `said`, to be printed only when the apply holds."""
     err = sys.stderr
     with progress.stage("reconcile legacy parts", err, ledger):
         legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
-    sys.stdout.write("".join(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy))
+    said.extend(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy)
     pins = upgrade.pending(repo, env)
     published = False
     if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
-        with progress.stage("shelf pins", err, ledger):
+        migrated = io.StringIO()
+        with progress.stage("shelf pins", err, ledger), contextlib.redirect_stdout(migrated):
             moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env, verify=verification.skipped)
         if moved:
             return moved
+        said.append(migrated.getvalue())  # its "wrote ..." lines are true only if the whole apply holds
         published = True
     with progress.stage("write files", err, ledger):
         written = init.write_plan(repo, env, taken, None)
     if isinstance(written, int):
         return written
     if written:
-        sys.stdout.write(f"apply: wrote {', '.join(written)}\n")
+        said.append(f"apply: wrote {', '.join(written)}\n")
     elif not published and not legacy:
-        sys.stdout.write("apply: wrote nothing\n")
+        said.append("apply: wrote nothing\n")
     return 0
 
 
-def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float]) -> int:
+def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> int:
     """The last write: the render of the blueprint the repo pins. 0, or 1 with the command to run by hand."""
     try:
         with progress.stage("render with the pinned blueprint", sys.stderr, ledger):
@@ -62,11 +67,11 @@ def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float])
         sys.stderr.write(f"apply: the pinned blueprint could not render: {error}\n")
         return 1
     if ran is not None:
-        sys.stdout.write(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
+        said.append(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
     return 0
 
 
-def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float]) -> int:
+def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> int:
     """The one verification: the full audit of the finished repo. Red rows are the report, not a failure of the apply (the bare
     report that follows sets the exit); 0, or 1 when the audit itself could not run."""
     try:
@@ -75,7 +80,8 @@ def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float]) -
     except BlueprintError as error:
         sys.stderr.write(f"apply: verification could not run: {error}\n")
         return 1
-    sys.stdout.write(f"apply: {verification.summary(found)}\napply: failing rows after verification: {verification.failing_rows(found)}\n")
+    failing = verification.failing_rows(found)
+    said.append(f"apply: {verification.summary(found)}\napply: failing rows after verification: {failing}\n")
     return 0
 
 
@@ -83,23 +89,26 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
     """The writes of a plan, then one verification. 0, or the first non-zero exit.
 
     One transaction: a failed stage puts every file back as it was. A row fix that fails keeps what the stages before it wrote, as it
-    always did; its own message says so. The pinned render runs even then, so what is written agrees with the pin. The verification
-    runs once, after the last write, so it judges what the owner is left with.
+    always did; its own message says so. A failed apply says only what failed and that it is back, never what it had done
+    (shelf-nbmm.166). The pinned render runs even then, so what is written agrees with the pin. The verification runs once, after
+    the last write, so it judges what the owner is left with.
     """
     held = apply_transaction.Transaction.begin(repo)
+    said: list[str] = []
     try:
-        if failed := _write_stages(repo, env, taken, ledger):
+        if failed := _write_stages(repo, env, taken, ledger, said):
             held.restore()
             return failed
         with progress.stage("row fixes", sys.stderr, ledger):
-            fixes = _run_fixes(repo, env, diffs)
-        if rendered := _render_pinned(repo, env, ledger):
+            fixes = _run_fixes(repo, env, diffs, said)
+        if rendered := _render_pinned(repo, env, ledger, said):
             held.restore()
             return rendered
-        if unverified := _verify_once(repo, env, ledger):
+        if unverified := _verify_once(repo, env, ledger, said):
             held.restore()
             return unverified
     except BaseException:
         held.restore()
         raise
+    sys.stdout.write("".join(said))
     return fixes

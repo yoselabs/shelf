@@ -237,6 +237,18 @@ def test_a_legacy_part_git_does_not_hold_is_blocked_with_the_step_and_apply_offe
     assert (repo.root / _BASE).read_text() == _LEGACY
 
 
+def test_a_legacy_part_with_uncommitted_edits_is_blocked_and_apply_never_deletes_it(repo: Repo) -> None:
+    """The owner's edit is the one thing the git copy cannot give back: the plan names the part blocked, apply leaves it."""
+    _legacy_part(repo)
+    edited = _LEGACY + "\nmine:\n    echo mine\n"
+    (repo.root / _BASE).write_text(edited)
+    found = _build(repo)
+    assert not any(step.startswith("reconcile legacy part") for step in found.writes)
+    assert any(_BASE in line and "legacy part, cannot tell" in line for line in found.drift)
+    status.apply(repo.root, repo.env, found.digest)
+    assert (repo.root / _BASE).read_text() == edited
+
+
 def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
     _python(repo)
     repo.write(".config/blueprint.toml", "")
@@ -367,14 +379,14 @@ def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(legacy_
     repo = legacy_applied.repo
     assert legacy_applied.done.returncode in {0, 1}
     assert (repo.root / _BASE).read_text() != _LEGACY  # base.just is a tracked file apply rewrote: dirty
-    assert status._uncommitted(repo.root) == []
+    assert status._uncommitted(repo.root, render.drift(repo.root)) == []
 
 
 def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_applied: _Applied, tmp_path: Path) -> None:
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
-    assert status._uncommitted(repo.root) == [_BASE]
+    assert status._uncommitted(repo.root, render.drift(repo.root)) == [_BASE]
 
 
 def test_apply_prints_a_progress_line_per_stage_on_stderr(python_applied: _Applied) -> None:

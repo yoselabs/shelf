@@ -18,10 +18,27 @@ case $repo in "~"*) repo="$HOME${repo#"~"}" ;; esac
 root=$(cd "$repo" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || root=
 if [ -n "$root" ] && { [ -f "$root/mise.toml" ] || [ -f "$root/.config/mise.toml" ]; } && command -v mise >/dev/null 2>&1; then
     root=$(cd "$root" && pwd -P)
-    untrusted=$(cd "$root" && mise trust --show 2>/dev/null </dev/null | grep -F "$root" | grep ': untrusted' | head -n 1 || true)
-    if [ -n "$untrusted" ]; then
-        path=${untrusted%: untrusted}
-        echo "blueprint: mise config $path is untrusted, so every mise shim (uv, just, bd) refuses here; read it, then run: mise trust --yes $path" >&2
+    shown=$(cd "$root" && mise trust --show 2>/dev/null </dev/null || true)
+    hit=
+    while IFS= read -r line; do
+        case $line in *": untrusted") ;; *) continue ;; esac
+        path=${line%": untrusted"}
+        case $path in "~"*) path="$HOME${path#"~"}" ;; esac # mise abbreviates the home folder
+        case $path in "$root" | "$root"/*) hit=1 ;; esac
+    done <<TRUST_SHOWN
+$shown
+TRUST_SHOWN
+    if [ -n "$hit" ]; then
+        # `mise trust --show` names a folder, not a file: name the config files the owner is asked to read and trust.
+        files=
+        cmds=
+        for file in "$root/.config/mise.toml" "$root/mise.toml"; do
+            if [ -f "$file" ]; then
+                files="${files:+$files, }$file"
+                cmds="${cmds:+$cmds; }mise trust --yes $file"
+            fi
+        done
+        echo "blueprint: mise config $files is untrusted, so every mise shim (uv, just, bd) refuses here; read it, then run: $cmds" >&2
         exit 3
     fi
 fi
