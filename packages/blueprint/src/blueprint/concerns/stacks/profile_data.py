@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -69,8 +70,15 @@ def profile_for(stack: str, profiles: dict[str, StackProfile]) -> StackProfile |
 
 
 def load_profiles(directory: Path = PROFILE_DIR) -> dict[str, StackProfile]:
-    """Every `<stack>.toml` in `directory`."""
-    raw = [tomllib.loads(path.read_text()) for path in sorted(directory.glob("*.toml"))]  # frameworks/ is a subfolder, not read here
+    """Every `<stack>.toml` in `directory`: parsed once while the files stand (an audit asks about five times), a fresh dict each call."""
+    files = tuple((path, path.stat().st_mtime_ns, path.stat().st_size) for path in sorted(directory.glob("*.toml")))
+    return dict(_profiles_at(files))
+
+
+@functools.cache
+def _profiles_at(files: tuple[tuple[Path, int, int], ...]) -> dict[str, StackProfile]:
+    """The profiles of these files; the key carries each file's time and size, so an edited file is read again."""
+    raw = [tomllib.loads(path.read_text()) for path, _, _ in files]  # frameworks/ is a subfolder, not read here
     by_stack = {data["stack"]: data for data in raw}
     profiles: dict[str, StackProfile] = {}
     for data in raw:

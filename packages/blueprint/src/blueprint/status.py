@@ -193,7 +193,7 @@ def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | No
     """The rows of the plan: judged on the repo as `apply` would leave it, so the plan after the apply lists the same rows."""
     judge_at = run_audit if audit else audit_run
     taken = _taken(render.drift(repo))
-    return predicted.judge(repo, env, taken, lambda at: judge_at(at, concern=concern, env=dict(env)))
+    return predicted.judge(repo, env, taken, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
 
 
 def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
