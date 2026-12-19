@@ -50,14 +50,10 @@ def _missing(text: str) -> list[str]:
 
 
 def _strict_mode(ctx: Context) -> Finding:
-    staged = ctx.git("ls-files", "-s", "-z")
+    staged = ctx.listing()
     if staged is None:
         return ctx.not_a_repository()
-    scripts = [
-        entry.split("\t", 1)[1]
-        for entry in staged.split("\0")
-        if entry.startswith("100755 ") and "\t" in entry and not is_skipped(entry.split("\t", 1)[1], (*ctx.profile.ignore, ".beads"))
-    ]
+    scripts = [p for p, mode in staged.modes.items() if mode == "100755" and not is_skipped(p, (*ctx.profile.ignore, ".beads"))]
     judged = 0
     loose: list[str] = []
     excused: list[str] = []

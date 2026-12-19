@@ -105,10 +105,10 @@ def _credits(rel: str, text: str, tested_modules: set[str]) -> bool:
 
 def _help_tested(ctx: Context) -> Finding:
     scripts = _scripts(ctx)
-    listed = ctx.git("ls-files", "-z", "*.py")
+    listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository() if scripts else not_applicable("no [project.scripts] in pyproject.toml")
-    files = sorted(filter(None, listed.split("\0")))
+    files = sorted(p for p in listed.tracked if p.endswith(".py"))
     direct = _direct_scripts(ctx, files)
     if not scripts and not direct:
         return not_applicable("no [project.scripts] in pyproject.toml and no directly run script that parses arguments")
