@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant, rows
+from any_arch import Row, Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL
 
@@ -335,10 +335,6 @@ MODULE_LEVEL_STATE = Rule(
     ("outcome", "debt"),
     debt_until=DEBT_UNTIL,
 )
-
-
-def test_repo_has_exactly_the_module_level_state_its_rows_list() -> None:
-    check(MODULE_LEVEL_STATE, _ROOT)
 
 
 @pytest.mark.parametrize(

@@ -12,7 +12,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -183,10 +183,6 @@ WRITES_TREE = Rule(
     kinds=("kept",),
     scope=("packages/*/tests/**/*.py", "tests/**/*.py"),
 )
-
-
-def test_tests_write_into_the_tree_only_where_a_row_says_so() -> None:
-    check(WRITES_TREE, _ROOT)
 
 
 # (snippet, the line of it the sink is on)

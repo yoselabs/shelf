@@ -13,7 +13,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL
 
@@ -103,10 +103,6 @@ SLEEPS = Rule(
     scope=_SCOPE,
     debt_until=DEBT_UNTIL,
 )
-
-
-def test_tests_do_not_sleep_beyond_the_rows_that_list_them() -> None:
-    check(SLEEPS, _ROOT)
 
 
 def test_a_planted_sleep_is_seen_and_a_yield_is_not(tmp_path: Path) -> None:

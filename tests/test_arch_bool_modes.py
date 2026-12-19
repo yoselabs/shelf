@@ -21,7 +21,7 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from any_arch import Hit, Rule, Source, check, plant, rows
+from any_arch import Hit, Rule, Source, plant, rows
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -319,10 +319,6 @@ def _count(tmp_path: Path, rule: Rule, source: str) -> dict[str, int]:
     return {key: len(lines) for key, lines in plant(rule, tmp_path, source).items()}
 
 
-def test_repo_has_no_unlisted_bool_mode_and_every_row_is_live_and_reasoned() -> None:
-    check(BOOL_MODES, _ROOT)
-
-
 def test_planted_keyword_only_bool_is_found(tmp_path: Path) -> None:
     assert _count(tmp_path, BOOL_MODES, "def run(cmd, *, fast: bool = False): ...\n") == {"pkg:run:fast": 1}
 
@@ -335,10 +331,6 @@ def test_planted_positional_bool_with_default_and_tri_state_are_found(tmp_path: 
 def test_required_bool_and_non_bool_defaults_pass(tmp_path: Path) -> None:
     source = "def a(*, flag: bool): ...\ndef b(n: int = 0, s: str = 'x', f=False): ...\n"
     assert _count(tmp_path, BOOL_MODES, source) == {}
-
-
-def test_repo_has_no_unlisted_policy_parameter_and_every_row_is_live_and_reasoned() -> None:
-    check(POLICY_PARAMS, _ROOT)
 
 
 def test_planted_tolerance_names_are_found_with_any_annotation(tmp_path: Path) -> None:

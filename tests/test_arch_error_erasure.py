@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL, qualnames
 
@@ -261,10 +261,6 @@ ERASURE = Rule(
     ("debt", "outcome"),
     debt_until=DEBT_UNTIL,
 )
-
-
-def test_repo_erases_exactly_the_failures_its_rows_list() -> None:
-    check(ERASURE, _ROOT)
 
 
 @pytest.mark.parametrize(

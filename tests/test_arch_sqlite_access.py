@@ -10,7 +10,7 @@ import ast
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from any_arch import Rule, check, plant
+from any_arch import Rule, plant
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -51,10 +51,6 @@ SQLITE_CONNECT = Rule(
     {},
     scope=("packages/**/*.py", "tools/**/*.py", "skills/**/*.py"),
 )
-
-
-def test_sqlite_connect_lives_in_the_sqlite_packages_only() -> None:
-    check(SQLITE_CONNECT, _ROOT)
 
 
 def test_the_scan_sees_a_direct_and_an_imported_connect(tmp_path: Path) -> None:

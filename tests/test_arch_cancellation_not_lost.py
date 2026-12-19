@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -102,10 +102,6 @@ LOST = Rule(
     _ALLOWED,
     ("debt", "outcome"),
 )
-
-
-def test_repo_loses_exactly_the_cancellations_its_rows_list() -> None:
-    check(LOST, _ROOT)
 
 
 @pytest.mark.parametrize(

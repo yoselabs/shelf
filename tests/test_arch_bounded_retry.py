@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import qualnames
 
@@ -125,10 +125,6 @@ UNBOUNDED = Rule(
     _ALLOWED,
     ("debt", "outcome"),
 )
-
-
-def test_repo_retries_without_a_bound_exactly_where_its_rows_list() -> None:
-    check(UNBOUNDED, _ROOT)
 
 
 @pytest.mark.parametrize(

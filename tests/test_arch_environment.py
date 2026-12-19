@@ -57,30 +57,28 @@ def _reads(path: Path) -> list[tuple[int, str]]:
     return _reads_in(path.read_text(encoding="utf-8"))
 
 
-def _readers() -> dict[str, list[tuple[int, str]]]:
+def scan(root: Path) -> list[str]:
+    """Problems of the whole-repo scan (run by `tools/scan_rules`): a read outside the edge, a stale row, a row without a reason."""
+    packages = root / "packages"
     found = {}
-    for path in sorted(_PACKAGES.glob("*/src/**/*.py")):
+    for path in sorted(packages.glob("*/src/**/*.py")):
         if hits := _reads(path):
-            found[path.relative_to(_PACKAGES).as_posix()] = hits
-    return found
-
-
-def test_only_the_edge_reads_the_process_environment() -> None:
-    offenders = {rel: hits for rel, hits in _readers().items() if not _is_edge(_PACKAGES / rel) and rel not in _ALLOWLIST}
-    assert not offenders, (
-        "os.environ / os.getenv / Path.home() belong to __main__, cli modules, layered_config.env and app-dirs; "
-        f"take `env: Mapping[str, str]` (and `home: Path`) instead: {offenders}"
-    )
-
-
-def test_the_allowlist_has_no_stale_entries() -> None:
-    stale = sorted(rel for rel in _ALLOWLIST if _is_edge(path := _PACKAGES / rel) or not path.is_file() or not _reads(path))
-    assert not stale, f"no longer read the environment, remove them from _ALLOWLIST: {stale}"
-
-
-def test_every_allowlist_entry_says_why() -> None:
-    blank = sorted(rel for rel, reason in _ALLOWLIST.items() if not reason.strip())
-    assert not blank, f"each allowlisted file needs a one-line reason: {blank}"
+            found[path.relative_to(packages).as_posix()] = hits
+    problems = [
+        f"{rel}: os.environ / os.getenv / Path.home() belong to __main__, cli modules, layered_config.env and app-dirs; "
+        f"take `env: Mapping[str, str]` (and `home: Path`) instead: {hits}"
+        for rel, hits in found.items()
+        if not _is_edge(packages / rel) and rel not in _ALLOWLIST
+    ]
+    problems += [
+        f"{rel}: no longer reads the environment, remove it from _ALLOWLIST"
+        for rel in sorted(_ALLOWLIST)
+        if _is_edge(path := packages / rel) or not path.is_file() or not _reads(path)
+    ]
+    problems += [
+        f"{rel}: each allowlisted file needs a one-line reason" for rel, reason in sorted(_ALLOWLIST.items()) if not reason.strip()
+    ]
+    return problems
 
 
 def test_the_detector_sees_every_read_shape() -> None:

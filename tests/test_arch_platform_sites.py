@@ -13,7 +13,7 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from any_arch import Hit, Row, Rule, Source, check, plant
+from any_arch import Hit, Row, Rule, Source, plant
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,10 +87,6 @@ PLATFORM_SITES = Rule(
     _platform_sites,
     {module: Row(row["why"]) for module, row in _ALLOWED.items()},
 )
-
-
-def test_platform_reads_stay_in_the_allowlisted_modules_and_every_row_still_reads() -> None:
-    check(PLATFORM_SITES, _ROOT)
 
 
 def test_every_row_names_its_fact_owner_and_reason_and_a_fact_has_one_owner() -> None:
