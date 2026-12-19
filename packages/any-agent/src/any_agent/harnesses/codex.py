@@ -113,9 +113,12 @@ class CodexHarness(Quiet):
         return tool_home("codex", "CODEX_HOME", env=env, home=Path(env["HOME"]) if env.get("HOME") else None)
 
     @override
-    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]:
+    def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]:
         """Newest quota report across the last `days` populated rollout dates; no account files are read."""
-        return codex_quota.read(self._home(env) / "sessions", days)
+        saved = codex_quota.read(self._home(env) / "sessions", days)
+        if refresh and (not saved or codex_quota.time.time() - max(r.at for r in saved) >= 300):
+            return codex_quota.read_fresh(env) or saved
+        return saved
 
     @override
     def turns(self, path: Path) -> tuple[RolloutTurn, ...]:

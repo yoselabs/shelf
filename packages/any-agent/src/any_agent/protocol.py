@@ -155,7 +155,7 @@ class Quiet:
 
     observation_only = True
 
-    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]:
+    def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]:
         """Native quota discovery; unsupported harnesses have no readings."""
         return ()
 
@@ -174,7 +174,7 @@ class Harness(Protocol):
         """The event the caller's policy checks for secret paths (no PreToolUse hook under this CLI); None = the CLI blocks it itself"""
         ...
 
-    def quota(self, env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]: ...
+    def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]: ...
 
     def turns(self, path: Path) -> tuple[RolloutTurn, ...]: ...
 

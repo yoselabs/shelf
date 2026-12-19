@@ -975,6 +975,9 @@ ignore_imports = [
     "any_agent.harnesses.claude -> child_env",
     "any_agent.harnesses.claude -> app_dirs",
     "any_agent.harnesses.codex -> child_env",
+    # Native quota collection uses the same scrubbed environment and owned process lifecycle as Codex launches.
+    "any_agent.harnesses.codex_quota -> child_env",
+    "any_agent.harnesses.codex_quota -> stream_proc",
     "any_agent.harnesses.codex -> app_dirs",
     "any_agent.harnesses.opencode -> child_env",
     "any_agent.harnesses.opencode -> app_dirs",

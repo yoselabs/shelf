@@ -45,6 +45,11 @@ def _bool_modes(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
+        "cost: owner-requested native Codex quota refresh adds an external app-server read only for stale evidence; "
+        "default quota discovery remains local (Article IX; shelf-kea1)",
+        "any-agent:quota:refresh",
+    ),
+    **rows(
         "fact: a verb opts out of the revision ETag (`read(cache=False)`): data stamped on the verb and read as a tag, no code path "
         "switches on it",
         "verbs:read:cache",
