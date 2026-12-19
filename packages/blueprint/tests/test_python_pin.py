@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    import pytest
     from blueprint.testing import Repo
 
 _PYPROJECT = '[project]\nname = "x"\nrequires-python = ">=3.12"\n\n[tool.uv]\nrequired-version = ">=0.10"\n'
@@ -68,6 +72,34 @@ def test_a_pin_below_the_range_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write(".python-version", "3.11\n")
     assert _verdict(repo, "python-pin") is Verdict.FAILING
+
+
+def test_a_workspace_member_requiring_a_newer_python_than_the_pin_fails(repo: Repo) -> None:
+    _sound(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\nrequires-python = ">=3.13"\n')
+    repo.write(".venv/lib/packages/b/pyproject.toml", '[project]\nname = "b"\nrequires-python = ">=3.14"\n')
+    verdict, evidence = _rows(repo)["stack.python-uv.python-pin"]
+    assert verdict is Verdict.FAILING
+    assert "packages/a" in evidence
+    assert ".venv" not in evidence
+
+
+def test_the_member_manifests_are_not_found_by_a_glob_over_every_folder_including_the_venv(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `**` glob walked the whole checkout, the environment folder included, uncached, in every audit (gate-time.md)."""
+    _sound(repo)
+    globbed: list[str] = []
+    real = Path.glob
+
+    def spying(self: Path, pattern: str) -> Iterator[Path]:
+        globbed.append(pattern)
+        return real(self, pattern)
+
+    monkeypatch.setattr(Path, "glob", spying)
+    _rows(repo)
+    assert "**/pyproject.toml" not in globbed
 
 
 def test_a_capped_range_fails(repo: Repo) -> None:
