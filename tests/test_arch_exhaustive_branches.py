@@ -64,10 +64,6 @@ _ROWS = {
 _RULE = exhaustive_rule(_ROOT, _ROWS, ("debt", "outcome"), DEBT_UNTIL)  # the debt report (`python -m any_arch`) reads this
 
 
-def test_no_unlisted_branch_on_a_closed_set_and_every_row_is_live_and_reasoned() -> None:
-    check_exhaustive(_ROOT, _ROWS, ("debt", "outcome"), DEBT_UNTIL)
-
-
 def test_a_new_unforced_site_fails_the_gate_with_its_hint(tmp_path: Path) -> None:
     source = (
         "from enum import Enum\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n    BLUE = 3\n"

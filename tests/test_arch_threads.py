@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant
+from any_arch import Row, Rule, plant
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -88,10 +88,6 @@ THREADS = Rule(
     _ALLOWED,
     scope=("packages/*/src/**/*.py", "tools/**/*.py"),
 )
-
-
-def test_a_thread_is_built_only_in_a_listed_file_and_every_listed_file_still_builds_one() -> None:
-    check(THREADS, _ROOT)
 
 
 @pytest.mark.parametrize(

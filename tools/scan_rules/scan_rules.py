@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from any_arch import check
 from gate_runner_python import reads_audit
 
-from tools.scan_rules import atomic_writes, http_clients
+from tools.scan_rules import arch_tests, atomic_writes, http_clients
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -49,6 +49,7 @@ def _reads_mapped(root: Path) -> list[str]:
 
 
 SCANS: dict[str, Callable[[Path], list[str]]] = {
+    "arch-rules": arch_tests.problems,
     "atomic-writes": _atomic_writes,
     "http-clients": _http_clients,
     "reads-mapped": _reads_mapped,

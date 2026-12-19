@@ -10,8 +10,29 @@ if TYPE_CHECKING:
     from blueprint.runner import Run
 
 
+# What depends on this machine, not the repo: a row of these (tools installed, the temp dir, the clean-clone gate's wall time under this
+# box's load) varies with the box it runs on, so its verdict is reported apart and never counted in the repo's totals (shelf-nbmm.71).
+MACHINE_ROWS = frozenset(
+    {"gate.clean-clone", "stack.tools-installed", "stack.python-installed", "stack.python-uv.uv-tool", "stack.pytest-temp-base"}
+)
+
+
+def _machine_line(run: Run) -> str:
+    seen = [r for r in run.rows if r.id in MACHINE_ROWS and r.verdict is not Verdict.NOT_APPLICABLE]
+    parts = [
+        f"{count} {name}"
+        for count, name in (
+            (sum(r.verdict is Verdict.PASSING for r in seen), "pass"),
+            (sum(r.verdict.is_bad for r in seen), "fail"),
+            (sum(r.verdict is Verdict.NOT_CHECKED for r in seen), "not run"),
+        )
+        if count
+    ]
+    return f"; this machine, not counted above: {', '.join(parts)}" if parts else ""
+
+
 def _causes(run: Run) -> list[tuple[int, str]]:
-    rows = run.rows
+    rows = [r for r in run.rows if r.id not in MACHINE_ROWS]
     unjudged = [r for r in rows if r.verdict is Verdict.NOT_CHECKED]
     return [
         (run.skipped_audit, "audit-only"),
@@ -25,8 +46,9 @@ def _causes(run: Run) -> list[tuple[int, str]]:
 def line(run: Run) -> str:
     """`98 pass, 0 fail, 24 not run (17 audit-only, 6 no standard, 1 override)`; the cause list names only causes that occurred."""
     causes = _causes(run)
-    passed = sum(r.verdict is Verdict.PASSING and not r.excused for r in run.rows)
-    failing = sum(r.verdict.is_bad for r in run.rows)
+    repo_rows = [r for r in run.rows if r.id not in MACHINE_ROWS]
+    passed = sum(r.verdict is Verdict.PASSING and not r.excused for r in repo_rows)
+    failing = sum(r.verdict.is_bad for r in repo_rows)
     unrun = sum(count for count, _ in causes)
     split = ", ".join(f"{count} {name}" for count, name in causes if count)
-    return f"{passed} pass, {failing} fail, {unrun} not run" + (f" ({split})" if split else "")
+    return f"{passed} pass, {failing} fail, {unrun} not run" + (f" ({split})" if split else "") + _machine_line(run)

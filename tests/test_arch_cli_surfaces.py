@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant, rows
+from any_arch import Row, Rule, plant, rows
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -92,10 +92,6 @@ ARGPARSE = Rule(
     _ALLOWED,
     scope=("packages/*/src/**/*.py", "tools/**/*.py"),
 )
-
-
-def test_argparse_is_imported_only_where_listed_and_every_listed_file_still_imports_it() -> None:
-    check(ARGPARSE, _ROOT)
 
 
 @pytest.mark.parametrize(

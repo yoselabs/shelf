@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant, rows
+from any_arch import Row, Rule, plant, rows
 from any_arch.source import sources
 
 from tests.arch_keys import DEBT_UNTIL
@@ -116,10 +116,6 @@ def _rule(root: Path, allowed: dict[str, Row]) -> Rule:
 
 
 PACKAGE_BASE = _rule(_ROOT, _ALLOWED)  # module level, so `python -m any_arch` finds its `debt:` rows
-
-
-def test_repo_packages_have_one_exception_root_except_where_their_rows_list() -> None:
-    check(PACKAGE_BASE, _ROOT)
 
 
 _PLANTED = "class Base(Exception): ...\n"

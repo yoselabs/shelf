@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant
+from any_arch import Row, Rule, plant
 from any_arch.source import sources
 
 from tests.arch_keys import DEBT_UNTIL
@@ -277,10 +277,6 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
 
 
 OUTCOMES = _rule(_ROOT, _ALLOWED)  # module level, so `python -m any_arch` finds its `debt:` rows
-
-
-def test_repo_drops_exactly_the_outcome_unions_its_rows_list() -> None:
-    check(OUTCOMES, _ROOT)
 
 
 _PRELUDE = """

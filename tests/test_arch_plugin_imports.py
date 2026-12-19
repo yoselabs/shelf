@@ -9,7 +9,7 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from any_arch import Hit, Rule, Source, check, plant
+from any_arch import Hit, Rule, Source, plant
 from blueprint.plugins import PLUGIN_DIR, load_plugins, requires_closure
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -68,10 +68,6 @@ _RULE = Rule(
     rows={},
     scope=("packages/blueprint/src/blueprint/concerns/**/*.py",),
 )
-
-
-def test_a_plugin_imports_another_only_through_requires() -> None:
-    check(_RULE, _ROOT)
 
 
 def test_every_concern_module_has_exactly_one_home_plugin() -> None:

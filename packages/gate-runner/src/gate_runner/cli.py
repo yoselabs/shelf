@@ -315,6 +315,7 @@ def _steps(args: argparse.Namespace) -> int:
     args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
     holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
+    queued_at = time.monotonic()
     try:
         with (
             hold(
@@ -330,7 +331,8 @@ def _steps(args: argparse.Namespace) -> int:
             ) as env,
             tempfile.TemporaryDirectory() as folder,
         ):
-            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder)
+            queued = time.monotonic() - queued_at  # the wait behind other sessions' gates: reported apart from the work
+            return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder, queued=queued)
     except LeaseBusyError as busy:
         _say(f"gate: busy: {busy}")
         if run is not None:
@@ -356,6 +358,7 @@ def _gate_held(
     folder: str,
     fail_fast: bool,
     holder: str,
+    queued: float,
 ) -> int:
     """The gate with the slot held: decide what to skip, run the steps, record what passed."""
     receipts = args.receipts
@@ -400,6 +403,7 @@ def _gate_held(
             started=began,
             ended=ended,
             outline=None if os.environ.get("GATE_VERBOSE") else outline,
+            queued=queued,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
             slot=heavy_slot(
@@ -421,15 +425,9 @@ def _gate_held(
 
 
 def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:
-    """The gate's budget in seconds and where it came from: the repo's own, else measured from the history; infinite (silent) with none."""
-    if args.gate_budget is not None:
-        return args.gate_budget, ""
-    rows = history.read(run.root) if run is not None else []
-    limit = budget.measured(rows, ran)
-    if limit is None:
-        return float("inf"), ""
-    runs = min(budget.WINDOW, sum(1 for row in rows if row.get("step") == history.RUN and row.get("ran") == sorted(ran)))
-    return limit, f"measured: p90 of the last {runs} runs of these steps, +25%"
+    """The gate's budget in seconds and where it came from (see `budget.gate_budget`)."""
+    rows = history.read(run.root) if run is not None and args.gate_budget is None else []
+    return budget.gate_budget(args.gate_budget, rows, ran)
 
 
 def _exec(cmd: Sequence[str]) -> int:

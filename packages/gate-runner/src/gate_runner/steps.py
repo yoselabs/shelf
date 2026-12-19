@@ -25,7 +25,7 @@ import tempfile
 import threading
 import time
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -75,6 +75,7 @@ class Report:
 
     steps: tuple[Step, ...]
     total: int
+    queued: int = 0  # seconds spent waiting for the machine-wide gate slot before the steps began: other sessions' time, not work
 
     @property
     def failed(self) -> tuple[Step, ...]:
@@ -83,6 +84,11 @@ class Report:
     @property
     def not_judged(self) -> tuple[Step, ...]:
         return tuple(step for step in self.steps if step.stopped)
+
+
+def seconds_line(report: Report) -> str:
+    """`142s`, or `142s work, queued 95s` when the gate waited behind other sessions' gates: the total never hides the queue."""
+    return f"{report.total}s work, queued {report.queued}s" if report.queued else f"{report.total}s"
 
 
 def note(text: str) -> None:
@@ -405,7 +411,7 @@ def render(
     )
     return [
         *lines,
-        f"gate {verdict} | {' '.join(f'{n} {k}' for k, n in counts.items() if n)} | {report.total}s",
+        f"gate {verdict} | {' '.join(f'{n} {k}' for k, n in counts.items() if n)} | {seconds_line(report)}",
         *recap(report.failed, labels),
     ]
 
@@ -448,6 +454,7 @@ def run_and_report(
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
     load: Callable[[], str] | None = None,
     outline: Callable[..., list[str]] | None = None,
+    queued: float = 0.0,
 ) -> int:
     """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
     0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
@@ -499,6 +506,7 @@ def run_and_report(
         heavy=heavy,
         slot=slot,
     )
+    report = replace(report, queued=round(queued))
     if finished is not None:
         finished(report)
     for line in (

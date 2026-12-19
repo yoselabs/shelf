@@ -10,7 +10,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_arch import Row, Rule, check, plant
+from any_arch import Row, Rule, plant
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -106,14 +106,6 @@ WEAK_HASH = Rule(
     },
     ("legitimate", "consumer wave"),
 )
-
-
-def test_hashlib_is_imported_only_by_content_digest_and_the_rows_and_every_row_says_why() -> None:
-    check(HASHLIB, _ROOT)
-
-
-def test_md5_and_sha1_appear_only_where_the_rows_allow() -> None:
-    check(WEAK_HASH, _ROOT)
 
 
 def test_a_planted_hashlib_import_and_weak_name_are_found(tmp_path: Path) -> None:

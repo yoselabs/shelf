@@ -35,3 +35,14 @@ def measured(rows: Sequence[Mapping[str, object]], ran: Sequence[str]) -> float 
     if len(same) < MIN_RUNS:
         return None
     return sorted(same)[math.ceil(0.9 * len(same)) - 1] * SLACK
+
+
+def gate_budget(given: float | None, rows: Sequence[Mapping[str, object]], ran: Sequence[str]) -> tuple[float, str]:
+    """The gate's budget in seconds and where it came from: the repo's own, else measured from the history; infinite (silent) with none."""
+    if given is not None:
+        return given, ""
+    limit = measured(rows, ran)
+    if limit is None:
+        return float("inf"), ""
+    runs = min(WINDOW, sum(1 for row in rows if row.get("step") == RUN and row.get("ran") == sorted(ran)))
+    return limit, f"measured: p90 of the last {runs} runs of these steps, +25%"

@@ -12,7 +12,6 @@ from pathlib import Path
 
 import vulture
 
-_ROOT = Path(__file__).resolve().parent.parent
 _KINDS = {"function", "method", "class", "attribute", "variable", "property"}
 
 # "path:name" -> why it has a reader vulture cannot see
@@ -27,7 +26,7 @@ _ALLOWED = {
 }
 
 
-def _dead_private_names(root: Path = _ROOT) -> dict[str, int]:
+def _dead_private_names(root: Path) -> dict[str, int]:
     scan = vulture.Vulture()
     scan.scavenge([str(p) for p in (*sorted(root.glob("packages/*/src")), root / "tools")])
     return {
@@ -37,13 +36,17 @@ def _dead_private_names(root: Path = _ROOT) -> dict[str, int]:
     }
 
 
-def test_no_private_name_is_dead_beyond_the_rows_that_explain_it() -> None:
-    found = _dead_private_names()
-    new = sorted(f"{key} (line {line})" for key, line in found.items() if key not in _ALLOWED)
-    stale = sorted(key for key in _ALLOWED if key not in found)
-    assert not new, "dead private code: delete it, or add a reasoned row for a reader vulture cannot see:\n" + "\n".join(new)
-    assert not stale, "an allowed name is no longer reported dead; delete its row:\n" + "\n".join(stale)
-    assert all(reason.startswith("kept:") for reason in _ALLOWED.values())
+def scan(root: Path) -> list[str]:
+    """Problems of the whole-repo scan (run by `tools/scan_rules`): dead private code, a stale row, a row that does not say `kept:`."""
+    found = _dead_private_names(root)
+    problems = [
+        f"{key} (line {line}): dead private code: delete it, or add a reasoned row for a reader vulture cannot see"
+        for key, line in sorted(found.items())
+        if key not in _ALLOWED
+    ]
+    problems += [f"{key}: no longer reported dead; delete its row" for key in sorted(_ALLOWED) if key not in found]
+    problems += [f"{key}: a row's reason starts with `kept:`" for key, reason in sorted(_ALLOWED.items()) if not reason.startswith("kept:")]
+    return problems
 
 
 def test_a_planted_dead_private_function_is_found_and_a_used_or_public_one_is_not(tmp_path: Path) -> None:

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL
 
@@ -113,14 +113,6 @@ WHOLE_ENV = Rule(
     _WHOLE_ENV_ALLOWED,
     ("outcome",),
 )
-
-
-def test_shutil_which_lives_only_in_the_owner_and_the_rows_name_only_current_callers() -> None:
-    check(WHICH, _ROOT)
-
-
-def test_no_child_gets_a_whole_process_environment_and_the_rows_name_only_current_callers() -> None:
-    check(WHOLE_ENV, _ROOT)
 
 
 @pytest.mark.parametrize(
