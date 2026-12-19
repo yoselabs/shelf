@@ -169,7 +169,34 @@ def test_the_json_names_the_next_command(repo: Repo) -> None:
     assert loaded["next"] == f"blueprint apply --approve {loaded['digest']}"
 
 
-def test_a_state_with_no_write_says_so_and_names_no_digest(repo: Repo) -> None:
+def test_a_state_with_no_write_says_so_and_still_prints_the_digest(repo: Repo) -> None:
     found = _build(repo)
     nothing = status.Status("current", found.detected, (), (), found.run, "abc123abc123", 0, ())
-    assert status.text(nothing).splitlines()[-1] == "Next: nothing to write"
+    lines = status.text(nothing).splitlines()
+    assert lines[-1] == "Next: nothing to write"
+    assert "Digest: abc123abc123" in lines
+
+
+def test_blocked_rows_still_print_the_digest_and_name_what_unblocks_them(repo: Repo) -> None:
+    """shelf-nbmm.159: with a blocked line the text report hid the digest (only --json showed it) and named no step."""
+    found = _build(repo)
+    blocked = ".config/blueprint/base.just: legacy part, cannot tell an edit from an update; reconcile then render; delete it"
+    stuck = status.Status("stale", found.detected, ("the hook",), (blocked,), found.run, "abc123abc123", 0, ())
+    lines = status.text(stuck).splitlines()
+    assert "Digest: abc123abc123" in lines
+    nxt = next(line for line in lines if line.startswith("Next: "))
+    assert nxt.startswith("Next: blocked")
+    assert ".config/blueprint/base.just" in nxt
+    assert "blueprint apply --approve abc123abc123" in nxt
+    assert "reconcile then render; delete it" in nxt
+
+
+def test_blocked_with_nothing_else_to_write_does_not_offer_an_apply(repo: Repo) -> None:
+    found = _build(repo)
+    blocked = "shelf pins: cannot be read: a dependency was removed"
+    stuck = status.Status("stale", found.detected, (), (blocked,), found.run, "abc123abc123", 0, ())
+    text = status.text(stuck)
+    assert "Digest: abc123abc123" in text
+    nxt = next(line for line in text.splitlines() if line.startswith("Next: "))
+    assert "apply --approve" not in nxt
+    assert "shelf pins" in nxt

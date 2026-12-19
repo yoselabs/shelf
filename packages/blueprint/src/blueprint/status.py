@@ -145,8 +145,7 @@ def text(found: Status) -> str:
         if rows:
             out.append(f"  {kind.value} ({len(rows)}):")
             out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
-    out += ["", f"Not run: {tally.line(found.run)}", ""]
-    out.append(_next(found))
+    out += ["", f"Not run: {tally.line(found.run)}", f"Digest: {found.digest}", _next(found)]
     return "\n".join(out)
 
 
@@ -156,8 +155,11 @@ def _blocked(line: str) -> bool:
 
 
 def _next(found: Status) -> str:
-    if any(_blocked(line) for line in found.drift):
-        return "Next: blocked: take the step named on each blocked line, then run `blueprint` again"
+    if stuck := [line.strip() for line in found.drift if _blocked(line)]:
+        # The digest excludes the blocked lines, so approving it writes the rest and never the blocked ones.
+        rest = bool(found.writes) or len(stuck) < len(found.drift)
+        meanwhile = f"; `blueprint apply --approve {found.digest}` writes the rest meanwhile" if rest else ""
+        return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again{meanwhile}"
     if found.state in _WRITES:
         return f"Next: blueprint apply --approve {found.digest}"  # == _next_command
     if found.state == "failing":
@@ -199,6 +201,9 @@ def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | No
 def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
     """Print the report; 0 when current and nothing fails, else 1."""
     root = repo.resolve()
+    if line := mise_trust.diagnosis(root, env):  # before any shim call: the audit runs uv, just and bd, which refuse with raw mise errors
+        sys.stderr.write(f"blueprint: {line}\n")
+        return mise_trust.EXIT
     sink = None if as_json_ else sys.stderr
     with progress.stage("audit", sink):
         planned = judged(root, env, audit=audit, concern=concern)
