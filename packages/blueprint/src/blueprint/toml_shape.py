@@ -121,7 +121,7 @@ def _at(path: str, key: str | int) -> str:
     return f"{path}[{key}]" if isinstance(key, int) else (f"{path}.{key}" if path else key)
 
 
-def _holds(shape: Shape, value: object) -> bool:
+def _fits(shape: Shape, value: object) -> bool:
     try:
         walk(shape, value, "", "")
     except TomlShapeError:
@@ -157,7 +157,7 @@ def walk(shape: Shape, value: object, file: str, path: str) -> None:
             _walk_array(shape, value, file, path)
         case Map() | Table():
             _walk_table(shape, value, file, path)
-        case Union(options) if not any(_holds(option, value) for option in options):
+        case Union(options) if not any(_fits(option, value) for option in options):
             raise TomlShapeError(file, path, expected_of(shape), found_as(value))
 
 

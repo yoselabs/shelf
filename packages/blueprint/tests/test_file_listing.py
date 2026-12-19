@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from blueprint import model
@@ -11,7 +13,6 @@ from blueprint.runner import run
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     import pytest
     from blueprint.testing import Repo
@@ -51,8 +52,11 @@ def test_the_listing_tells_tracked_from_untracked_and_skips_ignored(repo: Repo) 
     assert set(found.visible) == {".gitignore", "a.py", "run.sh", "new.py"}
 
 
+_GIT = shutil.which("git") or "git"
+
+
 def test_the_listing_is_none_outside_a_repository(tmp_path: Path) -> None:
-    env = {"PATH": "/usr/bin:/bin", "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+    env = {"PATH": str(Path(_GIT).parent), "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
     assert Context(tmp_path, Profile("library", (), (), (), None), env=env).listing() is None
 
 

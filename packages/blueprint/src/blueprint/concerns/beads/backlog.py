@@ -212,7 +212,9 @@ def hooks_recipe(ctx: Context) -> Finding:
         return not_set_up(f"no hook config ({where})", "`uv run blueprint apply --approve DIGEST` writes the recipe", FixedBy.AUTO)
     problems: list[str] = []
     listed = ctx.listing()
-    tracked = [] if listed is None else [*listing.under(listed.tracked, ".beads/hooks"), *listing.under(listed.tracked, ".beads-hooks")]
+    tracked: list[str] = []
+    if listed is not None:
+        tracked = [*listing.under(listed.tracked, ".beads/hooks"), *listing.under(listed.tracked, ".beads-hooks")]
     if tracked:
         problems.append(f"bd's own hook files are tracked ({len(tracked)}): git rm -r --cached .beads/hooks")
     missing = [e for e in _BD_EVENTS if f"bd hooks run {e}" not in config]

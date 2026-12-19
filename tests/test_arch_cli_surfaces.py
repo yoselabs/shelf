@@ -47,6 +47,7 @@ _ALLOWED = {
             "tools/api_surface/api_surface.py": "a repo tool script, run by `uv run python`: stdlib only, no workspace import",
             "tools/catalog/catalog.py": "a repo tool script, run by `just`: stdlib only, no workspace import",
             "tools/version_watch/version_watch.py": "a repo tool script, run by `just`: one --json flag, argparse serves it",
+            "tools/scan_rules/scan_rules.py": "a repo tool script, run by `just`: one root path flag, argparse serves it",
             "tools/stale_pins/stale_pins.py": "a repo tool script, run by `just`: two path flags, argparse serves it",
             "tools/fleet_report/fleet_report.py": "a repo tool script, run by `just`: repo paths and one --json flag, argparse serves it",
             "tools/preset_refresh/preset_refresh.py": "a repo tool script, run by `just`: takes no arguments, argparse only serves --help",

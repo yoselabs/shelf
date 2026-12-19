@@ -479,6 +479,7 @@ class Context:
 
         A check filters this in Python instead of asking git its own variant: ~30 ms a start, about eight variants an audit.
         """
+        reads.everything()  # a cached listing still means this check read the whole tree
         key = "listing"
         if key not in self.memo:
             out = self.git(*listing_mod.LS_FILES)

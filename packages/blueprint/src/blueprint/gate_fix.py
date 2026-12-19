@@ -23,7 +23,7 @@ def _digests(repo: Path, files: list[str]) -> dict[str, str]:
     return {f: hashlib.sha256((repo / f).read_bytes()).hexdigest() for f in files if (repo / f).is_file()}
 
 
-def _ruff(repo: Path, verb: list[str], files: list[str]) -> int:
+def _run_ruff(repo: Path, verb: list[str], files: list[str]) -> int:
     cmd = [sys.executable, "-m", "ruff", *verb, "--force-exclude", *files]
     return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
 
@@ -47,8 +47,8 @@ def fix(repo: Path) -> int:
         sys.stdout.write("fix: no Python file changed; nothing touched\n")
         return 0
     before = _digests(repo, files)
-    left = _ruff(repo, ["check", "--fix"], files)
-    _ruff(repo, ["format"], files)
+    left = _run_ruff(repo, ["check", "--fix"], files)
+    _run_ruff(repo, ["format"], files)
     touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]
     sys.stdout.write(f"fix: {len(files)} files read, {len(touched)} touched\n")
     for name in touched:
