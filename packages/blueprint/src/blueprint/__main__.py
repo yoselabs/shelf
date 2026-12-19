@@ -270,10 +270,10 @@ def _render(args: argparse.Namespace) -> int:
 
 def _blueprint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    if line := mise_trust.diagnosis(repo, os.environ):
-        sys.stderr.write(f"blueprint: {line}\n")
-        return mise_trust.EXIT
-    with walk_cache():  # read-only: the audit walks the same tree hundreds of times
+    with walk_cache():  # read-only: the diagnosis and the audit walk the same tree hundreds of times
+        if line := mise_trust.diagnosis(repo, os.environ):
+            sys.stderr.write(f"blueprint: {line}\n")
+            return mise_trust.EXIT
         codes = [guard.check(committed=True), preset.check(repo), render.check(repo)]
         result = run(repo)
     sys.stdout.write(report.gate(result) + "\n")

@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=c4b29ac1eccfb106: never edit
+# rendered by `blueprint gate render` sha256=b2d545ac334b1558: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -56,8 +56,9 @@ deps scope="changed":
         echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
         # $pkgs is a word list; $p and $imp expand in the inner bash, not here.
         # shellcheck disable=SC2086,SC2016
-        printf 'packages/%s/\0' $pkgs | xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c \
-            'p={}; imp=$(ls "$p/src"); out=$(cd "$p" && uv run deptry . --known-first-party "$imp" 2>&1) || { printf -- "-- deptry %s\n%s\n" "$p" "$out"; exit 1; }'
+        # One `uv run` for the whole fan-out: the project environment is resolved once, not once per package (about 0.2 CPU s each).
+        printf 'packages/%s/\0' $pkgs | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c \
+            'p={}; imp=$(ls "$p/src"); out=$(cd "$p" && deptry . --known-first-party "$imp" 2>&1) || { printf -- "-- deptry %s\n%s\n" "$p" "$out"; exit 1; }'
     else
         uv run deptry .
     fi

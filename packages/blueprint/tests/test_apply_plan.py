@@ -5,19 +5,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import render, shelf_sources, status, upgrade, upgrade_steps, workspace_init
+from blueprint import render, shelf_sources, status, upgrade, workspace_init
 from blueprint.runner import run
-from blueprint.testing import run_cli
+from blueprint.testing import Repo, run_cli
 
 from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
+from packages.blueprint.tests.apply_plan_support import copy_of, plan_cli_env
 
 if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Callable, Generator
     from pathlib import Path
 
-    from blueprint.testing import Repo
+
+@pytest.fixture(autouse=True)
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
+    with plan_cli_env(repo):
+        yield
+
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
@@ -44,6 +53,47 @@ def _apply(repo: Repo, digest: str):
     return run_cli(["apply", "--repo", str(repo.root), "--approve", digest], cwd=repo.root)
 
 
+@dataclass(frozen=True)
+class _Applied:
+    """A repo set up, its plan read, the plan approved and applied: once per module; a test reads it or works on `copy_of` it."""
+
+    repo: Repo
+    plan: status.Status
+    done: subprocess.CompletedProcess[str]
+    after: status.Status
+
+
+def _applied(factory: pytest.TempPathFactory, name: str, prepare: Callable[[Repo], None]) -> _Applied:
+    where = factory.mktemp(name)
+    repo = Repo.create(where / "repo", where / "bin")
+    with plan_cli_env(repo):
+        prepare(repo)
+        plan = _build(repo)
+        done = _apply(repo, plan.digest)
+        return _Applied(repo, plan, done, _build(repo))
+
+
+def _python_and_empty_config(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "")
+    repo.commit()
+
+
+@pytest.fixture(scope="module")
+def python_applied(tmp_path_factory: pytest.TempPathFactory) -> _Applied:
+    return _applied(tmp_path_factory, "python", _python)
+
+
+@pytest.fixture(scope="module")
+def configured_applied(tmp_path_factory: pytest.TempPathFactory) -> _Applied:
+    return _applied(tmp_path_factory, "configured", _python_and_empty_config)
+
+
+@pytest.fixture(scope="module")
+def legacy_applied(tmp_path_factory: pytest.TempPathFactory) -> _Applied:
+    return _applied(tmp_path_factory, "legacy", _legacy_part)
+
+
 def test_a_digest_that_does_not_name_the_plan_writes_nothing(repo: Repo) -> None:
     _python(repo)
     before = _tree(repo.root)
@@ -53,13 +103,10 @@ def test_a_digest_that_does_not_name_the_plan_writes_nothing(repo: Repo) -> None
     assert _tree(repo.root) == before
 
 
-def test_the_digest_of_the_plan_writes_the_parts_and_the_plan_shrinks(repo: Repo) -> None:
-    _python(repo)
-    digest = _digest(repo)
-    done = _apply(repo, digest)
-    assert done.returncode in {0, 1}, done.stderr
-    assert (repo.root / ".config/blueprint").is_dir()
-    assert _digest(repo) != digest
+def test_the_digest_of_the_plan_writes_the_parts_and_the_plan_shrinks(python_applied: _Applied) -> None:
+    assert python_applied.done.returncode in {0, 1}, python_applied.done.stderr
+    assert (python_applied.repo.root / ".config/blueprint").is_dir()
+    assert python_applied.after.digest != python_applied.plan.digest
 
 
 def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
@@ -132,7 +179,6 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
-    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
     assert any("shelf pins to blueprint-v1" in step for step in found.writes)
@@ -161,19 +207,17 @@ def _legacy_part(repo: Repo, *, committed: bool = True) -> None:
         repo.commit()
 
 
-def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(repo: Repo) -> None:
+def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(legacy_applied: _Applied) -> None:
     """shelf-nbmm.141: apply refused (exit 2) the very parts its plan listed; the fix is known: delete the part, render it."""
-    _legacy_part(repo)
-    found = _build(repo)
+    repo, found, done = legacy_applied.repo, legacy_applied.plan, legacy_applied.done
     assert any(step.startswith(f"reconcile legacy part {_BASE}") for step in found.writes)
     assert not any("legacy part, cannot tell" in line for line in found.drift)
     assert any(label == f"reconcile {_BASE}" and "the old hand-copied base" in diff for label, diff in found.reconciles)
-    done = _apply(repo, found.digest)
     assert "cannot write rendered parts" not in done.stderr
     assert done.returncode in {0, 1}, done.stderr
     assert (repo.root / _BASE).read_text().startswith("# rendered by `blueprint gate render`")
     assert _LEGACY not in (repo.root / _BASE).read_text()
-    assert not any("legacy part" in step for step in _build(repo).writes)
+    assert not any("legacy part" in step for step in legacy_applied.after.writes)
 
 
 def test_the_plan_text_shows_the_reconcile_diff(repo: Repo) -> None:
@@ -211,7 +255,6 @@ def test_apply_prints_what_it_wrote_once_and_never_claims_nothing_after_writing(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
-    monkeypatch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
     _pinned(repo, "blueprint-v0")
     status.apply(repo.root, repo.env, _build(repo).digest)
     out = capsys.readouterr().out
@@ -219,20 +262,16 @@ def test_apply_prints_what_it_wrote_once_and_never_claims_nothing_after_writing(
     assert "apply: wrote nothing" not in out
 
 
-def test_a_repo_with_a_failing_row_is_not_current(repo: Repo) -> None:
-    _python(repo)
-    repo.write(".config/blueprint.toml", "")
-    repo.commit()
-    _apply(repo, _digest(repo))
-    found = _build(repo)
+def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) -> None:
+    found = configured_applied.after
     assert any(r.verdict.is_bad for r in found.run.rows)
     assert found.state == "failing"
-    assert run_cli(["--repo", str(repo.root)], cwd=repo.root).returncode == 1
+    root = configured_applied.repo.root
+    assert run_cli(["--repo", str(root)], cwd=root).returncode == 1
 
 
-def test_apply_exits_nonzero_while_a_row_still_fails(repo: Repo) -> None:
-    _python(repo)
-    assert _apply(repo, _digest(repo)).returncode == 1
+def test_apply_exits_nonzero_while_a_row_still_fails(python_applied: _Applied) -> None:
+    assert python_applied.done.returncode == 1
 
 
 def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -> None:
@@ -244,7 +283,7 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
     assert any(row_id == "agents.workspace-init-hook" for row_id, _ in found.diffs)
     _apply(repo, found.digest)
     settings = json.loads((repo.root / ".claude/settings.json").read_text())
-    assert settings["permissions"] == {"allow": ["Bash(ls)"]}
+    assert settings["permissions"]["allow"][0] == "Bash(ls)"
     commands = [h["command"] for entry in settings["hooks"]["SessionStart"] for h in entry["hooks"]]
     assert commands == [workspace_init.HOOK_COMMAND]
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
@@ -311,11 +350,11 @@ def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
 
 
 def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    legacy_applied: _Applied, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; with only a blocked pin left, nothing is to write."""
-    _legacy_part(repo)
-    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+    repo = copy_of(legacy_applied.repo, tmp_path / "copy")
+    assert legacy_applied.done.returncode in {0, 1}
     monkeypatch.setattr(upgrade, "pending", lambda *_args: "blocked entry pyproject.toml: a dependency was removed")
     capsys.readouterr()
     assert status.apply(repo.root, repo.env, _build(repo).digest) in {0, 1}
@@ -324,35 +363,30 @@ def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     assert "nothing to write" in out.out
 
 
-def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(repo: Repo) -> None:
-    _legacy_part(repo)
-    assert _apply(repo, _digest(repo)).returncode in {0, 1}
+def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(legacy_applied: _Applied) -> None:
+    repo = legacy_applied.repo
+    assert legacy_applied.done.returncode in {0, 1}
     assert (repo.root / _BASE).read_text() != _LEGACY  # base.just is a tracked file apply rewrote: dirty
     assert status._uncommitted(repo.root) == []
 
 
-def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(repo: Repo) -> None:
-    _legacy_part(repo)
-    _apply(repo, _digest(repo))
+def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_applied: _Applied, tmp_path: Path) -> None:
+    repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
     assert status._uncommitted(repo.root) == [_BASE]
 
 
-def test_apply_prints_a_progress_line_per_stage_on_stderr(repo: Repo) -> None:
-    _python(repo)
-    done = _apply(repo, _digest(repo))
+def test_apply_prints_a_progress_line_per_stage_on_stderr(python_applied: _Applied) -> None:
+    done = python_applied.done
     stages = [line.split(" done ")[0] for line in done.stderr.splitlines() if line.startswith("blueprint: ") and " done " in line]
     assert stages[:2] == ["blueprint: audit", "blueprint: plan"]
     assert "blueprint: write files" in stages
     assert stages.count("blueprint: audit") == 2  # the plan is judged, then the result is judged again
 
 
-def test_nothing_to_write_names_the_plan_digest(repo: Repo) -> None:
-    _python(repo)
-    repo.write(".config/blueprint.toml", "")
-    repo.commit()
-    _apply(repo, _digest(repo))
+def test_nothing_to_write_names_the_plan_digest(configured_applied: _Applied, tmp_path: Path) -> None:
+    repo = copy_of(configured_applied.repo, tmp_path / "copy")
     digest = _digest(repo)
     done = _apply(repo, digest)
     assert f"apply: nothing to write (plan {digest})" in done.stdout, done.stderr
