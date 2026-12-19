@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=08953212b3832e2e: never edit
+# rendered by `blueprint gate render` sha256=b977ae55703ac3b8: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -18,7 +18,7 @@ check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typech
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "size-all" "scripts-all" "tag-check" "arch-scans") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck-all" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "size-all" "scripts-all" "tag-check" "arch-scans") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
