@@ -34,6 +34,9 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
+HEAD_TREE = "HEAD clone"  # pass 1: the committed tree, the one the row passes on
+SNAPSHOT_TREE = "working tree snapshot"  # pass 2, only when HEAD fails and files are uncommitted: the owner's uncommitted result
+
 # Match gate_runner.heartbeat.HEARTBEAT without adding a runtime dependency to the audit engine.
 _CLONE_HEARTBEAT = 30.0
 
@@ -59,12 +62,16 @@ class _CloneStage:
 
 @dataclass
 class _CloneTimings:
+    """The stage seconds of one pass; `tree` names what the pass checks ("" for the HEAD clone, the first pass)."""
+
+    tree: str = ""
     stages: list[tuple[str, float]] = field(default_factory=list)
 
     @contextmanager
     def stage(self, name: str) -> Generator[_CloneStage]:
         start = time.monotonic()
-        stage = _CloneStage("check" if name == "gate" else name, start)
+        shown = "check" if name == "gate" else name
+        stage = _CloneStage(f"{self.tree} {shown}" if self.tree else shown, start)
         stopped = threading.Event()
         monitor = threading.Thread(target=stage.heartbeat, args=(stopped,), daemon=True)
         monitor.start()
@@ -78,8 +85,12 @@ class _CloneTimings:
             _clone_notice(f"stage {stage.name}: {'pass' if stage.passed else 'fail'} {round(seconds)}s")
 
     def finding(self, finding: Finding) -> Finding:
+        return replace(finding, evidence=f"{finding.evidence}; {self.told()}")
+
+    def told(self) -> str:
+        """`HEAD clone stages: clone 2s, check 260s`: which tree, and what each stage cost."""
         stages = ", ".join(f"{name} {round(seconds)}s" for name, seconds in self.stages)
-        return replace(finding, evidence=f"{finding.evidence}; stages: {stages}")
+        return f"{self.tree or HEAD_TREE} stages: {stages}"
 
 
 # The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause.
@@ -296,11 +307,13 @@ def clean_clone(ctx: Context) -> Finding:
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
-        if _gate_in(ctx, Path(tmp), budget).verdict is Verdict.FAILING:
+        snapshot_timings = _CloneTimings(tree=SNAPSHOT_TREE)
+        if _gate_in(ctx, Path(tmp), budget, snapshot_timings).verdict is Verdict.FAILING:
             return judged
     named = ", ".join(uncommitted[:5]) + (f" and {len(uncommitted) - 5} more" if len(uncommitted) > 5 else "")
     return not_checked(
-        f"{judged.evidence}; the working tree passes in a snapshot clone: commit to verify (uncommitted: {named})",
+        f"{judged.evidence}; second pass, a different tree ({SNAPSHOT_TREE}, run because {HEAD_TREE} failed and files are "
+        f"uncommitted): the working tree passes: commit to verify (uncommitted: {named}); {snapshot_timings.told()}",
         "commit the changes on the owner's yes and re-run the audit; a file the gate needs but nobody commits belongs in the gate",
         FixedBy.OWNER,
     )
