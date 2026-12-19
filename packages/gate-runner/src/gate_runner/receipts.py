@@ -43,6 +43,10 @@ class Receipts:
         """Whether a result named `name` passed under `key`."""
         return key in self._read().get(name, [])
 
+    def remembers(self, name: str) -> bool:
+        """Whether anything passed under `name` at all: a cheap look before working out a key (git calls) that could not match."""
+        return bool(self._read().get(name))
+
     def record(self, name: str, key: str) -> None:
         """Remember that `name` passed under `key`; the oldest keys of `name` beyond `keep` are forgotten."""
         self._path.parent.mkdir(parents=True, exist_ok=True)

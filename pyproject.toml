@@ -1327,6 +1327,7 @@ repo-tests = "tests"
 ]
 "test_adr_distillation.py" = ["docs/*"]
 "test_api_surface.py" = ["README.md", "packages/*/README.md", "packages/*/src/*", "tools/*"]
+"test_one_gate_per_tree.py" = [".config/*", "packages/*/src/*"]
 "test_arch_atomic_writes.py" = ["packages/*", "tools/*"]
 "test_arch_bool_modes.py" = ["packages/*/src/*"]
 "test_arch_bounded_retry.py" = ["packages/*/src/*"]
