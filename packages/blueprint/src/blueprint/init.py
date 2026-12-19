@@ -20,9 +20,24 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, config, facts, hook_config, init_hooks, node_gate, preset, render, shelf_sources, versions
+from blueprint import (
+    agents_block,
+    agents_docs,
+    config,
+    facts,
+    hook_config,
+    init_hooks,
+    node_gate,
+    preset,
+    pyproject_shape,
+    render,
+    shelf_sources,
+    values,
+    versions,
+)
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
@@ -66,9 +81,14 @@ def _out(text: str) -> None:
 def _tables(repo: Path) -> tuple[dict[str, object], bool]:
     """pyproject.toml parsed, and whether it parsed at all."""
     try:
-        return tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8")), True
+        return pyproject_shape.read(repo / "pyproject.toml"), True
     except (OSError, tomllib.TOMLDecodeError):
         return {}, False
+
+
+def _read_pyproject(repo: Path) -> None:
+    """Refuse a pyproject of the wrong shape up front, before any reader below indexes it (`TomlShapeError` is a ValueError)."""
+    _tables(repo)
 
 
 def _preset_text(repo: Path) -> tuple[str, list[str]]:
@@ -77,8 +97,7 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     if not ok:
         return "", []
     reference = tomllib.loads(preset.REFERENCE.read_text(encoding="utf-8"))
-    tool = data.get("tool", {})
-    tool = tool if isinstance(tool, dict) else dict[str, object]()
+    tool = toml_table(data, "tool")
     chunks: dict[str, str] = {}
     if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
         select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
@@ -338,6 +357,7 @@ def _validate(repo: Path) -> State | int:
     try:
         config.validate_state_move(repo)
         state = load_state(repo)
+        _read_pyproject(repo)
         render.preflight(repo)
     except (ValueError, ModuleNotFoundError) as exc:
         sys.stderr.write(f"init: {exc}\n")
@@ -378,10 +398,14 @@ def _report_refusal(exc: Exception, moved: list[str]) -> None:
         sys.stderr.write(f"init: already moved before the refusal: {', '.join(moved)}\n")
 
 
-def _report_move(*, moved: bool, source: str, repo: Path) -> None:
+def _report_move(*, moved: bool, source: str, repo: Path, written: list[str]) -> None:
+    """The approval line: both state paths, and each file the render rewrote that a `[[protected]]` pattern covers."""
     if moved and config.state(repo)[0].protected:
-        _out("protected: the owner must approve both state paths when running the gate:")
-        _out(f"{APPROVED_ENV}={source},{config.STATE_FILE}")
+        patterns = values.protected_paths(repo)
+        files = [name.partition(" (")[0] for name in written]  # "AGENTS.md (values region)" names the file before the note
+        rewritten = [name for name in files if any(fnmatchcase(name, pattern) for pattern in patterns)]
+        _out("protected: the owner must approve the changed protected paths when running the gate:")
+        _out(f"{APPROVED_ENV}={','.join(dict.fromkeys([source, config.STATE_FILE, *rewritten]))}")
 
 
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen: SettingsConfig | None) -> list[str] | int:
@@ -402,7 +426,7 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen
     if isinstance(applied, int):
         return applied
     written, moved, source = applied
-    _report_move(moved=moved, source=source, repo=repo)
+    _report_move(moved=moved, source=source, repo=repo, written=written)
     return written
 
 

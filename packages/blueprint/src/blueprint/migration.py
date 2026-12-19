@@ -71,7 +71,7 @@ class MigrationPlan:
     digest: str = field(init=False)
 
     def __post_init__(self) -> None:
-        if isinstance(self.projects, str) or not all(isinstance(project, str) for project in self.projects):
+        if not isinstance(self.projects, (list, tuple)) or not all(isinstance(project, str) for project in self.projects):
             message = "projects must be a tuple of strings"
             raise TypeError(message)
         object.__setattr__(self, "projects", tuple(self.projects))

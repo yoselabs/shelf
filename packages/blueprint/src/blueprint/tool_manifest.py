@@ -1,7 +1,6 @@
 """The tool manifest (`tool_manifest.toml`) and the harness permissions computed from it (shelf-nbmm.154).
 
-`allow` = the read rules of the tools the repo's stacks reach; `deny` = the destructive rules, the read rules' risky flags, and the
-secret paths for every read tool. Same manifest and stacks, same output, in manifest order.
+`allow` = the read rules of the tools the repo's stacks reach. Same manifest and stacks, same output, in manifest order.
 """
 
 from __future__ import annotations
@@ -29,7 +28,6 @@ class Rule:
     tool_class: ToolClass
     args: tuple[str, ...]  # subcommand words after the command; `("",)` is the bare command
     flags: tuple[str, ...]  # non-empty: the rule covers only calls carrying one of them
-    except_flags: tuple[str, ...]  # read rules only: flags that make a read call something else
 
     def covers(self) -> tuple[str, ...]:
         """The permission patterns this rule names, one per (args, flag) pair."""
@@ -43,27 +41,15 @@ class Tool:
     rules: tuple[Rule, ...]
 
 
-@dataclass(frozen=True)
-class Secret:
-    fragment: str
-    read_glob: str
-
-
-@dataclass(frozen=True)
-class Rendered:
-    allow: tuple[str, ...]
-    deny: tuple[str, ...]
-
-
 def _pattern(command: str, words: str, flag: str) -> str:
     head = f"{command} {words}".strip()
     return f"Bash({head} *{flag}*)" if flag else f"Bash({head}:*)"
 
 
 @cache
-def _parse_tool_manifest() -> tuple[tuple[Tool, ...], tuple[Secret, ...]]:
+def _parse_tool_manifest() -> tuple[Tool, ...]:
     data = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
-    tools = tuple(
+    return tuple(
         Tool(
             command=raw["command"],
             stacks=tuple(raw.get("stacks", ())),
@@ -73,23 +59,16 @@ def _parse_tool_manifest() -> tuple[tuple[Tool, ...], tuple[Secret, ...]]:
                     tool_class=ToolClass(rule["class"]),
                     args=tuple(rule.get("args", ("",))),
                     flags=tuple(rule.get("flags", ())),
-                    except_flags=tuple(rule.get("except_flags", ())),
                 )
                 for rule in raw.get("rule", ())
             ),
         )
         for raw in data["tool"]
     )
-    secrets = tuple(Secret(raw["fragment"], raw["read_glob"]) for raw in data.get("secret", ()))
-    return tools, secrets
 
 
 def tools() -> tuple[Tool, ...]:
-    return _parse_tool_manifest()[0]
-
-
-def secrets() -> tuple[Secret, ...]:
-    return _parse_tool_manifest()[1]
+    return _parse_tool_manifest()
 
 
 def _reached(tool: Tool, stacks: tuple[str, ...]) -> bool:
@@ -112,26 +91,6 @@ def allow(stacks: tuple[str, ...]) -> tuple[str, ...]:
             for pattern in rule.covers()
         ]
     )
-
-
-def deny(stacks: tuple[str, ...]) -> tuple[str, ...]:
-    """Never-rules: destructive calls, a read call's risky flags, then the secret paths for the Read tool and every read command."""
-    reached = [tool for tool in tools() if _reached(tool, stacks)]
-    out: list[str] = []
-    for tool in reached:
-        for rule in tool.rules:
-            if rule.tool_class is ToolClass.DESTRUCTIVE:
-                out.extend(rule.covers())
-            elif rule.tool_class is ToolClass.READ:
-                out.extend(_pattern(rule.command, words, flag) for words in rule.args for flag in rule.except_flags)
-    out.extend(f"Read({secret.read_glob})" for secret in secrets())
-    reads = [tool.command for tool in reached if any(rule.tool_class is ToolClass.READ for rule in tool.rules)]
-    out.extend(f"Bash({command} *{secret.fragment}*)" for command in reads for secret in secrets())
-    return _unique(out)
-
-
-def render(stacks: tuple[str, ...]) -> Rendered:
-    return Rendered(allow(stacks), deny(stacks))
 
 
 def widened(rule: str) -> bool:

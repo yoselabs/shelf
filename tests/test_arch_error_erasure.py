@@ -116,6 +116,10 @@ _ALLOWED = {
         ("packages/any-agent/src/any_agent/version_check.py:fetch_latest", 2),
         ("packages/any-agent/src/any_agent/version_check.py:_store", 1),
     ),
+    **rows(
+        "outcome: a union option that fails its shape is the answer to is-this-option-the-fit (False), not an error to hide",
+        ("packages/blueprint/src/blueprint/toml_shape.py:_fits", 1),
+    ),
     # --- debt-defect: 17 rows, 19 hits ---
     **rows(
         _DEBT_DEFECT,

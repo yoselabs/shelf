@@ -32,10 +32,10 @@ _PATH_REGEX = re.compile(r"^\s*-?\s*path_regex:\s*['\"]?(.+?)['\"]?\s*$", re.MUL
 
 
 def _sops_files(ctx: Context) -> list[str] | None:
-    listed = ctx.git("ls-files", "-z")
+    listed = ctx.listing()
     if listed is None:
         return None
-    return [p for p in listed.split("\0") if p and p != _RULES and _SOPS_NAME.search(p)]
+    return [p for p in listed.tracked if p != _RULES and _SOPS_NAME.search(p)]
 
 
 def _plain(text: str) -> list[str]:

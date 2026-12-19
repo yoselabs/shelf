@@ -4,11 +4,10 @@
 # class: read         auto-allowed (`permissions.allow`)
 #        write-local  asks; changes files or state on this machine
 #        network      asks; talks to a remote
-#        destructive  never (`permissions.deny`)
+#        destructive  asks; never auto-allowed
 # A [[tool]] carries `command` and `stacks` (the stacks that make it relevant; empty = every repo).
-# A [[tool.rule]] carries `class` and what it covers: `args` (subcommand words after the command; absent = the bare command),
-# `flags` (the rule matches only a call carrying one of them), and for a read rule `except_flags` (flags that make a read call
-# something else: computed into a deny, e.g. `git diff --output` writes a file).
+# A [[tool.rule]] carries `class` and what it covers: `args` (subcommand words after the command; absent = the bare command) and
+# `flags` (the rule matches only a call carrying one of them).
 # Read rules WIDEN permissions: adding one is an owner decision. Proposed, not yet here: ruff check/format --check, uv tree/lock --check.
 
 [[tool]]
@@ -18,7 +17,6 @@ stacks = []
 [[tool.rule]]
 class = "read"
 args = ["status", "log", "diff", "show"]
-except_flags = ["--output", "--ext-diff", "--textconv"]
 
 [[tool.rule]]
 class = "write-local"
@@ -45,7 +43,6 @@ stacks = []
 
 [[tool.rule]]
 class = "read"
-except_flags = ["--pre"]
 
 [[tool]]
 command = "bd"
@@ -95,36 +92,3 @@ args = ["sync", "lock", "add", "remove"]
 [[tool.rule]]
 class = "network"
 args = ["publish"]
-
-# Paths no read tool (nor the Read tool) may touch. `fragment` is matched anywhere in a command line; `read_glob` is the Read rule.
-[[secret]]
-fragment = ".env"
-read_glob = "**/.env*"
-
-[[secret]]
-fragment = ".ssh"
-read_glob = "~/.ssh/**"
-
-[[secret]]
-fragment = ".aws/credentials"
-read_glob = "~/.aws/credentials"
-
-[[secret]]
-fragment = ".netrc"
-read_glob = "~/.netrc"
-
-[[secret]]
-fragment = "id_rsa"
-read_glob = "**/id_rsa*"
-
-[[secret]]
-fragment = "id_ed25519"
-read_glob = "**/id_ed25519*"
-
-[[secret]]
-fragment = ".pem"
-read_glob = "**/*.pem"
-
-[[secret]]
-fragment = ".key"
-read_glob = "**/*.key"

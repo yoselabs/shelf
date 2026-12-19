@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import gate_py, render
+from blueprint import gate_fix, gate_py, render
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
@@ -146,3 +146,35 @@ def test_a_lint_path_spelled_any_way_matches_the_files_it_names(repo: Repo, spel
 ])  # fmt: skip
 def test_under_is_one_reading_for_the_hook_and_the_audit(path: str, roots: list[str], under: bool) -> None:
     assert gate_py.under(path, roots) is under
+
+
+def test_fix_touches_only_changed_files_and_names_each(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo(repo)
+    repo.write("src/messy.py", "import os\nx=1\n")
+    repo.write("src/other.py", "y=2\n")  # unformatted, but not changed
+    monkeypatch.setattr(gate_py, "changed", lambda *_a, **_k: ["src/messy.py"])
+    monkeypatch.setattr(gate_fix, "_has_base", lambda _repo: True)
+    assert gate_fix.fix(repo.root) == 0
+    out = capsys.readouterr().out
+    assert "fixed src/messy.py" in out
+    assert "other.py" not in out
+    assert (repo.root / "src" / "messy.py").read_text() == "x = 1\n"
+    assert (repo.root / "src" / "other.py").read_text() == "y=2\n"
+
+
+def test_fix_refuses_to_widen_when_the_changed_files_cannot_be_told(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _repo(repo)
+    repo.write("src/messy.py", "x=1\n")
+    assert gate_fix.fix(repo.root) == 1
+    assert "nothing touched" in capsys.readouterr().out
+    assert (repo.root / "src" / "messy.py").read_text() == "x=1\n"
+
+
+def test_fix_says_so_when_nothing_changed(repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    _repo(repo)
+    monkeypatch.setattr(gate_py, "changed", lambda *_a, **_k: [])
+    monkeypatch.setattr(gate_fix, "_has_base", lambda _repo: True)
+    assert gate_fix.fix(repo.root) == 0
+    assert "nothing touched" in capsys.readouterr().out

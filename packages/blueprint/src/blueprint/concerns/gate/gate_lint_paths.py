@@ -22,10 +22,10 @@ def lint_paths_cover(ctx: Context) -> Finding:
         return not_applicable(f"no lint-paths: ruff reads {'the repo root' if folder == '.' else folder}")
     # A repo path per entry; an entry above the folder (`..`) is the repo root, an entry above that reaches outside the repo.
     paths = [gate_py.norm(posixpath.join(folder, e)) for e in entries]
-    listed = ctx.git("ls-files", "-z", "--", "*.py")
+    listed = ctx.listing()
     if listed is None:
         return not_checked("git cannot list the tracked files")
-    files = [f for f in listed.split("\0") if f]
+    files = [f for f in listed.tracked if f.endswith(".py")]
     skipped = ruff_rules.excluded(ctx)
     outside = [f for f in files if not is_skipped(f, skipped) and not gate_py.under(f, paths)]
     if not outside:
