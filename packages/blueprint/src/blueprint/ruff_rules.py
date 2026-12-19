@@ -3,33 +3,44 @@
 from __future__ import annotations
 
 import posixpath
-import tomllib
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table
-from blueprint.tools.ruff import FILES, resolve
+from blueprint.tools.ruff import FILES, chain, resolve
 
 if TYPE_CHECKING:
     from blueprint.model import Context
 
+_REPLACED = frozenset({"select", "ignore"})  # the child's list replaces the parent's
+_ADDED = ("extend-select", "extend-ignore")  # the parent's and the child's both stay
+
+
+def _parsed(ctx: Context, path: str) -> dict[str, object] | None:
+    """The parsed TOML of a repo-relative path, or None when there is no such file (a file that does not parse reads as empty)."""
+    return None if ctx.read(path) is None else ctx.toml(path)
+
 
 def _resolved(ctx: Context) -> dict[str, object] | None:
     """The ruff settings of the one config ruff reads here (`tools.ruff.resolve`); a file that does not parse is skipped."""
-    parsed: dict[str, dict[str, object]] = {}
-    for name in FILES:
-        text = ctx.read(ctx.py(name))
-        if text is None:
-            continue
-        try:
-            parsed[name] = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            continue
+    parsed = {name: data for name in FILES if (data := _parsed(ctx, ctx.py(name))) is not None}
     found = resolve(parsed.get)
     return found.settings if found else None
 
 
+def _lint_chain(ctx: Context) -> list[dict[str, object]]:
+    """The `lint` table of each config in the `extend` chain, base first (a repo that extends a shared base inherits its rules)."""
+    return [t for c in chain(ctx.py_folder(), lambda path: _parsed(ctx, path)) if (t := toml_table(c.settings, "lint"))]
+
+
 def _lint_table(ctx: Context) -> dict[str, object] | None:
-    return toml_table(_resolved(ctx) or {}, "lint") or None
+    """The merged lint table: `select`/`ignore` of the child-most config that sets them, `extend-*` added across the chain."""
+    tables = _lint_chain(ctx)
+    merged: dict[str, object] = {}
+    for table in tables:
+        merged |= {k: v for k, v in table.items() if k in _REPLACED}
+        for key in _ADDED:
+            merged[key] = [*as_list(merged.get(key)), *as_list(table.get(key))]
+    return merged if tables else None
 
 
 def _names(table: dict[str, object], *keys: str) -> list[str]:
