@@ -25,6 +25,7 @@ judged). `$GATE_FAIL_FAST` set is `--fail-fast`. SIGTERM and SIGHUP stop every s
 (`xargs -0`): those changed against the upstream merge-base matching a glob, or every matching file when `--scope all`, a `--config` file
 changed, or there is no base (see `gate_runner.changed`).
 
+`steps` starts nothing on HEAD's clean tree once it passed `check` (a receipt), bar the steps that read more than it; `--all` always runs.
 `start`, `passed --gate NAME` and `pre-push --gate NAME -- CMD...` keep a record of the trees a gate passed (see `gate_runner.state`), so a
 push does not run the gate again on the exact content that just passed it. `pre-push` skips CMD only when the tree is clean, HEAD is what
 is pushed (`PRE_COMMIT_TO_REF`, when the hook runner gives it) and its key is recorded; anything else runs CMD in place of this process.
@@ -92,6 +93,7 @@ if TYPE_CHECKING:
     from any_lease import Waiting
 
 LEASE_NAME = "tests"
+GATE = "check"  # the gate whose receipt covers a whole tree: `just check`
 
 
 class PlanError(GateError, ValueError):
@@ -256,13 +258,32 @@ def _plan(args: argparse.Namespace, repo: Path) -> int:
     return 0
 
 
+def _green_tree(args: argparse.Namespace, repo: Path) -> bool:
+    """One green gate per tree: HEAD's clean tree already passed `check` (a receipt every worktree of the checkout shares), so no step is
+    started again, bar those that read more than the tree (`inputs.always_steps`). True when nothing is left to run."""
+    receipts = args.receipts
+    if args.all or receipts is None or not receipts.remembers(f"gate-{GATE}") or not GateState(repo, receipts, os.environ).green(GATE):
+        return False
+    always = [name for name in args.names if name in inputs.always_steps(repo)]
+    more = f"; still running {', '.join(always)} (they read more than the tree)" if always else ""
+    _say(f"gate ok: tree already passed `{GATE}`{more}")
+    args.names, args.all = always, True
+    return not always
+
+
+def _refused(args: argparse.Namespace, *, fail_fast: bool) -> str:
+    """Why `steps` will not run these arguments; empty when it will."""
+    if len(set(args.names)) != len(args.names):
+        return "steps: a step is named twice"
+    if fail_fast and args.all:
+        return "steps: --fail-fast and --all do not mix: the release gate shows every failure"
+    return ""
+
+
 def _steps(args: argparse.Namespace) -> int:
     fail_fast = args.fail_fast or os.environ.get("GATE_FAIL_FAST", "").lower() not in ("", "0", "false", "no")
-    if len(set(args.names)) != len(args.names):
-        notice("steps: a step is named twice")
-        return 2
-    if fail_fast and args.all:
-        notice("steps: --fail-fast and --all do not mix: the release gate shows every failure")
+    if refusal := _refused(args, fail_fast=fail_fast):
+        notice(refusal)
         return 2
     for number in (signal.SIGTERM, signal.SIGHUP):
         try:
@@ -283,12 +304,14 @@ def _steps(args: argparse.Namespace) -> int:
             )
     if args.plan:
         return _plan(args, repo)
+    args.receipts = _receipts(None, repo)
+    if _green_tree(args, repo):
+        return 0
     run = open_run(repo, os.environ, argv=["python", "-m", "gate_runner", *args.argv], runner=args.runner)
     if run is None:
         _say("gate: logs are not kept: no folder could be written (a failed step's log is shown only with $GATE_VERBOSE)")
     elif os.environ.get("GATE_VERBOSE"):  # compact output names each failed step's log; the run's folder is for the full output
         _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
-    args.receipts = _receipts(None, repo)
     args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
     holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
