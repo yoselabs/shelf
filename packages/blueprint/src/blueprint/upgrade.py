@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import migration_apply, plan, upgrade_steps
+from blueprint import migration_apply, plan, upgrade_steps, verification
 from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import Profile, without_git_location
@@ -32,9 +32,11 @@ from blueprint.runner import Run
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from blueprint.migration import MigrationPlan
+
+    Verify = Callable[[Path, Mapping[str, str]], Run | None]
 
 
 @dataclass(frozen=True)
@@ -211,8 +213,13 @@ def apply(
     no_git_check: bool,
     env: Mapping[str, str],
     process: upgrade_steps.Process | None = None,
+    verify: Verify = upgrade_steps.verify_upgrade,
 ) -> Upgraded:
-    """Publish approved manifests, capture render targets, and roll back in-process failures."""
+    """Publish approved manifests, capture render targets, and roll back in-process failures.
+
+    `verify` judges the repo after the render: the full audit by default; a caller that verifies once after its own last write
+    passes `verification.skipped`.
+    """
     started = time.monotonic()
     if approved_digest != proposal.digest:
         message = "stale migration digest: regenerate and approve the plan"
@@ -238,8 +245,9 @@ def apply(
             steps.capture(upgrade_steps.render_targets(repo))
             steps.execute(process if process is not None else upgrade_steps.run_process, env)
             verify_started = time.monotonic()
-            verification = upgrade_steps.verify_upgrade(repo, env)
-            steps.timings["verify"] = time.monotonic() - verify_started
+            verified = verify(repo, env)
+            if verified is not None:
+                steps.timings["verify"] = time.monotonic() - verify_started
             wrote = tuple(sorted(set(patches) | set(steps.changed())))
         except BaseException as error:
             _upgrade_recover(destinations, error, steps)
@@ -248,7 +256,7 @@ def apply(
             error.add_note(" ".join(f"{step}={elapsed:.3f}s" for step, elapsed in steps.timings.items()))
             raise
     steps.timings["total"] = time.monotonic() - started
-    return Upgraded(wrote, proposal.target, proposal.digest, timings=steps.timings, forecast=steps.forecast, verification=verification)
+    return Upgraded(wrote, proposal.target, proposal.digest, timings=steps.timings, forecast=steps.forecast, verification=verified)
 
 
 def _upgrade_empty(repo: Path, proposal: MigrationPlan, started: float) -> Upgraded:
@@ -264,7 +272,12 @@ def _upgrade_empty(repo: Path, proposal: MigrationPlan, started: float) -> Upgra
 
 
 def _upgrade_command(
-    repository: Path, approved_digest: str | None, *, no_git_check: bool, env: Mapping[str, str]
+    repository: Path,
+    approved_digest: str | None,
+    *,
+    no_git_check: bool,
+    env: Mapping[str, str],
+    verify: Verify = upgrade_steps.verify_upgrade,
 ) -> Upgraded | UpgradeRefused:
     started = time.monotonic()
     try:
@@ -274,7 +287,7 @@ def _upgrade_command(
         audit = Run(Profile("library", (), (), (), None), "", (), ())
         proposal = plan.build(audit, repo=repo, projects=(project,))
         if approved_digest is not None:
-            return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
+            return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env, verify=verify)
         patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
         if not patches:
             return _upgrade_empty(repo, proposal, started)
@@ -305,9 +318,17 @@ def pending(repository: Path, env: Mapping[str, str]) -> tuple[str, str] | str |
     return (outcome.digest, outcome.target) if outcome.approve is not None else None
 
 
-def command(repository: Path, approved_digest: str | None, *, as_json: bool, no_git_check: bool, env: Mapping[str, str]) -> int:
+def command(
+    repository: Path,
+    approved_digest: str | None,
+    *,
+    as_json: bool,
+    no_git_check: bool,
+    env: Mapping[str, str],
+    verify: Verify = upgrade_steps.verify_upgrade,
+) -> int:
     """CLI edge: print typed success or refusal, preserving the failure cause."""
-    outcome = _upgrade_command(repository, approved_digest, no_git_check=no_git_check, env=env)
+    outcome = _upgrade_command(repository, approved_digest, no_git_check=no_git_check, env=env, verify=verify)
     if isinstance(outcome, UpgradeRefused):
         sys.stderr.write(f"upgrade: {outcome.error}\n")
         return outcome.code
@@ -331,13 +352,13 @@ def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
         message += "\n" + " ".join(f"{step}={elapsed:.3f}s" for step, elapsed in outcome.timings.items())
     message += f"\n{outcome.forecast}"
     if outcome.verification is not None:
-        counts: dict[str, int] = {}
-        for row in outcome.verification.rows:
-            counts[row.verdict.value] = counts.get(row.verdict.value, 0) + 1
-        failures = [f"{row.id}: {row.evidence}" for row in outcome.verification.rows if row.verdict.is_bad]
-        failures.extend(outcome.verification.problems)
-        data["verification"] = {"counts": counts, "first_failures": failures[:5], "exit_code": outcome.verification.exit_code}
-        message += f"\nverification: {counts}; {len(failures)} failure(s)\n" + "\n".join(failures[:5])
+        failures = verification.failures(outcome.verification)
+        data["verification"] = {
+            "counts": verification.counts(outcome.verification),
+            "first_failures": failures[:5],
+            "exit_code": outcome.verification.exit_code,
+        }
+        message += "\n" + verification.summary(outcome.verification)
     try:
         sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
         sys.stdout.flush()

@@ -16,11 +16,10 @@ from typing import TYPE_CHECKING
 
 from blueprint import (
     agents_docs,
-    apply_transaction,
+    apply_write,
     config,
     init,
     mise_trust,
-    pinned_render,
     plan,
     predicted,
     progress,
@@ -31,7 +30,6 @@ from blueprint import (
     upgrade,
 )
 from blueprint import apply as row_fixes
-from blueprint.errors import BlueprintError
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
@@ -279,76 +277,6 @@ def _taken(drift: Sequence[str]) -> frozenset[str]:
     )
 
 
-def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str]) -> int:
-    """Run each row's install fix the plan listed; 1 at the first that was not made."""
-    for row_id in diffs:
-        fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
-        sys.stdout.write(f"apply: {row_id}: {fixed.message}\n")
-        if not fixed.applied:
-            return 1
-    return 0
-
-
-def _write_stages(repo: Path, env: Mapping[str, str], drift: Sequence[str]) -> int:
-    """Legacy parts, shelf pins, files; each prints its progress line on stderr. 0, or the first non-zero exit."""
-    err = sys.stderr
-    with progress.stage("reconcile legacy parts", err):
-        legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
-    sys.stdout.write("".join(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy))
-    pins = upgrade.pending(repo, env)
-    published = False
-    if isinstance(pins, tuple):  # first: the migration wants the manifests as committed, the file writes below edit them
-        with progress.stage("shelf pins", err):
-            moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env)
-        if moved:
-            return moved
-        published = True
-    with progress.stage("write files", err):
-        written = init.write_plan(repo, env, _taken(drift), None)
-    if isinstance(written, int):
-        return written
-    if written:
-        sys.stdout.write(f"apply: wrote {', '.join(written)}\n")
-    elif not published and not legacy:
-        sys.stdout.write("apply: wrote nothing\n")
-    return 0
-
-
-def _render_pinned(repo: Path, env: Mapping[str, str]) -> int:
-    """The last write: the render of the blueprint the repo pins. 0, or 1 with the command to run by hand."""
-    try:
-        with progress.stage("render with the pinned blueprint", sys.stderr):
-            ran = pinned_render.run(repo, env)
-    except BlueprintError as error:
-        sys.stderr.write(f"apply: the pinned blueprint could not render: {error}\n")
-        return 1
-    if ran is not None:
-        sys.stdout.write(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
-    return 0
-
-
-def _write_plan(repo: Path, env: Mapping[str, str], drift: Sequence[str], diffs: Mapping[str, str]) -> int:
-    """The writes of a plan, in order: legacy parts, shelf pins, files, row fixes, the pinned render. 0, or the first non-zero exit.
-
-    One transaction: a failed stage puts every file back as it was (shelf-nbmm.161). A row fix that fails keeps what the stages before
-    it wrote, as it always did; its own message says so. The pinned render runs even then, so what is written agrees with the pin.
-    """
-    held = apply_transaction.Transaction.begin(repo)
-    try:
-        if failed := _write_stages(repo, env, drift):
-            held.restore()
-            return failed
-        with progress.stage("row fixes", sys.stderr):
-            fixes = _run_fixes(repo, env, diffs)
-        if rendered := _render_pinned(repo, env):
-            held.restore()
-            return rendered
-    except BaseException:
-        held.restore()
-        raise
-    return fixes
-
-
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
     repo = repo.resolve()
@@ -356,9 +284,10 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         sys.stderr.write(f"apply: {line}\n")
         return mise_trust.EXIT
     err = sys.stderr
-    with progress.stage("audit", err):
+    ledger: dict[str, float] = {}
+    with progress.stage("audit", err, ledger):
         planned = judged(repo, env, audit=False, concern=None)
-    with progress.stage("plan", err):
+    with progress.stage("plan", err, ledger):
         _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable)
     now = _digest(state, writes, drift)
     if digest != now:
@@ -375,7 +304,9 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"`blueprint apply --approve {digest}` again\n"
         )
         return 2
-    if failed := _write_plan(repo, env, drift, diffs):
+    failed = apply_write.write_plan(repo, env, _taken(drift), diffs, ledger)
+    sys.stdout.write(f"apply: time per stage: {progress.spent(ledger)}\n")
+    if failed:
         return failed
     sys.stdout.write("\n")
     return command(repo, env, audit=False, as_json_=False, concern=None, write=False)  # judges again: its own stage lines follow

@@ -14,16 +14,26 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def stage(name: str, sink: TextIO | None) -> Generator[None]:
-    """Write `blueprint: <name> ...` on entry and `blueprint: <name> done <n>s` on exit (also when the stage raises)."""
-    if sink is None:
-        yield
-        return
-    sink.write(f"blueprint: {name} ...\n")
-    sink.flush()
+def stage(name: str, sink: TextIO | None, ledger: dict[str, float] | None = None) -> Generator[None]:
+    """Write `blueprint: <name> ...` on entry and `blueprint: <name> done <n>s` on exit (also when the stage raises).
+
+    `ledger` takes the stage's seconds under its name, sink or not, so a run can tell what each stage cost.
+    """
     started = time.monotonic()
+    if sink is not None:
+        sink.write(f"blueprint: {name} ...\n")
+        sink.flush()
     try:
         yield
     finally:
-        sink.write(f"blueprint: {name} done {round(time.monotonic() - started)}s\n")
-        sink.flush()
+        elapsed = time.monotonic() - started
+        if ledger is not None:
+            ledger[name] = ledger.get(name, 0.0) + elapsed
+        if sink is not None:
+            sink.write(f"blueprint: {name} done {round(elapsed)}s\n")
+            sink.flush()
+
+
+def spent(ledger: dict[str, float]) -> str:
+    """`audit 12s, plan 3s, ...` in the order the stages ran."""
+    return ", ".join(f"{name} {round(seconds)}s" for name, seconds in ledger.items())

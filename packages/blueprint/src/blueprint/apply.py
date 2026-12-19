@@ -38,6 +38,8 @@ _C8_FLAGS = "c8 --check-coverage --lines 80"
 _C8_ADD = ["pnpm", "add", "-D", "-E", "c8"]
 _BIOME_CONFIG = '{\n  "linter": { "enabled": true, "rules": { "recommended": true } },\n  "formatter": { "enabled": true }\n}\n'
 _RECIPE_LINE = re.compile(r"^\S+:\d+ ")
+# The one slow check a fix does not need: it runs `just check` in a fresh clone, and `status.apply` verifies once after its last write.
+_VERIFIED_AT_THE_END = frozenset({"gate.clean-clone"})
 
 
 @dataclass(frozen=True)
@@ -234,7 +236,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
     if row_id not in _FIXES:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
-    row = next((r for r in run_audit(root, env=dict(env)).rows if r.id == row_id), None)
+    row = next((r for r in run_audit(root, env=dict(env), skip=_VERIFIED_AT_THE_END).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
     fix = _FIXES[row_id](_context(root, env))
