@@ -20,7 +20,7 @@ from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.concerns.tools import banned
-from blueprint.model import Context
+from blueprint.model import REGISTRY, Context
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
 from blueprint.tools import biome as biome_tool
@@ -236,7 +236,8 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
     if row_id not in _FIXES:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
-    row = next((r for r in run_audit(root, env=dict(env), skip=_VERIFIED_AT_THE_END).rows if r.id == row_id), None)
+    concern = next((chk.concern for chk in REGISTRY if chk.id == row_id), None)  # None: a row of a multi-row check, the whole audit
+    row = next((r for r in run_audit(root, concern=concern, env=dict(env), skip=_VERIFIED_AT_THE_END).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
     fix = _FIXES[row_id](_context(root, env))

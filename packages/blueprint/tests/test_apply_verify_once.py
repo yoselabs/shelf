@@ -91,6 +91,8 @@ def test_a_failure_planted_in_the_clean_clone_check_is_caught_by_the_end_verific
     out = capsys.readouterr().out
     assert calls == [_CLONE]
     assert f"{_CLONE}: PLANTED: a fresh clone fails `just check`" in out
+    (listed,) = (ln for ln in out.splitlines() if ln.startswith("apply: failing rows after verification: "))
+    assert _CLONE in listed.split(": ")[-1].split(", ")  # named whatever else fails: the list is not capped
 
 
 def test_the_apply_output_reports_the_time_of_each_stage(
@@ -99,7 +101,9 @@ def test_the_apply_output_reports_the_time_of_each_stage(
     _clone_check_answers(passing("a fresh clone passes"))
     digest = _pins_and_a_row_fix(repo, monkeypatch)
     status.apply(repo.root, repo.env, digest)
-    (line,) = (ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("apply: time per stage: "))
+    lines = capsys.readouterr().out.splitlines()
+    (line,) = (ln for ln in lines if ln.startswith("apply: time per stage: "))
+    assert lines[-1] == line  # last: the closing report's own stages are in it
     for stage in ("audit", "plan", "shelf pins", "write files", "row fixes", "render with the pinned blueprint", "verify"):
         assert f"{stage} " in line
 

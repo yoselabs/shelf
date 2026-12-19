@@ -212,16 +212,25 @@ def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | No
     return predicted.judge(repo, env, taken, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
 
 
-def command(repo: Path, env: Mapping[str, str], *, audit: bool, as_json_: bool, concern: str | None, write: bool) -> int:
-    """Print the report; 0 when current and nothing fails, else 1."""
+def command(
+    repo: Path,
+    env: Mapping[str, str],
+    *,
+    audit: bool,
+    as_json_: bool,
+    concern: str | None,
+    write: bool,
+    ledger: dict[str, float] | None = None,
+) -> int:
+    """Print the report; 0 when current and nothing fails, else 1. `ledger` takes the seconds of its stages."""
     root = repo.resolve()
     if line := mise_trust.diagnosis(root, env):  # before any shim call: the audit runs uv, just and bd, which refuse with raw mise errors
         sys.stderr.write(f"blueprint: {line}\n")
         return mise_trust.EXIT
     sink = None if as_json_ else sys.stderr
-    with progress.stage("audit", sink):
+    with progress.stage("audit", sink, ledger):
         planned = judged(root, env, audit=audit, concern=concern)
-    with progress.stage("plan", sink):
+    with progress.stage("plan", sink, ledger):
         found = build(root, env, planned.run, planned.fixable)
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
@@ -305,8 +314,8 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         )
         return 2
     failed = apply_write.write_plan(repo, env, _taken(drift), diffs, ledger)
+    if not failed:
+        sys.stdout.write("\n")
+        failed = command(repo, env, audit=False, as_json_=False, concern=None, write=False, ledger=ledger)  # judges again
     sys.stdout.write(f"apply: time per stage: {progress.spent(ledger)}\n")
-    if failed:
-        return failed
-    sys.stdout.write("\n")
-    return command(repo, env, audit=False, as_json_=False, concern=None, write=False)  # judges again: its own stage lines follow
+    return failed

@@ -47,3 +47,8 @@ def summary(found: runner.Run) -> str:
     """The verdict counts, the failure count and the first failures."""
     named = failures(found)
     return "\n".join([f"verification: {counts(found)}; {len(named)} failure(s)", *named[:_SHOWN]])
+
+
+def failing_rows(found: runner.Run) -> str:
+    """Every failing row id, uncapped: the summary names the first few with their evidence, this names them all."""
+    return ", ".join(row.id for row in found.rows if row.verdict.is_bad) or "none"

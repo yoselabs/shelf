@@ -75,7 +75,7 @@ def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float]) -
     except BlueprintError as error:
         sys.stderr.write(f"apply: verification could not run: {error}\n")
         return 1
-    sys.stdout.write(f"apply: {verification.summary(found)}\n")
+    sys.stdout.write(f"apply: {verification.summary(found)}\napply: failing rows after verification: {verification.failing_rows(found)}\n")
     return 0
 
 
