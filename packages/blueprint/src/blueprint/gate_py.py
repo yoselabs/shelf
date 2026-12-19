@@ -120,7 +120,8 @@ def _anchor(repo: Path) -> tuple[Path, str]:
     if (repo / ".git").exists():
         return repo, ""
     done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
-    top = Path(done.stdout.strip()).resolve() if done.returncode == 0 and done.stdout.strip() else repo
+    # Only git's own newline goes: a folder name may end in whitespace.
+    top = Path(done.stdout.rstrip("\n")).resolve() if done.returncode == 0 and done.stdout.rstrip("\n") else repo
     here = repo.resolve()
     return (top, "") if top == here or top not in here.parents else (top, f"{here.relative_to(top).as_posix()}/")
 

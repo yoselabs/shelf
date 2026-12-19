@@ -54,7 +54,8 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
 def _pyproject_path() -> str:
     """The Python stack's `pyproject.toml` as a path from the git top level: `pyproject.toml`, or `backend/pyproject.toml` (ADR 0034)."""
     top = _git("rev-parse", "--show-toplevel")
-    folder = python_folder(Path(top.stdout.strip())) if top.returncode == 0 and top.stdout.strip() else None
+    location = top.stdout.rstrip("\n")  # only git's own newline goes: a folder name may end in whitespace
+    folder = python_folder(Path(location)) if top.returncode == 0 and location else None
     return "pyproject.toml" if folder in {None, "."} else f"{folder}/pyproject.toml"
 
 
