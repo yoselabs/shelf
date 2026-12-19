@@ -141,6 +141,9 @@ def run_tests(
     stages: list[Stage] = []
     seconds: dict[str, float] = {}
     scratch = tempfile.TemporaryDirectory()
+    # Pytest prunes the shared `pytest-of-<user>` at session start and that is charged to a test's CPU budget: a root of the run's own
+    # (unless the caller set one) leaves nothing stale to prune.
+    env = {"PYTEST_DEBUG_TEMPROOT": scratch.name, **env}
     for name, alone in _STAGES:
         if name != "parallel" and name not in lanes:
             continue
