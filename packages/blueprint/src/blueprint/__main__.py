@@ -26,6 +26,7 @@ from pathlib import Path
 from blueprint import (
     checkpoints,
     config,
+    friction_bead,
     gate_fix,
     gate_hook,
     gate_py,
@@ -75,6 +76,7 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
     rly.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rly.add_argument("--bead", action="append", default=[], metavar="ID=TITLE", help="a bead filed in the shelf (repeat)")
+    rly.add_argument("--row", metavar="ID", help="print a failed row as ready-to-file shelf bead text (needs no survey)")
     rly.add_argument(
         "--friction",
         action="append",
@@ -220,9 +222,20 @@ def _apply_verb(args: argparse.Namespace) -> int:
 
 def _relay(args: argparse.Namespace) -> int:
     root, project = locate(args.repo.expanduser(), os.environ)
+    if args.row:
+        return _friction_bead(root, project, args.row)
     text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011 -- the owner's calendar
     if text is None:
         sys.stdout.write(f"no {relay.SURVEY}: fill the survey (survey.toml) before the relay\n")
+        return 1
+    sys.stdout.write(text + "\n")
+    return 0
+
+
+def _friction_bead(root: Path, project: str, row_id: str) -> int:
+    text = friction_bead.bead_text(root, scoped(run(root), project), row_id, date.today())  # noqa: DTZ011 -- the owner's calendar
+    if text is None:
+        sys.stdout.write(f"no row {row_id}: `blueprint --list` names the rows\n")
         return 1
     sys.stdout.write(text + "\n")
     return 0
