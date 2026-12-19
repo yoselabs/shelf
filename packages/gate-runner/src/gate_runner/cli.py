@@ -425,15 +425,9 @@ def _gate_held(
 
 
 def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:
-    """The gate's budget in seconds and where it came from: the repo's own, else measured from the history; infinite (silent) with none."""
-    if args.gate_budget is not None:
-        return args.gate_budget, ""
-    rows = history.read(run.root) if run is not None else []
-    limit = budget.measured(rows, ran)
-    if limit is None:
-        return float("inf"), ""
-    runs = min(budget.WINDOW, sum(1 for row in rows if row.get("step") == history.RUN and row.get("ran") == sorted(ran)))
-    return limit, f"measured: p90 of the last {runs} runs of these steps, +25%"
+    """The gate's budget in seconds and where it came from (see `budget.gate_budget`)."""
+    rows = history.read(run.root) if run is not None and args.gate_budget is None else []
+    return budget.gate_budget(args.gate_budget, rows, ran)
 
 
 def _exec(cmd: Sequence[str]) -> int:
