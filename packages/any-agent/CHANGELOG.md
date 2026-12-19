@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.41.0: `Harness.quota(..., refresh=False)` opts into native Codex app-server quota reads when rollout evidence is at least five minutes old or absent. `codex_quota.read_fresh(env)` returns sanitized timestamped windows without inference, with a ten-second deadline, child reaping and saved-evidence fallback. Model-specific limit buckets retain separate safe sources.
+
 - 0.40.2: the xAI vendor words name a dead login (`invalid_grant`, an invalid or unknown refresh token, a failed token refresh), so an expired Grok login classifies `logged_out` instead of `vendor_blip`.
 
 - 0.40.1: `ClaudeHarness.transcript` looks in the launch environment's `CLAUDE_CONFIG_DIR` (a separate login folder) before `~/.claude`.

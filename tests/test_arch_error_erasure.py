@@ -111,6 +111,11 @@ _OUTCOME_ABSENT = "outcome: a file, record or value that is absent or unreadable
 
 _ALLOWED = {
     **rows(
+        "outcome: owner-requested best-effort native quota probe; refused, malformed, timed-out or absent live evidence "
+        "means no new reading, so the caller retains timestamped rollout evidence (shelf-kea1)",
+        ("packages/any-agent/src/any_agent/harnesses/codex_quota.py:read_fresh", 1),
+    ),
+    **rows(
         "outcome: release advice is optional; offline or malformed public metadata is unknown (None), and an unwritable disposable "
         "cache is a failed best-effort store (False); neither may prevent a harness launch",
         ("packages/any-agent/src/any_agent/version_check.py:fetch_latest", 2),

@@ -28,7 +28,7 @@ the caller owns whether a proven secret-path argument warrants stopping subseque
 remote patches fail loud. `deny(reason: str) -> str` returns the denial JSON accepted by both hooks; print it and exit zero.
 The caller supplies policy decisions and refusal wording.
 
-`Harness.quota(env: Mapping[str, str], days: int) -> tuple[QuotaReading, ...]` discovers the newest valid Codex report across the last
+`Harness.quota(env: Mapping[str, str], days: int, *, refresh=False) -> tuple[QuotaReading, ...]` discovers the newest valid Codex report across the last
 `days` populated rollout dates. Each reading has `at`, `source` (harness kind), `reached` and `windows`;
 each window has `name`, `label`, `used_percent`, `window_minutes`, `resets_at` (epoch seconds or None).
 `days` must be positive. No account requests or credential reads occur.
@@ -37,6 +37,13 @@ each window has `name`, `label`, `used_percent`, `window_minutes`, `resets_at` (
 Claude, Pi and OpenCode currently return empty tuples for both readers. Missing quota stores yield no readings;
 quota discovery skips unreadable/corrupt rollouts and scans newest mtime first, stopping below the newest report timestamp.
 Timestamp ties keep the first report in date/file order. Explicit `quota_windows` and `rollout_turns` file readers still raise on I/O errors.
+
+Codex's opt-in `refresh=True` reads `account/rateLimits/read` through a short-lived `codex app-server` only when saved evidence
+is absent or at least five minutes old. It starts no inference turn, uses a minimal environment, discards stderr and always reaps
+the child. A ten-second timeout or any unavailable/malformed response retains saved evidence. The returned `QuotaReading.at`
+is the live read time. `any_agent.harnesses.codex_quota.read_fresh(env)` collects directly for background refreshers; snapshots
+should consume cached readings. Known `codex_other` / `codex_review` buckets use separate `codex:<limit-name>` sources;
+unknown buckets and account/credit fields are discarded. Existing callers remain local-only by default.
 
 `Outcome.exhaustion: Exhaustion` is `window_exhausted`, `credit_exhausted` or `none`, independently of the existing reason.
 `Summary.rate_limits` and `Evidence.rate_limits` hold `tuple[RateLimit, ...]`: `window: str | None`, `exhausted: bool`,
