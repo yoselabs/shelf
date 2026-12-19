@@ -34,10 +34,18 @@ _LINK = re.compile(r"docs/agents/([a-z0-9-]+)\.md")
 _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
+class UnwritableError(ModuleNotFoundError):
+    """A render target the process may not write or remove: a read-only checkout can still be judged, not changed."""
+
+
 def _failure(path: str, action: str, exc: UnicodeDecodeError | OSError) -> ModuleNotFoundError:
     reason = "invalid UTF-8" if isinstance(exc, UnicodeDecodeError) else (exc.strerror or type(exc).__name__).lower()
     subject = f"agent doc {path}" if path.startswith(f"{template.FOLDER}/") else path
     return ModuleNotFoundError(f"cannot {action} {subject}: {reason}", path=path)
+
+
+def _denied(path: str, action: str) -> UnwritableError:
+    return UnwritableError(f"cannot {action} {path}: permission denied", path=path)
 
 
 def _writable_container(target: Path) -> bool:
@@ -64,7 +72,7 @@ def require_writable(repo: Path, path: str) -> None:
     container = target if named.is_symlink() else named
     writable = os.access(target, os.W_OK) if target.exists() else _writable_container(container)
     if not writable:
-        raise _failure(path, "write", PermissionError(13, "permission denied"))
+        raise _denied(path, "write")
 
 
 def require_writable_directory(repo: Path, path: str) -> None:
@@ -82,7 +90,7 @@ def require_writable_directory(repo: Path, path: str) -> None:
 def require_removable(repo: Path, path: str) -> None:
     """Refuse a render target whose parent does not permit removal."""
     if not _writable_container(repo / path):
-        raise _failure(path, "remove", PermissionError(13, "permission denied"))
+        raise _denied(path, "remove")
 
 
 def _read_doc(repo: Path, path: str) -> str | None:

@@ -159,8 +159,13 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
             code = apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
         else:
             code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
-        assert code == 2
         message = capsys.readouterr().err
+        if command == "check" and problem == "unlink":
+            # A read-only checkout is judged, not refused: the stale doc is plain drift (exit 1).
+            assert code == 1
+            assert f"{target.relative_to(root)}: no longer rendered" in message
+            return
+        assert code == 2
         assert str(target.relative_to(root)) in message
         reason = {"utf-8": "invalid UTF-8", "directory": "is a directory", "permission": "permission denied", "unlink": "permission denied"}
         assert reason[problem] in message
