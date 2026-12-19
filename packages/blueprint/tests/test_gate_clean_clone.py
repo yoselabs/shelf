@@ -157,7 +157,7 @@ def test_clean_clone_reports_ordered_stage_timings(
         ordered = ordered[: ordered.index(failed) + 1]
     assert list(dict.fromkeys(ran)) == ordered
     expected = ", ".join(f"{stage} {durations[stage] * ran.count(stage)}s" for stage in ordered)
-    assert finding.evidence.endswith(f"; stages: {expected}")
+    assert finding.evidence.endswith(f"; HEAD clone stages: {expected}")
     assert capsys.readouterr().err.splitlines() == [
         f"stage {'check' if stage == 'gate' else stage}: {'fail' if stage == failed else 'pass'} {durations[stage] * ran.count(stage)}s"
         for stage in ordered
@@ -188,7 +188,7 @@ def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     finding = gate_clone.clean_clone(ctx)
     assert finding.verdict is Verdict.PASSING
-    assert finding.evidence == f"fresh-clone gate passed in 7s (budget 7s); stages: clone {clone_seconds}s, lfs 900s, gate 7s"
+    assert finding.evidence == f"fresh-clone gate passed in 7s (budget 7s); HEAD clone stages: clone {clone_seconds}s, lfs 900s, gate 7s"
 
 
 def test_clean_clone_over_budget_reports_this_machines_load_average(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -500,3 +500,39 @@ def test_a_run_over_budget_after_the_queue_still_fails() -> None:
 def test_receipt_skipped_steps_name_the_run_warm() -> None:
     found = _judged("gate lint: skipped (receipt)\ngate test: skipped (receipt)\ngate arch: pass\n", 30, 100)
     assert found.evidence.endswith("; warm: 2 step(s) skipped by receipts, not a cold baseline")
+
+
+def _passes_by_tree(repo: Repo) -> list[str]:
+    """Each `just check` the row ran, as the tree it ran in: `head` (no generated.txt) or `working` (the uncommitted file)."""
+    repo.write("justfile", 'check:\n\ttest -f generated.txt && echo working >> "$SEEN" || { echo head >> "$SEEN"; exit 1; }\n')
+    repo.commit()
+    repo.write("generated.txt", "only on this machine")
+    seen = repo.bin_dir / "passes.log"
+    repo.env["SEEN"] = str(seen)
+    verdict_of(repo, "gate.clean-clone", audit=True)
+    return seen.read_text().split()
+
+
+def test_clean_clone_checks_each_distinct_tree_once(repo: Repo) -> None:
+    # Two passes, two trees: committed HEAD, then the working tree with the uncommitted writes. Neither is redundant.
+    assert _passes_by_tree(repo) == ["head", "working"]
+
+
+def test_clean_clone_names_both_passes_why_and_their_seconds(repo: Repo) -> None:
+    _passes_by_tree(repo)
+    _, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert "HEAD clone stages:" in evidence
+    assert "working tree snapshot stages:" in evidence
+    assert "different tree" in evidence
+    assert "gate " in evidence.split("working tree snapshot stages:")[1]
+
+
+def test_clean_clone_runs_one_pass_when_head_passes(repo: Repo) -> None:
+    repo.write("justfile", 'check:\n\techo run >> "$SEEN"\n')
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.commit()
+    repo.write("notes.txt", "uncommitted")
+    seen = repo.bin_dir / "passes.log"
+    repo.env["SEEN"] = str(seen)
+    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
+    assert seen.read_text().split() == ["run"]
