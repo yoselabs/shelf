@@ -77,7 +77,7 @@ No test was found that re-runs a step's tool for the same assertion (no `lint-im
 | 6 | Make `test_apply_plan.py` hermetic: fake tool PATH instead of real `shellcheck`/`ast-grep`/`git ls-files` fan-out; one `agent_repo` template copied per test | est. 100 to 150 of 225 to 360 | medium: those tests are the proof the apply is safe; needs an owner-visible bead | open |
 | 7 | `test_git_contract.py`: build the paused-rebase fixture once per module, copy per parameter | ~7.5 of 151 | low | open |
 | 8 | Scan tests into the `arch` step with one shared AST read (bead .61) | est. 60 to 80 of the 110 in `tests/` per check that reaches them | medium | open (.61) |
-| 9 | `typecheck` 39 s is pyrefly itself, whole project every Python change; no safe cut found (no incremental mode pinned) | n/a | n/a | note |
+| 9 | `typecheck` 39 s is pyrefly itself (no incremental mode): scoped to the packages the change reaches plus their dependents (the set `deps` reads); whole project only when every package is reached; `typecheck-all` for the release gate | 33.6 whole to 7.4 for a 3-package change (CPU s, user+sys, `/usr/bin/time -l`); same 0-error result, a planted strict error still fails | low: dependents included, same config; all 113 directories together give 287 suppressed vs 294 whole (the 7 are `tools/`, whole-run on any tools change) | done (shelf-nbmm.156) |
 | 10 | Two gates share a box: tests tail waits behind load, not CPU | wall only | n/a | .127 |
 
 Not touched: per-file test selection (bead .81).

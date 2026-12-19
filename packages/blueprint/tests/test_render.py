@@ -83,7 +83,7 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
         ".config/blueprint/workspace-init",
     ]
     assert '"lint-changed" "typecheck"' in parts[".config/blueprint/base.just"]
-    assert "\ntypecheck:" in parts[".config/blueprint/python.just"]
+    assert "\ntypecheck scope=" in parts[".config/blueprint/python.just"]
 
 
 def test_a_path_the_repo_excepts_from_detection_does_not_make_a_part(repo: Repo) -> None:

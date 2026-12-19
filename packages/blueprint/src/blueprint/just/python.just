@@ -27,11 +27,32 @@ format:
 fix:
     uv run blueprint gate fix
 
-# A type warning fails the build (pyrefly's config). No slow rot.
+# A type warning fails the build (pyrefly's config). No slow rot. In a workspace only the packages the change reaches are checked (their own files and
+# everything depending on them, the same set `deps` reads: `gate_runner_python packages`), each under the repo's one pyrefly config; the whole project
+# when every package is reached (a config, lock or tools change) or the adapter is absent. Pyrefly has no incremental mode: cost scales with files read.
+[arg('scope', pattern='changed|all')]
 [group('gate')]
+[script]
 [working-directory('@PY@')]
-typecheck:
+typecheck scope="changed":
+    if [ -d packages ]; then
+        every=$(cd packages && printf '%s\n' */ | tr -d /)
+        if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
+        [ -n "$pkgs" ] || { echo "skipped typecheck: no package reached"; exit 0; }
+        # The package names are a word list: split on purpose.
+        # shellcheck disable=SC2086
+        if [ "$(echo $pkgs | wc -w)" != "$(echo $every | wc -w)" ]; then
+            echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
+            # shellcheck disable=SC2086
+            printf 'packages/%s/\n' $pkgs | xargs uv run pyrefly check
+            exit
+        fi
+    fi
     uv run pyrefly check
+
+# The release gate's form of `typecheck`: the whole project, not only the packages the change reaches.
+[group('gate')]
+typecheck-all: (typecheck "all")
 
 # Typos in code, docstrings and docs (`lint` runs this too; here it is alone).
 [group('gate')]
