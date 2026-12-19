@@ -231,7 +231,10 @@ def test_clean_clone_still_fails_when_the_working_tree_fails_too(repo: Repo) -> 
     repo.write("justfile", "check:\n\tfalse\n")
     repo.commit()
     repo.write("notes.txt", "x")
-    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.FAILING
+    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.FAILING
+    assert "second pass, a different tree (working tree snapshot" in evidence  # the second pass is told when it fails too
+    assert "working tree snapshot stages:" in evidence
 
 
 def test_clean_clone_evidence_is_the_cause_not_the_runners_own_trailer(repo: Repo) -> None:
