@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=c1ecebd31f267173: never edit -->
+<!-- rendered by `blueprint gate render` sha256=d50dd9b691562e3a: never edit -->
 # The gate
 
 One command decides done: `just check`. Humans, agents and hooks call the same one.
@@ -23,7 +23,7 @@ Only the owner may bypass.
 
 In order, as plain commands (before `mise trust` every mise shim refuses, uv and just included):
 
-1. `mise trust --yes && mise install --locked`
+1. `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked`
 2. The stack's sync (python: `uv sync --locked`)
 3. Beads repo: `bd bootstrap`
 4. `prek install -c .config/pre-commit-config.yaml`
