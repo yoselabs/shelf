@@ -72,3 +72,9 @@ def test_a_flag_before_the_double_dash_is_still_judged(repo: Repo) -> None:
     verdict, evidence = _calls(repo, "uv run blueprint gate test --nonsense -- -m slow")
     assert verdict is Verdict.FAILING
     assert "--nonsense" in evidence
+
+
+def test_a_steps_label_ending_in_the_word_blueprint_is_no_call_of_the_engine(repo: Repo) -> None:
+    """`--label blueprint=repo:blueprint --label size=...` is the steps recipe's own argument list, not `blueprint --label`."""
+    body = "uv run python -m gate_runner steps --label blueprint=repo:blueprint --label size=repo:size {{ justfile_directory() }}"
+    assert _calls(repo, body)[0] is Verdict.PASSING
