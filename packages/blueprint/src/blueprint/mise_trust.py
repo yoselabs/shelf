@@ -28,12 +28,19 @@ def diagnosis(repo: Path, env: Mapping[str, str]) -> str | None:
     shown = ctx.run_fresh("mise", "trust", "--show", timeout=30)
     if shown is None:
         return None  # no mise on PATH, or it did not answer: nothing to diagnose
-    root = str(repo)
+    home = ctx.env.get("HOME", "")
     for line in shown.stdout.splitlines():
         path, _, verdict = line.rpartition(":")
-        if verdict.strip() == "untrusted" and root in path:
+        shown_path = path.strip()
+        if verdict.strip() != "untrusted":
+            continue
+        if home and shown_path.startswith("~"):  # mise abbreviates the home folder
+            shown_path = home + shown_path[1:]
+        if shown_path == str(repo) or shown_path.startswith(f"{repo}/"):
+            # `mise trust --show` names the folder, not the file; the command that trusts is the one naming the config file.
+            configs = [str(repo / name) for name in (f".config/{mise_tool.CONFIG}", mise_tool.CONFIG) if (repo / name).is_file()]
+            named = "; ".join(f"mise trust --yes {config}" for config in configs)
             return (
-                f"mise config {path.strip()} is untrusted, so every mise shim (uv, just, bd) refuses here; "
-                f"read it, then run: mise trust --yes {path.strip()}"
+                f"mise config {', '.join(configs)} is untrusted, so every mise shim (uv, just, bd) refuses here; read it, then run: {named}"
             )
     return None

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import migration_apply, plan, upgrade_steps
+from blueprint import migration_apply, pinned_render, plan, upgrade_steps
 from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import Profile, without_git_location
@@ -221,7 +221,7 @@ def apply(
     if patches and not no_git_check:
         _upgrade_git_clean(repo, sorted(patches), env)
     if not patches:
-        return _upgrade_empty(repo, proposal, started)
+        return _upgrade_empty(repo, proposal, started, env)
     steps = upgrade_steps.Steps(repo, upgrade_steps.lock_owners(repo, tuple(patches)))
     steps.capture(tuple((Path(owner) / uv_tool.LOCK).as_posix() for owner in steps.owners))
     with ExitStack() as stack:
@@ -251,13 +251,13 @@ def apply(
     return Upgraded(wrote, proposal.target, proposal.digest, timings=steps.timings, forecast=steps.forecast, verification=verification)
 
 
-def _upgrade_empty(repo: Path, proposal: MigrationPlan, started: float) -> Upgraded:
+def _upgrade_empty(repo: Path, proposal: MigrationPlan, started: float, env: Mapping[str, str]) -> Upgraded:
     files = tuple(
         filename
         for filename, _data in proposal.file_snapshots
         if "." in proposal.projects or Path(filename).parent.as_posix() in proposal.projects
     )
-    if problems := upgrade_steps.convergence_problems(repo, files):
+    if problems := upgrade_steps.convergence_problems(repo, files, lambda at: pinned_render.drift(at, env)):
         message = "nothing to migrate, but NOT converged: " + "; ".join(problems)
         raise PrepareError(message)
     return Upgraded((), proposal.target, proposal.digest, timings={"total": time.monotonic() - started})
@@ -277,7 +277,7 @@ def _upgrade_command(
             return apply(repo, proposal, approved_digest, no_git_check=no_git_check, env=env)
         patches = migration_apply.prepare_patch(repo, proposal, proposal.digest)
         if not patches:
-            return _upgrade_empty(repo, proposal, started)
+            return _upgrade_empty(repo, proposal, started, env)
         if not no_git_check:
             _upgrade_git_clean(repo, sorted(patches), env)
         command = f"blueprint apply --repo {shlex.quote(str(repository))} --approve <the digest bare blueprint prints>"

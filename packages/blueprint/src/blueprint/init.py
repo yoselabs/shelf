@@ -31,6 +31,7 @@ from blueprint import (
     hook_config,
     init_hooks,
     node_gate,
+    pinned_render,
     preset,
     pyproject_shape,
     render,
@@ -49,7 +50,7 @@ from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from blueprint.config import SettingsConfig
@@ -260,12 +261,15 @@ def write_npmrc(repo: Path) -> list[str]:
     return written
 
 
-def plan_steps(repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
+def plan_steps(
+    repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
+) -> list[str]:
+    """What `init` would write; `drift`: what differs from the render, when the caller has judged it (else the pinned engine does)."""
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
-    if render.drift(repo):
+    if pinned_render.drift(repo, env) if drift is None else drift:  # judged by the engine that renders it (shelf-nbmm.164)
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")

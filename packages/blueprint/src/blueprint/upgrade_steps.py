@@ -362,17 +362,17 @@ def engine_error(stage: str, error: BaseException) -> BlueprintError:
     return wrapped
 
 
-def convergence_problems(repo: Path, filenames: tuple[str, ...]) -> tuple[str, ...]:
-    """Read-only best-effort lock/tag and render checks for an empty migration plan."""
+def convergence_problems(repo: Path, filenames: tuple[str, ...], judge: Callable[[Path], list[str]]) -> tuple[str, ...]:
+    """Read-only best-effort lock/tag and render checks for an empty migration plan; `judge` names the render's differences."""
     problems: list[str] = []
     for filename in filenames:
         problems.extend(_steps_lock_drift(repo, filename))
-    if drift := _steps_fixable_render_drift(repo):
+    if drift := _steps_fixable_render_drift(repo, judge):
         problems.append(f"render is out of date: run blueprint gate render ({'; '.join(drift[:5])})")
     return tuple(problems)
 
 
-def _steps_fixable_render_drift(repo: Path) -> list[str]:
+def _steps_fixable_render_drift(repo: Path, judge: Callable[[Path], list[str]]) -> list[str]:
     adopted = (
         bool(config.state_files(repo))
         or agents_block.on(repo)
@@ -385,7 +385,7 @@ def _steps_fixable_render_drift(repo: Path) -> list[str]:
     )
     if not adopted:
         return []
-    found = render.drift(repo)
+    found = judge(repo)
     if not found or any("agent-doc templates unavailable:" in line or line.lstrip().startswith("cannot ") for line in found):
         return []
     parts = set(render.parts(repo))
