@@ -4,6 +4,10 @@ Written 2026-12-17 from the open beads under epic `shelf-nbmm`. The beads are th
 
 Direction (ADR 0042): blueprint enforces. A missing tool is installed, a foreign tool replaced, every repo has one shape, and each exception is the owner's confirmed, dated decision.
 
+## Cut-off (owner decision, 2026-12-19: "Yes, write it")
+
+Once the `.5` proof passes on one real repo, the epic stops growing: no new beads for blueprint-next, only defects the proof finds. Anything else noticed after that goes to the backlog outside this epic. A config gap found in shelf or a consumer is a blueprint defect: fix the blueprint row (check and fix), then apply blueprint; never hand-fix the repo.
+
 ## Done in this stretch
 
 - Apply fixes (`blueprint apply ROW`), replace tools (`tools.biome-only`), confirmed exceptions (`layout.exceptions-confirmed`), one shape (`layout.no-stray-pyproject`).
