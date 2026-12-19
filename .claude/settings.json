@@ -39,5 +39,19 @@
   },
   "enabledPlugins": {
     "mattpocock-skills@mattpocock": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git show:*)",
+      "Bash(ls:*)",
+      "Bash(rg:*)",
+      "Bash(bd list:*)",
+      "Bash(bd show:*)",
+      "Bash(bd ready:*)",
+      "Bash(just --list:*)"
+    ]
   }
 }

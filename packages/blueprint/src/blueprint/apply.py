@@ -15,7 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config, workspace_init
+from blueprint import hook_config, readonly_allowlist, workspace_init
+from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.concerns.tools import banned
@@ -58,13 +59,6 @@ class Fix:
     deletes: list[str] = field(default_factory=list)
 
 
-def _json_indent(text: str) -> int:
-    for line in text.splitlines()[1:]:
-        if line.startswith(" "):
-            return len(line) - len(line.lstrip(" "))
-    return 2
-
-
 def _c8_for_a_test_script(ctx: Context) -> Fix | None:
     """A node project whose tests are a script with no coverage tool: c8 wraps the script and enforces a floor."""
     manifest = ctx.repo / "package.json"
@@ -79,7 +73,7 @@ def _c8_for_a_test_script(ctx: Context) -> Fix | None:
     def wrap(text: str) -> str:
         loaded = json.loads(text)
         loaded.setdefault("scripts", {})["test"] = f"{_C8_FLAGS} {script}"
-        return json.dumps(loaded, indent=_json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+        return json.dumps(loaded, indent=allowlist.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
 
     return Fix(commands=[] if "c8" in deps else [_C8_ADD], edits={"package.json": wrap})
 
@@ -164,7 +158,9 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     entry = {"hooks": [{"type": "command", "command": workspace_init.HOOK_COMMAND}]}
     target = ctx.repo / _SETTINGS
     if not target.is_file():
-        return Fix(creates={_SETTINGS: json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"})
+        fresh = json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"
+        rules = readonly_allowlist.render_allow(ctx.settings.allow)  # a new file is born whole
+        return Fix(creates={_SETTINGS: allowlist.merge(fresh, rules)})
     loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
     if (
         not isinstance(loaded, dict)
@@ -176,9 +172,19 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     def add(text: str) -> str:
         data = json.loads(text)
         data.setdefault("hooks", {}).setdefault("SessionStart", []).append(entry)
-        return json.dumps(data, indent=_json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+        return json.dumps(data, indent=allowlist.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
 
     return Fix(edits={_SETTINGS: add})
+
+
+def _render_allowlist(ctx: Context) -> Fix | None:
+    """The rendered read-only allowlist appended to `permissions.allow`; the file is created when only `[settings] allow` asks for it."""
+    lacking = allowlist.missing(ctx)
+    if not lacking:
+        return None
+    if not (ctx.repo / _SETTINGS).is_file():
+        return Fix(creates={_SETTINGS: allowlist.merge("{}\n", lacking)})
+    return Fix(edits={_SETTINGS: lambda text: allowlist.merge(text, lacking)})
 
 
 def _managed_check(ctx: Context) -> Fix | None:
@@ -193,6 +199,7 @@ _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "stack.node.coverage": _c8_for_a_test_script,
     "tools.biome-only": _replace_with_biome,
     "agents.workspace-init-hook": _session_start_hook,
+    "agents.read-only-allowlist": _render_allowlist,
     "gate.check-managed": _managed_check,
 }
 
@@ -212,7 +219,8 @@ def _run_command(argv: list[str], cwd: Path) -> int:
 
 
 def _context(root: Path, env: Mapping[str, str]) -> Context:
-    return Context(repo=root, profile=detect(root, load_state(root)), env=dict(env))
+    state = load_state(root)
+    return Context(repo=root, profile=detect(root, state), settings=state.settings, env=dict(env))
 
 
 def _left_over(root: Path, env: Mapping[str, str]) -> str:

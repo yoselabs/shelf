@@ -14,7 +14,6 @@ BASE: Final[tuple[str, ...]] = (
     "Bash(git diff:*)",
     "Bash(git show:*)",
     "Bash(ls:*)",
-    "Bash(cat:*)",
     "Bash(rg:*)",
     "Bash(bd list:*)",
     "Bash(bd show:*)",
