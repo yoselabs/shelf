@@ -16,7 +16,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_arch import Row, Rule, check, plant
+from any_arch import Row, Rule, plant
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -177,18 +177,6 @@ UNSORTED_LISTING = Rule(
     _UNSORTED_OK,
     scope=_SCOPE,
 )
-
-
-def test_errors_ignore_is_banned_outside_the_rows() -> None:
-    check(ERRORS_IGNORE, _ROOT)
-
-
-def test_errors_replace_carries_a_lossy_ok_marker() -> None:
-    check(ERRORS_REPLACE, _ROOT)
-
-
-def test_unsorted_listings_are_fixed_or_given_a_row() -> None:
-    check(UNSORTED_LISTING, _ROOT)
 
 
 def test_planted_positional_replace_is_caught_and_a_marker_clears_it(tmp_path: Path) -> None:

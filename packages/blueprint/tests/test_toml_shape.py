@@ -2,63 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import date
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import init, pyproject_shape
+from blueprint import gate_py, init, pyproject_shape
 from blueprint.config import SettingsConfig
-from blueprint.toml_shape import BOOL, INT, STR, Anything, Array, Map, Shape, Table, TomlShapeError, Union, walk
+from blueprint.toml_shape import BOOL, INT, STR, Table, TomlShapeError, Union, walk
+
+from packages.blueprint.tests.shape_support import shape_cases
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from pathlib import Path
 
     from blueprint.testing import Repo
 
-_WRONG_SCALARS: tuple[object, ...] = (1, 1.5, True, "text", date(2026, 1, 1))
-
-
-def _wrong_for(shape: Shape) -> Iterator[object]:
-    """Values of every type the shape refuses, for its own position."""
-    pool: tuple[object, ...] = (*_WRONG_SCALARS, [], {})
-    for value in pool:
-        try:
-            walk(shape, value, "", "")
-        except TomlShapeError:
-            yield value
-
-
-def _good(shape: Shape) -> object:
-    match shape:
-        case Array() | Anything():
-            return []
-        case Map() | Table():
-            return {}
-        case Union(options):
-            return _good(options[0])
-        case _:
-            return {"s": "x", "i": 1, "b": True}[{str: "s", int: "i", bool: "b"}[shape.kind]]
-
-
-def _cases(shape: Shape, path: str, wrap: object) -> Iterator[tuple[str, object]]:
-    """(dotted path, whole document) for every wrong value at every declared position; `wrap(v)` nests v where `path` is."""
-    for bad in _wrong_for(shape):
-        yield path, wrap(bad)  # type: ignore[operator]
-    match shape:
-        case Table(fields):
-            for key, sub in fields.items():
-                at = f"{path}.{key}" if path else key
-                yield from _cases(sub, at, lambda v, key=key: wrap({key: v}))  # type: ignore[operator]
-        case Map(item):
-            yield from _cases(item, f"{path}.k", lambda v: wrap({"k": v}))  # type: ignore[operator]
-        case Array(item):
-            yield from _cases(item, f"{path}[0]", lambda v: wrap([v]))  # type: ignore[operator]
-
-
-_ALL = sorted(
-    {(path, repr(doc)): (path, doc) for path, doc in _cases(pyproject_shape.PYPROJECT, "", lambda v: v) if path}.values(),
-    key=lambda item: (item[0], repr(item[1])),
-)
+_ALL = shape_cases(pyproject_shape.PYPROJECT)
 
 
 @pytest.mark.parametrize(("path", "document"), _ALL, ids=[f"{p}={d}" for p, d in _ALL])
@@ -122,3 +81,14 @@ def test_apply_refuses_a_malformed_pyproject_and_writes_nothing(repo: Repo, caps
     assert init.write_plan(repo.root, repo.env, frozenset(), SettingsConfig(no_hooks=True)) == 2
     assert f"tool.{tool.split(' ', maxsplit=1)[0]} must be a table" in capsys.readouterr().err
     assert (repo.root / "pyproject.toml").read_text(encoding="utf-8") == text
+
+
+def test_a_checkout_folder_named_with_a_trailing_space_is_still_the_git_top(
+    tmp_path: Path, repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
+        monkeypatch.delenv(name, raising=False)
+    top = tmp_path / "app "
+    (top / "backend").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(top)], env=repo.env, check=True, capture_output=True)
+    assert gate_py._anchor(top / "backend") == (top.resolve(), "backend/")

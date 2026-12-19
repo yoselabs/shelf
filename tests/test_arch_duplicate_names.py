@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-_ROOT = Path(__file__).resolve().parent.parent
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Protocol name -> why the clash with another package's class stays.
 _ALLOWED: dict[str, str] = {
@@ -62,23 +63,26 @@ def _clashes(sources: dict[str, str]) -> dict[str, list[str]]:
     return {name: sorted(owners[name]) for name in sorted(protocols) if len(owners[name]) > 1}
 
 
-def _shelf_sources() -> dict[str, str]:
+def _shelf_sources(root: Path) -> dict[str, str]:
     sources: dict[str, list[str]] = defaultdict(list)
-    for path in (_ROOT / "packages").glob("*/src/**/*.py"):
-        sources[path.relative_to(_ROOT / "packages").parts[0]].append(path.read_text(encoding="utf-8"))
+    for path in (root / "packages").glob("*/src/**/*.py"):
+        sources[path.relative_to(root / "packages").parts[0]].append(path.read_text(encoding="utf-8"))
     return {package: "\n".join(texts) for package, texts in sources.items()}
 
 
-def test_no_protocol_name_is_shared_across_packages_except_the_allowed() -> None:
-    sources = _shelf_sources()
-    assert sources, "no package sources found; the walk is vacuous"
+def scan(root: Path) -> list[str]:
+    """Problems of the whole-repo scan (run by `tools/scan_rules`): a Protocol name reused across packages, a stale allowance."""
+    sources = _shelf_sources(root)
+    if not sources:
+        return ["no package sources found; the walk is vacuous"]
     clashes = _clashes(sources)
-    new = {name: pkgs for name, pkgs in clashes.items() if name not in _ALLOWED}
-    assert not new, "Protocol name reused in another package; rename one (they are different things) or merge:\n  " + "\n  ".join(
-        f"{name}: {pkgs}" for name, pkgs in new.items()
-    )
-    stale = sorted(set(_ALLOWED) - set(clashes))
-    assert not stale, f"allowlist entries that no longer clash; delete them: {stale}"
+    problems = [
+        f"{name}: Protocol name reused in another package ({pkgs}); rename one (they are different things) or merge"
+        for name, pkgs in clashes.items()
+        if name not in _ALLOWED
+    ]
+    problems += [f"{name}: allowlist entry no longer clashes; delete it" for name in sorted(set(_ALLOWED) - set(clashes))]
+    return problems
 
 
 def test_the_rule_flags_a_protocol_beside_a_class_of_the_same_name() -> None:

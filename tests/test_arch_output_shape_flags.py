@@ -11,7 +11,6 @@ import ast
 import re
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
 _FLAG = re.compile(r"^(mode|fmt|format|output_format|compact|raw|verbose|full|pretty|style|view|shape|detail|brief|plain|as_\w+)$")
 
 
@@ -120,14 +119,16 @@ def _plant(tmp_path: Path, source: str) -> dict[str, str]:
     return shape_flags(tmp_path)
 
 
-def test_repo_has_no_unlisted_output_shape_flag() -> None:
-    new = sorted(set(shape_flags(_ROOT)) - set(_KNOWN))
-    assert not new, f"a parameter selects the return shape (Article IX: one lossless value, views as pure functions): {new}"
-
-
-def test_known_hits_are_still_hits_and_carry_a_reason() -> None:
-    assert not sorted(set(_KNOWN) - set(shape_flags(_ROOT))), "a listed hit no longer exists: delete its row"
-    assert all(reason.strip() for reason in _KNOWN.values())
+def scan(root: Path) -> list[str]:
+    """Problems of the whole-repo scan (run by `tools/scan_rules`): a new flag that selects a return shape, a listed hit that is gone."""
+    found = set(shape_flags(root))
+    problems = [
+        f"{key}: a parameter selects the return shape (Article IX: one lossless value, views as pure functions)"
+        for key in sorted(found - set(_KNOWN))
+    ]
+    problems += [f"{key}: a listed hit no longer exists: delete its row" for key in sorted(set(_KNOWN) - found)]
+    problems += [f"{key}: a listed hit needs a reason" for key, reason in sorted(_KNOWN.items()) if not reason.strip()]
+    return problems
 
 
 def test_planted_overload_on_a_flag_fails(tmp_path: Path) -> None:

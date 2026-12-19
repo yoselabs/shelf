@@ -8,8 +8,38 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from blueprint.model import as_tables
+from blueprint.toml_shape import BOOL, STR, Array, Map, Table, check
 
 PROFILE_DIR = Path(__file__).resolve().parent.parent.parent / "profiles"
+
+# The declared shape of a stack profile file: the keys `_profiles_at` reads; a key it does not name passes through. A role's `config`,
+# `alternative` and `floor` rows are tables whose own keys the judging rows read, so they are held to "a table" only.
+PROFILE = Table(
+    {
+        "stack": STR,
+        "extends": STR,
+        "status": STR,
+        "source": STR,
+        "family": STR,
+        "onboard": STR,
+        "runner_pin": STR,
+        "runner_run": STR,
+        "pins": Map(STR),
+        "role": Array(
+            Table(
+                {
+                    **dict.fromkeys(("role", "tool", "install", "gate", "untested", "na", "outcome", "requires"), STR),
+                    "optional": BOOL,
+                    "runs": Array(STR),
+                    "installs": Array(STR),
+                    "config": Array(Table()),
+                    "alternative": Array(Table()),
+                    "floor": Array(Table()),
+                }
+            )
+        ),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -78,7 +108,7 @@ def load_profiles(directory: Path = PROFILE_DIR) -> dict[str, StackProfile]:
 @functools.cache
 def _profiles_at(files: tuple[tuple[Path, int, int], ...]) -> dict[str, StackProfile]:
     """The profiles of these files; the key carries each file's time and size, so an edited file is read again."""
-    raw = [tomllib.loads(path.read_text()) for path, _, _ in files]  # frameworks/ is a subfolder, not read here
+    raw = [check(PROFILE, tomllib.loads(path.read_text()), path.name) for path, _, _ in files]  # frameworks/ is a subfolder, not read here
     by_stack = {data["stack"]: data for data in raw}
     profiles: dict[str, StackProfile] = {}
     for data in raw:

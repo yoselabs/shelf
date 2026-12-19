@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -118,10 +118,6 @@ HOST_PATHS = Rule(
     kinds=("kept",),
     scope=("packages/*/tests/**/*.py", "tests/**/*.py"),
 )
-
-
-def test_tests_name_no_host_layout_beyond_the_rows_that_list_them() -> None:
-    check(HOST_PATHS, _ROOT)
 
 
 _PLANTED = {

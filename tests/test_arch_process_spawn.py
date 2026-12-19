@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL
 
@@ -117,14 +117,6 @@ UNBOUNDED = Rule(
     scope=_SCOPE,
     debt_until=DEBT_UNTIL,
 )
-
-
-def test_kill_and_session_and_liveness_probe_live_only_in_stream_proc() -> None:
-    check(KILLS, _ROOT)
-
-
-def test_a_subprocess_outside_the_spawners_has_a_timeout() -> None:
-    check(UNBOUNDED, _ROOT)
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL, qualnames
 
@@ -157,10 +157,6 @@ TOCTOU = Rule(
     ("debt", "outcome"),
     debt_until=DEBT_UNTIL,
 )
-
-
-def test_repo_checks_then_acts_exactly_where_its_rows_list() -> None:
-    check(TOCTOU, _ROOT)
 
 
 @pytest.mark.parametrize(

@@ -12,8 +12,23 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from blueprint.toml_shape import STR, Array, Table, check
+
 PLUGIN_DIR = Path(__file__).resolve().parent / "plugins"
 DEFAULTS = ("detected", "on", "off")
+
+# The declared shape of a plugin manifest: only the keys `_parse` reads; a key it does not name passes through.
+PLUGIN = Table(
+    {
+        "id": STR,
+        "title": STR,
+        "default": STR,
+        "requires": Array(STR),
+        "rows": Array(STR),
+        "modules": Array(STR),
+        "snippet": Array(Table({"name": STR, "stack": STR, "frameworks": Array(STR)})),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -58,7 +73,7 @@ def _shipped() -> dict[str, Plugin]:
 def _parse(directory: Path) -> dict[str, Plugin]:
     found: dict[str, Plugin] = {}
     for path in sorted(directory.glob("*.toml")):
-        data = tomllib.loads(path.read_text())
+        data = check(PLUGIN, tomllib.loads(path.read_text()), path.name)
         plugin = Plugin(
             id=str(data["id"]),
             title=str(data["title"]),

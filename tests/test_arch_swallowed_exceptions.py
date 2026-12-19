@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Row, Rule, check, plant, rows
+from any_arch import Row, Rule, plant, rows
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -173,10 +173,6 @@ SWALLOWED = Rule(
     _ALLOWED,
     ("outcome", "debt"),
 )
-
-
-def test_repo_swallows_exactly_what_its_rows_list_and_every_row_has_a_reason() -> None:
-    check(SWALLOWED, _ROOT)
 
 
 @pytest.mark.parametrize(

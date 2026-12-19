@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from any_arch import Rule, check, plant, rows
+from any_arch import Rule, plant, rows
 
 from tests.arch_keys import DEBT_UNTIL
 
@@ -173,10 +173,6 @@ _ALLOWED = {
 }
 
 README_NAMES_ITS_VALUE = _readme_rule(_ROOT)
-
-
-def test_every_readme_names_its_value_default_view_and_opt_ins_or_has_a_reasoned_row() -> None:
-    check(README_NAMES_ITS_VALUE, _ROOT)
 
 
 def _write(root: Path, rel: str, text: str) -> None:
