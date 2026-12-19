@@ -1,4 +1,4 @@
-"""`blueprint --audit` judges its audit-only rows in a throwaway clone of HEAD and leaves the live checkout's git state alone."""
+"""`blueprint --audit` judges its audit-only rows in a throwaway copy of the working tree and leaves the live checkout alone."""
 
 from __future__ import annotations
 
@@ -35,7 +35,9 @@ def probes() -> Iterator[None]:
         _SEEN.append(ctx.repo)
         return passing("judged live")
 
+    audit_clone.LIVE_ROWS["gate.scratch-live"] = "a probe that reads this checkout"
     yield
+    del audit_clone.LIVE_ROWS["gate.scratch-live"]
     REGISTRY[:] = before
 
 
@@ -118,3 +120,29 @@ def test_the_clone_holds_the_working_tree_as_it_is_uncommitted_work_included(rep
 
     run_audit(repo.root, env=repo.env)
     assert seen == ["u\n"]
+
+
+def _tree_bytes(repo: Repo) -> dict[str, bytes]:
+    """Every file of the checkout, .git included: the audit must leave all of it as it was."""
+    return {p.relative_to(repo.root).as_posix(): p.read_bytes() for p in sorted(repo.root.rglob("*")) if p.is_file()}
+
+
+def test_the_real_rows_leave_the_whole_checkout_byte_identical(repo: Repo) -> None:
+    """The rows that stay live (LIVE_ROWS) read only: no probes, the whole registry, a repo every concern applies to."""
+    repo.write("justfile", "check:\n\ttrue\n")
+    repo.write(".beads/config.yaml", "issue-prefix: t\n")
+    repo.write(".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
+    repo.commit()
+    repo.write("dirty.txt", "uncommitted\n")
+    before = _tree_bytes(repo)
+    rows = run_audit(repo.root, env=repo.env).rows
+    assert {"gate.clean-clone", "backlog.lint", "gate.git-remote"} <= {r.id for r in rows}
+    assert _tree_bytes(repo) == before
+
+
+def test_every_audit_only_row_of_a_state_reading_concern_is_named_live() -> None:
+    audit_only = {c.id: c for c in REGISTRY if c.audit_only}
+    named = set(audit_clone.LIVE_ROWS)
+    assert named <= set(audit_only), f"LIVE_ROWS names rows that do not exist or are not audit-only: {sorted(named - set(audit_only))}"
+    unnamed = [i for i, c in audit_only.items() if c.concern in {"gate", "backlog", "agents"} and i not in named]
+    assert not unnamed, f"audit-only rows that would run in the clone though they read this checkout: {unnamed}"
