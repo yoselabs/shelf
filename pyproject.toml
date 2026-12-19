@@ -275,6 +275,8 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "tools/test_budget/test_budget.py" = ["INP001"]
 # the exemption helper the stdlib-only tools put on their own path (they run as `python3 -I`).
 "tools/exemption/exemption.py" = ["INP001"]
+# the arch step's whole-repo scans, imported as `tools.scan_rules.*` by the runner and by their planted tests.
+"tools/scan_rules/*.py" = ["INP001"]
 # package benches (convert-md's engine-comparison harnesses, D4): throwaway CLI
 # probe scripts + fixture generators, not shipped library code — same shape as
 # tools/**, plus INP001 (deliberately not a package), PLC0415 (isolated engines
@@ -1240,7 +1242,7 @@ exclude_lines = [
 release-gate = true
 lint-paths = ["packages", "tests", "tools", "conftest.py"]
 spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
-steps = ["scripts", "tag-check"]
+steps = ["scripts", "tag-check", "arch-scans"]
 
 [tool.blueprint.test]
 floor = 65
@@ -1284,7 +1286,7 @@ repo-tests = "tests"
 # A root file -> the packages whose tests read it (fnmatch on the whole path, `*` crosses `/`). A change to one selects those packages and their
 # dependents instead of every package; a root file named nowhere here (and not in `no-effect`) still selects every package.
 # Evidence per entry (2026-11-27, grep over `packages/*/tests`, tests/, the root conftest and the plugins it loads) is in the commit that added it;
-# `tests/test_root_reads_are_mapped.py` (gate_runner_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
+# the arch-scans step (`tools/scan_rules`, gate_runner_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
 # Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), CONTEXT.md, .codex/, .task-loop.json.
 [tool.gate-runner.python.reads]
 "test-vectors/repo_paths.toml" = ["any-file", "git-porcelain"]
@@ -1309,7 +1311,7 @@ repo-tests = "tests"
 # What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
 # `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
 # names runs on every change. Granularity is the folder a test names (`tools/*`), tighter only for `packages/` (src, tests, bench, pyproject).
-# Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. `tests/test_root_reads_are_mapped.py`
+# Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. the arch-scans step
 # (gate_runner_python.reads_audit.audit_repo_tests) fails when a test is not keyed or names a top-level path no pattern of its key covers.
 [tool.gate-runner.python.repo-reads]
 "*" = [
@@ -1325,7 +1327,7 @@ repo-tests = "tests"
 ]
 "test_adr_distillation.py" = ["docs/*"]
 "test_api_surface.py" = ["README.md", "packages/*/README.md", "packages/*/src/*", "tools/*"]
-"test_arch_atomic_writes.py" = ["packages/*/src/*"]
+"test_arch_atomic_writes.py" = ["packages/*", "tools/*"]
 "test_arch_bool_modes.py" = ["packages/*/src/*"]
 "test_arch_bounded_retry.py" = ["packages/*/src/*"]
 "test_arch_cancellation_not_lost.py" = ["packages/*/src/*"]
@@ -1340,7 +1342,7 @@ repo-tests = "tests"
 "test_arch_exe_env.py" = ["packages/*/src/*"]
 "test_arch_hashing.py" = ["packages/*/src/*"]
 "test_arch_hypothesis_needed.py" = ["packages/*/src/*", "packages/*/tests/*"]
-"test_arch_http_clients.py" = ["packages/*/src/*", "packages/*/tests/*"]
+"test_arch_http_clients.py" = ["packages/*", "tools/*"]
 "test_arch_module_level_state.py" = ["packages/*/src/*"]
 "test_arch_no_dead_private_code.py" = ["packages/*/src/*", "tools/*"]
 "test_arch_no_sleep_in_tests.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
@@ -1381,7 +1383,6 @@ repo-tests = "tests"
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
 "test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
 "test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
-"test_root_reads_are_mapped.py" = ["packages/*", "tools/*"]
 "test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
 "test_shelf_discovery_on_this_repo.py" = ["packages/*"]
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]

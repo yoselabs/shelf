@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
+from blueprint import pyproject_shape
+
 # The repo-level config (waivers, overrides, `[[edge]]`, classification) lives in `.config/` (ADR 0035); each stack's `[tool.*]` stays in
 # its manifest (ADR 0034). The two older places, `docs/blueprint/` and the root, are still read until the repo moves
 # (row `layout.blueprint-toml-in-config`).
@@ -400,7 +402,7 @@ _NOT_SOURCE = SKIP_DIRS | {"tests", "test"}
 def _runtime_dependencies(pyproject: Path) -> set[str]:
     """Normalized (PEP 503) names in [project] dependencies and optional-dependencies; dev groups are left out."""
     try:
-        project = toml_table(tomllib.loads(pyproject.read_text(encoding="utf-8")), "project")
+        project = toml_table(pyproject_shape.read(pyproject), "project")
     except (tomllib.TOMLDecodeError, OSError):
         return set()
     specs = list(as_list(project.get("dependencies")))
@@ -441,7 +443,7 @@ def detect_frameworks(repo: Path, skip: tuple[str, ...] = (), *, kind: str = "ap
 def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
     pyproject = repo / (python_folder(repo, skip) or ".") / "pyproject.toml"
     if pyproject.is_file():
-        data = tomllib.loads(pyproject.read_text())
+        data = pyproject_shape.read(pyproject)
         if "workspace" in toml_table(data, "tool", "uv") and not toml_table(data, "project").get("scripts"):
             return "library"
     if (repo / "package.json").is_file():
