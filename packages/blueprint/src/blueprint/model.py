@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
 from blueprint import listing as listing_mod
+from blueprint import reads
 from blueprint.config import SettingsConfig
 from blueprint.tools import mise as mise_tool
 
@@ -107,6 +108,7 @@ def walk_cache() -> Generator[None]:
 
 def _listing(root: Path) -> list[_Folder]:
     """Every folder under `root` that SKIP_DIRS and the Unity caches leave in, parents first."""
+    reads.everything()
     cache = _TREES.get()
     if cache is not None and root in cache:
         return cache[root]
@@ -371,9 +373,15 @@ class Context:
         """
         return Path(self.env.get("BLUEPRINT_SYSTEM_ROOT", "/")) / absolute.lstrip("/")
 
+    def __getattribute__(self, name: str) -> object:
+        if name == "repo":  # a check that holds the root can look anywhere
+            reads.everything()
+        return super().__getattribute__(name)
+
     def path(self, rel: str) -> Path:
         """`rel` inside the repo."""
-        return self.repo / rel
+        reads.file(rel)
+        return cast("Path", self.__dict__["repo"]) / rel
 
     def py_folder(self) -> str:
         """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034)."""
@@ -387,14 +395,16 @@ class Context:
 
     def located(self, rel: str) -> str:
         """`rel`, or `.config/<rel>` when `rel` moves there (`mise.toml`, `mise.lock`) and is there: the new place wins."""
-        return f".config/{rel}" if rel in CONFIG_HOMED and (self.repo / ".config" / rel).is_file() else rel
+        reads.file(rel)
+        reads.file(f".config/{rel}")
+        return f".config/{rel}" if rel in CONFIG_HOMED and (self.__dict__["repo"] / ".config" / rel).is_file() else rel
 
     def read(self, rel: str) -> str | None:
         """The text of `rel` (`located`), or None when it is not a file. Read once per run: the repo does not change mid-run."""
         rel = self.located(rel)
         key = f"read:{rel}"
         if key not in self.memo:
-            p = self.repo / rel
+            p = self.__dict__["repo"] / rel
             self.memo[key] = (
                 p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
             )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
@@ -422,6 +432,7 @@ class Context:
         under a file scanner. A run in another `cwd` (a clone, a sandbox the audit builds and changes) is never cached; `run_fresh`
         is the same without the cache.
         """
+        reads.everything()
         key = None if cwd is not None else f"run:{argv}:{sorted((env or self.env).items())}"
         if key is not None and key in self.memo:
             cached = self.memo[key]
@@ -435,6 +446,7 @@ class Context:
         self, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str] | None:
         """`run` without the cache: a command whose answer changes during the run (a clone, a load reading)."""
+        reads.everything()
         timeout = max(timeout, float(self.env.get("BLUEPRINT_TIMEOUT", timeout)))
         env = without_git_location(env or self.env)
         exe = shutil.which(argv[0], path=env.get("PATH"))
@@ -476,6 +488,7 @@ class Context:
 
     def git(self, *args: str) -> str | None:
         """stdout of a read-only git command, or None when it failed. Asked once per run: the repo does not change while a run reads it."""
+        reads.everything()
         key = f"git:{args}"
         if key not in self.memo:
             done = self.run("git", *args)

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import reads
 from blueprint.model import as_list, as_tables, toml_table
 
 if TYPE_CHECKING:
@@ -160,6 +161,7 @@ def load(ctx: Context) -> Gate | None:
 
     Read once per run: a dozen checkpoints ask, and each ask used to run `just --dump` again (measured 2026-11-27).
     """
+    reads.everything()  # the answer is kept for the next check: that one reads the justfile too
     if "gate" not in ctx.memo:
         ctx.memo["gate"] = _read_gate(ctx)
     gate = ctx.memo["gate"]
@@ -225,6 +227,7 @@ def has_makefile_only(ctx: Context) -> bool:
 
 def dump(ctx: Context, name: str) -> subprocess.CompletedProcess[str] | None:
     """`just --justfile <name> --dump --dump-format json`, run once per file per run (the graph and the shadowing check both ask)."""
+    reads.everything()
     key = f"dump:{name}"
     if key not in ctx.memo:
         ctx.memo[key] = ctx.run(just_command(ctx), "--justfile", name, "--dump", "--dump-format", "json", timeout=60)

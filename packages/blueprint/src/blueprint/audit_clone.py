@@ -22,17 +22,32 @@ if TYPE_CHECKING:
 
     from blueprint.model import Check
 
-# Concerns whose audit-only rows read this checkout's own state (its .git, hooks and config, bd's database, its worktrees): a
-# clone has none of it, so the row would judge the clone, not the checkout the owner asked about.
-LIVE_CONCERNS = frozenset({"gate", "backlog", "agents"})
-# Rows that ask this machine's tools by name (versions, interpreters, installed uv tools): the answer is the machine's, a copy
-# of the repo changes nothing for it, and a test that fakes a tool on PATH fakes it for the snapshot's own git too.
-MACHINE_ROWS = frozenset({"stack.tools-installed", "stack.python-installed", "stack.python-uv.uv-tool", "stack.pytest-temp-base"})
+# The audit-only rows that stay on the live checkout, each with why. A clone is a copy of the working tree: it has none of this
+# checkout's .git (config, hooks, remotes, worktrees), none of bd's database (gitignored, so not copied), and it is not the
+# machine. Every one of these only reads; `test_audit_throwaway_clone` runs them for real and compares the bytes of the whole tree.
+# A row that moves to the clone leaves this table; a new audit-only row of gate/backlog/agents must be named here (a test says so).
+LIVE_ROWS: dict[str, str] = {
+    "gate.hooks-installed": "reads this checkout's .git/hooks",
+    "gate.default-branch": "reads this checkout's HEAD and refs",
+    "gate.git-remote": "reads this checkout's remotes",
+    "gate.git-config-clean": "reads this checkout's own .git/config",
+    "gate.lfs-installed": "reads this checkout's git filter config",
+    "gate.clean-clone": "makes its own throwaway clones (HEAD, and the tree for `commit to verify`): a copy of a copy adds nothing",
+    "backlog.strict-config": "bd's effective config comes from the database this checkout holds",
+    "backlog.hooks-installed": "reads this checkout's .git/hooks",
+    "backlog.sync-remote": "bd's Dolt remotes live in the database this checkout holds",
+    "backlog.lint": "bd's issues live in the database this checkout holds",
+    "agents.other-worktrees": "lists this checkout's linked worktrees",
+    "stack.tools-installed": "asks this machine's tools by name; a test that fakes a tool on PATH fakes it for the snapshot's own git too",
+    "stack.python-installed": "asks this machine for its interpreters",
+    "stack.python-uv.uv-tool": "asks this machine for its installed uv tools",
+    "stack.pytest-temp-base": "walks this machine's temp dir",
+}
 
 
 def runs_in_clone(chk: Check) -> bool:
-    """Whether an audit judges `chk` in the throwaway clone: an audit-only row that does not read this checkout's own state."""
-    return chk.audit_only and chk.concern not in LIVE_CONCERNS and chk.id not in MACHINE_ROWS
+    """Whether an audit judges `chk` in the throwaway clone: an audit-only row not named in LIVE_ROWS."""
+    return chk.audit_only and chk.id not in LIVE_ROWS
 
 
 def clone_head(ctx: Context, dest: Path) -> subprocess.CompletedProcess[str] | None:

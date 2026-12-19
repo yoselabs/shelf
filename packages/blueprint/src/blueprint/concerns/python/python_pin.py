@@ -12,7 +12,7 @@ import fnmatch
 import re
 from typing import TYPE_CHECKING
 
-from blueprint.model import FixedBy, Sub, check, check_each, dockerfiles, failing, not_applicable, not_set_up, passing, toml_table
+from blueprint.model import FixedBy, Sub, check, check_each, dockerfiles, failing, not_applicable, not_set_up, passing, toml_table, walk
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 
@@ -33,7 +33,7 @@ def _ranges(ctx: Context) -> dict[str, str]:
     members = toml_table(root, "tool", "uv", "workspace").get("members", [])
     patterns: list[str] = [str(m) for m in members] if isinstance(members, list) else []
     base = ctx.path(ctx.py_folder())
-    for path in sorted(base.glob("**/pyproject.toml")):
+    for path in walk(base, "pyproject.toml"):  # the cached listing, which leaves .venv and node_modules out
         folder = path.parent.relative_to(base).as_posix()
         if folder != "." and any(fnmatch.fnmatch(folder, p) for p in patterns):
             found[folder] = str(toml_table(ctx.toml(ctx.py(f"{folder}/pyproject.toml")), "project").get("requires-python", ""))

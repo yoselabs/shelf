@@ -6,6 +6,8 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -15,7 +17,6 @@ from gate_runner_python.stages import run_tests
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 _LOWEST_PRIORITY = 19  # the highest niceness a process can have
 
@@ -109,6 +110,24 @@ def test_the_paths_are_the_selection(project: Callable[..., Path], paths: list[s
 def test_the_outcome_counts_the_tests_it_collected(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n\ndef test_b():\n    assert True\n")
     assert _run(root).tests == 2
+
+
+def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """shelf-nbmm.153: pytest's prune of the shared pytest-of-USER folder at session start was charged to a test's CPU budget."""
+    root = project(a="def test_a():\n    assert True\n")
+    roots: list[str] = []
+
+    def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> SimpleNamespace:
+        roots.extend(env[k] for k in ("PYTEST_DEBUG_TEMPROOT",) if k in env)  # the collection start-up has none: it runs no test
+        return SimpleNamespace(returncode=0, secs=0.0, timed_out=False)
+
+    monkeypatch.setattr(run_module, "run_process", fake)
+    _run(root, workers=1, env={"PATH": os.environ["PATH"]})
+    assert roots
+    assert not any(Path(r).exists() for r in roots)
+    roots.clear()
+    _run(root, workers=1, env={"PATH": os.environ["PATH"], "PYTEST_DEBUG_TEMPROOT": "/the/callers"})
+    assert set(roots) == {"/the/callers"}
 
 
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
