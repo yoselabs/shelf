@@ -22,7 +22,20 @@ import sys
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, config, facts, hook_config, init_hooks, node_gate, preset, render, shelf_sources, versions
+from blueprint import (
+    agents_block,
+    agents_docs,
+    config,
+    facts,
+    hook_config,
+    init_hooks,
+    node_gate,
+    preset,
+    pyproject_shape,
+    render,
+    shelf_sources,
+    versions,
+)
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.model import Context, toml_table, without_git_location
@@ -66,9 +79,14 @@ def _out(text: str) -> None:
 def _tables(repo: Path) -> tuple[dict[str, object], bool]:
     """pyproject.toml parsed, and whether it parsed at all."""
     try:
-        return tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8")), True
+        return pyproject_shape.read(repo / "pyproject.toml"), True
     except (OSError, tomllib.TOMLDecodeError):
         return {}, False
+
+
+def _read_pyproject(repo: Path) -> None:
+    """Refuse a pyproject of the wrong shape up front, before any reader below indexes it (`TomlShapeError` is a ValueError)."""
+    _tables(repo)
 
 
 def _preset_text(repo: Path) -> tuple[str, list[str]]:
@@ -77,8 +95,7 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     if not ok:
         return "", []
     reference = tomllib.loads(preset.REFERENCE.read_text(encoding="utf-8"))
-    tool = data.get("tool", {})
-    tool = tool if isinstance(tool, dict) else dict[str, object]()
+    tool = toml_table(data, "tool")
     chunks: dict[str, str] = {}
     if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
         select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
@@ -338,6 +355,7 @@ def _validate(repo: Path) -> State | int:
     try:
         config.validate_state_move(repo)
         state = load_state(repo)
+        _read_pyproject(repo)
         render.preflight(repo)
     except (ValueError, ModuleNotFoundError) as exc:
         sys.stderr.write(f"init: {exc}\n")

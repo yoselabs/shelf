@@ -91,3 +91,9 @@ eval *args:
 # test in `just test` fails if they drift.
 catalog:
     uv run python tools/catalog/catalog.py
+
+# The whole-repo rule scans (tools/scan_rules): what once ran as pytest tests walking the tree, now one pass beside the import graph.
+# A repo-own step: the rendered `arch` recipe is the blueprint's, so the scans ride their own name and their inputs are declared in .config/gate-inputs.toml.
+[group('gate')]
+arch-scans:
+    uv run python -m tools.scan_rules.scan_rules
