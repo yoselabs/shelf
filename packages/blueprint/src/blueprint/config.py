@@ -8,6 +8,7 @@ Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file reade
 
 from __future__ import annotations
 
+import contextlib
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -467,7 +468,7 @@ def _read(path: Path) -> dict[str, object] | Exception:
     """The parsed file, or the error that stopped it (a missing or broken file is another check's problem)."""
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         return exc
 
 
@@ -487,10 +488,15 @@ def state_paths(repo: Path) -> list[str]:
     return [n for n in STATE_FILES if (repo / n).exists() or (repo / n).is_symlink()]
 
 
+def config_escapes_repo(repo: Path) -> bool:
+    """True when `.config` is a symlink that resolves outside the repo: init refuses to write the state through it."""
+    parent = (repo / STATE_FILE).parent
+    return parent.is_symlink() and not parent.resolve().is_relative_to(repo.resolve())
+
+
 def validate_state_move(repo: Path) -> None:
     """Refuse occupied, linked or malformed state locations before init writes anything."""
-    parent = (repo / STATE_FILE).parent
-    if parent.is_symlink() and not parent.resolve().is_relative_to(repo.resolve()):
+    if config_escapes_repo(repo):
         msg = "state conflict: .config is a symlink resolving outside the repo; keep the state inside the repo"
         raise ValueError(msg)
     present = state_paths(repo)
@@ -534,7 +540,8 @@ def move_state(repo: Path) -> list[str]:
         (repo / name).rename(target)
     except OSError:
         if created:
-            target.parent.rmdir()
+            with contextlib.suppress(OSError):  # the rename's own error is the one the owner needs
+                target.parent.rmdir()
         raise
     return [f"{name} -> {STATE_FILE}"]
 
