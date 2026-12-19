@@ -13,8 +13,8 @@ edits while it runs; another agent's write to the same folder meanwhile is lost 
 | set up | the stack's sync in the new tree (python: `uv sync`); copy nothing from the main checkout. A new clone (not a worktree) first: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked`, `bd bootstrap` ([gate.md](gate.md)) |
 | beads | `bd` uses the main checkout's database; never `bd init` in a worktree |
 | hooks | prek hooks install once per repo, run in every worktree; never install per worktree |
-| finish | `just check` green in the worktree → on the owner's yes: rebase on main, merge fast-forward → `git worktree remove` |
-| sync | ≥ daily: rebase on main; merge finished slices the same day. No worktree a day out of step with main either way (`agents.worktrees-in-sync`); long task → small merged steps. Behind → `git merge origin/main` (a merge in progress counts). Unmerged work → land it |
+| finish | `just check` green in the worktree → on the owner's yes: `git merge origin/main` into the branch, then fast-forward main → `git worktree remove` |
+| sync | ≥ daily: merge main in; merge finished slices the same day. No worktree a day out of step with main either way (`agents.worktrees-in-sync`); long task → small merged steps. Behind → `git merge origin/main` (a merge in progress counts). Unmerged work → land it |
 
 Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git add -A` reaches another tree.
 

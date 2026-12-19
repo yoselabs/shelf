@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=ae3fe0763879c5e9: never edit -->
+<!-- rendered by `blueprint gate render` sha256=ef39bad434c1a3ed: never edit -->
 # Domain language and decisions
 
 | what | where | rule |
@@ -15,7 +15,7 @@
 ## ADRs
 
 - Frontmatter: `id`, `title`, `statement` (one line, the decision as it stands), `concerns`, `status`
-  (proposed/accepted/superseded/rejected), `decided_by`, `updated`.
+  (proposed/accepted/superseded/rejected), `decided_by` (an agent's draft never claims `owner`), `updated`; `docs/adr/README.md`, when present, adds required fields.
 - Body: decision and why on top; rejected options, one line each with the reason; `## History` below: dated entries (what
   changed, the trigger, why the dropped choice was dropped).
 - Decision changes: rewrite the top, move the old one into History. Never a second ADR for one topic. An ADR amending another →
