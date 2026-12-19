@@ -16,6 +16,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
+from blueprint import listing as listing_mod
 from blueprint import reads
 from blueprint.config import SettingsConfig
 from blueprint.tools import mise as mise_tool
@@ -472,6 +473,19 @@ class Context:
             if argv[0] == "git":
                 return not_checked(f"timed out after {seconds:g}s running `{' '.join(argv)}` (machine under load? raise BLUEPRINT_TIMEOUT)")
         return not_checked("not a git repository")
+
+    def listing(self) -> listing_mod.FileListing | None:
+        """Every file git knows or would add, from one `git ls-files` per run (tracked, untracked, modes); None outside a repository.
+
+        A check filters this in Python instead of asking git its own variant: ~30 ms a start, about eight variants an audit.
+        """
+        reads.everything()  # a cached listing still means this check read the whole tree
+        key = "listing"
+        if key not in self.memo:
+            out = self.git(*listing_mod.LS_FILES)
+            self.memo[key] = None if out is None else listing_mod.parse(out)
+        found = self.memo[key]
+        return found if isinstance(found, listing_mod.FileListing) else None
 
     def git(self, *args: str) -> str | None:
         """stdout of a read-only git command, or None when it failed. Asked once per run: the repo does not change while a run reads it."""

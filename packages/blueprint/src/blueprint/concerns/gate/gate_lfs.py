@@ -73,10 +73,10 @@ def lfs_binaries(ctx: Context) -> Finding:
     """
     if not uses_lfs(ctx):
         return not_applicable(_NO_LFS)
-    listed, staged_out = ctx.git("ls-files", "--eol", "-z"), ctx.git("ls-files", "-s", "-z")
-    if listed is None or staged_out is None:
+    listed, staged_listing = ctx.git("ls-files", "--eol", "-z"), ctx.listing()
+    if listed is None or staged_listing is None:
         return ctx.not_a_repository()
-    staged = {e.split("\t", 1)[1]: e.split()[1] for e in staged_out.split("\0") if "\t" in e}
+    staged = staged_listing.blobs
     binary = [e.split("\t", 1)[1] for e in listed.split("\0") if e.startswith("i/-text") and "\t" in e]
     under = _lfs_paths(ctx, sorted(staged))
     if isinstance(under, Finding):

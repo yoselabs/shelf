@@ -27,7 +27,7 @@ or a directory with a trailing `/`. With no config every path outside `packages/
 `[tool.gate-runner.python.reads]` maps a root file (an fnmatch glob, `*` crosses `/`) to the packages whose tests read it: a change to it selects those
 packages and their dependents, and each of them keys its passes on the file's content. An empty list says no suite reads it. A root path in neither
 `no-effect` nor `reads` still selects every package. The map is a claim, held by `reads_audit.audit(repo)` (the shelf runs it as
-`tests/test_root_reads_are_mapped.py`): it fails when a package's tests name a mapped file (or a folder holding one) the package is not mapped for, when
+`tools/scan_rules`, the arch-scans step): it fails when a package's tests name a mapped file (or a folder holding one) the package is not mapped for, when
 the root conftest or a plugin it loads names one, or when a test finds the repo root through `parents[3]` and its package is mapped for no file. It is a
 static scan: a path built at run time, a constant defined in another module, and `src` code the tests point at the real repo are not seen.
 

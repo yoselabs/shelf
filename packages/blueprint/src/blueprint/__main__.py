@@ -23,7 +23,22 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from blueprint import checkpoints, config, gate_hook, gate_py, gate_test, guard, mise_trust, preset, ratchet, relay, render, report, status
+from blueprint import (
+    checkpoints,
+    config,
+    gate_fix,
+    gate_hook,
+    gate_py,
+    gate_test,
+    guard,
+    mise_trust,
+    preset,
+    ratchet,
+    relay,
+    render,
+    report,
+    status,
+)
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
@@ -39,7 +54,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   ratchet    judge the declared [[ratchet]]s (numbers that only shrink); --lock lowers the recorded ones
   render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
   test       run the tests the change reaches, through gate-runner (`just test`)
-  lint (ruff and codespell), format, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
+  lint (ruff and codespell), format, fix, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
                                                        in `[tool.blueprint.gate]`
 """
 
@@ -140,6 +155,8 @@ def _parser() -> argparse.ArgumentParser:
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
     fmt = steps.add_parser("format", help="ruff format over `[tool.blueprint.gate]` lint-paths (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")
+    fx.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ta = steps.add_parser("test-all", help="`test` over every suite and mark, receipts ignored, floor if declared (`just test-all`)")
     ta.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ta.add_argument("--receipts", type=Path, help=argparse.SUPPRESS)
@@ -288,6 +305,10 @@ def _format(args: argparse.Namespace) -> int:
     return gate_py.format_(args.repo.expanduser().resolve())
 
 
+def _fix(args: argparse.Namespace) -> int:
+    return gate_fix.fix(args.repo.expanduser().resolve())
+
+
 def _test_changed(args: argparse.Namespace) -> int:
     return _test(args, whole=False)
 
@@ -314,6 +335,7 @@ _GATE_STEPS = {
     "lint": _lint,
     "spell": _spell,
     "format": _format,
+    "fix": _fix,
     "test-all": _test_all,
 }
 

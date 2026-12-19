@@ -106,6 +106,11 @@ def _globs(repo: Path, paths: list[str], suffix: str) -> list[str]:
     return globs
 
 
+def lint_globs(repo: Path) -> list[str]:
+    """`gate_runner changed` patterns for the Python files under the declared `lint-paths`."""
+    return _globs(repo, lint_paths(repo), ".py")
+
+
 def _anchor(repo: Path) -> tuple[Path, str]:
     """The git top level `repo` sits in, and `repo`'s folder below it as a prefix (`backend/`; empty at the top).
 

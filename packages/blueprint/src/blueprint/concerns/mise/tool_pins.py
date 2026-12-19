@@ -277,8 +277,32 @@ def agent_cli_pins(ctx: Context) -> Finding:
 def tools_installed(ctx: Context) -> Finding:
     """Ask each pinned tool its version through PATH, the way the gate will find it."""
     pins = {t: v for t, (_, v) in _pins(ctx).items() if t in VERSION_ARGV}
-    if not pins:
+    uv_drift = _rust_just_drift(ctx) if _rust_just(ctx) else None
+    if not pins and uv_drift is None:
         return not_applicable("mise.toml pins no tool blueprint knows how to ask for its version")
+    drift, untrusted = _probe(ctx, pins)
+    if untrusted:
+        # One untrusted config makes every mise-managed probe refuse the same way, so any not-installed
+        # diagnoses beside it are the same cause misread (live run #6: three wrong remediations).
+        return failing(
+            f"this machine's mise refuses the repo's config: {'; '.join(untrusted)}",
+            "run `mise trust` in the repo (it runs the config: an owner's yes), then re-run the audit",
+            FixedBy.OWNER,
+        )
+    if uv_drift is not None and not drift:
+        return uv_drift
+    if drift:
+        return failing(
+            "; ".join(drift) + " on this machine's PATH",
+            'run `just tools` (mise install --locked), then put mise first on PATH: `eval "$(mise activate zsh)"` (or bash) in the '
+            "shell's rc file, or prepend ~/.local/share/mise/shims; a brew or system copy earlier on PATH wins otherwise",
+        )
+    return passing("installed as pinned: " + ", ".join(f"{t} {v}" for t, v in pins.items()))
+
+
+def _probe(ctx: Context, pins: dict[str, str]) -> tuple[list[str], list[str]]:
+    """(drift, untrusted): what each pinned tool says against its pin, and the probes a mise shim refused over trust."""
+    minimum = _just_minimum(ctx)
     drift: list[str] = []
     untrusted: list[str] = []
     for tool, pinned in sorted(pins.items()):
@@ -294,26 +318,34 @@ def tools_installed(ctx: Context) -> Finding:
         said = versions.printed_release(done.stdout) if done.returncode == 0 else None
         if said is None:
             drift.append(f"{tool} is not installed")
+        elif tool == "just" and minimum is not None and _numbers(said) < _numbers(minimum):
+            drift.append(f"just {said} is below the justfile's minimum-version {minimum}")
         elif (floor := _FLOOR.match(pinned)) and tool in floored():
             if _numbers(said) < _numbers(floor.group(1)):
                 drift.append(f"{tool} {said} (floor {floor.group()})")
         elif _numbers(said) != _numbers(pinned.removeprefix("v")):
             drift.append(f"{tool} {said} (pin {pinned})")
-    if untrusted:
-        # One untrusted config makes every mise-managed probe refuse the same way, so any not-installed
-        # diagnoses beside it are the same cause misread (live run #6: three wrong remediations).
-        return failing(
-            f"this machine's mise refuses the repo's config: {'; '.join(untrusted)}",
-            "run `mise trust` in the repo (it runs the config: an owner's yes), then re-run the audit",
-            FixedBy.OWNER,
-        )
-    if drift:
-        return failing(
-            "; ".join(drift) + " on this machine's PATH",
-            'run `just tools` (mise install --locked), then put mise first on PATH: `eval "$(mise activate zsh)"` (or bash) in the '
-            "shell's rc file, or prepend ~/.local/share/mise/shims; a brew or system copy earlier on PATH wins otherwise",
-        )
-    return passing("installed as pinned: " + ", ".join(f"{t} {v}" for t, v in pins.items()))
+    return drift, untrusted
+
+
+def _rust_just_drift(ctx: Context) -> Finding | None:
+    """The rust-just copy (uv's pin, not mise's) older than the justfile's minimum-version: None when it meets it or nothing says."""
+    minimum = _just_minimum(ctx)
+    done = ctx.run(gate_graph.just_command(ctx), "--version", timeout=30) if minimum is not None else None
+    said = versions.printed_release(done.stdout) if done is not None and done.returncode == 0 else None
+    if minimum is None or said is None or _numbers(said) >= _numbers(minimum):
+        return None
+    return failing(
+        f"just {said} is below the justfile's minimum-version {minimum}",
+        "just comes from the `rust-just` dev dependency: raise its pin in pyproject.toml to the minimum-version, then `uv sync`",
+    )
+
+
+def _just_minimum(ctx: Context) -> str | None:
+    """The `set minimum-version` the rendered gate declares: the one source `tools-installed` holds just to."""
+    gate = gate_graph.load(ctx)
+    found = gate_graph.MINIMUM_VERSION.search(gate.text) if gate is not None else None
+    return found.group(1) if found else None
 
 
 def _trust_complaint(stderr: str) -> str | None:

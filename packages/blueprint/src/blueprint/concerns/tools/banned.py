@@ -106,10 +106,10 @@ def _rel(ctx: Context, path: Path) -> str:
 def _visible(ctx: Context, paths: Iterable[Path]) -> list[Path]:
     """`paths` minus what git ignores: a client workspace in .gitignore is not part of the repo (2026-12-15: `tools.uv-only` failed on one
     in the main checkout only, and its waiver then read as unused). Outside a git repo, every path stays."""
-    listed = ctx.git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    listed = ctx.listing()
     if listed is None:
         return list(paths)
-    known = {p for p in listed.split("\0") if p}
+    known = set(listed.visible)
     return [p for p in paths if _rel(ctx, p) in known]
 
 

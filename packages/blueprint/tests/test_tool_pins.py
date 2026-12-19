@@ -404,3 +404,35 @@ def test_the_installed_git_must_meet_its_floor(repo: Repo) -> None:
     assert "git 2.39.5 (floor >=2.40)" in evidence
     repo.fake_tool(repo.bin_dir / "git", "git version 2.51.0")
     assert _rows(repo, audit=True)["stack.tools-installed"][0] is Verdict.PASSING
+
+
+def _rust_just_repo(repo: Repo, minimum: str) -> None:
+    pins = _PINS.replace('just = "1.58.0"\n', "") + _EDIT_PINS
+    _tools_repo(repo, pins, _LOCK + _EDIT_LOCK)
+    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n\n[dependency-groups]\ndev = ["rust-just==1.58.0"]\n')
+    repo.write("justfile", f"set minimum-version := '{minimum}'\n\n{_JUSTFILE}")
+    for tool, said in (("bd", "bd version 1.3.1 (dev)"), ("prek", "prek 0.5.5"), ("rg", "ripgrep 16.0.0"), ("ast-grep", "ast-grep 0.51.3")):
+        repo.fake_tool(repo.bin_dir / tool, said)
+
+
+def test_an_installed_just_below_the_rendered_minimum_fails_naming_both(repo: Repo) -> None:
+    _rust_just_repo(repo, "1.59.0")
+    repo.fake_tool(repo.bin_dir / "just", "just 1.58.0")
+    verdict, evidence = _rows(repo, audit=True)["stack.tools-installed"]
+    assert verdict is Verdict.FAILING
+    assert "just 1.58.0" in evidence
+    assert "minimum-version 1.59.0" in evidence
+
+
+def test_the_just_remedy_names_the_one_source_not_the_other(repo: Repo) -> None:
+    _rust_just_repo(repo, "1.59.0")
+    repo.fake_tool(repo.bin_dir / "just", "just 1.58.0")
+    fix = _installed_row(repo).remediation
+    assert "uv sync" in fix
+    assert "just tools" not in fix
+
+
+def test_an_installed_just_meeting_the_rendered_minimum_passes(repo: Repo) -> None:
+    _rust_just_repo(repo, "1.58.0")
+    repo.fake_tool(repo.bin_dir / "just", "just 1.58.0")
+    assert _rows(repo, audit=True)["stack.tools-installed"][0] is Verdict.PASSING
