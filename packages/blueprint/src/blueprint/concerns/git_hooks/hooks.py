@@ -208,6 +208,34 @@ def parses(ctx: Context) -> Finding:
 
 # The hooks whose entry the recipe owns: the rest of a hook config is the consumer's.
 _RECIPE_OWNED = ("blueprint-hook", "gate")
+_UV_FLAG = re.compile(r"--frozen|--project \S+")
+_UV_FLAGS = re.compile(r"uv run ((?:(?:--frozen|--project \S+) )+)")
+
+
+def _same_uv_flags(entry: str) -> str:
+    """The entry with the flags after each `uv run` in a fixed order: `--frozen --project x` and `--project x --frozen` are one command."""
+    return _UV_FLAGS.sub(lambda m: "uv run " + " ".join(sorted(_UV_FLAG.findall(m.group(1)))) + " ", entry)
+
+
+def recipe_owned_entries(repo: Path) -> dict[str, str]:
+    """Hook id -> the entry the recipe gives it, for the hooks the recipe owns."""
+    return {h.id: h.entry for h in hooks_in(hook_config.recipe_text(repo)) if h.id in _RECIPE_OWNED}
+
+
+def restore_entries(config: str, shipped: dict[str, str]) -> str:
+    """The hook config with each recipe-owned hook's `entry:` line the recipe's; every other line stays as it is."""
+    out = config
+    for hook in reversed(hooks_in(config)):
+        want = shipped.get(hook.id)
+        if want is None or _same_uv_flags(hook.entry) == _same_uv_flags(want):
+            continue
+        start = config.index(hook.text)
+        line = _ENTRY.search(hook.text)
+        if line is None:
+            continue
+        cut = start + line.start(1)
+        out = out[:cut] + want + out[start + line.end(1) :]
+    return out
 
 
 @check("hooks.entry-is-the-recipe", "the blueprint-hook and gate entries are the recipe's, so a hand edit shows as drift")
@@ -216,11 +244,11 @@ def entry_is_the_recipe(ctx: Context) -> Finding:
     config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)
-    shipped = {h.id: h.entry for h in hooks_in(hook_config.recipe_text(ctx.repo)) if h.id in _RECIPE_OWNED}
-    drifted = [(h, shipped[h.id]) for h in hooks_in(config) if h.id in shipped and h.entry != shipped[h.id]]
+    shipped = recipe_owned_entries(ctx.repo)
+    drifted = [(h, shipped[h.id]) for h in hooks_in(config) if h.id in shipped and _same_uv_flags(h.entry) != _same_uv_flags(shipped[h.id])]
     if drifted:
         return failing(
             "a hook entry differs from the recipe: " + "; ".join(f"{h.id} (line {h.line}) should be `{want}`" for h, want in drifted),
-            "restore the recipe's entry, or delete the hook and run `blueprint apply` to write it again",
+            "run `blueprint apply` (it writes the recipe's entry), or restore it by hand",
         )
     return passing("the recipe-owned hook entries are the recipe's")
