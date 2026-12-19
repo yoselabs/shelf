@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypeVar
 
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+_Document = TypeVar("_Document")
 
 
 class TomlShapeError(BlueprintError, ValueError):
@@ -161,7 +163,7 @@ def walk(shape: Shape, value: object, file: str, path: str) -> None:
             raise TomlShapeError(file, path, expected_of(shape), found_as(value))
 
 
-def check(shape: Shape, document: object, file: str) -> dict[str, Any]:
+def check(shape: Shape, document: _Document, file: str) -> _Document:
     """`document` itself when it holds `shape` (a parsed TOML document is a table), else the refusal."""
     walk(shape, document, file, "")
-    return cast("dict[str, Any]", document)  # walk() proved a table
+    return document
