@@ -1,0 +1,56 @@
+"""`just fix`: ruff's safe fixes and formatter over the files changed against the base, and the name of every file it touched.
+
+Never the whole tree: a worker that formats everything rewrites files it never opened. When the changed files cannot be told (no git, no
+gate_runner), it refuses rather than widen. The gate itself stays `--check`; this is the one command that writes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+from blueprint import gate_py
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_TIMEOUT = 3600.0  # seconds one ruff call may take
+
+
+def _digests(repo: Path, files: list[str]) -> dict[str, str]:
+    return {f: hashlib.sha256((repo / f).read_bytes()).hexdigest() for f in files if (repo / f).is_file()}
+
+
+def _ruff(repo: Path, verb: list[str], files: list[str]) -> int:
+    cmd = [sys.executable, "-m", "ruff", *verb, "--force-exclude", *files]
+    return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
+
+
+def _has_base(repo: Path) -> bool:
+    """Whether the branch has an upstream merge-base: without one gate_runner answers every file, which `fix` must never take."""
+    done = subprocess.run(["git", "merge-base", "HEAD", "@{upstream}"], cwd=repo, capture_output=True, check=False, timeout=60)
+    return done.returncode == 0
+
+
+def fix(repo: Path) -> int:
+    """Fix and format the changed Python files; print each touched file. Exit 1 when a violation is left that no safe fix covers."""
+    if not _has_base(repo):
+        sys.stdout.write("fix: no upstream branch to diff against (set one), so every file would count; nothing touched\n")
+        return 1
+    files = gate_py.changed(repo, gate_py.lint_globs(repo), (), scope="changed")
+    if files is None:
+        sys.stdout.write("fix: cannot tell which files changed; nothing touched\n")
+        return 1
+    if not files:
+        sys.stdout.write("fix: no Python file changed; nothing touched\n")
+        return 0
+    before = _digests(repo, files)
+    left = _ruff(repo, ["check", "--fix"], files)
+    _ruff(repo, ["format"], files)
+    touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]
+    sys.stdout.write(f"fix: {len(files)} files read, {len(touched)} touched\n")
+    for name in touched:
+        sys.stdout.write(f"fixed {name}\n")
+    return left

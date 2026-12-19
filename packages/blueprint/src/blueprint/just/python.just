@@ -20,6 +20,13 @@ lint-changed:
 format:
     uv run blueprint gate format
 
+# Once after a worker finishes, before the gate: ruff's safe fixes and the formatter over the files changed against the base only, then one line per file
+# it touched. Never the whole tree (format is that); the gate stays a check.
+[group('gate')]
+[working-directory('@PY@')]
+fix:
+    uv run blueprint gate fix
+
 # A type warning fails the build (pyrefly's config). No slow rot.
 [group('gate')]
 [working-directory('@PY@')]
