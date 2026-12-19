@@ -7,12 +7,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import render, template
+import pytest
+from blueprint import agents_block, render, template
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
 
@@ -73,3 +72,9 @@ def test_missing_templates_fail_the_check_instead_of_passing(tmp_path: Path, mon
     root = _repo(tmp_path, f"{BEGIN}\nanything\n{END}\n")
     monkeypatch.setattr(template, "templates_dir", lambda: None)
     assert render.drift(root) == [f"  {template.UNAVAILABLE}"]
+
+
+def test_an_oversized_agents_md_is_refused_not_read(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text("x" * 1_048_577)
+    with pytest.raises(ModuleNotFoundError, match="larger than"):
+        agents_block.read_agents(tmp_path)

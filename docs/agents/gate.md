@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=d50dd9b691562e3a: never edit -->
+<!-- rendered by `blueprint gate render` sha256=ac9753d0a311b025: never edit -->
 # The gate
 
 One command decides done: `just check`. Humans, agents and hooks call the same one.
@@ -6,6 +6,13 @@ One command decides done: `just check`. Humans, agents and hooks call the same o
 - Bare: no `|`, no `>`. Slow → run it in the background.
 - Green prints one line: read nothing. Red lists the failing steps with their log paths → read that log, don't re-run. `GATE_VERBOSE=1` restores the per-step lines.
 - `just check-all` (every test, coverage floor) → only before a release tag.
+
+## One run per tree
+
+A green `just check` records its tree (a receipt, shared by every worktree of the checkout). Every later run on that tree starts nothing: the pre-push hook, a second `just check`, another worktree. Only steps that read more than the tree rerun. No hook runs the gate on a merge or pull.
+
+- Commit, then push: never re-run `just check` "to be sure". An edit or a merge is a new tree → one run on it.
+- A tree no receipt names, a merged one included, gets the full gate at the push.
 
 ## Never bypass
 

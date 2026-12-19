@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=fd061086e78b2eee: never edit
+# rendered by `blueprint gate render` sha256=b2d545ac334b1558: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -17,6 +17,12 @@ lint-changed:
 
 format:
     uv run blueprint gate format
+
+# Once after a worker finishes, before the gate: ruff's safe fixes and the formatter over the files changed against the base only, then one line per file
+# it touched. Never the whole tree (format is that); the gate stays a check.
+[group('gate')]
+fix:
+    uv run blueprint gate fix
 
 # A type warning fails the build (pyrefly's config). No slow rot.
 [group('gate')]

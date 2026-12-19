@@ -95,3 +95,10 @@ def test_gates_recording_at_once_lose_nothing(tmp_path: Path) -> None:
     kept = Receipts(path, keep=500)
     assert all(kept.has("step", f"k{n}") for n in range(24))
     assert json.loads(path.read_text())["version"] == 1
+
+
+def test_a_name_is_remembered_only_once_something_passed_under_it(receipts: Receipts) -> None:
+    assert not receipts.remembers("gate-check")
+    receipts.record("gate-check", "k")
+    assert receipts.remembers("gate-check")
+    assert not receipts.remembers("other")
