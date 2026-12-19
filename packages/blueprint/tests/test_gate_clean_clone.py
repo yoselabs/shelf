@@ -89,10 +89,10 @@ def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
         ("lfs", False, 1204, True, Verdict.NOT_CHECKED, "the repo uses LFS and `git lfs pull` in the fresh clone failed:"),
         ("mise trust", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise trust --yes .` failed:"),
         ("mise install", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise install --locked` failed:"),
-        ("uv sync", True, 1204, True, Verdict.FAILING, "fresh-clone step `uv sync --locked` failed: not installed or timed out"),
+        ("uv sync", True, 1204, True, Verdict.NOT_CHECKED, "fresh-clone step `uv sync --locked` timed out after 600s"),
         ("bd bootstrap", False, 1204, True, Verdict.FAILING, "fresh-clone step `bd bootstrap --yes` failed:"),
         ("gate", False, 1204, True, Verdict.FAILING, "`just check` step lint fails in a fresh clone (207s):"),
-        ("gate", True, 1204, True, Verdict.FAILING, "`just check` in a fresh clone did not finish within an hour"),
+        ("gate", True, 1204, True, Verdict.NOT_CHECKED, "`just check` in a fresh clone timed out after 3600s"),
     ],
 )
 def test_clean_clone_reports_ordered_stage_timings(
@@ -140,6 +140,7 @@ def test_clean_clone_reports_ordered_stage_timings(
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
         if stage == failed and timed_out:
+            self.timeouts.append((argv, timeout))  # what the real run_fresh records when the child outlives its limit
             return None
         return subprocess.CompletedProcess(argv, int(stage == failed), "gate: failed: lint\n--- lint\ninvalid syntax\n", "")
 

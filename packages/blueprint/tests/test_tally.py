@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -68,3 +69,24 @@ def test_a_clean_run_names_no_causes(repo: Repo, scratch_concern: None) -> None:
         return passing("fine")
 
     assert tally.line(run(repo.root, concern="scratch", env=repo.env)) == "1 pass, 0 fail, 0 not run"
+
+
+def test_machine_rows_are_counted_apart_from_the_repo(repo: Repo, scratch_concern: None) -> None:
+    @check("scratch.ok", "passes")
+    def _ok(_ctx: object) -> Finding:
+        return passing("fine")
+
+    @check("stack.pytest-temp-base", "this machine's temp dir")
+    def _machine_red(_ctx: object) -> Finding:
+        return failing("200000 files", "clear it")
+
+    @check("stack.tools-installed", "this machine's tools")
+    def _machine_ok(_ctx: object) -> Finding:
+        return passing("fine")
+
+    result = run(repo.root, env=repo.env)
+    ids = {"scratch.ok", "stack.pytest-temp-base", "stack.tools-installed"}
+    ours = tuple(r for r in result.rows if r.id in ids)
+    assert len(ours) == 3
+    line = tally.line(replace(result, rows=ours, skipped_audit=0))
+    assert line == "1 pass, 0 fail, 0 not run; this machine, not counted above: 1 pass, 1 fail"

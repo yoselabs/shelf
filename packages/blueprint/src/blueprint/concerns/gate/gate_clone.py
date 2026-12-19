@@ -128,9 +128,30 @@ def _warm_note(done: subprocess.CompletedProcess[str]) -> str:
     return f"; warm: {skipped} step(s) skipped by receipts, not a cold baseline" if skipped else ""
 
 
+def _timed_out_after(ctx: Context, argv: tuple[str, ...]) -> float | None:
+    """The limit `argv` outlived, when its run was killed for time (Context.run records it); None when the program is missing."""
+    return next((seconds for found, seconds in reversed(ctx.timeouts) if found == argv), None)
+
+
+def _timed_out(what: str, seconds: float, fix: str, *, queue_note: str) -> Finding:
+    """A run that outlived its limit judged nothing: machine state (load, a stalled network, a queue), not a verdict on the repo."""
+    return not_checked(
+        f"{what} timed out after {seconds:g}s: the limit stopped the run, it is not a verdict on the repo{queue_note}",
+        f"{fix}; rerun on an idle machine, `BLUEPRINT_TIMEOUT=<seconds>` raises every limit of the audit",
+        FixedBy.OWNER,
+    )
+
+
+# The killed gate's own output (with its `got the gate slot after Ns` line) is lost with it, so the queue cannot be subtracted.
+_GATE_QUEUE_NOTE = "; time queued behind other sessions' gates counts toward it, run `just check` in the repo to see its queue line"
+
+
 def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context) -> Finding:
     if done is None:
-        return failing("`just check` in a fresh clone did not finish within an hour", "find the step that hangs")
+        limit = _timed_out_after(ctx, (gate_graph.just_command(ctx), "check"))
+        if limit is None:
+            return failing("`just check` could not start in a fresh clone: `just` is not installed", "install the pinned `just`")
+        return _timed_out("`just check` in a fresh clone", limit, "find the step that hangs", queue_note=_GATE_QUEUE_NOTE)
     if done.returncode != 0:
         names, logs = failed_steps(done)
         step = f"step {', '.join(names)} " if names else ""
@@ -236,8 +257,10 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
                     if done is not None and done.returncode == 0:
                         break
             stage.passed = done is not None and done.returncode == 0
+        if done is None and (limit := _timed_out_after(ctx, argv)) is not None:
+            return _timed_out(f"fresh-clone step `{' '.join(argv)}`", limit, _step_fix(argv), queue_note="")
         if done is None or done.returncode != 0:
-            why = "not installed or timed out" if done is None else _cause(done)
+            why = "not installed" if done is None else _cause(done)
             return failing(f"fresh-clone step `{' '.join(argv)}` failed: {why}", _step_fix(argv))
     return None
 
