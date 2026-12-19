@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import mise_trust
+from blueprint import mise_trust, model
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 
@@ -51,3 +55,22 @@ def test_apply_stops_with_the_line_before_changing_anything(repo: Repo, monkeypa
     done = run_cli(["apply", "--repo", str(repo.root), "--approve", "000000000000"], cwd=repo.root)
     assert done.returncode == mise_trust.EXIT
     assert "mise trust --yes" in done.stderr
+
+
+def test_the_diagnosis_lists_the_tree_once_not_once_per_detection_question(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Profile detection asks the tree dozens of questions; each one walking the repo cost the gate step ~29 listings (gate-time.md)."""
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write("Dockerfile", "FROM scratch\n")
+    repo.write("scripts/run.sh", "echo\n")
+    repo.fake_tool(repo.bin_dir / "mise", f"{repo.root}/.config/mise.toml: trusted")
+    listed = 0
+    real = os.walk
+
+    def counting(top: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+        nonlocal listed
+        listed += top == repo.root
+        return real(top)
+
+    monkeypatch.setattr(model.os, "walk", counting)
+    assert mise_trust.diagnosis(repo.root, repo.env) is None
+    assert listed == 1

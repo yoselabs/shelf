@@ -33,9 +33,7 @@ def _ranges(ctx: Context) -> dict[str, str]:
     members = toml_table(root, "tool", "uv", "workspace").get("members", [])
     patterns: list[str] = [str(m) for m in members] if isinstance(members, list) else []
     base = ctx.path(ctx.py_folder())
-    for path in sorted(
-        walk(base, "pyproject.toml", skip=ctx.profile.ignore)
-    ):  # the cached listing: `glob("**")` walked .venv and node_modules
+    for path in walk(base, "pyproject.toml"):  # the cached listing, which leaves .venv and node_modules out
         folder = path.parent.relative_to(base).as_posix()
         if folder != "." and any(fnmatch.fnmatch(folder, p) for p in patterns):
             found[folder] = str(toml_table(ctx.toml(ctx.py(f"{folder}/pyproject.toml")), "project").get("requires-python", ""))
