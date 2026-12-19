@@ -56,6 +56,8 @@ Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, th
 PYTHONPATH=../shelf/packages/blueprint/src python3 -m blueprint --repo .
 ```
 
+In a clone whose mise config is untrusted, `uv` and `python3` are mise shims that refuse with raw errors before blueprint starts; run the command through the skill's launcher, `sh <shelf>/skills/blueprint/trust-first <command>`, which prints the one-line diagnosis (`mise trust --yes <config>`, exit 3) first and never trusts for you.
+
 | flag | effect |
 |---|---|
 | `--list [PREFIX]` | list the checkpoints instead (id, statement, the fact that turns each on), with `--json` as JSON |
