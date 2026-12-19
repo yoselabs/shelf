@@ -74,3 +74,23 @@ def test_the_diagnosis_lists_the_tree_once_not_once_per_detection_question(repo:
     monkeypatch.setattr(model.os, "walk", counting)
     assert mise_trust.diagnosis(repo.root, repo.env) is None
     assert listed == 1
+
+
+@pytest.mark.parametrize("argv", [[], ["--json"], ["--audit"]])
+def test_bare_blueprint_stops_with_the_line_before_any_mise_shim_call(repo: Repo, monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    """shelf-nbmm.160: bare `blueprint` in an untrusted clone printed raw mise errors; the diagnosis ran only in `apply`."""
+    config = _untrusted(repo)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    done = run_cli([*argv, "--repo", str(repo.root)], cwd=repo.root)
+    assert done.returncode == mise_trust.EXIT
+    assert f"mise trust --yes {config}" in done.stderr
+    assert done.stdout == ""
+    assert "not trusted" not in done.stderr
+
+
+def test_relay_stops_with_the_line_too(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _untrusted(repo)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    done = run_cli(["relay", "--repo", str(repo.root)], cwd=repo.root)
+    assert done.returncode == mise_trust.EXIT
+    assert f"mise trust --yes {config}" in done.stderr

@@ -222,6 +222,9 @@ def _apply_verb(args: argparse.Namespace) -> int:
 
 def _relay(args: argparse.Namespace) -> int:
     root, project = locate(args.repo.expanduser(), os.environ)
+    if line := mise_trust.diagnosis(root, os.environ):
+        sys.stderr.write(f"relay: {line}\n")
+        return mise_trust.EXIT
     if args.row:
         return _friction_bead(root, project, args.row)
     text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011 -- the owner's calendar
