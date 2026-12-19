@@ -287,3 +287,23 @@ def test_plan_refuses_ambiguous_or_unmatched_snapshot_identity_keys(
 ) -> None:
     with pytest.raises(ValueError, match=r"snapshot|identity"):
         MigrationPlan(audit(), "target", (".",), (), snapshots, identities)
+
+
+def test_projects_reject_a_generator_instead_of_emptying_it() -> None:
+    with pytest.raises(TypeError, match="projects"):
+        MigrationPlan(audit(), "target", cast("tuple[str, ...]", (name for name in ("backend",))), ())
+
+
+def test_case_variant_manifest_paths_are_a_refusal_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A case-sensitive repo can hold Pkg/pyproject.toml and pkg/pyproject.toml; the plan builder refuses, the verb reports it.
+    from blueprint import shelf_discovery, upgrade  # noqa: PLC0415 -- only this test needs them
+
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "0"\n')
+    (tmp_path / ".git").mkdir()
+    snapshots = tuple(
+        migration_snapshot.Snapshot(f"{name}/pyproject.toml", b"", (1, index, 1)) for index, name in enumerate(("Pkg", "pkg"))
+    )
+    monkeypatch.setattr(shelf_discovery, "discover_snapshot", lambda *_args: shelf_discovery.Discovery((), snapshots))
+    outcome = upgrade.pending(tmp_path, {"PATH": ""})
+    assert isinstance(outcome, str)
+    assert "duplicate file" in outcome
