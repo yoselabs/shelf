@@ -51,8 +51,8 @@ def _hiders(ctx: Context) -> list[str]:
     """Additional shared instructions; a git-ignored CLAUDE.local.md is a personal file."""
     found = [rel for rel in _HIDERS if ctx.path(rel).exists() or ctx.path(rel).is_symlink()]
     if "CLAUDE.local.md" in found:
-        shared = ctx.git("ls-files", "--cached", "--others", "--exclude-standard", "--", "CLAUDE.local.md")
-        if shared is not None and not shared.strip():
+        listed = ctx.listing()
+        if listed is not None and "CLAUDE.local.md" not in listed.visible:
             found.remove("CLAUDE.local.md")
     return found
 
@@ -104,8 +104,8 @@ def _second_instructions(agents: str, claude_text: str | None) -> Finding:
 
 def _repo_gitignores(ctx: Context) -> list[str] | None:
     """Every .gitignore the repo tracks or would track (present and not ignored), or None outside a git repository."""
-    listed = ctx.git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ".gitignore", "**/.gitignore")
-    return None if listed is None else sorted(p for p in listed.split("\0") if p)
+    listed = ctx.listing()
+    return None if listed is None else sorted(p for p in listed.visible if p == ".gitignore" or p.endswith("/.gitignore"))
 
 
 # Where agent worktrees go: Claude Code's own folder, and the one blueprint prescribes for any harness.

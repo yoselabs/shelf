@@ -6,7 +6,7 @@ still audits; this row asks for either legacy file to move. The pin enforces the
 
 from __future__ import annotations
 
-from blueprint.config import STATE_FILE, state_paths
+from blueprint.config import STATE_FILE, config_escapes_repo, state_paths
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 _ID = "layout.blueprint-toml-in-config"
@@ -15,6 +15,12 @@ _STATEMENT = "the repo's blueprint.toml sits in .config/, not at the root or in 
 
 def judge(ctx: Context) -> Finding:
     """Pass when no legacy state file is present; name the exact move for each older place."""
+    if config_escapes_repo(ctx.repo):
+        return failing(
+            ".config is a symlink resolving outside the repo: init refuses to keep state there",
+            "make .config a folder inside the repo",
+            FixedBy.OWNER,
+        )
     paths = state_paths(ctx.repo)
     invalid = [name for name in paths if (ctx.repo / name).is_symlink() or not (ctx.repo / name).is_file()]
     if invalid:

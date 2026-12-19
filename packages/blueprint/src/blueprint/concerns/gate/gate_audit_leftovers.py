@@ -6,6 +6,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+from blueprint import listing
 from blueprint.model import Context, Finding, FixedBy, failing, passing
 
 if TYPE_CHECKING:
@@ -18,10 +19,10 @@ BASELINE = f"{_DIR}/checkpoints.txt"
 
 def audit_leftovers(ctx: Context) -> Finding:
     """`git ls-files docs/blueprint` lists no `checkpoints.txt` and no audit report (Markdown headed `# Blueprint` or `# Blueprint: `)."""
-    listed = ctx.git("ls-files", "-z", "--", _DIR)
+    listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository()
-    tracked = [p for p in listed.split("\0") if p]
+    tracked = listing.under(listed.tracked, _DIR)
     stale = _leftovers(tracked, lambda p: _is_report(ctx, p))
     if not stale:
         return passing(f"{_DIR} holds no tracked baseline or audit report")

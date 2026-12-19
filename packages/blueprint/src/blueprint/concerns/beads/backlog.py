@@ -6,7 +6,7 @@ import json
 import re
 from collections import Counter
 
-from blueprint import hook_config
+from blueprint import hook_config, listing
 from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
 from blueprint.model import Context, Finding, FixedBy, Profile, check, failing, not_checked, not_set_up, passing, uses_beads
 
@@ -130,10 +130,10 @@ def lock_ignored(ctx: Context) -> Finding:
 @check("backlog.no-tracked-export", "no beads JSONL export is tracked by git (the Dolt history is the record)", applies=uses_beads)
 def no_tracked_export(ctx: Context) -> Finding:
     """`git ls-files .beads` lists no `*.jsonl`."""
-    listed = ctx.git("ls-files", ".beads")
+    listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository()
-    tracked = [p for p in listed.splitlines() if p.endswith(".jsonl")]
+    tracked = [p for p in listing.under(listed.tracked, ".beads") if p.endswith(".jsonl")]
     if tracked:
         return failing(
             f"tracked: {', '.join(tracked)}",
@@ -211,7 +211,10 @@ def hooks_recipe(ctx: Context) -> Finding:
     if config is None:
         return not_set_up(f"no hook config ({where})", "`uv run blueprint apply --approve DIGEST` writes the recipe", FixedBy.AUTO)
     problems: list[str] = []
-    tracked = (ctx.git("ls-files", ".beads/hooks", ".beads-hooks") or "").split()
+    listed = ctx.listing()
+    tracked: list[str] = []
+    if listed is not None:
+        tracked = [*listing.under(listed.tracked, ".beads/hooks"), *listing.under(listed.tracked, ".beads-hooks")]
     if tracked:
         problems.append(f"bd's own hook files are tracked ({len(tracked)}): git rm -r --cached .beads/hooks")
     missing = [e for e in _BD_EVENTS if f"bd hooks run {e}" not in config]

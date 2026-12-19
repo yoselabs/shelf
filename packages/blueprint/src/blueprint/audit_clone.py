@@ -69,10 +69,10 @@ def clone_head(ctx: Context, dest: Path) -> subprocess.CompletedProcess[str] | N
 
 def snapshot(ctx: Context, folder: Path) -> bool:
     """A one-commit repo of the working tree as it is: tracked and untracked files git does not ignore."""
-    listed = ctx.git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    listed = ctx.listing()
     if listed is None:
         return False
-    for rel in filter(None, listed.split("\0")):
+    for rel in listed.visible:
         source = ctx.path(rel)
         if source.is_file():
             target = folder / rel

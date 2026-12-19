@@ -36,12 +36,10 @@ _WHY = (
 
 
 def _tracked_toml(ctx: Context) -> list[str]:
-    done = ctx.run("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    if done is None or done.returncode != 0:
+    listed = ctx.listing()
+    if listed is None:
         return []
-    return sorted(
-        p for p in done.stdout.split("\0") if p.endswith(".toml") and PurePosixPath(p).name not in _NOT_MISE and ctx.path(p).is_file()
-    )
+    return sorted(p for p in listed.visible if p.endswith(".toml") and PurePosixPath(p).name not in _NOT_MISE and ctx.path(p).is_file())
 
 
 def _tools(ctx: Context, rel: str) -> dict[str, object]:
