@@ -1,4 +1,4 @@
-"""The permissions computed from the tool manifest and their render into the settings file (shelf-nbmm.107, .154)."""
+"""The allow rules computed from the tool manifest and their render into the settings file (shelf-nbmm.107, .154)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from blueprint import apply, status, tool_manifest
 from blueprint.config import parse_state
 from blueprint.model import Verdict
-from blueprint.readonly_allowlist import render_allow, render_deny, render_permissions
+from blueprint.readonly_allowlist import render_allow, render_permissions
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -93,20 +93,9 @@ def test_write_local_network_and_destructive_calls_never_reach_allow() -> None:
 
 
 def test_a_tool_of_another_stack_is_not_computed_in() -> None:
-    node_tool = tool_manifest.Tool("fake", ("node",), (tool_manifest.Rule("fake", tool_manifest.ToolClass.READ, ("",), (), ()),))
+    node_tool = tool_manifest.Tool("fake", ("node",), (tool_manifest.Rule("fake", tool_manifest.ToolClass.READ, ("",), ()),))
     assert not tool_manifest._reached(node_tool, ("python",))
     assert tool_manifest._reached(node_tool, ("node",))
-
-
-def test_destructive_calls_are_denied() -> None:
-    deny = render_deny(())
-    assert "Bash(git reset --hard:*)" in deny
-    assert "Bash(git push --force:*)" in deny
-
-
-def test_git_diff_is_read_but_never_with_output() -> None:
-    assert "Bash(git diff:*)" in render_allow((), ())
-    assert "Bash(git diff *--output*)" in render_deny(())
 
 
 def test_ruff_fix_is_write_local_and_never_allowed() -> None:
@@ -116,21 +105,7 @@ def test_ruff_fix_is_write_local_and_never_allowed() -> None:
     assert not any("ruff" in rule for rule in render_allow(("python",), ()))
 
 
-def test_secret_paths_are_denied_for_the_read_tool_and_every_read_command() -> None:
-    deny = render_deny(())
-    assert "Read(**/.env*)" in deny
-    assert "Read(~/.ssh/**)" in deny
-    for command in ("git", "ls", "rg", "bd", "just"):
-        assert f"Bash({command} *.env*)" in deny
-        assert f"Bash({command} *.ssh*)" in deny
-
-
-def test_a_command_with_no_read_rule_gets_no_secret_deny() -> None:
-    assert not any(rule.startswith("Bash(ruff *.env") for rule in render_deny(("python",)))
-
-
 def test_the_computation_is_deterministic() -> None:
-    assert render_deny(("python",)) == render_deny(("python",))
     assert render_allow(("python",), ()) == render_allow(("python",), ())
 
 
@@ -150,7 +125,7 @@ def test_addition_already_in_base_is_not_duplicated() -> None:
 
 
 def test_permissions_json_shape() -> None:
-    assert render_permissions((), ("Bash(x:*)",)) == {"permissions": {"allow": [*BASE, "Bash(x:*)"], "deny": render_deny(())}}
+    assert render_permissions((), ("Bash(x:*)",)) == {"permissions": {"allow": [*BASE, "Bash(x:*)"]}}
 
 
 def test_additions_come_from_blueprint_toml_settings() -> None:
@@ -167,10 +142,6 @@ def _allow(repo: Repo) -> list[str]:
     return [str(rule) for rule in json.loads((repo.root / _SETTINGS).read_text())["permissions"]["allow"]]
 
 
-def _deny(repo: Repo) -> list[str]:
-    return [str(rule) for rule in json.loads((repo.root / _SETTINGS).read_text())["permissions"]["deny"]]
-
-
 def test_a_repo_with_no_agent_settings_and_no_additions_is_not_asked_for_the_allowlist(repo: Repo) -> None:
     assert _verdict(repo) is Verdict.NOT_APPLICABLE
 
@@ -183,7 +154,6 @@ def test_settings_missing_a_base_rule_fail_and_apply_adds_only_the_missing_rules
     assert done.applied
     assert "+" in done.diff
     assert _allow(repo) == ["Bash(ls:*)", "Bash(just check:*)", *(r for r in BASE if r != "Bash(ls:*)")]
-    assert _deny(repo) == render_deny(())
     assert json.loads((repo.root / _SETTINGS).read_text())["env"] == {"A": "1"}
     assert _verdict(repo) is Verdict.PASSING
 
@@ -238,25 +208,8 @@ def test_invalid_json_in_the_settings_file_fails_the_row_with_the_parse_error(re
     assert _verdict(repo) is Verdict.FAILING
 
 
-def test_a_file_missing_a_computed_deny_rule_drifts_and_apply_adds_it(repo: Repo) -> None:
-    repo.write(_SETTINGS, json.dumps({"permissions": {"allow": list(BASE), "deny": ["Read(mine)"]}}))
-    repo.commit()
-    assert _verdict(repo) is Verdict.NOT_SET_UP
-    apply.apply(repo.root, _ROW, yes=True, env=repo.env)
-    assert _deny(repo) == ["Read(mine)", *render_deny(())]
-    assert _verdict(repo) is Verdict.PASSING
-
-
 def test_a_hand_widened_allowlist_fails_for_the_owner_and_apply_leaves_it(repo: Repo) -> None:
-    repo.write(_SETTINGS, json.dumps({"permissions": {"allow": [*BASE, "Bash(git push:*)"], "deny": render_deny(())}}))
+    repo.write(_SETTINGS, json.dumps({"permissions": {"allow": [*BASE, "Bash(git push:*)"]}}))
     repo.commit()
     assert _verdict(repo) is Verdict.FAILING
     assert not apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
-
-
-def test_the_plan_diff_carries_the_computed_deny_rules(repo: Repo) -> None:
-    repo.write(_SETTINGS, "{}\n")
-    repo.commit()
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    found = status.build(repo.root, repo.env, planned.run, planned.fixable)
-    assert "Bash(git diff *--output*)" in dict(found.diffs)[_ROW]
