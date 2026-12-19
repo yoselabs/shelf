@@ -8,7 +8,6 @@ Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file reade
 
 from __future__ import annotations
 
-import contextlib
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -530,18 +529,16 @@ def move_state(repo: Path) -> list[str]:
     if name == STATE_FILE:
         return []
     target = repo / STATE_FILE
-    try:
-        target.parent.mkdir()
-    except FileExistsError:
-        created = False
-    else:
-        created = True
+    created = not target.parent.exists()
+    target.parent.mkdir(exist_ok=True)
     try:
         (repo / name).rename(target)
-    except OSError:
+    except OSError as error:
         if created:
-            with contextlib.suppress(OSError):  # the rename's own error is the one the owner needs
+            try:
                 target.parent.rmdir()
+            except OSError as leftover:
+                raise error from leftover  # the rename's own error is the one the owner needs
         raise
     return [f"{name} -> {STATE_FILE}"]
 
