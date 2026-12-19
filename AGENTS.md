@@ -93,6 +93,7 @@ Need a consumer's type → the arrow is backwards.
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
 Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone. Verify with the repo's `just` recipes, never the tools raw (`uv run ruff`, `pyrefly`, `pytest`): a raw call skips the gate's receipts and its flags drift from the gate's.
+Search with `rg`, never `grep` or `find`. No `head` or `tail` on gate or test output without need.
 Read a file below when its trigger applies, not before.
 
 | file | read when |

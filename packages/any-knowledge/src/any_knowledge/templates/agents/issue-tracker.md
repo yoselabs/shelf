@@ -5,6 +5,12 @@ Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd
 - Never hand-edit `.beads/issues.jsonl`. Never `bd edit` (opens an editor).
 - `bd` tracks work only, never project memory (no `bd remember`).
 
+## Commands
+
+- Create: `bd create "<title>" --type bug|task|feature --acceptance "<criteria>"`. Claim: `bd update <id> --claim`. Close: `bd close <id> --reason "<what landed>"`.
+- Order: `bd dep add <blocked-id> <blocker-id> --type blocks`.
+- Found a bug, not fixing it now → create it, with criteria. Never leave it as chat.
+
 ## Not ready, three kinds (never collapse them)
 
 - Blocked by a bead → `bd dep add ... --type blocks`.
