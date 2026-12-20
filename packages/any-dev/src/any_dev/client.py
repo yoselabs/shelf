@@ -177,7 +177,7 @@ def _observe(layout: Layout) -> Status:
 
 
 def _probed(row: Row) -> Row:
-    if row.url is None or row.state not in {"up", "unresponsive", "down"}:
+    if row.url is None or row.ready is None or row.state not in {"up", "unresponsive", "down"}:
         return row
     health = probe_ready(port_of(row.url), row.ready)
     if health.status == "up":

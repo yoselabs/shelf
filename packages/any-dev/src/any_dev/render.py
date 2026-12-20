@@ -65,7 +65,8 @@ def _row(row: Row, width: int) -> str:
     if row.state != "up" and row.reason:
         shown += f" ({row.reason})"
     mark = "   <- open this" if row.primary else ""
-    return f"  {row.name:<{width}}  {row.url or '(no address yet)'}   {shown}{mark}"
+    address = row.url or ("no port" if row.ready is None else "(no address yet)")
+    return f"  {row.name:<{width}}  {address}   {shown}{mark}"
 
 
 def age_text(seconds: float) -> str:
