@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=b977ae55703ac3b8: never edit
+# rendered by `blueprint gate render` sha256=7ef0207cdc57db14: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -44,6 +44,13 @@ beads-lint:
     rc=0
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
+
+# What an agent runs before it reports a branch: the gate's quick steps (blueprint, lint-changed, arch, size, stdlib-shadow, scripts, arch-scans) at once, so a rule only the gate shows lands in
+# about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
+# own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
+[group('gate')]
+preflight:
+    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "arch-scans"
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
@@ -111,23 +118,26 @@ tools:
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml mise install --locked
 
 # The beads backlog as a live local web page (blueprint's tasks board): just tasks starts it once and opens the browser, just tasks-stop stops it.
-# Needs bd on PATH; a worktree reaches the main checkout's database through BEADS_DIR. Pid in .cache/tasks-board.pid, log in .cache/tasks-board.log.
-[arg('port', pattern='[0-9]+')]
+# The board binds its own port: a number stable per worktree path, or the next free one when taken (never a fixed one), so worktrees do not collide.
+# Needs bd on PATH; a worktree reaches the main checkout's database through BEADS_DIR. Pid in .cache/tasks-board.pid, url in .cache/tasks-board.url, log in .cache/tasks-board.log.
 [group('tasks')]
 [script]
-tasks port="3100":
+tasks:
     mkdir -p .cache
     if [ -f .cache/tasks-board.pid ] && kill -0 "$(cat .cache/tasks-board.pid)" 2>/dev/null; then
         echo "tasks board already running"
     else
-        nohup uv run python -I -m blueprint.tasks_board --port '{{ port }}' > .cache/tasks-board.log 2>&1 &
-        sleep 2
+        rm -f .cache/tasks-board.url
+        nohup uv run python -I -m blueprint.tasks_board > .cache/tasks-board.log 2>&1 &
+        for _ in $(seq 1 100); do [ -s .cache/tasks-board.url ] && break; sleep 0.1; done
     fi
-    echo "http://127.0.0.1:{{ port }}"
-    open "http://127.0.0.1:{{ port }}" 2>/dev/null || xdg-open "http://127.0.0.1:{{ port }}" 2>/dev/null || true
+    [ -s .cache/tasks-board.url ] || { echo "tasks board did not start, see .cache/tasks-board.log"; exit 1; }
+    url="$(cat .cache/tasks-board.url)"
+    echo "$url"
+    open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
 
-# Stops the tasks board that tasks started.
+# Stops the tasks board that tasks started in this worktree.
 [group('tasks')]
 [script]
 tasks-stop:
-    if [ -f .cache/tasks-board.pid ]; then kill "$(cat .cache/tasks-board.pid)" 2>/dev/null || true; rm -f .cache/tasks-board.pid; echo stopped; else echo "not running"; fi
+    if [ -f .cache/tasks-board.pid ]; then kill "$(cat .cache/tasks-board.pid)" 2>/dev/null || true; rm -f .cache/tasks-board.pid .cache/tasks-board.url; echo stopped; else echo "not running"; fi

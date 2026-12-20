@@ -125,6 +125,7 @@ class GateConfig:
     image_pin_contexts: tuple[str, ...] = ()
     image_pin_exempt: tuple[str, ...] = ()
     generated: tuple[Generated, ...] = ()
+    preflight: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -424,6 +425,7 @@ def _gate(t: Table) -> GateConfig:
             Generated(g.text("name"), g.text("command"), g.texts("outputs"), g.texts("reads"), g.texts("needs"))
             for g in t.tables("generated")
         ),
+        t.texts("preflight"),
     )
 
 
@@ -448,12 +450,8 @@ def _test_table(t: Table) -> TestConfig:
 def parse_tool(pyproject: object) -> tuple[ToolConfig, list[str]]:
     """The typed `[tool.blueprint]` of one parsed pyproject.toml and the dotted paths of its unknown keys."""
     t = Table(pyproject, "").table("tool").table("blueprint")
-    tool = ToolConfig(_gate(t.table("gate")), _test_table(t.table("test")), _verify(t.table("verify")), _waivers(t))
-    return tool, t.unknown()
-
-
-def _verify(t: Table) -> VerifyConfig:
-    return VerifyConfig(t.texts("pure-core"), t.texts("platforms"))
+    verify = VerifyConfig(*map(t.table("verify").texts, ("pure-core", "platforms")))
+    return ToolConfig(_gate(t.table("gate")), _test_table(t.table("test")), verify, _waivers(t)), t.unknown()
 
 
 def manifest(repo: Path) -> Path:

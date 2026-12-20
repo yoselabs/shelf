@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -54,11 +55,22 @@ SCANS: dict[str, Callable[[Path], list[str]]] = {
     "http-clients": _http_clients,
     "reads-mapped": _reads_mapped,
 }
+_WORKERS = 8  # the scans are CPU-bound and independent; more processes than this only fight the gate's other steps for the cores
+
+
+def _job(name: str, root: Path, unit: str) -> tuple[str, list[str]]:
+    """One unit of a scan, run in a worker process: a whole scan, or one `test_arch_*` module of `arch-rules`."""
+    return name, arch_tests.module_problems(root, unit) if unit else SCANS[name](root)
 
 
 def run(root: Path) -> dict[str, list[str]]:
-    """scan name -> its problems, for every scan that found any."""
-    found = {name: scan(root) for name, scan in SCANS.items()}
+    """scan name -> its problems, for every scan that found any. The scans run apart, one `test_arch_*` module of `arch-rules` each."""
+    units = [(name, root, "") for name in SCANS if name != "arch-rules"]
+    units += [("arch-rules", root, stem) for stem in arch_tests.modules(root)]
+    found: dict[str, list[str]] = {name: [] for name in SCANS}
+    with ProcessPoolExecutor(max_workers=min(_WORKERS, len(units))) as pool:
+        for name, problems in pool.map(_job, *zip(*units, strict=True)):
+            found[name] += problems
     return {name: problems for name, problems in found.items() if problems}
 
 

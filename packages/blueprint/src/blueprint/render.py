@@ -46,6 +46,7 @@ from blueprint import (
     workflows_gate,
     workspace_init,
 )
+from blueprint.errors import BlueprintError
 from blueprint.gate_graph import JUSTFILES
 from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
@@ -78,6 +79,8 @@ _WHOLE = {
     "typecheck": "typecheck-all",
 }
 _COMMON_STEPS = ("blueprint", "secrets")
+# The quick gate steps `just preflight` runs (a few seconds each), in gate order; a repo adds its own: `[tool.blueprint.gate] preflight`.
+_PREFLIGHT_STEPS = ("blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts")
 
 
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
@@ -166,6 +169,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         *settings.steps,
     ]
     steps = list(dict.fromkeys(steps))
+    quick = _preflight_steps(steps, settings)
     release = _release_gate(repo, settings)
     node_whole = node.whole if node else {}
     whole: list[str] = [_WHOLE.get(s, node_whole.get(s, s)) for s in steps] if release else []
@@ -173,6 +177,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     py_steps = [step for name, group in stack_parts if name == "python" for step in (*group, *(("arch",) if contracts else ()))]
     owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
+    base = base.replace("@PREFLIGHT_NAMES@", ", ".join(quick)).replace("@PREFLIGHT@", " ".join(f'"{s}"' for s in quick))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
     # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
     own = gate_graph.MINIMUM_VERSION.search(own_recipes.own_recipe_text(repo))
@@ -220,6 +225,14 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered_header.just_parts(rendered)
+
+
+def _preflight_steps(steps: list[str], settings: config.GateConfig) -> list[str]:
+    """The gate steps `just preflight` runs: the quick ones this gate has, then the repo's own (`[tool.blueprint.gate] preflight`)."""
+    if unknown := [name for name in settings.preflight if name not in steps]:
+        message = f"[tool.blueprint.gate] preflight names steps the gate does not run: {', '.join(unknown)}; its steps: {', '.join(steps)}"
+        raise BlueprintError(message)
+    return list(dict.fromkeys([*(s for s in _PREFLIGHT_STEPS if s in steps), *settings.preflight]))
 
 
 def _generated_inputs(entry: config.Generated) -> list[str]:

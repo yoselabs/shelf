@@ -73,7 +73,7 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 
 ## The tasks board
 
-The one beads UI blueprint gives every repo that has a `.beads` folder: a live local page (tree, board, filters) served by `python -m blueprint.tasks_board`. `just tasks` starts it and opens the browser, `just tasks-stop` stops it. Needs `bd` on PATH; a worktree reaches the main database through BEADS_DIR.
+The one beads UI blueprint gives every repo that has a `.beads` folder: a live local page (tree, board, filters) served by `python -m blueprint.tasks_board`. `just tasks` starts it and opens the browser, `just tasks-stop` stops it. The board binds its own port on 127.0.0.1: one stable per worktree path (21000-28999), the next free one when taken; the url is printed and kept in `.cache/tasks-board.url`. Needs `bd` on PATH; a worktree reaches the main database through BEADS_DIR.
 
 ## Verdicts
 

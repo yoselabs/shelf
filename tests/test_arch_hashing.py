@@ -24,6 +24,9 @@ _HASHLIB_IMPORTERS = {
     for key, reason in {
         "any-failure-fp/src/any_failure_fp/fingerprint.py": "legitimate: sha1 suffix of a cut fingerprint is a key; sha256 would change it",
         "anyembed/src/anyembed/testing.py": "legitimate: raw digest bytes seed a fake vector, not an identity",
+        "blueprint/src/blueprint/tasks_board/listen.py": (
+            "legitimate: sha256 of the worktree path picks a stable preferred port; stdlib-only, run as a bare module"
+        ),
         "blueprint/src/blueprint/report.py": "legitimate: sha256[:12] fingerprints stored in written reports; stdlib-only engine",
         "blueprint/src/blueprint/rendered_header.py": (
             "legitimate: shared sha256[:16] body header for rendered agent docs and just parts; stdlib-only engine"
