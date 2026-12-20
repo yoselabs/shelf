@@ -307,3 +307,11 @@ def test_case_variant_manifest_paths_are_a_refusal_not_a_crash(tmp_path: Path, m
     outcome = upgrade.pending(tmp_path, {"PATH": ""})
     assert isinstance(outcome, str)
     assert "duplicate file" in outcome
+
+
+def test_the_digest_names_the_content_not_the_disk_ids_of_the_files() -> None:
+    entries = supplied_entries()
+    snapshots = (("backend/pyproject.toml", b"a = 1\n"),)
+    first = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (1, 2, 3)),))
+    second = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (9, 8, 7)),))
+    assert first.digest == second.digest  # a file rewritten with the same content is the same plan (D8)

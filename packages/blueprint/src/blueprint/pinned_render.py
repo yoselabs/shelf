@@ -75,20 +75,37 @@ def _differences(stderr: str) -> list[str]:
     return rest[: rest.index("")] if "" in rest else rest
 
 
-def drift(repo: Path, env: Mapping[str, str]) -> list[str]:
+@dataclass(frozen=True)
+class Judged:
+    """What differs between the repo and its render, and why the pinned engine did not judge it ("" when it did or none is pinned)."""
+
+    lines: list[str]
+    fallback: str = ""
+
+
+def judge(repo: Path, env: Mapping[str, str]) -> Judged:
     """What differs between the repo and its render, as the pinned engine judges it (the gate's own verdict); the running engine's
-    when the repo pins no blueprint, or the pinned one cannot answer (said on stderr: the verdict is then not the gate's)."""
+    when the repo pins no blueprint, or the pinned one cannot answer: then `fallback` says why, for the plan's State line, and stderr
+    says it too (the verdict is then not the gate's)."""
     argv = command(repo)
     if argv is None:
-        return render.drift(repo)
+        return Judged(render.drift(repo))
     try:
         done = run_check((*argv, "--check"), cwd=repo, env=upgrade_steps.process_environment(env))
     except (OSError, subprocess.TimeoutExpired) as error:
-        sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render ({error}); judged with the running engine\n")
-        return render.drift(repo)
+        return _fallback(repo, str(error))
     if done.code == 0:
-        return []
+        return Judged([])
     if found := _differences(done.stderr):
-        return found
-    sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render (exit {done.code}); judged with the running engine\n")
-    return render.drift(repo)
+        return Judged(found)
+    return _fallback(repo, f"exit {done.code}")
+
+
+def _fallback(repo: Path, why: str) -> Judged:
+    sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render ({why}); judged with the running engine\n")
+    return Judged(render.drift(repo), why)
+
+
+def drift(repo: Path, env: Mapping[str, str]) -> list[str]:
+    """The drift lines of `judge`."""
+    return judge(repo, env).lines

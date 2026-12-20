@@ -197,6 +197,20 @@ def test_a_pinned_engine_that_cannot_answer_is_said_and_the_running_engine_judge
     assert "pinned blueprint could not judge the render (exit 7)" in capsys.readouterr().err
 
 
+def test_the_fallback_to_the_running_engine_is_named_in_the_plans_state_line(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D19: a verdict that is not the gate's must not hide on stderr (the Run 3 failure with no visible cause)."""
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    (repo.bin_dir / "uv").write_text("#!/bin/sh\nexit 7\n")
+    first = status.text(_plan(repo)).splitlines()[0]
+    assert first.startswith("State: ")
+    assert "judged by the running engine, not the pinned one: exit 7" in first
+
+
+def test_a_pinned_engine_that_answers_leaves_the_state_line_plain(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    assert "running engine" not in status.text(_plan(repo)).splitlines()[0]
+
+
 def test_a_failed_apply_says_what_failed_and_prints_none_of_what_it_had_done(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

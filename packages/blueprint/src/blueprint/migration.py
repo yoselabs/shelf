@@ -87,8 +87,7 @@ class MigrationPlan:
         }
         if self.file_snapshots:
             payload["file_snapshots"] = [(path, data.hex()) for path, data in self.file_snapshots]
-        if self.file_identities:
-            payload["file_identities"] = self.file_identities
+        # file_identities are not in the digest: they guard one run against a swapped file (migration_apply), they never name the plan.
         if self.policy:
             payload["policy"] = self.policy
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

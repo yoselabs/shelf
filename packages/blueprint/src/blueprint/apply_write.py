@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import apply as row_fixes
@@ -18,6 +19,28 @@ from blueprint.errors import BlueprintError
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Applied:
+    """What `write_plan` did: the exit it asks for, whether any file was written (False: all put back), the red fresh-clone gate."""
+
+    code: int
+    written: bool
+    gate_red: str = ""
+
+
+def closing(applied: Applied, left: int) -> str:
+    """The last line of an apply, always one of: nothing written, applied with nothing left, applied with N rows left (D18)."""
+    if not applied.written:
+        return "apply: nothing written"
+    left += bool(applied.gate_red)
+    if applied.code and not left:
+        left = 1
+    if not left:
+        return "apply: applied, nothing left"
+    why = f"; the fresh clone's gate is red: {applied.gate_red}" if applied.gate_red else ""
+    return f"apply: applied, {left} rows left{why}"
 
 
 def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], said: list[str], noted: receipt_record.Recorder) -> int:
@@ -78,15 +101,16 @@ def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float],
     return 0
 
 
-def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> int:
-    """The one verification: the full audit of the finished repo. Red rows are the report, not a failure of the apply (the bare
-    report that follows sets the exit); 0, or 1 when the audit itself could not run."""
+def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> tuple[int, str]:
+    """The one verification: the full audit of the finished repo, its clean-clone gate run once on the working tree. Red rows are the
+    report (the bare report that follows sets the exit), except a red gate in the fresh clone, which fails the apply (D18).
+    (0, why the gate is red or ""), or (1, "") when the audit itself could not run."""
     try:
         with progress.stage("verify", sys.stderr, ledger):
             found = verification.once(repo, env)
     except BlueprintError as error:
         sys.stderr.write(f"apply: verification could not run: {error}\n")
-        return 1
+        return 1, ""
     said.append(
         f"apply: {verification.summary(found)}\n"
         f"apply: failing rows after verification: {verification.failing_rows(found)}\n"
@@ -95,11 +119,11 @@ def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], s
     )
     if clone := verification.clone_line(found):
         said.append(f"apply: verify: {clone}")
-    return 0
+    return 0, verification.red_gate(found)
 
 
-def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> int:
-    """The writes of a plan, then one verification. 0, or the first non-zero exit.
+def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
+    """The writes of a plan, then one verification. The exit is 0, or the first non-zero; a red fresh-clone gate makes it 1.
 
     One transaction: a failed stage puts every file back as it was. A row fix that fails keeps what the stages before it wrote, as it
     always did; its own message says so. A failed apply says only what failed and that it is back, never what it had done
@@ -112,18 +136,19 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
     try:
         if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
             held.restore()
-            return failed
+            return Applied(failed, written=False)
         with progress.stage("row fixes", sys.stderr, ledger):
             fixes = _run_fixes(repo, env, diffs, said, noted)
         if rendered := _render_pinned(repo, env, ledger, said, noted):
             held.restore()
-            return rendered
+            return Applied(rendered, written=False)
         noted.finish()  # before the verification: it judges the repo the owner is left with, the receipt included
-        if unverified := _verify_once(repo, env, ledger, said):
+        unverified, red = _verify_once(repo, env, ledger, said)
+        if unverified:
             held.restore()
-            return unverified
+            return Applied(unverified, written=False)
     except BaseException:
         held.restore()
         raise
     sys.stdout.write("".join(said))
-    return fixes
+    return Applied(fixes or int(bool(red)), written=True, gate_red=red)

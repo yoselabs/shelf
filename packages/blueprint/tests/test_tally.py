@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import report, status, tally
-from blueprint.model import REGISTRY, Finding, check, failing, not_checked, passing
-from blueprint.runner import run
+from blueprint.model import REGISTRY, Finding, FixedBy, Profile, Verdict, check, failing, not_checked, passing
+from blueprint.runner import Row, Run, run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -90,3 +90,29 @@ def test_machine_rows_are_counted_apart_from_the_repo(repo: Repo, scratch_concer
     assert len(ours) == 3
     line = tally.line(replace(result, rows=ours, skipped_audit=0))
     assert line == "1 pass, 0 fail, 0 not run; this machine, not counted above: 1 pass, 1 fail"
+
+
+def _machine_row(row_id: str, fixed_by: FixedBy, verdict: Verdict = Verdict.FAILING) -> Row:
+    return Row(row_id, "machine", "s", verdict, True, False, "e", "", fixed_by)
+
+
+@pytest.mark.parametrize(
+    ("row_id", "fixed_by", "code"),
+    [
+        ("gate.clean-clone", FixedBy.OWNER, 0),  # over budget: the box's load, no repo change fixes it
+        ("gate.clean-clone", FixedBy.AGENT, 1),  # a fresh clone that fails the gate: a repo change fixes it
+        ("stack.pytest-temp-base", FixedBy.AGENT, 0),  # this machine's temp dir
+        ("stack.tools-installed", FixedBy.AGENT, 1),  # a missing tool: `blueprint apply` fixes it
+    ],
+)
+def test_a_machine_row_fails_the_exit_code_only_when_a_repo_change_or_apply_fixes_it(row_id: str, fixed_by: FixedBy, code: int) -> None:
+    run_ = Run(Profile("application", (), (), (), None), "h", (_machine_row(row_id, fixed_by),), ())
+    assert run_.exit_code == code
+    assert tally.fails_exit(run_.rows[0]) is bool(code)
+
+
+def test_a_notice_only_machine_row_leaves_the_state_current(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", "")
+    row = _machine_row("stack.pytest-temp-base", FixedBy.AGENT)
+    found = status.build(repo.root, repo.env, Run(Profile("application", (), (), (), None), "h", (row,), ()))
+    assert found.state != "failing"
