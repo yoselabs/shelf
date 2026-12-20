@@ -66,3 +66,14 @@ def test_a_repeatable_flag_keeps_accepting_repeats() -> None:
 
 def test_a_flag_given_once_is_not_a_repeat() -> None:
     assert _flat().parse(["put", "--file", "f", "--view", "b"]).call() == ("f", False, "b")
+
+
+def dump(*, json_: bool = False, all_: bool = False, type_: str = "x", dry_run: bool = False) -> tuple[bool, bool, str, bool]:
+    """Names that dodge a Python keyword or builtin with a trailing underscore."""
+    return json_, all_, type_, dry_run
+
+
+def test_a_trailing_underscore_is_not_part_of_the_flag_name() -> None:
+    cli = VerbCli({"dump": dump})
+    assert {s.dest: s.flag for s in cli.specs("dump")} == {"json_": "--json", "all_": "--all", "type_": "--type", "dry_run": "--dry-run"}
+    assert cli.parse(["dump", "--json", "--all", "--type", "y", "--dry-run"]).call() == (True, True, "y", True)

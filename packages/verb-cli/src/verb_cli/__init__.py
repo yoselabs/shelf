@@ -150,7 +150,7 @@ def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bo
             many = many or meta is MANY
     base = _strip_optional(ann)
     help_text = help_text or _type_label(base)
-    flag = f"--{(alias or pname).replace('_', '-')}"
+    flag = f"--{(alias or pname.rstrip('_')).replace('_', '-')}"  # `json_` dodges a builtin: the flag is `--json`
     is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
     return flag, base, not is_scalar, help_text, positional, many
 
