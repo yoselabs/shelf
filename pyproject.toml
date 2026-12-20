@@ -57,6 +57,8 @@ any-lease = { workspace = true }
 any-work = { workspace = true }
 # any-supervise composes atomic-io, child-env, process-lock and stream-proc.
 any-supervise = { workspace = true }
+# any-dev composes async-scope, content-digest and stream-proc.
+any-dev = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
 content-digest = { workspace = true }
@@ -388,6 +390,7 @@ testpaths = [
     "packages/any-failure-fp/tests",
     "packages/any-work/tests",
     "packages/any-supervise/tests",
+    "packages/any-dev/tests",
     "packages/any-shell-policy/tests",
     "packages/any-net/tests",
     "packages/any-clock/tests",
@@ -526,6 +529,7 @@ root_packages = [
     "any_failure_fp",
     "any_work",
     "any_supervise",
+    "any_dev",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -649,6 +653,7 @@ source_modules = [
     "any_failure_fp",
     "any_work",
     "any_supervise",
+    "any_dev",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -774,6 +779,7 @@ modules = [
     "any_failure_fp",
     "any_work",
     "any_supervise",
+    "any_dev",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -918,6 +924,9 @@ ignore_imports = [
     "any_supervise.orphans -> stream_proc",
     "any_supervise.fleet -> stream_proc.capture",
     "any_supervise.store -> atomic_io",
+    "any_dev.ports -> content_digest",
+    "any_dev.hold -> async_scope.asgi",
+    "any_dev.handoff -> stream_proc",
     "any_yaml -> yaml_merge",
     "any_yaml.write -> yaml_merge",
     "any_yaml.write -> atomic_io",
