@@ -101,3 +101,30 @@ Source: shelf origin/main f7f079145271318fb379eb3f3a3acc9457b0b2a9 (PRs 540-542)
 - `mise trust` on `.config/mise.toml` (done on scratch clones only).
 - layout.service-structure, stack.hidden-files, framework.vite.tests (vitest vs waiver).
 - Frontend snapshot drift gone in this run: no consumer action pending.
+
+## Run 5 (2026-12-19)
+
+Blueprint: shelf origin/main 011366219382 (PR 544). Fresh `git clone --no-hardlinks` of fda-docs-agent HEAD 3ba15e1 into scratchpad `proof5-a`; real repo untouched. Launcher: `sh skills/blueprint/trust-first uv run blueprint`.
+Owner decision used: `mise trust --yes` on the clone only.
+
+| step | result | wall |
+|---|---|---|
+| 1 bare | State stale; plan: parts, 4 legacy reconciles, pins, 3 row fixes (hooks.entry-is-the-recipe, agents.workspace-init-hook, agents.read-only-allowlist); owner 3; `106 pass, 3 fail, 19 not run`; digest f3a4dab6f4c1; exit 1 | 46 s |
+| 2 apply --approve f3a4dab6f4c1 | wrote 9 files, 4 legacy parts reconciled (shell.just deleted), 3 row fixes applied, rendered with pin; exit 1 (3 owner rows still fail) | 636 s |
+| 3 bare | State failing, plan "nothing to write", owner 3; `106 pass, 3 fail`; gate.recipe-calls and hooks.entry-is-the-recipe gone | 11 s |
+| 4 apply again | `nothing to write`; porcelain md5 and content hash identical before/after | 11 s |
+| 5 `just check` (bg, bare) | exit 0; 16 ok 1 skipped, gate 105 s (backend:test 105 s) | ~110 s |
+
+Step 2 stage seconds: audit 41, plan 12, reconcile legacy parts 10, shelf pins 11, write files 9, row fixes 10, render 1, verify 541. Verify = two passes (clone: clone 2, trust 0, install 1, uv sync 1, bd bootstrap 4, check 256 pass; working tree snapshot: same stages, check 253 pass). Neither pass prints a reason, only "stage ...: pass Ns" lines.
+
+Hook entry change (.config/pre-commit-config.yaml pre-push): `uv run --frozen --project backend python -m gate_runner pre-push --gate check -- just check` became `uv run --project backend python -m gate_runner pre-push --gate check -- uv run --project backend just check`. It LOST `--frozen` (the other hook, `blueprint gate hook`, line 59, keeps it). SessionStart workspace-init hook and read-only allowlist written to .claude/settings.json.
+
+Remaining rows after step 3: layout.service-structure (owner), stack.hidden-files (owner), framework.vite.tests (owner, unproven-standard). Apply's own verification also listed failures not in the bare plan: gate.hooks-installed, backlog.sync-remote, layout.exceptions-confirmed (9 overrides decided_by not "owner"); bare counts these among the 3 fail / waiver rows differently.
+
+### Defects
+- D1 (hooks.entry-is-the-recipe fix): rewritten pre-push entry drops `--frozen` from the gate_runner `uv run`, so a pre-push can mutate backend/uv.lock; fix: keep `--frozen` in the template.
+- D2 (verify): two ~255 s passes, 541 s of 636 s; neither says why two (clone vs working tree) nor why serial. Fix: print reason, run in parallel or skip the second when tree equals HEAD plus the plan's files.
+- D3 (apply verification summary vs bare): apply reports 6 failing rows (gate.hooks-installed, backlog.sync-remote, layout.exceptions-confirmed, ...) that the following bare plan does not list as owner rows; bare says 3 fail. Fix: one row set for both.
+- D4: apply exits 1 after a fully successful write because owner rows remain; ok by design but the final line should say "applied; 3 owner rows left".
+
+Verdict: apply+gate green and idempotent; not compliant until 3 owner rows (and D1) are settled.
