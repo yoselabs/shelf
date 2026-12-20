@@ -10,6 +10,7 @@ import dataclasses
 import os
 import shutil
 import subprocess
+import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
@@ -142,7 +143,13 @@ def test_the_autofix_a_red_lint_prints_names_the_config_file_too(repo: Repo, cap
 
 
 def _real_biome() -> str | None:
-    return os.environ.get("BLUEPRINT_REAL_BIOME") or shutil.which("biome")
+    """A Biome that starts from a plain folder: a version-manager shim with no version selected there is not one."""
+    found = os.environ.get("BLUEPRINT_REAL_BIOME") or shutil.which("biome")
+    if found is None:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        started = subprocess.run([found, "--version"], cwd=folder, capture_output=True, check=False, timeout=60)
+    return found if started.returncode == 0 else None
 
 
 @pytest.mark.skipif(
