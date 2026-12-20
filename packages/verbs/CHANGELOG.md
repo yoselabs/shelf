@@ -4,6 +4,11 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.7.0
+
+- changed: the CLI refuses an abbreviated flag (`--prev` for `--preview`) and a single-value flag given twice (shared ones too), both exit 2 (was: the abbreviation ran, the last value won, the first for a shared one); MCP and API unchanged
+- requires: `verb-cli>=0.10`
+
 ## 0.6.0
 
 - new: `verbs.Outcome(exit_code, output)`: the CLI prints `output` (nothing when empty) and exits with `exit_code`; MCP and the API send both fields; MCP advertises its output schema (every other verb still has none); `Reply(Outcome, exit_code=)` keeps the `Reply` code on the CLI

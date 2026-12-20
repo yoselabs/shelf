@@ -28,10 +28,10 @@ import typing
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 
 class _Positional:
@@ -150,7 +150,7 @@ def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bo
             many = many or meta is MANY
     base = _strip_optional(ann)
     help_text = help_text or _type_label(base)
-    flag = f"--{(alias or pname).replace('_', '-')}"
+    flag = f"--{(alias or pname.rstrip('_')).replace('_', '-')}"  # `json_` dodges a builtin: the flag is `--json`
     is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
     return flag, base, not is_scalar, help_text, positional, many
 
@@ -259,6 +259,24 @@ def _add_positional(parser: argparse.ArgumentParser, spec: FlagSpec) -> None:
     parser.add_argument(spec.dest, **kwargs)
 
 
+class _OnceAction(argparse.Action):
+    """Store the value of a single-value flag; a second ``--flag`` on one command line is a usage error, not a silent overwrite."""
+
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        given: set[str] = getattr(namespace, "_given_once", None) or set()
+        if self.dest in given:
+            parser.error(f"{option_string or self.dest} was given twice")
+        namespace._given_once = given | {self.dest}  # noqa: SLF001
+        setattr(namespace, self.dest, values)
+
+
 def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
     """Add one argument per spec to ``parser``."""
     for spec in specs:
@@ -283,11 +301,14 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
         elif spec.needs_json:
             # No default here: a flag left out is left out of the call, so the function's
             # own default applies, and a default is never decoded as JSON.
-            parser.add_argument(spec.flag, dest=spec.dest, default=None, required=spec.required, help=help_text(spec.help))
+            parser.add_argument(
+                spec.flag, dest=spec.dest, action=_OnceAction, default=None, required=spec.required, help=help_text(spec.help)
+            )
         else:
             parser.add_argument(
                 spec.flag,
                 dest=spec.dest,
+                action=_OnceAction,
                 type=_converter(spec),
                 choices=spec.choices,
                 default=spec.default,

@@ -51,6 +51,11 @@ class _Parser(argparse.ArgumentParser):
 
     _mixing = False
 
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        """Abbreviations are refused on every parser of the tree (``--prev`` never runs ``--preview``); subparsers inherit this class."""
+        kwargs.setdefault("allow_abbrev", False)
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+
     @override
     def parse_known_args(  # type: ignore[override]
         self, args: Sequence[str] | None = None, namespace: argparse.Namespace | None = None
