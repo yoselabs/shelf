@@ -364,10 +364,10 @@ def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
 def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     legacy_applied: _Applied, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; with only a blocked pin left, nothing is to write."""
+    """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; an unconverged pin alone writes nothing."""
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     assert legacy_applied.done.returncode in {0, 1}
-    monkeypatch.setattr(upgrade, "pending", lambda *_args: "blocked entry pyproject.toml: a dependency was removed")
+    monkeypatch.setattr(upgrade, "pending", lambda *_args: "nothing to migrate, but NOT converged: a reason")
     capsys.readouterr()
     assert status.apply(repo.root, repo.env, _build(repo).digest) in {0, 1}
     out = capsys.readouterr()

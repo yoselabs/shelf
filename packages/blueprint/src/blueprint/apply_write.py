@@ -143,6 +143,10 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
             held.restore()
             return Applied(rendered, written=False)
         noted.finish()  # before the verification: it judges the repo the owner is left with, the receipt included
+        if wrong := noted.disagreeing():
+            sys.stderr.write(f"apply: the receipt does not match the bytes on disk for {', '.join(wrong)}; nothing is kept\n")
+            held.restore()
+            return Applied(1, written=False)
         unverified, red = _verify_once(repo, env, ledger, said)
         if unverified:
             held.restore()

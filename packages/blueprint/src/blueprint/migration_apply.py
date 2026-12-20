@@ -6,6 +6,7 @@ import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import pin_blockers
 from blueprint import plan as planning
 from blueprint.migration_snapshot import PrepareError, read_snapshot, supports
 from blueprint.snapshot_patch import PatchError, edits_from_entries, patch
@@ -19,8 +20,7 @@ def _group(plan: MigrationPlan) -> dict[str, list[Entry]]:
     grouped: dict[str, list[Entry]] = {}
     for entry in plan.entries:
         if entry.status == "blocked":
-            message = f"blocked entry {entry.id}: {entry.reason}"
-            raise PrepareError(message)
+            raise PrepareError(pin_blockers.message(plan.entries))
         if entry.kind == "decision":
             message = f"unresolved decision {entry.decision_id}: {entry.reason}"
             raise PrepareError(message)
