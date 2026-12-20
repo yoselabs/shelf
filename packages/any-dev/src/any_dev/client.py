@@ -13,7 +13,7 @@ from child_env import build_env
 from process_lock import probe
 from stream_proc import alive, spawn_detached, stop_pid
 
-from any_dev import requests
+from any_dev import index, requests
 from any_dev.errors import DevError
 from any_dev.layout import Layout, tail_lines
 from any_dev.orphans import reap_orphans
@@ -46,6 +46,7 @@ class Status:
     live: bool
     record: Record | None
     services: tuple[Row, ...]
+    index_problem: str | None = None  # set by `up` when the session could not be put in the user's index
 
     @property
     def ok(self) -> bool:
@@ -56,10 +57,15 @@ class Status:
 def status(root: Path) -> Status:
     """The session of worktree ``root``; asking counts as use (the idle clock restarts)."""
     layout = Layout(root)
-    seen = _observe(layout)
+    seen = observe(root)
     if seen.live:
         layout.touch()
     return seen
+
+
+def observe(root: Path) -> Status:
+    """The session of worktree ``root`` as :func:`status` reports it, but looking does not count as use: the idle clock is left alone."""
+    return _observe(Layout(root))
 
 
 def up(root: Path, env: Mapping[str, str], *, max_idle: float = IDLE_S) -> Status:
@@ -74,7 +80,7 @@ def up(root: Path, env: Mapping[str, str], *, max_idle: float = IDLE_S) -> Statu
     seen = _observe(layout)
     if seen.live and seen.record is not None and seen.record.state == UP:
         layout.touch()
-        return seen
+        return _indexed(seen, env)
     deadline = time.monotonic() + BEFORE_TIMEOUT + sum(s.start_timeout for s in spec.services) + 15.0
     names = tuple(name for s in spec.services for name in s.env_pass)
     spawned: Detached | None = None
@@ -82,7 +88,7 @@ def up(root: Path, env: Mapping[str, str], *, max_idle: float = IDLE_S) -> Statu
         held = probe(layout.lock).held
         seen = _observe(layout)
         if seen.record is not None and seen.record.state != STARTING and (seen.live or _is_spawned(seen.record, spawned)):
-            return seen
+            return _indexed(seen, env)
         if spawned is None and not held:
             layout.supervisor_log.unlink(missing_ok=True)
             argv = [sys.executable, "-m", "any_dev", "supervise", "--root", str(layout.root), "--max-idle", str(max_idle)]
@@ -128,6 +134,13 @@ def restart(root: Path, service: str) -> None:
     if answer["ok"] is not True:
         msg = f"restart {service} failed: {answer['reason']}"
         raise SessionError(msg)
+
+
+def _indexed(seen: Status, env: Mapping[str, str]) -> Status:
+    """Put a live session in the user's index (again: a pointer deleted or never written comes back); a refusal is carried, not raised."""
+    if not seen.live or seen.record is None:
+        return seen
+    return replace(seen, index_problem=index.register(env, seen.record))
 
 
 def _stop_supervisor(layout: Layout, holder: Holder | None) -> None:
