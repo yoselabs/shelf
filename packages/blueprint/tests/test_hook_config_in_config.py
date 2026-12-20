@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint import hook_config
 from blueprint.gate_graph import HOOK_RUN
 from blueprint.model import Verdict
@@ -188,7 +188,7 @@ def _push(repo: Repo, env: dict[str, str]) -> None:
     subprocess.run(["git", "push", "-q", "origin", "main"], cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
 
 
-@pytest.mark.skipif(shutil.which("prek") is None, reason="prek is not installed")
+@pytest.mark.skipif(runnable_tool("prek") is None, reason="prek does not start in a plain folder here")
 @pytest.mark.parametrize(("types", "runs"), [("[pre-commit]", False), ("[pre-commit, pre-push]", True)])
 def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, tmp_path: Path, types: str, runs: bool) -> None:
     # Contract with real prek and git: the rows read the config and the installed shims; this proves what they read is what a

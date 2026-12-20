@@ -1,0 +1,10 @@
+seq = 232
+date = "2026-12-20"
+event = "delivery"
+software = "any-proc"
+release = "any-proc-v0.8.0"
+actor = "shelf"
+consumer = "shelf"
+verdict = ""
+cost = ""
+note = "any_proc.testing.runnable_tool(name, timeout=10.0): a host tool that starts `--version` from an empty folder, else None; replaces three hand-written probes (any-dev pnpm and node, blueprint real Biome) that failed only where a mise shim had no version selected (shelf-81y4.23)."
