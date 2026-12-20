@@ -1995,7 +1995,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.43.13"
+version = "0.44.0"
 source = { editable = "packages/blueprint" }
 
 [package.dev-dependencies]
