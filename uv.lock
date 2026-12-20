@@ -499,10 +499,11 @@ dev = [
 
 [[package]]
 name = "any-dev"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/any-dev" }
 dependencies = [
     { name = "any-proc" },
+    { name = "app-dirs" },
     { name = "async-scope" },
     { name = "atomic-io" },
     { name = "child-env" },
@@ -522,6 +523,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "any-proc", editable = "packages/any-proc" },
+    { name = "app-dirs", editable = "packages/app-dirs" },
     { name = "async-scope", editable = "packages/async-scope" },
     { name = "atomic-io", editable = "packages/atomic-io" },
     { name = "child-env", editable = "packages/child-env" },
