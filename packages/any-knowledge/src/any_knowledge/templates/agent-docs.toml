@@ -1,4 +1,5 @@
 required = [
+    "agent-briefs",
     "architecture",
     "compose",
     "constitution",

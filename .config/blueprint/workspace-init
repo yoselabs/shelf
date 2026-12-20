@@ -44,7 +44,7 @@ uv_folder='.'
 
 # The marker lives in this worktree's own git dir: never committed, never shared with a sibling worktree.
 marker=$(git rev-parse --git-path blueprint-workspace-init)
-inputs="$mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
+inputs=".config/blueprint/workspace-init $mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
 stamp=$(for f in $inputs; do [ -f "$f" ] && cat "$f"; done | cksum)
 bead_db=0
 [ -d .beads/embeddeddolt ] && bead_db=1
@@ -94,6 +94,14 @@ fi
 # 4. The backlog: bd refuses a .beads folder others can read, and its database is pulled from refs/dolt/data, not cloned.
 if [ -f .beads/config.yaml ]; then
     chmod 700 .beads
+    # bd's dolt remote keeps a branch there that every bd push rewrites; a fetch of it races a concurrent fetch ("incorrect old
+    # value provided"), and nothing reads it. The refspec lives in the shared git config, so every worktree of the clone inherits it.
+    for remote in $(git remote); do
+        if git config --get-all "remote.$remote.fetch" | grep -qxF "+refs/heads/*:refs/remotes/$remote/*" &&
+            ! git config --get-all "remote.$remote.fetch" | grep -qxF '^refs/heads/__dolt_remote_info__'; then
+            git config --add "remote.$remote.fetch" '^refs/heads/__dolt_remote_info__'
+        fi
+    done
     if [ ! -d .beads/embeddeddolt ]; then
         stage "bd bootstrap" env BD_DISABLE_METRICS=1 bd bootstrap --yes
     fi
