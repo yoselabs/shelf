@@ -44,6 +44,11 @@ def _txn_entries(repo: Path) -> dict[str, str] | None:
     return {entry[_ENTRY_PREFIX:]: entry[:2] for entry in entries}
 
 
+def changed_files(repo: Path) -> dict[str, str] | None:
+    """Path -> two-letter git status of every file that differs from HEAD or is untracked; None outside a git repo."""
+    return _txn_entries(repo)
+
+
 def _txn_hold(repo: Path, name: str) -> _Held | None:
     """The file as it is; None for a link or a folder, which apply never writes and rollback never touches."""
     path = repo / name

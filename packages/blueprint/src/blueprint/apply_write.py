@@ -12,7 +12,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import apply as row_fixes
-from blueprint import apply_transaction, init, pinned_render, progress, reconcile, upgrade, verification
+from blueprint import apply_transaction, init, pinned_render, progress, receipt_record, reconcile, upgrade, verification
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
@@ -20,22 +20,26 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], said: list[str]) -> int:
+def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], said: list[str], noted: receipt_record.Recorder) -> int:
     """Run each row's install fix the plan listed; 1 at the first that was not made."""
     for row_id in diffs:
         fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
+        noted.mark(row_id)
         said.append(f"apply: {row_id}: {fixed.message}\n")
         if not fixed.applied:
             return 1
     return 0
 
 
-def _write_stages(repo: Path, env: Mapping[str, str], taken: frozenset[str], ledger: dict[str, float], said: list[str]) -> int:
+def _write_stages(
+    repo: Path, env: Mapping[str, str], taken: frozenset[str], ledger: dict[str, float], said: list[str], *, noted: receipt_record.Recorder
+) -> int:
     """Legacy parts, shelf pins, files; each prints its progress line on stderr. 0, or the first non-zero exit. What it did goes to
     `said`, to be printed only when the apply holds."""
     err = sys.stderr
     with progress.stage("reconcile legacy parts", err, ledger):
         legacy = reconcile.remove(repo, list(reconcile.candidates(repo)))
+    noted.mark("reconcile.legacy-parts")
     said.extend(f"apply: reconciled legacy part {name} (git HEAD keeps the old copy)\n" for name in legacy)
     pins = upgrade.pending(repo, env)
     published = False
@@ -43,12 +47,14 @@ def _write_stages(repo: Path, env: Mapping[str, str], taken: frozenset[str], led
         migrated = io.StringIO()
         with progress.stage("shelf pins", err, ledger), contextlib.redirect_stdout(migrated):
             moved = upgrade.command(repo, pins[0], as_json=False, no_git_check=False, env=env, verify=verification.skipped)
+        noted.mark("upgrade.shelf-pins")
         if moved:
             return moved
         said.append(migrated.getvalue())  # its "wrote ..." lines are true only if the whole apply holds
         published = True
     with progress.stage("write files", err, ledger):
         written = init.write_plan(repo, env, taken, None)
+    noted.mark("init.write-files")
     if isinstance(written, int):
         return written
     if written:
@@ -58,7 +64,7 @@ def _write_stages(repo: Path, env: Mapping[str, str], taken: frozenset[str], led
     return 0
 
 
-def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> int:
+def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str], noted: receipt_record.Recorder) -> int:
     """The last write: the render of the blueprint the repo pins. 0, or 1 with the command to run by hand."""
     try:
         with progress.stage("render with the pinned blueprint", sys.stderr, ledger):
@@ -66,6 +72,7 @@ def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float],
     except BlueprintError as error:
         sys.stderr.write(f"apply: the pinned blueprint could not render: {error}\n")
         return 1
+    noted.mark("render.pinned-blueprint")
     if ran is not None:
         said.append(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
     return 0
@@ -101,15 +108,17 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
     """
     held = apply_transaction.Transaction.begin(repo)
     said: list[str] = []
+    noted = receipt_record.Recorder.begin(repo)
     try:
-        if failed := _write_stages(repo, env, taken, ledger, said):
+        if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
             held.restore()
             return failed
         with progress.stage("row fixes", sys.stderr, ledger):
-            fixes = _run_fixes(repo, env, diffs, said)
-        if rendered := _render_pinned(repo, env, ledger, said):
+            fixes = _run_fixes(repo, env, diffs, said, noted)
+        if rendered := _render_pinned(repo, env, ledger, said, noted):
             held.restore()
             return rendered
+        noted.finish()  # before the verification: it judges the repo the owner is left with, the receipt included
         if unverified := _verify_once(repo, env, ledger, said):
             held.restore()
             return unverified

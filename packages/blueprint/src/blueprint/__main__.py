@@ -2,6 +2,7 @@
 
   blueprint         (no verb) the state, what was detected, the plan and what did not run; writes nothing
   blueprint apply   write the plan: `--approve DIGEST` (the digest `blueprint` printed); stops if the plan changed since
+  blueprint classify  which files apply wrote and which lines are generated, edited by hand or set, from the receipt
   blueprint relay   the block a run ends with, to paste into a shelf session
   blueprint gate    the steps of `just check` (guard, mise_trust, preset, render, test): the justfile and the git hooks
                     call them; you rarely type one
@@ -35,6 +36,7 @@ from blueprint import (
     mise_trust,
     preset,
     ratchet,
+    receipt_report,
     relay,
     render,
     report,
@@ -73,6 +75,11 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     app = sub.add_parser("apply", help="write the plan `blueprint` printed: --approve DIGEST (it stops if the plan changed since)")
     app.add_argument("--approve", metavar="DIGEST", required=True, help="the digest `blueprint` printed")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    cls = sub.add_parser(
+        "classify", help="list the files apply wrote (the receipt) as current, stale, edited or deleted, and the lines by owner"
+    )
+    cls.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    cls.add_argument("--json", action="store_true", dest="as_json", help="print JSON")
     rly = sub.add_parser("relay", help="print the block a run ends with, for a shelf session (needs the run's filled-in answers)")
     rly.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rly.add_argument("--bead", action="append", default=[], metavar="ID=TITLE", help="a bead filed in the shelf (repeat)")
@@ -114,7 +121,7 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,relay,gate}")
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,gate}")
     _verb_parsers(sub)
     gate = sub.add_parser(
         "gate",
@@ -218,6 +225,11 @@ def _bare(args: argparse.Namespace) -> int:
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
     return status.apply(root, os.environ, args.approve)
+
+
+def _classify(args: argparse.Namespace) -> int:
+    root, _ = locate(args.repo.expanduser(), os.environ)
+    return receipt_report.command(root, os.environ, as_json=args.as_json)
 
 
 def _relay(args: argparse.Namespace) -> int:
@@ -357,7 +369,7 @@ _GATE_STEPS = {
 
 
 # The verbs with one handler each; `check` and `init` stay in `main`.
-_VERBS = {"apply": _apply_verb, "relay": _relay}
+_VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay}
 
 
 if __name__ == "__main__":
