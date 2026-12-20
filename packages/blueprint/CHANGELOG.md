@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A renamed shelf package moves in one apply (shelf-nbmm.196): the source key, the dependency string and the `packages/` folder are approvable edits the rename map derives, and every import of the old module (`settings_base` -> `layered_config.env`) moves by its module name alone (rows `stack.shelf-renamed-imports`, fixed by apply; `stack.shelf-renamed-imports-by-hand` for a submodule or string site, which blocks the pin move with `file:line` steps).
+- New row `gate.test-reads-match` (shelf-nbmm.197): names each test-unit `reads` glob that matches no tracked file below its module folder, with the glob that would match.
+
 ## 0.44.1
 
 - Fixes found by the real fda-docs-agent and ogy upgrades (corpus diff against 0.44.0: no row moves from passing to failing; `stack.shelf-sources` reads "not checked" at the base tag and fails a2kay, a2web and homelab, already listed under 0.44.0):

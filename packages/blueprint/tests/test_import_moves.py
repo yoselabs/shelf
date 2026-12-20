@@ -47,7 +47,7 @@ def test_an_import_of_exactly_the_old_module_moves_by_its_module_name_alone(text
         ('patch("settings_base.config.load")\n', "a string names the old module"),
         ("from settings_base import (\n", "does not parse"),
     ],
-    ids=["from-submodule", "import-submodule", "several-modules", "split", "dynamic-import", "patch-target", "unparseable"],
+    ids=["from-submodule", "import-submodule", "several-modules", "split", "dynamic-import", "patch-target", "unparsable"],
 )
 def test_a_site_the_map_cannot_prove_is_named_with_why_and_never_edited(text: str, why: str) -> None:
     sites = import_moves.find(text, OLD, NEW)
