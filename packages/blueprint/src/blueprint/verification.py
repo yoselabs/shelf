@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import runner
-from blueprint.model import REGISTRY, without_git_location
+from blueprint import runner, tally
+from blueprint.concerns.gate import gate_clone
+from blueprint.model import REGISTRY, Verdict, without_git_location
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -21,8 +22,8 @@ CLONE_ROW = "gate.clean-clone"  # the verification's slow part: its evidence nam
 
 
 def once(repo: Path, env: Mapping[str, str]) -> runner.Run:
-    """The full audit of `repo` as it is now; red findings stay report data."""
-    return runner.run_audit(repo, env=without_git_location(env))
+    """The full audit of `repo` as it is now, its fresh-clone gate run once, on the working tree (D17); red findings stay report data."""
+    return runner.run_audit(repo, env={**without_git_location(env), gate_clone.TREE_ENV: gate_clone.WORKING_TREE})
 
 
 def skipped(_repo: Path, _env: Mapping[str, str]) -> None:
@@ -71,3 +72,11 @@ def clone_line(found: runner.Run) -> str:
     """What the clean-clone row said, whole: each pass with its tree, why a second ran, the seconds. Empty when it did not run."""
     row = next((r for r in found.rows if r.id == CLONE_ROW), None)
     return f"{CLONE_ROW}: {row.evidence}\n" if row is not None else ""
+
+
+def red_gate(found: runner.Run) -> str:
+    """Why the fresh clone's `just check` is red, first line; empty when it passed, was not run, or only ran over budget (D15, D18)."""
+    row = next((r for r in found.rows if r.id == CLONE_ROW), None)
+    if row is None or row.verdict is not Verdict.FAILING or not tally.fails_exit(row):
+        return ""
+    return row.evidence.splitlines()[0]

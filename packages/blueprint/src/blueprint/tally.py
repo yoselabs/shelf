@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint.model import Verdict
+from blueprint.model import FixedBy, Verdict
 
 if TYPE_CHECKING:
-    from blueprint.runner import Run
+    from blueprint.runner import Row, Run
 
 
 # What depends on this machine, not the repo: a row of these (tools installed, the temp dir, the clean-clone gate's wall time under this
@@ -15,6 +15,17 @@ if TYPE_CHECKING:
 MACHINE_ROWS = frozenset(
     {"gate.clean-clone", "stack.tools-installed", "stack.python-installed", "stack.python-uv.uv-tool", "stack.pytest-temp-base"}
 )
+
+
+def fails_exit(row: Row) -> bool:
+    """Whether a red row fails the exit code. A machine row does only when a repo change or `blueprint apply` can fix it: a fresh clone
+    that fails the gate, a missing tool. Over budget (owner's call), the temp dir's size and the like are a notice: the exit code must
+    mean the same on a quiet box and a loaded one (shelf-nbmm.71, D15)."""
+    if not row.verdict.is_bad:
+        return False
+    if row.id == "stack.pytest-temp-base":
+        return False
+    return not (row.id == "gate.clean-clone" and row.fixed_by is FixedBy.OWNER)
 
 
 def _machine_line(run: Run) -> str:
