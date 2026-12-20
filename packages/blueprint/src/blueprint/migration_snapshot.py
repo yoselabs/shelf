@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_sources
+from blueprint import shelf_requirement, shelf_sources
 from blueprint.errors import BlueprintError
 from blueprint.shelf_manifest_scan import MAX_MANIFEST_BYTES
 from blueprint.snapshot_patch import PatchError, edits_from_entries
@@ -86,27 +86,35 @@ def read_snapshot(repo: Path, filename: str) -> Snapshot:
         raise PrepareError(message) from error
 
 
+def _table_at(data: bytes, parts: tuple[str | int, ...]) -> object:
+    node: object = tomllib.loads(data.decode("utf-8"))
+    for part in parts:
+        if isinstance(node, dict) and isinstance(part, str):
+            node = node.get(part)
+        elif isinstance(node, list) and isinstance(part, int) and part < len(node):
+            node = node[part]
+        else:
+            return None
+    return node
+
+
 def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
-    """Why an entry is not approvable (None when it is): only dependency source tag edits are; renames need a manual migration."""
-    field = (
-        entry.kind == "dependency"
-        and entry.selector.startswith("tool.uv.sources.")
-        and entry.selector.endswith(".tag")
-        and entry.before is not None
-        and entry.after == target
-    )
-    if not field:
-        return "not a dependency source tag edit to the target tag"
+    """Why an entry is not approvable (None when it is): only shelf source tags and direct shelf requirements are."""
     try:
         edits = edits_from_entries((entry,))
-        source: object = tomllib.loads(data.decode("utf-8"))
-        for part in edits[0].table:
-            if not isinstance(source, dict):
-                return f"source table {part!r} is not a table"
-            source = source.get(part)
+        held = _table_at(data, edits[0].table)
+        if entry.kind != "dependency" or entry.before is None or entry.after is None:
+            return "not a dependency source tag edit to the target tag"
+        if isinstance(edits[0].key, int):
+            moved = shelf_requirement.retag(entry.before, target).after
+            found = _table_at(data, edits[0].selector)
+            return None if moved == entry.after and found == entry.before else "not the shelf requirement move to the target tag"
     except (PatchError, UnicodeError, tomllib.TOMLDecodeError) as error:
         return f"cannot read the source table: {error}"
-    if isinstance(source, dict) and source.get("git") == shelf_sources.canonical_url():
+    field = entry.selector.startswith("tool.uv.sources.") and entry.selector.endswith(".tag") and entry.after == target
+    if not field:
+        return "not a dependency source tag edit to the target tag"
+    if isinstance(held, dict) and held.get("git") == shelf_sources.canonical_url():
         return None
     return "source is not the shelf git url"
 
