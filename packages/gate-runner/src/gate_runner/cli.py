@@ -61,7 +61,7 @@ from typing import TYPE_CHECKING, TextIO
 
 from any_lease import Leases
 
-from gate_runner import budget, history, inputs, reads, tag_push
+from gate_runner import budget, history, inputs, reads
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.cli_history import history_parser, run_history
@@ -80,6 +80,7 @@ from gate_runner.gate_lease import (
     wait_message,
 )
 from gate_runner.notice import descriptor, scrub
+from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
@@ -431,38 +432,11 @@ def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) ->
     return budget.gate_budget(args.gate_budget, rows, ran)
 
 
-def _exec(cmd: Sequence[str]) -> int:
-    sys.stdout.flush()
-    sys.stderr.flush()
-    try:
-        os.execvpe(cmd[0], list(cmd), dict(os.environ))  # noqa: S606 -- running the gate's own command is this verb's job
-    except OSError as err:
-        notice(f"cannot run {cmd[0]}: {err}")
-        return 127
-
-
-def _pre_push(args: argparse.Namespace, repo: Path, receipts: Receipts | None, stdin: TextIO) -> int:
-    if tags := tag_push.pushed_tags("" if stdin.isatty() else stdin.read(), os.environ):
-        return tag_push.check_pushed_tags(repo, tags)
-    cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
-    if not cmd:
-        notice("pre-push: give the command after --")
-        return 2
-    if receipts is not None and GateState(repo, receipts, os.environ).green(args.gate):
-        always = inputs.always_steps(repo)
-        if always:  # the tree is green but these read the commits or things outside it
-            notice(f"tree already passed `{args.gate}`; still running {', '.join(always)} (they read more than the tree)")
-            return _exec([sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(repo), "--runner", args.runner, *always])
-        notice(f"tree already passed `{args.gate}`; not run again")
-        return 0
-    return _exec(cmd)
-
-
 def _state(args: argparse.Namespace, stdin: TextIO) -> int:
     repo = Path(args.repo).resolve()
     receipts = _receipts(args.receipts, repo)
     if args.command == "pre-push":
-        return _pre_push(args, repo, receipts, stdin)
+        return run_pre_push(PrePush(repo, receipts, args.gate, args.cmd, args.runner, os.environ, notice), stdin)
     if receipts is None:  # outside a git repo nothing is noted and nothing is recorded
         return 0
     gate = GateState(repo, receipts, os.environ)
