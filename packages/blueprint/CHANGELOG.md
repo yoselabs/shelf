@@ -1,6 +1,6 @@
 # Changelog
 
-## .
+## 0.45.0
 
 - The dev session (`any-dev`, `.config/dev.toml`) gets blueprint's half (shelf-81y4.14): a repo that declares the spec renders the `dev` recipe into `.config/blueprint/dev.just` (`just dev` starts the session and prints the urls, `just dev stop|status|restart|logs|open` follow; the recipe runs `any_dev` in the Python module's environment) and one line into the AGENTS block ("Run the app: `just dev up` ..."; the any-knowledge template has a `{{dev_line}}` slot that renders to nothing without a spec). Blueprint never runs the servers.
 - Five new rows, all provisional (extracted from one consumer's dev mode, not yet evidenced; a red one is the owner's, its text starts `unproven-standard:`): `dev.session-declared` (a Python module with a Vite module has the spec, a service in each, and `any-dev` in the Python dev group; the fix is a drafted `dev.toml`, not an apply), `dev.no-fixed-port` (a literal port or `localhost` in a dev surface, named by file and line; a Python `DEFAULT_PORT` is product behaviour and not judged), `dev.proxy-from-env` (a Vite proxy target is `process.env.DEV_<NAME>_URL`), `dev.loopback-only` (no `0.0.0.0`, bare `--host`, `host: true`), `dev.state-ignored` (`.cache/dev/` ignored by git). The four judging rows are not applicable to a repo with no spec and no Vite config. New plugin `dev` (default `detected`).
