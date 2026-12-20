@@ -8,7 +8,7 @@ from typing import Annotated, Literal, cast
 
 import pytest
 from pydantic import Field
-from verb_cli import POSITIONAL, GroupedCli, Invocation, VerbCli, VerbCliError, choice_flags_of, flags_of
+from verb_cli import MANY, POSITIONAL, GroupedCli, Invocation, VerbCli, VerbCliError, choice_flags_of, flags_of
 from verb_cli.testing import assert_help_tree
 
 
@@ -214,3 +214,36 @@ def test_a_list_of_scalars_marked_positional_takes_the_words_one_by_one() -> Non
     assert cli.parse(["words", "a"]).call() == (["a"], 5)
     with pytest.raises(SystemExit):
         cli.parse(["words"])  # a required list needs at least one word
+
+
+def review(
+    directory: Annotated[str, POSITIONAL] = ".", *, cards: Annotated[list[str] | None, MANY] = None, limit: int = 5
+) -> tuple[str, list[str] | None, int]:
+    """Review cards."""
+    return directory, cards, limit
+
+
+def test_a_many_option_takes_every_word_after_its_flag_and_may_repeat(capsys: pytest.CaptureFixture[str]) -> None:
+    cli = VerbCli({"review": review})
+    assert cli.parse(["review", "d", "--cards", "a", "b"]).call() == ("d", ["a", "b"], 5)
+    assert cli.parse(["review", "--cards", "a", "--limit", "2", "--cards", "b", "c"]).call() == (".", ["a", "b", "c"], 2)
+    assert cli.parse(["review", "--cards=a", "--cards=b"]).call() == (".", ["a", "b"], 5)
+    assert cli.parse(["review"]).call() == (".", None, 5)  # left out: the function's own default
+    with pytest.raises(SystemExit):
+        cli.parse(["review", "--cards"])  # a flag with no word
+    with pytest.raises(SystemExit):
+        cli.parse(["review", "-h"])
+    assert "--cards CARDS [CARDS ...]" in capsys.readouterr().out
+
+
+def test_a_many_option_that_swallows_a_trailing_positional_is_argparses_own_rule() -> None:
+    cli = VerbCli({"review": review})
+    assert cli.parse(["review", "--cards", "a", "b"]).call() == (".", ["a", "b"], 5)  # `b` is a card, not the directory
+
+
+def test_many_marks_only_a_list_of_scalars() -> None:
+    def bad(*, cards: Annotated[int, MANY] = 1) -> int:
+        return cards
+
+    with pytest.raises(VerbCliError, match="cards"):
+        flags_of(bad)

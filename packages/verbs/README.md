@@ -67,10 +67,11 @@ argument table cannot commit an error as a reply. For an OpenAPI whose replies l
 | API mount | `api(read_only=, shape=, middleware=, prefix=, fallback=, same_origin=)`, `api_server()`, `openapi()` | all verbs, `/v1` |
 | CLI run, print, exit | `CliHooks(call=, render=, exit_for=, render_error=, exit_codes=, defect_exit=)` | JSON; the error's `cli_exit_code`, else 1 |
 | CLI shape | `cli(shared=, description=, epilog=, aliases=, commands=, lenient=)` | none |
-| result and exit code together | a verb returns `verbs.Reply(value, exit_code=)` | exit 0 |
+| result and exit code together | a verb returns `verbs.Reply(value, exit_code=)` (CLI only), or `verbs.Outcome(exit_code=, output=)` (every surface) | exit 0 |
+| options every verb takes (`--repo`, `--rev`) | `cli(shared=Cls)`, `server(shared=Cls)`; an instance pins them; `verbs.shared()` in the verb | none |
 | per-surface behaviour | `verbs.surface()` inside a verb; `Annotated[T, verbs.Only("cli")]` on a parameter | one behaviour |
 
-A sync verb is run in a thread. A failure in the API answers its `http_status` (typed) or `500` with a trace id (untyped).
+A sync verb is run in a thread on MCP and the API (on the CLI it runs where it is called). `build_cli()` and `build_server()` are the non-async builders. A failure in the API answers its `http_status` (typed) or `500` with a trace id (untyped).
 `verbs.lint` (`python -m verbs.lint <dir>`) fails on a raw `.tool(`, `add_tool(`, `from_function(` and on any `.registry` access; `# verbs: raw <reason>` on the line waives it. At run time the registry holds only what `add` or `include` declared: `ForeignToolError` otherwise.
 `App.feedback(endpoint=, api_key=, group=, surfaces=, service_name=)` adds the fixed `report_feedback` verb.
 
@@ -84,3 +85,16 @@ A sync verb is run in a thread. A failure in the API answers its `http_status` (
 - The document is byte-deterministic; a tool needs a return annotation.
 
 `import verbs` imports neither FastMCP nor Starlette. No consumer app is imported.
+
+## Decisions
+
+Each says what was chosen, why, and what reverses it.
+
+| decision | why | reversal |
+|---|---|---|
+| `verbs.Outcome(exit_code, output)` is the one return type for a verdict that must reach an agent. CLI: prints `output` as it is (nothing when empty), exits with `exit_code`. MCP and API: both fields; MCP advertises its schema (every other verb has none). `Reply(value, exit_code=)` stays CLI-only and wins on the CLI when both are given | an agent cannot see a process exit code; a script cannot parse JSON out of text. One value for both readers, no second result shape per app. The schema is the contract an agent reads (0 clean, 1 findings), so it is the only one worth its bytes | a verb that wants a different MCP shape returns its own model and sets `CliHooks(render=, exit_for=)`; drop `Outcome` when no app uses it |
+| `shared` reaches MCP. A class: its dataclass fields are optional arguments of every tool, and the call builds the instance. An instance: the server fixes the options, tools do not take them, a call that sends one is refused (`strict_input_validation=True`). Either way `verbs.shared()` answers inside the verb, as on the CLI | one declaration of the options every verb takes (`--repo`, `--rev`), instead of the same two parameters on 24 verbs; a pinned server is one line, not a `shape` that drops and a wrapper that refuses | a verb that wants a parameter on one surface only declares it with `Annotated[T, verbs.Only("mcp")]`; a name that clashes with a verb parameter is refused at build, never merged |
+| a shared option given twice on a command line: the first one wins (before the command beats after it) | the order `verb-cli` parses in: the global flags are read first and the command's own copy is not allowed to overwrite them (a pinned test says so) | none yet; reverse in `verb-cli` if an app needs last-wins |
+| a flag that takes several words (`--cards a b`) is `Annotated[list[T], verb_cli.MANY]`, a positional list is `POSITIONAL`; each is one JSON array on MCP | `nargs="+"` on an option reads differently from a repeat (`--cards a --cards b`) and a hand-written CLI has both; the marker says which | none; a repeat alone stays the default for a list option |
+| a sync verb runs in a thread on MCP and the API, and in the caller's thread on the CLI | the CLI is one call in one process; a thread there buys nothing and loses the process's streams | `Cli.run` may thread it if a verb blocks a CLI that serves something else |
+| the CLI is built with `build_cli()` where no event loop exists (a test, a composition root); `Cli.run` stays async | a sync caller wraps one call in `asyncio.run`; a second sync run would hide a nested-loop error | add `Cli.run_sync` if three callers wrap it the same way |

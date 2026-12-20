@@ -4,6 +4,13 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.6.0
+
+- new: `verbs.Outcome(exit_code, output)`: the CLI prints `output` (nothing when empty) and exits with `exit_code`; MCP and the API send both fields; MCP advertises its output schema (every other verb still has none); `Reply(Outcome, exit_code=)` keeps the `Reply` code on the CLI
+- new: `App.server(shared=)`, `App.build_server(shared=)`: a dataclass is optional arguments of every tool (`verbs.shared()` answers inside the verb); an instance is fixed by the server and not taken (`strict_input_validation` refuses it); a name that clashes with a verb parameter raises `DeclarationError`
+- new: `App.build_cli(...)`: `App.cli(...)` without the await (no registry check)
+- requires: `verb-cli>=0.9` (`MANY`, a flag that takes several words); a sync verb, a variadic positional and shared flags before or after the command need no change
+
 ## 0.5.0
 
 - new: `verbs.contract` (a submodule, not re-exported): `async with session(api) as http` (`api` from `App.api`/`mount`, served in memory) with `await http.reply(verb, args)`, `await http.replies({verb: args})`, `await http.refusal(verb, args, status=)`, `http.openapi()` (copy, `info.version` `"0"`); `GET` for an operation the document gives `get`, else `POST` JSON; a refused call or another status raises `ContractError`; `steady(value, roots=, marks=)` (roots ⇒ `/example`, timestamps ⇒ `2026-01-15T09:30:00Z`, days ⇒ `2026-01-15`, then `(pattern, replacement)` marks); `dumps(value)`; `write_samples(directory, samples)`. Replaces a consumer's hand-written contract generator: its in-process call loop, sample normalizer and file writer ⇒ these
