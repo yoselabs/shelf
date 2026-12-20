@@ -93,6 +93,8 @@ def test_a_nested_package_config_that_hides_files_is_listed(repo: Repo) -> None:
     repo.write("packages/a/pyproject.toml", '[tool.ruff]\nextend = "../../pyproject.toml"\nextend-exclude = ["generated"]\n')
     repo.write("packages/b/ruff.toml", '[lint.per-file-ignores]\n"vendored/*" = ["ALL"]\n')
     repo.write("packages/c/pyproject.toml", '[project]\nname = "c"\n[tool.pytest.ini_options]\naddopts = "--exclude-x"\n')
+    repo.write("packages/a/generated/g.py", "")  # an exclusion is listed only when it hides a tracked file (D2c)
+    repo.write("packages/b/vendored/v.py", "")
     repo.commit()
     subjects = {h.subject for h in hidden_files.found(repo.root)}
     assert {"packages/a/generated", "packages/b/vendored/*"} <= subjects

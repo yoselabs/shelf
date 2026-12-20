@@ -34,7 +34,7 @@ def _node_folders(repo: Path) -> list[str]:
     return sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
 
 
-def _entry(subject: str, folder: str) -> str:
+def _gap_entry(subject: str, folder: str) -> str:
     """The `includes` glob for a gap subject (`ui/dev/*`, `ui/main.mjs`) read from the biome folder."""
     inside = subject if folder == "." else subject.removeprefix(f"{folder}/")
     return inside[:-2] + "/**" if inside.endswith("/*") else inside
@@ -85,7 +85,9 @@ def edits(repo: Path) -> dict[str, Callable[[str], str]]:
     nodes = _node_folders(repo)
     out: dict[str, Callable[[str], str]] = {}
     for node in nodes:
-        gaps = [_entry(h.subject, node) for h in found if h.kind == _BIOME_GAP and h.subject.startswith(f"{node}/" if node != "." else "")]
+        gaps = [
+            _gap_entry(h.subject, node) for h in found if h.kind == _BIOME_GAP and h.subject.startswith(f"{node}/" if node != "." else "")
+        ]
         config = next((f"{node}/{n}".removeprefix("./") for n in biome_tool.FILES if (repo / node / n).is_file()), None)
         if gaps and config is not None and _INCLUDES.search((repo / config).read_text(encoding="utf-8")):
             out[config] = _widen(gaps)
