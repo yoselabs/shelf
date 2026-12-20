@@ -121,12 +121,12 @@ def _literals(source: str) -> str:
 def _reads_by(repo: Path, package: str, tokens: set[str]) -> str | None:
     """The first Python test of `package` holding a string that names one of `tokens`, as a problem line.
 
-    Only a package whose tests find the repo root (`parents[3]` or deeper) can read the real repo; a name in the tests of one that cannot
-    is a file the test writes into its own temp tree.
+    Only a test file that itself finds the repo root (`parents[3]` or deeper) can read the real repo; a name in any other file, even of a
+    package holding such a test, is a file the test writes into its own temp tree.
     """
-    texts = {where: text for where, text in _texts(repo / "packages" / package / "tests").items() if where.endswith(".py")}
-    if not any(_root_hop(text) for text in texts.values()):
-        return None
+    texts = {
+        where: text for where, text in _texts(repo / "packages" / package / "tests").items() if where.endswith(".py") and _root_hop(text)
+    }
     for where, text in texts.items():
         literals = _literals(text)
         named = next((t for t in sorted(tokens) if _names(t, literals)), None)

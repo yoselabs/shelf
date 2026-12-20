@@ -15,12 +15,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@contextmanager
-def plan_cli_env(repo: Repo) -> Generator[None]:
+def fake_the_cli_tools(repo: Repo, patch: pytest.MonkeyPatch) -> None:
     """`run_cli` reads the process env, so apply ran the developer's own `mise lock` (network, ~3 s a call): a test is not an install.
 
     The `uv lock` / `uv sync --locked` an apply's upgrade steps start are a function call here (`test_upgrade_process.py` proves the
     real invocation): the plan tests prove what apply writes and refuses, not that uv can resolve a fixture's one-line lock.
+
+    Patches through the caller's `patch`: a fixture passes the test's own `monkeypatch`, so its undo order matches the test's own patches of
+    `run_process` (a context of its own undid first and left the test's stub behind, in every test running after it in the process).
     """
     uv = repo.bin_dir / "uv"
     if not uv.exists():  # the pinned blueprint's `uv run` is a process too: no repo here has one installed (shelf-nbmm.164)
@@ -29,11 +31,17 @@ def plan_cli_env(repo: Repo) -> Generator[None]:
     for tool in ("shellcheck", "ast-grep", "prek"):  # probed per audit, 10 to 20 starts a test; no test here judges a tool's own output
         if not (repo.bin_dir / tool).exists():
             repo.fake_tool(repo.bin_dir / tool, "")
+    for name in ("PATH", "TMPDIR", "BLUEPRINT_SYSTEM_ROOT"):
+        patch.setenv(name, repo.env[name])
+    patch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(repo.root.parent.resolve()))
+    patch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+
+
+@contextmanager
+def plan_cli_env(repo: Repo) -> Generator[None]:
+    """`fake_the_cli_tools` for a scope no test owns (a module fixture): undone when the block ends."""
     with pytest.MonkeyPatch.context() as patch:
-        for name in ("PATH", "TMPDIR", "BLUEPRINT_SYSTEM_ROOT"):
-            patch.setenv(name, repo.env[name])
-        patch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(repo.root.parent.resolve()))
-        patch.setattr(upgrade_steps, "run_process", lambda *args, **kwargs: None)
+        fake_the_cli_tools(repo, patch)
         yield
 
 
