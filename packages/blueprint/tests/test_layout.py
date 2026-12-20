@@ -151,6 +151,14 @@ def test_a_node_project_deeper_than_one_folder_is_still_ignored(repo: Repo) -> N
     assert _row(repo).verdict is Verdict.PASSING
 
 
+def test_a_second_node_package_beside_the_root_node_app_is_one_stack_not_two(repo: Repo) -> None:
+    """Corpus 0.44.0: a root app plus an `e2e/` or archived node folder is one stack; nothing to split off."""
+    _node(repo, ".")
+    _node(repo, "e2e")
+    row = _row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
 _SHARED = '[[shared]]\npath = "demo"\nreason = "fixtures two modules read; moving it needs both sides in one change"\n'
 
 
