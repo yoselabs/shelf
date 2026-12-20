@@ -131,3 +131,16 @@ d.pid, d.start      # store both; stop_pid(d.pid, d.start) later
 A child in a session of its own, stdin `/dev/null`, stdout and stderr appended to `log`, all other descriptors closed: the
 call returns at once and a caller reading our pipes sees EOF when we exit, not when the child does. If the start identity
 cannot be read the child is stopped and `IdentityUnavailableError` raised.
+
+## Session leader with inherited descriptors
+
+```python
+from stream_proc import spawn_leader, stop_tree
+
+child = spawn_leader(["server", "--fd", "7"], pass_fds=(7,))     # a Popen: poll(), wait(), terminate() as usual
+stop_tree(child)                                                  # the server and everything it started
+```
+
+The child leads a session of its own, stdin is `/dev/null`, `stdout` and `stderr` are what `Popen` takes (a `PIPE` is the caller's to
+read). Only `pass_fds` are inherited, at the numbers they have in the caller, and they stay non-inheritable there. A SIGTERM or
+SIGINT that lands during the spawn stops the child it started, then runs its handler.

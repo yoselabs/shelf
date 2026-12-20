@@ -1,0 +1,11 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+# One file per (consumer x software); the consumer owns it. This is the retention
+# claim: the software cannot be retired while an active UseCase points at it (Article VIII;
+# the Requester controls retirement, the Owner controls shape -- the two hats).
+consumer = "fda-docs-agent"
+software = "any-dev"
+why = "fda-docs-agent's `just dev` (backend/tools/dev.py) picks a free port by binding 0 and closing, then hands the number on: another process, or another worktree's FDA server, can take it before the child binds, and Vite then proxies this worktree's page to the other worktree's backend (a decision saved here lands in the other worktree's decisions.json). A restart of the server on the same number has the same hole. Holding the listening socket for the session and handing the descriptor to the server closes both. Not yet adopted: the move is a later bead (B3), where serve/cli.py gains an --fd branch and dev.py loses free_port, stale_cleanup, spawn and wait."
+needs = "preferred_port(repo, worktree, role) -> int (stable per worktree); hold(preferred) -> socket on 127.0.0.1, walking to the next number when one is in use, non-inheritable until handed over; spawn_with_socket(argv, sock, cwd=, env=, stdout=, stderr=) with {fd} in argv, the child a session leader that stream_proc.stop_tree stops. Vite takes a port, not a descriptor (listen = port); the server behind uv run or a Python wrapper takes the descriptor."
+sponsor = "yoselabs"
+requester = "fda-docs-agent"
+status = "active"          # active | retired -- the planned retention claim until the consumer's migration (B3) lands
