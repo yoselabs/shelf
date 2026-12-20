@@ -137,6 +137,21 @@ def mismatched_tags(repo: Path, tags: set[str], found: dict[str, str], allow: di
     return out
 
 
+def pushed_problems(repo: Path, tags: Sequence[str], table: dict[str, dict[str, object]], today: date) -> list[str]:
+    """The tag-consistency check for the tags a push carries, and only that: each tag's commit declares the version its name says.
+
+    No `origin/main`, no network: the untagged-version check is the gate's, and it deadlocks a release tag (main declares a version whose
+    tag is the very one being pushed). Allowances count only for the tags named here.
+    """
+    wanted = set(tags)
+    found: dict[str, str] = {}
+    for tag in sorted(wanted):
+        found.update(versions(repo, f"refs/tags/{tag}"))
+    allowed = table.get("mismatched-tag", {})
+    mismatched = {tag: entry for tag, entry in allowed.items() if tag in wanted}
+    return mismatched_tags(repo, wanted, found, mismatched, today)
+
+
 def _mark_unjudged(repo: Path, reason: str) -> None:
     """Tell the gate this pass depends on the network, not on the tree: `gate_runner passed` then records nothing
     (gate_runner.state.UNJUDGED)."""
@@ -159,8 +174,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rev", default="origin/main", help="the branch whose versions must be tagged")
     parser.add_argument("--allow", type=Path, default=ALLOW_FILE)
     parser.add_argument("--today", type=date.fromisoformat, default=date.today(), help="the date the entries are judged on")  # noqa: DTZ011
+    parser.add_argument("--tags", nargs="+", metavar="TAG", help="check only these pushed tags (a tag-only push)")
     args = parser.parse_args(argv)
     repo = args.repo
+    if args.tags:
+        table = tomllib.loads(args.allow.read_text(encoding="utf-8")) if args.allow.is_file() else {}
+        bad = pushed_problems(repo, args.tags, table, args.today)
+        for line in bad:
+            sys.stderr.write(f"tag-check: {line}\n")
+        return 1 if bad else 0
     git(repo, "fetch", "--quiet", args.remote, args.rev.removeprefix(f"{args.remote}/"))  # best effort: a stale ref only checks older state
     if git(repo, "rev-parse", "--verify", "--quiet", args.rev) is None:
         sys.stderr.write(f"tag-check: {args.rev} not found; nothing to check\n")
