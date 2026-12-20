@@ -50,6 +50,10 @@ scripts-all: (scripts "all")
 tag-check:
     python3 -I tools/tag_check/tag_check.py
 
+# After merging a package release: tag every untagged package version on the commit that introduced it (never pushes; prints the push).
+tag-package *args:
+    python3 -I tools/tag_package/tag_package.py {{ args }}
+
 # Merge branches (agent work) one at a time into an integration branch, stop at a conflict naming its files, then run the preflight: private-name
 # collisions and size overruns show in about a minute, not after the long gate. Never resolves, never pushes. Needs a clean tree and a branch.
 integrate *branches:

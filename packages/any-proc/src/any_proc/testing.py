@@ -12,13 +12,15 @@ from __future__ import annotations
 import atexit
 import contextlib
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from typing import Any, cast
 
 from stream_proc import stop_tree
 
-__all__ = ["Child", "kill_group", "start_child"]
+__all__ = ["Child", "kill_group", "runnable_tool", "start_child"]
 
 # Runs in the watcher: while its parent (the test process) lives it only checks the group is still there;
 # once the parent is gone it SIGTERMs the group, then SIGKILLs it.
@@ -75,6 +77,25 @@ def kill_group(child: Child, *, grace: float = 10.0) -> None:
     if (watcher := _watchers.pop(child.pid, None)) is not None:
         with contextlib.suppress(subprocess.TimeoutExpired):
             watcher.wait(5)
+
+
+def runnable_tool(name: str, *, timeout: float = 10.0) -> str | None:
+    """The path of host tool ``name`` when it starts from a plain folder, else ``None``; a test of a host tool skips on ``None``.
+
+    On PATH is not enough: a version-manager shim (mise, asdf) is found by ``shutil.which`` yet exits non-zero when no version is
+    selected for the folder it runs in, which differs between worktrees and CI. The probe runs ``<name> --version`` in an empty
+    temporary folder with the caller's own environment, and counts a tool that fails, hangs past ``timeout`` or cannot be
+    executed as absent.
+    """
+    found = shutil.which(name)
+    if found is None:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            started = subprocess.run([found, "--version"], cwd=folder, capture_output=True, timeout=timeout, check=False)
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+    return found if started.returncode == 0 else None
 
 
 def _reap_all() -> None:

@@ -1094,7 +1094,7 @@ project-includes = ["packages", "tools"]
 # (an excluded path Claude Code adds) it matched no file and passed (homelab, 2026-10-11).
 use-ignore-files = false
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools/exemption", "packages/git-porcelain/tests"]
+search-path = ["tools/exemption", "tools/tag_check", "packages/git-porcelain/tests"]
 preset = "strict"
 
 # convert-md's bench probe runners for marker/unstructured/docling/pandoc (D4):
@@ -1381,6 +1381,7 @@ repo-tests = "tests"
 "test_arch_no_sleep_in_tests.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_any_plan_rows_checker.py" = ["packages/*"]
 "test_arch_tests_assume_no_host.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
+"test_arch_tests_probe_host_tools.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_arch_tests_write_no_source_tree.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_arch_tests_run_pytester_apart.py" = ["packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_arch_outcome_unions_consumed.py" = ["packages/*/src/*"]
@@ -1423,6 +1424,8 @@ repo-tests = "tests"
 "test_integrate.py" = ["tools/*"]
 "test_worktrees.py" = ["tools/*"]
 "test_tag_check.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
+"test_tag_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
+"test_release_check.py" = ["catalog/*", "packages/*", "tools/*"]
 "test_tag_push_gate.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
 "test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]

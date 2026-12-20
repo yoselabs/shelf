@@ -87,6 +87,21 @@ kill_group(child)   # SIGTERM to the group, SIGKILL after `grace` (10 s); pipes 
 - `kill_group(child, grace=10.0)` — the orderly stop (`stream_proc.stop_tree`); an `atexit` finalizer does it for every child
   still live, so no `ResourceWarning` reaches `filterwarnings = ["error"]`.
 
+### `runnable_tool(name, *, timeout=10.0) -> str | None`
+
+**Value: a test of a host tool skips where the tool cannot start, instead of failing on one worktree.** `shutil.which("pnpm")` finds a
+version-manager shim (mise, asdf) that exits non-zero when no version is selected for the folder it runs in. `runnable_tool` finds
+the tool, runs `<name> --version` in an empty temporary folder, and returns its path, or `None` when it is missing, fails, hangs
+past `timeout` or cannot be executed.
+
+```python
+pnpm = runnable_tool("pnpm")
+if pnpm is None:
+    pytest.skip("pnpm does not start in a plain folder here")
+```
+
+The shelf's `tests-probe-host-tools` arch rule flags a test that calls `shutil.which` on a version-manager tool without it.
+
 ## cpus
 
 `os.cpu_count()` is the host's: under `cpus: 2` on a 16-core host a thread count taken from it

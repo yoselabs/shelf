@@ -106,6 +106,7 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
 | [docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
+| [docs/agents/agent-briefs.md](docs/agents/agent-briefs.md) | before briefing an in-session coding agent, and before merging its branch |
 | [docs/agents/writing-for-agents.md](docs/agents/writing-for-agents.md) | before writing text an agent reads: AGENTS.md, docs/agents, a skill, a prompt, a helper's brief |
 | [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
 
