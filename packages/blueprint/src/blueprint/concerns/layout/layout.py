@@ -2,6 +2,7 @@
 
 One code base stays at the root: in a folder it fails (the root is the service). Two code bases each live in a folder named
 `backend/` or `frontend/`: a Python, .NET, Go or Rust code base is the backend, a node one the frontend.
+Several code bases of one stack (a root app and an `e2e/` package) are one stack: the root is the service, not a split to judge.
 A node folder that only runs build tools (`node-tooling`) is a tool, not a code base.
 """
 
@@ -123,6 +124,8 @@ def judge(ctx: Context) -> Finding:
                 FixedBy.OWNER,
             )
         return passing(f"one code base ({stack}), at {'the repo root' if folder == '.' else folder + '/'}")
+    if len({_wanted(s) for s, _ in bases}) == 1 and any(f == "." for _, f in bases):
+        return passing(f"one stack ({bases[0][0]}) with its root service and {len(bases) - 1} more package(s) in folders")
     misplaced = [(s, f) for s, f in bases if f != _wanted(s)]
     if not misplaced:
         return passing("; ".join(f"{s} in {f}/" for s, f in bases))
