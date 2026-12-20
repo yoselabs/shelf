@@ -20,6 +20,7 @@ from blueprint import (
     config,
     init,
     mise_trust,
+    owner_rows,
     pinned_render,
     plan,
     predicted,
@@ -59,6 +60,7 @@ class Status:
     skipped_audit: int
     diffs: tuple[tuple[str, str], ...] = ()
     reconciles: tuple[tuple[str, str], ...] = ()
+    cards: tuple[tuple[str, str], ...] = ()  # owner row id -> its card (`owner_rows`): the finding, the options, where the yes is kept
     fallback: str = ""  # why the pinned engine did not judge the render ("" when it did): the verdict is then not the gate's
 
 
@@ -161,6 +163,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         result.skipped_audit,
         tuple(diffs.items()),
         tuple((f"reconcile {name}", diff) for name, diff in legacy.items()),
+        tuple(owner_rows.cards(repo, env, result.rows).items()),
         verdict.fallback,
     )
 
@@ -185,7 +188,11 @@ def text(found: Status) -> str:
     for kind, rows in grouped.items():
         if rows:
             out.append(f"  {kind.value} ({len(rows)}):")
-            out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
+            card = dict(found.cards)
+            for r in rows:
+                out += (
+                    [f"    {line}" for line in card[r.id].splitlines()] if r.id in card else [f"    {r.id}: {r.remediation or r.evidence}"]
+                )
     out += ["", f"Not run: {tally.line(found.run)}", f"Digest: {found.digest}", _next(found)]
     return "\n".join(out)
 
