@@ -247,6 +247,22 @@ def _clone_env(ctx: Context) -> dict[str, str]:
     return {**kept, "BD_DISABLE_METRICS": "1"}
 
 
+def _kept_logs(ctx: Context) -> dict[str, str]:
+    """Where the clone's gate writes its step logs: under the repo's own git dir, so a failing step's log path, printed after the
+    throwaway clone is deleted, still exists (shelf-nbmm.190). Empty when the repo has no git dir to keep them in."""
+    dot_git = ctx.repo / ".git"
+    if dot_git.is_file():  # a linked worktree: `.git` is a pointer file, `gitdir: <path>`
+        pointer = dot_git.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
+        git_dir = (ctx.repo / pointer).resolve()
+    elif dot_git.is_dir():
+        git_dir = dot_git
+    else:
+        return {}
+    root = git_dir / "gate-logs" / "blueprint-verify"
+    root.mkdir(parents=True, exist_ok=True)
+    return {"GATE_LOG_ROOT": str(root)}
+
+
 NO_SYSTEM_MISE_CONFIG = "/nonexistent/mise/config.toml"
 
 
@@ -365,6 +381,6 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
         return timings.finding(failed)
     with timings.stage("gate") as stage:
-        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env=_clone_env(ctx))
+        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **_kept_logs(ctx)})
         stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))

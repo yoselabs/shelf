@@ -20,6 +20,7 @@ from blueprint import (
     config,
     init,
     mise_trust,
+    owner_rows,
     pinned_render,
     plan,
     predicted,
@@ -28,6 +29,7 @@ from blueprint import (
     render,
     report,
     tally,
+    template,
     upgrade,
 )
 from blueprint.profile import detect, load_state
@@ -59,6 +61,7 @@ class Status:
     skipped_audit: int
     diffs: tuple[tuple[str, str], ...] = ()
     reconciles: tuple[tuple[str, str], ...] = ()
+    cards: tuple[tuple[str, str], ...] = ()  # owner row id -> its card (`owner_rows`): the finding, the options, where the yes is kept
     fallback: str = ""  # why the pinned engine did not judge the render ("" when it did): the verdict is then not the gate's
 
 
@@ -74,7 +77,7 @@ def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], fa
 
 def _digest(state: str, writes: Sequence[str], drift: Sequence[str]) -> str:
     """Blocked lines are not in it: apply cannot perform them, so approving the plan never approves them."""
-    plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line))])
+    plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line)), template.identity()])
     return hashlib.sha256(plan_text.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
 
 
@@ -161,6 +164,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         result.skipped_audit,
         tuple(diffs.items()),
         tuple((f"reconcile {name}", diff) for name, diff in legacy.items()),
+        tuple(owner_rows.cards(repo, env, result.rows).items()),
         verdict.fallback,
     )
 
@@ -185,7 +189,11 @@ def text(found: Status) -> str:
     for kind, rows in grouped.items():
         if rows:
             out.append(f"  {kind.value} ({len(rows)}):")
-            out += [f"    {r.id}: {r.remediation or r.evidence}" for r in rows]
+            card = dict(found.cards)
+            for r in rows:
+                out += (
+                    [f"    {line}" for line in card[r.id].splitlines()] if r.id in card else [f"    {r.id}: {r.remediation or r.evidence}"]
+                )
     out += ["", f"Not run: {tally.line(found.run)}", f"Digest: {found.digest}", _next(found)]
     return "\n".join(out)
 
@@ -195,8 +203,15 @@ def _blocked(line: str) -> bool:
     return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
 
 
+def _pin_blocked(line: str) -> bool:
+    """A shelf-pin move that is blocked: apply refuses as a whole, since a write with the engine of a pin that did not move is false."""
+    return line.lstrip().startswith("shelf pins: cannot be read: blocked ")
+
+
 def _next(found: Status) -> str:
     if stuck := [line.strip() for line in found.drift if _blocked(line)]:
+        if any(_pin_blocked(line) for line in found.drift):
+            return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again (apply is refused until then)"
         # The digest excludes the blocked lines, so approving it writes the rest and never the blocked ones.
         rest = bool(found.writes) or len(stuck) < len(found.drift)
         meanwhile = f"; `blueprint apply --approve {found.digest}` writes the rest meanwhile" if rest else ""
@@ -337,6 +352,9 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
             "apply: nothing written\n"
         )
+        return 2
+    if stuck := [line.strip() for line in drift if _pin_blocked(line)]:
+        sys.stderr.write(f"apply: refused as a whole: {'; '.join(stuck)}\napply: nothing written\n")
         return 2
     if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")

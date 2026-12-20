@@ -39,7 +39,9 @@ _EMPTY_CALLS = {"list", "dict", "set", "tuple", "frozenset"}
 
 
 def _absence(name: str) -> bool:
-    return name in _ABSENCE or "NotFound" in name or "Missing" in name
+    # ModuleNotFoundError is a missing package, not a missing file or key: a handler that answers it with a constant hides a broken
+    # environment as an empty answer (shelf-nbmm.184: a plan showed a false "legacy part blocked").
+    return name != "ModuleNotFoundError" and (name in _ABSENCE or "NotFound" in name or "Missing" in name)
 
 
 def _erasing(value: ast.expr | None) -> bool:
