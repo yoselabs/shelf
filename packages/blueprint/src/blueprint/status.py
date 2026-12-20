@@ -203,8 +203,15 @@ def _blocked(line: str) -> bool:
     return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
 
 
+def _pin_blocked(line: str) -> bool:
+    """A shelf-pin move that is blocked: apply refuses as a whole, since a write with the engine of a pin that did not move is false."""
+    return line.lstrip().startswith("shelf pins: cannot be read: blocked ")
+
+
 def _next(found: Status) -> str:
     if stuck := [line.strip() for line in found.drift if _blocked(line)]:
+        if any(_pin_blocked(line) for line in found.drift):
+            return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again (apply is refused until then)"
         # The digest excludes the blocked lines, so approving it writes the rest and never the blocked ones.
         rest = bool(found.writes) or len(stuck) < len(found.drift)
         meanwhile = f"; `blueprint apply --approve {found.digest}` writes the rest meanwhile" if rest else ""
@@ -345,6 +352,9 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
             "apply: nothing written\n"
         )
+        return 2
+    if stuck := [line.strip() for line in drift if _pin_blocked(line)]:
+        sys.stderr.write(f"apply: refused as a whole: {'; '.join(stuck)}\napply: nothing written\n")
         return 2
     if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
