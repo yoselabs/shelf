@@ -50,6 +50,16 @@ scripts-all: (scripts "all")
 tag-check:
     python3 -I tools/tag_check/tag_check.py
 
+# Merge branches (agent work) one at a time into an integration branch, stop at a conflict naming its files, then run the preflight: private-name
+# collisions and size overruns show in about a minute, not after the long gate. Never resolves, never pushes. Needs a clean tree and a branch.
+integrate *branches:
+    python3 -I tools/integrate/integrate.py {{ branches }}
+
+# The git worktrees of this repo: branch, merged into origin/main, clean, a live process inside, age. `just worktrees prune` lists what it would
+# remove (merged, clean, unused, a day old); `just worktrees prune --approve DIGEST` removes exactly that list. Never the main or current one.
+worktrees *args:
+    python3 -I tools/worktrees/worktrees.py {{ args }}
+
 # Newer releases of every pinned dev tool, pre-releases included (constitution Article XI). Network; not part of `check`.
 version-watch *args:
     uv run python tools/version_watch/version_watch.py {{ args }}
