@@ -24,16 +24,22 @@ What it lists (the subject is what the allow file's key is matched against):
 
 An entry with no reason, one that ran out, or one matching nothing hidden fails too, so the list never outlives the need.
 
+Never listed: a lock file, a tool's own config (`biome.jsonc`, `knip.jsonc`, a dotfile config, `tsconfig*.json`) and an exclusion that
+matches no tracked file (`node_modules`, a git-ignored `.dev`): none is code a gate should read. `blueprint apply` fixes the two shapes
+that are real holes (`hidden_files_fix`).
+
 Each tool reads its own exclusions (`blueprint.tools`, its `hidden`); this module asks them, then judges what they found
 against the allow file.
 """
 
 from __future__ import annotations
 
+import re
 from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.config_at import as_table, grep, reaches, read_toml
+from blueprint.config_at import as_table, files_under, grep, reaches, read_toml
 from blueprint.exemption import lapsed, reason_of
 from blueprint.model import python_folder
 from blueprint.profile import load_state
@@ -72,13 +78,35 @@ def _node(repo: Path, folder: str) -> list[Hider]:
     return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, (".ts", ".tsx", ".js", ".mjs"))]
 
 
+# A lock file or a tool's own config is no code a gate should read: never listed (D2c).
+_LOCK = re.compile(r"(?:[-.]lock\.(?:json|ya?ml|toml)|\.lockb?)$")
+_TOOL_CONFIG = re.compile(r"(?:biome|knip|package|tsconfig[\w.-]*)\.jsonc?$|\.config\.")
+
+
+def _not_code(subject: str) -> bool:
+    """A subject naming one file that is a lock file, a dotfile config or a tool's config."""
+    name = PurePosixPath(subject).name
+    return name.startswith(".") or _LOCK.search(name) is not None or _TOOL_CONFIG.search(name) is not None
+
+
+def _worth_listing(hider: Hider, files: set[str]) -> bool:
+    """False for an exclusion that matches no tracked file (`node_modules`, a git-ignored `.dev`) and for a lock file or tool config."""
+    if hider.subject in files:
+        return not _not_code(hider.subject)
+    return any(reaches(hider.subject, f) for f in files)
+
+
 def found(repo: Path) -> list[Hider]:
-    """Everything that hides a file from the repo's lint and type gates, in a stable order."""
+    """Everything that hides a file from the repo's lint and type gates, in a stable order.
+
+    Only what hides a tracked (or would-be tracked) code file: an exclusion matching none, a lock file and a tool's config are left out.
+    """
+    files = set(files_under(repo, ".", ("",)))
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
     for hider in [*_python(repo), *(h for folder in folders for h in _node(repo, folder))]:
-        if (hider.kind, hider.subject) not in seen:
+        if (hider.kind, hider.subject) not in seen and _worth_listing(hider, files):
             seen.add((hider.kind, hider.subject))
             out.append(hider)
     return out

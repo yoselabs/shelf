@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config, readonly_allowlist, workspace_init
+from blueprint import hidden_files_fix, hook_config, readonly_allowlist, workspace_init
 from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks, hooks
@@ -204,7 +204,14 @@ def _managed_check(ctx: Context) -> Fix | None:
     return None if swap is None else Fix(edits=swap[0], creates=swap[1])
 
 
+def _widen_lint_coverage(ctx: Context) -> Fix | None:
+    """Hidden files: Biome reads the code folders it missed, a ruff exclude the defaults already serve goes (D2b)."""
+    found = hidden_files_fix.edits(ctx.repo)
+    return Fix(edits=found) if found else None
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
+    "stack.hidden-files": _widen_lint_coverage,
     "tools.prek-only": _replace_with_prek,
     "gate.hooks-installed": _unset_hooks_path,
     "stack.node.coverage": _c8_for_a_test_script,

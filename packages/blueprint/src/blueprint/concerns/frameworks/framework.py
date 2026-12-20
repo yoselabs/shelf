@@ -6,11 +6,13 @@ its own roles. Config paths may start with `{root}`, the folder the framework li
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from blueprint.concerns.stacks.profile_data import PROFILE_DIR, load_profiles
 from blueprint.concerns.stacks.stack import (
     FRAMEWORK_ROLES,
+    PROVISIONAL_NOTE,
     finding_for,
     gate_text,
     is_checkpoint,
@@ -50,12 +52,14 @@ def roles(ctx: Context) -> list[Sub]:
             subs.append(Sub(concern, f"framework.{key}.profile", statement, finding))
             continue
         tools = " · ".join(f"{r.role}: {r.tool or '(untested)'}" for r in prof.roles.values() if not r.na)
-        note = "" if prof.status == "evidenced" else "; provisional: written, not yet proven in a second repo"
+        note = "" if prof.status == "evidenced" else PROVISIONAL_NOTE
         subs.append(Sub(concern, f"framework.{key}.profile", statement, passing(f"{prof.status} profile, in {root}: {tools}{note}")))
         for role in FRAMEWORK_ROLES:
             if not is_checkpoint(prof, role):
                 continue
             judged = judge_role(ctx, name, prof, role, reached, root=root)
+            if role == "tests" and judged.verdict == "not-set-up":
+                judged = _defer_to_the_stack(ctx, judged, reached, root)
             finding = finding_for(judged)
             if name == "unity" and role == "architecture" and judged.verdict in {"pass", "not-set-up"}:
                 finding = _with_rsp_problems(ctx, root, judged, finding)
@@ -68,6 +72,17 @@ def roles(ctx: Context) -> list[Sub]:
                 )
             )
     return subs
+
+
+def _defer_to_the_stack(ctx: Context, judged: _Judged, reached: str, root: str) -> _Judged:
+    """One missing test runner fails one row: with no runner at all, the node stack's `tests` row says so and this one stands aside."""
+    node = load_profiles().get("node")
+    if node is None or "node" not in ctx.profile.stacks:
+        return judged
+    stack = judge_role(ctx, "node", node, "tests", reached, root=root)
+    if stack.verdict != "not-set-up":
+        return judged
+    return replace(judged, verdict="na", evidence="no test runner in the folder at all: stack.node.tests judges that, once", remediation="")
 
 
 _STRICT_FLAGS = ("-nullable:enable", "-warnaserror+")

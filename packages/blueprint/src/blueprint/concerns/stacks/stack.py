@@ -417,6 +417,9 @@ def finding_for(judged: _Judged) -> Finding:
     return passing(judged.evidence)
 
 
+# The one rule a profile earns `evidenced` by (D5, 2026-12-20); the profile files carry the same words.
+EVIDENCED_RULE = "a second repo runs the set red and green through its own gate"
+PROVISIONAL_NOTE = f"; provisional: written, not yet evidenced ({EVIDENCED_RULE})"
 _UNPROVEN = "unproven-standard: "
 
 
@@ -425,7 +428,7 @@ def provisional_finding(status: str, finding: Finding) -> Finding:
 
     Why: a provisional recipe applied on a blanket yes broke consumer clones (shelf-o5a: a tool pin
     that broke git clone) and package compiles (shelf-ir7: a csc.rsp that hit packages); until the
-    profile is evidenced in a second repo, each red row needs the owner's own decision, so its
+    profile is evidenced (`EVIDENCED_RULE`), each red row needs the owner's own decision, so its
     evidence and remediation carry the prefix and `fixed_by` is the owner's. Every other verdict —
     passing, not applicable, not checked, a blueprint gap — passes through unchanged.
     """
@@ -450,7 +453,7 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
         )
         return Sub(f"stack/{stack}", f"stack.{stack}.profile", statement, finding)
     tools = " · ".join(f"{r.role}: {r.tool or '(untested)'}" for r in prof.roles.values() if not r.na)
-    note = "" if prof.status == "evidenced" else "; provisional: written, not yet proven in a second repo"
+    note = "" if prof.status == "evidenced" else PROVISIONAL_NOTE
     seen = f"; {stack} detected from {origin}" if origin else ""
     return Sub(f"stack/{stack}", f"stack.{stack}.profile", statement, passing(f"{prof.status} profile: {tools}{note}{seen}"))
 

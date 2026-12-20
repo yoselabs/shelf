@@ -12,7 +12,7 @@
 stack = "python-uv"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "language"
-status = "evidenced"  # evidenced: the shelf and a consumer run it | provisional: written, not yet proven
+status = "evidenced"  # evidenced: a second repo runs the set red and green through its own gate | provisional: written, not yet
 source = "the shelf's own gate (pyproject.toml, justfile; ADR 0004, 0023)"
 # Stack-wide answers other concerns read (shelf-51yk): the tools to pin, the gate's onboarding command, the runner's pin.
 onboard = "`uv run blueprint apply --approve DIGEST` writes the gate (justfile parts, preset tables, docs/agents, hooks)"

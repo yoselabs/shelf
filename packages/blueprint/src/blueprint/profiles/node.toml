@@ -1,6 +1,6 @@
 # Stack profile (see python-uv.toml for the format). Node with TypeScript, late 2026.
 # Research: docs/research/blueprint-skill/research/node-go-rust-layering.md (architecture: tool, evidence URL, date, verdict).
-# The other roles are the current defaults: provisional until a consumer runs the set red and green through its own gate.
+# The other roles are the current defaults: provisional until a second repo runs the set red and green through its own gate.
 stack = "node"
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "language"

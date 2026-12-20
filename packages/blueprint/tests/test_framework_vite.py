@@ -80,12 +80,32 @@ def test_the_version_row_wants_vite_declared_and_the_lockfile_committed(repo: Re
 
 def test_the_tests_row_wants_a_vitest_config_and_a_gate_that_runs_it(repo: Repo) -> None:
     _vite(repo)
+    repo.write("ui/package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write("justfile", "check:\n\ttrue\n")
     assert _rows(repo)["framework.vite.tests"][0] in _NOT_PASSING
     repo.write("ui/vitest.config.ts", "export default {};\n")
     assert _rows(repo)["framework.vite.tests"][0] in _NOT_PASSING
     repo.write("justfile", "check:\n\tpnpm exec vitest run\n")
     assert _rows(repo)["framework.vite.tests"][0] is Verdict.PASSING
+
+
+def test_a_hand_written_runner_with_no_vitest_still_fails_the_vite_tests_row(repo: Repo) -> None:
+    _vite(repo)
+    repo.write("ui/package.json", '{"scripts":{"test":"node --test"}}')
+    repo.write("justfile", "check:\n\tpnpm test\n")
+    assert _rows(repo)["framework.vite.tests"][0] in _NOT_PASSING
+
+
+def test_no_test_runner_at_all_fails_one_row_not_two(repo: Repo) -> None:
+    """D3: the node profile's tests row names a missing runner; the vite row does not name it a second time."""
+    _vite(repo)
+    repo.write("ui/package.json", '{"devDependencies":{"vite":"8"}}')
+    repo.write("justfile", "check:\n\ttrue\n")
+    stack = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
+    verdict, evidence = _rows(repo)["framework.vite.tests"]
+    assert stack["stack.node.tests"] in _NOT_PASSING
+    assert verdict is Verdict.NOT_APPLICABLE
+    assert "stack.node.tests" in evidence
 
 
 def test_the_roles_the_node_profile_owns_are_not_applicable_here(repo: Repo) -> None:
