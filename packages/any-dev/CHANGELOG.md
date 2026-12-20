@@ -12,3 +12,9 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 - 0.2.0: new `up(root, env, *, max_idle=7200.0) -> Status` (the CLI passes 0 when stdin is a terminal), `stop(root) -> bool`, `restart(root, service)`, `status(root) -> Status`; `SessionError`; files under `<root>/.cache/dev/`; `python -m any_dev up|stop|restart|status [--root]` exit 0|1
 - 0.2.0: `NoPortError` now also derives from new root `DevError` (still a `RuntimeError`); `SpecError(DevError, ValueError)`, `SessionError(DevError)`
 - 0.2.0: new dependencies `any-proc>=0.7,<1`, `atomic-io>=0.5,<1`, `child-env>=0.5,<1`, `process-lock>=0.7,<1`
+- 0.3.0: new `any-dev` console script (`any_dev.__main__:main`), the same as `python -m any_dev`
+- 0.3.0: new `status --all [--json]` (exit 0): rows `session, repo, worktree, service, state (up|down|starting), url, pid, age_s, primary` for every live session of the user; `status --json` for one worktree
+- 0.3.0: new `open [service] [--root W] [--session NAME] [--open]` (prints the url; opens it when stdout is a terminal or `--open`; several sessions from outside a worktree ⇒ exit 1 with the list) and `logs [service] [--tail N=50] [--root W] [--session NAME]`
+- 0.3.0: new index: pointer per session at `<app_dirs.state_dir("any-dev")>/sessions/<digest>.json`, written by `up`, deleted on read when pid + start token, worktree or JSON fail; unwritable ⇒ `index unavailable` once on stderr; `Status.index_problem`; new `client.observe(root)` (status without touching the idle clock)
+- 0.3.0: new spec key `restart_on` per service: list of worktree globs (no `..`, no absolute), polled every 0.4 s by size and mtime, restarts that service alone; `Service.restart_on`
+- 0.3.0: new dependency `app-dirs>=0.3,<1`

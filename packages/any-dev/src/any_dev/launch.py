@@ -9,6 +9,7 @@ from any_proc.supervise import Child, Health, Supervisor, rotate_log
 from child_env import build_env
 from stream_proc import MeasuredPopen, proc_start, spawn_leader, stop_tree
 
+from any_dev.edits import Edits
 from any_dev.handoff import spawn_with_socket
 from any_dev.hold import hold
 from any_dev.ports import preferred_port
@@ -68,6 +69,7 @@ class Running:
         self._port = 0
         self._sock: socket.socket | None = None
         self._child: TreeChild | None = None
+        self._edits = Edits(layout.root, service.restart_on)
         self.supervisor = Supervisor(self._spawn, self._probe, sleep=sleep, startup_timeout=service.start_timeout, poll_interval=POLL)
 
     def claim(self) -> None:
@@ -85,6 +87,10 @@ class Running:
     def pid(self) -> int | None:
         """The leader of the current child while it runs, else None."""
         return self._child.popen.pid if self._child is not None and self._child.poll() is None else None
+
+    def edited(self) -> bool:
+        """True once after a file of ``restart_on`` was saved and then held still; always False for a service that watches none."""
+        return bool(self.service.restart_on) and self._edits.settled()
 
     def row(self) -> Row:
         pid = self.pid
@@ -110,6 +116,7 @@ class Running:
 
     def _spawn(self) -> Child:
         service, layout = self.service, self._layout
+        self._edits.rebase()  # a start, a restart or a respawn takes the files as they are: earlier saves are served
         if service.listen == "port":
             reservation = hold(self._preferred())  # the number is only reserved: Vite and its kind take a number, not a socket
             self._set_port(reservation.getsockname()[1])

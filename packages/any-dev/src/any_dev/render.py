@@ -10,7 +10,7 @@ from any_dev.record import FAILED, STOPPED
 
 if TYPE_CHECKING:
     from any_dev.client import Status
-    from any_dev.record import Row
+    from any_dev.record import Record, Row
 
 LOG_LINES = 15
 
@@ -21,12 +21,17 @@ def render(status: Status, *, now: float | None = None) -> str:
     layout = status.layout
     if record is None or not status.live:
         return _ended(status)
-    age = _age((time.time() if now is None else now) - record.started)
+    age = age_text(session_age(record, now=now))
     width = max((len(row.name) for row in status.services), default=0)
     lines = [f"dev: {record.repo} @ {layout.root.name} ({record.state} {age})"]
     lines.extend(_row(row, width) for row in status.services)
     lines.append("logs: .cache/dev/logs/   stop: python -m any_dev stop")
     return "\n".join(lines)
+
+
+def session_age(record: Record, *, now: float | None = None) -> float:
+    """Seconds since the supervisor recorded its start (epoch time, so it holds across processes)."""
+    return max((time.time() if now is None else now) - record.started, 0.0)
 
 
 def failure_logs(status: Status) -> str:
@@ -63,7 +68,8 @@ def _row(row: Row, width: int) -> str:
     return f"  {row.name:<{width}}  {row.url or '(no address yet)'}   {shown}{mark}"
 
 
-def _age(seconds: float) -> str:
+def age_text(seconds: float) -> str:
+    """``12 s``, ``3 min``, ``2 h 5 min``."""
     if seconds < 60:
         return f"{seconds:.0f} s"
     if seconds < 3600:

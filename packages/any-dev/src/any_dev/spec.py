@@ -46,6 +46,7 @@ class Service:
     primary: bool
     start_timeout: float
     env_pass: tuple[str, ...]
+    restart_on: tuple[str, ...] = ()
 
     @property
     def env_name(self) -> str:
@@ -88,7 +89,7 @@ def _service(row: Mapping[str, object]) -> Service:
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         msg = f"a service needs a name of letters, digits, - and _ (got {name!r})"
         raise SpecError(msg)
-    _only_keys(row, {"name", "cwd", "command", "ready", "needs", "primary", "start_timeout", "env_pass"}, f"service {name}")
+    _only_keys(row, {"name", "cwd", "command", "ready", "needs", "primary", "start_timeout", "env_pass", "restart_on"}, f"service {name}")
     command = _argv(row.get("command"), f"service {name}: command")
     if not command:
         msg = f"service {name}: command is empty"
@@ -108,6 +109,7 @@ def _service(row: Mapping[str, object]) -> Service:
         primary=_flag(row.get("primary", False), f"service {name}: primary"),
         start_timeout=_seconds(row.get("start_timeout", START_TIMEOUT), f"service {name}: start_timeout"),
         env_pass=_names(row.get("env_pass", []), f"service {name}: env_pass"),
+        restart_on=_globs(row.get("restart_on", []), f"service {name}: restart_on"),
     )
 
 
@@ -196,6 +198,16 @@ def _names(value: object, where: str) -> tuple[str, ...]:
         msg = f"{where} must be a list of names"
         raise SpecError(msg)
     return tuple(value)
+
+
+def _globs(value: object, where: str) -> tuple[str, ...]:
+    patterns = _names(value, where)
+    for pattern in patterns:
+        path = PurePosixPath(pattern)
+        if path.is_absolute() or ".." in path.parts:
+            msg = f"{where}: {pattern!r} must be a glob relative to the worktree, without .."
+            raise SpecError(msg)
+    return patterns
 
 
 def _flag(value: object, where: str) -> bool:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import subprocess
 import sys
 import time
@@ -144,6 +145,32 @@ class Yard:
         word, number = proc.stdout.readline().split()
         assert word == b"ready"
         return int(number)
+
+
+@pytest.fixture(autouse=True)
+def _state_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The user's state folder of one test: the index of sessions never touches the real home, and every child inherits this."""
+    state = tmp_path / "state-home"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    return state
+
+
+@pytest.fixture
+def anywhere() -> Callable[..., subprocess.CompletedProcess[str]]:
+    """``anywhere(*args, cwd=, env=)``: run ``python -m any_dev ...`` as the user would from any folder (no ``--root`` is added)."""
+
+    def run(*args: str, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "any_dev", *args],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+            cwd=cwd,
+            env={**os.environ, **(env or {})},
+        )
+
+    return run
 
 
 @pytest.fixture

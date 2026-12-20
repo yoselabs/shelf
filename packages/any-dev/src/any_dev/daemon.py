@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from types import FrameType
 
 HEALTH_EVERY = 1.0
+EDITS_EVERY = 0.4  # the poll of `restart_on` files; a save is acted on after the second poll that sees it, 0.4 to 0.8 s later
 TICK = 0.1
 _MB = 1024 * 1024
 
@@ -124,9 +125,12 @@ class Session:
 
     def _serve(self) -> tuple[str, str | None, str | None]:
         """The running session's loop: answer requests every tick, check the services, the memory and the idle clock each second."""
-        next_check = 0.0
+        next_check = next_edits = 0.0
         while not self._stopping:
             self._answer_requests()
+            if time.monotonic() >= next_edits:
+                next_edits = time.monotonic() + EDITS_EVERY
+                self._restart_edited()
             if time.monotonic() >= next_check:
                 next_check = time.monotonic() + HEALTH_EVERY
                 self._watcher.ensure()
@@ -149,6 +153,13 @@ class Session:
             self._publish(UP, None, None)
             ok = state is State.up
             requests.answer(path, {"ok": ok, "reason": None if ok else target.supervisor.reason})
+
+    def _restart_edited(self) -> None:
+        """Restart, alone, each service whose ``restart_on`` files were saved; its socket stays held, so its url does not change."""
+        for running in self._running:
+            if running.edited():
+                running.supervisor.restart()
+                self._publish(UP, None, None)
 
     def _over_memory(self) -> str | None:
         cap = self._spec.max_rss_mb

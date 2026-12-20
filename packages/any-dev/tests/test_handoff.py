@@ -96,13 +96,15 @@ def test_node_child_process_with_inherited_stdio_drops_the_descriptor_which_is_w
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not on PATH")
+    if not _runnable([node, "--version"], tmp_path):
+        pytest.skip("node does not start in a plain folder here")
     script = tmp_path / "relay.js"
     script.write_text(
         "const { spawnSync } = require('child_process');\nspawnSync(process.argv[2], process.argv.slice(3), { stdio: 'inherit' });\n",
         encoding="utf-8",
     )
     sock = yard.keep(hold(preferred_port("any-dev-tests", "node", "handoff")))
-    child = spawn_with_socket([node, str(script), sys.executable, yard.child_server, "fds", FD], sock, stdout=subprocess.PIPE)
+    child = spawn_with_socket([node, str(script), sys.executable, yard.child_server, "fds", FD], sock, cwd=tmp_path, stdout=subprocess.PIPE)
     yard.child(child)
     out, _ = child.communicate(timeout=120)
     assert out.decode().strip() == "[]"

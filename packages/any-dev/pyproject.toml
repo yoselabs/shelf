@@ -1,13 +1,14 @@
 [project]
 name = "any-dev"
-version = "0.2.0"
-description = "Claim a dev server's port with the kernel instead of a number: a stable preferred port per worktree and role, a listening socket bound on 127.0.0.1 and held for the session (the walk to the next number on EADDRINUSE included), and a child started with that descriptor inherited so a restart never frees the port; plus a per-worktree dev session (`.config/dev.toml`, `up`/`stop`/`restart`/`status`) whose detached supervisor holds the sockets, orders services by `needs`, probes readiness, caps memory and idle time, and takes its children with it when it dies."
+version = "0.3.0"
+description = "Claim a dev server's port with the kernel instead of a number: a stable preferred port per worktree and role, a listening socket bound on 127.0.0.1 and held for the session (the walk to the next number on EADDRINUSE included), and a child started with that descriptor inherited so a restart never frees the port; plus a per-worktree dev session (`.config/dev.toml`, `up`/`stop`/`restart`/`status`/`open`/`logs`, `restart_on`, an index of the user's sessions) whose detached supervisor holds the sockets, orders services by `needs`, probes readiness, caps memory and idle time, and takes its children with it when it dies."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
     "any-proc>=0.7,<1",
+    "app-dirs>=0.3,<1",
     "async-scope>=0.5,<1",
     "atomic-io>=0.5,<1",
     "child-env>=0.5,<1",
@@ -15,6 +16,9 @@ dependencies = [
     "process-lock>=0.7,<1",
     "stream-proc>=0.21,<1",
 ]
+
+[project.scripts]
+any-dev = "any_dev.__main__:main"
 
 [dependency-groups]
 # The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).

@@ -57,7 +57,7 @@ any-lease = { workspace = true }
 any-work = { workspace = true }
 # any-supervise composes atomic-io, child-env, process-lock and stream-proc.
 any-supervise = { workspace = true }
-# any-dev composes any-proc, async-scope, atomic-io, child-env, content-digest, process-lock and stream-proc.
+# any-dev composes any-proc, app-dirs, async-scope, atomic-io, child-env, content-digest, process-lock and stream-proc.
 any-dev = { workspace = true }
 any-proc = { workspace = true }
 any-failure-fp = { workspace = true }
@@ -946,6 +946,11 @@ ignore_imports = [
     "any_dev.requests -> atomic_io",
     "any_dev.orphans -> stream_proc",
     "any_dev.watcher -> stream_proc",
+    "any_dev.index -> app_dirs",
+    "any_dev.index -> atomic_io",
+    "any_dev.index -> content_digest",
+    "any_dev.index -> stream_proc",
+    "any_dev.edits -> content_digest",
     "any_yaml -> yaml_merge",
     "any_yaml.write -> yaml_merge",
     "any_yaml.write -> atomic_io",

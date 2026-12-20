@@ -14,11 +14,9 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import owner_card, status
 
-from packages.blueprint.tests.apply_plan_support import plan_cli_env
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
-
     from blueprint.testing import Repo
 
 _BUDGET = 1800  # bytes a card may take: the three generic lines took ~600 together, a card is read once and answered once
@@ -27,9 +25,8 @@ _PACKAGE = json.dumps({"name": "ui", "devDependencies": {"vitest": "1"}})
 
 
 @pytest.fixture(autouse=True)
-def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
-    with plan_cli_env(repo):
-        yield
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
 
 
 def _plan(repo: Repo) -> str:
