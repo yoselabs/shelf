@@ -35,6 +35,8 @@ _WALL_CLOCK_DELTA = {
         "timefmt/src/timefmt/__init__.py": "fmt_until: a deadline given as epoch seconds minus now; a wall-clock instant",
         "jsonl-log/src/jsonl_log/_retention.py": "age cutoff against file mtimes, which are wall-clock",
         "blueprint/src/blueprint/concerns/agents/agents.py": "age of a git commit time (wall-clock epoch seconds), shown as hours",
+        "any-dev/src/any_dev/daemon.py": "idle: seconds since the mtime of the session's `touched` file, which is wall-clock",
+        "any-dev/src/any_dev/render.py": "age of a session: now minus the epoch time its supervisor recorded as its start",
         "gate-runner/src/gate_runner/gate_lease.py": "wait_message: a lock holder's age from the epoch time in its lock file",
     }.items()
 }

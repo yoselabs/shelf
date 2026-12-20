@@ -3,8 +3,8 @@
 **Stop letting a dev server's port be a number another process can take.** A stable preferred port per worktree and role; a
 listening socket bound on `127.0.0.1` and held for the whole session; a child started with that descriptor inherited, so
 restarting the child never frees the port. The kernel refuses the other claimants; no registry has to be consulted. POSIX only.
-Born `candidate`; this is slice B1 (ports and handoff). The session, the registry and the CLI come later
-(`docs/missions/blueprint-next/evidence/dev-experience.md`).
+Born `candidate`; slices B1 (ports and handoff) and B2 (the session: spec, `up`/`stop`/`restart`/`status`) are here. The index across
+worktrees, `--all`, `open`, `logs` and `restart_on` come later (B4; `docs/missions/blueprint-next/evidence/dev-experience.md`).
 
 Default view: three functions, no state: `preferred_port` returns a number, `hold` returns a bound listening socket, `spawn_with_socket` returns a `Popen`.
 Opt-ins: `hold(walk=)` bounds the walk (default 64 numbers); `spawn_with_socket(cwd=, env=, stdout=, stderr=)`.
@@ -43,3 +43,54 @@ Each row is a test in `tests/`; a red one changes the design (`dev-experience.md
 | 6a | stdlib `http.server` through `uv run` | green |
 | 6b | the same through a Python wrapper that re-passes the descriptor with `pass_fds` | green |
 | 6c | the same through `pnpm exec` | **red.** `pnpm exec` starts its command with descriptors 0-2 only; a server given `--fd` gets `EBADF`. Cause: node's `spawn` with inherited stdio closes every descriptor above 2 (a bare `node` relay shows the same). A service behind pnpm gets a port (`listen = "port"`), not a socket; the design must say so. Skipped only when pnpm or node is not on PATH |
+
+## The session (B2)
+
+`python -m any_dev up|stop|restart|status [--root WORKTREE]`, exit 0 or 1. The spec is `<worktree>/.config/dev.toml`:
+
+```toml
+[[service]]                       # in start order of `needs`; name, command and ready are required
+name = "api"
+cwd = "backend"                   # inside the worktree; default "."
+command = ["uv", "run", "--frozen", "uvicorn", "app.main:app", "--fd", "{fd}"]   # {fd}: an inherited socket; {port}: a number
+ready = "/healthz"                # GET on 127.0.0.1 below 400 = ready
+start_timeout = 30                # seconds of silence before the start is a failure (default 30)
+env_pass = ["API_*"]              # names or PREFIX* of the caller's environment that reach the service (child-env rules)
+
+[[service]]
+name = "web"
+command = ["pnpm", "exec", "vite", "--host", "127.0.0.1", "--port", "{port}", "--strictPort"]
+ready = "/"
+needs = ["api"]                   # started after api is ready, given DEV_API_URL
+primary = true                    # marked "<- open this"
+
+[session]
+before = ["python3", "backend/tools/dev_seed.py"]   # one command, run to its end before any service starts
+max_rss_mb = 4096                                   # the services' whole trees; a breach stops the session and `status` names it
+```
+
+Every service also gets `DEV_SESSION` and `PORT` (its own number). Files live in `<worktree>/.cache/dev/`: `session.lock` (the
+supervisor's `process-lock`, so the kernel says whether it lives), `session.json` (the record, rewritten atomically), `logs/<service>.log`
+(rotated per start), `supervisor.log`, `requests/` (a `restart` asks through a file), `touched` (the idle clock).
+
+| rule | behaviour |
+|---|---|
+| Refusals | The loader refuses, before anything starts: no `{fd}`/`{port}` (or both), `0.0.0.0` anywhere in a command, a bare `--host` or one whose value is not `127.0.0.1`, `host: true`, the word `localhost` in a command, `ready` that is not a path, `{fd}` behind `pnpm` or `npx` (6c: `pnpm exec` drops descriptors above 2; use `{port}`; npm, yarn and a bare node server are unmeasured, not refused), unknown keys, duplicate or colliding names, unknown or cyclic `needs`, `cwd` outside the worktree |
+| `up` | One detached supervisor per worktree holds every `fd` socket and starts the services in `needs` order, each waiting for its ready path. A live session is only reported (nothing started, the idle clock restarts). A failure stops everything and prints the last 15 log lines of the service that failed (exit 1) |
+| `restart S` | The supervisor stops and starts S; its socket stays held, so the port cannot be taken meanwhile and the url does not change. A `port` service re-reserves its number (it moves, and the record says so, only if something took it) |
+| `stop` | SIGTERM to the supervisor named by (pid, start token); services stop last-started first, trees included. Leftovers of a dead supervisor are stopped by recorded pid and start token, never by name; a recorded pid that is another process now is not signalled |
+| Orphans | A watcher process holds the read end of a pipe whose write end the supervisor keeps; on the supervisor's death (SIGKILL included) the kernel closes it and the watcher stops every registered child that still has its recorded start token |
+| Idle | `max_idle` (`up --max-idle SECONDS`, 0 never; default 2 h when `up` has no terminal on stdin, never from a terminal, recorded in `session.json`): a session nobody asks about stops itself, `status` says `idle`. `status`, `up` on a live session and `restart` restart the clock (a later `open` will too). Stopping a session when its worktree is removed is not done here: bead needed |
+
+### What was measured (macOS 27.2, real supervisor and children)
+
+| # | scenario | result |
+|---|---|---|
+| 7 | `restart api` while a foreign process binds the api port in a loop | green: no foreign bind succeeded in 20+ tries, the url is unchanged, the api pid changed |
+| 8 | two worktrees of one real git repo, both `up` | green: four distinct urls, each web's `DEV_API_URL` is its own api's |
+| 9 | `up` on a live session | green: 0.13 s in a fresh process, supervisor and service pids unchanged |
+| 10 | SIGKILL of the supervisor, three services, two of them ignoring SIGTERM | green: all gone within 2 s (0.04 s with polite services), lock free |
+| 11 | a recorded pid with another start token | green: `stop` and `up` leave it alone; a pid with the matching token is stopped |
+| 12 | a service that never answers | green: exit 1 after `start_timeout`, its log lines printed, nothing alive, lock free |
+| 13 | refused commands | green: `tests/test_dev_spec.py`, one row per refusal |
+| 14 | tree over `max_rss_mb` | green: the session stops at the next one-second poll, `status` prints the breach |

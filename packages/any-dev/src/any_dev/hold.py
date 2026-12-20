@@ -7,12 +7,14 @@ import socket
 
 from async_scope.asgi import LOOPBACK, ServeError, bind_loopback
 
+from any_dev.errors import DevError
+
 WALK = 64  # numbers tried from the preferred one; a bounded walk, never a loop that waits for a port to free
 _LAST = 65535
 _PROBE_TIMEOUT = 0.5
 
 
-class NoPortError(RuntimeError):
+class NoPortError(DevError, RuntimeError):
     """No number in the walk could be bound."""
 
 
