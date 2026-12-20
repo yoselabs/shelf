@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import agent_docs_manifest, template
+from blueprint import agent_docs_manifest, dev_session, template
 from blueprint.profile import load_state, manifest_profile
 
 if TYPE_CHECKING:
@@ -82,7 +82,8 @@ def block(repo: Path) -> str | None:
     template.require_templates([_TEMPLATE])
     rows = "\n".join(_ROW.format(n=n) for n in _doc_names(repo, folder))
     text = read_template(folder, _TEMPLATE)
-    return text.replace("{{stack_rows}}", rows).strip()
+    line = f"{dev_session.AGENTS_LINE}\n" if dev_session.declared(repo) else ""
+    return text.replace("{{dev_line}}\n", line).replace("{{stack_rows}}", rows).strip()
 
 
 def region(text: str, begin: str, end: str) -> str | None:

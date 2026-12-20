@@ -19,7 +19,7 @@ a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 | `agents/dotnet.md` | `docs/agents/dotnet.md` | per stack: dotnet |
 | `agents/godot.md` | `docs/agents/godot.md` | per framework: godot (fill `godot_root`) |
 | `agents/mcp.md` | `docs/agents/mcp.md` | per framework: mcp (fill `mcp_root`) |
-| `agents-md-block.md` | the managed block in `AGENTS.md`, between its markers | always (fill `stack_rows`: one table row per stack or framework file present) |
+| `agents-md-block.md` | the managed block in `AGENTS.md`, between its markers | always (fill `stack_rows`: one table row per stack or framework file present; `dev_line`: the run-the-app line when the repo declares `.config/dev.toml`, else nothing) |
 
 ## Writing a template
 

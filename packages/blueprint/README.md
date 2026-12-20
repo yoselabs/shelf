@@ -75,6 +75,10 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 
 The one beads UI blueprint gives every repo that has a `.beads` folder: a live local page (tree, board, filters) served by `python -m blueprint.tasks_board`. `just tasks` starts it and opens the browser, `just tasks-stop` stops it. The board binds its own port on 127.0.0.1: one stable per worktree path (21000-28999), the next free one when taken; the url is printed and kept in `.cache/tasks-board.url`. Needs `bd` on PATH; a worktree reaches the main database through BEADS_DIR.
 
+## The dev session
+
+A repo that declares `.config/dev.toml` (the `any-dev` package: one session per worktree, services on ports it holds) gets the `dev` recipe in `.config/blueprint/dev.just` and a line in the AGENTS block; `just dev` starts the session and prints the urls, `just dev stop` ends it. Blueprint only renders and judges, it never starts a server. The `dev.*` rows (provisional) judge the surfaces around the spec: `dev.session-declared`, `dev.no-fixed-port`, `dev.proxy-from-env`, `dev.loopback-only`, `dev.state-ignored`.
+
 ## Verdicts
 
 `agents.instructions`: keep instructions in `AGENTS.md` as the single source. An optional regular `CLAUDE.md`

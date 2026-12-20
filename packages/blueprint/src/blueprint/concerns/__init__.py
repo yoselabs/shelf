@@ -42,6 +42,11 @@ MODULES = (
     "stacks.shelf_renamed_imports",
     "stacks.removed_config_keys",
     "frameworks.framework",
+    "dev.fixed_port",
+    "dev.proxy_env",
+    "dev.loopback",
+    "dev.state_ignored",
+    "dev.session",
     "agents.agents",
     "agents.allowlist",
 )
