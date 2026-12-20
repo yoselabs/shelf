@@ -19,7 +19,7 @@ class Row:
     """One service as the supervisor last saw it. ``state`` is an ``any_proc`` state name; ``pid`` and ``start`` name the process."""
 
     name: str
-    ready: str
+    ready: str | None
     primary: bool
     log: str
     url: str | None

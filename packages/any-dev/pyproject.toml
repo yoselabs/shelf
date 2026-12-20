@@ -1,6 +1,6 @@
 [project]
 name = "any-dev"
-version = "0.3.0"
+version = "0.4.0"
 description = "Claim a dev server's port with the kernel instead of a number: a stable preferred port per worktree and role, a listening socket bound on 127.0.0.1 and held for the session (the walk to the next number on EADDRINUSE included), and a child started with that descriptor inherited so a restart never frees the port; plus a per-worktree dev session (`.config/dev.toml`, `up`/`stop`/`restart`/`status`/`open`/`logs`, `restart_on`, an index of the user's sessions) whose detached supervisor holds the sockets, orders services by `needs`, probes readiness, caps memory and idle time, and takes its children with it when it dies."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
