@@ -39,7 +39,10 @@ def fake_the_cli_tools(repo: Repo, patch: pytest.MonkeyPatch) -> None:
 
 @contextmanager
 def plan_cli_env(repo: Repo) -> Generator[None]:
-    """`fake_the_cli_tools` for a scope no test owns (a module fixture): undone when the block ends."""
+    """`fake_the_cli_tools` for a scope no test owns (a module fixture): undone when the block ends.
+
+    Never from a function-scoped fixture: its undo runs before the test's `monkeypatch` and restores a stub: use `fake_the_cli_tools`.
+    """
     with pytest.MonkeyPatch.context() as patch:
         fake_the_cli_tools(repo, patch)
         yield

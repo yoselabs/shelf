@@ -12,19 +12,17 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import receipt, shelf_sources, status, upgrade_steps
 
-from packages.blueprint.tests.apply_plan_support import plan_cli_env
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
     from blueprint.testing import Repo
 
 
 @pytest.fixture(autouse=True)
-def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
-    with plan_cli_env(repo):
-        yield
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
 
 
 _GIT = 'git="https://github.com/yoselabs/shelf"'
