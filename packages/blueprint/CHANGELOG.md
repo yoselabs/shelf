@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.44.2
 
 - A renamed shelf package moves in one apply (shelf-nbmm.196): the source key, the dependency string and the `packages/` folder are approvable edits the rename map derives, and every import of the old module (`settings_base` -> `layered_config.env`) moves by its module name alone (rows `stack.shelf-renamed-imports`, fixed by apply; `stack.shelf-renamed-imports-by-hand` for a submodule or string site, which blocks the pin move with `file:line` steps).
 - New row `gate.test-reads-match` (shelf-nbmm.197): names each test-unit `reads` glob that matches no tracked file below its module folder, with the glob that would match.
+- `workspace-init` excludes bd's dolt remote branch from every fetch; the agent-briefs template carries the coordinator merge checklist.
 
 ## 0.44.1
 
