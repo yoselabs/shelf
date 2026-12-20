@@ -325,7 +325,7 @@ def test_rename_collision_is_local_to_the_manifest_project(tmp_path: Path, offli
     [
         ("group", '"dev"', "conditional"),
         ("subdirectory", '"packages/unrelated"', "subdirectory"),
-        ("tag", '"any-agent-v0.24"', "package-specific tag"),
+        ("tag", '"any-agent-v99.0"', "carries any-agent"),
     ],
 )
 def test_unclassifiable_source_fields_block(tmp_path: Path, offline, field: str, value: str, reason: str) -> None:

@@ -40,6 +40,7 @@ MODULES = (
     "stacks.owners",
     "stacks.shelf_sources",
     "stacks.shelf_renamed_imports",
+    "stacks.removed_config_keys",
     "frameworks.framework",
     "agents.agents",
     "agents.allowlist",
