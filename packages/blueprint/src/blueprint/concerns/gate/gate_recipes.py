@@ -8,7 +8,7 @@ import shlex
 import tempfile
 from pathlib import Path
 
-from blueprint import gate_graph, parts_folder, render
+from blueprint import gate_graph, own_recipes, parts_folder
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, not_checked, passing
 
@@ -88,7 +88,7 @@ def shadowing(ctx: Context) -> Finding:
         )
     # The dump flattens imports and loses source locations. Attribute its validated names to consumer declarations; do not interpret
     # parameter/default syntax. Assignments have a separate := token and indented lines belong to recipe bodies.
-    consumer = declared_names(render.own_recipe_text(ctx.repo))
+    consumer = declared_names(own_recipes.own_recipe_text(ctx.repo))
     clashes = sorted(consumer & definitions & owned - EXTENSION_POINTS - {CHECK})
     clashes += _module_clashes(parts, definitions)
     excused = {name: o for name in clashes if (o := ctx.excused(ID, name)) is not None}

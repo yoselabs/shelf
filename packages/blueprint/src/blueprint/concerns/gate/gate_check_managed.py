@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, render
+from blueprint import gate_graph, own_recipes, render
 from blueprint.concerns.gate.gate_recipes import CHECK, declared_names
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 
@@ -60,13 +60,13 @@ def _own_steps(ctx: Context) -> list[str]:
     rendered: set[str] = set()
     for text in render.parts(ctx.repo).values():
         rendered |= declared_names(text)
-    own = declared_names(render.own_recipe_text(ctx.repo)) - rendered - {CHECK}
+    own = declared_names(own_recipes.own_recipe_text(ctx.repo)) - rendered - {CHECK}
     return sorted(own & set(gate.recipes[CHECK].names))
 
 
 def check_managed(ctx: Context) -> Finding:
     """The repo's own justfiles define no `check` recipe."""
-    files = render.own_recipe_files(ctx.repo)
+    files = own_recipes.own_recipe_files(ctx.repo)
     if not files:
         return not_applicable("no justfile: gate.one-command reports the missing gate")
     holders = _holders(files)
@@ -89,7 +89,7 @@ def check_managed(ctx: Context) -> Finding:
 
 def replacement(ctx: Context) -> tuple[dict[str, Callable[[str], str]], dict[str, str]] | None:
     """`(edits, creates)` that swap the hand-written `check` for the rendered gate: write the parts, import them, drop the recipe."""
-    files = render.own_recipe_files(ctx.repo)
+    files = own_recipes.own_recipe_files(ctx.repo)
     holders = _holders(files)
     if not holders:
         return None
