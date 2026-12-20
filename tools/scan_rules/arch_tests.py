@@ -16,16 +16,25 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def problems(root: Path) -> list[str]:
-    """One block per rule the tree breaks; the modules are those of `root/tests`, loaded as the `tests` package."""
+def modules(root: Path) -> list[str]:
+    """The names of the `tests/test_arch_*.py` modules under `root`: the unit a scan runs in its own process."""
+    return sorted(path.stem for path in (root / "tests").glob("test_arch_*.py"))
+
+
+def module_problems(root: Path, stem: str) -> list[str]:
+    """One block per rule the tree breaks in one module of `root/tests`, loaded as the `tests` package."""
+    module = importlib.import_module(f"tests.{stem}")
     found: list[str] = []
-    for path in sorted((root / "tests").glob("test_arch_*.py")):
-        module = importlib.import_module(f"tests.{path.stem}")
-        if callable(own := getattr(module, "scan", None)):
-            found += [f"{path.name}: {problem}" for problem in own(root)]
-        for rule in (value for value in vars(module).values() if isinstance(value, Rule)):
-            try:
-                check(rule, root)
-            except AssertionError as error:
-                found.append(f"{path.name}: {error}")
+    if callable(own := getattr(module, "scan", None)):
+        found += [f"{stem}.py: {problem}" for problem in own(root)]
+    for rule in (value for value in vars(module).values() if isinstance(value, Rule)):
+        try:
+            check(rule, root)
+        except AssertionError as error:
+            found.append(f"{stem}.py: {error}")
     return found
+
+
+def problems(root: Path) -> list[str]:
+    """One block per rule the tree breaks, over every module."""
+    return [problem for stem in modules(root) for problem in module_problems(root, stem)]

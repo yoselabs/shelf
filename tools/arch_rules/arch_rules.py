@@ -120,10 +120,11 @@ def _body_hash(fn: FuncDef) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
-def function_facts() -> list[FunctionFact]:
-    """Every function defined in every package's ``src/`` tree, with a normalized body hash."""
+def function_facts(root: Path | None = None) -> list[FunctionFact]:
+    """Every function defined in every package's ``src/`` tree under `root` (default: this repo), with a normalized body hash."""
+    base = root or _ROOT
     facts: list[FunctionFact] = []
-    for src in sorted(_PACKAGES.glob("*/src/*")):
+    for src in sorted((_PACKAGES if root is None else base / "packages").glob("*/src/*")):
         if not src.is_dir():
             continue
         for path in sorted(src.rglob("*.py")):
@@ -135,7 +136,7 @@ def function_facts() -> list[FunctionFact]:
                 facts.append(
                     FunctionFact(
                         package=src.name,
-                        file=str(path.relative_to(_ROOT)),
+                        file=str(path.relative_to(base)),
                         name=node.name,
                         line=node.lineno,
                         is_private=node.name.startswith("_") and not _is_dunder(node.name),
@@ -196,10 +197,10 @@ def _has_upper_bound(spec: str) -> bool:
     return any(token in spec for token in ("<", "~=", "==", "==="))
 
 
-def unbounded_deps() -> list[tuple[str, str]]:
+def unbounded_deps(root: Path | None = None) -> list[tuple[str, str]]:
     """(package, spec) for every runtime dependency lacking an upper bound (RG004)."""
     out: list[tuple[str, str]] = []
-    for pyproject in sorted(_PACKAGES.glob("*/pyproject.toml")):
+    for pyproject in sorted((_PACKAGES if root is None else root / "packages").glob("*/pyproject.toml")):
         data = tomllib.loads(pyproject.read_text())
         project = data.get("project", {})
         package = str(project.get("name", pyproject.parent.name))
@@ -207,8 +208,9 @@ def unbounded_deps() -> list[tuple[str, str]]:
     return out
 
 
-def load_allowlist() -> dict[str, object]:
+def load_allowlist(root: Path | None = None) -> dict[str, object]:
     """The architectural-rule allowlist (every entry must carry a reason — RG003)."""
-    if not _ALLOWLIST.exists():
+    path = _ALLOWLIST if root is None else root / "tests" / "arch_allowlist.toml"
+    if not path.exists():
         return {}
-    return tomllib.loads(_ALLOWLIST.read_text())
+    return tomllib.loads(path.read_text())

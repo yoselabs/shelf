@@ -5,7 +5,6 @@ findings; cross-package body duplication blocks too (Article III, no redundancy)
 private-name collisions are not checked: the same name over different bodies is not redundancy.
 """
 
-import functools
 import re
 import sys
 import tomllib
@@ -19,31 +18,23 @@ sys.path.insert(0, str(_ROOT / "tools" / "arch_rules"))
 
 import arch_rules  # noqa: E402  -- path-injected tool module, imported after sys.path setup
 
-_PACKAGES = _ROOT / "packages"
-
-
-@functools.cache
-def _live_facts() -> list[arch_rules.FunctionFact]:
-    """The shelf's own functions, parsed once per process: three tests read them (the patched-path fixtures parse their own)."""
-    return arch_rules.function_facts()
-
 
 def _normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "_", name.strip().lower())
 
 
-def _src_import_names() -> set[str]:
-    return {p.name for p in _PACKAGES.glob("*/src/*") if p.is_dir() and p.name.isidentifier()}
+def _src_import_names(root: Path) -> set[str]:
+    return {p.name for p in (root / "packages").glob("*/src/*") if p.is_dir() and p.name.isidentifier()}
 
 
-def _importlinter_config() -> dict[str, Any]:
-    config: dict[str, Any] = tomllib.loads((_ROOT / "pyproject.toml").read_text())["tool"]["importlinter"]
+def _importlinter_config(root: Path) -> dict[str, Any]:
+    config: dict[str, Any] = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["importlinter"]
     return config
 
 
-def _declared_workspace_edges() -> set[tuple[str, str]]:
+def _declared_workspace_edges(root: Path) -> set[tuple[str, str]]:
     """(importing, imported) import-name pairs: each package's own dependencies and extras that name another workspace member."""
-    projects = {pyproject: tomllib.loads(pyproject.read_text())["project"] for pyproject in _PACKAGES.glob("*/pyproject.toml")}
+    projects = {pyproject: tomllib.loads(pyproject.read_text())["project"] for pyproject in (root / "packages").glob("*/pyproject.toml")}
     import_name = {
         _normalize(project["name"]): next(p.name for p in (pyproject.parent / "src").iterdir() if p.is_dir() and p.name.isidentifier())
         for pyproject, project in projects.items()
@@ -60,67 +51,104 @@ def _declared_workspace_edges() -> set[tuple[str, str]]:
     return edges
 
 
-def test_every_package_is_an_import_linter_root() -> None:
+def _roots_problems(root: Path) -> list[str]:
     # A package added to packages/ and not to root_packages would sit outside both contracts.
-    config = _importlinter_config()
+    config = _importlinter_config(root)
     roots = set(config["root_packages"])
-    on_disk = _src_import_names()
-    assert roots == on_disk, f"[tool.importlinter] root_packages differs from packages/*/src: {sorted(roots ^ on_disk)}"
+    on_disk = _src_import_names(root)
+    found = [f"[tool.importlinter] root_packages differs from packages/*/src: {sorted(roots ^ on_disk)}"] if roots != on_disk else []
     for contract in config["contracts"]:
         if contract["type"] == "private_modules" and "packages_with_private_modules" not in contract:
             continue  # no package list: it checks every root package, so none can sit outside it
         listed = set(contract.get("source_modules") or contract.get("modules") or contract.get("packages_with_private_modules") or [])
-        assert listed == roots, f"contract {contract['name']!r} lists a different package set: {sorted(listed ^ roots)}"
+        if listed != roots:
+            found.append(f"contract {contract['name']!r} lists a different package set: {sorted(listed ^ roots)}")
+    return found
 
 
-def test_independence_ignore_list_is_the_declared_workspace_dependencies() -> None:
+def _independence_problems(root: Path) -> list[str]:
     # The only allowed sibling edges are the ones a package declares in its own pyproject; two lists, kept equal here.
-    independence = next(c for c in _importlinter_config()["contracts"] if c["type"] == "independence")
+    independence = next(c for c in _importlinter_config(root)["contracts"] if c["type"] == "independence")
     pairs = (edge.split("->") for edge in independence["ignore_imports"])
     allowed = {(importer.strip().split(".")[0], imported.strip().split(".")[0]) for importer, imported in pairs}
-    declared = _declared_workspace_edges()
-    assert allowed == declared, (
-        f"ignore_imports vs declared deps: only ignored {sorted(allowed - declared)}, only declared {sorted(declared - allowed)}"
-    )
+    declared = _declared_workspace_edges(root)
+    if allowed == declared:
+        return []
+    return [f"ignore_imports vs declared deps: only ignored {sorted(allowed - declared)}, only declared {sorted(declared - allowed)}"]
 
 
-def _allowlist(section: str) -> dict[str, str]:
-    entry = arch_rules.load_allowlist().get(section, {})
+def _allowlist(allowlist: dict[str, object], section: str) -> dict[str, str]:
+    entry = allowlist.get(section, {})
     return entry if isinstance(entry, dict) else {}
 
 
-def _body_dup_pairs() -> set[frozenset[str]]:
-    raw = arch_rules.load_allowlist().get("body_dup", [])
-    rows = raw if isinstance(raw, list) else []
-    return {frozenset(str(n) for n in row["names"]) for row in rows}
+def _body_dup_rows(allowlist: dict[str, object]) -> list[dict[str, Any]]:
+    raw = allowlist.get("body_dup", [])
+    return raw if isinstance(raw, list) else []
 
 
-def test_no_runtime_dep_without_upper_bound() -> None:
-    # RG004 — an unbounded dep breaks silently on a major bump (see ADR 0001's ethos).
-    allow = _allowlist("dep_upper_bound")
-    offenders = [(pkg, spec) for pkg, spec in arch_rules.unbounded_deps() if arch_rules.dep_name(spec) not in allow]
-    assert not offenders, f"runtime deps without an upper bound (add `<X` or allowlist w/ reason): {offenders}"
+def _bound_problems(root: Path, allowlist: dict[str, object]) -> list[str]:
+    # RG004 -- an unbounded dep breaks silently on a major bump (see ADR 0001's ethos).
+    allow = _allowlist(allowlist, "dep_upper_bound")
+    offenders = [(pkg, spec) for pkg, spec in arch_rules.unbounded_deps(root) if arch_rules.dep_name(spec) not in allow]
+    return [f"runtime deps without an upper bound (add `<X` or allowlist w/ reason): {offenders}"] if offenders else []
 
 
-def test_no_intra_package_body_duplication() -> None:
-    # RG001 — copy-pasted / renamed-but-identical bodies WITHIN one package should be one function.
-    facts = _live_facts()
-    allowed = _body_dup_pairs()
-    dups = [
+def _duplication_problems(facts: list[arch_rules.FunctionFact], allowlist: dict[str, object]) -> list[str]:
+    # RG001 -- copy-pasted / renamed-but-identical bodies WITHIN one package should be one function.
+    allowed = {frozenset(str(n) for n in row["names"]) for row in _body_dup_rows(allowlist)}
+    within = [
         (a.file, a.name, b.file, b.name)
         for a, b in arch_rules.body_dups(facts, cross_package=False)
         if frozenset({a.name, b.name}) not in allowed
     ]
-    assert not dups, f"duplicated function bodies within a package (extract a canonical impl): {dups}"
-
-
-def test_no_cross_package_body_duplication() -> None:
-    # Article III — one implementation of a behaviour per repo. No allowlist: the only exits are
+    # Article III -- one implementation of a behaviour per repo. No allowlist: the only exits are
     # lifting the shared body to one package or fixing the check.
-    dups = [(a.file, a.name, b.file, b.name) for a, b in arch_rules.body_dups(_live_facts(), cross_package=True)]
-    assert not dups, (
-        f"function bodies duplicated across packages (lift the shared body to one package; filing a task does not pass the gate): {dups}"
-    )
+    across = [(a.file, a.name, b.file, b.name) for a, b in arch_rules.body_dups(facts, cross_package=True)]
+    found = [f"duplicated function bodies within a package (extract a canonical impl): {within}"] if within else []
+    if across:
+        found.append(
+            "function bodies duplicated across packages (lift the shared body to one package; filing a task does not pass the gate): "
+            f"{across}"
+        )
+    return found
+
+
+def _collision_problems(facts: list[arch_rules.FunctionFact], allowlist: dict[str, object]) -> list[str]:
+    # RG002 -- the same private helper name in two files usually means a re-implementation.
+    allow = _allowlist(allowlist, "name_collision")
+    pairs = arch_rules.name_collisions(facts, cross_package=False)
+    collisions = [(a.file, b.file, a.name) for a, b in pairs if a.name not in allow]
+    return [f"private helper names reused across files (lift to a shared module): {collisions}"] if collisions else []
+
+
+def _reason_problems(allowlist: dict[str, object]) -> list[str]:
+    # RG003 -- a suppression without a rationale is how rules rot.
+    found = [
+        f"{section} allowlist entry {name!r} has no reason"
+        for section in ("dep_upper_bound", "name_collision")
+        for name, reason in _allowlist(allowlist, section).items()
+        if not str(reason).strip()
+    ]
+    return found + [
+        f"body_dup allowlist entry {row.get('names')} has no reason"
+        for row in _body_dup_rows(allowlist)
+        if not str(row.get("reason", "")).strip()
+    ]
+
+
+def scan(root: Path) -> list[str]:
+    """The whole-repo rules of this module: the arch-scans step and `just preflight` run them (tools.scan_rules), not a pytest worker."""
+    facts = arch_rules.function_facts(root)
+    allowlist = arch_rules.load_allowlist(root)
+    return [
+        *_roots_problems(root),
+        *_independence_problems(root),
+        *_bound_problems(root, allowlist),
+        *_duplication_problems(facts, allowlist),
+        *_collision_problems(facts, allowlist),
+        *_reason_problems(allowlist),
+    ]
 
 
 _TOTAL = """
@@ -159,20 +187,42 @@ def test_cross_package_check_passes_bodies_of_a_different_shape(tmp_path: Path, 
     assert arch_rules.body_dups(facts, cross_package=True) == []
 
 
-def test_no_intra_package_private_name_collision() -> None:
-    # RG002 — the same private helper name in two files usually means a re-implementation.
-    facts = _live_facts()
-    allow = _allowlist("name_collision")
-    collisions = [(a.file, b.file, a.name) for a, b in arch_rules.name_collisions(facts, cross_package=False) if a.name not in allow]
-    assert not collisions, f"private helper names reused across files (lift to a shared module): {collisions}"
+_HELPER = "def _helper(items):\n    return [item for item in items]\n"
 
 
-def test_allowlist_entries_carry_a_reason() -> None:
-    # RG003 — a suppression without a rationale is how rules rot.
-    allowlist = arch_rules.load_allowlist()
-    for section in ("dep_upper_bound", "name_collision"):
-        for name, reason in _allowlist(section).items():
-            assert str(reason).strip(), f"{section} allowlist entry {name!r} has no reason"
-    raw = allowlist.get("body_dup", [])
-    for row in raw if isinstance(raw, list) else []:
-        assert str(row.get("reason", "")).strip(), f"body_dup allowlist entry {row.get('names')} has no reason"
+def _seeded_repo(tmp_path: Path, modules: dict[str, str], allowlist: str = "") -> Path:
+    """A one-package repo that holds every rule of `scan`, with `modules` (file name -> source) as the package's code."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.importlinter]\nroot_packages = ["pa"]\n[[tool.importlinter.contracts]]\n'
+        'name = "independent"\ntype = "independence"\nmodules = ["pa"]\nignore_imports = []\n'
+    )
+    package = tmp_path / "packages" / "pa"
+    (package / "src" / "pa").mkdir(parents=True)
+    (package / "pyproject.toml").write_text('[project]\nname = "pa"\ndependencies = []\n')
+    for name, source in modules.items():
+        (package / "src" / "pa" / name).write_text(source)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "arch_allowlist.toml").write_text(allowlist)
+    return tmp_path
+
+
+def test_scan_holds_a_repo_without_a_reused_private_name(tmp_path: Path) -> None:
+    assert scan(_seeded_repo(tmp_path, {"one.py": _HELPER, "two.py": _HELPER.replace("_helper", "_other")})) == []
+
+
+def test_scan_reports_a_private_helper_name_reused_in_one_package(tmp_path: Path) -> None:
+    # The 2026-12-20 red: the rule lived in the long pytest step and arrived last; the scan is the same check, run in the arch-scans step.
+    problems = scan(_seeded_repo(tmp_path, {"one.py": _HELPER, "two.py": _HELPER}))
+    assert len(problems) == 1
+    assert "private helper names reused across files" in problems[0]
+    assert "_helper" in problems[0]
+
+
+def test_scan_passes_a_reused_name_the_allowlist_explains(tmp_path: Path) -> None:
+    root = _seeded_repo(tmp_path, {"one.py": _HELPER, "two.py": _HELPER}, '[name_collision]\n_helper = "two parsers, one name"\n')
+    assert scan(root) == []
+
+
+def test_scan_reports_an_allowlist_entry_with_no_reason(tmp_path: Path) -> None:
+    root = _seeded_repo(tmp_path, {"one.py": _HELPER}, '[name_collision]\n_helper = ""\n')
+    assert scan(root) == ["name_collision allowlist entry '_helper' has no reason"]
