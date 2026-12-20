@@ -318,6 +318,7 @@ def _rename_entry(ref: _Reference, new: str, names: frozenset[str]) -> Entry:
         subject = "dependency name"
     collision = canonical_name(new) in names
     reason = f"{ref.name} was renamed {new}: " + ("collision with existing new name" if collision else f"proposal to rename {subject}")
+    reason += shelf_sources.import_edit(ref.name)
     return renamed.entry(after, reason, blocked=collision, decision=False)
 
 

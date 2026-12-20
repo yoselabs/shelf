@@ -2,20 +2,24 @@
 """Run a real consumer's gate against THIS shelf tree, before a blueprint tag.
 
 `corpus-diff` compares rendered files only, so an engine break that still renders passes it. This makes a throwaway git worktree of the
-consumer's `origin/main` (its own checkout is never touched), repoints every shelf source of its `backend/pyproject.toml` at this working
-tree, and runs the cheap gate there: `blueprint gate test` collecting only, then the bare `blueprint` report. One line per command with exit
-code and seconds; non-zero when any command exits non-zero. The worktree is removed afterwards. Stdlib only.
+consumer's `origin/main` (its own checkout is never touched), applies the shelf's rename map there (a renamed package gets its new name
+and the consumer's imports are rewritten, as its upgrade would; no shim ships), repoints every shelf source of its `backend/pyproject.toml`
+at this working tree, and runs the cheap gate there: `blueprint gate test` collecting only, then the bare `blueprint` report. One line per
+command with exit code and seconds; non-zero when any command exits non-zero. The worktree is removed afterwards. Stdlib only.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,6 +39,103 @@ TIMEOUT = 1800.0  # seconds one command may take: a cold install of the consumer
 SHELF_SOURCE = re.compile(
     r'^(?P<name>[\w.-]+)\s*=\s*\{\s*git\s*=\s*"[^"]*/shelf(?:\.git)?"\s*,\s*subdirectory\s*=\s*"(?P<sub>[^"]+)"[^}]*\}\s*$'
 )
+# The shelf's rename map (`renamed` package names, `renamed_imports` module paths); read from the tree under test, stdlib only.
+RENAME_MAP = Path("packages") / "blueprint" / "src" / "blueprint" / "shelf_sources.toml"
+SKIPPED_DIRS = {"node_modules", "__pycache__"}  # and every dot-folder (`.venv`, `.git`)
+
+
+class RenameError(Exception):
+    """The consumer imports a name the renamed package no longer has: the shelf, not the consumer, must change."""
+
+
+@dataclass(frozen=True)
+class Rename:
+    old: str  # the package name the consumer still uses
+    new: str  # the package name the shelf renamed it to
+    imports: tuple[str, str] | None = None  # (the import path before, the import path now); None when the rename changed no import
+
+
+def rename_map(shelf: Path) -> list[Rename]:
+    """Every package the shelf renamed, with its import mapping when the import path changed."""
+    table = tomllib.loads((shelf / RENAME_MAP).read_text(encoding="utf-8"))
+    moved = table.get("renamed_imports", {})
+    return [Rename(old, new, (moved[old]["old"], moved[old]["new"]) if old in moved else None) for old, new in table["renamed"].items()]
+
+
+def module_names(shelf: Path, package: str, module: str) -> set[str]:
+    """The names bound at the top level of `module` in the shelf's `package`, read from its source (nothing is imported)."""
+    base = shelf / "packages" / package / "src" / Path(*module.split("."))
+    source = base.with_suffix(".py") if base.with_suffix(".py").is_file() else base / "__init__.py"
+    if not source.is_file():
+        message = f"module {module} not found under {shelf / 'packages' / package}"
+        raise RenameError(message)
+    names: set[str] = set()
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            names.update((a.asname or a.name).split(".")[0] for a in node.names)
+    return names
+
+
+def rewrite_imports(text: str, old_module: str, new_module: str, exports: set[str]) -> tuple[str, set[str]]:
+    """`text` with `old_module`'s imports pointed at `new_module`, and the names `new_module` lacks."""
+    old = re.escape(old_module)
+    missing: set[str] = set()
+
+    def from_import(found: re.Match[str]) -> str:
+        listed = re.sub(r"#[^\n]*", "", found["names"]).replace("(", "").replace(")", "")
+        missing.update(n for n in (p.split()[0] for p in listed.split(",") if p.strip()) if n not in exports)
+        return f"{found['lead']}from {new_module} import {found['names']}"
+
+    text = re.sub(rf"(?P<lead>^[ \t]*)from {old} import (?P<names>\([^)]*\)|[^\n]+)", from_import, text, flags=re.MULTILINE)
+    # A bare `import old` keeps the old name as an alias, so every `old.attr` in the file still resolves.
+    text = re.sub(
+        rf"^(?P<lead>[ \t]*)import {old}(?P<alias> as \w+)?[ \t]*$",
+        lambda f: f"{f['lead']}import {new_module}{f['alias'] or f' as {old_module}'}",
+        text,
+        flags=re.MULTILINE,
+    )
+    missing.update(a for a in re.findall(rf"\b{old}\.(\w+)", text) if a not in exports)
+    return text, missing
+
+
+def rewrite_tree(root: Path, old_module: str, new_module: str, exports: set[str]) -> None:
+    """Rewrite the imports of every python file under `root`; one error naming every file and name the new module lacks."""
+    gaps: dict[Path, set[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        if any(part.startswith(".") or part in SKIPPED_DIRS for part in path.relative_to(root).parts):
+            continue
+        before = path.read_text(encoding="utf-8")
+        after, missing = rewrite_imports(before, old_module, new_module, exports)
+        if missing:
+            gaps[path.relative_to(root)] = missing
+        elif after != before:
+            path.write_text(after, encoding="utf-8")
+    if gaps:
+        lines = "".join(f"\n  {file}: {', '.join(sorted(names))}" for file, names in gaps.items())
+        message = f"{new_module} (was {old_module}) lacks names the consumer imports:{lines}"
+        raise RenameError(message)
+
+
+def apply_renames(tree: Path, project: str, shelf: Path) -> list[Rename]:
+    """What the consumer's upgrade does, in the smoke tree only: rename the dependency and rewrite the imports. The renames applied."""
+    pyproject = tree / project / "pyproject.toml"
+    applied: list[Rename] = []
+    for rename in rename_map(shelf):
+        pattern = re.compile(rf"(?<![\w.-]){re.escape(rename.old)}(?![\w.-])")
+        text = pyproject.read_text(encoding="utf-8")
+        if not pattern.search(text):
+            continue
+        pyproject.write_text(pattern.sub(rename.new, text), encoding="utf-8")
+        applied.append(rename)
+        if rename.imports:
+            old_module, new_module = rename.imports
+            rewrite_tree(tree / project, old_module, new_module, module_names(shelf, rename.new, new_module))
+    return applied
 
 
 def commands(project: str = PROJECT) -> list[list[str]]:
@@ -120,6 +221,14 @@ def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str =
         tree = Path(tmp) / "tree"
         git(consumer, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
+            try:
+                applied = apply_renames(tree, project, shelf)
+            except RenameError as error:
+                sys.stdout.write(f"consumer-smoke: FAILED rename map: {error}\n")
+                return 1
+            for r in applied:
+                imports = f", imports {r.imports[0]} -> {r.imports[1]}" if r.imports else ""
+                sys.stdout.write(f"consumer-smoke: renamed {r.old} -> {r.new}{imports}\n")
             count = repoint(tree / project / "pyproject.toml", shelf)
             sys.stdout.write(f"consumer-smoke: {consumer.name} origin/main, {count} shelf sources -> {shelf}\n")
             for argv in cmds:
