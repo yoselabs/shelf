@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=df4a5af01474f2e5: never edit -->
+<!-- rendered by `blueprint gate render` sha256=ba7a01c320764872: never edit -->
 # The gate
 
 One command decides done: `just check`. Humans, agents and hooks call the same one.
@@ -14,6 +14,7 @@ A green `just check` records its tree (a receipt, shared by every worktree of th
 
 - Commit, then push: never re-run `just check` "to be sure". An edit or a merge is a new tree → one run on it.
 - A tree no receipt names, a merged one included, gets the full gate at the push.
+- A push of only tags (`git push origin pkg-vX.Y.Z`) runs no code gate: the pre-push entry runs `tools/tag_check/tag_check.py --tags` (the tag's commit declares the version its name says), a repo without that script runs nothing. A tag plus a branch runs the full gate.
 
 ## Never bypass
 
