@@ -89,3 +89,24 @@ Everything in section 4 whose "where it is now" is blueprint. Rule: a module mov
 7. Dev experience: `any-ports`, a `dev` recipe and rows (design in `dev-experience.md`).
 8. Decision recorder (`any-decision`) and owner-row cards.
 9. Extraction pass: `any-transaction`, `any-receipt`, `any-pinned-run`, `any-plan` (read each module first; extract when next touched).
+
+## Friction log (2026-12-20 autonomy run, release 0.44.0 to 0.44.1)
+
+Every item below cost real time during one six-hour run; each has a bead (shelf-81y4 unless named) and none is closed by this note.
+
+| # | friction | cost | bead / state |
+|---|---|---|---|
+| 1 | The release tag could not be pushed: the pre-push gate runs tag-check, which demands the tag being pushed | about 50 min, one allow-entry PR | fixed in PR 561 (81y4.19) |
+| 2 | The release inventory went stale after another package's version moved; found only by the tag verb | one extra PR and gate | 81y4.20 |
+| 3 | A package release merged without its tag blocks every later unrelated gate (any-dev three times, stream-proc once) | about 25 min | 81y4.21 |
+| 4 | Agent branches arrive without a red-first record and with unrequested additions | review and rework | 81y4.22 |
+| 5 | Tests that call host tools (mise shim with no version, pnpm, node, biome) fail only in other worktrees | three separate hand patches | 81y4.23 |
+| 6 | Merging several agent branches creates private-name collisions and size overruns seen only after a 10 to 14 minute gate | two gates lost | 81y4.24 (and the preflight recipe, merged) |
+| 7 | 83 git worktrees under shelf; agents leave them | disk, `git worktree list` noise | 81y4.25 |
+| 8 | `git fetch origin` errors on a dolt remote ref in every worktree | agents each rediscover the workaround | 81y4.26 (filed after this note) |
+| 9 | `tl close` prints nothing: a still-open follow-up was closed by mistake | rework | shelf-w7bv (task-loop) |
+| 10 | Gate wall time 10 to 14 minutes with two slots: queueing added 4 to 9 minutes when two branches gated at once | most of the run | 81y4.1 (preflight, merged), 81y4.6 (progress lines) |
+| 11 | A leaked monkeypatch in one test broke a distant test only in the whole-suite run (`check-all`) | two failed releases | tripwire merged (PR 558) |
+| 12 | Proof runs on real repos take 45 to 55 minutes each, with no output between stages | the longest waits of the run | 81y4.6 |
+
+Pattern across the items: the release and merge flow is a sequence of manual steps whose order is enforced only by whichever check fails last (2, 3, 6, 11). One ordered, self-checking command for each of release, tag, and branch integration removes most of the list.
