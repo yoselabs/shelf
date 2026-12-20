@@ -124,29 +124,35 @@ def slots(repo: Path) -> set[str]:
 
 def require_templates(repo: Path) -> Path:
     """Validate templates and stale docs before render or init can write anything."""
+    return _checked(repo)[0]
+
+
+def _checked(repo: Path) -> tuple[Path, list[str]]:
+    """`require_templates`, and the linked doc names it read once: each `names` call is a full profile detection."""
     folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
     retired = agent_docs_manifest.read(folder / "agent-docs.toml").retired
     path = repo / agents_block.FILE
     current = agents_block.region(agents_block.read_agents(repo), agents_block.BEGIN, agents_block.END) if path.is_file() else None
     # Only declared retirements may disappear from the old block; the new block always needs its templates.
-    linked = set(names(repo)) | (set(_LINK.findall(current or "")) - retired)
+    listed = names(repo)
+    linked = set(listed) | (set(_LINK.findall(current or "")) - retired)
     folder = template.require_templates(f"agents/{name}.md" for name in linked)
     for name in sorted(linked):
         agents_block.read_template(folder, f"agents/{name}.md")
-    known = {f"{template.FOLDER}/{name}.md" for name in names(repo)}
+    known = {f"{template.FOLDER}/{name}.md" for name in listed}
     for doc in sorted(known):
         _read_doc(repo, doc)
     _unlinked(repo, known)
-    return folder
+    return folder, listed
 
 
 def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     """`({path: text}, {path: missing keys})` for every linked doc; missing templates raise."""
-    folder = require_templates(repo)
+    folder, listed = _checked(repo)
     given = values(repo)
     texts: dict[str, str] = {}
     missing: dict[str, list[str]] = {}
-    for name in names(repo):
+    for name in listed:
         body = agents_block.read_template(folder, f"agents/{name}.md")
         path = f"{template.FOLDER}/{name}.md"
         if lacking := [k for k in dict.fromkeys(_PLACEHOLDER.findall(body)) if k not in given]:

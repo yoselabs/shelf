@@ -27,7 +27,6 @@ import shlex
 import sys
 import tomllib
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from blueprint import (
     adr_index,
@@ -40,6 +39,7 @@ from blueprint import (
     images_gate,
     module_parts,
     node_gate,
+    own_recipes,
     parts_folder,
     rendered_header,
     values,
@@ -47,9 +47,7 @@ from blueprint import (
     workspace_init,
 )
 from blueprint.gate_graph import JUSTFILES
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
 from blueprint.tools import importlinter as importlinter_tool
 
@@ -144,6 +142,11 @@ def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> 
 
 def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """`{path relative to the repo: text}` of every part this repo's stacks call for."""
+    with walk_cache():  # reads only: the stack folder is asked ~3 times a part, and each ask listed the tree
+        return _parts(repo, pyproject_text=pyproject_text)
+
+
+def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     settings = gate_py.gate(repo) if pyproject_text is None else config.parse_tool(tomllib.loads(pyproject_text))[0].gate
     stack_parts = _stack_parts(repo)
     node = node_gate.plan(repo)
@@ -172,9 +175,9 @@ def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
     # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
-    own = gate_graph.MINIMUM_VERSION.search(own_recipe_text(repo))
+    own = gate_graph.MINIMUM_VERSION.search(own_recipes.own_recipe_text(repo))
     base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
-    own_script = gate_graph.SCRIPT_INTERPRETER_DECLARED.search(own_recipe_text(repo))
+    own_script = gate_graph.SCRIPT_INTERPRETER_DECLARED.search(own_recipes.own_recipe_text(repo))
     base = base.replace("@SCRIPT_INTERPRETER@", "" if own_script else f"{gate_graph.SCRIPT_INTERPRETER}\n\n")
     installs = [
         f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
@@ -322,7 +325,7 @@ def _quote(text: str) -> str:
 def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
     """The release gate is rendered when the repo opts in, or when a recipe of its own needs `check-all` (`tag: check-all`):
     dropping it then left just refusing the whole justfile ("unknown dependency")."""
-    return settings.release_gate or "check-all" in _referenced_recipes(own_recipe_text_with_modules(repo))
+    return settings.release_gate or "check-all" in _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
@@ -330,7 +333,7 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
     optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "typecheck-all", "size-all", "ui-test-all"}
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
-    references = set(steps) | _referenced_recipes(own_recipe_text_with_modules(repo))
+    references = set(steps) | _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
     for groups in blocks.values():
         references |= _referenced_recipes("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
     retained: set[str] = set()
@@ -350,53 +353,6 @@ def _referenced_recipes(text: str) -> set[str]:
     headers = re.findall(r"(?m)^[\w-]+(?:[^\n:]*)?:([^\n]*)", text)
     calls = re.findall(r"(?:\bjust\s+|{{\s*just_executable\(\)\s*}}\s+)([^\n]*)", text)
     return set(re.findall(r"[\w-]+", " ".join([*headers, *calls])))
-
-
-# `mod name` loads name.just, name/mod.just, name/justfile or name/.justfile; `mod name 'path'` names the file or folder.
-_MOD = re.compile(r"(?m)^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?")
-
-
-def _mod_sources(base: Path, text: str) -> list[Path]:
-    found: list[Path] = []
-    for name, given in _MOD.findall(text):
-        place = base / (given or name)
-        found += [place] if given and not place.is_dir() else [base / f"{name}.just", *(place / f for f in ("mod.just", *JUSTFILES))]
-    return found
-
-
-def own_recipe_text(repo: Path) -> str:
-    """The consumer's just sources, following nested imports but excluding rendered blueprint parts."""
-    return _own_text(repo, lambda _base, _text: [])
-
-
-def own_recipe_text_with_modules(repo: Path) -> str:
-    """`own_recipe_text` plus the repo's `mod` modules: read only for recipe references, never for settings (a module's `set`
-    lines are its own, never the root justfile's)."""
-    return _own_text(repo, _mod_sources)
-
-
-def _own_text(repo: Path, more: Callable[[Path, str], list[Path]]) -> str:
-    return "\n".join(_own_sources(repo, more).values())
-
-
-def own_recipe_files(repo: Path) -> dict[str, str]:
-    """`own_recipe_text` by file: repo-relative path -> the file's text with its comment lines dropped."""
-    return {path.relative_to(repo.resolve()).as_posix(): text for path, text in _own_sources(repo, lambda _base, _text: []).items()}
-
-
-def _own_sources(repo: Path, more: Callable[[Path, str], list[Path]]) -> dict[Path, str]:
-    pending = [repo / name for name in JUSTFILES]
-    seen: dict[Path, str] = {}
-    while pending:
-        path = pending.pop().resolve()
-        own_parts = any(path.is_relative_to((repo / f).resolve()) for f in (FOLDER, parts_folder.LEGACY))
-        if path in seen or not path.is_relative_to(repo.resolve()) or not path.is_file() or own_parts:
-            continue
-        text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
-        seen[path] = text
-        pending += [path.parent / name for name in re.findall(r"(?m)^import\??\s+['\"]([^'\"]+)['\"]", text)]
-        pending += more(path.parent, text)
-    return seen
 
 
 def _justfile(repo: Path) -> Path:
@@ -419,6 +375,11 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
 
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """Validate the enumerable render targets before render or init makes its first write."""
+    with walk_cache():  # reads only, and asks the stack folder and the doc names dozens of times
+        return _preflighted(repo, pyproject_text=pyproject_text)
+
+
+def _preflighted(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     if agents_block.on(repo):
         agents_docs.preflight(repo)
     rendered = parts(repo, pyproject_text=pyproject_text)
@@ -516,6 +477,11 @@ def legacy_parts(repo: Path) -> list[str]:
 
 def drift(repo: Path) -> list[str]:
     """What differs between the committed parts and what is rendered now, one line each."""
+    with walk_cache():  # reads only
+        return _drift(repo)
+
+
+def _drift(repo: Path) -> list[str]:
     if unavailable := agents_docs.template_diagnostics(repo):
         return unavailable
     rendered = parts(repo)

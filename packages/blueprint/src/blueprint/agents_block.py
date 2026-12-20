@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint import agent_docs_manifest, template
-from blueprint.profile import detect, load_state
+from blueprint.profile import load_state, manifest_profile
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +49,7 @@ def read_agents(repo: Path) -> str:
 
 def _doc_names(repo: Path, folder: Path) -> list[str]:
     """The stack and framework docs this repo needs: a detected one whose name, or name before `-` (python-uv), has a template."""
-    profile = detect(repo, load_state(repo))
+    profile = manifest_profile(repo, load_state(repo))  # stacks and frameworks only: no fact scan per call
     subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
