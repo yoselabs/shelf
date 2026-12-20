@@ -35,6 +35,10 @@ ROWS_SHOWN = 60  # failing rows of one command to show
 # A blueprint row that did not pass: its verdict word (`failing`, `not set up`) anywhere in the line.
 ROW_NOT_PASSING = re.compile(r"\b(?:failing|not set up)\b")
 TIMEOUT = 1800.0  # seconds one command may take: a cold install of the consumer is slow, a hang must not hang the release
+DIFF_LINE = re.compile(r"^\s*[+-]")  # a rendered file's diff is quoted in the audit: its prose is not a row
+# What the engine says about the consumer itself, not about the engine: a declaration it refuses by name, the upgrade plan the consumer
+# still has to take (`Next:`). Reported as the consumer's own findings; the smoke stays green unless a row fails or the engine crashes.
+CONSUMER_FINDING = re.compile(r"^(?:blueprint: unit .*matches nothing|Next: .*)$", re.MULTILINE)
 # One shelf source line of the consumer's `[tool.uv.sources]`: `name = { git = ".../shelf", subdirectory = "packages/x", tag = "..." }`.
 SHELF_SOURCE = re.compile(
     r'^(?P<name>[\w.-]+)\s*=\s*\{\s*git\s*=\s*"[^"]*/shelf(?:\.git)?"\s*,\s*subdirectory\s*=\s*"(?P<sub>[^"]+)"[^}]*\}\s*$'
@@ -140,7 +144,6 @@ def apply_renames(tree: Path, project: str, shelf: Path) -> list[Rename]:
 
 def commands(project: str = PROJECT) -> list[list[str]]:
     """The cheap gate: collect the tests (no run, no receipt), then the audit."""
-    base = ["uv", "run", "--project", project, "blueprint"]
     # The test step runs from the project folder, as the consumer's own `just test` does (`[working-directory('backend')]`).
     return [
         [
@@ -159,8 +162,17 @@ def commands(project: str = PROJECT) -> list[list[str]]:
             "--collect-only",
             "-q",
         ],
-        [*base, "--repo", "."],
     ]
+
+
+def audit_commands(project: str = PROJECT) -> list[list[str]]:
+    """The audit: bare `blueprint` on the consumer as it is (its own git sources), in the environment the gate step installed."""
+    return [["uv", "run", "--no-sync", "--project", project, "blueprint", "--repo", "."]]
+
+
+def is_consumer_finding(output: str) -> bool:
+    """True when the engine spoke only about the consumer: a finding line, no failing row, no crash."""
+    return bool(CONSUMER_FINDING.search(output)) and "Traceback" not in output and not failing_rows(output)
 
 
 def repoint(pyproject: Path, shelf: Path) -> int:
@@ -190,7 +202,7 @@ def clean_env() -> dict[str, str]:
 
 def failing_rows(output: str) -> list[str]:
     """The lines of `output` that report a row `failing` or `not set up`: the audit prints pages of passing tables around them."""
-    return [line.strip() for line in output.splitlines() if ROW_NOT_PASSING.search(line)]
+    return [line.strip() for line in output.splitlines() if ROW_NOT_PASSING.search(line) and not DIFF_LINE.match(line)]
 
 
 def evidence(output: str) -> str:
@@ -213,14 +225,35 @@ def run_one(argv: list[str], cwd: Path) -> tuple[int, float, str]:
     return code, time.monotonic() - start, out
 
 
-def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str = PROJECT) -> int:
-    """0 when every command exits 0, else 1. The throwaway worktree is gone either way."""
+def run_all(cmds: Sequence[list[str]], tree: Path, failed: list[tuple[list[str], str]]) -> list[list[str]]:
+    """Run each command in `tree`, printing its result; engine breaks join `failed`, the consumer's own findings are returned."""
+    findings: list[list[str]] = []
+    for argv in cmds:
+        code, seconds, output = run_one(argv, tree)
+        if code and is_consumer_finding(output):
+            findings.append(argv)
+            sys.stdout.write(f"consumer-smoke: FINDING (the consumer's own declaration, not an engine break) {' '.join(argv)}\n")
+            sys.stdout.write("\n".join(CONSUMER_FINDING.findall(output)) + "\n")
+        elif code:
+            failed.append((argv, evidence(output)))
+            sys.stdout.write(f"consumer-smoke: FAILED {' '.join(argv)}\n{failed[-1][1]}\n")
+        sys.stdout.write(f"consumer-smoke: exit {code} in {seconds:.0f}s: {' '.join(argv)}\n")
+        sys.stdout.flush()
+    return findings
+
+
+def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str = PROJECT, audit: Sequence[list[str]] = ()) -> int:
+    """0 when every command exits 0 or hits only a consumer finding, else 1. The throwaway worktree is gone either way.
+
+    `cmds` run on the consumer upgraded (renamed, sources at this tree); `audit` runs after its `pyproject.toml` is put back as committed.
+    """
     git(consumer, "fetch", "--quiet", "origin", check=False)  # best effort: offline, the last fetched origin/main is judged
     failed: list[tuple[list[str], str]] = []
     with tempfile.TemporaryDirectory(prefix="consumer-smoke-") as tmp:
         tree = Path(tmp) / "tree"
         git(consumer, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
+            original = (tree / project / "pyproject.toml").read_text(encoding="utf-8")
             try:
                 applied = apply_renames(tree, project, shelf)
             except RenameError as error:
@@ -231,16 +264,15 @@ def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str =
                 sys.stdout.write(f"consumer-smoke: renamed {r.old} -> {r.new}{imports}\n")
             count = repoint(tree / project / "pyproject.toml", shelf)
             sys.stdout.write(f"consumer-smoke: {consumer.name} origin/main, {count} shelf sources -> {shelf}\n")
-            for argv in cmds:
-                code, seconds, output = run_one(argv, tree)
-                if code:
-                    failed.append((argv, evidence(output)))
-                    sys.stdout.write(f"consumer-smoke: FAILED {' '.join(argv)}\n{failed[-1][1]}\n")
-                sys.stdout.write(f"consumer-smoke: exit {code} in {seconds:.0f}s: {' '.join(argv)}\n")
-                sys.stdout.flush()
+            findings = run_all(cmds, tree, failed)
+            (tree / project / "pyproject.toml").write_text(original, encoding="utf-8")
+            findings += run_all(audit, tree, failed)
         finally:
             git(consumer, "worktree", "remove", "--force", str(tree), check=False)
             git(consumer, "worktree", "prune", check=False)
+    if findings:
+        sys.stdout.write(f"consumer-smoke: {len(findings)} consumer finding(s), to fix in the consumer:\n")
+        sys.stdout.writelines(f"consumer-smoke:   {' '.join(argv)}\n" for argv in findings)
     if failed:  # the last lines name what failed (its rows are above, before the command's exit line)
         sys.stdout.write(f"consumer-smoke: {len(failed)} command(s) FAILED:\n")
         sys.stdout.writelines(f"consumer-smoke:   {' '.join(argv)}\n" for argv, _ in failed)
@@ -254,7 +286,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     consumer = args.consumer or DEFAULT_CONSUMER
     if not (consumer / ".git").exists():
         sys.exit(f"consumer-smoke: {consumer} is not a git repository")
-    return smoke(consumer.resolve(), SHELF, commands())
+    return smoke(consumer.resolve(), SHELF, commands(), audit=audit_commands())
 
 
 if __name__ == "__main__":

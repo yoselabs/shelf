@@ -199,3 +199,39 @@ def test_a_renamed_package_with_no_import_row_is_repointed_without_touching_impo
     consumer, seen = renamed_consumer(tmp_path, "from settings_base import X\n"), tmp_path / "seen.txt"
     assert consumer_smoke.smoke(consumer, shelf, [snapshot(seen)]) == 0
     assert "from settings_base import X" in seen.read_text(encoding="utf-8")
+
+
+def test_a_consumer_declaration_the_engine_refuses_is_a_named_finding_not_an_engine_break(tmp_path: Path, capsys):
+    consumer = fake_consumer(tmp_path)
+    refusal = [sys.executable, "-c", "import sys; print('blueprint: unit repo: reads `contract/**` matches nothing'); sys.exit(2)"]
+    assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [refusal, probe(0)]) == 0
+    out = capsys.readouterr().out
+    assert "consumer-smoke: FINDING (the consumer's own declaration, not an engine break)" in out
+    assert "reads `contract/**` matches nothing" in out
+
+
+def test_a_crash_that_also_prints_a_finding_line_is_still_an_engine_break(tmp_path: Path):
+    consumer = fake_consumer(tmp_path)
+    text = "blueprint: unit a: reads `x` matches nothing\\nTraceback (most recent call last)"
+    crash = [sys.executable, "-c", f"import sys; print('{text}'); sys.exit(2)"]
+    assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [crash]) == 1
+
+
+def test_the_audit_reads_the_consumer_as_it_is_with_its_own_git_sources(tmp_path: Path):
+    consumer = renamed_consumer(tmp_path, "from settings_base import SecretsFileSource\n")
+    seen = tmp_path / "audit.txt"
+    code = f"import pathlib; pathlib.Path({str(seen)!r}).write_text(pathlib.Path('backend/pyproject.toml').read_text())"
+    assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(0)], audit=[[sys.executable, "-c", code]]) == 0
+    assert (
+        seen.read_text(encoding="utf-8") == RENAMED_PYPROJECT
+    )  # the engine classifies git sources only; path sources read as unclassifiable
+
+
+def test_an_upgrade_plan_the_consumer_still_owes_is_a_finding_unless_a_row_fails(tmp_path: Path, capsys):
+    consumer, shelf = fake_consumer(tmp_path), fake_shelf(tmp_path)
+    plan = "State: stale\\n    +- a diff line that says failing\\nNext: blocked: shelf pins: cannot be read"
+    stale = [sys.executable, "-c", f"import sys; print('{plan}'); sys.exit(1)"]
+    assert consumer_smoke.smoke(consumer, shelf, [probe(0)], audit=[stale]) == 0
+    assert "Next: blocked: shelf pins" in capsys.readouterr().out
+    row = [sys.executable, "-c", "import sys; print('Next: x\\nrow layout.y failing: z'); sys.exit(1)"]
+    assert consumer_smoke.smoke(consumer, shelf, [probe(0)], audit=[row]) == 1
