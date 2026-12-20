@@ -8,6 +8,7 @@ a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 |---|---|---|
 | `agents/constitution.md` | `docs/agents/constitution.md` | always |
 | `agents/working-with-agents.md` | `docs/agents/working-with-agents.md` | always |
+| `agents/agent-briefs.md` | `docs/agents/agent-briefs.md` | always |
 | `agents/gate.md` | `docs/agents/gate.md` | always |
 | `agents/testing.md` | `docs/agents/testing.md` | always (fill `scenario_dir`, `unit_dir`, `architecture_dir`) |
 | `agents/architecture.md` | `docs/agents/architecture.md` | always (fill `layer_config`) |

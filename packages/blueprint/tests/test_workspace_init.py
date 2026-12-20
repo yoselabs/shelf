@@ -159,6 +159,26 @@ def test_a_linked_worktree_gets_its_own_marker_and_runs_without_a_manual_step(ws
     assert (sibling / ".beads" / "embeddeddolt").is_dir()
 
 
+def test_the_dolt_remote_info_branch_is_excluded_from_every_fetch(ws: Workspace) -> None:
+    ws.repo.write(".gitignore", ".beads/embeddeddolt\n")
+    ws.repo.git("add", "-A")
+    ws.repo.git("commit", "-qm", "init")
+    remote = ws.repo.root.parent / "remote.git"
+    ws.repo.git("clone", "-q", "--bare", ".", str(remote))
+    ws.repo.git("branch", "__dolt_remote_info__", "HEAD")
+    ws.repo.git("push", "-q", str(remote), "__dolt_remote_info__")
+    ws.repo.git("remote", "add", "origin", str(remote))
+    assert ws.init().returncode == 0
+    assert ws.init("--force").returncode == 0
+    assert "refs/heads/__dolt_remote_info__" in ws.repo.git("ls-remote", "origin")
+    refspecs = ws.repo.git("config", "--get-all", "remote.origin.fetch").split()
+    assert refspecs == ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/__dolt_remote_info__"]
+    ws.repo.git("fetch", "-q", "origin")
+    heads = ws.repo.git("for-each-ref", "--format=%(refname)", "refs/remotes/origin")
+    assert "__dolt_remote_info__" not in heads
+    assert "refs/remotes/origin/" in heads
+
+
 def test_help_changes_nothing_and_an_unknown_flag_is_refused(ws: Workspace) -> None:
     helped = ws.init("--help")
     assert helped.returncode == 0
