@@ -58,7 +58,7 @@ def fingerprint(row: Row) -> str:
     return hashlib.sha256(f"{row.key}={row.verdict}".encode()).hexdigest()[:12]
 
 
-def _fingerprint(rows: list[Row] | tuple[Row, ...]) -> str:
+def _rows_fingerprint(rows: list[Row] | tuple[Row, ...]) -> str:
     return hashlib.sha256("\n".join(sorted(fingerprint(r) for r in rows)).encode()).hexdigest()[:12]
 
 
@@ -307,7 +307,7 @@ def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
 
     def emit(path: Path, rows: list[Row] | tuple[Row, ...], body: str) -> None:
         """Write `body` only when the verdicts it reports differ from the file's: no timestamp-only or reorder-only diff."""
-        fp = _fingerprint(rows)
+        fp = _rows_fingerprint(rows)
         if not _unchanged(path, fp):
             path.write_text(body.replace("{stamp}", f"{stamp}\n\n{_FP_OPENING}{fp}", 1), encoding="utf-8")
         written.append(path)

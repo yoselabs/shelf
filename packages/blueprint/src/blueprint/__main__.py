@@ -210,15 +210,15 @@ def main(argv: list[str] | None = None) -> int:
     if rest:
         args.rest = rest
     if args.command is None:
-        return _named(_bare, args)
+        return _run_named_verb(_bare, args)
     if args.command == "gate":
         return _GATE_STEPS[args.step](args)
     if args.command in _VERBS:
-        return _named(_VERBS[args.command], args) if args.command == "apply" else _VERBS[args.command](args)
+        return _run_named_verb(_VERBS[args.command], args) if args.command == "apply" else _VERBS[args.command](args)
     raise AssertionError(args.command)  # argparse admits only the verbs above
 
 
-def _named(run_verb: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
+def _run_named_verb(run_verb: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
     """Run a verb that plans from the agent-doc templates; a missing template package is a named error with its fix, never a plan row."""
     try:
         return run_verb(args)
