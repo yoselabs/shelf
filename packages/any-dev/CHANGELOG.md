@@ -18,3 +18,5 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 - 0.3.0: new index: pointer per session at `<app_dirs.state_dir("any-dev")>/sessions/<digest>.json`, written by `up`, deleted on read when pid + start token, worktree or JSON fail; unwritable ⇒ `index unavailable` once on stderr; `Status.index_problem`; new `client.observe(root)` (status without touching the idle clock)
 - 0.3.0: new spec key `restart_on` per service: list of worktree globs (no `..`, no absolute), polled every 0.4 s by size and mtime, restarts that service alone; `Service.restart_on`
 - 0.3.0: new dependency `app-dirs>=0.3,<1`
+- 0.4.0: spec: a service whose command has neither `{fd}` nor `{port}` is a worker: `Service.listen == "none"`, `Service.ready` and `Row.ready` become `str | None` (None for a worker); `ready` with neither placeholder, a worker that is `primary`, and `needs` of a worker ⇒ `SpecError`; the worker's env has no `PORT`
+- 0.4.0: worker: `Row.url` None, `status`/`status --all` print `no port`; `status --all --json` rows gain `listens: bool` (last key); `open` of a worker ⇒ `any_dev: <name> has no port`, exit 1

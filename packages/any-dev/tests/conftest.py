@@ -45,6 +45,12 @@ class Dev:
         return f'[[service]]\nname = "{name}"\nready = "/healthz"\ncommand = {command}\n{options}\n'
 
     @staticmethod
+    def worker(name: str, *extra: str, options: str = "") -> str:
+        """A ``[[service]]`` with no ``{fd}``, no ``{port}`` and no ``ready``: a background worker."""
+        command = json.dumps([sys.executable, SERVICE, *extra])
+        return f'[[service]]\nname = "{name}"\ncommand = {command}\n{options}\n'
+
+    @staticmethod
     def wait_until(condition: Callable[[], bool], timeout: float) -> float:
         """Seconds until ``condition`` held; fails the test at ``timeout``. Polls: what it waits for happens in other processes."""
         began = time.monotonic()

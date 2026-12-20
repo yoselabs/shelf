@@ -32,6 +32,7 @@ class Line:
     pid: int | None
     age_s: int
     primary: bool
+    listens: bool
 
 
 def session_name(status: Status) -> str:
@@ -57,6 +58,7 @@ def lines_of(status: Status, *, now: float | None = None) -> tuple[Line, ...]:
             pid=row.pid,
             age_s=age,
             primary=row.primary,
+            listens=row.ready is not None,
         )
         for row in status.services
     )
@@ -73,7 +75,18 @@ def render_table(lines: tuple[Line, ...]) -> str:
     """A table, no prose; ``no sessions`` when there are none."""
     if not lines:
         return "no sessions"
-    rows = [(x.session, x.service, x.state, x.url or "-", str(x.pid) if x.pid else "-", age_text(x.age_s), x.worktree) for x in lines]
+    rows = [
+        (
+            x.session,
+            x.service,
+            x.state,
+            x.url or ("-" if x.listens else "no port"),
+            str(x.pid) if x.pid else "-",
+            age_text(x.age_s),
+            x.worktree,
+        )
+        for x in lines
+    ]
     widths = [max(len(cell) for cell in column) for column in zip(_HEADER, *rows, strict=True)]
     return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip() for row in (_HEADER, *rows))
 

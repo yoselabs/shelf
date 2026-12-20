@@ -37,8 +37,8 @@ def _service(command: str, *, extra: str = "") -> str:
         ('["vite", "--port", "{port}", "--config", "host: true"]', "beyond 127.0.0.1"),
         ('["serve", "--url", "http://localhost:{port}"]', "localhost"),
         ('["serve", "--host", "LocalHost", "--port", "{port}"]', "localhost"),
-        ('["python", "serve.py"]', "exactly one of"),
-        ('["python", "serve.py", "--fd", "{fd}", "--port", "{port}"]', "exactly one of"),
+        ('["python", "serve.py"]', "has neither"),
+        ('["python", "serve.py", "--fd", "{fd}", "--port", "{port}"]', "not both"),
         ('["pnpm", "exec", "vite", "--fd", "{fd}"]', "drops the inherited descriptor"),
         ('["pnpm", "exec", "vite", "--fd={fd}"]', "drops the inherited descriptor"),
         ('["/opt/bin/npx", "vite", "--fd", "{fd}"]', "drops the inherited descriptor"),
@@ -113,3 +113,25 @@ def test_a_good_spec_loads_in_start_order(tmp_path: Path) -> None:
 def test_restart_on_is_a_list_of_globs_of_the_worktree(tmp_path: Path) -> None:
     spec = _load(tmp_path, API + 'restart_on = ["backend/src/**/*.py", "pyproject.toml"]\n')
     assert spec.services[0].restart_on == ("backend/src/**/*.py", "pyproject.toml")
+
+
+WORKER = '[[service]]\nname = "jobs"\ncommand = ["python", "worker.py"]\n'
+
+
+def test_a_service_with_no_fd_port_or_ready_is_a_worker(tmp_path: Path) -> None:
+    (job,) = _load(tmp_path, WORKER + 'restart_on = ["jobs/*.py"]\n').services
+    assert (job.listen, job.ready, job.restart_on) == ("none", None, ("jobs/*.py",))
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (_service('["python", "worker.py"]'), "has neither"),
+        ('[[service]]\nname = "api"\ncommand = ["python", "s.py", "--fd", "{fd}"]\n', "ready must be a path"),
+        (WORKER + "primary = true\n", "no address to open"),
+        (WORKER + API.replace('"api"', '"web"') + 'needs = ["jobs"]\n', "has no address"),
+    ],
+)
+def test_a_worker_has_no_address_so_nothing_may_ask_for_one(tmp_path: Path, text: str, reason: str) -> None:
+    with pytest.raises(SpecError, match=reason):
+        _load(tmp_path, text)

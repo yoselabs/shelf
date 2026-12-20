@@ -50,7 +50,7 @@ Each row is a test in `tests/`; a red one changes the design (`dev-experience.md
 `python -m any_dev up|stop|restart|status [--root WORKTREE]`, exit 0 or 1. The same as the console script `any-dev` (install once as a uv tool). The spec is `<worktree>/.config/dev.toml`:
 
 ```toml
-[[service]]                       # in start order of `needs`; name, command and ready are required
+[[service]]                       # in start order of `needs`; name and command are required, and ready unless it is a worker (below)
 name = "api"
 cwd = "backend"                   # inside the worktree; default "."
 command = ["uv", "run", "--frozen", "uvicorn", "app.main:app", "--fd", "{fd}"]   # {fd}: an inherited socket; {port}: a number
@@ -58,6 +58,11 @@ ready = "/healthz"                # GET on 127.0.0.1 below 400 = ready
 start_timeout = 30                # seconds of silence before the start is a failure (default 30)
 env_pass = ["API_*"]              # names or PREFIX* of the caller's environment that reach the service (child-env rules)
 restart_on = ["backend/src/**/*.py"]   # globs of the worktree; a saved match restarts this service alone (see below)
+
+[[service]]
+name = "jobs"                     # a worker: no {fd}, no {port}, no ready; started, supervised and restarted like the rest
+command = ["uv", "run", "--frozen", "python", "-m", "app.worker"]
+restart_on = ["backend/src/**/*.py"]
 
 [[service]]
 name = "web"
@@ -71,13 +76,14 @@ before = ["python3", "backend/tools/dev_seed.py"]   # one command, run to its en
 max_rss_mb = 4096                                   # the services' whole trees; a breach stops the session and `status` names it
 ```
 
-Every service also gets `DEV_SESSION` and `PORT` (its own number). Files live in `<worktree>/.cache/dev/`: `session.lock` (the
+Every service also gets `DEV_SESSION`, and `PORT` (its own number) unless it is a worker. Files live in `<worktree>/.cache/dev/`: `session.lock` (the
 supervisor's `process-lock`, so the kernel says whether it lives), `session.json` (the record, rewritten atomically), `logs/<service>.log`
 (rotated per start), `supervisor.log`, `requests/` (a `restart` asks through a file), `touched` (the idle clock).
 
 | rule | behaviour |
 |---|---|
-| Refusals | The loader refuses, before anything starts: no `{fd}`/`{port}` (or both), `0.0.0.0` anywhere in a command, a bare `--host` or one whose value is not `127.0.0.1`, `host: true`, the word `localhost` in a command, `ready` that is not a path, `{fd}` behind `pnpm` or `npx` (6c: `pnpm exec` drops descriptors above 2; use `{port}`; npm, yarn and a bare node server are unmeasured, not refused), unknown keys, duplicate or colliding names, unknown or cyclic `needs`, `cwd` outside the worktree |
+| Worker | A command with neither `{fd}` nor `{port}` is a worker (a queue consumer, a scheduler): no socket, no url, no `PORT`. It is started in `needs` order, supervised (up while its process runs; one that dies is respawned or fails the session like any service), restarted by `restart S` and by `restart_on`, stopped by `stop`, its log read by `logs S`. `status` and `status --all` show `no port` where the url would be (`--all --json`: `url` null, `listens` false); `open S` says `no port`. It has no `ready` (refused: nothing to probe), cannot be `primary`, and nothing can `needs` it (no `DEV_<NAME>_URL` to give) |
+| Refusals | The loader refuses, before anything starts: both `{fd}` and `{port}` in one command, a `ready` with neither, no `ready` with one of them, `0.0.0.0` anywhere in a command, a bare `--host` or one whose value is not `127.0.0.1`, `host: true`, the word `localhost` in a command, `ready` that is not a path, `{fd}` behind `pnpm` or `npx` (6c: `pnpm exec` drops descriptors above 2; use `{port}`; npm, yarn and a bare node server are unmeasured, not refused), unknown keys, duplicate or colliding names, unknown or cyclic `needs`, `cwd` outside the worktree |
 | `up` | One detached supervisor per worktree holds every `fd` socket and starts the services in `needs` order, each waiting for its ready path. A live session is only reported (nothing started, the idle clock restarts). A failure stops everything and prints the last 15 log lines of the service that failed (exit 1) |
 | `restart S` | The supervisor stops and starts S; its socket stays held, so the port cannot be taken meanwhile and the url does not change. A `port` service re-reserves its number (it moves, and the record says so, only if something took it) |
 | `stop` | SIGTERM to the supervisor named by (pid, start token); services stop last-started first, trees included. Leftovers of a dead supervisor are stopped by recorded pid and start token, never by name; a recorded pid that is another process now is not signalled |

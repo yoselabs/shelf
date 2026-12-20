@@ -46,7 +46,8 @@ class TreeChild:
 
 
 class Running:
-    """A service of the session. An ``fd`` service holds its socket for the session's whole life; a ``port`` one only reserves a number."""
+    """A service of the session. An ``fd`` service holds its socket for the session's whole life; a ``port`` one only reserves a number;
+    a worker (``none``) has neither and no url."""
 
     def __init__(
         self,
@@ -126,7 +127,7 @@ class Running:
             allow=service.env_pass,
             extra={
                 "DEV_SESSION": self._session,
-                "PORT": str(self._port),
+                **({"PORT": str(self._port)} if service.listen != "none" else {}),
                 **{url_variable(need): self._urls[need] for need in service.needs},
             },
         )
@@ -146,4 +147,6 @@ class Running:
         return self._child
 
     def _probe(self) -> Health:
+        if self.service.ready is None:
+            return Health("up")  # a worker has nothing to answer: it is up while its process runs, and the supervisor sees it exit
         return probe_ready(self._port, self.service.ready)

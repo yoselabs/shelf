@@ -35,13 +35,16 @@ class SpecError(DevError, ValueError):
 
 @dataclass(frozen=True)
 class Service:
-    """One command the session runs. ``listen`` is ``"fd"`` (an inherited socket) or ``"port"`` (a number in argv)."""
+    """One command the session runs. ``listen`` is ``"fd"`` (an inherited socket), ``"port"`` (a number in argv) or ``"none"``.
+
+    A ``"none"`` service is a worker: it has no address, so it has no ``ready`` path either (``ready`` is None).
+    """
 
     name: str
     cwd: str
     command: tuple[str, ...]
     listen: str
-    ready: str
+    ready: str | None
     needs: tuple[str, ...]
     primary: bool
     start_timeout: float
@@ -95,9 +98,10 @@ def _service(row: Mapping[str, object]) -> Service:
         msg = f"service {name}: command is empty"
         raise SpecError(msg)
     listen = _refuse_command(name, command)
-    ready = row.get("ready")
-    if not isinstance(ready, str) or not ready.startswith("/") or "://" in ready or "localhost" in ready.lower():
-        msg = f"service {name}: ready must be a path starting with / (the address is always {LOOPBACK}), got {ready!r}"
+    ready = _ready(name, row.get("ready"), listen)
+    primary = _flag(row.get("primary", False), f"service {name}: primary")
+    if primary and listen == "none":
+        msg = f"service {name}: a service with no {FD} or {PORT} has no address to open, so it cannot be primary"
         raise SpecError(msg)
     return Service(
         name=name,
@@ -106,18 +110,32 @@ def _service(row: Mapping[str, object]) -> Service:
         listen=listen,
         ready=ready,
         needs=_names(row.get("needs", []), f"service {name}: needs"),
-        primary=_flag(row.get("primary", False), f"service {name}: primary"),
+        primary=primary,
         start_timeout=_seconds(row.get("start_timeout", START_TIMEOUT), f"service {name}: start_timeout"),
         env_pass=_names(row.get("env_pass", []), f"service {name}: env_pass"),
         restart_on=_globs(row.get("restart_on", []), f"service {name}: restart_on"),
     )
 
 
+def _ready(name: str, value: object, listen: str) -> str | None:
+    if listen == "none":
+        if value is not None:
+            msg = (
+                f"service {name}: the command has neither {FD} nor {PORT}, so there is no address to probe; drop ready (or add one of them)"
+            )
+            raise SpecError(msg)
+        return None
+    if not isinstance(value, str) or not value.startswith("/") or "://" in value or "localhost" in value.lower():
+        msg = f"service {name}: ready must be a path starting with / (the address is always {LOOPBACK}), got {value!r}"
+        raise SpecError(msg)
+    return value
+
+
 def _refuse_command(name: str, command: tuple[str, ...]) -> str:
     """Raise unless ``command`` can only listen on the held ``127.0.0.1`` address; returns its ``listen`` mode."""
     fd, port = any(FD in part for part in command), any(PORT in part for part in command)
-    if fd == port:
-        msg = f"service {name}: the command needs exactly one of {FD} (an inherited socket) or {PORT} (a number): {' '.join(command)}"
+    if fd and port:
+        msg = f"service {name}: the command takes one of {FD} (an inherited socket) or {PORT} (a number), not both: {' '.join(command)}"
         raise SpecError(msg)
     for part in command:
         if "localhost" in part.lower():
@@ -130,7 +148,7 @@ def _refuse_command(name: str, command: tuple[str, ...]) -> str:
     if fd and PurePosixPath(command[0]).name in _NODE_LAUNCHERS:
         msg = f"service {name}: {command[0]} drops the inherited descriptor (node closes every descriptor above 2); use {PORT}"
         raise SpecError(msg)
-    return "fd" if fd else "port"
+    return "fd" if fd else "port" if port else "none"
 
 
 def _refuse_host(name: str, command: tuple[str, ...]) -> None:
@@ -162,6 +180,9 @@ def _in_start_order(services: list[Service]) -> tuple[Service, ...]:
         for need in s.needs:
             if need not in by_name or need == s.name:
                 msg = f"service {s.name}: needs {need}, which is not another service"
+                raise SpecError(msg)
+            if by_name[need].listen == "none":
+                msg = f"service {s.name}: needs {need}, which has no address (no {FD} or {PORT}) to hand over"
                 raise SpecError(msg)
     ordered: list[Service] = []
     while len(ordered) < len(services):

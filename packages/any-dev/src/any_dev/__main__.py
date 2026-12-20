@@ -120,7 +120,7 @@ def _open(args: argparse.Namespace) -> int:
     seen = pick_session(os.environ, root=args.root, name=args.session, cwd=Path.cwd())
     row = pick_service(seen, args.service)
     if row.url is None:
-        sys.stderr.write(f"any_dev: {row.name} has no address yet\n")
+        sys.stderr.write(f"any_dev: {row.name} has {'no address yet' if row.ready is not None else 'no port'}\n")
         return 1
     seen.layout.touch()
     sys.stdout.write(row.url + "\n")
