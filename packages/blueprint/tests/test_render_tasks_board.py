@@ -18,10 +18,10 @@ _BASE = ".config/blueprint/base.just"
 def test_a_beads_repo_renders_tasks_and_tasks_stop(repo: Repo) -> None:
     (repo.root / ".beads").mkdir()
     base = render.parts(repo.root)[_BASE]
-    assert "\ntasks port=" in base
+    assert "\ntasks:" in base
     assert "\ntasks-stop:" in base
     assert "-m blueprint.tasks_board" in base
-    assert "`" not in base[base.index("tasks port=") :]
+    assert "`" not in base[base.index("\ntasks:") :]
 
 
 def test_a_repo_without_beads_renders_no_tasks_recipes(repo: Repo) -> None:

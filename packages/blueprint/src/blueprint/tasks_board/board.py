@@ -13,6 +13,7 @@ import argparse
 import html
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -20,11 +21,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Required, TypedDict
 
+from blueprint.tasks_board import listen
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 PID_FILE = Path(".cache/tasks-board.pid")
-DEFAULT_PORT = 3100
+URL_FILE = Path(".cache/tasks-board.url")
 _STATUS_ORDER = ("in_progress", "open", "blocked", "deferred", "closed")
 _QUESTION_MARK = "owner decision"
 _QUESTION_LABEL = "needs-owner"
@@ -325,17 +328,25 @@ def _roadmap_handler(snapshot: Snapshot) -> type[BaseHTTPRequestHandler]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Serve the beads roadmap on 127.0.0.1 (needs `bd` on PATH); the page polls /data.")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument(
+        "--prefer", type=int, help="the port to try first (default: stable per worktree path); a taken one walks on to the next free port"
+    )
     args = parser.parse_args(argv)
     snapshot = Snapshot(bd_issues, time.monotonic, ttl=2.0)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), _roadmap_handler(snapshot))
-    pid_file = PID_FILE
-    pid_file.parent.mkdir(parents=True, exist_ok=True)
-    pid_file.write_text(str(os.getpid()), encoding="utf-8")
-    sys.stdout.write(f"tasks board: http://127.0.0.1:{args.port}\n")
+    handler = _roadmap_handler(snapshot)
+    preferred = args.prefer if args.prefer is not None else listen.preferred_port(Path.cwd().resolve())
+    server = listen.bind_walking(lambda port: ThreadingHTTPServer(("127.0.0.1", port), handler), preferred)
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    URL_FILE.write_text(url, encoding="utf-8")
+    # SIGTERM (what `tasks-stop` sends) raises SystemExit, so the finally below removes both files.
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: sys.exit(0))
+    sys.stdout.write(f"tasks board: {url}\n")
     sys.stdout.flush()
     try:
         server.serve_forever()
     finally:
-        pid_file.unlink(missing_ok=True)
+        PID_FILE.unlink(missing_ok=True)
+        URL_FILE.unlink(missing_ok=True)
     return 0
