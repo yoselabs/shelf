@@ -28,6 +28,7 @@ from blueprint import (
     render,
     report,
     tally,
+    template,
     upgrade,
 )
 from blueprint.profile import detect, load_state
@@ -74,7 +75,7 @@ def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], fa
 
 def _digest(state: str, writes: Sequence[str], drift: Sequence[str]) -> str:
     """Blocked lines are not in it: apply cannot perform them, so approving the plan never approves them."""
-    plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line))])
+    plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line)), template.identity()])
     return hashlib.sha256(plan_text.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
 
 

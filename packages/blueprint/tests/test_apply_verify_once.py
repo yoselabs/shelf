@@ -142,6 +142,20 @@ def test_apply_lists_the_failing_rows_the_bare_plan_lists(
     assert _CLONE in _listed(out, "apply: audit-only rows failing")
 
 
+def test_the_verification_summary_counts_the_bare_plans_failures_and_the_audit_only_ones_apart(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.191: one `N failure(s)` that mixed both lists read as 9 failing against bare's 6."""
+    _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    status.apply(repo.root, repo.env, digest)
+    out = capsys.readouterr().out
+    bare = [r for r in status.judged(repo.root, repo.env, audit=False, concern=None).run.rows if r.verdict.is_bad]
+    (line,) = (ln for ln in out.splitlines() if ln.startswith("apply: verification: "))
+    assert f"; {len(bare)} failure(s) the bare plan lists, " in line
+    assert " more only the full audit judges" in line
+
+
 def test_the_apply_output_tells_the_clean_clone_passes_whole(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -161,6 +175,30 @@ def test_a_red_gate_in_the_fresh_clone_makes_apply_exit_1_and_the_last_line_says
     last = capsys.readouterr().out.splitlines()[-1]
     assert last.startswith("apply: applied, ")
     assert "rows left" in last
+    assert "the fresh clone's gate is red" in last
+
+
+_OVERRIDE = '\n[[override]]\nid = "gate.clean-clone"\nreason = "the gate is slow"\ndecided_by = "agent"\nexpires = 2027-01-31\n'
+_WAIVER = '\n[[tool.blueprint.waivers]]\nid = "gate.clean-clone"\nreason = "later"\nsince = "2026-12-01"\nuntil = "2027-01-31"\n'
+
+
+@pytest.mark.parametrize(("pyproject", "state"), [(_PY + _PIN, _OVERRIDE), (_PY + _PIN + _WAIVER, "")], ids=["override", "waiver"])
+def test_an_excused_clean_clone_row_never_hides_a_red_fresh_clone_from_apply(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pyproject: str, state: str
+) -> None:
+    """shelf-nbmm.183: an override or waiver excuses the plan's ROW, never apply's own verification of the clone it just made."""
+    _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    repo.write("pyproject.toml", pyproject)
+    repo.write("uv.lock", "version = 1\n")
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write(".claude/settings.json", '{"permissions": {"allow": ["Bash(ls)"]}}\n')
+    repo.write(".config/blueprint.toml", state)
+    repo.commit()
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    digest = status.build(repo.root, repo.env, planned.run, planned.fixable).digest
+    assert status.apply(repo.root, repo.env, digest) == 1
+    last = capsys.readouterr().out.splitlines()[-1]
     assert "the fresh clone's gate is red" in last
 
 
