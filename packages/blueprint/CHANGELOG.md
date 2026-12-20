@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.44.5
 
 - Fixes found by the real ogy and a2kay upgrades on 0.44.4:
   - The shelf-pin move unifies per-package tags (`a2effect-v0.6.0`, `verb-cli-v0.10.0`, `verbs-v0.7.0`, in `[tool.uv.sources]`, `override-dependencies` and `constraint-dependencies`) onto the snapshot tag when the snapshot carries every package at a version at or above the pinned one; the second plan is empty. A package behind the snapshot (or absent) is the one blocked decision: it names the package, its pinned and snapshot version and the step (release it, or keep the pin with a waiver), no longer "mixed tags" (shelf-nbmm.204).
