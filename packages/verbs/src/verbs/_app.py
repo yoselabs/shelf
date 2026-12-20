@@ -119,20 +119,6 @@ def _elicits(fn: Callable[..., object], context: type) -> bool:
     return any(holds(h) for h in hints.values())
 
 
-def _tagged(fn: Callable[..., object], surface: str) -> Callable[..., object]:
-    """`fn` that runs as `surface`, so `verbs.surface()` answers inside the verb."""
-    from verbs._invoke import invoke  # noqa: PLC0415
-    from verbs._surface import in_surface  # noqa: PLC0415
-
-    @functools.wraps(fn)
-    async def _run(**kwargs: object) -> object:
-        with in_surface(surface):
-            return await invoke(fn, kwargs)
-
-    setattr(_run, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
-    return _run
-
-
 class App:
     """`registry` is the only list of verbs; `server()`, `tools()` and the other surfaces are read from it each call.
 
@@ -315,11 +301,9 @@ class App:
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         from verbs._arg_errors import ArgumentErrorMiddleware  # noqa: PLC0415
+        from verbs._mcp_tool import mcp_tool  # noqa: PLC0415
         from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware  # noqa: PLC0415
-        from verbs._outcome import returns_outcome  # noqa: PLC0415
         from verbs._problem import render_fault  # noqa: PLC0415
-        from verbs._schema import lean  # noqa: PLC0415
-        from verbs._shared_params import with_shared  # noqa: PLC0415
 
         wire = self.wire
         own = tuple(fastmcp.pop("middleware", ()))
@@ -332,11 +316,7 @@ class App:
             if shaped is None:
                 continue
             if isinstance(shaped, FunctionTool):
-                schema = shaped.output_schema if returns_outcome(shaped.fn) else None  # an agent reads the exit code: its schema stays
-                if shared is not None:
-                    shaped = with_shared(shaped, shared)
-                guarded = wire.guard(_tagged(shaped.fn, surface))
-                shaped = shaped.model_copy(update={"fn": guarded, "parameters": lean(shaped.parameters), "output_schema": schema})
+                shaped = mcp_tool(shaped, surface, wire, shared)
             require_unique(seen, shaped.name, surface)
             server.add_tool(_advertised(shaped))
         server.add_middleware(ErrorMiddleware(wire))
@@ -474,16 +454,16 @@ class App:
         from fastmcp import Context  # noqa: PLC0415
         from mcp.shared.exceptions import McpError  # noqa: PLC0415
 
-        from verbs._invoke import invoke  # noqa: PLC0415
+        from verbs._invoke import invoke, tagged  # noqa: PLC0415
 
         elicits = _elicits(fn, Context)
         wire = self.wire
-        tagged = _tagged(fn, "api")
+        as_api = tagged(fn, "api")
 
         @functools.wraps(fn)
         async def _api_guarded(**kwargs: object) -> object:
             try:
-                return await invoke(tagged, kwargs)
+                return await invoke(as_api, kwargs)
             except Exception as exc:
                 if isinstance(exc, AppError) and exc.kind != "bug":
                     raise
