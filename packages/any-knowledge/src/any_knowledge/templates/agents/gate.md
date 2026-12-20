@@ -4,6 +4,7 @@ One command decides done: `just check`. Humans, agents and hooks call the same o
 
 - Bare: no `|`, no `>`. Slow → run it in the background.
 - Green prints one line: read nothing. Red lists the failing steps with their log paths → read that log, don't re-run. `GATE_VERBOSE=1` restores the per-step lines.
+- `just preflight` before you report a branch: the gate's quick steps (lint, size, import contracts, the repo's whole-repo rule scans, the blueprint audit) at once, about a minute, no gate slot. The same recipes the gate runs; a pass is recorded, so `just check` skips that step on the same inputs. Green here is not done: `just check` still decides.
 - `just check-all` (every test, coverage floor) → only before a release tag.
 
 ## One run per tree

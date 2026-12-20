@@ -16,6 +16,7 @@ import pytest
 from blueprint import render, template
 from blueprint.__main__ import main
 from blueprint.concerns.gate import gate_inputs
+from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -376,7 +377,36 @@ def test_an_importlinter_file_also_counts_as_contracts(repo: Repo) -> None:
 def test_a_step_named_twice_is_run_once(repo: Repo) -> None:
     repo.write("pyproject.toml", _IMPORTLINTER + '[tool.blueprint.gate]\nsteps = ["arch"]\n')
     repo.write("uv.lock", "")
-    assert render.parts(repo.root)[".config/blueprint/base.just"].count('"arch"') == 1
+    assert _base_steps(repo).count('"arch"') == 1
+
+
+def _preflight_steps(repo: Repo) -> list[str]:
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    line = next(line for line in base.splitlines() if line.startswith("    uv run python -m gate_runner steps --gate-slots 0 "))
+    return line.split("{{ just_executable() }} ", 1)[1].replace('"', "").split()
+
+
+def test_every_repo_gets_a_preflight_of_the_quick_steps_its_gate_runs(repo: Repo) -> None:
+    repo.write("pyproject.toml", _IMPORTLINTER + "[tool.shelf-size]\ncode-file = 400\nfunction = 80\ntest-file = 800\n")
+    repo.write("uv.lock", "")
+    quick = _preflight_steps(repo)
+    assert quick == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow"]
+    assert set(quick) <= set(_base_steps(repo).replace('"', "").split()), "preflight runs no check the gate does not"
+    assert "test" not in quick
+
+
+def test_a_repos_own_step_joins_the_preflight_when_it_declares_so(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["scans", "slow"]\npreflight = ["scans"]\n')
+    repo.write("uv.lock", "")
+    assert _preflight_steps(repo)[-1] == "scans"
+    assert "slow" not in _preflight_steps(repo)
+
+
+def test_a_preflight_step_the_gate_does_not_run_is_refused(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\npreflight = ["ghost"]\n')
+    repo.write("uv.lock", "")
+    with pytest.raises(BlueprintError, match="ghost"):
+        render.parts(repo.root)
 
 
 def _base_steps(repo: Repo) -> str:

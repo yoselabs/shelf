@@ -1,4 +1,4 @@
-"""Shared size contract and changed-file enforcement (no baseline or exemptions)."""
+"""Shared size contract; the changed-file enforcement is the `size` gate step (blueprint.size), not a test."""
 
 import ast
 import sys
@@ -6,7 +6,6 @@ import tomllib
 from pathlib import Path
 
 from blueprint import preset as preset_drift
-from gate_runner import changed
 
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT / "tools" / "size_caps"))
@@ -42,11 +41,6 @@ def test_caps_are_copied_to_consumers(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\n')
     copied = tomllib.loads(init._preset_text(tmp_path)[0])
     assert copied["tool"]["shelf-size"] == size_caps.load_caps(_ROOT)
-
-
-def test_changed_code_and_tests_obey_shared_caps():
-    paths = changed.select(_ROOT, ["packages/*/src/*.py", "packages/*/tests/*.py", "tools/*.py", "tests/*.py"])
-    assert size_caps.problems(_ROOT, paths, size_caps.load_caps(_ROOT)) == []
 
 
 def test_size_preset_drift_is_detected():

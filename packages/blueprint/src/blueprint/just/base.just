@@ -40,6 +40,13 @@ beads-lint:
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
 
+# What an agent runs before it reports a branch: the gate's quick steps (@PREFLIGHT_NAMES@) at once, so a rule only the gate shows lands in
+# about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
+# own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
+[group('gate')]
+preflight:
+    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} @LABELS@@PREFLIGHT@
+
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
 # step, GATE_BUDGET (default 180) for the whole gate.

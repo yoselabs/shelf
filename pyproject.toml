@@ -1240,6 +1240,8 @@ release-gate = true
 lint-paths = ["packages", "tests", "tools", "conftest.py"]
 spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
 steps = ["scripts", "tag-check", "arch-scans"]
+# `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).
+preflight = ["arch-scans"]
 
 [tool.blueprint.test]
 floor = 65
@@ -1356,7 +1358,8 @@ repo-tests = "tests"
 "test_arch_process_spawn.py" = ["packages/*/src/*", "tools/*"]
 "test_arch_public_any.py" = ["packages/*/pyproject.toml", "packages/*/src/*"]
 "test_arch_readme_names_its_value.py" = ["README.md", "packages/*/README.md", "packages/*/src/*"]
-"test_arch_rules.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
+"test_arch_rules.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
+"test_preflight.py" = [".config/*", "tests/*", "tools/*", "packages/*/src/*", "packages/*/tests/*", "packages/*/pyproject.toml"]
 "test_arch_sqlite_access.py" = ["packages/*/src/*", "packages/*/tests/*", "skills/*", "tests/*", "tools/*"]
 "test_arch_swallowed_exceptions.py" = ["packages/*/src/*"]
 "test_arch_test_module_names.py" = ["packages/*/src/*", "packages/*/tests/*"]
