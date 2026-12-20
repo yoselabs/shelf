@@ -10,15 +10,29 @@ import contextlib
 import io
 import sys
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import apply as row_fixes
-from blueprint import apply_transaction, init, pinned_render, progress, receipt_record, reconcile, upgrade, verification
+from blueprint import (
+    apply_transaction,
+    coverage_lint,
+    hidden_files_fix,
+    init,
+    pinned_render,
+    progress,
+    receipt_record,
+    reconcile,
+    upgrade,
+    verification,
+)
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
+
+    from blueprint.tools import Covered
 
 
 @dataclass(frozen=True)
@@ -28,18 +42,20 @@ class Applied:
     code: int
     written: bool
     gate_red: str = ""
+    lint_open: str = ""  # the newly covered code is red or was not checked: the clause the closing line carries
 
 
 def closing(applied: Applied, left: int) -> str:
     """The last line of an apply, always one of: nothing written, applied with nothing left, applied with N rows left (D18)."""
     if not applied.written:
         return "apply: nothing written"
-    left += bool(applied.gate_red)
+    left += bool(applied.gate_red) + bool(applied.lint_open)
     if applied.code and not left:
         left = 1
     if not left:
         return "apply: applied, nothing left"
     why = f"; the fresh clone's gate is red: {applied.gate_red}" if applied.gate_red else ""
+    why += f"; {applied.lint_open}" if applied.lint_open else ""
     return f"apply: applied, {left} rows left{why}"
 
 
@@ -122,6 +138,15 @@ def _verify_once(repo: Path, env: Mapping[str, str], ledger: dict[str, float], s
     return 0, verification.red_gate(found)
 
 
+def _lint_covered(repo: Path, env: Mapping[str, str], covered: tuple[Covered, ...], said: list[str]) -> str:
+    """The lint of what the row fixes newly covered, once, after the last write; its text goes to `said`, the closing clause returned."""
+    if not covered:
+        return ""
+    found = coverage_lint.check(coverage_lint.context(repo, env), covered, date.today())  # noqa: DTZ011 -- the owner's calendar day
+    said.append(found.text + "\n")
+    return found.note
+
+
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
     """The writes of a plan, then one verification. The exit is 0, or the first non-zero; a red fresh-clone gate makes it 1.
 
@@ -137,12 +162,18 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
         if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
             held.restore()
             return Applied(failed, written=False)
+        covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in diffs else ()  # read before the fix writes
         with progress.stage("row fixes", sys.stderr, ledger):
             fixes = _run_fixes(repo, env, diffs, said, noted)
+            lint_open = _lint_covered(repo, env, covered, said)
         if rendered := _render_pinned(repo, env, ledger, said, noted):
             held.restore()
             return Applied(rendered, written=False)
         noted.finish()  # before the verification: it judges the repo the owner is left with, the receipt included
+        if wrong := noted.disagreeing():
+            sys.stderr.write(f"apply: the receipt does not match the bytes on disk for {', '.join(wrong)}; nothing is kept\n")
+            held.restore()
+            return Applied(1, written=False)
         unverified, red = _verify_once(repo, env, ledger, said)
         if unverified:
             held.restore()
@@ -151,4 +182,4 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
         held.restore()
         raise
     sys.stdout.write("".join(said))
-    return Applied(fixes or int(bool(red)), written=True, gate_red=red)
+    return Applied(fixes or int(bool(red or lint_open)), written=True, gate_red=red, lint_open=lint_open)

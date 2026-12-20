@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from blueprint.model import FixedBy, Verdict
@@ -26,6 +27,11 @@ def fails_exit(row: Row) -> bool:
     if row.id == "stack.pytest-temp-base":
         return False
     return not (row.id == "gate.clean-clone" and row.fixed_by is FixedBy.OWNER)
+
+
+def fails_unexcused(row: Row) -> bool:
+    """`fails_exit` for what the check found, ignoring any override or waiver on the row (apply's own verification, D18)."""
+    return fails_exit(replace(row, verdict=row.judged[0])) if row.judged else fails_exit(row)
 
 
 def _machine_line(run: Run) -> str:

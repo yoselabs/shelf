@@ -24,6 +24,7 @@ import shlex
 import sys
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from blueprint import (
     checkpoints,
@@ -47,6 +48,11 @@ from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.model import walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+TEMPLATES_EXIT = 3  # the environment cannot read the agent-doc templates (any-knowledge missing): nothing was planned or written
 
 _GATE_HELP = """\
 The steps of `just check`. The justfile and the git hooks run them; each one is also a recipe (`just guard`, `just preset`, ...).
@@ -204,12 +210,21 @@ def main(argv: list[str] | None = None) -> int:
     if rest:
         args.rest = rest
     if args.command is None:
-        return _bare(args)
+        return _run_named_verb(_bare, args)
     if args.command == "gate":
         return _GATE_STEPS[args.step](args)
     if args.command in _VERBS:
-        return _VERBS[args.command](args)
+        return _run_named_verb(_VERBS[args.command], args) if args.command == "apply" else _VERBS[args.command](args)
     raise AssertionError(args.command)  # argparse admits only the verbs above
+
+
+def _run_named_verb(run_verb: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
+    """Run a verb that plans from the agent-doc templates; a missing template package is a named error with its fix, never a plan row."""
+    try:
+        return run_verb(args)
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"blueprint: {exc}\n")
+        return TEMPLATES_EXIT
 
 
 def _bare(args: argparse.Namespace) -> int:

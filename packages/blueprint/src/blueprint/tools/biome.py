@@ -8,6 +8,9 @@ from blueprint.tools.base import At, Hider, Tool
 JSON = "biome.json"
 JSONC = "biome.jsonc"
 FILES = (JSON, JSONC)
+CI = "biome ci --error-on-warnings"  # what the gate's `lint` step runs (via the package runner), warnings failing too
+WRITE = "biome check --write"  # the safe autofix: formats and applies the fixes biome calls safe, never the unsafe ones
+SETUP = "pnpm install --frozen-lockfile"  # the packages the tool needs; apply never runs it
 _BIOME_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
 
 

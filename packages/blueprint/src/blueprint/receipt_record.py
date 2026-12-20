@@ -39,6 +39,7 @@ class Recorder:
     kept: dict[str, receipt.Entry]
     last: dict[str, tuple[str | None, bool]] | None
     version: str = field(default_factory=shelf_sources.blueprint_version)
+    touched: set[str] = field(default_factory=set)  # the files this apply recorded: the ones whose hash must be the bytes on disk
 
     @classmethod
     def begin(cls, repo: Path) -> Recorder:
@@ -55,6 +56,7 @@ class Recorder:
             prior = self.kept.get(rel)
             whole = (new and rel not in self.last) or (prior is not None and prior.write == receipt.CREATED)
             self.kept[rel] = receipt.Entry(rel, sha, row, self.version, receipt.CREATED if whole else receipt.MERGED)
+            self.touched.add(rel)
         for rel in self.last:
             if rel in self.kept and not (self.repo / rel).exists():  # blueprint removed it
                 del self.kept[rel]
@@ -77,3 +79,7 @@ class Recorder:
             path.write_text(wanted, encoding="utf-8")
         else:
             path.unlink(missing_ok=True)
+
+    def disagreeing(self) -> list[str]:
+        """The files this apply recorded whose bytes on disk are no longer the recorded hash: a receipt that lies (never expected)."""
+        return sorted(rel for rel in self.touched if rel in self.kept and receipt.digest(self.repo, rel) != self.kept[rel].sha256)

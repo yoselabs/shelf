@@ -10,14 +10,19 @@ Any other hider keeps the owner's choice: a reason in the allow file, or its rem
 
 from __future__ import annotations
 
+import posixpath
 import re
+from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import hidden_files
-from blueprint.config_at import files_under, join, norm
+from blueprint.config_at import as_table, files_under, join, norm, read_toml
+from blueprint.exemption import lapsed
 from blueprint.model import python_folder
 from blueprint.profile import load_state
+from blueprint.tools import Covered
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,13 +45,39 @@ def _gap_entry(subject: str, folder: str) -> str:
     return inside[:-2] + "/**" if inside.endswith("/*") else inside
 
 
+_LINE_WIDTH = 80  # Biome's default `formatter.lineWidth`: an array that fits stays on its line, one that does not breaks one entry a line
+
+
+def _inline_array(text: str, found: re.Match[str], entries: list[str]) -> str:
+    """The `includes` array written on one line (the match has no newline after `[`) as Biome would format it: broken when too long."""
+    start = found.end(1) - 1
+    close = text.find("]", start)
+    body = text[start + 1 : close]
+    line_start = text.rfind("\n", 0, start) + 1
+    prefix = text[line_start:start]
+    indent = prefix[: len(prefix) - len(prefix.lstrip())]
+    tail = text[close + 1 : text.find("\n", close) if "\n" in text[close:] else len(text)]
+    items = [f'"{e}"' for e in entries] + [m.group(0).rstrip(", \t") for m in _QUOTED.finditer(body)]
+    one = f"{prefix}[{', '.join(items)}]{tail}"
+    if "\n" in body or len(one) <= _LINE_WIDTH:
+        return text[:start] + f"[{', '.join(items)}]" + text[close + 1 :]
+    inner = f"{indent}  "
+    return text[:start] + "[\n" + ",\n".join(f"{inner}{i}" for i in items) + f"\n{indent}]" + text[close + 1 :]
+
+
 def _widen(entries: list[str]) -> Callable[[str], str]:
     def edit(text: str) -> str:
-        def put(found: re.Match[str]) -> str:
-            gap = found.group(2)
-            lead = gap if "\n" in gap else ""
+        found = _INCLUDES.search(text)
+        if found is None:
+            return text
+        gap = found.group(2)
+        if "\n" not in gap and "\n" not in text[found.end(1) : text.find("]", found.end(1))]:
+            return _inline_array(text, found, entries)
+
+        def put(match: re.Match[str]) -> str:
+            lead = match.group(2) if "\n" in match.group(2) else ""
             sep = "," + (lead or " ")
-            return found.group(1) + (lead or gap) + sep.join(f'"{e}"' for e in entries) + sep
+            return match.group(1) + (lead or match.group(2)) + sep.join(f'"{e}"' for e in entries) + sep
 
         return _INCLUDES.sub(put, text, count=1)
 
@@ -79,18 +110,46 @@ def _ruff_entries(repo: Path, folder: str, nodes: list[str]) -> frozenset[str]:
     return frozenset(gone | {join(e, folder) for e in ("node_modules", "**/node_modules", "*/node_modules")})
 
 
-def edits(repo: Path) -> dict[str, Callable[[str], str]]:
-    """Path -> text rewrite for each shape that applies, or nothing."""
+def _allowed(repo: Path, subject: str) -> bool:
+    """The owner wrote a reason (still holding) for hiding `subject`: the fix leaves it hidden, so a waiver survives the next apply."""
+    today = date.today()  # noqa: DTZ011 -- an `until` is a calendar date in the owner's zone
+    allow = as_table(read_toml(repo / hidden_files.ALLOW_FILE).get("allow"))
+    return any(hidden_files.allowed(key, subject) and lapsed(entry, today) is None for key, entry in allow.items())
+
+
+def _biome_widenings(repo: Path) -> dict[str, tuple[str, list[str]]]:
+    """Biome config path -> (its node folder, the `includes` entries it gains): a gap the owner did not allow."""
     found = hidden_files.found(repo)
-    nodes = _node_folders(repo)
-    out: dict[str, Callable[[str], str]] = {}
-    for node in nodes:
-        gaps = [
-            _gap_entry(h.subject, node) for h in found if h.kind == _BIOME_GAP and h.subject.startswith(f"{node}/" if node != "." else "")
-        ]
+    out: dict[str, tuple[str, list[str]]] = {}
+    for node in _node_folders(repo):
+        head = f"{node}/" if node != "." else ""
+        gaps = [h.subject for h in found if h.kind == _BIOME_GAP and h.subject.startswith(head) and not _allowed(repo, h.subject)]
         config = next((f"{node}/{n}".removeprefix("./") for n in biome_tool.FILES if (repo / node / n).is_file()), None)
         if gaps and config is not None and _INCLUDES.search((repo / config).read_text(encoding="utf-8")):
-            out[config] = _widen(gaps)
+            out[config] = (node, [_gap_entry(g, node) for g in gaps])
+    return out
+
+
+def _dropped_python(repo: Path, folder: str) -> list[str]:
+    """Repo paths of the tracked `.py` files a dropped ruff exclude puts back inside ruff's reach (a node folder's own python)."""
+    nodes = _node_folders(repo)
+    gone = {g for g in _ruff_entries(repo, folder, nodes) if g in nodes}
+    return [f for f in files_under(repo, ".", (".py",)) if any(f.startswith(f"{g}/") for g in gone)]
+
+
+def covered(repo: Path) -> list[Covered]:
+    """What `edits` newly puts inside a linter's reach, read before it writes: the folder each linter runs in and the paths."""
+    out = [Covered("biome", node, tuple(e.removesuffix("/**") for e in entries)) for node, entries in _biome_widenings(repo).values()]
+    folder = python_folder(repo)
+    if folder is not None and (files := _dropped_python(repo, folder)):
+        out.append(Covered(ruff_tool.TOOL.id, folder, tuple(posixpath.relpath(f, folder) for f in files)))
+    return out
+
+
+def edits(repo: Path) -> dict[str, Callable[[str], str]]:
+    """Path -> text rewrite for each shape that applies, or nothing."""
+    out: dict[str, Callable[[str], str]] = {config: _widen(entries) for config, (_, entries) in _biome_widenings(repo).items()}
+    nodes = _node_folders(repo)
     folder = python_folder(repo)
     if folder is not None:
         gone = _ruff_entries(repo, folder, nodes)

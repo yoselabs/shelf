@@ -18,6 +18,9 @@ PLAIN = "ruff.toml"
 FILES = (DOT, PLAIN, "pyproject.toml")
 # The two that are ruff's own files: pyproject.toml also holds other tools' settings.
 CONFIG_FILES = FILES[:2]
+CHECK = "ruff check"
+FIX = "ruff check --fix"  # ruff applies only the fixes it calls safe unless `--unsafe-fixes` is added
+SETUP = "uv sync --locked"
 
 
 @dataclass(frozen=True)

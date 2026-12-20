@@ -256,7 +256,7 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
 
     out: list[tuple[str, str]] = []
     if _has(root, biome_tool.JSON, biome_tool.JSONC):
-        out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", "biome ci --error-on-warnings ."))
+        out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", f"{biome_tool.CI} ."))
     if typos := _typos_command(repo, root):
         # No install: typos is a mise-pinned binary, not a node package; it reads its config from the folder upward.
         name = "spell" if module else "ui-spell"

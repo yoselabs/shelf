@@ -19,6 +19,15 @@ class Hider:
 
 
 @dataclass(frozen=True)
+class Covered:
+    """What a fix newly put inside a tool's reach: the tool, the folder it runs in, and the paths (relative to that folder)."""
+
+    tool: str
+    folder: str
+    paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class At:
     """Where a tool is read: the repo, the folder the tool runs in, and that folder's pyproject `[tool]` table (empty for node)."""
 

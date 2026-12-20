@@ -51,9 +51,13 @@ def failures(found: runner.Run) -> list[str]:
 
 def summary(found: runner.Run) -> str:
     """The verdict counts, the failure count and the first failures (the clean-clone row apart: `clone_line` tells it whole)."""
-    named = failures(found)
-    shown = [line for line in named if not line.startswith(f"{CLONE_ROW}: ")]
-    return "\n".join([f"verification: {counts(found)}; {len(named)} failure(s)", *shown[:_SHOWN]])
+    only = _audit_only()
+    bare = [row for row in found.rows if row.verdict.is_bad and row.id not in only]
+    more = sum(row.verdict.is_bad and row.id in only for row in found.rows)
+    shown = [f"{row.id}: {row.evidence}" for row in bare if row.id != CLONE_ROW] + list(found.problems)
+    listed = len(bare) + len(found.problems)
+    head = f"verification: {counts(found)}; {listed} failure(s) the bare plan lists, {more} more only the full audit judges"
+    return "\n".join([head, *shown[:_SHOWN]])
 
 
 def failing_rows(found: runner.Run) -> str:
@@ -75,8 +79,13 @@ def clone_line(found: runner.Run) -> str:
 
 
 def red_gate(found: runner.Run) -> str:
-    """Why the fresh clone's `just check` is red, first line; empty when it passed, was not run, or only ran over budget (D15, D18)."""
+    """Why the fresh clone's `just check` is red, first line; empty when it passed, was not run, or only ran over budget (D15, D18).
+
+    Judges what the check found, not the row: an override or waiver on `gate.clean-clone` excuses the plan's row, never this result."""
     row = next((r for r in found.rows if r.id == CLONE_ROW), None)
-    if row is None or row.verdict is not Verdict.FAILING or not tally.fails_exit(row):
+    if row is None:
         return ""
-    return row.evidence.splitlines()[0]
+    verdict, evidence = row.judged or (row.verdict, row.evidence)
+    if verdict is not Verdict.FAILING or not tally.fails_unexcused(row):
+        return ""
+    return evidence.splitlines()[0]

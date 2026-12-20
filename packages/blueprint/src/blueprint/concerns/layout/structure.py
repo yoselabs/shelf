@@ -74,9 +74,9 @@ def _python_layout(path: str, inside: list[str]) -> list[str]:
     return problems
 
 
-def _node_layout(path: str, inside: list[str]) -> list[str]:
-    """Problems with a node service's layout."""
-    stray = [
+def _node_strays(inside: list[str]) -> list[str]:
+    """The code files of a node service that sit outside `src/` and the folders a service keeps beside it (service-relative)."""
+    return [
         f
         for f in inside
         if Path(f).suffix in _CODE
@@ -87,6 +87,11 @@ def _node_layout(path: str, inside: list[str]) -> list[str]:
         and ".test." not in f
         and ".spec." not in f
     ]
+
+
+def _node_layout(path: str, inside: list[str]) -> list[str]:
+    """Problems with a node service's layout."""
+    stray = _node_strays(inside)
     problems = [f"{_join(path, f)} sits outside {_join(path, 'src')}/" for f in stray[:_SHOWN]]
     loose_tests = [f for f in inside if "/" not in f and (".test." in f or ".spec." in f)]
     return problems + [
@@ -115,6 +120,25 @@ def _caps(ctx: Context, path: str, inside: list[str]) -> list[str]:
     return problems
 
 
+def scan(ctx: Context) -> tuple[list[str], list[tuple[str, str]]]:
+    """`(problem lines, stray node files as (service, repo path))` of every service: what the row names, and the part a move fixes."""
+    files = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "*", None, ctx.profile.ignore)]
+    found = services(ctx)
+    problems: list[str] = []
+    strays: list[tuple[str, str]] = []
+    for path, kind in found.items():
+        others = [p for p in found if p != path and (path == "." or p.startswith(f"{path}/"))]
+        inside = [
+            r
+            for f in files
+            if (r := _relative_to_service(f, path)) is not None and not any(_relative_to_service(f, o) is not None for o in others)
+        ]
+        problems += (_python_layout if kind == "python" else _node_layout)(path, inside) + _caps(ctx, path, inside)
+        if kind != "python":
+            strays += [(path, _join(path, f)) for f in _node_strays(inside)]
+    return problems, strays
+
+
 def judge(ctx: Context) -> Finding:
     """Pass when every service has its stack's layout and stays under the caps; else name each offender."""
     found = services(ctx)
@@ -126,16 +150,7 @@ def judge(ctx: Context) -> Finding:
         )
     if not found:
         return not_applicable("no service to judge")
-    files = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "*", None, ctx.profile.ignore)]
-    problems: list[str] = []
-    for path, kind in found.items():
-        others = [p for p in found if p != path and (path == "." or p.startswith(f"{path}/"))]
-        inside = [
-            r
-            for f in files
-            if (r := _relative_to_service(f, path)) is not None and not any(_relative_to_service(f, o) is not None for o in others)
-        ]
-        problems += (_python_layout if kind == "python" else _node_layout)(path, inside) + _caps(ctx, path, inside)
+    problems, _ = scan(ctx)
     if not problems:
         return passing("; ".join(f"{p if p != '.' else 'repo root'} ({k})" for p, k in found.items()) + " each have their stack's layout")
     return failing(
