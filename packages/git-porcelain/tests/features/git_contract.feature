@@ -475,7 +475,7 @@ Feature: One Repo and Worktree, real or fake
       | --independent |
       | -x            |
 
-  Scenario: Option-like revisions leave a paused rebase intact
+  Scenario Outline: Option-like revisions leave a paused rebase intact
     Given an origin "o"
     And the origin "o" holds a="root\n"
     And "r" is a clone of the origin "o"
@@ -484,12 +484,7 @@ Feature: One Repo and Worktree, real or fake
     And "r" calls fetch()
     And "r" calls rebase("origin/main")
     Then the result's ok is False
-    And "r" rejects option-like revision "--root" without changing history
-    And "r" rejects option-like revision "--abort" without changing history
-    And "r" rejects option-like revision "--quit" without changing history
-    And "r" rejects option-like revision "--all" without changing history
-    And "r" rejects option-like revision "--independent" without changing history
-    And "r" rejects option-like revision "-x" without changing history
+    And "r" rejects option-like revision "<revision>" without changing history
     When "r" calls rebasing()
     Then the result is True
     When "r" writes a="resolved\n"
@@ -497,6 +492,15 @@ Feature: One Repo and Worktree, real or fake
     Then the result's ok is True
     When "r" calls rebasing()
     Then the result is False
+
+    Examples:
+      | revision      |
+      | --root        |
+      | --abort       |
+      | --quit        |
+      | --all         |
+      | --independent |
+      | -x            |
 
   Scenario: Merge base permits missing revisions and cherry preserves oldest first picks
     Given a repository "r"
