@@ -59,8 +59,9 @@ async def test_global_options_may_stand_before_or_after_the_command(argv: list[s
     assert await _cli(argv, capsys) == "a|r|main|cli"
 
 
-async def test_the_option_given_first_wins_when_it_is_given_twice(capsys: pytest.CaptureFixture[str]) -> None:
-    assert await _cli(["--repo", "first", "where", "--repo", "later"], capsys) == "None|first|.|cli"
+async def test_a_shared_option_given_twice_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    assert await (await _app().cli(shared=Target)).run(["--repo", "first", "where", "--repo", "later"], prog="kb") == 2
+    assert "--repo was given twice" in capsys.readouterr().err
 
 
 async def test_mcp_takes_the_shared_options_as_arguments_of_every_tool() -> None:

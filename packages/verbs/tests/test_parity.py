@@ -107,3 +107,15 @@ async def test_the_openapi_document_tags_each_operation_with_its_group() -> None
         spec = (await client.get("/openapi.json", headers={"X-Token": "t"})).json()
     assert spec["paths"]["/v1/lookup"]["get"]["tags"] == ["shelf"]
     assert spec["paths"]["/v1/lookup"]["post"]["tags"] == ["shelf"]
+
+
+async def test_a_cli_refuses_a_guess_and_a_repeat_while_mcp_takes_the_full_argument(capsys: pytest.CaptureFixture[str]) -> None:
+    app = _app()
+    cli = await app.cli()
+    assert await cli.run(["shelf", "lookup", "--key", "a", "--lim", "2"], prog="t") == 2
+    assert await cli.run(["shelf", "lookup", "--key", "a", "--limit", "1", "--limit", "2"], prog="t") == 2
+    assert "--limit was given twice" in capsys.readouterr().err
+    assert await cli.run(["shelf", "lookup", "--key", "a", "--limit", "2"], prog="t") == 0
+    async with Client(await app.server()) as client:
+        reply = await client.call_tool("lookup", {"key": "a", "limit": 2})
+    assert reply.data == {"key": "a", "limit": 2}

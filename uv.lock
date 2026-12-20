@@ -8608,7 +8608,7 @@ wheels = [
 
 [[package]]
 name = "verb-cli"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "packages/verb-cli" }
 
 [package.dev-dependencies]
@@ -8631,7 +8631,7 @@ dev = [
 
 [[package]]
 name = "verbs"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/verbs" }
 dependencies = [
     { name = "a2effect" },
