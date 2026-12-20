@@ -46,6 +46,9 @@ class Row:
     project: str = ""
     # What turned a red row green: "override" or "waiver", else empty. Such a row counts as excused, not as a pass.
     excused: str = ""
+    # What the check itself found, before an override or waiver turned it green (shelf-nbmm.183): apply's own verification reads this,
+    # because an excuse is the plan's verdict on a row, never a verdict on the clone apply just checked. None: no excuse was applied.
+    judged: tuple[Verdict, str] | None = None
 
     @property
     def key(self) -> str:
@@ -298,6 +301,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
         chk.version,
         project,
         excused,
+        (finding.verdict, finding.evidence) if excused else None,
     )
 
 

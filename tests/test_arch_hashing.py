@@ -39,6 +39,7 @@ _HASHLIB_IMPORTERS = {
             "legitimate: sha256 of a written file's bytes, in the apply receipt: tells a hand edit from a stale render; stdlib engine"
         ),
         "blueprint/src/blueprint/migration.py": "legitimate: sha256[:16] binds migration target, scope and entries; stdlib-only engine",
+        "blueprint/src/blueprint/template.py": "legitimate: sha256[:12] names the template set of a plan digest; stdlib-only engine",
         "blueprint/src/blueprint/status.py": "legitimate: sha256[:12] names the plan the owner approves; stdlib-only engine",
         "blueprint/src/blueprint/impact.py": "legitimate: sha256[:16] bounds stable invalid-requirement identities; stdlib-only engine",
         "dir-trust/src/dir_trust/__init__.py": (

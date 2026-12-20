@@ -38,10 +38,7 @@ def _justfile_name(repo: Path) -> str | None:
 
 def _dropped(repo: Path, names: list[str]) -> list[str]:
     """The `.just` parts among `names` that no render writes back: a repo import of one would dangle once the part is deleted."""
-    try:
-        rendered = render.parts(repo)
-    except ModuleNotFoundError:
-        return []
+    rendered = render.parts(repo)
     kept = {name.replace(f"{parts_folder.LEGACY}/", f"{parts_folder.FOLDER}/", 1) for name in rendered} | set(rendered)
     return [name for name in names if name.endswith(".just") and name not in kept]
 
@@ -68,11 +65,8 @@ def _import_diff(repo: Path, names: list[str]) -> str:
 
 def candidates(repo: Path) -> dict[str, str]:
     """Each legacy part this plan may reconcile, with the diff from what is there to what renders."""
-    try:
-        legacy = [*render.legacy_parts(repo), *agents_docs.legacy_docs(repo)]
-        rendered = {**render.parts(repo), **agents_docs.rendered(repo)[0]} if legacy else {}
-    except ModuleNotFoundError:
-        return {}
+    legacy = [*render.legacy_parts(repo), *agents_docs.legacy_docs(repo)]
+    rendered = {**render.parts(repo), **agents_docs.rendered(repo)[0]} if legacy else {}
     found: dict[str, str] = {}
     for name in _recoverable(repo, legacy) if legacy else []:
         # lossy-ok: display: the plan only shows this text; apply deletes the file, git HEAD keeps the bytes

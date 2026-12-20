@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -57,3 +58,19 @@ def test_apply_verification_fails_when_the_working_tree_gate_is_red(repo: Repo) 
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
     assert verdict is Verdict.FAILING
     assert "fresh clone" in evidence
+
+
+def test_a_failing_steps_log_is_kept_under_the_repos_git_dir_not_in_the_deleted_snapshot(repo: Repo) -> None:
+    """shelf-nbmm.190: the log path the verification prints must still exist when the message is read."""
+    repo.write(
+        "justfile",
+        'check:\n\tmkdir -p "$GATE_LOG_ROOT/run" && echo red > "$GATE_LOG_ROOT/run/lint.log"; echo "$GATE_LOG_ROOT" > "$SEEN"; false\n',
+    )
+    repo.commit()
+    seen = _seen(repo)
+    repo.env[gate_clone.TREE_ENV] = gate_clone.WORKING_TREE
+    verdict, _ = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.FAILING
+    root = Path(seen.read_text().strip())  # type: ignore[attr-defined]
+    assert (repo.root / ".git") in root.parents
+    assert (root / "run" / "lint.log").read_text() == "red\n"
