@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `just tasks` no longer takes a fixed port 3100: the board binds its own on 127.0.0.1, a number stable per worktree path (21000-28999) or the next free one, and prints it and writes `.cache/tasks-board.url`; the `port` parameter and `--port` are gone, `--prefer` names the first port to try (shelf-81y4.9).
 - Owner decisions D1, D2b, D2c, D3, D5 (2026-12-20, shelf-nbmm.180), from the first real node consumer's audit:
   - `layout.service-structure`: a tool's dotfile config (`.dependency-cruiser.cjs`) is not source outside `src/`.
   - `stack.hidden-files`: never lists a lock file, a tool's own config or an exclusion matching no tracked file; `apply` now fixes the real holes (Biome `includes` gains the code folders it missed, a ruff exclude of a node folder or `node_modules` goes).
