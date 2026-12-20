@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from blueprint import apply as row_fixes
 from blueprint import (
     apply_transaction,
+    biome_format,
     coverage_lint,
     hidden_files_fix,
     init,
@@ -147,6 +148,18 @@ def _lint_covered(repo: Path, env: Mapping[str, str], covered: tuple[Covered, ..
     return found.note
 
 
+def _format_written(
+    repo: Path, env: Mapping[str, str], written: tuple[Covered, ...], said: list[str], noted: receipt_record.Recorder
+) -> str:
+    """The repo's Biome formats the config files the fix wrote; the closing clause when it could not (empty otherwise)."""
+    if not written:
+        return ""
+    lines, note = biome_format.settle(coverage_lint.context(repo, env), written)
+    said.extend(f"{line}\n" for line in lines)
+    noted.mark("stack.hidden-files")  # Biome's bytes are the ones on disk: the receipt hashes them
+    return note
+
+
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
     """The writes of a plan, then one verification. The exit is 0, or the first non-zero; a red fresh-clone gate makes it 1.
 
@@ -163,9 +176,11 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
             held.restore()
             return Applied(failed, written=False)
         covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in diffs else ()  # read before the fix writes
+        configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in diffs else ()
         with progress.stage("row fixes", sys.stderr, ledger):
             fixes = _run_fixes(repo, env, diffs, said, noted)
-            lint_open = _lint_covered(repo, env, covered, said)
+            format_open = "" if fixes else _format_written(repo, env, configs, said, noted)
+            lint_open = "; ".join(n for n in (format_open, _lint_covered(repo, env, covered, said)) if n)
         if rendered := _render_pinned(repo, env, ledger, said, noted):
             held.restore()
             return Applied(rendered, written=False)

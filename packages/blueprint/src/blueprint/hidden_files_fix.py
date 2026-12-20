@@ -45,35 +45,10 @@ def _gap_entry(subject: str, folder: str) -> str:
     return inside[:-2] + "/**" if inside.endswith("/*") else inside
 
 
-_LINE_WIDTH = 80  # Biome's default `formatter.lineWidth`: an array that fits stays on its line, one that does not breaks one entry a line
-
-
-def _inline_array(text: str, found: re.Match[str], entries: list[str]) -> str:
-    """The `includes` array written on one line (the match has no newline after `[`) as Biome would format it: broken when too long."""
-    start = found.end(1) - 1
-    close = text.find("]", start)
-    body = text[start + 1 : close]
-    line_start = text.rfind("\n", 0, start) + 1
-    prefix = text[line_start:start]
-    indent = prefix[: len(prefix) - len(prefix.lstrip())]
-    tail = text[close + 1 : text.find("\n", close) if "\n" in text[close:] else len(text)]
-    items = [f'"{e}"' for e in entries] + [m.group(0).rstrip(", \t") for m in _QUOTED.finditer(body)]
-    one = f"{prefix}[{', '.join(items)}]{tail}"
-    if "\n" in body or len(one) <= _LINE_WIDTH:
-        return text[:start] + f"[{', '.join(items)}]" + text[close + 1 :]
-    inner = f"{indent}  "
-    return text[:start] + "[\n" + ",\n".join(f"{inner}{i}" for i in items) + f"\n{indent}]" + text[close + 1 :]
-
-
 def _widen(entries: list[str]) -> Callable[[str], str]:
-    def edit(text: str) -> str:
-        found = _INCLUDES.search(text)
-        if found is None:
-            return text
-        gap = found.group(2)
-        if "\n" not in gap and "\n" not in text[found.end(1) : text.find("]", found.end(1))]:
-            return _inline_array(text, found, entries)
+    """The entries join the front of `includes`, written compactly: the file's layout is Biome's to decide (`biome_format`)."""
 
+    def edit(text: str) -> str:
         def put(match: re.Match[str]) -> str:
             lead = match.group(2) if "\n" in match.group(2) else ""
             sep = "," + (lead or " ")
@@ -135,6 +110,11 @@ def _dropped_python(repo: Path, folder: str) -> list[str]:
     nodes = _node_folders(repo)
     gone = {g for g in _ruff_entries(repo, folder, nodes) if g in nodes}
     return [f for f in files_under(repo, ".", (".py",)) if any(f.startswith(f"{g}/") for g in gone)]
+
+
+def written_configs(repo: Path) -> list[Covered]:
+    """The Biome config files `edits` rewrites, read before it writes: the node folder and the file name, for the formatter to settle."""
+    return [Covered("biome", node, (posixpath.basename(config),)) for config, (node, _) in _biome_widenings(repo).items()]
 
 
 def covered(repo: Path) -> list[Covered]:
