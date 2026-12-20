@@ -60,6 +60,8 @@ _ALLOWED = {
                 "the tasks board server, run by the rendered `tasks` recipe: stdlib only, one --prefer flag"
             ),
             "tools/tag_package/tag_package.py": "a tool script, run after a merge as bare `python3 -I`: stdlib only, argparse serves it",
+            "tools/integrate/integrate.py": "a tool script, run by `just integrate` as bare `python3 -I`: stdlib only, no workspace import",
+            "tools/worktrees/worktrees.py": "a tool script, run by `just worktrees` as bare `python3 -I`: stdlib only, a verb and flags",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/verbs/src/verbs/_cli.py": "a type annotation only (`parser`'s return type); the CLI is built on verb-cli",
             "packages/gate-runner/src/gate_runner/cli.py": (
