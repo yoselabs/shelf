@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, audit_clone, concerns, config, waivers
+from blueprint import agents_block, agents_docs, audit_clone, concerns, config, tally, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
@@ -77,7 +77,7 @@ class Run:
         shelf's gap, filed there, not the repo's.
         """
         verdicts = {r.verdict for r in self.rows if not r.blueprint_gap}
-        if any(v.is_bad for v in verdicts) or self.problems:
+        if any(tally.fails_exit(r) for r in self.rows if not r.blueprint_gap) or self.problems:
             return 1
         return 2 if Verdict.NOT_CHECKED in verdicts else 0
 

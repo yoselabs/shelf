@@ -1,0 +1,7 @@
+consumer = "ogy"
+software = "layered-config"
+why = "ogy pins settings-base (merged into layered-config; the shim package is deleted, its tag stays) and imports resolve_config_path in src/ogy/config.py to find its optional config file. Its next pin bump changes the import to layered_config.env (blueprint's rename map names it)."
+needs = "resolve_config_path(env_var, default) for the file-gated config path."
+sponsor = "yoselabs"
+requester = "ogy"
+status = "active"          # active | retired

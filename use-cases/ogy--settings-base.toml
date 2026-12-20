@@ -1,7 +1,0 @@
-consumer = "ogy"
-software = "settings-base"
-why = "ogy pins settings-base and imports resolve_config_path in src/ogy/config.py to find its optional config file. The package is now a re-export shim of layered_config.env; it stays while ogy imports settings_base."
-needs = "resolve_config_path(env_var, default) for the file-gated config path."
-sponsor = "yoselabs"
-requester = "ogy"
-status = "active"          # active | retired

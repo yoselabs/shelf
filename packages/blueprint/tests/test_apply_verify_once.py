@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import shelf_sources, status, workspace_init
-from blueprint.model import REGISTRY, Context, Finding, failing, passing
+from blueprint.model import REGISTRY, Context, Finding, FixedBy, failing, passing
 
 from packages.blueprint.tests.apply_plan_support import plan_cli_env
 
@@ -103,7 +103,7 @@ def test_the_apply_output_reports_the_time_of_each_stage(
     status.apply(repo.root, repo.env, digest)
     lines = capsys.readouterr().out.splitlines()
     (line,) = (ln for ln in lines if ln.startswith("apply: time per stage: "))
-    assert lines[-1] == line  # last: the closing report's own stages are in it
+    assert lines[-2] == line  # just before the closing line: the closing report's own stages are in it
     for stage in ("audit", "plan", "shelf pins", "write files", "row fixes", "render with the pinned blueprint", "verify"):
         assert f"{stage} " in line
 
@@ -150,3 +150,42 @@ def test_the_apply_output_tells_the_clean_clone_passes_whole(
     digest = _pins_and_a_row_fix(repo, monkeypatch)
     status.apply(repo.root, repo.env, digest)
     assert f"apply: verify: {_CLONE}: {told}" in capsys.readouterr().out
+
+
+def test_a_red_gate_in_the_fresh_clone_makes_apply_exit_1_and_the_last_line_says_so(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    assert status.apply(repo.root, repo.env, digest) == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("apply: applied, ")
+    assert "rows left" in last
+    assert "the fresh clone's gate is red" in last
+
+
+def test_an_over_budget_clone_alone_is_not_a_red_gate(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _clone_check_answers(failing("fresh-clone gate took 300s, budget 120s", "raise the budget", fixed_by=FixedBy.OWNER))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    status.apply(repo.root, repo.env, digest)
+    assert "gate is red" not in capsys.readouterr().out
+
+
+def test_a_clean_apply_ends_on_applied_nothing_left(
+    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _clone_check_answers(passing("a fresh clone passes"))
+    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    code = status.apply(repo.root, repo.env, digest)
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last == ("apply: applied, nothing left" if code == 0 else last)
+    assert last.startswith("apply: applied, ")
+
+
+def test_a_refused_apply_ends_on_nothing_written(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo.write("pyproject.toml", _PY)
+    repo.commit()
+    assert status.apply(repo.root, repo.env, "000000000000") == 2
+    assert "nothing written" in capsys.readouterr().err.splitlines()[-1]

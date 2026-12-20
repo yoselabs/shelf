@@ -193,8 +193,10 @@ def test_live_green_audit_still_proposes_snapshot_and_binds_original_bytes(tmp_p
     assert value.file_snapshots == (("pyproject.toml", manifest.read_bytes()),)
     assert value.digest == plan.build(run, repo=tmp_path, target="blueprint-v1").digest
     assert value.blockers == ()
-    note = "release impact unknown: no packaged release inventory"
-    assert [entry.reason for entry in value.entries].count(note) == 1
+    assert "no packaged release inventory" not in " ".join(entry.reason for entry in value.entries)
+    assert [entry.reason for entry in value.entries if entry.selector == "release-impact"] == [
+        "release impact unknown: no uv.lock or pyproject.toml for ."
+    ]
     manifest.write_bytes(manifest.read_bytes() + b"# consumer comment\r\n")
     assert value.digest != plan.build(run, repo=tmp_path, target="blueprint-v1").digest
 
@@ -307,3 +309,29 @@ def test_case_variant_manifest_paths_are_a_refusal_not_a_crash(tmp_path: Path, m
     outcome = upgrade.pending(tmp_path, {"PATH": ""})
     assert isinstance(outcome, str)
     assert "duplicate file" in outcome
+
+
+def test_the_digest_names_the_content_not_the_disk_ids_of_the_files() -> None:
+    entries = supplied_entries()
+    snapshots = (("backend/pyproject.toml", b"a = 1\n"),)
+    first = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (1, 2, 3)),))
+    second = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (9, 8, 7)),))
+    assert first.digest == second.digest  # a file rewritten with the same content is the same plan (D8)
+
+
+def test_release_impact_comes_from_the_packaged_inventory_and_the_lock(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "app"\nversion = "0"\ndependencies = ["any-agent"]\n[tool.uv.sources]\n'
+        'any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "uv.lock").write_text(
+        'version = 1\n[[package]]\nname = "any-agent"\nversion = "0.0.1"\n'
+        'source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages/any-agent&tag=blueprint-v0.1#abc" }\n',
+        encoding="utf-8",
+    )
+    value = plan.build(replace(audit(), rows=(), problems=()), repo=tmp_path, target="blueprint-v1")
+    impact = [entry for entry in value.entries if entry.kind == "runtime"]
+    assert any(entry.before == "0.0.1" and entry.after != "0.0.1" and entry.reason == "version changed" for entry in impact)
+    assert all(entry.status == "informational" and not entry.requires_approval for entry in impact)
+    assert value.blockers == ()

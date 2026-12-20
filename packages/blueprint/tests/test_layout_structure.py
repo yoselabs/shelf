@@ -126,3 +126,20 @@ def test_a_tooling_manifest_is_named_once_and_never_judged_as_a_service(repo: Re
     row, notices = _result(repo)
     assert row.verdict is Verdict.PASSING, row.evidence
     assert sum("is tooling" in n for n in notices) == 1
+
+
+def test_a_tools_dotfile_config_is_not_source(repo: Repo) -> None:
+    """A node standard asks for `.dependency-cruiser.cjs`; the row must not call it code outside `src/`."""
+    _node(repo)
+    repo.write(".dependency-cruiser.cjs", "module.exports = {}\n")
+    repo.write("web/.eslintrc.cjs", "module.exports = {}\n")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_loose_tooling_outside_the_allowed_folders_still_fails(repo: Repo) -> None:
+    _node(repo)
+    repo.write("dev/dev-server.mjs", "export {}\n")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "dev/dev-server.mjs" in row.evidence

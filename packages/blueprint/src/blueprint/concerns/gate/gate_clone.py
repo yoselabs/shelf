@@ -37,6 +37,11 @@ if TYPE_CHECKING:
 HEAD_TREE = "HEAD clone"  # pass 1: the committed tree, the one the row passes on
 SNAPSHOT_TREE = "working tree snapshot"  # pass 2, only when HEAD fails and files are uncommitted: the owner's uncommitted result
 
+# Apply's verification sets this in the env it audits with (shelf-nbmm.167): apply never commits, so a HEAD clone tests the tree from
+# before the apply; the one pass that matters is on the working tree it left.
+TREE_ENV = "BLUEPRINT_CLEAN_CLONE_TREE"
+WORKING_TREE = "working-tree"
+
 # Match gate_runner.heartbeat.HEARTBEAT without adding a runtime dependency to the audit engine.
 _CLONE_HEARTBEAT = 30.0
 
@@ -286,6 +291,8 @@ def clean_clone(ctx: Context) -> Finding:
         return not_checked("no commit to clone")
     seconds = ctx.settings.clean_clone_seconds
     budget = round(seconds) if seconds is not None else None
+    if ctx.env.get(TREE_ENV) == WORKING_TREE:
+        return _working_tree_pass(ctx, budget)
     timings = _CloneTimings()
     with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
         with timings.stage("clone") as stage:
@@ -302,8 +309,14 @@ def clean_clone(ctx: Context) -> Finding:
     uncommitted = [
         line[3:] for line in (ctx.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all") or "").splitlines()
     ]
-    if judged.verdict is not Verdict.FAILING or not uncommitted:
+    # A second pass tells "commit to verify" from a real failure; over budget is the box's load, not a red gate (FixedBy.OWNER).
+    if judged.verdict is not Verdict.FAILING or judged.fixed_by is FixedBy.OWNER or not uncommitted:
         return judged
+    return _commit_to_verify(ctx, judged, budget, uncommitted)
+
+
+def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted: list[str]) -> Finding:
+    """The second pass, on the working tree, when HEAD's gate is red and files are uncommitted."""
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
@@ -320,6 +333,15 @@ def clean_clone(ctx: Context) -> Finding:
         "commit the changes on the owner's yes and re-run the audit; a file the gate needs but nobody commits belongs in the gate",
         FixedBy.OWNER,
     )
+
+
+def _working_tree_pass(ctx: Context, budget: object) -> Finding:
+    """The one pass of apply's verification: `just check` in a fresh copy of the working tree, as apply left it."""
+    timings = _CloneTimings(tree=SNAPSHOT_TREE)
+    with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
+        if not audit_clone.snapshot(ctx, Path(tmp)):
+            return not_checked("could not copy the working tree into a fresh clone", "make `git ls-files` and `git commit` work here")
+        return _gate_in(ctx, Path(tmp), budget, timings)
 
 
 def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:

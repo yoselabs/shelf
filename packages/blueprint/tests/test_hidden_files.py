@@ -22,12 +22,14 @@ if TYPE_CHECKING:
 _ROW = "stack.hidden-files"
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
 _TODAY = date(2026, 12, 8)
+# files the excluded globs of the tests below really hide: an exclusion matching no file hides nothing and is never listed
+_HIDDEN = {f"{d}/x.py": "" for d in ("gen", "a", "b", "c", "evals/a/fixture", "evals/b/fixture", "bench")} | {"bench/run_a.py": ""}
 
 
 def _python(repo: Repo, extra: str = "", files: dict[str, str] | None = None) -> None:
     repo.write("pyproject.toml", _PYPROJECT + extra)
     repo.write("uv.lock", "version = 1\n")
-    for path, text in (files or {"src/x/__init__.py": ""}).items():
+    for path, text in (files or {"src/x/__init__.py": "", **_HIDDEN}).items():
         repo.write(path, text)
     repo.commit()
 
@@ -145,6 +147,8 @@ def test_a_biome_negation_and_a_tsconfig_exclude_are_listed(repo: Repo) -> None:
     repo.write("ui/biome.json", '{ // comments are legal\n  "files": { "includes": ["src/**", "!tests/fixtures",], },\n}\n')
     repo.write("ui/tsconfig.json", '{"compilerOptions": {}, /* c */ "include": ["src"], "exclude": ["src/legacy"]}\n')
     repo.write("ui/src/a.ts", "export {}\n")
+    repo.write("ui/tests/fixtures/f.ts", "export {}\n")
+    repo.write("ui/src/legacy/old.ts", "export {}\n")
     repo.commit()
     text = "\n".join(_problems(repo))
     assert "ui/tests/fixtures" in text
@@ -208,6 +212,56 @@ def test_in_backend_a_dot_dot_exclude_is_named_by_the_repo_folder_it_hides(repo:
     repo.write("backend/pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["../frontend", "gen"]\n')
     repo.write("backend/uv.lock", "version = 1\n")
     repo.write("backend/src/x/__init__.py", "")
+    repo.write("backend/gen/x.py", "")
+    repo.write("frontend/build_stamp.py", "")
     repo.commit()
     subjects = {h.subject for h in hidden_files.found(repo.root)}
     assert subjects == {"frontend", "backend/gen"}
+
+
+def _node_ui(repo: Repo, biome: str, files: dict[str, str]) -> None:
+    repo.declare_module("ui")
+    repo.write("ui/biome.json", biome)
+    for path, text in files.items():
+        repo.write(f"ui/{path}", text)
+    repo.commit()
+
+
+def test_a_biome_includes_gap_never_lists_a_tool_config_or_a_lock_file(repo: Repo) -> None:
+    """D2c: biome's own config, knip's, a dotfile config and a lock file are not hidden code."""
+    _node_ui(
+        repo,
+        '{"files": {"includes": ["src/**"]}}',
+        {
+            "src/a.ts": "export {}\n",
+            "knip.jsonc": "{}\n",
+            ".dependency-cruiser.cjs": "module.exports = {}\n",
+            "tsconfig.json": "{}\n",
+            "package.json": "{}\n",
+            "package-lock.json": "{}\n",
+            "dev/server.mjs": "export {}\n",
+        },
+    )
+    assert _problems(repo) == [
+        "ui/dev/*: biome includes does not reach it; write its reason in " + hidden_files.ALLOW_FILE + ", or remove the ignore"
+    ]
+
+
+def test_a_biome_negation_of_a_lock_file_is_not_listed(repo: Repo) -> None:
+    _node_ui(repo, '{"files": {"includes": ["src/**", "!pnpm-lock.yaml"]}}', {"src/a.ts": "export {}\n", "pnpm-lock.yaml": "x: 1\n"})
+    assert _problems(repo) == []
+
+
+def test_an_exclusion_that_matches_no_file_is_not_listed(repo: Repo) -> None:
+    """D2c: `node_modules` and a git-ignored `.dev` hide no tracked file."""
+    repo.write(".gitignore", ".dev/\n")
+    repo.write(".dev/cache.py", "")
+    _python(repo, '[tool.ruff]\nextend-exclude = ["node_modules", ".dev", "nothing/*"]\n', {"src/x/__init__.py": ""})
+    assert _problems(repo) == []
+
+
+def test_an_allow_entry_for_an_exclusion_that_hides_nothing_is_reported(repo: Repo) -> None:
+    repo.write(".gitignore", ".dev/\n")
+    _python(repo, '[tool.ruff]\nextend-exclude = [".dev"]\n', {"src/x/__init__.py": ""})
+    _allow(repo, '".dev" = "git-ignored dev data"\n')
+    assert any(".dev" in line and "no longer hides anything" in line for line in _problems(repo))

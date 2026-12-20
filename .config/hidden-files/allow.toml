@@ -8,5 +8,4 @@
 "*.md" = "ruff 0.17 formats python fenced in markdown; the READMEs' snippets are hand-aligned illustrations the catalog projects (pyproject [tool.ruff.format] exclude)"
 "packages/convert-md/bench/engines/run_*.py" = "bench probes whose engines are never installed in the shared venv (pyproject [tool.pyrefly] project-excludes)"
 "packages/convert-md/bench/corpus/docx/_generate.py" = "fixture generator doing low-level oxml surgery, run isolated (pyproject [tool.pyrefly] project-excludes)"
-"**/__pycache__" = "bytecode caches, not source"
 "**/.[!/.]*" = "dot-folders (.venv, .git, caches), not source"

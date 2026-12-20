@@ -82,6 +82,7 @@ def _node_layout(path: str, inside: list[str]) -> list[str]:
         if Path(f).suffix in _CODE
         and PurePosixPath(f).parts[0] not in {"src", *_NODE_OUTSIDE}
         and ".config." not in f
+        and not PurePosixPath(f).name.startswith(".")  # a tool's dotfile config (.dependency-cruiser.cjs) is not source
         and not f.endswith(".d.ts")
         and ".test." not in f
         and ".spec." not in f

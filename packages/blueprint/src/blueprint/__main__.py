@@ -1,6 +1,7 @@
 """blueprint: the shelf's standard for a software repo, as one installed tool.
 
-  blueprint         (no verb) the state, what was detected, the plan and what did not run; writes nothing
+  blueprint         (no verb) the state, what was detected, the plan, what did not run; writes no tracked file; may sync .venv
+                    (it judges with the repo's pinned blueprint via `uv run --frozen`; the State line says when it could not)
   blueprint apply   write the plan: `--approve DIGEST` (the digest `blueprint` printed); stops if the plan changed since
   blueprint classify  which files apply wrote and which lines are generated, edited by hand or set, from the receipt
   blueprint relay   the block a run ends with, to paste into a shelf session
