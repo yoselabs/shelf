@@ -207,15 +207,49 @@ def test_live_repo_without_shelf_entries_proposes_nothing(tmp_path: Path) -> Non
     assert value.entries == ()
 
 
-def test_live_rename_proposals_are_manual_and_block_the_entire_decision(tmp_path: Path) -> None:
+_GIT = "https://github.com/yoselabs/shelf"
+
+
+def test_a_rename_the_map_expresses_is_approvable_not_manual(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.uv.sources]\nany-gate = { git = "https://github.com/yoselabs/shelf", '
-        'subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }\n',
+        f'[project]\ndependencies = ["any-gate>=1"]\n[tool.uv.sources]\n'
+        f'any-gate = {{ git = "{_GIT}", subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }}\n',
         encoding="utf-8",
     )
     value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
-    assert any("needs_manual" in entry.reason for entry in value.blockers)
+    assert value.blockers == ()
+    assert {entry.selector: (entry.before, entry.after) for entry in value.entries if entry.file} == {
+        "tool.uv.sources.any-gate.tag": ("blueprint-v0.1", "blueprint-v1"),
+        "tool.uv.sources.any-gate.subdirectory": ("packages/any-gate", "packages/gate-runner"),
+        "tool.uv.sources.any-gate": ("any-gate", "gate-runner"),
+        "project.dependencies[0]": ("any-gate>=1", "gate-runner>=1"),
+    }
+
+
+def test_a_rename_the_map_cannot_express_blocks_the_whole_decision_with_a_step_to_run(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\ndependencies = ["any-gate", "gate-runner"]\n[tool.uv.sources]\n'
+        f'any-gate = {{ git = "{_GIT}", subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }}\n'
+        f'gate-runner = {{ git = "{_GIT}", subdirectory = "packages/gate-runner", tag = "blueprint-v0.1" }}\n',
+        encoding="utf-8",
+    )
+    value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
+    assert any("collision" in entry.reason and "step: delete any-gate" in entry.reason for entry in value.blockers)
     assert all(entry.status == "blocked" for entry in value.entries if entry.requires_approval)
+    assert not any("needs_manual" in entry.reason for entry in value.blockers)
+
+
+def test_an_edit_that_is_not_the_maps_derivation_is_manual_with_its_step(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.uv.sources]\nany-gate = {{ git = "{_GIT}", subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }}\n',
+        encoding="utf-8",
+    )
+    value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
+    wrong = replace(next(e for e in value.entries if e.selector == "tool.uv.sources.any-gate"), after="not-the-new-name")
+    blocked = plan.build(audit(), [wrong], repo=tmp_path, target="blueprint-v1")
+    (entry,) = blocked.blockers
+    assert "needs_manual: unsupported edit" in entry.reason
+    assert "step: edit tool.uv.sources.any-gate in pyproject.toml from 'any-gate' to 'not-the-new-name'" in entry.reason
 
 
 def test_discovery_binds_exactly_the_bytes_it_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

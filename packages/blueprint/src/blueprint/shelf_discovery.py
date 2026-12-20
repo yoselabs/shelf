@@ -6,70 +6,25 @@ Traversal includes tests/testdata fixtures; hidden, generated and environment di
 
 from __future__ import annotations
 
-import re
 import tomllib
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from blueprint import migration_snapshot, shelf_manifest_scan, shelf_requirement, shelf_sources
-from blueprint.migration import Entry
+from blueprint import migration_snapshot, shelf_manifest_scan, shelf_sources
 from blueprint.model import toml_table
 from blueprint.names import canonical_name
+from blueprint.shelf_entries import NAME, direct_shelf_requirement, rename_proposals, requirement_entries, source_entries
 from blueprint.shelf_manifest_scan import repository as _repository
+from blueprint.shelf_refs import Manifest, Reference, shelf_url
 
-_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+if TYPE_CHECKING:
+    from blueprint.migration import Entry
+
 _WORKSPACE_KEYS = frozenset({"workspace", "marker", "extra", "group"})
 _WORKSPACE_MODIFIERS = frozenset({"editable", "package", "dev-dependency"})
 _REMOVAL_DECISION = "/shelf-removal"
 _WORKSPACE_DECISION = "/shelf-workspace-source"
-
-
-def _shelf_url(value: object) -> bool:
-    return _repository(value) == _repository(shelf_sources.canonical_url())
-
-
-@dataclass(frozen=True)
-class _Reference:
-    project: str
-    file: str
-    selector: str
-    name: str
-    before: str | None
-    source: object = None
-
-    def entry(self, after: str | None, reason: str, *, blocked: bool, decision: bool) -> Entry:
-        return Entry(
-            id=f"{self.file}:{self.selector}:{'decision' if decision else 'dependency'}",
-            project=self.project,
-            kind="decision" if decision else "dependency",
-            file=self.file,
-            selector=self.selector,
-            before=self.before,
-            after=after,
-            reason=reason,
-            requires_approval=True,
-            decision_id=f"{self.project}/shelf-snapshot",
-            status="blocked" if blocked else "ready",
-        )
-
-    @property
-    def source_key(self) -> str:
-        return self.selector.removeprefix("tool.uv.sources.").removesuffix(".tag")
-
-
-@dataclass(frozen=True)
-class _Manifest:
-    project: str
-    owner: str
-    references: tuple[_Reference, ...]
-    entries: tuple[Entry, ...]
-    names: frozenset[str]
-    workspace_names: frozenset[str] = frozenset()
-    workspace_root: bool = False
-    snapshot: migration_snapshot.Snapshot | None = None
-    members: frozenset[str] = frozenset()
-    excluded: frozenset[str] = frozenset()
-    raw_signal: bool = field(default=False, kw_only=True)
 
 
 def _manifest_paths(repo: Path) -> tuple[list[Path], list[Entry]]:
@@ -77,30 +32,30 @@ def _manifest_paths(repo: Path) -> tuple[list[Path], list[Entry]]:
     errors: list[Entry] = []
     for path, reason in problems:
         file = path.relative_to(repo).as_posix()
-        ref = _Reference(file, file, "manifests", "", None)
+        ref = Reference(file, file, "manifests", "", None)
         errors.append(ref.entry(None, reason, blocked=True, decision=True))
     return paths, errors
 
 
-def _unusable_manifest(repo: Path, path: Path, ref: _Reference, owner: str, known_names: set[str], *, reason: str) -> _Manifest:
+def _unusable_manifest(repo: Path, path: Path, ref: Reference, owner: str, known_names: set[str], *, reason: str) -> Manifest:
     raw = b""
     try:
         resolved = path.resolve()
         if not resolved.is_relative_to(repo.resolve()):
             entry = ref.entry(None, f"{reason}; points outside the repo; shelf use cannot be ruled out", blocked=True, decision=True)
-            return _Manifest(ref.project, owner, (), (entry,), frozenset())
+            return Manifest(ref.project, owner, (), (entry,), frozenset())
         if resolved.is_file():
             with resolved.open("rb") as stream:
                 raw = stream.read(shelf_manifest_scan.MAX_MANIFEST_BYTES + 1)
             if len(raw) > shelf_manifest_scan.MAX_MANIFEST_BYTES:
                 reason = f"{reason}; {ref.file} too large: cannot rule out shelf use (limit {shelf_manifest_scan.MAX_MANIFEST_BYTES} bytes)"
                 entry = ref.entry(None, reason, blocked=True, decision=True)
-                return _Manifest(ref.project, owner, (), (entry,), frozenset())
+                return Manifest(ref.project, owner, (), (entry,), frozenset())
         # A dangling symlink has no bytes and therefore no shelf signal to block on.
     except (OSError, RuntimeError) as exc:
         reason = f"{reason}; cannot inspect raw manifest bytes: {exc}"
         entry = ref.entry(None, f"{reason}; shelf use cannot be ruled out", blocked=True, decision=True)
-        return _Manifest(ref.project, owner, (), (entry,), frozenset())
+        return Manifest(ref.project, owner, (), (entry,), frozenset())
     try:
         text = raw.decode("utf-8")
         data = tomllib.loads(text)
@@ -113,7 +68,7 @@ def _unusable_manifest(repo: Path, path: Path, ref: _Reference, owner: str, know
     entries = ()
     if shelf_use or shelf_manifest_scan.raw_shelf_signal(raw, known_names, repository=_repository(shelf_sources.canonical_url())):
         entries = (ref.entry(None, f"{reason}; shelf use in unusable manifest", blocked=True, decision=True),)
-    return _Manifest(ref.project, owner, (), entries, frozenset())
+    return Manifest(ref.project, owner, (), entries, frozenset())
 
 
 def _discovery_snapshot(repo: Path, path: Path) -> migration_snapshot.Snapshot:
@@ -123,7 +78,7 @@ def _discovery_snapshot(repo: Path, path: Path) -> migration_snapshot.Snapshot:
     return migration_snapshot.read_snapshot(repo, path.relative_to(repo).as_posix())
 
 
-def _workspace_manifest_members(repo: Path, path: Path, data: dict[str, object], ref: _Reference, entries: list[Entry]) -> frozenset[str]:
+def _workspace_manifest_members(repo: Path, path: Path, data: dict[str, object], ref: Reference, entries: list[Entry]) -> frozenset[str]:
     members: frozenset[str] = frozenset()
     try:
         members = frozenset(
@@ -136,10 +91,10 @@ def _workspace_manifest_members(repo: Path, path: Path, data: dict[str, object],
     return members
 
 
-def _read_manifest(repo: Path, path: Path, known_names: set[str]) -> _Manifest:
+def _read_manifest(repo: Path, path: Path, known_names: set[str]) -> Manifest:
     project = path.parent.relative_to(repo).as_posix()
     file = path.relative_to(repo).as_posix()
-    ref = _Reference(project, file, "", "", None)
+    ref = Reference(project, file, "", "", None)
     owner = shelf_manifest_scan.lock_owner(repo, path.parent)
     try:
         snapshot = _discovery_snapshot(repo, path)
@@ -153,11 +108,11 @@ def _read_manifest(repo: Path, path: Path, known_names: set[str]) -> _Manifest:
 
 def _classify_manifest(
     repo: Path, path: Path, known_names: set[str], text: str, data: dict[str, object], *, snapshot: migration_snapshot.Snapshot | None
-) -> _Manifest:
+) -> Manifest:
     project = path.parent.relative_to(repo).as_posix()
-    ref = _Reference(project, path.relative_to(repo).as_posix(), "", "", None)
+    ref = Reference(project, path.relative_to(repo).as_posix(), "", "", None)
     owner = shelf_manifest_scan.lock_owner(repo, path.parent)
-    references: list[_Reference] = []
+    references: list[Reference] = []
     entries: list[Entry] = []
     sources = toml_table(data, "tool", "uv").get("sources", {})
     workspace_names: set[str] = set()
@@ -185,7 +140,7 @@ def _classify_manifest(
                 )
             )
     for selector, requirement in shelf_manifest_scan.requirement_values(data):
-        match = _NAME.match(requirement)
+        match = NAME.match(requirement)
         if match:
             name = canonical_name(match.group(1))
             references.append(replace(ref, selector=selector, name=name, before=requirement))
@@ -193,7 +148,7 @@ def _classify_manifest(
     workspace = toml_table(data, "tool", "uv", "workspace")
     exclusion_data: dict[str, object] = {"tool": {"uv": {"workspace": {"members": workspace.get("exclude", [])}}}}
     excluded = _workspace_manifest_members(repo, path, exclusion_data, ref, entries)
-    return _Manifest(
+    return Manifest(
         project,
         owner,
         tuple(references),
@@ -213,32 +168,32 @@ def _owner(project: str, boundaries: set[str]) -> str:
     return next(parent.as_posix() for parent in (folder, *folder.parents) if parent.as_posix() in boundaries)
 
 
-def _has_shelf_use(manifest: _Manifest, known_names: set[str]) -> bool:
+def _has_shelf_use(manifest: Manifest, known_names: set[str]) -> bool:
     return (
         bool(manifest.entries)
         or any(
             ref.name in known_names
             or ref.name.startswith("any-")
             or shelf_manifest_scan.source_signal(ref.source)
-            or (ref.before is not None and _direct_shelf_requirement(ref.before, known_names))
+            or (ref.before is not None and direct_shelf_requirement(ref.before, known_names))
             for ref in manifest.references
         )
         or manifest.raw_signal
     )
 
 
-def _nonmember(manifest: _Manifest, root: _Manifest, known_names: set[str]) -> _Manifest:
+def _nonmember(manifest: Manifest, root: Manifest, known_names: set[str]) -> Manifest:
     excluded = any(Path(manifest.project).is_relative_to(folder) for folder in root.excluded)
     if excluded or not _has_shelf_use(manifest, known_names):
         return manifest
-    ref = _Reference(manifest.project, f"{manifest.project}/pyproject.toml", "workspace", "", None)
+    ref = Reference(manifest.project, f"{manifest.project}/pyproject.toml", "workspace", "", None)
     reason = f"nearest enclosing workspace {root.project} does not list {manifest.project}; ambiguous membership"
     return replace(manifest, entries=(*manifest.entries, ref.entry(None, reason, blocked=True, decision=True)))
 
 
-def _scope_manifests(manifests: list[_Manifest], boundaries: set[str], known_names: set[str]) -> list[_Manifest]:
+def _scope_manifests(manifests: list[Manifest], boundaries: set[str], known_names: set[str]) -> list[Manifest]:
     roots = {manifest.project: manifest for manifest in manifests if manifest.workspace_root}
-    result: list[_Manifest] = []
+    result: list[Manifest] = []
     for original in manifests:
         manifest = original
         owner = _owner(manifest.project, boundaries)
@@ -260,122 +215,13 @@ def _scope_manifests(manifests: list[_Manifest], boundaries: set[str], known_nam
             for ref in manifest.references
             if ref.source is not None
             or ref.name not in workspace
-            or (ref.before is not None and _direct_shelf_requirement(ref.before, workspace))
+            or (ref.before is not None and direct_shelf_requirement(ref.before, workspace))
         )
         result.append(replace(manifest, owner=owner, references=references, names=manifest.names | local))
     return result
 
 
-def _source_entries(ref: _Reference, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
-    source = ref.source
-    if ref.name not in known_names and not ref.name.startswith("any-") and not shelf_manifest_scan.source_signal(source):
-        return []
-    if not isinstance(source, dict):
-        reason = "ambiguous or conditional source list" if isinstance(source, list) else "ambiguous source: expected a source table"
-        return [ref.entry(None, reason, blocked=True, decision=True)]
-    if not _shelf_url(source.get("git")):
-        reason = (
-            "fork shelf source needs a separately reviewed migration"
-            if _repository(source.get("git")).endswith("/shelf")
-            else "unclassifiable shelf source: path/url or unsupported source shape"
-        )
-        return [ref.entry(None, reason, blocked=True, decision=True)]
-    url = str(source["git"])
-    if url != shelf_sources.canonical_url():
-        spelling = replace(ref, selector=f"tool.uv.sources.{ref.source_key}.git", before=url)
-        reason = "spelling differs from the one policy spelling, uv lock will fail on conflicting sources"
-        return [spelling.entry(shelf_sources.canonical_url(), reason, blocked=True, decision=True)]
-    issues = []
-    if mixed and ref.before != target_tag:
-        issues.append("mixed tags among shelf sources in this lock owner")
-    if any(key in source for key in ("marker", "extra", "group")):
-        issues.append("ambiguous or conditional shelf source")
-    if "rev" in source or "branch" in source:
-        issues.append("shelf source uses rev/branch instead of an unambiguous tag")
-    if not isinstance(source.get("tag"), str):
-        issues.append("shelf source has no string tag")
-    elif ref.before is not None and re.match(r".+-v\d", ref.before) and not ref.before.startswith("blueprint-v"):
-        issues.append("package-specific tag cannot define a shared shelf snapshot")
-    if source.get("subdirectory") != f"packages/{ref.name}":
-        issues.append(f"subdirectory must be packages/{ref.name}")
-    if issues:
-        return [ref.entry(target_tag, "; ".join(issues), blocked=True, decision=False)]
-    return [] if ref.before == target_tag else [ref.entry(target_tag, "shared shelf snapshot", blocked=False, decision=False)]
-
-
-def _rename_entry(ref: _Reference, new: str, names: frozenset[str]) -> Entry:
-    if ref.selector.startswith("tool.uv.sources."):
-        renamed = replace(ref, selector=f"tool.uv.sources.{ref.source_key}", before=ref.source_key)
-        after = new
-        subject = "source key"
-    else:
-        renamed = ref
-        match = _NAME.match(ref.before or "")
-        if match is None:
-            message = f"requirement name was not parsed: {ref.before}"
-            raise ValueError(message)
-        after = (ref.before or "")[: match.start(1)] + new + (ref.before or "")[match.end(1) :]
-        subject = "dependency name"
-    collision = canonical_name(new) in names
-    reason = f"{ref.name} was renamed {new}: " + ("collision with existing new name" if collision else f"proposal to rename {subject}")
-    reason += shelf_sources.import_edit(ref.name)
-    return renamed.entry(after, reason, blocked=collision, decision=False)
-
-
-def _direct_shelf_requirement(requirement: str, known_names: set[str]) -> bool:
-    match = _NAME.match(requirement)
-    if match is None:
-        return False
-    suffix = requirement[match.end() :].lstrip()
-    if suffix.startswith("["):
-        suffix = suffix.partition("]")[2].lstrip()
-    if not suffix.startswith("@"):
-        return False
-    url = suffix[1:].strip().split(";", 1)[0].strip().split("#", 1)[0]
-    name = canonical_name(match.group(1))
-    return name in known_names or name.startswith("any-") or shelf_manifest_scan.direct_signal(url)
-
-
-def _requirement_entries(ref: _Reference, requirement: str, target_tag: str) -> list[Entry]:
-    move = shelf_requirement.retag(requirement, target_tag)
-    if move.problem is not None:
-        return [ref.entry(None, move.problem, blocked=True, decision=True)]
-    return [ref.entry(move.after, "shared shelf snapshot", blocked=False, decision=False)] if move.after is not None else []
-
-
-def _rename_proposals(manifest: _Manifest, old: str, new: str, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
-    entries: list[Entry] = []
-    for ref in manifest.references:
-        if ref.name != old:
-            continue
-        if ref.selector.startswith("tool.uv.sources."):
-            if ref.before == target_tag and _shelf_url(toml_table(ref.source).get("git")):
-                reason = "incomplete snapshot: renamed package still uses its old name at the target tag; review the complete rename"
-                entries.append(ref.entry(None, reason, blocked=True, decision=True))
-            source = toml_table(ref.source)
-            held = source.get("subdirectory")
-            checked = (
-                replace(ref, source={**source, "subdirectory": f"packages/{old}"})
-                if held in (f"packages/{ref.source_key}", f"packages/{new}")
-                else ref
-            )
-            entries.extend(_source_entries(checked, target_tag, mixed=mixed, known_names=known_names))
-            directory = replace(
-                ref, selector=f"tool.uv.sources.{ref.source_key}.subdirectory", before=str(held) if held is not None else None
-            )
-            if held != f"packages/{new}":
-                entries.append(directory.entry(f"packages/{new}", "renamed package subdirectory", blocked=False, decision=False))
-        elif ref.before and _direct_shelf_requirement(ref.before, known_names):
-            entries.append(
-                ref.entry(None, "direct Git requirement needs a separately reviewed source proposal", blocked=True, decision=True)
-            )
-        elif ref.selector.startswith("tool.uv.override-dependencies"):
-            entries.append(ref.entry(None, "override-dependencies re-pins a shelf package", blocked=True, decision=True))
-        entries.append(_rename_entry(ref, new, manifest.names))
-    return entries
-
-
-def _proposals(manifest: _Manifest, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
+def _proposals(manifest: Manifest, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
     entries = list(manifest.entries)
     renames = {canonical_name(old): new for old, new in shelf_sources.renamed().items()}
     removals = {canonical_name(name): value for name, value in shelf_sources.removed().items()}
@@ -391,13 +237,13 @@ def _proposals(manifest: _Manifest, target_tag: str, *, mixed: bool, known_names
         if ref.name in renames:
             continue
         if ref.selector.startswith("tool.uv.sources."):
-            entries.extend(_source_entries(ref, target_tag, mixed=mixed, known_names=known_names))
-        elif ref.before and _direct_shelf_requirement(ref.before, known_names):
-            entries.extend(_requirement_entries(ref, ref.before, target_tag))
+            entries.extend(source_entries(ref, target_tag, mixed=mixed, known_names=known_names))
+        elif ref.before and direct_shelf_requirement(ref.before, known_names):
+            entries.extend(requirement_entries(ref, ref.before, target_tag))
         elif ref.name in known_names and ref.selector.startswith("tool.uv.override-dependencies"):
             entries.append(ref.entry(None, "override-dependencies re-pins a shelf package", blocked=True, decision=True))
     for old, new in sorted(renames.items()):
-        entries.extend(_rename_proposals(manifest, old, new, target_tag, mixed=mixed, known_names=known_names))
+        entries.extend(rename_proposals(manifest, old, new, target_tag, mixed=mixed, known_names=known_names))
     return entries
 
 
@@ -447,7 +293,7 @@ def discover_snapshot(repo_root: Path, target_tag: str) -> Discovery:
     source_names: dict[str, set[str]] = {}
     for manifest in manifests:
         for ref in manifest.references:
-            if isinstance(ref.source, dict) and _shelf_url(ref.source.get("git")):
+            if isinstance(ref.source, dict) and shelf_url(ref.source.get("git")):
                 source_names.setdefault(manifest.owner, set()).add(ref.name)
                 if ref.name not in removed:
                     tags.setdefault(manifest.owner, set()).add(ref.before)

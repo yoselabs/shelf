@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 _DERIVED = "; blocked by "
 _SOURCE = "tool.uv.sources."
 _NEEDS = "needs your decision: migrate to the replacement, drop the dependency or waive it"
+_STEP = "; step: "
+_NEEDS_STEP = "needs the step it names, then a rerun of bare `blueprint`"
 
 
 def _is_root(entry: Entry) -> bool:
@@ -36,4 +38,5 @@ def message(entries: Iterable[Entry]) -> str:
     decisions = "; ".join(f"blocked decision {entry.id}: {entry.reason}" for entry in roots)
     held = sorted({_held_name(entry) for entry in entries if entry.kind == "dependency" and entry.status != "informational"})
     waiting = f"; the pin move of {', '.join(held)} could go ahead without it but waits" if held else ""
-    return f"{decisions}; {_NEEDS}{waiting}; no shelf pin moves, and apply writes nothing, until it is resolved"
+    needs = _NEEDS_STEP if all(_STEP in entry.reason for entry in roots) else _NEEDS
+    return f"{decisions}; {needs}{waiting}; no shelf pin moves, and apply writes nothing, until it is resolved"

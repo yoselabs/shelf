@@ -19,6 +19,7 @@ from blueprint import hidden_files_fix, hook_config, readonly_allowlist, workspa
 from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks, hooks
+from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context
 from blueprint.profile import detect, load_state
@@ -189,6 +190,12 @@ def _render_allowlist(ctx: Context) -> Fix | None:
     return Fix(edits={_SETTINGS: lambda text: allowlist.merge(text, lacking)})
 
 
+def _move_renamed_imports(ctx: Context) -> Fix | None:
+    """Each import of a module a renamed shelf package moved names the new module: the module name changes, nothing else of the file."""
+    found = shelf_renamed_imports.edits(ctx)
+    return Fix(edits=found) if found else None
+
+
 def _restore_hook_entries(ctx: Context) -> Fix | None:
     """A recipe-owned hook (`blueprint-hook`, `gate`) whose entry drifted: its `entry:` line becomes the recipe's, the rest stays."""
     where = hook_config.locate(ctx.repo)
@@ -220,6 +227,7 @@ _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "agents.read-only-allowlist": _render_allowlist,
     "gate.check-managed": _managed_check,
     "hooks.entry-is-the-recipe": _restore_hook_entries,
+    shelf_renamed_imports.AUTO_ROW: _move_renamed_imports,
 }
 
 
