@@ -141,7 +141,7 @@ Blueprint: shelf origin/main e6fe7791 (after PR 552). Fresh `git clone --no-hard
 | 4 apply --approve 2e6dc9fcaed5 | rc 1, last line `apply: applied, 3 rows left`; 9 files written + .config/pre-commit-config.yaml, .claude/settings.json, frontend/biome.jsonc, justfile, receipt | 236 s |
 | 5 bare again | converged: "nothing to write"; State failing; 3 owner rows; 106 pass, 3 fail, 19 not run; digest bd665c4489bc; rc 1; 1013 B | 11 s |
 | 6 apply --approve bd665c4489bc | "nothing to write ... nothing written", rc 1; git diff md5 identical before/after | 8 s |
-| 7 `just check` (bare, bg) | RED: `frontend::lint` fails (biome: 16 errors, 4 warnings, 36 infos) | see end |
+| 7 `just check` (bare, bg) | RED rc 1: 15 ok, 1 skipped, 1 FAIL `frontend::lint` (biome: 16 errors, 4 warnings, 36 infos in the newly included dev/ and tests/); backend:test 523 s under load 21-58 | 771 s |
 
 Apply stages (step 4): audit 15, plan 5, reconcile legacy parts 1, shelf pins 5, write files 7, row fixes 54, render with the pinned blueprint 2, verify 147. Verify ran ONE pass (D17 holds): working-tree snapshot only (mise trust 0, install 1, uv sync 1, bd bootstrap 4, check 127 s). Total 236 s vs 636 s in Run 5.
 
