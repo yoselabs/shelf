@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `apply` sorts the imports of the files the rename rewrite touched, with the repo's own ruff (`uv run --offline --project <folder> ruff check --no-cache --select I --fix-only <files>`), in the same transaction: a moved `from layered_config.env import ...` no longer leaves `unsorted-imports` for the lint step (shelf-nbmm.201). Ruff not runnable: every file is put back and a card names the command.
+- `gate.checkers-wired` follows a checker run as a package module (`python -m blueprint.recipes.check_dockerfile_pins`, what the rendered `images` step runs) as well as by file name, so a `tools/check_*.py` copy the gate reaches through a step is no longer reported as never run (shelf-nbmm.192).
+
 ## 0.44.2
 
 - A renamed shelf package moves in one apply (shelf-nbmm.196): the source key, the dependency string and the `packages/` folder are approvable edits the rename map derives, and every import of the old module (`settings_base` -> `layered_config.env`) moves by its module name alone (rows `stack.shelf-renamed-imports`, fixed by apply; `stack.shelf-renamed-imports-by-hand` for a submodule or string site, which blocks the pin move with `file:line` steps).

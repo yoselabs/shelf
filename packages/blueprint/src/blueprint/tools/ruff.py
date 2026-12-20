@@ -19,6 +19,8 @@ FILES = (DOT, PLAIN, "pyproject.toml")
 # The two that are ruff's own files: pyproject.toml also holds other tools' settings.
 CONFIG_FILES = FILES[:2]
 CHECK = "ruff check"
+# isort rules only, with the repo's own settings; no cache folder left behind; exit 0 once fixed
+SORT_IMPORTS = "ruff check --no-cache --select I --fix-only"
 FIX = "ruff check --fix"  # ruff applies only the fixes it calls safe unless `--unsafe-fixes` is added
 SETUP = "uv sync --locked"
 

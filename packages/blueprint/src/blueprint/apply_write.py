@@ -19,6 +19,7 @@ from blueprint import (
     biome_format,
     coverage_lint,
     hidden_files_fix,
+    import_sort,
     init,
     pinned_render,
     progress,
@@ -27,6 +28,7 @@ from blueprint import (
     upgrade,
     verification,
 )
+from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
@@ -160,6 +162,16 @@ def _format_written(
     return note
 
 
+def _sort_moved(repo: Path, env: Mapping[str, str], moved: tuple[str, ...], said: list[str], noted: receipt_record.Recorder) -> str:
+    """The repo's ruff sorts the imports of the files the rename rewrote; the card (empty when done) when it could not."""
+    if not moved:
+        return ""
+    lines, card = import_sort.sort(coverage_lint.context(repo, env), moved)
+    said.extend(f"{line}\n" for line in lines)
+    noted.mark(shelf_renamed_imports.AUTO_ROW)  # ruff's bytes are the ones on disk: the receipt hashes them
+    return card
+
+
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
     """The writes of a plan, then one verification. The exit is 0, or the first non-zero; a red fresh-clone gate makes it 1.
 
@@ -177,8 +189,13 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
             return Applied(failed, written=False)
         covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in diffs else ()  # read before the fix writes
         configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in diffs else ()
+        moved = tuple(shelf_renamed_imports.edits(coverage_lint.context(repo, env))) if shelf_renamed_imports.AUTO_ROW in diffs else ()
         with progress.stage("row fixes", sys.stderr, ledger):
             fixes = _run_fixes(repo, env, diffs, said, noted)
+            if unsorted := "" if fixes else _sort_moved(repo, env, moved, said, noted):
+                sys.stderr.write(f"apply: {unsorted}\n")
+                held.restore()
+                return Applied(1, written=False)
             format_open = "" if fixes else _format_written(repo, env, configs, said, noted)
             lint_open = "; ".join(n for n in (format_open, _lint_covered(repo, env, covered, said)) if n)
         if rendered := _render_pinned(repo, env, ledger, said, noted):
