@@ -11,6 +11,7 @@ from a2effect import AppError
 from pydantic import TypeAdapter, ValidationError
 from verb_cli import GroupedCli, VerbCliError
 
+from verbs._outcome import Outcome
 from verbs._registry import DeclarationError
 from verbs._reply import Reply
 from verbs._surface import in_shared, in_surface
@@ -168,9 +169,13 @@ class Cli(GroupedCli):
             return self._fail(exc)
         reply = value if isinstance(value, Reply) else Reply(value)
         text = hooks.render(name, reply.value) if hooks.render is not None else None
+        outcome = reply.value if isinstance(reply.value, Outcome) else None
         if text is None:
-            text = reply.value if isinstance(reply.value, str) else _JSON.dump_json(reply.value).decode()
-        sys.stdout.write(text + "\n")
+            text = outcome.output if outcome else reply.value if isinstance(reply.value, str) else _JSON.dump_json(reply.value).decode()
+        if text or outcome is None:  # an outcome with nothing to say prints nothing
+            sys.stdout.write(text + "\n")
         if reply.exit_code is not None:
             return reply.exit_code
+        if outcome is not None:
+            return outcome.exit_code
         return hooks.exit_for(name, reply.value) if hooks.exit_for is not None else 0

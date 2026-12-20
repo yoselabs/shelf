@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from verbs._declare import Surface, group_of, is_read, read, write
     from verbs._feedback import post_feedback_logs
     from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware
+    from verbs._outcome import Outcome
     from verbs._registry import (
         DeclarationError,
         DuplicateToolError,
@@ -45,6 +46,7 @@ __all__ = [
     "ErrorWire",
     "ForeignToolError",
     "Only",
+    "Outcome",
     "Reply",
     "Surface",
     "UnboundVerbError",
@@ -82,6 +84,7 @@ _HOME = {
     "ForeignToolError": "_registry",
     "CliHooks": "_cli",
     "Reply": "_reply",
+    "Outcome": "_outcome",
     "Only": "_surface",
     "shared": "_surface",
     "surface": "_surface",

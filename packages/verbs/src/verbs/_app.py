@@ -254,10 +254,20 @@ class App:
         """The registry's tools, checked; those on `surface` when given (a parameter marked `verbs.Only` for another surface is gone)."""
         return await self._surface_tools(surface)
 
-    async def server(self, *, surface: Surface = "mcp", name: str | None = None, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords (`lifespan`, `auth`, ...), passed through
+    async def server(
+        self,
+        *,
+        surface: Surface = "mcp",
+        name: str | None = None,
+        shared: object | None = None,
+        **fastmcp: Any,  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+    ) -> FastMCP:
         """A FastMCP server of the verbs on `surface` (the MCP surface unless asked).
 
         `fastmcp` keywords go to `FastMCP(...)` (`lifespan=`, `auth=`).
+
+        `shared` is what `app.cli(shared=Cls)` takes, here too: the class (its fields are optional arguments of every tool) or an
+        instance (the server fixes them; the tools do not take them), and `verbs.shared()` answers it inside the verb.
 
         `surface` names any surface the app knows (an app's own `spoke`, say) and `name` the server's own name: the verbs keep their
         registry names there, and `shape` (the agent's) applies to the MCP surface only.
@@ -270,7 +280,7 @@ class App:
         from verbs._registry import require_declared as check  # noqa: PLC0415
 
         tools = await self.tools(surface=surface)
-        server = self._server_of(tools, surface, name, fastmcp)
+        server = self._server_of(tools, surface, name, fastmcp, shared)
         await check(server)
         return server
 
@@ -278,22 +288,38 @@ class App:
         """`tools()` for a caller that is not async: the verbs on `surface` (all when none), built from the declarations alone."""
         return self._on_surface([self._tool_of(entry) for entry in self._entries], surface)
 
-    def build_server(self, *, surface: Surface = "mcp", name: str | None = None, **fastmcp: Any) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+    def build_server(
+        self,
+        *,
+        surface: Surface = "mcp",
+        name: str | None = None,
+        shared: object | None = None,
+        **fastmcp: Any,  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+    ) -> FastMCP:
         """`server()` for a caller that is not async (a composition root, a test): built from the declarations alone.
 
         The registry is not read, so a raw tool in it is not seen here (`verbs.lint` bans adding one); every verb declares its
         four hints by construction, so nothing is left to check.
         """
-        return self._server_of(self.build_tools(surface=surface), surface, name, fastmcp)
+        return self._server_of(self.build_tools(surface=surface), surface, name, fastmcp, shared)
 
-    def _server_of(self, tools: list[Tool], surface: Surface, name: str | None, fastmcp: dict[str, Any]) -> FastMCP:  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+    def _server_of(
+        self,
+        tools: list[Tool],
+        surface: Surface,
+        name: str | None,
+        fastmcp: dict[str, Any],  # pyrefly: ignore[explicit-any]  # boundary: FastMCP's own keywords, passed through
+        shared: object | None,
+    ) -> FastMCP:
         from fastmcp import FastMCP  # noqa: PLC0415
         from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
         from verbs._arg_errors import ArgumentErrorMiddleware  # noqa: PLC0415
         from verbs._middleware import ErrorMiddleware, UnknownToolMiddleware  # noqa: PLC0415
+        from verbs._outcome import returns_outcome  # noqa: PLC0415
         from verbs._problem import render_fault  # noqa: PLC0415
         from verbs._schema import lean  # noqa: PLC0415
+        from verbs._shared_params import with_shared  # noqa: PLC0415
 
         wire = self.wire
         own = tuple(fastmcp.pop("middleware", ()))
@@ -306,8 +332,11 @@ class App:
             if shaped is None:
                 continue
             if isinstance(shaped, FunctionTool):
+                schema = shaped.output_schema if returns_outcome(shaped.fn) else None  # an agent reads the exit code: its schema stays
+                if shared is not None:
+                    shaped = with_shared(shaped, shared)
                 guarded = wire.guard(_tagged(shaped.fn, surface))
-                shaped = shaped.model_copy(update={"fn": guarded, "parameters": lean(shaped.parameters), "output_schema": None})
+                shaped = shaped.model_copy(update={"fn": guarded, "parameters": lean(shaped.parameters), "output_schema": schema})
             require_unique(seen, shaped.name, surface)
             server.add_tool(_advertised(shaped))
         server.add_middleware(ErrorMiddleware(wire))
@@ -353,16 +382,44 @@ class App:
         """The argparse tree of the verbs on the CLI surface, checked: `<group> <verb> --flags`.
 
         Built from the declarations: the CLI starts without importing FastMCP unless a registry was already asked for.
-        `shared` is a class whose parameters are flags of every verb, before or after the command. `aliases` renames a verb's
+        `shared` is a class whose parameters are flags of every verb, before or after the command (given twice, the first wins).
+        `aliases` renames a verb's
         spelling (`{"entity_read": ("entity", "read")}`); `shortcuts` add a second one, `{"find": ("graph", "query")}` typed at
         the root or under any group that has no verb of that name (the first spelling keeps working); `commands` are the app's own
         non-verb commands (`serve`, `health`); `hooks` is how the app runs,
         prints and exits (`CliHooks`); `lenient` forgives an agent's spellings.
         """
-        from verbs._cli import Cli  # noqa: PLC0415
-
         if self._registry is not None:
             await self._declared_tools()  # a raw tool in the registry is refused here too
+        return self.build_cli(
+            shared=shared,
+            description=description,
+            epilog=epilog,
+            aliases=aliases,
+            shortcuts=shortcuts,
+            commands=commands,
+            hooks=hooks,
+            lenient=lenient,
+        )
+
+    def build_cli(
+        self,
+        *,
+        shared: type | None = None,
+        description: str | None = None,
+        epilog: str | None = None,
+        aliases: Mapping[str, tuple[str | None, str]] | None = None,
+        shortcuts: Mapping[str, tuple[str, str]] | None = None,
+        commands: Mapping[str, Callable[..., object]] | None = None,
+        hooks: CliHooks | None = None,
+        lenient: Lenient | None = None,
+    ) -> Cli:
+        """`cli()` for a caller that is not async (a composition root, a test): built from the declarations alone.
+
+        The registry is not read, so a raw tool in it is not seen here (`verbs.lint` bans adding one).
+        """
+        from verbs._cli import Cli  # noqa: PLC0415
+
         verbs, names = self._cli_verbs(aliases or {})
         return Cli(
             verbs,
