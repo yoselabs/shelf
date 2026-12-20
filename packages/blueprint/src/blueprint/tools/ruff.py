@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import posixpath
+import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,20 @@ CHECK = "ruff check"
 SORT_IMPORTS = "ruff check --no-cache --select I --fix-only"
 FIX = "ruff check --fix"  # ruff applies only the fixes it calls safe unless `--unsafe-fixes` is added
 SETUP = "uv sync --locked"
+
+
+def uv_run(project: str, command: str, *args: str) -> list[str]:
+    """`uv run --offline --project <project> <command> <args>`: the repo's own ruff, run from the folder that holds `project`.
+
+    The engine passes the project's absolute path (its own working directory may be another checkout's); the commands it prints pass
+    `.` after a `cd <folder> &&`, so the same words work from the repo root.
+    """
+    return ["uv", "run", "--offline", "--project", project, *command.split(), *args]
+
+
+def in_folder(folder: str, command: str) -> str:
+    """`command` as the owner types it from the repo root: after a `cd` when the project is a folder below the root."""
+    return command if folder == "." else f"cd {shlex.quote(folder)} && {command}"
 
 
 @dataclass(frozen=True)

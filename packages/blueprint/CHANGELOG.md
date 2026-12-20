@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: the import sort after a rename and the lint over newly covered Python paths ran `uv run --project <folder>` inside that folder, so a Python stack below the root failed with `Project directory backend does not exist` and apply put everything back (a2kay on 0.44.3, run from another checkout with `--repo`; shelf-nbmm.202). They now pass the project's absolute path, and the commands a card prints start with `cd <folder> &&` so they work from the repo root.
+
 ## 0.44.3
 
 ## 0.44.3

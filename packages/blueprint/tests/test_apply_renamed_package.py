@@ -40,7 +40,9 @@ def _manifest(*, key: str = "settings-base", dependency: str = "settings-base", 
 def _uv_that_runs_only_ruff(repo: Repo, *, runs: bool = True) -> None:
     """The repo's `uv run --offline --project <folder> ruff ...` answers with this interpreter's ruff; any other `uv` call exits 1."""
     ruff = f'shift 5; exec {sys.executable} -m ruff "$@"'
-    body = f'#!/bin/sh\nif [ "$1 $2 $3 $5" = "run --offline --project ruff" ] && [ {int(runs)} = 1 ]; then {ruff}; fi\nexit 1\n'
+    gone = 'echo "error: Project directory $4 does not exist" >&2; exit 2'  # a relative --project is read from uv's own cwd
+    probe = '[ "$1 $2 $3 $5" = "run --offline --project ruff" ]'
+    body = f'#!/bin/sh\nif {probe} && [ {int(runs)} = 1 ]; then [ -d "$4" ] || {{ {gone}; }}; {ruff}; fi\nexit 1\n'
     (repo.bin_dir / "uv").write_text(body, encoding="utf-8")
     (repo.bin_dir / "uv").chmod(0o755)
 
@@ -203,5 +205,19 @@ def test_when_ruff_cannot_run_the_apply_puts_everything_back_and_prints_the_comm
     assert _tree(repo.root) == before
     shown = capsys.readouterr()
     assert (
-        "uv run --offline --project backend ruff check --no-cache --select I --fix-only src/app/jobsdk/config.py" in shown.out + shown.err
+        "cd backend && uv run --offline --project . ruff check --no-cache --select I --fix-only src/app/jobsdk/config.py"
+        in shown.out + shown.err
     )
+    assert "cd backend && uv sync --locked" in shown.out + shown.err
+
+
+def test_the_sort_runs_from_the_repo_when_the_process_stands_in_another_checkout(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # a2kay on 0.44.3 (shelf-nbmm.202): the pinned engine runs from a scratch checkout with `--repo`; `--project backend` was no folder.
+    _a2kay(repo, _UNSORTED_AFTER_MOVE)
+    elsewhere = tmp_path / "scratch-checkout"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    status.apply(repo.root, repo.env, _found(repo).digest)
+    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE

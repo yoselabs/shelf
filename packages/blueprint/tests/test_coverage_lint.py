@@ -174,3 +174,23 @@ def test_a_path_the_owner_allowed_with_a_reason_is_not_widened_again_by_the_next
     widened = edit((repo.root / "ui/biome.jsonc").read_text(encoding="utf-8"))
     assert '"tests/**"' in widened
     assert '"dev/**"' not in widened
+
+
+def test_a_ruff_lint_of_newly_covered_paths_runs_from_the_repo_not_from_the_process_cwd(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # shelf-nbmm.202: `--project backend` run inside backend/ (or from another checkout) was no folder.
+    repo.write("backend/pyproject.toml", '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write("backend/uv.lock", "version = 1\n")
+    repo.commit()
+    script = repo.bin_dir / "uv"
+    gone = 'echo "error: Project directory $4 does not exist" >&2; exit 2'
+    script.write_text(f'#!/bin/sh\n[ "$4" = "." ] || [ -d "$4" ] || {{ {gone}; }}\nexit 0\n')
+    script.chmod(0o755)
+    elsewhere = tmp_path / "scratch-checkout"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    state = load_state(repo.root)
+    ctx = Context(repo=repo.root, profile=detect(repo.root, state), settings=state.settings, env=repo.env)
+    outcome = coverage_lint.check(ctx, (Covered("ruff", "backend", ("src",)),), date(2026, 12, 20))
+    assert outcome.kind == "clean", outcome.text
