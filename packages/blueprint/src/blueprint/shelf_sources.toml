@@ -12,6 +12,7 @@ any-structure = "coupling-report"
 asgi-token-gate = "asgi-gate"
 any-speech = "any-stt"
 anyllm = "any-llm"
+settings-base = "layered-config"
 
 # A package removed from the shelf with no successor of the same name (constitution Article III: removal, no deprecation; its own tag stays).
 # A consumer may hold it at that tag until it moves to `use`; it then does not count as a second snapshot tag. Add a row in the removing change.

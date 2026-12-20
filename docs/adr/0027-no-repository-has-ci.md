@@ -1,12 +1,12 @@
 ---
 id: 0027
 title: No repository has GitHub Actions CI; the local gate is the gate
-statement: No repository holds GitHub Actions configuration. Done is the local `just check` green on the tree pushed and on a merged tree; blueprint's `gate.no-ci` fails a repo with workflows.
+statement: No repository holds GitHub Actions configuration. Done is the local `just check` green on the tree pushed; merges into main go through a pushed integration branch; `gate.no-ci` fails workflows.
 concerns: [gate, workflow]
 status: accepted
-decided_by: owner
-updated: 2026-11-23
-distilled_into: blueprint gate.no-ci; the pre-push and post-merge hooks running `just check`
+decided_by: agent
+updated: 2026-12-20
+distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; the integration-branch working rule below
 ---
 
 # 0027 — No repository has GitHub Actions CI
@@ -21,8 +21,10 @@ distilled_into: blueprint gate.no-ci; the pre-push and post-merge hooks running 
   `.github/actions`. This holds for the shelf and for every consumer app.
 - The gate is `just check` (native, one way), run by the pre-push hook on the
   tree being pushed. `just check-all` is run locally before a release tag.
-- A `post-merge` hook runs the same gate on a merged tree (a pull of a merge made on GitHub), skipped when that tree already passed. It cannot
-  undo the merge; it reports at once what no local gate saw.
+- No hook runs the gate on a merge or pull: a green gate records its tree and no later run repeats it (one gate per tree,
+  `tests/test_one_gate_per_tree.py`). The gap: two branches each green, merged with GitHub's merge button, give a tree on main no gate saw.
+  **Working rule:** a merge into main goes through a local integration branch (`integ/batch-N`) that is pushed, so the pre-push gate runs
+  on the merged tree; main is then fast-forwarded to it. Never merge with the GitHub button.
 - Blueprint enforces it: `gate.no-ci` fails when a repo holds Actions configuration. Its remedy is to delete the files. A duty a
   workflow carried that is not CI (image publish, deploy, scheduled evals) moves to a local command or waits for an owner decision; it
   is never kept in a workflow.
@@ -46,5 +48,7 @@ push hook; the owner builds and merges from machines that run it. On 2026-11-20 
 
 - 2026-11-04: decided by the owner for the shelf ("remove ci workflow, I approve it. we don't want to wait for ci").
 - 2026-11-05: the container gate is gone (Docker purged: 10-minute image builds, disk pollution); `just check` runs natively on the Mac, one way. Linux and Windows return later as matrix legs, not gate modes.
-- 2026-11-19: added the post-merge gate: a GitHub squash merge pulled into `main` was red on a clean diff (stale generated READMEs), because no gate ever ran on the merged tree.
+- 2026-11-19: added the post-merge gate (removed 2026-12-19, see below): a GitHub squash merge pulled into `main` was red on a clean diff (stale generated READMEs), because no gate ever ran on the merged tree.
 - 2026-11-20: widened from "the shelf has no CI" to "no repository has GitHub Actions CI" (owner policy). `gate.ci` (which required CI and was overridden here) is inverted into `gate.no-ci`.
+- 2026-12-19: the post-merge gate is gone (PR 535): it ran the whole gate on every merge and pull, repeating a tree the push had already gated. It could never undo a merge anyway.
+- 2026-12-20: amended to match the code (owner answered yes to decision card D24, option A: accept the removal, add the integration-branch working rule). Edited by an agent, so `decided_by` reads `agent` until the owner re-signs the file. Risk accepted: main can be red between a GitHub-side merge and the next push; revisit if main is found red twice with nobody noticing.
