@@ -117,6 +117,28 @@ def test_checker_scripts_run_by_the_gate_or_its_hooks_pass(repo: Repo) -> None:
     assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.PASSING
 
 
+# a2kay upgrade (shelf-nbmm.192): the rendered `images` step runs the checker as a package module; a copy sits in tools/
+def test_a_checker_script_run_as_a_package_module_through_an_imported_step_is_wired(repo: Repo) -> None:
+    repo.write(
+        "justfile",
+        'import \'.config/blueprint/images.just\'\n\ncheck: (steps "lint" "images")\nsteps +names:\n\ttrue {{ names }}\nlint:\n\ttrue\n',
+    )
+    repo.write(
+        ".config/blueprint/images.just",
+        '[script]\nimages:\n\trc=0\n\tuv run python -I -m blueprint.recipes.check_dockerfile_pins || rc=1\n\texit "$rc"\n',
+    )
+    repo.write("tools/check_dockerfile_pins.py", "")
+    assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.PASSING
+
+
+def test_a_module_run_of_another_checker_does_not_wire_a_script_of_a_different_name(repo: Repo) -> None:
+    repo.write("justfile", "check:\n\tpython3 -I -m blueprint.recipes.check_dockerfile_pins\n")
+    repo.write("tools/check_dockerfile.py", "")
+    verdict, evidence = verdict_of(repo, "gate.checkers-wired")
+    assert verdict is Verdict.FAILING
+    assert "tools/check_dockerfile.py" in evidence
+
+
 def test_no_checker_scripts_means_the_check_does_not_apply(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.NOT_APPLICABLE

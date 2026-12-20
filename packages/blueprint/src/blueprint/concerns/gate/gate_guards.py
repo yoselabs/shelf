@@ -135,6 +135,13 @@ def _checker_scripts(ctx: Context) -> list[str]:
     return sorted(found)
 
 
+def _runs(script: str, commands: str) -> bool:
+    """The gate's commands name the script by file name, or run it as a module (`python -m pkg.recipes.check_x`, a rendered step)."""
+    name = re.escape(Path(script).name)
+    module = rf"-m\s+(?:[A-Za-z_]\w*\.)*{re.escape(Path(script).stem)}\b" if script.endswith(".py") else None
+    return bool(re.search(rf"(?<![\w.-]){name}", commands) or (module and re.search(module, commands)))
+
+
 def checkers_wired(ctx: Context) -> Finding:
     """A checker nothing runs guards nothing: its name says check, and the repo's own docs may say run it before a commit."""
     if (blind := gate_unreadable.unreadable(ctx, "whether its checkers are wired")) is not None:
@@ -146,7 +153,7 @@ def checkers_wired(ctx: Context) -> Finding:
     if not scripts:
         return not_applicable("no check_*/lint_* script under tools/ or scripts/")
     commands = _gate_commands(ctx, gate)
-    unwired = [s for s in scripts if not re.search(rf"(?<![\w.-]){re.escape(Path(s).name)}", commands)]
+    unwired = [s for s in scripts if not _runs(s, commands)]
     if unwired:
         return failing(
             f"`just check` never runs {', '.join(unwired)}",

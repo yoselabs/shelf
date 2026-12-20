@@ -9,6 +9,7 @@ prove, in the same transaction; a site it cannot prove waits as a named step, an
 from __future__ import annotations
 
 import hashlib
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,8 +37,17 @@ def _manifest(*, key: str = "settings-base", dependency: str = "settings-base", 
     )
 
 
+def _uv_that_runs_only_ruff(repo: Repo, *, runs: bool = True) -> None:
+    """The repo's `uv run --offline --project <folder> ruff ...` answers with this interpreter's ruff; any other `uv` call exits 1."""
+    ruff = f'shift 5; exec {sys.executable} -m ruff "$@"'
+    body = f'#!/bin/sh\nif [ "$1 $2 $3 $5" = "run --offline --project ruff" ] && [ {int(runs)} = 1 ]; then {ruff}; fi\nexit 1\n'
+    (repo.bin_dir / "uv").write_text(body, encoding="utf-8")
+    (repo.bin_dir / "uv").chmod(0o755)
+
+
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _uv_that_runs_only_ruff(repo)
     fake_the_cli_tools(repo, monkeypatch)
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v2")
 
@@ -138,7 +148,7 @@ def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone
     assert _HAND not in _failing(found)
     assert "blocked: shelf pins" not in status.text(found)
     status.apply(repo.root, repo.env, found.digest)
-    assert (repo.root / _CONFIG).read_text() == "from layered_config.env.sub import A\nfrom layered_config.env import B\n"
+    assert (repo.root / _CONFIG).read_text() == "from layered_config.env import B\nfrom layered_config.env.sub import A\n"
     assert not {_AUTO, _HAND} & _failing(_found(repo))
 
 
@@ -162,3 +172,36 @@ def test_a_failure_after_the_writes_puts_the_python_file_back_with_the_manifest(
     assert status.apply(repo.root, repo.env, _found(repo).digest) != 0
     assert _tree(repo.root) == before
     assert not (repo.root / receipt.FILE).exists()
+
+
+_UNSORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom pydantic import BaseModel\nfrom settings_base import SecretsFileSource\n"
+_SORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom layered_config.env import SecretsFileSource\nfrom pydantic import BaseModel\n"
+
+
+def test_the_moved_import_lands_in_its_sorted_place_so_the_repos_own_lint_stays_green(repo: Repo) -> None:
+    # a2kay on 0.44.2 (shelf-nbmm.201): `from layered_config.env` stayed where `settings_base` was, and ruff failed unsorted-imports.
+    _a2kay(repo, _UNSORTED_AFTER_MOVE)
+    status.apply(repo.root, repo.env, _found(repo).digest)
+    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
+
+
+def test_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
+    _a2kay(repo, _UNSORTED_AFTER_MOVE)
+    untouched = "import sys\nimport os\n"
+    repo.write("backend/src/app/other.py", untouched)
+    repo.commit()
+    status.apply(repo.root, repo.env, _found(repo).digest)
+    assert (repo.root / "backend/src/app/other.py").read_text() == untouched
+
+
+def test_when_ruff_cannot_run_the_apply_puts_everything_back_and_prints_the_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _a2kay(repo, _UNSORTED_AFTER_MOVE)
+    _uv_that_runs_only_ruff(repo, runs=False)
+    before = _tree(repo.root)
+    capsys.readouterr()
+    assert status.apply(repo.root, repo.env, _found(repo).digest) != 0
+    assert _tree(repo.root) == before
+    shown = capsys.readouterr()
+    assert (
+        "uv run --offline --project backend ruff check --no-cache --select I --fix-only src/app/jobsdk/config.py" in shown.out + shown.err
+    )
