@@ -14,7 +14,7 @@ import pytest
 from blueprint import shelf_sources, status, workspace_init
 from blueprint.model import REGISTRY, Context, Finding, FixedBy, failing, passing
 
-from packages.blueprint.tests.apply_plan_support import plan_cli_env
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -27,9 +27,8 @@ _PIN = '[tool.uv.sources]\nany-agent = {git="https://github.com/yoselabs/shelf",
 
 
 @pytest.fixture(autouse=True)
-def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
-    with plan_cli_env(repo):
-        yield
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_the_cli_tools(repo, monkeypatch)
 
 
 @pytest.fixture

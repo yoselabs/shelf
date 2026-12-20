@@ -14,18 +14,17 @@ from blueprint.runner import run
 from blueprint.testing import Repo, run_cli
 
 from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
-from packages.blueprint.tests.apply_plan_support import copy_of, plan_cli_env
+from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable
     from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
-def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
-    with plan_cli_env(repo):
-        yield
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_the_cli_tools(repo, monkeypatch)
 
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'

@@ -191,6 +191,19 @@ def test_a_no_effect_name_in_a_test_that_never_finds_the_repo_root_is_its_own_te
     assert reads_audit.audit(tmp_path) == []
 
 
+def test_a_no_effect_name_is_judged_per_test_file_not_per_package(tmp_path: Path) -> None:
+    # One test of the package finds the repo root (a real read of `packages/`); a sibling that only writes `docs/guide.md` into its own
+    # temp tree stays a temp file: the package's other file must not turn it into a reader of the repo's docs.
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "guide.md").write_text("")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.gate-runner.python]\nno-effect = ["docs/"]\n[tool.gate-runner.python.reads]\n"justfile" = ["a"]\n'
+    )
+    _member(tmp_path, "a", test='(tmp_path / "docs/guide.md").write_text("x")')
+    (tmp_path / "packages" / "a" / "tests" / "test_root.py").write_text('(Path(__file__).parents[4] / "packages").is_dir()')
+    assert reads_audit.audit(tmp_path) == []
+
+
 def test_a_pycache_folder_at_the_repo_root_is_not_a_path_a_test_reads(tmp_path: Path) -> None:
     # Bytecode on (not an agent host's ban) leaves __pycache__ beside a root conftest; a test pruning it by name is not reading it.
     repo = _repo_tests(tmp_path, '"test_a.py" = ["docs/*"]\n', **{"test_a.py": 'PRUNE = {"__pycache__"}; ROOT / "docs"'})

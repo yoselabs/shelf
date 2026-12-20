@@ -14,6 +14,12 @@ any-speech = "any-stt"
 anyllm = "any-llm"
 settings-base = "layered-config"
 
+# Where a renamed package's import path changed too: old package name -> the module the code imported, and the module it imports now.
+# Read by blueprint's upgrade messages and by `tools/consumer_smoke`, which applies it to a consumer's worktree before a release tag.
+# Add a row in the renaming change whenever the import path moved; a rename with no row here changed no import.
+[renamed_imports]
+settings-base = { old = "settings_base", new = "layered_config.env" }
+
 # A package removed from the shelf with no successor of the same name (constitution Article III: removal, no deprecation; its own tag stays).
 # A consumer may hold it at that tag until it moves to `use`; it then does not count as a second snapshot tag. Add a row in the removing change.
 [removed]

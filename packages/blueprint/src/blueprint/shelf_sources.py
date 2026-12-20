@@ -46,6 +46,19 @@ def renamed() -> dict[str, str]:
     return {str(k): str(v) for k, v in tomllib.loads(TABLE.read_text())["renamed"].items()}
 
 
+def renamed_imports() -> dict[str, dict[str, str]]:
+    """old package name -> {old, new} import module, for renames that moved the import path."""
+    table = tomllib.loads(TABLE.read_text()).get("renamed_imports", {})
+    return {str(k): {str(a): str(b) for a, b in v.items()} for k, v in table.items()}
+
+
+def import_edit(old_package: str) -> str:
+    """The import edit a rename needs, as a clause for a message; empty when the rename changed no import path."""
+    by_name = {canonical_name(k): v for k, v in renamed_imports().items()}
+    moved = by_name.get(canonical_name(old_package))
+    return f"; edit imports: `{moved['old']}` -> `{moved['new']}`" if moved else ""
+
+
 def removed() -> dict[str, dict[str, str]]:
     """name -> {at, use}, for packages the shelf removed."""
     return {str(k): {str(a): str(b) for a, b in v.items()} for k, v in tomllib.loads(TABLE.read_text())["removed"].items()}
@@ -77,7 +90,9 @@ def problems(pyproject: dict[str, object]) -> list[str]:
         out.append(f"{', '.join(wrong_url)}: URL is not {canonical_url()} (no `.git`, no trailing slash)")
     for name in sorted(shelf):
         if name in renamed():
-            out.append(f"{name} was renamed {renamed()[name]}: review the dependency and its source with bare `blueprint`")
+            out.append(
+                f"{name} was renamed {renamed()[name]}: review the dependency and its source with bare `blueprint`{import_edit(name)}"
+            )
         if name in removed():
             gone = removed()[name]
             out.append(f"{name} was removed at {gone['at']} (use {gone['use']}): holding it at its own tag works until you move off it")

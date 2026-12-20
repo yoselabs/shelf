@@ -90,6 +90,24 @@ def test_a_renamed_shelf_package_fails_naming_its_new_name(repo: Repo) -> None:
     assert "any-gate was renamed gate-runner" in evidence
 
 
+def test_a_renamed_package_whose_import_moved_names_the_import_edit(repo: Repo) -> None:
+    repo.write("pyproject.toml", _pyproject(_src("settings-base", "blueprint-v0.7.0"), _src("any-b", "blueprint-v0.7.0")))
+    _, evidence = _row(repo)
+    assert "edit imports: `settings_base` -> `layered_config.env`" in evidence
+
+
+def test_a_rename_without_an_import_row_names_no_import_edit() -> None:
+    assert shelf_sources.import_edit("any-gate") == ""
+
+
+def test_every_import_row_belongs_to_a_renamed_package_and_names_an_existing_module() -> None:
+    root = shelf_sources.TABLE.parents[4]
+    for old, moved in shelf_sources.renamed_imports().items():
+        assert old in shelf_sources.renamed()
+        module = root / "packages" / shelf_sources.renamed()[old] / "src" / Path(*moved["new"].split("."))
+        assert module.with_suffix(".py").is_file() or (module / "__init__.py").is_file()
+
+
 def test_a_removed_package_held_at_its_own_tag_is_not_a_second_snapshot(repo: Repo) -> None:
     repo.write("pyproject.toml", _pyproject(_src("any-a", "blueprint-v0.7.0"), _src("argparse-mcp", "argparse-mcp-v0.1.0")))
     verdict, evidence = _row(repo)

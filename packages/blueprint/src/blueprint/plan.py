@@ -70,7 +70,12 @@ def build(
             proposed.extend(release_impact.entries(repo, scope))
     policy = (
         json.dumps(
-            {"url": shelf_sources.canonical_url(), "renamed": shelf_sources.renamed(), "removed": shelf_sources.removed()},
+            {
+                "url": shelf_sources.canonical_url(),
+                "renamed": shelf_sources.renamed(),
+                "renamed_imports": shelf_sources.renamed_imports(),
+                "removed": shelf_sources.removed(),
+            },
             sort_keys=True,
         )
         if discovered is not None
