@@ -8,14 +8,13 @@ Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file reade
 
 from __future__ import annotations
 
-import re
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config_removed, template
-from blueprint.config_unknown import Unknown, nearest
+from blueprint import config_removed
+from blueprint.config_unknown import Unknown, installed_slots, line, nearest, unused_agent_keys
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,8 +24,6 @@ STATE_FILE = ".config/blueprint.toml"
 LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
 ROOT_STATE_FILE = "blueprint.toml"
 STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
-UNKNOWN = "is not in blueprint's schema (renamed, removed, mistyped, or newer than this blueprint): fix or delete it"
-_SLOT = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
 class Table:
@@ -557,25 +554,12 @@ def state(repo: Path) -> tuple[StateConfig, list[Unknown], str | None]:
     return parsed, unknown, name
 
 
-def _slots() -> set[str] | None:
-    """Every `{{name}}` of the installed agent-doc templates; None when they are not installed."""
-    folder = template.templates_dir()
-    if folder is None:
-        return None
-    return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows"}
-
-
 def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
     """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
     parsed, unknown, name = state(repo)
-    if name and (slots := _slots() if agent_slots is None else agent_slots) is not None:
-        unknown += [Unknown(f"agents.{k}", nearest(k, slots, "agents.")) for k in parsed.agents if k not in slots]
-    dropped = config_removed.removed()  # the row `stack.removed-config-keys` names these and `apply` deletes them
-    found = [_unknown_line(name, p) for p in unknown if p.path not in dropped]
+    if name and (slots := installed_slots() if agent_slots is None else agent_slots) is not None:
+        unknown += unused_agent_keys(parsed.agents, slots)
+    found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]  # a dropped key is the row's, not an error
     _, tool_unknown = tool(repo)
     label = manifest(repo).relative_to(repo).as_posix()
-    return found + [_unknown_line(label, p) for p in tool_unknown]
-
-
-def _unknown_line(file: str | None, key: Unknown) -> str:
-    return f"{file}: `{key.path}` {UNKNOWN}" + (f" (nearest valid key: `{key.nearest}`)" if key.nearest else "")
+    return found + [line(label, p) for p in tool_unknown]
