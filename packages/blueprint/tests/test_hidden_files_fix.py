@@ -77,14 +77,10 @@ def test_a_hidden_folder_the_fix_has_no_rule_for_is_left_alone(repo: Repo) -> No
     assert _apply(repo, yes=True).applied is False
 
 
-def test_a_long_includes_array_is_written_the_way_biome_formats_it(repo: Repo) -> None:
-    """ogy run 6 D4: the fix wrote one long line and the repo's own `biome ci` rejected it (it breaks an array past 80 columns)."""
+def test_the_includes_array_is_written_compactly_for_biome_to_lay_out(repo: Repo) -> None:
+    """The fix never guesses Biome's layout (fda run 7, ogy run 6): a long array stays one line, `biome_format` asks Biome."""
     long = '["src/**", "!src/generated/api", "!src/generated/schemas", "!src/vendor/legacy"]'
     _ui(repo, f'{{\n  "files": {{\n    "includes": {long}\n  }}\n}}\n')
     assert _apply(repo, yes=True).applied is True
     text = (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8")
-    assert max(len(line) for line in text.splitlines()) <= 80
-    assert text == (
-        '{\n  "files": {\n    "includes": [\n      "dev/**",\n      "tests/**",\n      "src/**",\n'
-        '      "!src/generated/api",\n      "!src/generated/schemas",\n      "!src/vendor/legacy"\n    ]\n  }\n}\n'
-    )
+    assert f'"includes": ["dev/**", "tests/**", {long[1:]}' in text

@@ -41,9 +41,12 @@ class Outcome:
     note: str = ""
 
 
-def _argv(tool: str, where: str, paths: tuple[str, ...]) -> tuple[list[str], str, str, str]:
-    """`(check command, safe autofix, setup that makes the tool runnable, program)` for `tool` over `paths` run in `where`."""
-    quoted = " ".join(shlex.quote(p) for p in paths)
+def _argv(tool: str, where: str, paths: tuple[str, ...], config: tuple[str, ...] = ()) -> tuple[list[str], str, str, str]:
+    """`(check command, safe autofix, setup that makes the tool runnable, program)` for `tool` over `paths` run in `where`.
+
+    The autofix also names the tool's `config` files: the folder's config is a file Biome lints and formats too, and the fix may have
+    rewritten it (fda: `biome check --write dev tests` left `biome.jsonc` red)."""
+    quoted = " ".join(shlex.quote(p) for p in (*paths, *config))
     if tool == biome_tool.TOOL.id:
         runner = node_gate.RUN.split()
         check = [*runner, *biome_tool.CI.split(), "--reporter=github", *paths]
@@ -83,8 +86,9 @@ def check(ctx: Context, covered: tuple[Covered, ...], today: date) -> Outcome:
 
 
 def _lint_one(ctx: Context, covered: Covered, today: date) -> Outcome:
-    argv, fix, setup, program = _argv(covered.tool, covered.folder, covered.paths)
     where = ctx.repo / covered.folder
+    config = tuple(n for n in biome_tool.FILES if (where / n).is_file()) if covered.tool == biome_tool.TOOL.id else ()
+    argv, fix, setup, program = _argv(covered.tool, covered.folder, covered.paths, config)
     named = f"{covered.tool} over {', '.join(covered.paths[:_SHOWN])} in {covered.folder}"
     done = ctx.run_fresh(*argv, timeout=LIMIT, cwd=where)
     if done is None:
