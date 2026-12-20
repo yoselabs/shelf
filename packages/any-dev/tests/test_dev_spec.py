@@ -62,6 +62,9 @@ def test_a_command_that_could_listen_beyond_the_held_address_is_refused(tmp_path
         "",
         API + "[session]\nmax_rss_mb = 0\n",
         API + '[session]\nbefore = "seed.sh"\n',
+        API + 'restart_on = "src/*.py"\n',
+        API + 'restart_on = ["../x/*.py"]\n',
+        API + 'restart_on = ["/abs/*.py"]\n',
     ],
 )
 def test_a_malformed_spec_is_refused(tmp_path: Path, text: str) -> None:
@@ -105,3 +108,8 @@ def test_a_good_spec_loads_in_start_order(tmp_path: Path) -> None:
     api, web = spec.services
     assert (api.listen, web.listen, web.primary, web.env_name, api.start_timeout) == ("fd", "port", True, "DEV_WEB_URL", 5.0)
     assert (spec.before, spec.max_rss_mb) == (("python3", "seed.py"), 4096)
+
+
+def test_restart_on_is_a_list_of_globs_of_the_worktree(tmp_path: Path) -> None:
+    spec = _load(tmp_path, API + 'restart_on = ["backend/src/**/*.py", "pyproject.toml"]\n')
+    assert spec.services[0].restart_on == ("backend/src/**/*.py", "pyproject.toml")
