@@ -7,7 +7,7 @@ import json
 import math
 import tomllib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from blueprint.errors import BlueprintError
 
@@ -25,14 +25,18 @@ class PatchError(BlueprintError, ValueError):
 class Edit:
     """A string value's table, key, and reviewed old and new semantic values."""
 
-    table: tuple[str, ...]
-    key: str
+    table: tuple[str | int, ...]
+    key: str | int
     before: str
     after: str
 
     @property
-    def selector(self) -> tuple[str, ...]:
+    def selector(self) -> tuple[str | int, ...]:
         return (*self.table, self.key)
+
+
+def _label(selector: tuple[str | int, ...]) -> str:
+    return ".".join(map(str, selector))
 
 
 def edits_from_entries(entries: Sequence[Entry]) -> tuple[Edit, ...]:
@@ -121,24 +125,43 @@ def _lex(text: str) -> list[_Token]:
     return tokens
 
 
-def _selector_path(selector: str) -> tuple[str, ...]:
+def _selector_path(selector: str) -> tuple[str | int, ...]:
+    """Keys joined by dots, each optionally followed by `[n]` array indexes."""
     tokens = _lex(selector)[:-1]
-    if (
-        not tokens
-        or len(tokens) % 2 == 0
-        or any(token.kind not in ("bare", "string") if index % 2 == 0 else token.kind != "." for index, token in enumerate(tokens))
-    ):
-        message = f"unsupported TOML selector {selector!r}"
-        raise PatchError(message)
-    _parse_toml(f"{selector} = ''")
-    return tuple(token.key() for token in tokens[::2])
+    parts: list[str | int] = []
+    keys: list[_Token] = []
+    cursor = 0
+    while True:
+        if cursor >= len(tokens) or tokens[cursor].kind not in ("bare", "string"):
+            _refuse_selector(selector)
+        keys.append(tokens[cursor])
+        parts.append(tokens[cursor].key())
+        cursor += 1
+        while cursor < len(tokens) and tokens[cursor].kind == "[":
+            index = tokens[cursor + 1 : cursor + 3]
+            if len(index) < 2 or index[0].kind != "bare" or not index[0].text.isdigit() or index[1].kind != "]":
+                _refuse_selector(selector)
+            parts.append(int(index[0].text))
+            cursor += 3
+        if cursor == len(tokens):
+            break
+        if tokens[cursor].kind != "." or cursor + 1 == len(tokens):
+            _refuse_selector(selector)
+        cursor += 1
+    _parse_toml(".".join(token.text for token in keys) + " = ''")
+    return tuple(parts)
+
+
+def _refuse_selector(selector: str) -> NoReturn:
+    message = f"unsupported TOML selector {selector!r}"
+    raise PatchError(message)
 
 
 class _Spans:
     def __init__(self, text: str) -> None:
         self.tokens = _lex(text)
         self.cursor = 0
-        self.values: dict[tuple[str, ...], list[_Token]] = {}
+        self.values: dict[tuple[str | int, ...], list[_Token]] = {}
         table: tuple[str, ...] = ()
         while self.current.kind != "end":
             if self.current.kind == "\n":
@@ -176,12 +199,51 @@ class _Spans:
             self.cursor += 1
         return tuple(parts)
 
-    def assignment(self, table: tuple[str, ...]) -> None:
+    def array(self, path: tuple[str | int, ...]) -> None:
+        """Index the string elements of this array; nested arrays and inline tables are consumed unindexed."""
+        self.cursor += 1
+        index = 0
+        while True:
+            while self.current.kind == "\n":
+                self.cursor += 1
+            if self.current.kind == "]":
+                self.cursor += 1
+                return
+            if self.current.kind == "string":
+                self.values.setdefault((*path, index), []).append(self.current)
+                self.cursor += 1
+            else:
+                self.skip_element()
+            while self.current.kind == "\n":
+                self.cursor += 1
+            if self.current.kind == ",":
+                self.cursor += 1
+            elif self.current.kind != "]":
+                message = f"unsupported TOML token at {self.current.start}: expected ',' or ']', found {self.current.text!r}"
+                raise PatchError(message)
+            index += 1
+
+    def skip_element(self) -> None:
+        depth = 0
+        while True:
+            kind = self.current.kind
+            if kind == "end":
+                message = "unterminated TOML array"
+                raise PatchError(message)
+            if depth == 0 and kind in (",", "]", "\n"):
+                return
+            if kind in ("[", "{"):
+                depth += 1
+            elif kind in ("]", "}"):
+                depth -= 1
+            self.cursor += 1
+
+    def assignment(self, table: tuple[str | int, ...]) -> None:
         path = table + self.path()
         self.take("=")
         self.value(path)
 
-    def value(self, path: tuple[str, ...]) -> None:
+    def value(self, path: tuple[str | int, ...]) -> None:
         token = self.current
         if token.kind == "{":
             self.cursor += 1
@@ -191,19 +253,7 @@ class _Spans:
                     self.take(",")
             self.cursor += 1
         elif token.kind == "[":
-            # Array elements have no unambiguous table/key selector. Consume nesting without indexing them.
-            depth = 1
-            self.cursor += 1
-            while depth:
-                current = self.current
-                if current.kind == "end":
-                    message = "unterminated TOML array"
-                    raise PatchError(message)
-                if current.kind == "[":
-                    depth += 1
-                elif current.kind == "]":
-                    depth -= 1
-                self.cursor += 1
+            self.array(path)
         elif token.kind == "string":
             self.values.setdefault(path, []).append(token)
             self.cursor += 1
@@ -221,12 +271,30 @@ def _parse_toml(text: str) -> dict[str, object]:
         raise PatchError(message) from error
 
 
-def _edit_table(data: dict[str, object], edit: Edit) -> dict[str, object]:
-    current = data
-    for part in edit.table:
-        child = current.get(part)
-        if not isinstance(child, dict):
-            message = f"{'.'.join(edit.selector)}: expected a table at {part!r}, found {child!r}"
+def _member(container: object, part: str | int) -> object:
+    """A table value by key or an array element by index; None when absent or of the wrong shape."""
+    if isinstance(container, dict) and isinstance(part, str):
+        return container.get(part)
+    if isinstance(container, list) and isinstance(part, int) and part < len(container):
+        return container[part]
+    return None
+
+
+def _assign(container: dict[str, object] | list[object], key: str | int, value: str) -> None:
+    match container, key:
+        case dict(), str():
+            container[key] = value
+        case list(), int():
+            container[key] = value
+
+
+def _edit_table(data: dict[str, object], edit: Edit) -> dict[str, object] | list[object]:
+    current: dict[str, object] | list[object] = data
+    ahead = (*edit.selector[1:],)
+    for part, upcoming in zip(edit.table, ahead, strict=True):
+        child = _member(current, part)
+        if not (isinstance(child, dict) or (isinstance(child, list) and isinstance(upcoming, int))):
+            message = f"{_label(edit.selector)}: expected a table at {part!r}, found {child!r}"
             raise PatchError(message)
         current = child
     return current
@@ -284,16 +352,16 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
         return text
     for edit in edits:
         if edit.before == edit.after:
-            message = f"{'.'.join(edit.selector)}: no-op edit is not allowed"
+            message = f"{_label(edit.selector)}: no-op edit is not allowed"
             raise PatchError(message)
-        _encode_utf8(edit.after, f"{'.'.join(edit.selector)} replacement")
+        _encode_utf8(edit.after, f"{_label(edit.selector)} replacement")
     spans = _Spans(text).values
     expected = copy.deepcopy(original)
-    seen: set[tuple[str, ...]] = set()
+    seen: set[tuple[str | int, ...]] = set()
     replacements: list[tuple[_Token, str]] = []
     for edit in edits:
         selector = edit.selector
-        label = ".".join(selector)
+        label = _label(selector)
         if selector in seen:
             message = f"duplicate selector {label}"
             raise PatchError(message)
@@ -303,11 +371,11 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
             message = f"{label}: matched {len(matches)} quoted value spans; expected exactly 1"
             raise PatchError(message)
         table = _edit_table(expected, edit)
-        found = table.get(edit.key)
+        found = _member(table, edit.key)
         if found != edit.before:
             message = f"{label}: expected {edit.before!r}, found {found!r}"
             raise PatchError(message)
-        table[edit.key] = edit.after
+        _assign(table, edit.key, edit.after)
         replacements.append((matches[0], _replacement(matches[0], edit.after)))
     replacements.sort(key=lambda item: item[0].start)
     pieces = []

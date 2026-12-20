@@ -296,3 +296,22 @@ def test_unrelated_toml_nan_does_not_invalidate_semantic_verification() -> None:
 def test_entry_conversion_refuses_unsupported_entries(changed: Entry) -> None:
     with pytest.raises(PatchError):
         edits_from_entries([changed])
+
+
+def test_array_elements_are_addressed_by_index_and_neighbours_stay_byte_identical() -> None:
+    text = '[tool.uv]\noverride-dependencies = [\n    "a @ x@1",  # keep\n    "b @ x@1",\n    {requirement = "c"},\n    "d @ x@1",\n]\n'
+    edits = edits_from_entries([replace(entry(), selector="tool.uv.override-dependencies[3]", before="d @ x@1", after="d @ x@2")])
+    assert edits == (Edit(("tool", "uv", "override-dependencies"), 3, "d @ x@1", "d @ x@2"),)
+    assert patch(text, edits) == text.replace('"d @ x@1"', '"d @ x@2"')
+
+
+@pytest.mark.parametrize("selector", ["tool.uv.override-dependencies[x]", "tool.uv.override-dependencies[0", "[0]", "a[0]b"])
+def test_malformed_index_selectors_are_refused(selector: str) -> None:
+    with pytest.raises(PatchError):
+        edits_from_entries([replace(entry(), selector=selector)])
+
+
+def test_a_stale_array_element_is_refused() -> None:
+    text = 'a = ["x", "y"]\n'
+    with pytest.raises(PatchError, match="expected"):
+        patch(text, [Edit(("a",), 1, "x", "z")])
