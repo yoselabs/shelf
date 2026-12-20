@@ -161,14 +161,13 @@ def test_rename_entries_have_unique_identities_and_exact_before_values(tmp_path:
     assert rename.before == "any-gate"
 
 
-def test_direct_git_requirement_is_reported_without_a_source_table(tmp_path: Path, offline) -> None:
+def test_direct_git_requirement_moves_with_the_snapshot_without_a_source_table(tmp_path: Path, offline) -> None:
     requirement = f"any-agent @ git+{URL}@blueprint-v0.30.0#subdirectory=packages/any-agent"
     (tmp_path / "pyproject.toml").write_text(f'[project]\ndependencies = ["{requirement}"]')
-    entries = discover(tmp_path, TARGET)
-    assert len(entries) == 1
-    assert entries[0].status == "blocked"
-    assert entries[0].before == requirement
-    assert "direct Git requirement" in entries[0].reason
+    (entry,) = discover(tmp_path, TARGET)
+    assert entry.status == "ready"
+    assert entry.before == requirement
+    assert entry.after == requirement.replace("blueprint-v0.30.0", TARGET)
 
 
 def test_override_repin_blocks_and_retains_requirement(tmp_path: Path, offline) -> None:

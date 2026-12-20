@@ -11,7 +11,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from blueprint import migration_snapshot, shelf_manifest_scan, shelf_sources
+from blueprint import migration_snapshot, shelf_manifest_scan, shelf_requirement, shelf_sources
 from blueprint.migration import Entry
 from blueprint.model import toml_table
 from blueprint.names import canonical_name
@@ -336,6 +336,13 @@ def _direct_shelf_requirement(requirement: str, known_names: set[str]) -> bool:
     return name in known_names or name.startswith("any-") or shelf_manifest_scan.direct_signal(url)
 
 
+def _requirement_entries(ref: _Reference, requirement: str, target_tag: str) -> list[Entry]:
+    move = shelf_requirement.retag(requirement, target_tag)
+    if move.problem is not None:
+        return [ref.entry(None, move.problem, blocked=True, decision=True)]
+    return [ref.entry(move.after, "shared shelf snapshot", blocked=False, decision=False)] if move.after is not None else []
+
+
 def _rename_proposals(manifest: _Manifest, old: str, new: str, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
     entries: list[Entry] = []
     for ref in manifest.references:
@@ -386,9 +393,7 @@ def _proposals(manifest: _Manifest, target_tag: str, *, mixed: bool, known_names
         if ref.selector.startswith("tool.uv.sources."):
             entries.extend(_source_entries(ref, target_tag, mixed=mixed, known_names=known_names))
         elif ref.before and _direct_shelf_requirement(ref.before, known_names):
-            entries.append(
-                ref.entry(None, "direct Git requirement needs a separately reviewed source proposal", blocked=True, decision=True)
-            )
+            entries.extend(_requirement_entries(ref, ref.before, target_tag))
         elif ref.name in known_names and ref.selector.startswith("tool.uv.override-dependencies"):
             entries.append(ref.entry(None, "override-dependencies re-pins a shelf package", blocked=True, decision=True))
     for old, new in sorted(renames.items()):
