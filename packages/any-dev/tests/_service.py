@@ -2,13 +2,15 @@
 
 GET /healthz answers 200 (503 with --never-ready), /pid the process id, /env the DEV_* variables and PORT as JSON.
 --pidfile P writes the pid; --eat MB makes that much memory resident;
---needs-file F exits 1 when F does not exist (what `before` is for). It prints one banner line, so a log has something to show.
+--ignore-term ignores SIGTERM; --needs-file F exits 1 when F does not exist (what `before` is for).
+It prints one banner line, so a log has something to show.
 """
 
 import argparse
 import http.server
 import json
 import os
+import signal
 import socket
 import sys
 from pathlib import Path
@@ -21,8 +23,11 @@ parser.add_argument("--pidfile")
 parser.add_argument("--never-ready", action="store_true")
 parser.add_argument("--eat", type=int, default=0)
 parser.add_argument("--needs-file")
+parser.add_argument("--ignore-term", action="store_true")
 args = parser.parse_args()
 
+if args.ignore_term:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 print(f"service-banner pid {os.getpid()}", flush=True)
 if args.needs_file and not Path(args.needs_file).exists():
     sys.exit("service: the file it needs is missing")

@@ -54,7 +54,11 @@ def test_two_worktrees_of_one_repo_get_four_urls_and_each_web_its_own_api(dev: C
 
 def test_services_die_with_a_supervisor_that_is_killed(dev: Callable[[str], Dev]) -> None:
     wt = dev("wt")
-    wt.write(wt.service("api") + wt.service("web", listen="port", options='needs = ["api"]'))
+    wt.write(
+        wt.service("api", "--ignore-term")  # a service that shrugs off SIGTERM is killed all the same
+        + wt.service("web", "--ignore-term", listen="port", options='needs = ["api"]')
+        + wt.service("worker", options='needs = ["api"]')
+    )
     assert wt.cli("up").returncode == 0
     pid, _ = wt.supervisor()
     children = [(row.pid, row.start) for row in wt.status().services]
@@ -69,8 +73,6 @@ def test_a_recorded_pid_that_is_another_process_now_is_never_signalled(dev: Call
     wt = dev("wt")
     wt.write(wt.service("api"))
     bystander = yard.child(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]))
-    dead = subprocess.run([sys.executable, "-c", "pass"], check=True).returncode  # a process that has ended
-    assert dead == 0
     _plant_record(wt, supervisor_pid=2**22 - 3, services=[{"pid": bystander.pid, "start": "not-the-start-of-this-process"}])
     assert wt.cli("stop").returncode == 0
     assert bystander.poll() is None
@@ -99,6 +101,7 @@ def _plant_record(wt: Dev, *, supervisor_pid: int, services: list[dict[str, obje
         "supervisor_pid": supervisor_pid,
         "supervisor_start": "gone",
         "started": time.time(),
+        "max_idle": 0,
         "state": "up",
         "reason": None,
         "failed": None,

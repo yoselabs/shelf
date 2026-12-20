@@ -68,8 +68,10 @@ class Dev:
         spec.write_text(text, encoding="utf-8")
 
     def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run a verb as a real process; an ``up`` stops itself after 10 minutes, so a test that dies leaves no session for 2 hours."""
+        extra = ["--max-idle", "600"] if args[0] == "up" and "--max-idle" not in args else []
         return subprocess.run(
-            [sys.executable, "-m", "any_dev", args[0], "--root", str(self.root), *args[1:]],
+            [sys.executable, "-m", "any_dev", args[0], "--root", str(self.root), *args[1:], *extra],
             capture_output=True,
             text=True,
             timeout=300,

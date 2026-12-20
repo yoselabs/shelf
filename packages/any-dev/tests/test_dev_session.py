@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import pty
 import socket
+import subprocess
+import sys
 import threading
 import time
 from typing import TYPE_CHECKING
 
+import pytest
 from process_lock import probe
 from stream_proc import alive
 
@@ -58,6 +62,7 @@ def test_restart_keeps_the_port_while_a_foreign_process_tries_to_take_it(dev: Ca
     assert wt.fetch(url, "/pid") == str(wt.pids()["api"])
 
 
+@pytest.mark.serial
 def test_up_on_a_live_session_starts_nothing_and_answers_fast(dev: Callable[[str], Dev]) -> None:
     wt = dev("wt")
     wt.write(wt.service("api") + wt.service("web", options='needs = ["api"]\nprimary = true'))
@@ -190,3 +195,32 @@ def test_asking_about_a_session_restarts_its_idle_clock(dev: Callable[[str], Dev
     assert wt.cli("restart", "api").returncode == 0
     assert time.time() - touched.stat().st_mtime < 60
     assert probe(wt.root / ".cache" / "dev" / "session.lock").held
+
+
+def test_a_session_started_from_a_terminal_never_stops_for_idleness_and_one_without_stops_after_two_hours(
+    dev: Callable[[str], Dev],
+) -> None:
+    person, agent = dev("person"), dev("agent")
+    for wt in (person, agent):
+        wt.write(wt.service("api"))
+    leader, follower = pty.openpty()
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "any_dev", "up", "--root", str(person.root)],
+            stdin=follower,
+            capture_output=True,
+            timeout=120,
+            check=True,
+        )
+        subprocess.run(
+            [sys.executable, "-m", "any_dev", "up", "--root", str(agent.root)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=120,
+            check=True,
+        )
+    finally:
+        os.close(leader)
+        os.close(follower)
+    assert person.status().record.max_idle == 0
+    assert agent.status().record.max_idle == 7200

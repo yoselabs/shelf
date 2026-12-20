@@ -40,6 +40,7 @@ def _service(command: str, *, extra: str = "") -> str:
         ('["python", "serve.py"]', "exactly one of"),
         ('["python", "serve.py", "--fd", "{fd}", "--port", "{port}"]', "exactly one of"),
         ('["pnpm", "exec", "vite", "--fd", "{fd}"]', "drops the inherited descriptor"),
+        ('["pnpm", "exec", "vite", "--fd={fd}"]', "drops the inherited descriptor"),
         ('["/opt/bin/npx", "vite", "--fd", "{fd}"]', "drops the inherited descriptor"),
     ],
 )

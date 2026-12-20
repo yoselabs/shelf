@@ -16,7 +16,8 @@ from stream_proc import spawn_leader, stop_pid, stop_tree
 if TYPE_CHECKING:
     from stream_proc import MeasuredPopen
 
-GRACE = 0.3  # the bound on a child that ignores SIGTERM: SIGKILL follows, well inside the 2 s the session promises
+# The supervisor is already dead, so no orderly stop is left to protect: a child that ignores SIGTERM is SIGKILLed after this.
+GRACE = 0.1
 
 
 class Watcher:
@@ -68,7 +69,7 @@ class Watcher:
 def watch(source: IO[bytes]) -> None:
     """Read ``pid start`` lines until EOF, then stop every one of them that is still the recorded process.
 
-    A child that ends on SIGTERM costs nothing; one that ignores it costs ``GRACE`` before SIGKILL.
+    A child that ends on SIGTERM costs nothing; one that ignores it costs ``GRACE``, so a few stubborn ones stay inside 2 s.
     """
     known = []
     for line in source:

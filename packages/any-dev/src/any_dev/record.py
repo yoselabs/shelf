@@ -39,6 +39,7 @@ class Record:
     supervisor_pid: int
     supervisor_start: str
     started: float
+    max_idle: float
     state: str
     reason: str | None
     failed: str | None

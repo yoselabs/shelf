@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from atomic_io import atomic_write_json
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from any_dev.layout import Layout
@@ -17,13 +18,18 @@ if TYPE_CHECKING:
 _WAIT = 0.05
 
 
-def submit(layout: Layout, action: str, service: str, *, timeout: float) -> dict[str, object]:
-    """Ask the supervisor to ``action`` ``service`` and wait up to ``timeout`` seconds for its answer (``ok``, ``reason``)."""
+def submit(layout: Layout, action: str, service: str, *, timeout: float, supervised: Callable[[], bool]) -> dict[str, object]:
+    """Ask the supervisor to ``action`` ``service`` and wait up to ``timeout`` seconds for its answer (``ok``, ``reason``).
+
+    Gives up at once when ``supervised`` says the supervisor is gone: nobody is left to answer."""
     token = uuid.uuid4().hex
     atomic_write_json(layout.requests / f"{token}.req", {"action": action, "service": service}, fsync=False)
     answer = layout.requests / f"{token}.done"
     end = time.monotonic() + timeout
     while not answer.exists():
+        if not supervised():
+            layout.requests.joinpath(f"{token}.req").unlink(missing_ok=True)
+            return {"ok": False, "reason": "the session ended before it answered"}
         if time.monotonic() >= end:
             layout.requests.joinpath(f"{token}.req").unlink(missing_ok=True)
             return {"ok": False, "reason": f"no answer from the session within {timeout:g} s"}

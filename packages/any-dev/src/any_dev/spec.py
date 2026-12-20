@@ -22,8 +22,9 @@ BEFORE_TIMEOUT = 300.0
 IDLE_S = 7200.0  # an agent-started session that nobody asks about for 2 hours stops itself
 LOOPBACK = "127.0.0.1"
 
-# Measured (any-dev README, 6c): node closes every descriptor above 2 when it starts a child, so a `{fd}` behind one of these never arrives.
-_NODE_LAUNCHERS = frozenset({"pnpm", "pnpx", "npx", "npm", "yarn", "node"})
+# Measured (any-dev README, 6c): `pnpm exec` starts its command with descriptors 0-2 only, so a `{fd}` behind it never arrives.
+# npx is the same launcher family; npm, yarn and a bare `node` server were not measured and are not refused.
+_NODE_LAUNCHERS = frozenset({"pnpm", "npx"})
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _HOST_TRUE = re.compile(r"\bhost\s*[:=]\s*true\b", re.IGNORECASE)
 

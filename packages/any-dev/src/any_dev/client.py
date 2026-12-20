@@ -124,7 +124,7 @@ def restart(root: Path, service: str) -> None:
         msg = f"no service {service!r} (have: {', '.join(row.name for row in seen.record.services)})"
         raise SessionError(msg)
     layout.touch()
-    answer = requests.submit(layout, "restart", service, timeout=_RESTART_WAIT)
+    answer = requests.submit(layout, "restart", service, timeout=_RESTART_WAIT, supervised=lambda: probe(layout.lock).held)
     if answer["ok"] is not True:
         msg = f"restart {service} failed: {answer['reason']}"
         raise SessionError(msg)

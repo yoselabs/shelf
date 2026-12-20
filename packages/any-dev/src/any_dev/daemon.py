@@ -186,6 +186,7 @@ class Session:
             supervisor_pid=pid,
             supervisor_start=start,
             started=self._started,
+            max_idle=self._max_idle,
             state=state,
             reason=reason,
             failed=failed,
@@ -234,4 +235,4 @@ def serve(root: Path, environ: Mapping[str, str], *, max_idle: float) -> int:
 
 def _refused(layout: Layout, reason: str) -> Record:
     pid = os.getpid()
-    return Record("", layout.repo.name, str(layout.root), pid, proc_start(pid) or "", time.time(), FAILED, reason, None, ())
+    return Record("", layout.repo.name, str(layout.root), pid, proc_start(pid) or "", time.time(), 0.0, FAILED, reason, None, ())

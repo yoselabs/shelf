@@ -6,7 +6,7 @@ import time
 from typing import TYPE_CHECKING
 
 from any_dev.layout import tail_lines
-from any_dev.record import FAILED, STARTING, STOPPED
+from any_dev.record import FAILED, STOPPED
 
 if TYPE_CHECKING:
     from any_dev.client import Status
@@ -23,7 +23,7 @@ def render(status: Status, *, now: float | None = None) -> str:
         return _ended(status)
     age = _age((time.time() if now is None else now) - record.started)
     width = max((len(row.name) for row in status.services), default=0)
-    lines = [f"dev: {record.repo} @ {layout.root.name} ({'starting' if record.state == STARTING else 'up'} {age})"]
+    lines = [f"dev: {record.repo} @ {layout.root.name} ({record.state} {age})"]
     lines.extend(_row(row, width) for row in status.services)
     lines.append("logs: .cache/dev/logs/   stop: python -m any_dev stop")
     return "\n".join(lines)

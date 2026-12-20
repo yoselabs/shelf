@@ -75,12 +75,12 @@ supervisor's `process-lock`, so the kernel says whether it lives), `session.json
 
 | rule | behaviour |
 |---|---|
-| Refusals | The loader refuses, before anything starts: no `{fd}`/`{port}` (or both), `0.0.0.0` anywhere in a command, a bare `--host` or one whose value is not `127.0.0.1`, `host: true`, the word `localhost` in a command, `ready` that is not a path, `{fd}` behind `pnpm`/`pnpx`/`npx`/`npm`/`yarn`/`node` (README 6c: node closes descriptors above 2; use `{port}`), unknown keys, duplicate or colliding names, unknown or cyclic `needs`, `cwd` outside the worktree |
+| Refusals | The loader refuses, before anything starts: no `{fd}`/`{port}` (or both), `0.0.0.0` anywhere in a command, a bare `--host` or one whose value is not `127.0.0.1`, `host: true`, the word `localhost` in a command, `ready` that is not a path, `{fd}` behind `pnpm` or `npx` (6c: `pnpm exec` drops descriptors above 2; use `{port}`; npm, yarn and a bare node server are unmeasured, not refused), unknown keys, duplicate or colliding names, unknown or cyclic `needs`, `cwd` outside the worktree |
 | `up` | One detached supervisor per worktree holds every `fd` socket and starts the services in `needs` order, each waiting for its ready path. A live session is only reported (nothing started, the idle clock restarts). A failure stops everything and prints the last 15 log lines of the service that failed (exit 1) |
 | `restart S` | The supervisor stops and starts S; its socket stays held, so the port cannot be taken meanwhile and the url does not change. A `port` service re-reserves its number (it moves, and the record says so, only if something took it) |
 | `stop` | SIGTERM to the supervisor named by (pid, start token); services stop last-started first, trees included. Leftovers of a dead supervisor are stopped by recorded pid and start token, never by name; a recorded pid that is another process now is not signalled |
 | Orphans | A watcher process holds the read end of a pipe whose write end the supervisor keeps; on the supervisor's death (SIGKILL included) the kernel closes it and the watcher stops every registered child that still has its recorded start token |
-| Idle | `max_idle` (default 2 h, `up --max-idle SECONDS`, 0 never): a session nobody asks about stops itself, `status` says `idle`. `status`, `up` on a live session and `restart` restart the clock (a later `open` will too). Stopping a session when its worktree is removed is not done here: bead needed |
+| Idle | `max_idle` (`up --max-idle SECONDS`, 0 never; default 2 h when `up` has no terminal on stdin, never from a terminal, recorded in `session.json`): a session nobody asks about stops itself, `status` says `idle`. `status`, `up` on a live session and `restart` restart the clock (a later `open` will too). Stopping a session when its worktree is removed is not done here: bead needed |
 
 ### What was measured (macOS 27.2, real supervisor and children)
 
@@ -89,7 +89,7 @@ supervisor's `process-lock`, so the kernel says whether it lives), `session.json
 | 7 | `restart api` while a foreign process binds the api port in a loop | green: no foreign bind succeeded in 20+ tries, the url is unchanged, the api pid changed |
 | 8 | two worktrees of one real git repo, both `up` | green: four distinct urls, each web's `DEV_API_URL` is its own api's |
 | 9 | `up` on a live session | green: 0.13 s in a fresh process, supervisor and service pids unchanged |
-| 10 | SIGKILL of the supervisor | green: both services gone 0.04 s later, lock free |
+| 10 | SIGKILL of the supervisor, three services, two of them ignoring SIGTERM | green: all gone within 2 s (0.04 s with polite services), lock free |
 | 11 | a recorded pid with another start token | green: `stop` and `up` leave it alone; a pid with the matching token is stopped |
 | 12 | a service that never answers | green: exit 1 after `start_timeout`, its log lines printed, nothing alive, lock free |
 | 13 | refused commands | green: `tests/test_dev_spec.py`, one row per refusal |
