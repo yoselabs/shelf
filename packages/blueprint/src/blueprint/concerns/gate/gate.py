@@ -22,6 +22,7 @@ from blueprint.concerns.gate import (
     gate_no_ci,
     gate_one_test_run,
     gate_ratchets,
+    gate_reads,
     gate_recipes,
     gate_script,
     gate_shellcheck,
@@ -126,3 +127,7 @@ check(
     "gate.ratchets",
     "every declared [[ratchet]] measures at or below its recorded number in .config/ratchets.json: a ratchet only shrinks",
 )(gate_ratchets.ratchets)
+check(
+    "gate.test-reads-match",
+    "every `reads` glob of a test unit matches a tracked file below the module folder that declares it, so the unit's key sees the file",
+)(gate_reads.reads_match)

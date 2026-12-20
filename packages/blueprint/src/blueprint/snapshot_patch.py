@@ -5,20 +5,22 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn
 
-from blueprint.errors import BlueprintError
+from blueprint.toml_spans import PatchError, Spans, Token, lex
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from blueprint.migration import Entry
 
+__all__ = ["Edit", "KeyEdit", "PatchError", "edits_from_entries", "patch"]
 
-class PatchError(BlueprintError, ValueError):
-    """The requested edits cannot be applied exactly to this TOML text."""
+_SOURCES = ("tool", "uv", "sources")
+_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,11 @@ class Edit:
     @property
     def selector(self) -> tuple[str | int, ...]:
         return (*self.table, self.key)
+
+
+@dataclass(frozen=True)
+class KeyEdit(Edit):
+    """The rename of a table key (`before` -> `after`) wherever the file spells it: an inline-table entry, a header, a dotted key."""
 
 
 def _label(selector: tuple[str | int, ...]) -> str:
@@ -53,83 +60,16 @@ def edits_from_entries(entries: Sequence[Entry]) -> tuple[Edit, ...]:
         ):
             message = f"unsupported patch entry {entry.id!r}: {entry.selector!r}"
             raise PatchError(message)
-        edits.append(Edit(tuple(parts[:-1]), parts[-1], entry.before, entry.after))
+        renames_key = parts[:-1] == _SOURCES and parts[-1] == entry.before
+        edits.append((KeyEdit if renames_key else Edit)(tuple(parts[:-1]), parts[-1], entry.before, entry.after))
     return tuple(edits)
-
-
-@dataclass(frozen=True)
-class _Token:
-    kind: str
-    text: str
-    start: int
-    end: int
-
-    def key(self) -> str:
-        if self.kind == "string":
-            value: object = tomllib.loads(f"key = {self.text}")["key"]
-            if isinstance(value, str):
-                return value
-            message = "quoted key must be a string"
-            raise PatchError(message)
-        return self.text
-
-
-def _string_end(text: str, start: int) -> int:
-    quote = text[start]
-    multiline = text.startswith(quote * 3, start)
-    width = 3 if multiline else 1
-    cursor = start + width
-    while cursor < len(text):
-        if quote == '"' and text[cursor] == "\\":
-            cursor += 2
-        elif text.startswith(quote * width, cursor):
-            cursor += width
-            if multiline:
-                # TOML permits one or two quote characters before the closing triple.
-                for _ in range(2):
-                    if cursor < len(text) and text[cursor] == quote:
-                        cursor += 1
-            return cursor
-        else:
-            cursor += 1
-    message = "unterminated TOML string"
-    raise PatchError(message)
-
-
-def _lex(text: str) -> list[_Token]:
-    tokens = []
-    cursor = 0
-    punctuation = "[]=.,{}"
-    while cursor < len(text):
-        start = cursor
-        char = text[cursor]
-        if char in " \t\r":
-            cursor += 1
-            continue
-        if char == "#":
-            while cursor < len(text) and text[cursor] != "\n":
-                cursor += 1
-            continue
-        if char in "\"'":
-            cursor = _string_end(text, cursor)
-            kind = "string"
-        elif char in punctuation or char == "\n":
-            cursor += 1
-            kind = char
-        else:
-            while cursor < len(text) and text[cursor] not in punctuation + " \t\r\n#\"'":
-                cursor += 1
-            kind = "bare"
-        tokens.append(_Token(kind, text[start:cursor], start, cursor))
-    tokens.append(_Token("end", "", len(text), len(text)))
-    return tokens
 
 
 def _selector_path(selector: str) -> tuple[str | int, ...]:
     """Keys joined by dots, each optionally followed by `[n]` array indexes."""
-    tokens = _lex(selector)[:-1]
+    tokens = lex(selector)[:-1]
     parts: list[str | int] = []
-    keys: list[_Token] = []
+    keys: list[Token] = []
     cursor = 0
     while True:
         if cursor >= len(tokens) or tokens[cursor].kind not in ("bare", "string"):
@@ -155,112 +95,6 @@ def _selector_path(selector: str) -> tuple[str | int, ...]:
 def _refuse_selector(selector: str) -> NoReturn:
     message = f"unsupported TOML selector {selector!r}"
     raise PatchError(message)
-
-
-class _Spans:
-    def __init__(self, text: str) -> None:
-        self.tokens = _lex(text)
-        self.cursor = 0
-        self.values: dict[tuple[str | int, ...], list[_Token]] = {}
-        table: tuple[str, ...] = ()
-        while self.current.kind != "end":
-            if self.current.kind == "\n":
-                self.cursor += 1
-            elif self.current.kind == "[":
-                self.cursor += 1
-                array_table = self.current.kind == "["
-                if array_table:
-                    self.cursor += 1
-                table = self.path()
-                self.take("]")
-                if array_table:
-                    self.take("]")
-            else:
-                self.assignment(table)
-
-    @property
-    def current(self) -> _Token:
-        return self.tokens[self.cursor]
-
-    def take(self, kind: str) -> _Token:
-        token = self.current
-        if token.kind != kind:
-            message = f"unsupported TOML token at {token.start}: expected {kind!r}, found {token.text!r}"
-            raise PatchError(message)
-        self.cursor += 1
-        return token
-
-    def path(self) -> tuple[str, ...]:
-        parts = [self.current.key()]
-        self.cursor += 1
-        while self.current.kind == ".":
-            self.cursor += 1
-            parts.append(self.current.key())
-            self.cursor += 1
-        return tuple(parts)
-
-    def array(self, path: tuple[str | int, ...]) -> None:
-        """Index the string elements of this array; nested arrays and inline tables are consumed unindexed."""
-        self.cursor += 1
-        index = 0
-        while True:
-            while self.current.kind == "\n":
-                self.cursor += 1
-            if self.current.kind == "]":
-                self.cursor += 1
-                return
-            if self.current.kind == "string":
-                self.values.setdefault((*path, index), []).append(self.current)
-                self.cursor += 1
-            else:
-                self.skip_element()
-            while self.current.kind == "\n":
-                self.cursor += 1
-            if self.current.kind == ",":
-                self.cursor += 1
-            elif self.current.kind != "]":
-                message = f"unsupported TOML token at {self.current.start}: expected ',' or ']', found {self.current.text!r}"
-                raise PatchError(message)
-            index += 1
-
-    def skip_element(self) -> None:
-        depth = 0
-        while True:
-            kind = self.current.kind
-            if kind == "end":
-                message = "unterminated TOML array"
-                raise PatchError(message)
-            if depth == 0 and kind in (",", "]", "\n"):
-                return
-            if kind in ("[", "{"):
-                depth += 1
-            elif kind in ("]", "}"):
-                depth -= 1
-            self.cursor += 1
-
-    def assignment(self, table: tuple[str | int, ...]) -> None:
-        path = table + self.path()
-        self.take("=")
-        self.value(path)
-
-    def value(self, path: tuple[str | int, ...]) -> None:
-        token = self.current
-        if token.kind == "{":
-            self.cursor += 1
-            while self.current.kind != "}":
-                self.assignment(path)
-                if self.current.kind != "}":
-                    self.take(",")
-            self.cursor += 1
-        elif token.kind == "[":
-            self.array(path)
-        elif token.kind == "string":
-            self.values.setdefault(path, []).append(token)
-            self.cursor += 1
-        else:
-            # Dates, times and numbers may contain dots and spaces; the validated document owns their grammar.
-            while self.current.kind not in ("\n", ",", "}", "]", "end"):
-                self.cursor += 1
 
 
 def _parse_toml(text: str) -> dict[str, object]:
@@ -300,7 +134,7 @@ def _edit_table(data: dict[str, object], edit: Edit) -> dict[str, object] | list
     return current
 
 
-def _replacement(token: _Token, after: str) -> str:
+def _replacement(token: Token, after: str) -> str:
     if token.text.startswith("'") and "'" not in after and all(char >= " " and char != "\x7f" for char in after):
         return f"'{after}'"
     return json.dumps(after, ensure_ascii=False).replace("\x7f", "\\u007f")
@@ -324,7 +158,7 @@ def _encode_utf8(value: str, label: str) -> bytes:
         raise PatchError(message) from error
 
 
-def _verify_untouched_bytes(original: bytes, result: bytes, replacements: Sequence[tuple[_Token, str]]) -> None:
+def _verify_untouched_bytes(original: bytes, result: bytes, replacements: Sequence[tuple[Token, str]]) -> None:
     # UTF-8 continuation bytes do not start a character; token offsets count characters, not bytes.
     offsets = [index for index, byte in enumerate(original) if byte & 0xC0 != 0x80]
     offsets.append(len(original))
@@ -341,10 +175,33 @@ def _verify_untouched_bytes(original: bytes, result: bytes, replacements: Sequen
         raise PatchError(message)
 
 
-def patch(text: str, edits: Sequence[Edit]) -> str:
-    """Replace exactly selected quoted values, refusing stale, ambiguous, no-op or malformed inputs.
+def _key_replacement(token: Token, after: str) -> str:
+    return after if token.kind == "bare" and _BARE_KEY.fullmatch(after) else _replacement(token, after)
 
-    Triple-quoted values become single-line string tokens, with escaped content when needed.
+
+def _rename_in(expected: dict[str, object], rename: KeyEdit, spans: Spans) -> list[tuple[Token, str]]:
+    """Rename the key in the expected document and name every token that spells it, or refuse."""
+    table = _edit_table(expected, rename)
+    label = _label(rename.selector)
+    if not isinstance(table, dict) or rename.before not in table:
+        message = f"{label}: no table with the key {rename.before!r}"
+        raise PatchError(message)
+    if rename.after in table:
+        message = f"{label}: the key {rename.after!r} already exists in the same table"
+        raise PatchError(message)
+    tokens = spans.keys.get(rename.selector, [])
+    if not tokens:
+        message = f"{label}: the key is spelled by no token the patch can address"
+        raise PatchError(message)
+    table[rename.after] = table.pop(rename.before)
+    return [(token, _key_replacement(token, rename.after)) for token in tokens]
+
+
+def patch(text: str, edits: Sequence[Edit]) -> str:
+    """Replace exactly selected quoted values and rename exactly selected table keys, refusing stale, ambiguous, no-op or malformed inputs.
+
+    Triple-quoted values become single-line string tokens, with escaped content when needed. A key rename follows the value edits, which
+    name the old key, and changes every token that spells the key (a header, an inline entry, a dotted key).
     """
     original_bytes = _encode_utf8(text, "TOML text")
     original = _parse_toml(text)
@@ -355,11 +212,12 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
             message = f"{_label(edit.selector)}: no-op edit is not allowed"
             raise PatchError(message)
         _encode_utf8(edit.after, f"{_label(edit.selector)} replacement")
-    spans = _Spans(text).values
+    found_spans = Spans(text)
+    spans = found_spans.values
     expected = copy.deepcopy(original)
     seen: set[tuple[str | int, ...]] = set()
-    replacements: list[tuple[_Token, str]] = []
-    for edit in edits:
+    replacements: list[tuple[Token, str]] = []
+    for edit in (e for e in edits if not isinstance(e, KeyEdit)):
         selector = edit.selector
         label = _label(selector)
         if selector in seen:
@@ -377,6 +235,12 @@ def patch(text: str, edits: Sequence[Edit]) -> str:
             raise PatchError(message)
         _assign(table, edit.key, edit.after)
         replacements.append((matches[0], _replacement(matches[0], edit.after)))
+    for rename in (e for e in edits if isinstance(e, KeyEdit)):
+        if rename.selector in seen:
+            message = f"duplicate selector {_label(rename.selector)}"
+            raise PatchError(message)
+        seen.add(rename.selector)
+        replacements.extend(_rename_in(expected, rename, found_spans))
     replacements.sort(key=lambda item: item[0].start)
     pieces = []
     cursor = 0

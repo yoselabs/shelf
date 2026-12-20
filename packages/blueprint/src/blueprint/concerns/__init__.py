@@ -39,6 +39,7 @@ MODULES = (
     "mise.tool_pins",
     "stacks.owners",
     "stacks.shelf_sources",
+    "stacks.shelf_renamed_imports",
     "frameworks.framework",
     "agents.agents",
     "agents.allowlist",

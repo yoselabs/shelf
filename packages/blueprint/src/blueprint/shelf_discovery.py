@@ -22,6 +22,7 @@ _WORKSPACE_KEYS = frozenset({"workspace", "marker", "extra", "group"})
 _WORKSPACE_MODIFIERS = frozenset({"editable", "package", "dev-dependency"})
 _REMOVAL_DECISION = "/shelf-removal"
 _WORKSPACE_DECISION = "/shelf-workspace-source"
+_RERUN = "then rerun bare `blueprint`"
 
 
 def _shelf_url(value: object) -> bool:
@@ -317,7 +318,11 @@ def _rename_entry(ref: _Reference, new: str, names: frozenset[str]) -> Entry:
         after = (ref.before or "")[: match.start(1)] + new + (ref.before or "")[match.end(1) :]
         subject = "dependency name"
     collision = canonical_name(new) in names
-    reason = f"{ref.name} was renamed {new}: " + ("collision with existing new name" if collision else f"proposal to rename {subject}")
+    reason = f"{ref.name} was renamed {new}: " + (
+        f"collision with existing new name; step: delete {ref.name} (its source and its dependency) and keep {new}, {_RERUN}"
+        if collision
+        else f"proposal to rename {subject}"
+    )
     reason += shelf_sources.import_edit(ref.name)
     return renamed.entry(after, reason, blocked=collision, decision=False)
 
@@ -350,7 +355,10 @@ def _rename_proposals(manifest: _Manifest, old: str, new: str, target_tag: str, 
             continue
         if ref.selector.startswith("tool.uv.sources."):
             if ref.before == target_tag and _shelf_url(toml_table(ref.source).get("git")):
-                reason = "incomplete snapshot: renamed package still uses its old name at the target tag; review the complete rename"
+                reason = (
+                    "incomplete snapshot: renamed package still uses its old name at the target tag; review the complete rename; "
+                    f"step: write the source for the new name at the target tag by hand, delete the old one, {_RERUN}"
+                )
                 entries.append(ref.entry(None, reason, blocked=True, decision=True))
             source = toml_table(ref.source)
             held = source.get("subdirectory")
@@ -367,10 +375,17 @@ def _rename_proposals(manifest: _Manifest, old: str, new: str, target_tag: str, 
                 entries.append(directory.entry(f"packages/{new}", "renamed package subdirectory", blocked=False, decision=False))
         elif ref.before and _direct_shelf_requirement(ref.before, known_names):
             entries.append(
-                ref.entry(None, "direct Git requirement needs a separately reviewed source proposal", blocked=True, decision=True)
+                ref.entry(
+                    None,
+                    "direct Git requirement needs a separately reviewed source proposal; "
+                    f"step: require the new name and declare its source in [tool.uv.sources], {_RERUN}",
+                    blocked=True,
+                    decision=True,
+                )
             )
         elif ref.selector.startswith("tool.uv.override-dependencies"):
-            entries.append(ref.entry(None, "override-dependencies re-pins a shelf package", blocked=True, decision=True))
+            reason = f"override-dependencies re-pins a shelf package; step: delete the override, one snapshot tag needs none, {_RERUN}"
+            entries.append(ref.entry(None, reason, blocked=True, decision=True))
         entries.append(_rename_entry(ref, new, manifest.names))
     return entries
 

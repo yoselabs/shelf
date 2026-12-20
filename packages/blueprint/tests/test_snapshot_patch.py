@@ -9,10 +9,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint import toml_spans
 from blueprint.errors import BlueprintError
 from blueprint.migration import Entry
 from blueprint.secret_scan import ScanError
-from blueprint.snapshot_patch import Edit, PatchError, edits_from_entries, patch
+from blueprint.snapshot_patch import Edit, KeyEdit, PatchError, edits_from_entries, patch
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -315,3 +316,75 @@ def test_a_stale_array_element_is_refused() -> None:
     text = 'a = ["x", "y"]\n'
     with pytest.raises(PatchError, match="expected"):
         patch(text, [Edit(("a",), 1, "x", "z")])
+
+
+_SOURCES = ("tool", "uv", "sources")
+_KEY = KeyEdit(_SOURCES, "old-name", "old-name", "new-name")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            '[tool.uv.sources]\nold-name = { git = "g" } # keep\nother = 1\n',
+            '[tool.uv.sources]\nnew-name = { git = "g" } # keep\nother = 1\n',
+        ),
+        (
+            '[tool.uv.sources.old-name]\ngit = "g"\n[tool.uv.sources.old-name.x]\ny = 1\n',
+            '[tool.uv.sources.new-name]\ngit = "g"\n[tool.uv.sources.new-name.x]\ny = 1\n',
+        ),
+        ('[tool.uv]\nsources.old-name.git = "g"\n', '[tool.uv]\nsources.new-name.git = "g"\n'),
+        ('[tool.uv.sources]\n"old-name" = { git = "g" }\n', '[tool.uv.sources]\n"new-name" = { git = "g" }\n'),
+    ],
+    ids=["inline-entry", "header-and-subheader", "dotted-key", "quoted-key"],
+)
+def test_a_key_rename_changes_every_token_that_spells_the_key_and_no_other_byte(text: str, expected: str) -> None:
+    assert patch(text, [_KEY]) == expected
+
+
+def test_a_key_rename_follows_the_value_edits_that_name_the_old_key() -> None:
+    text = '[tool.uv.sources]\nold-name = { git = "g", tag = "v1" }\n'
+    value = Edit((*_SOURCES, "old-name"), "tag", "v1", "v2")
+    assert patch(text, [_KEY, value]) == '[tool.uv.sources]\nnew-name = { git = "g", tag = "v2" }\n'
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("[tool.uv.sources]\nnew-name = 1\nold-name = 2\n", "already exists"),
+        ("[tool.uv.sources]\nother = 2\n", "no table with the key"),
+    ],
+    ids=["collision", "absent"],
+)
+def test_a_key_rename_that_would_collide_or_find_nothing_is_refused(text: str, why: str) -> None:
+    with pytest.raises(PatchError, match=why):
+        patch(text, [_KEY])
+
+
+def test_an_entry_that_names_a_source_key_converts_to_a_key_rename() -> None:
+    renamed = replace(entry(), selector="tool.uv.sources.old-name", before="old-name", after="new-name")
+    assert edits_from_entries([renamed]) == (_KEY,)
+
+
+_TOML_CHARS = st.sampled_from(list("\"'\\#[]{}=.,\n \tab1"))
+
+
+@given(st.text(alphabet=_TOML_CHARS, max_size=40))
+def test_lexing_returns_ordered_tokens_or_refuses_for_any_text(text: str) -> None:
+    try:
+        tokens = toml_spans.lex(text)
+    except PatchError:
+        return
+    assert tokens[-1].kind == "end"
+    assert [t.start for t in tokens] == sorted(t.start for t in tokens)
+    assert all(0 <= t.start <= t.end <= len(text) for t in tokens)
+
+
+@given(st.sampled_from(['"', "'"]), st.text(alphabet=_TOML_CHARS, max_size=30))
+def test_a_string_ends_after_its_start_or_is_refused_for_any_text(quote: str, rest: str) -> None:
+    text = quote + rest
+    try:
+        end = toml_spans.string_end(text, 0)
+    except PatchError:
+        return
+    assert 1 < end <= len(text)

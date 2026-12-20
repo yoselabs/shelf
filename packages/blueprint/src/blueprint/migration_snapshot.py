@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_requirement, shelf_sources
+from blueprint import rename_edits, shelf_requirement, shelf_sources
 from blueprint.errors import BlueprintError
 from blueprint.shelf_manifest_scan import MAX_MANIFEST_BYTES
 from blueprint.snapshot_patch import PatchError, edits_from_entries
@@ -98,8 +98,24 @@ def _table_at(data: bytes, parts: tuple[str | int, ...]) -> object:
     return node
 
 
-def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
-    """Why an entry is not approvable (None when it is): only shelf source tags and direct shelf requirements are."""
+def _rename_reason(entry: Entry, found: str, data: bytes) -> str | None:
+    """Why a rename edit of the map does not hold in this file (None when it does): the bytes it names are there, on a shelf source."""
+    try:
+        edit = edits_from_entries((entry,))[0]
+        held = _table_at(data, edit.selector)
+        source = None if found == "requirement" else _table_at(data, edit.selector[:4])
+    except (PatchError, UnicodeError, tomllib.TOMLDecodeError) as error:
+        return f"cannot read the manifest: {error}"
+    if found == "key":
+        held = entry.before if isinstance(held, dict) else None
+    if held != entry.before:
+        return f"the manifest no longer holds {entry.before!r} at {entry.selector}"
+    if found != "requirement" and not (isinstance(source, dict) and source.get("git") == shelf_sources.canonical_url()):
+        return "source is not the shelf git url"
+    return None
+
+
+def _tag_reason(entry: Entry, target: str, data: bytes) -> str | None:
     try:
         edits = edits_from_entries((entry,))
         held = _table_at(data, edits[0].table)
@@ -117,6 +133,12 @@ def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
     if isinstance(held, dict) and held.get("git") == shelf_sources.canonical_url():
         return None
     return "source is not the shelf git url"
+
+
+def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
+    """Why an entry is not approvable (None when it is): shelf source tags, direct shelf requirements and the map's rename edits."""
+    found = rename_edits.kind(entry)
+    return _tag_reason(entry, target, data) if found is None else _rename_reason(entry, found, data)
 
 
 def supports(entry: Entry, target: str, data: bytes) -> bool:

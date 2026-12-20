@@ -65,7 +65,7 @@ def _live_bytes(repo: Path, plan: MigrationPlan, files: set[str]) -> dict[str, b
 def prepare_patch(repo: Path, plan: MigrationPlan, approved_digest: str) -> dict[str, str]:
     """Validate the entire approval and return lossless new texts, without writing any file.
 
-    Unsupported edits (including renames) and unresolved decisions prohibit the whole
+    An edit that is not a tag move or one of the rename map's own edits (`rename_edits`), and an unresolved decision, prohibit the whole
     patch. Original bytes must have been captured at planning time for every touched file.
     This is a preflight, not a publication lock; the writer must revalidate before publishing.
     """

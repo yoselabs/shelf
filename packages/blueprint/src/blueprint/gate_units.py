@@ -171,7 +171,7 @@ def _declared_units(repo: Path, declared: dict[str, UnitConfig], roots: tuple[st
             problems.append(f"unit {name}: paths must be a non-empty list of paths")
             continue
         expanded = _glob_paths(repo, name, paths, problems)
-        problems += [f"unit {name}: reads `{g}` matches nothing" for g in spec.reads if not _read_files(repo, g)]
+        problems += [f"unit {name}: reads `{g}` matches nothing" for g in spec.reads if not read_files(repo, g)]
         if is_rest and rest_name:
             problems.append(f"unit {name}: only one unit may be `rest = true` (already {rest_name})")
         elif is_rest:
@@ -356,9 +356,14 @@ def keys(repo: Path, config: Config) -> dict[str, str]:
     return {unit.name: key(repo, unit, reader, config) for unit in config.units}
 
 
-def _read_files(repo: Path, glob: str) -> list[Path]:
+def read_files(repo: Path, glob: str) -> list[Path]:
     """The files one `reads` glob matches, without the folders `paths` skip (`__pycache__`, `node_modules`, ...)."""
     return [f for f in sorted(repo.glob(_files_glob(glob))) if f.is_file() and not _SKIP_PARTS & set(f.relative_to(repo).parts)]
+
+
+def declared_reads(repo: Path) -> list[tuple[str, str]]:
+    """`(unit, glob)` for every `reads` glob of the units that `repo/pyproject.toml` declares, in unit then declaration order."""
+    return [(unit.name, glob) for unit in read_config(repo).units for glob in unit.reads]
 
 
 def _files_glob(glob: str) -> str:
@@ -373,7 +378,7 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
     own = [f for p in unit.paths for f in _files(repo, p)]
     folders = {repo, *(d for p in unit.paths for d in [repo / p, *(repo / p).parents] if d == repo or repo in d.parents)}
     starts = [*own, *(d / name for d in sorted(folders) for name in ("conftest.py", "__init__.py") if (d / name).is_file())]
-    read = sorted({f for glob in unit.reads for f in _read_files(repo, glob)})
+    read = sorted({f for glob in unit.reads for f in read_files(repo, glob)})
     code = reached(repo, starts, reader)
     # Fail closed where the import graph cannot see: files that sit beside reached code (templates, SQL, JS) change the key, and a
     # module imported by a computed name widens it to its whole package.

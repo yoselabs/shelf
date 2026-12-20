@@ -6,10 +6,11 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from blueprint import release_impact, report, shelf_discovery, shelf_sources
+from blueprint import import_survey, release_impact, rename_edits, report, shelf_discovery, shelf_sources
 from blueprint.migration import Entry, MigrationPlan
 from blueprint.migration_snapshot import supports
 from blueprint.model import FixedBy
+from blueprint.names import canonical_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,11 +55,13 @@ def build(
     if discovered is not None:
         proposed = _scoped_entries(proposed, scope)
         proposed = [
-            replace(entry, status="blocked", reason=f"{entry.reason}; needs_manual: unsupported edit")
+            replace(entry, status="blocked", reason=f"{entry.reason}; needs_manual: unsupported edit; step: {_manual_step(entry)}")
             if entry.status == "ready" and not supports(entry, tag, dict(snapshots).get(entry.file, b""))
             else entry
             for entry in proposed
         ]
+        if repo is not None:
+            proposed = _wait_for_import_edits(proposed, repo)
         blocked = {entry.decision_id for entry in proposed if entry.status == "blocked"}
         proposed = [
             replace(entry, status="blocked", reason=f"{entry.reason}; blocked by unresolved decision {entry.decision_id}")
@@ -82,6 +85,28 @@ def build(
         else ""
     )
     return MigrationPlan(run, tag, scope, tuple(proposed), snapshots, identities, policy)
+
+
+def _manual_step(entry: Entry) -> str:
+    return f"edit {entry.selector} in {entry.file} from {entry.before!r} to {entry.after!r}, then rerun bare `blueprint`"
+
+
+def _wait_for_import_edits(entries: list[Entry], repo: Path) -> list[Entry]:
+    """A rename whose old module is still named by code only an agent can edit does not move: the pin would leave the tree red.
+
+    The first rename entry of a package whose import path moved carries each site with its step; the rest of its decision waits on it
+    (`_block_decisions`). Sites the engine can move exactly are no reason to wait: `apply` moves them in the same apply.
+    """
+    moved = {canonical_name(old): modules for old, modules in shelf_sources.renamed_imports().items()}
+    renames = [e for e in entries if e.status == "ready" and rename_edits.old_package(e) in moved]
+    wanted = {(e.project, tuple(moved[rename_edits.old_package(e) or ""].items())) for e in renames}
+    sites = (
+        import_survey.by_hand(import_survey.scan(repo, [(folder, dict(modules)) for folder, modules in sorted(wanted)])) if renames else []
+    )
+    if not sites:
+        return entries
+    note = f"; step: edit these sites to the new module, then rerun bare `blueprint`: {'; '.join(sites)}"
+    return [replace(e, status="blocked", reason=e.reason + note) if e == renames[0] else e for e in entries]
 
 
 def _scoped_entries(entries: list[Entry], scope: tuple[str, ...]) -> list[Entry]:
