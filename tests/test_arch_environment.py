@@ -106,7 +106,6 @@ def test_the_edge_is_main_cli_and_the_owners() -> None:
         "a/src/a/core.py",
         "a/src/a/client.py",
         "child-env/src/child_env/__init__.py",
-        "settings-base/src/settings_base/__init__.py",
         "layered-config/src/layered_config/layers.py",
     ):
         assert not _is_edge(_PACKAGES / rel), rel

@@ -126,6 +126,14 @@ def test_rename_proposes_normalized_name_and_blocks_collision(tmp_path: Path, of
     assert all("collision" in e.reason for e in proposals) if collision else all("proposal" in e.reason for e in proposals)
 
 
+def test_a_deleted_shim_is_named_by_the_rename_map(tmp_path: Path, offline) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\ndependencies = ["settings-base>=0.4"]\n[tool.uv.sources]\n' + source("settings-base")
+    )
+    entries = discover(tmp_path, TARGET)
+    assert {e.after for e in entries if e.reason.startswith("settings-base was renamed")} == {"layered-config", "layered-config>=0.4"}
+
+
 def test_matches_repository_identity_without_false_positive(tmp_path: Path, offline) -> None:
     (tmp_path / "pyproject.toml").write_text(
         "[tool.uv.sources]\n" + source("any-agent").replace(URL, URL + ".git") + source("foreign").replace(URL, URL + "-other")

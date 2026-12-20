@@ -7,4 +7,4 @@ capability = "Stop hand-writing the flag-over-file-over-default merge: one pydan
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from task-loop (machine_config.py resolve/_chosen/Setting, workflow.py load error mapping). settings-base (env-first YAML with secrets) was merged in as layered_config.env, leaving a re-export shim; app-dirs only decides locations, any-versioned is stored-format versions: none overlaps, so a new package. The twelve hand validators became model fields; domain limits stay with the caller. Born candidate; task-loop is its first consumer."
+notes = "Promoted from task-loop (machine_config.py resolve/_chosen/Setting, workflow.py load error mapping). settings-base (env-first YAML with secrets) was merged in as layered_config.env and its shim package deleted (no shim ships; blueprint's rename map settings-base -> layered-config tells the last consumer); app-dirs only decides locations, any-versioned is stored-format versions: none overlaps, so a new package. The twelve hand validators became model fields; domain limits stay with the caller. Born candidate; task-loop is its first consumer."

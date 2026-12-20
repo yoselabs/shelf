@@ -6,7 +6,7 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from blueprint import report, shelf_discovery, shelf_sources
+from blueprint import release_impact, report, shelf_discovery, shelf_sources
 from blueprint.migration import Entry, MigrationPlan
 from blueprint.migration_snapshot import supports
 from blueprint.model import FixedBy
@@ -66,22 +66,8 @@ def build(
             else entry
             for entry in proposed
         ]
-        if proposed:
-            proposed.append(
-                Entry(
-                    id="release-impact",
-                    project=".",
-                    kind="runtime",
-                    file="",
-                    selector="release-impact",
-                    before=None,
-                    after=None,
-                    reason="release impact unknown: no packaged release inventory",
-                    requires_approval=False,
-                    decision_id="release-impact",
-                    status="informational",
-                )
-            )
+        if proposed and repo is not None:
+            proposed.extend(release_impact.entries(repo, scope))
     policy = (
         json.dumps(
             {"url": shelf_sources.canonical_url(), "renamed": shelf_sources.renamed(), "removed": shelf_sources.removed()},
