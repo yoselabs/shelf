@@ -57,8 +57,9 @@ any-lease = { workspace = true }
 any-work = { workspace = true }
 # any-supervise composes atomic-io, child-env, process-lock and stream-proc.
 any-supervise = { workspace = true }
-# any-dev composes async-scope, content-digest and stream-proc.
+# any-dev composes any-proc, app-dirs, async-scope, atomic-io, child-env, content-digest, process-lock and stream-proc.
 any-dev = { workspace = true }
+any-proc = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
 content-digest = { workspace = true }
@@ -306,6 +307,8 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "packages/any-ttl-cache/src/any_ttl_cache/__init__.py" = ["S608"]
 # the backoff jitter default (`rand=random.random`): spreading retries, not a secret.
 "packages/any-work/src/any_work/work.py" = ["S311"]
+# the dev spec loader REFUSES the wildcard address (0.0.0.0) in a service command; it never binds to it.
+"packages/any-dev/src/any_dev/spec.py" = ["S104"]
 
 [tool.pytest.ini_options]
 timeout = 900
@@ -927,6 +930,27 @@ ignore_imports = [
     "any_dev.ports -> content_digest",
     "any_dev.hold -> async_scope.asgi",
     "any_dev.handoff -> stream_proc",
+    "any_dev.launch -> any_proc.supervise",
+    "any_dev.launch -> child_env",
+    "any_dev.launch -> stream_proc",
+    "any_dev.ready -> any_proc.supervise",
+    "any_dev.daemon -> any_proc.supervise",
+    "any_dev.daemon -> child_env",
+    "any_dev.daemon -> process_lock",
+    "any_dev.daemon -> stream_proc",
+    "any_dev.daemon -> stream_proc.capture",
+    "any_dev.client -> child_env",
+    "any_dev.client -> process_lock",
+    "any_dev.client -> stream_proc",
+    "any_dev.record -> atomic_io",
+    "any_dev.requests -> atomic_io",
+    "any_dev.orphans -> stream_proc",
+    "any_dev.watcher -> stream_proc",
+    "any_dev.index -> app_dirs",
+    "any_dev.index -> atomic_io",
+    "any_dev.index -> content_digest",
+    "any_dev.index -> stream_proc",
+    "any_dev.edits -> content_digest",
     "any_yaml -> yaml_merge",
     "any_yaml.write -> yaml_merge",
     "any_yaml.write -> atomic_io",

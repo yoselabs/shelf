@@ -50,3 +50,51 @@ Followed the message's own hint: `git rm` the 4 legacy parts (base/generated/she
 - Branch: the `shelf pins: cannot be read ... blocked by unresolved decision backend/shelf-snapshot` message gives no command to resolve it.
 
 Scratch clones kept (not compliant): `/private/tmp/claude-501/s/537870352623/scratchpad/proof-a2kay/{a2kay-clone,a2kay-branch}`.
+
+## Run 2 (2026-12-20)
+
+Blueprint: shelf origin/main e6fe7791 (blueprint 0.43.13, includes bf6f5145 "delete the settings-base shim, name it in the rename map"). Target: scratch `git clone` of a2kay, then `checkout -B main origin/main` (74799311; the clone's default HEAD is the stale `bump-blueprint-0.27.0`, which lacks `settings_base` use). Real a2kay untouched. `mise trust --yes` on the scratch clone only (config read first: tool pins only). No hand edits to the clone; nothing committed there. Machine load average ~30 during the run (other gates), so seconds are upper-ish.
+
+### Steps
+
+| # | step | result | s |
+|---|---|---|---|
+| 1 | bare, `--project packages/blueprint` | `init: agent-doc templates unavailable: any-knowledge is missing from this environment`; plan + digest 4ff70ba62b43; exit 1 | 79 |
+| 2 | `apply --approve 4ff70ba62b43` (same env) | exit 2, "every file is back"; nothing written. Stages: audit 10, plan 6, reconcile 0, write 0 | 17 |
+| 3 | bare, `--project .` (shelf root, as runs 3-5) | digest 391dcc400ae1, exit 1, 117 pass / 8 fail / 18 not run; 14 reconcile-legacy rows, 4 fix rows, `blocked: shelf pins` | 55 |
+| 4 | `apply --approve 391dcc400ae1` | applied, "29 rows left", gate red in snapshot. Stages: audit 143 (two audits), plan 26, reconcile 4, write 10, row fixes 48, render-with-pin 3, verify 1008 (one pass, check 949) | ~1260 |
+| 5 | bare again | NOT converged: digest d2ddf6c542c3; plan lists the same 5 legacy parts again + 12 `docs/agents/*.md` "hand-written, never overwritten"; `git: 19 changed file(s)`; exit 1 | 55 |
+| 6 | `apply --approve d2ddf6c542c3` (second apply) | refused, exit 2: `uncommitted changes in files it would overwrite: docs/agents/...`; status and diff md5 identical before/after (nothing written) | 44 |
+| 7 | `just check` (bg, bare) | exit 1, 1200 s. Red: `repo:blueprint` (19 s), `frontend:frontend::lint` (7 s), `ui-browser` (2 s); backend:test passed in 650 s | 1200 |
+
+Receipt: `.config/blueprint.receipt.toml` written (untracked), lists path, sha256, row, version=0.43.13, write=merged/created for ~25 files. Exit codes: bare 1 (rows fail), apply 2 on refusal, `just check` 1.
+Wrote (step 4): `.claude/settings.json` (workspace-init hook + read-only allowlist), `.config/pre-commit-config.yaml` (hook entry), 12 `docs/agents/*.md`, `frontend/biome.json`, `justfile` (moved `import shell.just` above the others), `.config/blueprint/workspace-init`, `tools/check_dockerfile_pins.py`, receipt. NOT written: `backend/pyproject.toml`, `backend/uv.lock` (no pin move), `jobsdk/config.py` (no import edit; line 20 still `from settings_base import ...`).
+
+### Direct answers
+
+- Plan names the `settings_base` -> `layered_config.env` import edit? NO. It names the package rename (`settings-base -> layered-config`) in discovery only, and never in text. There is no `[renamed_imports]` table in this checkout (`shelf_sources.toml` has only `[renamed]` package names; `grep renamed_imports packages/blueprint/src` = 0 hits), and nothing rewrites imports.
+- Names the pin move? NO. Row is `blocked: shelf pins: cannot be read: blocked entry backend/pyproject.toml:tool.uv.sources.a2effect.tag:dependency: shared shelf snapshot; blocked by unresolved decision backend/shelf-snapshot`. It blames `a2effect` (a healthy ready entry) and never names the entries that actually block. Found by calling `discover_snapshot` + `migration_snapshot.unsupported_reason`: the 3 `settings-base` rename entries (`tool.uv.sources.settings-base`, `.subdirectory`, `project.dependencies[46]`) are "not a dependency source tag edit to the target tag" (renames are discovered but never approvable, `migration_snapshot.py:unsupported_reason`), and `plan.py:build` then blocks every ready entry of the same decision id (all 49 tag edits). Result: a2kay stays on blueprint-v0.43.4 forever, with no message saying "settings-base was renamed layered-config: do this by hand".
+- Dead `reads` globs (`backend/pyproject.toml:1060` `tools/**, contract/**, frontend/dist/*, deploy/Dockerfile`)? NOT handled or even reported by the plan or the audit. The "matches nothing" check (`gate_units.py:174`) fires only inside `gate test`, which runs the repo's PINNED engine (0.43.4, older), so `backend:test` passed (86/86 suites). The failure will appear only after the pin moves, which is blocked. Untestable end to end here.
+- Apply seconds by stage: step 4 row above. Verify is 1008 of ~1260 s (80 %); one pass now, not two (earlier runs 4-5 had two).
+
+### Defects
+
+(a) Blueprint defects
+1. Renames block the whole pin migration with a message that blames an innocent row. Fix: `blocked:` text must name the unsupported entries (settings-base) and the manual step; better, make rename entries approvable (key, subdirectory, requirement name edit are mechanical). Scenario: repo with 49 tag pins + one dependency on a renamed package -> plan must either rewrite all 50 edits or say "settings-base renamed layered-config: edit X, Y, Z then rerun"; assert text contains `settings-base`, not the first ready package.
+2. No import rewrite for a renamed package. Fix: `[renamed_imports]` (old module -> new module, e.g. `settings_base` -> `layered_config.env`) in `shelf_sources.toml`, applied by the same migration over `*.py` (libcst or word-bounded); plan lists each file. Scenario: fixture consumer with `from settings_base import X`, rename map row, apply -> import becomes `from layered_config.env import X`, second plan empty.
+3. Not converged (same as fda run 3): after a "successful" apply, bare plans the same 5 legacy parts and calls the freshly rendered `docs/agents/*.md` (header `rendered by blueprint gate render sha256=...`) "hand-written, never overwritten". Cause: apply renders with the pinned 0.43.4 engine's/format while the audit judges with main; and apply refuses a rerun on its own writes (exit 2 "uncommitted changes in files it would overwrite"). Fix: judge render with the engine that rendered, or bump the pin first; an apply's own receipt-listed files must not count as "uncommitted changes" (receipt sha256 equals file sha256 -> safe to overwrite). Scenario: apply, then plan must be empty and a second apply "nothing to write", exit 0.
+4. `just check` is red from blueprint's own output: (i) `repo:blueprint` fails on the 12 docs above plus `gate.checkers-wired`: apply wrote `tools/check_dockerfile_pins.py` but no recipe `just check` reaches runs it. Fix: a generated checker must be wired by the same write (or not written); scenario: apply on a repo with a dockerfile -> `gate.checkers-wired` passes. (ii) `frontend::lint` red: row fix `stack.hidden-files` widened `frontend/biome.json` includes to `public/**`, `dist/**`, `components.json`, exposing `public/theme-init.js` warnings (`useArrowFunction`) under `--error-on-warnings`. Fix: apply must run the affected step before keeping a row fix, or leave the row as owner when the fix turns another step red. Apply's own verification reported the red gate but left the edit in place (no rollback).
+5. Package-selection trap: `uv run --project packages/blueprint blueprint` (the path the task and `AGENTS` imply) lacks `any-knowledge`, so every write step dies with `agent-doc templates unavailable ... run uv sync --locked` (misleading: names a consumer-side command for a shelf-side env). `blueprint` declares no dependency on `any-knowledge` though `template.py` needs its data. Fix: declare the dependency (or package the templates in blueprint), scenario: `uv run --project packages/blueprint blueprint apply` on a fixture writes docs. Runs 3-5 used `--project <shelf root>`, which hides it.
+6. Apply output: `audit` stage printed once as 143 s in the summary (two audits merged), the verify stage shows only `still running Ns` lines for 16 min; no reason for the snapshot check. Plan text prints no per-row "cannot apply" flag, so a blocked row and a ready row look alike at `Next:`.
+7. Fresh scratch clone from a2kay's own `origin/HEAD` is the 79-commit-stale branch; the task's "main" differs. Not blueprint's fault but the proof harness must say which ref.
+
+(b) Real consumer gaps the standard rightly reports
+- `public/theme-init.js` lint warnings (a2kay frontend, visible once biome sees `public/**`); 4 owner rows (`tools.base-ui` Radix, `layout.service-structure`, `stack.hidden-files`, `stack.node.spelling`); agent rows `stack.tool-pins` (mise pins), `stack.python-uv.locked-parity` (pytest 9.2.0, pytest-cov 7.1.0); `ui-browser`: `error: unknown command 'test'` (`pnpm exec playwright test` in the recipe: playwright not installed in the clone's frontend env; needs `just install`, a clone-bootstrap step apply never ran).
+- a2kay still imports `settings_base` (the shim package no longer exists in main), so once the pin moves a2kay's own import breaks until the consumer edits it: this is the gap (a)2 would close.
+
+(c) Tooling artifacts
+- `mise trust` on a fresh clone (done on scratch only). Machine load ~30 inflated every timing (backend:test 650 s vs ~90-105 s in earlier proofs). `ui-browser` red may be the unbootstrapped clone, not a defect.
+
+### Verdict
+
+NOT compliant, and worse than the dead-glob question: the upgrade cannot move the pin (rename entries unsupported, blame lands on a2effect), cannot rewrite `settings_base`, does not converge (plan re-lists 5 parts and 12 "hand-written" docs after its own apply; second apply refused, exit 2), and leaves `just check` red (3 steps) through its own writes. What worked: read-only bare plan, digest in text, receipt file, 1-pass verify, rollback on the failed first apply (step 2), idempotence of the refused second apply (nothing written).

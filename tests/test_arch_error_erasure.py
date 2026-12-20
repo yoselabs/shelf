@@ -131,6 +131,15 @@ _ALLOWED = {
         "outcome: a manifest that cannot be read or parsed pins nothing here (None); the shape rows report the parse failure",
         ("packages/blueprint/src/blueprint/pinned_render.py:command", 1),
     ),
+    **rows(
+        _OUTCOME_ABSENT,
+        ("packages/any-dev/src/any_dev/record.py:read_record", 1),
+    ),
+    **rows(
+        "outcome: a second supervisor that loses the race for the session lock has nothing to do and says so (exit 0); the caller waits "
+        "on the winner's record",
+        ("packages/any-dev/src/any_dev/daemon.py:serve", 1),
+    ),
     # --- debt-defect: 17 rows, 19 hits ---
     **rows(
         _DEBT_DEFECT,

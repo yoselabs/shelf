@@ -17,7 +17,7 @@ from blueprint.model import REGISTRY, Context, Finding, passing
 from blueprint.profile import detect, load_state
 from blueprint.tools import Covered
 
-from packages.blueprint.tests.apply_plan_support import plan_cli_env
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -35,9 +35,8 @@ _RED = (
 
 
 @pytest.fixture(autouse=True)
-def _the_cli_runs_with_the_repos_fake_tools(repo: Repo) -> Generator[None]:
-    with plan_cli_env(repo):
-        yield
+def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
 
 
 @pytest.fixture(autouse=True)
