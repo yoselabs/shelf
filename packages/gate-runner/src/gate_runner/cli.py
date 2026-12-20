@@ -27,7 +27,8 @@ changed, or there is no base (see `gate_runner.changed`).
 
 `steps` starts nothing on HEAD's clean tree once it passed `check` (a receipt), bar the steps that read more than it; `--all` always runs.
 `start`, `passed --gate NAME` and `pre-push --gate NAME -- CMD...` keep a record of the trees a gate passed (see `gate_runner.state`), so a
-push does not run the gate again on the exact content that just passed it. `pre-push` skips CMD only when the tree is clean, HEAD is what
+push does not run the gate again on the exact content that just passed it. `pre-push` runs no CMD for a push of only tags
+(`gate_runner.tag_push`: the tag check alone). Else it skips CMD only when the tree is clean, HEAD is what
 is pushed (`PRE_COMMIT_TO_REF`, when the hook runner gives it) and its key is recorded; anything else runs CMD in place of this process.
 A skip still runs the steps whose `[wide]` reason is `change-set` or `outside-files` (`inputs.always_steps`):
 a green tree says nothing about them.
@@ -60,7 +61,7 @@ from typing import TYPE_CHECKING, TextIO
 
 from any_lease import Leases
 
-from gate_runner import budget, history, inputs, reads
+from gate_runner import budget, history, inputs, reads, tag_push
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.cli_history import history_parser, run_history
@@ -440,22 +441,28 @@ def _exec(cmd: Sequence[str]) -> int:
         return 127
 
 
-def _state(args: argparse.Namespace) -> int:
+def _pre_push(args: argparse.Namespace, repo: Path, receipts: Receipts | None, stdin: TextIO) -> int:
+    if tags := tag_push.pushed_tags("" if stdin.isatty() else stdin.read(), os.environ):
+        return tag_push.check_pushed_tags(repo, tags)
+    cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
+    if not cmd:
+        notice("pre-push: give the command after --")
+        return 2
+    if receipts is not None and GateState(repo, receipts, os.environ).green(args.gate):
+        always = inputs.always_steps(repo)
+        if always:  # the tree is green but these read the commits or things outside it
+            notice(f"tree already passed `{args.gate}`; still running {', '.join(always)} (they read more than the tree)")
+            return _exec([sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(repo), "--runner", args.runner, *always])
+        notice(f"tree already passed `{args.gate}`; not run again")
+        return 0
+    return _exec(cmd)
+
+
+def _state(args: argparse.Namespace, stdin: TextIO) -> int:
     repo = Path(args.repo).resolve()
     receipts = _receipts(args.receipts, repo)
     if args.command == "pre-push":
-        cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
-        if not cmd:
-            notice("pre-push: give the command after --")
-            return 2
-        if receipts is not None and GateState(repo, receipts, os.environ).green(args.gate):
-            always = inputs.always_steps(repo)
-            if always:  # the tree is green but these read the commits or things outside it
-                notice(f"tree already passed `{args.gate}`; still running {', '.join(always)} (they read more than the tree)")
-                return _exec([sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(repo), "--runner", args.runner, *always])
-            notice(f"tree already passed `{args.gate}`; not run again")
-            return 0
-        return _exec(cmd)
+        return _pre_push(args, repo, receipts, stdin)
     if receipts is None:  # outside a git repo nothing is noted and nothing is recorded
         return 0
     gate = GateState(repo, receipts, os.environ)
@@ -517,6 +524,6 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     if args.command == "history":
         return run_history(args)
     if args.command != "test":
-        return _state(args)
+        return _state(args, stdin if stdin is not None else sys.stdin)
     args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
     return _test(args, stdin if stdin is not None else sys.stdin)

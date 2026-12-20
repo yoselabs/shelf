@@ -25,6 +25,7 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
 6. PR, merge, then, on the merge commit, `uv run python -I tools/release_blueprint/release_blueprint.py tag X.Y.Z` (the annotated tag `blueprint-vX.Y.Z`; it refuses
    while HEAD does not declare X.Y.Z, a version file is uncommitted, or the committed inventory differs from the committed manifests and policy),
    then push the tag. The freshness check reads the exact commit being tagged and names changed packages plus the emit command on refusal.
-   The pre-push tag check
-   (`tools/tag_check/tag_check.py`) fails if a tag holds another version than its name. Old tags are never moved or deleted.
+   Push it with plain `git push origin blueprint-vX.Y.Z`, hook installed: a push of only tags runs no code gate, only the tag check
+   (`tools/tag_check/tag_check.py --tags`), which fails if a tag holds another version than its name (the whole gate would deadlock:
+   main declares a version whose tag is the one being pushed). A push that also carries a branch runs the whole gate. Old tags are never moved or deleted.
 7. Adoption by repositories is a separate step, with the diff from 2 as its list.
