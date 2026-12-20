@@ -25,3 +25,8 @@ tools = ["git"]
 # Tools whose published releases have two components (pandoc 3.14: `mise lock` 404s on "3.14.0"), so "x.y" is their exact version.
 [two-component]
 tools = ["pandoc"]
+
+# Backends that install from a registry, not a per-platform artifact: `mise lock` records no `platforms.*` for them, so the lock's
+# platform gap check skips their keys (a2kay: `npm:dclint`).
+[platform-independent]
+backends = ["npm", "pipx", "uv", "cargo", "go", "gem", "dotnet", "spm"]

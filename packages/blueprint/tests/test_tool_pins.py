@@ -195,6 +195,40 @@ def test_an_os_restricted_tool_needs_no_lock_entry_for_the_other_platforms(repo:
     assert _pins(repo)[0] is Verdict.PASSING
 
 
+_A2KAY_PINS = _PINS + '"aqua:reteps/dockerfmt" = "0.5.4"\n"npm:dclint" = "3.1.0"\n'
+
+
+def _a2kay_lock(*, dockerfmt: str) -> str:
+    """a2kay after `mise lock`: dockerfmt lists the platforms it ships none for, npm:dclint has no platform data at all."""
+    both = ("macos-arm64", "linux-x64", "macos-x64", "windows-x64")
+    out = _lock_for({"prek": both, "github:gastownhall/beads": both, "just": both})
+    out += f'\n[[tools."aqua:reteps/dockerfmt"]]\nversion = "0.5.4"\nbackend = "aqua:reteps/dockerfmt"\n{dockerfmt}'
+    out += "".join(f'\n[tools."aqua:reteps/dockerfmt"."platforms.{p}"]\nchecksum = "sha256:x"\n' for p in ("macos-arm64", "linux-x64"))
+    return out + '\n[[tools."npm:dclint"]]\nversion = "3.1.0"\nbackend = "npm:dclint"\n'
+
+
+def test_unsupported_platforms_and_platformless_backends_are_a_legitimate_lock_state(repo: Repo) -> None:
+    """shelf-nbmm.205: `mise lock` wrote this on a2kay and the row still failed after it."""
+    _tools_repo(repo, _A2KAY_PINS, _a2kay_lock(dockerfmt='unsupported_platforms = ["macos-x64", "windows-x64"]\n'))
+    verdict, evidence = _pins(repo)
+    assert verdict is Verdict.PASSING, evidence
+
+
+def test_a_platform_neither_locked_nor_declared_unsupported_still_fails_and_the_fix_keeps_tracked_lock_files(repo: Repo) -> None:
+    _tools_repo(repo, _A2KAY_PINS, _a2kay_lock(dockerfmt='unsupported_platforms = ["windows-x64"]\n'))
+    repo.write(".config/mise/locks/npm-dclint/3.1.0/aube-lock.yaml", "lock: 1\n")
+    verdict, evidence = _pins(repo)
+    assert verdict is Verdict.FAILING
+    assert "aqua:reteps/dockerfmt is locked for no macos-x64" in evidence
+    assert "npm:dclint" not in evidence
+    assert "git checkout -- .config/mise/locks" in evidence
+
+
+def test_a_platform_gap_without_tracked_lock_files_names_plain_mise_lock(repo: Repo) -> None:
+    _tools_repo(repo, _A2KAY_PINS, _a2kay_lock(dockerfmt=""))
+    assert "git checkout" not in _pins(repo)[1]
+
+
 def test_no_recipe_installing_the_lock_fails(repo: Repo) -> None:
     _tools_repo(repo)
     repo.write("justfile", "check:\n    true\n")

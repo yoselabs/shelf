@@ -108,6 +108,11 @@ def two_component() -> frozenset[str]:
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("two-component", {}).get("tools", []))
 
 
+def platform_independent() -> frozenset[str]:
+    """Backends whose lock entries carry no per-platform data (`tools.toml`)."""
+    return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("platform-independent", {}).get("backends", []))
+
+
 def exact_version(key: str, version: str) -> bool:
     """Whether a mise tool names an exact version under its ecosystem's release scheme."""
     if key.startswith(("pipx:", "uv:")):
@@ -151,22 +156,39 @@ def _os_restricted(spec: object) -> bool:
     return isinstance(spec, dict) and bool(spec.get("os"))
 
 
+def _lock_command(ctx: Context) -> str:
+    """The command that refreshes the lock; `mise lock` deletes the tracked files under .config/mise/locks, so the fix restores them."""
+    kept = ctx.path(".config/mise/locks")
+    if kept.is_dir() and any(p.is_file() for p in sorted(kept.rglob("*"))):
+        return "`mise lock`, then restore what it removed with `git checkout -- .config/mise/locks`"
+    return "`mise lock`"
+
+
 def _lock_platform_gaps(ctx: Context) -> list[str]:
     """Tools locked for fewer platforms than the lock's other tools: `mise install --locked` fails there (shelf-nbmm.140).
 
-    The platforms the lock declares are the union over the tools that run everywhere; an `os`-restricted tool is exempt.
+    The platforms the lock declares are the union over the tools that run everywhere; an `os`-restricted tool is exempt, a
+    platform the entry lists in `unsupported_platforms` is a settled state (the tool ships nothing there), and a registry
+    backend (npm, pipx, cargo ...) has no per-platform data at all (shelf-nbmm.205).
     """
     pins = toml_table(ctx.toml(_MISE), "tools")
     held: dict[str, set[str]] = {}
+    settled: dict[str, set[str]] = {}
+    independent = platform_independent()
     for key, entries in toml_table(ctx.toml(_LOCK), "tools").items():
-        rows = entries if isinstance(entries, list) else [entries]
-        held[key] = {name.removeprefix("platforms.") for e in rows if isinstance(e, dict) for name in e if name.startswith("platforms.")}
+        rows = [e for e in (entries if isinstance(entries, list) else [entries]) if isinstance(e, dict)]
+        backends = {key.partition(":")[0]} | {str(e.get("backend", "")).partition(":")[0] for e in rows}
+        if backends & independent:
+            continue
+        held[key] = {name.removeprefix("platforms.") for e in rows for name in e if name.startswith("platforms.")}
+        settled[key] = {str(p) for e in rows if isinstance(e.get("unsupported_platforms"), list) for p in e["unsupported_platforms"]}
     everywhere = {key: got for key, got in held.items() if not _os_restricted(pins.get(key))}
     declared = set().union(*everywhere.values())
+    fix = _lock_command(ctx)
     return [
-        f"{key} is locked for no {', '.join(sorted(declared - got))} (run `mise lock`)"
+        f"{key} is locked for no {', '.join(sorted(declared - got - settled[key]))} (run {fix})"
         for key, got in sorted(everywhere.items())
-        if key in pins and declared - got
+        if key in pins and declared - got - settled[key]
     ]
 
 
@@ -245,7 +267,7 @@ def tool_pins(ctx: Context) -> Finding:
     if not _installs_locked(ctx):
         problems.append(f"no {_INSTALL}: the user's own `latest` tools would make `--locked` fail")
     if problems:
-        return failing("; ".join(problems), "fix each pin in mise.toml, then `mise lock` and commit both (ADR 0024)")
+        return failing("; ".join(problems), f"fix each pin in mise.toml, then {_lock_command(ctx)} and commit both (ADR 0024)")
     return passing(f"{len(pins)} tools pinned and locked: " + ", ".join(f"{t} {v}" for t, (_, v) in sorted(pins.items())))
 
 

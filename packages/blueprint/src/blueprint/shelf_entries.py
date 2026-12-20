@@ -6,7 +6,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_manifest_scan, shelf_requirement, shelf_sources
+from blueprint import shelf_manifest_scan, shelf_requirement, shelf_snapshot, shelf_sources
 from blueprint.model import toml_table
 from blueprint.names import canonical_name
 from blueprint.shelf_manifest_scan import repository as _repository
@@ -19,7 +19,7 @@ NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 RERUN = "then rerun bare `blueprint`"
 
 
-def source_entries(ref: Reference, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
+def source_entries(ref: Reference, target_tag: str, *, mixed: bool, known_names: set[str], versions: dict[str, str]) -> list[Entry]:
     source = ref.source
     if ref.name not in known_names and not ref.name.startswith("any-") and not shelf_manifest_scan.source_signal(source):
         return []
@@ -47,8 +47,8 @@ def source_entries(ref: Reference, target_tag: str, *, mixed: bool, known_names:
         issues.append("shelf source uses rev/branch instead of an unambiguous tag")
     if not isinstance(source.get("tag"), str):
         issues.append("shelf source has no string tag")
-    elif ref.before is not None and re.match(r".+-v\d", ref.before) and not ref.before.startswith("blueprint-v"):
-        issues.append("package-specific tag cannot define a shared shelf snapshot")
+    elif ref.before is not None and (carried := shelf_snapshot.problem(ref.name, ref.before, versions, target_tag)):
+        issues.append(carried)
     if source.get("subdirectory") != f"packages/{ref.name}":
         issues.append(f"subdirectory must be packages/{ref.name}")
     if issues:
@@ -93,14 +93,19 @@ def direct_shelf_requirement(requirement: str, known_names: set[str]) -> bool:
     return name in known_names or name.startswith("any-") or shelf_manifest_scan.direct_signal(url)
 
 
-def requirement_entries(ref: Reference, requirement: str, target_tag: str) -> list[Entry]:
+def requirement_entries(ref: Reference, requirement: str, target_tag: str, versions: dict[str, str]) -> list[Entry]:
+    held = shelf_requirement.held_tag(requirement)
+    if held is not None and (carried := shelf_snapshot.problem(ref.name, held, versions, target_tag)):
+        return [ref.entry(None, f"direct Git requirement {ref.name}: {carried}", blocked=True, decision=False)]
     move = shelf_requirement.retag(requirement, target_tag)
     if move.problem is not None:
         return [ref.entry(None, move.problem, blocked=True, decision=True)]
     return [ref.entry(move.after, "shared shelf snapshot", blocked=False, decision=False)] if move.after is not None else []
 
 
-def rename_proposals(manifest: Manifest, old: str, new: str, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
+def rename_proposals(
+    manifest: Manifest, old: str, new: str, target_tag: str, *, mixed: bool, known_names: set[str], versions: dict[str, str]
+) -> list[Entry]:
     entries: list[Entry] = []
     for ref in manifest.references:
         if ref.name != old:
@@ -119,7 +124,7 @@ def rename_proposals(manifest: Manifest, old: str, new: str, target_tag: str, *,
                 if held in (f"packages/{ref.source_key}", f"packages/{new}")
                 else ref
             )
-            entries.extend(source_entries(checked, target_tag, mixed=mixed, known_names=known_names))
+            entries.extend(source_entries(checked, target_tag, mixed=mixed, known_names=known_names, versions=versions))
             directory = replace(
                 ref, selector=f"tool.uv.sources.{ref.source_key}.subdirectory", before=str(held) if held is not None else None
             )

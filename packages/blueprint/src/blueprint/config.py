@@ -8,13 +8,13 @@ Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file reade
 
 from __future__ import annotations
 
-import re
 import tomllib
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import template
+from blueprint import config_removed
+from blueprint.config_unknown import Unknown, installed_slots, line, nearest, unused_agent_keys
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,8 +24,6 @@ STATE_FILE = ".config/blueprint.toml"
 LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
 ROOT_STATE_FILE = "blueprint.toml"
 STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
-UNKNOWN = "is not in blueprint's schema (renamed, removed, mistyped, or newer than this blueprint): fix or delete it"
-_SLOT = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
 class Table:
@@ -35,9 +33,11 @@ class Table:
         self._data: dict[str, object] = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
         self._at = at
         self._taken: set[str] = set()
+        self._asked: set[str] = set()
         self._children: list[Table] = []
 
     def _take(self, key: str) -> object:
+        self._asked.add(key)
         self._taken.add(key)
         return self._data.get(key)
 
@@ -97,8 +97,11 @@ class Table:
         child = self.table(key)
         return {k: v for k in child.names() if isinstance(v := child.raw(k), str)}
 
-    def unknown(self) -> list[str]:
-        return [self._path(k) for k in self._data if k not in self._taken] + [p for c in self._children for p in c.unknown()]
+    def unknown(self) -> list[Unknown]:
+        mine = [
+            Unknown(self._path(k), nearest(k, self._asked, f"{self._at}." if self._at else "")) for k in self._data if k not in self._taken
+        ]
+        return [*mine, *(p for c in self._children for p in c.unknown())]
 
 
 @dataclass(frozen=True)
@@ -361,7 +364,7 @@ def _profile(t: Table) -> ProfileConfig:
     )
 
 
-def parse_state(data: object) -> tuple[StateConfig, list[str]]:
+def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
     """The typed blueprint.toml and the dotted paths of its unknown keys."""
     t = Table(data, "")
     settings = t.table("settings")
@@ -447,7 +450,7 @@ def _test_table(t: Table) -> TestConfig:
     )
 
 
-def parse_tool(pyproject: object) -> tuple[ToolConfig, list[str]]:
+def parse_tool(pyproject: object) -> tuple[ToolConfig, list[Unknown]]:
     """The typed `[tool.blueprint]` of one parsed pyproject.toml and the dotted paths of its unknown keys."""
     t = Table(pyproject, "").table("tool").table("blueprint")
     verify = VerifyConfig(*map(t.table("verify").texts, ("pure-core", "platforms")))
@@ -469,7 +472,7 @@ def _read(path: Path) -> dict[str, object] | Exception:
         return exc
 
 
-def tool(repo: Path) -> tuple[ToolConfig, list[str]]:
+def tool(repo: Path) -> tuple[ToolConfig, list[Unknown]]:
     """`[tool.blueprint]` of the Python stack's pyproject.toml (its folder's, ADR 0034) and its unknown keys; defaults when unreadable."""
     data = _read(manifest(repo))
     return parse_tool(data) if isinstance(data, dict) else (ToolConfig(), [])
@@ -541,7 +544,7 @@ def move_state(repo: Path) -> list[str]:
     return [f"{name} -> {STATE_FILE}"]
 
 
-def state(repo: Path) -> tuple[StateConfig, list[str], str | None]:
+def state(repo: Path) -> tuple[StateConfig, list[Unknown], str | None]:
     """The repo's blueprint.toml, its unknown keys and its repo-relative name; defaults when absent or unreadable."""
     name = next(iter(state_files(repo)), None)
     data = _read(repo / name) if name else None
@@ -551,20 +554,12 @@ def state(repo: Path) -> tuple[StateConfig, list[str], str | None]:
     return parsed, unknown, name
 
 
-def _slots() -> set[str] | None:
-    """Every `{{name}}` of the installed agent-doc templates; None when they are not installed."""
-    folder = template.templates_dir()
-    if folder is None:
-        return None
-    return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows"}
-
-
 def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
     """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
     parsed, unknown, name = state(repo)
-    if name and (slots := _slots() if agent_slots is None else agent_slots) is not None:
-        unknown += [f"agents.{k}" for k in parsed.agents if k not in slots]
-    found = [f"{name}: `{p}` {UNKNOWN}" for p in unknown]
+    if name and (slots := installed_slots() if agent_slots is None else agent_slots) is not None:
+        unknown += unused_agent_keys(parsed.agents, slots)
+    found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]  # a dropped key is the row's, not an error
     _, tool_unknown = tool(repo)
     label = manifest(repo).relative_to(repo).as_posix()
-    return found + [f"{label}: `{p}` {UNKNOWN}" for p in tool_unknown]
+    return found + [line(label, p) for p in tool_unknown]

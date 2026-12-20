@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import migration_snapshot, shelf_manifest_scan, shelf_sources
+from blueprint import migration_snapshot, shelf_manifest_scan, shelf_snapshot, shelf_sources
 from blueprint.model import toml_table
 from blueprint.names import canonical_name
 from blueprint.shelf_entries import NAME, direct_shelf_requirement, rename_proposals, requirement_entries, source_entries
@@ -221,7 +221,7 @@ def _scope_manifests(manifests: list[Manifest], boundaries: set[str], known_name
     return result
 
 
-def _proposals(manifest: Manifest, target_tag: str, *, mixed: bool, known_names: set[str]) -> list[Entry]:
+def _proposals(manifest: Manifest, target_tag: str, *, mixed: bool, known_names: set[str], versions: dict[str, str]) -> list[Entry]:
     entries = list(manifest.entries)
     renames = {canonical_name(old): new for old, new in shelf_sources.renamed().items()}
     removals = {canonical_name(name): value for name, value in shelf_sources.removed().items()}
@@ -237,13 +237,13 @@ def _proposals(manifest: Manifest, target_tag: str, *, mixed: bool, known_names:
         if ref.name in renames:
             continue
         if ref.selector.startswith("tool.uv.sources."):
-            entries.extend(source_entries(ref, target_tag, mixed=mixed, known_names=known_names))
+            entries.extend(source_entries(ref, target_tag, mixed=mixed, known_names=known_names, versions=versions))
         elif ref.before and direct_shelf_requirement(ref.before, known_names):
-            entries.extend(requirement_entries(ref, ref.before, target_tag))
+            entries.extend(requirement_entries(ref, ref.before, target_tag, versions))
         elif ref.name in known_names and ref.selector.startswith("tool.uv.override-dependencies"):
             entries.append(ref.entry(None, "override-dependencies re-pins a shelf package", blocked=True, decision=True))
     for old, new in sorted(renames.items()):
-        entries.extend(rename_proposals(manifest, old, new, target_tag, mixed=mixed, known_names=known_names))
+        entries.extend(rename_proposals(manifest, old, new, target_tag, mixed=mixed, known_names=known_names, versions=versions))
     return entries
 
 
@@ -271,12 +271,14 @@ class Discovery:
     snapshots: tuple[migration_snapshot.Snapshot, ...]
 
 
-def discover_snapshot(repo_root: Path, target_tag: str) -> Discovery:
+def discover_snapshot(repo_root: Path, target_tag: str, versions: dict[str, str] | None = None) -> Discovery:
     """Discover shelf edits and blockers without writes, processes or network access.
 
     Run this from the reviewed target engine: its bundled rename/removal maps are authoritative.
     `target_tag` labels the proposed snapshot; this function never fetches policy from another release.
+    `versions` is what that snapshot carries (package -> version); None reads this engine's own release inventory.
     """
+    carried = shelf_snapshot.packaged_versions() if versions is None else versions
     removed = {canonical_name(name) for name in shelf_sources.removed()}
     policy_names = {canonical_name(name) for pair in shelf_sources.renamed().items() for name in pair} | removed
     policy_names.update(canonical_name(gone["use"]) for gone in shelf_sources.removed().values())
@@ -295,11 +297,11 @@ def discover_snapshot(repo_root: Path, target_tag: str) -> Discovery:
         for ref in manifest.references:
             if isinstance(ref.source, dict) and shelf_url(ref.source.get("git")):
                 source_names.setdefault(manifest.owner, set()).add(ref.name)
-                if ref.name not in removed:
+                if ref.name not in removed and shelf_snapshot.per_package(ref.before) is None:
                     tags.setdefault(manifest.owner, set()).add(ref.before)
     for manifest in manifests:
         known = policy_names | source_names.get(manifest.owner, set())
-        proposals = _proposals(manifest, target_tag, mixed=len(tags.get(manifest.owner, set())) > 1, known_names=known)
+        proposals = _proposals(manifest, target_tag, mixed=len(tags.get(manifest.owner, set())) > 1, known_names=known, versions=carried)
         entries.extend(
             entry
             if entry.decision_id.startswith((_REMOVAL_DECISION + "/", _WORKSPACE_DECISION + "/"))
@@ -309,6 +311,6 @@ def discover_snapshot(repo_root: Path, target_tag: str) -> Discovery:
     return Discovery(_block_decisions(entries), tuple(manifest.snapshot for manifest in manifests if manifest.snapshot is not None))
 
 
-def discover(repo_root: Path, target_tag: str) -> tuple[Entry, ...]:
+def discover(repo_root: Path, target_tag: str, versions: dict[str, str] | None = None) -> tuple[Entry, ...]:
     """Discover proposals; callers needing approval identity use discover_snapshot."""
-    return discover_snapshot(repo_root, target_tag).entries
+    return discover_snapshot(repo_root, target_tag, versions).entries

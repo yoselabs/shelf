@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_files_fix, hook_config, readonly_allowlist, workspace_init
+from blueprint import config, config_removed, hidden_files_fix, hook_config, readonly_allowlist, workspace_init
 from blueprint.concerns.agents import allowlist
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks, hooks
@@ -217,8 +217,16 @@ def _widen_lint_coverage(ctx: Context) -> Fix | None:
     return Fix(edits=found) if found else None
 
 
+def _drop_removed_config_keys(ctx: Context) -> Fix | None:
+    """The config keys the schema dropped are deleted from blueprint.toml (shelf-nbmm.206)."""
+    name = next(iter(config.state_files(ctx.repo)), None)
+    found = config_removed.edits(ctx.toml(name) if name else {}, name)
+    return Fix(edits=found) if found else None
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
     "stack.hidden-files": _widen_lint_coverage,
+    "stack.removed-config-keys": _drop_removed_config_keys,
     "tools.prek-only": _replace_with_prek,
     "gate.hooks-installed": _unset_hooks_path,
     "stack.node.coverage": _c8_for_a_test_script,

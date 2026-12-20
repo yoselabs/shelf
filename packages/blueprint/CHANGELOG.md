@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.5
+
+- Fixes found by the real ogy and a2kay upgrades on 0.44.4:
+  - The shelf-pin move unifies per-package tags (`a2effect-v0.6.0`, `verb-cli-v0.10.0`, `verbs-v0.7.0`, in `[tool.uv.sources]`, `override-dependencies` and `constraint-dependencies`) onto the snapshot tag when the snapshot carries every package at a version at or above the pinned one; the second plan is empty. A package behind the snapshot (or absent) is the one blocked decision: it names the package, its pinned and snapshot version and the step (release it, or keep the pin with a waiver), no longer "mixed tags" (shelf-nbmm.204).
+  - `stack.tool-pins`: `unsupported_platforms` in `mise.lock` is a settled state for a platform, and registry backends (`npm:`, `pipx:`, `uv:`, `cargo:`, `go:`, `gem:`, `dotnet:`, `spm:`) carry no per-platform data, so `mise lock` leaves the row green. When the repo tracks files under `.config/mise/locks/`, the printed fix restores what `mise lock` deletes there (shelf-nbmm.205).
+  - New row `stack.removed-config-keys` (fixed by apply): a `blueprint.toml` key the schema dropped (`agents.hot_files`, `agents.core`) is named with what replaced it and `apply` deletes it, instead of a plain unknown-key error. A key that was never valid still errors, now naming the nearest valid key (shelf-nbmm.206).
+
 ## 0.44.4
 
 - Fix: the import sort after a rename and the lint over newly covered Python paths ran `uv run --project <folder>` inside that folder, so a Python stack below the root failed with `Project directory backend does not exist` and apply put everything back (a2kay on 0.44.3, run from another checkout with `--repo`; shelf-nbmm.202). They now pass the project's absolute path, and the commands a card prints start with `cd <folder> &&` so they work from the repo root.
