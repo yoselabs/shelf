@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.1
+
+- Fixes found by the real fda-docs-agent and ogy upgrades (corpus diff against 0.44.0: no row moves from passing to failing; `stack.shelf-sources` reads "not checked" at the base tag and fails a2kay, a2web and homelab, already listed under 0.44.0):
+  - A pre-push of only tags runs the tag check (`tools/tag_check/tag_check.py --tags`), not the whole gate; the gate-runner verb moved into its own module. Every consumer inherits it with the gate-runner pin (#561).
+  - The shelf-pin move retags a direct shelf Git requirement wherever it sits: dependency lists, `override-dependencies`, `constraint-dependencies` and dependency groups, through one rewriter (#562).
+  - `stack.hidden-files` fix: the repo's own Biome formats the config the fix wrote, and the lint autofix names the config file (#563, shelf-nbmm.195).
+
 ## 0.44.0
 
 - Merged PRs 537 to 556, by what a consumer sees (2026-12-20; corpus diff against 0.43.13: no row moves from passing to failing; the rows that now fail are listed under Verdict changes):
