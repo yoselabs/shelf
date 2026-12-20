@@ -44,4 +44,4 @@ def installed_slots() -> set[str] | None:
     folder = template.templates_dir()
     if folder is None:
         return None
-    return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows"}
+    return {m for p in sorted(folder.rglob("*.md")) for m in _SLOT.findall(p.read_text(encoding="utf-8"))} - {"stack_rows", "dev_line"}

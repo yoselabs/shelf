@@ -33,6 +33,7 @@ from blueprint import (
     agents_block,
     agents_docs,
     config,
+    dev_session,
     gate_graph,
     gate_py,
     guards_gate,
@@ -193,7 +194,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
     if node:
         rendered.update(node.files)
-    rendered.update(module_parts.standalone(repo))
+    rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
     if images:
         rendered[f"{FOLDER}/images.just"] = images
     if workflows:
