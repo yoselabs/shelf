@@ -64,7 +64,8 @@ def remote_tags(repo: Path, remote: str) -> tuple[set[str], bool]:
 def problems(found: dict[str, str], tags: set[str], allow: dict[str, object], today: date) -> list[str]:
     """The lines to print: untagged packages not allowed, and allowance entries that no longer mean anything or ran out."""
     out = [
-        f"{name} {version}: no tag {name}-v{version} (tag the commit that released it, or allow it in {ALLOW_FILE.name} with a reason)"
+        f"{name} {version}: no tag {name}-v{version}; fix: `python3 -I tools/tag_package/tag_package.py {name}` then "
+        f"`git push origin {name}-v{version}` (or `--all-missing` for every package), or allow it in {ALLOW_FILE.name} with a reason"
         for name, version in sorted(found.items())
         if f"{name}-v{version}" not in tags and name not in allow
     ]

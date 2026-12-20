@@ -37,6 +37,10 @@ _WHICH_DEBT = "debt: a current caller of shutil.which; the consumer wave moves i
 _WHICH_ALLOWED = {
     **rows(_WHICH_DEBT, "packages/blueprint/src/blueprint/concerns/stacks/stack.py", "packages/blueprint/src/blueprint/model.py"),
     **rows(
+        "outcome: a test helper asks the host's own PATH for a tool and probes that it starts; there is no injected env",
+        "packages/any-proc/src/any_proc/testing.py",
+    ),
+    **rows(
         "outcome: stdlib-only engine: looks on the injected env's PATH",
         "packages/blueprint/src/blueprint/init.py",
         "packages/blueprint/src/blueprint/init_hooks.py",

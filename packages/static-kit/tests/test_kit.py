@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from any_proc.testing import runnable_tool
 
 import static_kit
 
@@ -34,9 +34,10 @@ def test_a_module_imports_only_a_sibling() -> None:
                 assert 'from "./' in line, f"{name}: {line}"
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_the_node_suites_pass() -> None:
-    node = shutil.which("node") or "node"
+    node = runnable_tool("node")
+    if node is None:
+        pytest.skip("node does not start in a plain folder here")
     suites = sorted(str(p) for p in _TESTS.glob("*.test.js"))
     done = subprocess.run([node, "--test", *suites], capture_output=True, text=True, check=False, timeout=120)
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]

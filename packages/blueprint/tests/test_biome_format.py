@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import shutil
 import subprocess
-import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint import biome_format, hidden_files_fix, status
 from blueprint.model import REGISTRY, Context, passing
 from blueprint.profile import detect, load_state
@@ -143,13 +142,8 @@ def test_the_autofix_a_red_lint_prints_names_the_config_file_too(repo: Repo, cap
 
 
 def _real_biome() -> str | None:
-    """A Biome that starts from a plain folder: a version-manager shim with no version selected there is not one."""
-    found = os.environ.get("BLUEPRINT_REAL_BIOME") or shutil.which("biome")
-    if found is None:
-        return None
-    with tempfile.TemporaryDirectory() as folder:
-        started = subprocess.run([found, "--version"], cwd=folder, capture_output=True, check=False, timeout=60)
-    return found if started.returncode == 0 else None
+    """The Biome named by BLUEPRINT_REAL_BIOME, else the one on PATH, when it starts from a plain folder."""
+    return runnable_tool(os.environ.get("BLUEPRINT_REAL_BIOME") or "biome")  # which() takes a path as well as a name
 
 
 @pytest.mark.skipif(

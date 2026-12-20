@@ -257,6 +257,7 @@ _ALLOWED = {
         ("packages/any-lease/src/any_lease/leases.py:_read_limit", 1),
         ("packages/any-proc/src/any_proc/cpus.py:cgroup_quota", 2),
         ("packages/any-proc/src/any_proc/run.py:read_args", 1),
+        ("packages/any-proc/src/any_proc/testing.py:runnable_tool", 1),
         ("packages/blueprint/src/blueprint/gate_py.py:coverage_fail_under", 1),
         ("packages/blueprint/src/blueprint/gate_units.py:_project_part", 1),
         ("packages/blueprint/src/blueprint/stack_manifests.py:_builds_tooling_only", 1),

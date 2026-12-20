@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint import agents_docs, init, render
 from blueprint.__main__ import main
 from blueprint.config import SettingsConfig
@@ -214,7 +215,7 @@ def test_configured_hooks_path_refuses_install_before_any_write(
         stream.write(f"\n[core]\n hooksPath = {value}\n")
     if scope == "global":
         repo.env["GIT_CONFIG_GLOBAL"] = str(config)
-    prek = shutil.which("prek")
+    prek = runnable_tool("prek")
     assert prek is not None
     (repo.bin_dir / "prek").symlink_to(prek)
     before = {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
@@ -346,7 +347,7 @@ def test_empty_hooks_path_allows_installation(setup_repo: Repo, capsys: pytest.C
     config = repo.root / ".git/config" if scope == "local" else Path(repo.env["GIT_CONFIG_GLOBAL"])
     with config.open("a") as stream:
         stream.write("\n[core]\n hooksPath =\n")
-    prek = shutil.which("prek")
+    prek = runnable_tool("prek")
     assert prek is not None
     (repo.bin_dir / "prek").symlink_to(prek)
     repo.env["PREK_HOME"] = str(repo.root.parent / "prek-home")
