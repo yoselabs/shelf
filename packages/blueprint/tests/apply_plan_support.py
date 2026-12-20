@@ -26,6 +26,9 @@ def plan_cli_env(repo: Repo) -> Generator[None]:
     if not uv.exists():  # the pinned blueprint's `uv run` is a process too: no repo here has one installed (shelf-nbmm.164)
         uv.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
         uv.chmod(0o755)
+    for tool in ("shellcheck", "ast-grep", "prek"):  # probed per audit, 10 to 20 starts a test; no test here judges a tool's own output
+        if not (repo.bin_dir / tool).exists():
+            repo.fake_tool(repo.bin_dir / tool, "")
     with pytest.MonkeyPatch.context() as patch:
         for name in ("PATH", "TMPDIR", "BLUEPRINT_SYSTEM_ROOT"):
             patch.setenv(name, repo.env[name])

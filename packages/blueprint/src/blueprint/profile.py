@@ -455,6 +455,27 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
 
 def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:
     """The profile: what the state declares, else what the files say."""
+    profile = manifest_profile(repo, state)
+    facts, evidence = detect_facts(Context(repo, profile, memo=memo if memo is not None else {}))
+    # A declaration only adds: detected facts, classified claims and the simple declared values join; nothing is removed.
+    claims = (*(f.claim for f in facts), *(j.claim for j in state.classified))
+    return replace(
+        profile,
+        kind=profile.kind if state.declared.kind else next((j.claim for j in state.classified if j.claim in KINDS), profile.kind),
+        surfaces=_joined(profile.surfaces, claims, SURFACES),
+        traits=_joined(profile.traits, claims, TRAITS),
+        facts=facts,
+        evidence=evidence,
+        classified=state.classified,
+        rejected=state.rejected,
+    )
+
+
+def manifest_profile(repo: Path, state: State) -> Profile:
+    """`detect` before the facts: the kind, stacks and frameworks the manifests and the state give, without the fact scan (the costly part).
+
+    A caller that reads only `stacks` or `frameworks` asks this: `detect` computes them here and keeps them whatever the facts say.
+    """
     declared = state.declared
     skip = state.skip
     declared_stacks = declared.stacks
@@ -466,7 +487,7 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         else tuple((s, _evidence_files(files)) for s, files in found.items())
     )
     kind = declared.kind or _detect_kind(repo, skip)
-    profile = Profile(
+    return Profile(
         kind=kind,
         surfaces=declared.surfaces,
         traits=declared.traits,
@@ -480,19 +501,6 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
         edges=state.edges,
         ignore=skip,
         releases=state.releases,
-    )
-    facts, evidence = detect_facts(Context(repo, profile, memo=memo if memo is not None else {}))
-    # A declaration only adds: detected facts, classified claims and the simple declared values join; nothing is removed.
-    claims = (*(f.claim for f in facts), *(j.claim for j in state.classified))
-    return replace(
-        profile,
-        kind=profile.kind if declared.kind else next((j.claim for j in state.classified if j.claim in KINDS), profile.kind),
-        surfaces=_joined(profile.surfaces, claims, SURFACES),
-        traits=_joined(profile.traits, claims, TRAITS),
-        facts=facts,
-        evidence=evidence,
-        classified=state.classified,
-        rejected=state.rejected,
     )
 
 

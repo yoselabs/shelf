@@ -50,6 +50,7 @@ from blueprint.gate_graph import JUSTFILES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
 from blueprint.tools import importlinter as importlinter_tool
 
@@ -144,6 +145,11 @@ def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> 
 
 def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """`{path relative to the repo: text}` of every part this repo's stacks call for."""
+    with walk_cache():  # reads only: the stack folder is asked ~3 times a part, and each ask listed the tree
+        return _parts(repo, pyproject_text=pyproject_text)
+
+
+def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     settings = gate_py.gate(repo) if pyproject_text is None else config.parse_tool(tomllib.loads(pyproject_text))[0].gate
     stack_parts = _stack_parts(repo)
     node = node_gate.plan(repo)
@@ -419,6 +425,11 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
 
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     """Validate the enumerable render targets before render or init makes its first write."""
+    with walk_cache():  # reads only, and asks the stack folder and the doc names dozens of times
+        return _preflighted(repo, pyproject_text=pyproject_text)
+
+
+def _preflighted(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     if agents_block.on(repo):
         agents_docs.preflight(repo)
     rendered = parts(repo, pyproject_text=pyproject_text)
@@ -516,6 +527,11 @@ def legacy_parts(repo: Path) -> list[str]:
 
 def drift(repo: Path) -> list[str]:
     """What differs between the committed parts and what is rendered now, one line each."""
+    with walk_cache():  # reads only
+        return _drift(repo)
+
+
+def _drift(repo: Path) -> list[str]:
     if unavailable := agents_docs.template_diagnostics(repo):
         return unavailable
     rendered = parts(repo)
