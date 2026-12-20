@@ -2,6 +2,7 @@
 
 AI-facing only: one line per contract-shape change (old ⇒ new).
 
+- 0.9.0: new  ⇒  `MANY`: `Annotated[list[str|int|float|Path], MANY]` is a flag taking every word after it (`--cards a b`, `nargs="+"`, `action="extend"`), repeatable; `FlagSpec.many` (also in `spec_to_json` / `spec_from_json`); `MANY` on anything but a scalar list or on a positional raises `VerbCliError`
 - 0.8.0: new  ⇒  `add_command(subparsers, name, text)` (help == description, `allow_abbrev=False`), `add_group(subparsers, name, text)` (required subparsers in `operation`), `Subparsers` type; `assert_help_tree` is the shared help-tree test
 - 0.7.0: breaking (types only)  ⇒  `FlagSpec.choices` `tuple[Any, ...] | None` ⇒ `tuple[object, ...] | None`; `Invocation.call()` `Any` ⇒ `object`; `kwargs_of()`, `lenient_kwargs_of()` `dict[str, Any]` ⇒ `dict[str, object]`
 - 0.6.0: new  ⇒  `Lenient(refuse=(spec, text) -> Exception | None)`: the app's own refusal for a word that is not JSON for a JSON-only flag, in place of `FlagJsonError`; `lenient_kwargs_of(ns, specs, lenient=None)`; `invocation(lenient=Lenient | bool)`; model-flag help lists keys; the lenient rewrite reads shared flags; raw root formatter; `spec_to_json` / `spec_from_json` for a cached flag table

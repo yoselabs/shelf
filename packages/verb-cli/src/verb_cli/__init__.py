@@ -43,6 +43,16 @@ class _Positional:
 
 POSITIONAL = _Positional()
 
+
+class _Many:
+    """Marker: ``Annotated[list[str], MANY]`` is one flag that takes every word after it (``--cards a b``), and may repeat."""
+
+    def __repr__(self) -> str:
+        return "MANY"
+
+
+MANY = _Many()
+
 _SCALAR_TYPES = (str, int, float, bool, Path)
 _CONVERTED = (int, float, Path)
 _LABELS: tuple[tuple[type | tuple[type, ...], str], ...] = (
@@ -88,6 +98,7 @@ class FlagSpec:
     choices: tuple[object, ...] | None = None
     enum: type[Enum] | None = None
     repeat: type | None = None
+    many: bool = False  # the repeatable flag takes every word after it (``nargs="+"``), not one
 
 
 def _strip_optional(ann: object) -> object:
@@ -124,22 +135,24 @@ def _choices_of(base: object) -> _Choices:
     return None, None
 
 
-def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bool]:
-    """One parameter → ``(flag, base type, needs JSON, help, positional)``."""
+def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bool, bool]:
+    """One parameter → ``(flag, base type, needs JSON, help, positional, many)``."""
     alias: str | None = None
     help_text: str | None = None
     positional = False
+    many = False
     if typing.get_origin(ann) is typing.Annotated:  # Annotated[base, FieldInfo, ...]
         ann, *metas = typing.get_args(ann)
         for meta in metas:
             alias = alias or getattr(meta, "alias", None)
             help_text = help_text or getattr(meta, "description", None)
             positional = positional or meta is POSITIONAL
+            many = many or meta is MANY
     base = _strip_optional(ann)
     help_text = help_text or _type_label(base)
     flag = f"--{(alias or pname).replace('_', '-')}"
     is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
-    return flag, base, not is_scalar, help_text, positional
+    return flag, base, not is_scalar, help_text, positional, many
 
 
 def _item_of(base: object) -> type | None:
@@ -181,7 +194,7 @@ def _flags(fn: Callable[..., object], choices_of: Callable[[object], _Choices]) 
     for pname, param in inspect.signature(fn).parameters.items():
         if pname == "self" or param.kind is param.VAR_KEYWORD:
             continue
-        flag, base, needs_json, help_text, positional = _analyze(pname, hints.get(pname, str))
+        flag, base, needs_json, help_text, positional, many = _analyze(pname, hints.get(pname, str))
         variadic = param.kind is param.VAR_POSITIONAL
         if variadic and not positional:
             continue
@@ -191,6 +204,9 @@ def _flags(fn: Callable[..., object], choices_of: Callable[[object], _Choices]) 
             needs_json = False
         if values is not None:
             needs_json = False
+        if many and (item is None or positional):
+            message = f"{pname}: MANY marks a flag of a list of text, numbers or paths (a positional list is POSITIONAL)"
+            raise VerbCliError(message)
         if positional and base is bool:
             message = f"{pname}: a bool is a flag, not a positional argument"
             raise VerbCliError(message)
@@ -209,6 +225,7 @@ def _flags(fn: Callable[..., object], choices_of: Callable[[object], _Choices]) 
                 choices=values,
                 enum=enum_type,
                 repeat=item,
+                many=many,
             )
         )
     return specs
@@ -256,7 +273,8 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
             parser.add_argument(
                 spec.flag,
                 dest=spec.dest,
-                action="append",
+                action="extend" if spec.many else "append",
+                nargs="+" if spec.many else None,
                 type=_item_type(spec),
                 default=None,
                 required=spec.required,
@@ -371,6 +389,7 @@ def spec_to_json(spec: FlagSpec) -> dict[str, object]:
         "variadic": spec.variadic,
         "choices": list(spec.choices) if spec.choices is not None else None,
         "repeat": _KIND_OF.get(spec.repeat) if spec.repeat is not None else None,
+        "many": spec.many,
     }
 
 
@@ -403,10 +422,12 @@ def spec_from_json(row: Mapping[str, object]) -> FlagSpec:
         variadic=bool(row.get("variadic", False)),
         choices=choices,
         repeat=repeat,
+        many=bool(row.get("many", False)),
     )
 
 
 __all__ = [
+    "MANY",
     "POSITIONAL",
     "FlagJsonError",
     "FlagSpec",
