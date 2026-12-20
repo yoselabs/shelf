@@ -6,8 +6,11 @@
 (`tools/tool_versions`), runs the catalog projection (`uv run python tools/catalog/catalog.py`) and emits the packaged release inventory.
 It commits nothing.
 `emit` regenerates only the packaged inventory, validating removals against its previous contents.
+`check X.Y.Z` is read-only: it verifies everything `tag` will demand (and the CHANGELOG heading, the catalog release string, no existing
+tag locally or on origin) and prints EVERY failure with the command that fixes it; exit 1 when any. Run it before the release PR is opened
+and again on the merge commit, so a package that moved after `emit` is found while it is still one commit to fix.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
-change and the committed inventory matches that commit's manifests and policy; it never pushes.
+change and the committed inventory matches that commit's manifests and policy; it never pushes. Its refusals name the fix command.
 Run through `uv run python -I` to use the workspace Blueprint engine.
 """
 
@@ -38,6 +41,14 @@ POLICY = "packages/blueprint/src/blueprint/shelf_sources.toml"
 VERSION_FILES = [PYPROJECT, CATALOG_ENTRY, CHANGELOG, "catalog/README.md", "uv.lock", INVENTORY, TOOL_VERSIONS]
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 TIMEOUT = 600.0  # seconds one command may take: `uv lock` can resolve over the network
+
+
+class ReleaseProblem(Exception):  # noqa: N818 -- a verdict, not an error: `check` lists it, `tag` stops on it
+    """One thing standing between HEAD and the tag, with the command that fixes it in its text."""
+
+
+EMIT_CMD = "uv run python -I tools/release_blueprint/release_blueprint.py emit"
+RUN = "uv run python -I tools/release_blueprint/release_blueprint.py"
 
 
 def parse(version: str) -> tuple[int, ...]:
@@ -102,7 +113,7 @@ def _manifest_paths(repo: Path) -> list[Path]:
 
 
 def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run) -> None:
-    """Edit version files, then regenerate the lock, catalog projection and packaged inventory."""
+    """Edit version files, then regenerate the lock and the catalog projection, and emit the inventory LAST: nothing runs after it."""
     if not SEMVER.fullmatch(version):
         sys.exit(f"release-blueprint: {version!r} is not X.Y.Z")
     pyproject = repo / PYPROJECT
@@ -154,26 +165,91 @@ def _verify_release_inventory(repo: Path, commit: str) -> None:
     try:
         recorded = Inventory.from_json(git(repo, "show", f"{commit}:{INVENTORY}"))
     except (TypeError, ValueError) as error:
-        msg = f"release-blueprint: committed release inventory unreadable: {error}"
-        raise SystemExit(msg) from error
+        msg = f"release-blueprint: committed release inventory unreadable: {error}; fix: `{EMIT_CMD}`, commit the result"
+        raise ReleaseProblem(msg) from error
     if recorded != current:
-        sys.exit(
+        msg = (
             "release-blueprint: committed release inventory is stale:\n"
             + _release_inventory_delta(recorded, current)
-            + "\nRegenerate with `uv run python -I tools/release_blueprint/release_blueprint.py emit`, commit the result, then retry tag."
+            + f"\nfix: `{EMIT_CMD}`, commit the result, then retry."
         )
+        raise ReleaseProblem(msg)
+
+
+def _verify_head_declares(repo: Path, commit: str, version: str) -> None:
+    at_head = declared(git(repo, "show", f"{commit}:{PYPROJECT}"))
+    if at_head != version:
+        msg = f"release-blueprint: HEAD declares blueprint {at_head}, not {version}; fix: `{RUN} bump {version}`, commit it"
+        raise ReleaseProblem(msg)
+
+
+def _verify_committed(repo: Path) -> None:
+    dirty = git(repo, "status", "--porcelain", "--", *VERSION_FILES).strip()
+    if dirty:
+        files = " ".join(VERSION_FILES)
+        msg = f"release-blueprint: version files have uncommitted changes; fix: `git add -A -- {files}` and commit:\n{dirty}"
+        raise ReleaseProblem(msg)
+
+
+def _verify_changelog(repo: Path, commit: str, version: str) -> None:
+    if not re.search(rf"^## {re.escape(version)}[ \t]*$", git(repo, "show", f"{commit}:{CHANGELOG}"), re.MULTILINE):
+        msg = f"release-blueprint: {CHANGELOG} has no `## {version}` heading; fix: `{RUN} bump {version}`, commit it"
+        raise ReleaseProblem(msg)
+
+
+def _verify_catalog(repo: Path, commit: str, version: str) -> None:
+    entry = tomllib.loads(git(repo, "show", f"{commit}:{CATALOG_ENTRY}"))
+    if entry.get("release") != f"blueprint-v{version}":
+        found = entry.get("release")
+        msg = f"release-blueprint: {CATALOG_ENTRY} says release {found!r}, not 'blueprint-v{version}'; fix: `{RUN} bump {version}`"
+        raise ReleaseProblem(msg)
+
+
+def _verify_tag_absent(repo: Path, version: str) -> None:
+    name = f"blueprint-v{version}"
+    if git(repo, "tag", "--list", name).strip():
+        msg = f"release-blueprint: tag {name} already exists locally; never moved: release the next version, or `git push origin {name}`"
+        raise ReleaseProblem(msg)
+    asked = subprocess.run(
+        ["git", "ls-remote", "--tags", "--refs", "origin", name], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT
+    )
+    if asked.returncode:
+        msg = f"release-blueprint: cannot ask origin whether {name} exists ({asked.stderr.strip()}); fix: restore `origin`, then retry"
+        raise ReleaseProblem(msg)
+    if asked.stdout.strip():
+        msg = f"release-blueprint: tag {name} already exists on origin; a tag is never moved or deleted: release the next version"
+        raise ReleaseProblem(msg)
+
+
+def check(repo: Path, version: str) -> list[str]:
+    """Every problem `tag` would hit or the release needs besides, each with its fix; empty when the release is ready. Changes nothing."""
+    commit = git(repo, "rev-parse", "HEAD").strip()
+    steps: list[Callable[[], None]] = [
+        lambda: _verify_head_declares(repo, commit, version),
+        lambda: _verify_committed(repo),
+        lambda: _verify_release_inventory(repo, commit),
+        lambda: _verify_changelog(repo, commit, version),
+        lambda: _verify_catalog(repo, commit, version),
+        lambda: _verify_tag_absent(repo, version),
+    ]
+    found: list[str] = []
+    for step in steps:
+        try:
+            step()
+        except ReleaseProblem as problem:
+            found.append(str(problem))
+    return found
 
 
 def tag(repo: Path, version: str) -> None:
     """Cut `blueprint-v<version>` on HEAD when the version commit exists; never push."""
     commit = git(repo, "rev-parse", "HEAD").strip()
-    at_head = declared(git(repo, "show", f"{commit}:{PYPROJECT}"))
-    if at_head != version:
-        sys.exit(f"release-blueprint: HEAD declares blueprint {at_head}, not {version}: commit the version bump first (`bump {version}`)")
-    dirty = git(repo, "status", "--porcelain", "--", *VERSION_FILES).strip()
-    if dirty:
-        sys.exit(f"release-blueprint: version files have uncommitted changes, commit them before the tag:\n{dirty}")
-    _verify_release_inventory(repo, commit)
+    try:
+        _verify_head_declares(repo, commit, version)
+        _verify_committed(repo)
+        _verify_release_inventory(repo, commit)
+    except ReleaseProblem as problem:
+        raise SystemExit(str(problem)) from problem.__cause__
     git(repo, "tag", "-a", f"blueprint-v{version}", commit, "-m", f"blueprint {version}")
     sys.stdout.write(f"release-blueprint: tagged blueprint-v{version} on HEAD (not pushed)\n")
 
@@ -181,7 +257,9 @@ def tag(repo: Path, version: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument(
-        "verb", choices=["bump", "tag", "emit"], help="bump: edit version files; emit: refresh inventory only; tag: verify and cut the tag"
+        "verb",
+        choices=["bump", "tag", "emit", "check"],
+        help="bump: edit version files; emit: refresh inventory only; check: read-only readiness report; tag: verify and cut the tag",
     )
     parser.add_argument("version", nargs="?", help="X.Y.Z (required for bump and tag)")
     parser.add_argument("--repo", type=Path, default=SHELF, help="the shelf checkout (default: this one)")
@@ -193,6 +271,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         if args.version is None:
             parser.error(f"{args.verb} requires X.Y.Z")
+        if args.verb == "check":
+            problems = check(args.repo, args.version)
+            for line in problems:
+                sys.stderr.write(line + "\n")
+            if not problems:
+                sys.stdout.write(f"release-blueprint: ready to tag blueprint-v{args.version}\n")
+            return 1 if problems else 0
         (bump if args.verb == "bump" else tag)(args.repo, args.version)
     return 0
 

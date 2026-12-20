@@ -59,6 +59,7 @@ _ALLOWED = {
             "packages/blueprint/src/blueprint/tasks_board/board.py": (
                 "the tasks board server, run by the rendered `tasks` recipe: stdlib only, one --prefer flag"
             ),
+            "tools/tag_package/tag_package.py": "a tool script, run after a merge as bare `python3 -I`: stdlib only, argparse serves it",
             "tools/tag_check/tag_check.py": "a tool script, run by pre-push as bare `python3 -I`: stdlib only, no workspace import",
             "packages/verbs/src/verbs/_cli.py": "a type annotation only (`parser`'s return type); the CLI is built on verb-cli",
             "packages/gate-runner/src/gate_runner/cli.py": (

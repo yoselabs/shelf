@@ -15,6 +15,7 @@ A green `just check` records its tree (a receipt, shared by every worktree of th
 - Commit, then push: never re-run `just check` "to be sure". An edit or a merge is a new tree → one run on it.
 - A tree no receipt names, a merged one included, gets the full gate at the push.
 - A push of only tags (`git push origin pkg-vX.Y.Z`) runs no code gate: the pre-push entry runs `tools/tag_check/tag_check.py --tags` (the tag's commit declares the version its name says), a repo without that script runs nothing. A tag plus a branch runs the full gate.
+- A package version merged to main without its tag fails `tag-check` for every later push. After the merge, `python3 -I tools/tag_package/tag_package.py NAME` (or `--all-missing`) cuts the missing tag on the commit that introduced the version, checks it as the tag-only push does, and prints `git push origin NAME-vX.Y.Z`; tag-check's failure line names that command.
 
 ## Never bypass
 

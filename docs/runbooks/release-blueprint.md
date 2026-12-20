@@ -19,13 +19,23 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
    because this manifest projection does not enumerate tracked bytes.
    `tests/test_release_inventory_is_current.py` checks that the packaged inventory parses and records Blueprint's declared version.
    Other manifest facts can change between releases, with or without an Unreleased heading; full freshness is checked by `tag`.
-5. Bump emits the inventory; run `uv run python -I tools/release_blueprint/release_blueprint.py emit` alone only to refresh it
-   without a version change. It refuses unrecorded package removals and invalid policy.
-   After merging concurrent package changes, run emit again and commit the refreshed inventory before tagging; tag refuses otherwise.
-6. PR, merge, then, on the merge commit, `uv run python -I tools/release_blueprint/release_blueprint.py tag X.Y.Z` (the annotated tag `blueprint-vX.Y.Z`; it refuses
-   while HEAD does not declare X.Y.Z, a version file is uncommitted, or the committed inventory differs from the committed manifests and policy),
-   then push the tag. The freshness check reads the exact commit being tagged and names changed packages plus the emit command on refusal.
+5. Bump emits the inventory as its LAST step, so a bump never leaves it stale; run `uv run python -I tools/release_blueprint/release_blueprint.py emit`
+   alone only to refresh it without a version change (it refuses unrecorded package removals and invalid policy). Another package moving
+   after the bump (concurrent merges) makes the committed inventory stale: `emit` again, commit.
+   **Check before the PR and again before the tag:** `uv run python -I tools/release_blueprint/release_blueprint.py check X.Y.Z`. Read-only; it
+   lists EVERY failure at once, each with the command that fixes it: HEAD declares X.Y.Z, version files committed, inventory fresh against the
+   committed manifests, CHANGELOG `## X.Y.Z` heading, catalog `release`, and no `blueprint-vX.Y.Z` tag locally or on origin. Exit 0 prints
+   `ready to tag`. The order bump, emit, check, tag is thereby enforced at the first step, not by whichever fails last.
+6. PR, merge, then, on the merge commit, `check X.Y.Z` again, then `uv run python -I tools/release_blueprint/release_blueprint.py tag X.Y.Z` (the annotated tag
+   `blueprint-vX.Y.Z`; it refuses, naming the fix command, while HEAD does not declare X.Y.Z, a version file is uncommitted, or the committed
+   inventory differs from the committed manifests and policy), then push the tag. The freshness check reads the exact commit being tagged and names changed
+   packages plus the emit command on refusal.
    Push it with plain `git push origin blueprint-vX.Y.Z`, hook installed: a push of only tags runs no code gate, only the tag check
    (`tools/tag_check/tag_check.py --tags`), which fails if a tag holds another version than its name (the whole gate would deadlock:
    main declares a version whose tag is the one being pushed). A push that also carries a branch runs the whole gate. Old tags are never moved or deleted.
+   **Any other package** released in the same merge (or merged earlier without a tag: any-dev, stream-proc, 2026-12-20) is tagged after the merge with
+   `python3 -I tools/tag_package/tag_package.py NAME` or `--all-missing` (`just tag-package --all-missing`): it finds the commit on `origin/main` that introduced the
+   version (first parent, the merge commit), makes the annotated tag `NAME-vX.Y.Z` there, checks it as the tag-only push does, skips a
+   package already tagged on origin, refuses on a tree with uncommitted tracked changes, and prints `git push origin NAME-vX.Y.Z`; it never pushes.
+   An untagged merge otherwise blocks every later, unrelated gate through `tag-check`, whose failure line names this command.
 7. Adoption by repositories is a separate step, with the diff from 2 as its list.
