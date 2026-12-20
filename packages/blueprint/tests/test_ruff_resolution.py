@@ -9,7 +9,9 @@ import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.tools import At
-from blueprint.tools.ruff import FILES, TOOL, resolve
+from blueprint.tools.ruff import FILES, TOOL, in_folder, resolve
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -66,3 +68,11 @@ def test_lint_paths_reads_the_resolved_file_not_the_first_that_sets_an_exclude(r
     repo.commit()
     row = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}["gate.lint-paths-cover-python"]
     assert row.verdict is Verdict.FAILING
+
+
+@given(command=st.text(), folder=st.text(min_size=1).filter(lambda f: f != "."))
+def test_a_command_for_a_folder_below_the_root_starts_with_a_cd_and_at_the_root_is_left_alone(command: str, folder: str) -> None:
+    assert in_folder(".", command) == command
+    moved = in_folder(folder, command)
+    assert moved.startswith("cd ")
+    assert moved.endswith(f" && {command}")

@@ -34,8 +34,8 @@ def _ruff_folder(ctx: Context, path: str) -> str:
     return "."
 
 
-def _sort_argv(folder: str, names: list[str]) -> list[str]:
-    return ["uv", "run", "--offline", "--project", folder, *ruff_tool.SORT_IMPORTS.split(), *names]
+def _sort_argv(project: str, names: list[str]) -> list[str]:
+    return ruff_tool.uv_run(project, ruff_tool.SORT_IMPORTS, *names)
 
 
 def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
@@ -46,8 +46,9 @@ def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
         by_folder.setdefault(folder, []).append(posixpath.relpath(path, folder))
     lines: list[str] = []
     for folder, names in by_folder.items():
-        argv = _sort_argv(folder, names)
-        done = ctx.run_fresh(*argv, timeout=LIMIT, cwd=ctx.repo / folder)
+        where = ctx.repo / folder
+        argv = _sort_argv(str(where), names)  # absolute: the process may stand in another checkout, and `where` is its own cwd
+        done = ctx.run_fresh(*argv, timeout=LIMIT, cwd=where)
         if done is not None and done.returncode == 0:
             lines.append(f"apply: imports sorted by the repo's ruff in {', '.join(names)}")
             continue
@@ -62,7 +63,7 @@ def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
 
 
 def _card(folder: str, names: list[str], why: str) -> str:
-    command = " ".join(shlex.quote(a) for a in _sort_argv(folder, names))
+    command = ruff_tool.in_folder(folder, " ".join(shlex.quote(a) for a in _sort_argv(".", names)))
     card = owner_card.Card(
         "stack.shelf-renamed-imports",
         f"the moved imports could not be sorted ({why}); apply put every file back",
@@ -71,7 +72,7 @@ def _card(folder: str, names: list[str], why: str) -> str:
             owner_card.Option(
                 "make ruff runnable",
                 "apply moves the imports and sorts them in one go",
-                f"uv sync --locked{'' if folder == '.' else f' --project {shlex.quote(folder)}'}, then `blueprint apply` again",
+                f"{ruff_tool.in_folder(folder, ruff_tool.SETUP)}, then `blueprint apply` again",
             ),
             owner_card.Option(
                 "sort by hand",

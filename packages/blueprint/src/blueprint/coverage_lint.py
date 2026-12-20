@@ -41,7 +41,7 @@ class Outcome:
     note: str = ""
 
 
-def _argv(tool: str, where: str, paths: tuple[str, ...], config: tuple[str, ...] = ()) -> tuple[list[str], str, str, str]:
+def _argv(tool: str, where: Path, folder: str, paths: tuple[str, ...], config: tuple[str, ...] = ()) -> tuple[list[str], str, str, str]:
     """`(check command, safe autofix, setup that makes the tool runnable, program)` for `tool` over `paths` run in `where`.
 
     The autofix also names the tool's `config` files: the folder's config is a file Biome lints and formats too, and the fix may have
@@ -51,11 +51,11 @@ def _argv(tool: str, where: str, paths: tuple[str, ...], config: tuple[str, ...]
         runner = node_gate.RUN.split()
         check = [*runner, *biome_tool.CI.split(), "--reporter=github", *paths]
         fix = f"{node_gate.RUN} {biome_tool.WRITE} {quoted}"
-        fix = fix if where == "." else f"cd {shlex.quote(where)} && {fix}"
+        fix = fix if folder == "." else f"cd {shlex.quote(folder)} && {fix}"
         return check, fix, biome_tool.SETUP, runner[0]
-    project = ["--project", where]
-    check = ["uv", "run", "--offline", *project, *ruff_tool.CHECK.split(), "--output-format=github", *paths]
-    return check, f"uv run {' '.join(project)} {ruff_tool.FIX} {quoted}", ruff_tool.SETUP, "uv"
+    check = ruff_tool.uv_run(str(where), ruff_tool.CHECK, "--output-format=github", *paths)
+    fix = ruff_tool.in_folder(folder, " ".join(ruff_tool.uv_run(".", ruff_tool.FIX)) + f" {quoted}")
+    return check, fix, ruff_tool.SETUP, "uv"
 
 
 def _waive_paths(covered: Covered, today: date) -> owner_card.Option:
@@ -88,7 +88,7 @@ def check(ctx: Context, covered: tuple[Covered, ...], today: date) -> Outcome:
 def _lint_one(ctx: Context, covered: Covered, today: date) -> Outcome:
     where = ctx.repo / covered.folder
     config = tuple(n for n in biome_tool.FILES if (where / n).is_file()) if covered.tool == biome_tool.TOOL.id else ()
-    argv, fix, setup, program = _argv(covered.tool, covered.folder, covered.paths, config)
+    argv, fix, setup, program = _argv(covered.tool, where, covered.folder, covered.paths, config)
     named = f"{covered.tool} over {', '.join(covered.paths[:_SHOWN])} in {covered.folder}"
     done = ctx.run_fresh(*argv, timeout=LIMIT, cwd=where)
     if done is None:
