@@ -1,0 +1,174 @@
+"""`tag_package`: the post-merge tag of any package, on the merge commit that introduced its version, found and never hand-picked."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tools.tag_check import tag_check
+from tools.tag_package import tag_package
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+
+def manifest(repo: Path, name: str, version: str) -> None:
+    (repo / "packages" / name).mkdir(parents=True, exist_ok=True)
+    (repo / "packages" / name / "pyproject.toml").write_text(f'[project]\nname = "{name}"\nversion = "{version}"\n', encoding="utf-8")
+
+
+def commit(repo: Path, message: str) -> str:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def release_pr(repo: Path, name: str, version: str) -> str:
+    """Bump `name` on a branch with two commits, merge it with a merge commit; the merge commit's sha."""
+    git(repo, "checkout", "-q", "-b", f"bump-{name}-{version}")
+    manifest(repo, name, version)
+    commit(repo, f"bump {name}")
+    (repo / "NOTES").write_text(f"{name} {version}", encoding="utf-8")
+    commit(repo, f"notes for {name} {version}")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", f"Merge pull request: {name} {version}", f"bump-{name}-{version}")
+    return git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture(autouse=True)
+def hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in [n for n in os.environ if n.startswith("GIT_") and n != "GIT_CONFIG_GLOBAL"]:
+        monkeypatch.delenv(name)
+    for name, value in {
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+
+@pytest.fixture
+def shelf(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A clone of a bare origin whose main holds: base (a 0.1.0, b 0.1.0), a merged release of a 0.2.0, an unrelated commit, b 0.2.0
+    merged; none of those versions tagged. The dict names the merge commits."""
+    remote = tmp_path / "remote.git"
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(remote)], check=True)
+    git(tmp_path, "init", "-q", "--initial-branch=main", str(work))
+    git(work, "remote", "add", "origin", str(remote))
+    manifest(work, "a", "0.1.0")
+    manifest(work, "b", "0.1.0")
+    base = commit(work, "base")
+    git(work, "tag", "-a", "-m", "r", "a-v0.1.0")
+    git(work, "tag", "-a", "-m", "r", "b-v0.1.0")
+    merges = {"base": base, "a": release_pr(work, "a", "0.2.0")}
+    (work / "unrelated.txt").write_text("x", encoding="utf-8")
+    commit(work, "unrelated")
+    merges["b"] = release_pr(work, "b", "0.2.0")
+    (work / "later.txt").write_text("y", encoding="utf-8")
+    merges["later"] = commit(work, "a later unrelated commit")
+    git(work, "push", "-q", "origin", "main", "a-v0.1.0", "b-v0.1.0")
+    return work, merges
+
+
+def tagged_commit(repo: Path, tag: str) -> str:
+    return git(repo, "rev-parse", f"{tag}^{{commit}}")
+
+
+def test_the_tag_lands_on_the_merge_commit_that_introduced_the_version_not_on_head(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, merges = shelf
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert tagged_commit(work, "a-v0.2.0") == merges["a"]
+    assert git(work, "cat-file", "-t", "a-v0.2.0") == "tag"
+    assert git(work, "tag", "--list", "b-v0.2.0") == ""
+
+
+def test_the_tag_passes_the_tag_only_push_check(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, _ = shelf
+    tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")])
+    assert tag_check.pushed_problems(work, ["a-v0.2.0"], {}, tag_check.date(2026, 12, 20)) == []
+
+
+def test_all_missing_tags_every_untagged_package_each_on_its_own_commit(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, merges = shelf
+    assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert tagged_commit(work, "a-v0.2.0") == merges["a"]
+    assert tagged_commit(work, "b-v0.2.0") == merges["b"]
+
+
+def test_after_pushing_the_tags_tag_check_is_green(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, _ = shelf
+    tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")])
+    git(work, "push", "-q", "origin", "a-v0.2.0", "b-v0.2.0")
+    assert tag_check.main(["--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+
+
+def test_a_package_already_tagged_on_origin_is_skipped_and_its_tag_is_not_touched(
+    shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, merges = shelf
+    git(work, "tag", "-a", "-m", "r", "a-v0.2.0", merges["base"])  # a wrong tag: never moved
+    git(work, "push", "-q", "origin", "a-v0.2.0")
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert "a-v0.2.0: already on origin, skipped" in capsys.readouterr().err
+    assert tagged_commit(work, "a-v0.2.0") == merges["base"]
+    assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert tagged_commit(work, "b-v0.2.0") == merges["b"]
+
+
+def test_nothing_missing_is_a_clean_no_op(shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]) -> None:
+    work, _ = shelf
+    tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")])
+    git(work, "push", "-q", "origin", "a-v0.2.0", "b-v0.2.0")
+    capsys.readouterr()
+    assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert "nothing missing" in capsys.readouterr().err
+
+
+def test_an_allowed_package_is_not_tagged_by_all_missing(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, merges = shelf
+    allow = work / "allow.toml"
+    allow.write_text('[allow]\na = "candidate, never released"\n', encoding="utf-8")
+    assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(allow)]) == 0
+    assert git(work, "tag", "--list", "a-v0.2.0") == ""
+    assert tagged_commit(work, "b-v0.2.0") == merges["b"]
+
+
+def test_a_dirty_tree_refuses_and_tags_nothing(shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]) -> None:
+    work, _ = shelf
+    (work / "packages" / "a" / "pyproject.toml").write_text("changed\n", encoding="utf-8")
+    assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    assert "uncommitted changes" in capsys.readouterr().err
+    assert git(work, "tag", "--list", "*-v0.2.0") == ""
+
+
+def test_an_unknown_package_refuses(shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]) -> None:
+    work, _ = shelf
+    assert tag_package.main(["nope", "--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    assert "nope is not a package" in capsys.readouterr().err
+
+
+def test_an_unreachable_origin_refuses_instead_of_guessing(shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]) -> None:
+    work, _ = shelf
+    git(work, "remote", "set-url", "origin", str(work / "gone.git"))
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    assert "unreachable" in capsys.readouterr().err
+
+
+def test_a_name_and_all_missing_together_is_a_usage_error() -> None:
+    with pytest.raises(SystemExit):
+        tag_package.main(["a", "--all-missing"])
+
+
+def test_tag_checks_failure_line_ends_with_the_exact_command(
+    shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, _ = shelf
+    assert tag_check.main(["--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    err = capsys.readouterr().err
+    assert "a 0.2.0: no tag a-v0.2.0; fix: `python3 -I tools/tag_package/tag_package.py a` then `git push origin a-v0.2.0`" in err

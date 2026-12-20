@@ -50,6 +50,10 @@ scripts-all: (scripts "all")
 tag-check:
     python3 -I tools/tag_check/tag_check.py
 
+# After merging a package release: tag every untagged package version on the commit that introduced it (never pushes; prints the push).
+tag-package *args:
+    python3 -I tools/tag_package/tag_package.py {{ args }}
+
 # Newer releases of every pinned dev tool, pre-releases included (constitution Article XI). Network; not part of `check`.
 version-watch *args:
     uv run python tools/version_watch/version_watch.py {{ args }}
