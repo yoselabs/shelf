@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-__all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "summary"]
+__all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "summary", "unreasoned"]
 
 ALLOW_FILE = ".config/hidden-files/allow.toml"  # the consumer's own record, relative to the repo
 _MORE = 8  # problems the row names before "and N more"
@@ -116,6 +116,12 @@ def allowed(key: str, subject: str) -> bool:
     return key == subject or fnmatchcase(subject, key)
 
 
+def unreasoned(repo: Path) -> list[Hider]:
+    """The hiders no allow entry names: what the row asks a reason for."""
+    allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+    return [h for h in found(repo) if not any(allowed(key, h.subject) for key in allow)]
+
+
 def problems(repo: Path, today: date) -> list[str]:
     """The lines to print: hiders with no reason, entries with no reason, entries matching nothing hidden, and entries that ran out."""
     try:
@@ -123,11 +129,7 @@ def problems(repo: Path, today: date) -> list[str]:
         hiders = found(repo)
     except ValueError as exc:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"]
-    out = [
-        f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore"
-        for h in hiders
-        if not any(allowed(key, h.subject) for key in allow)
-    ]
+    out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in unreasoned(repo)]
     for key, entry in sorted(allow.items()):
         reason = reason_of(entry)
         if not reason.strip():
