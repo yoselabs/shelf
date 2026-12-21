@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,8 +20,10 @@ if TYPE_CHECKING:
 
 _ROW = "dev.session-declared"
 _URL = "https://github.com/yoselabs/shelf"
-_ADD = ["uv", "add", "--directory", "backend", "--group", "dev", "--git", _URL, "--tag", "blueprint-v9"]
-_ADD = [*_ADD, "--subdirectory", "packages/any-dev", "any-dev"]
+_REFERENCE = f"any-dev @ git+{_URL}@blueprint-v9#subdirectory=packages/any-dev"
+_ADD = ["uv", "add", "--directory", "backend", "--group", "dev", _REFERENCE]
+_LOCK = ["uv", "lock", "--directory", "backend"]
+_PINNED_UV = "0.13.0"  # a2kay's .config/mise.toml pin: the oldest uv the fix must serve (its `uv add` has no `--git`)
 
 
 class _Runner:
@@ -42,10 +46,11 @@ def test_the_fix_adds_any_dev_to_the_dev_group_from_the_snapshot_tag_in_the_pyth
     runner = _Runner()
     shown = apply.apply(repo.root, _ROW, yes=False, runner=runner, env=repo.env)
     assert f"run: {' '.join(_ADD)}" in shown.diff
+    assert f"then run: {' '.join(_LOCK)}" in shown.diff
     assert runner.calls == []
     done = apply.apply(repo.root, _ROW, yes=True, runner=runner, env=repo.env)
     assert done.applied is True
-    assert runner.calls == [_ADD]
+    assert runner.calls == [_ADD, _LOCK]
 
 
 def test_a_repo_that_holds_the_dependency_gets_no_fix_so_a_second_apply_writes_nothing(repo: Repo) -> None:
@@ -94,7 +99,7 @@ def test_a_declared_framework_does_not_hide_the_vite_module_so_the_missing_depen
     runner = _Runner()
     done = apply.apply(repo.root, _ROW, yes=True, runner=runner, env=repo.env)
     assert done.applied is True
-    assert runner.calls == [_ADD]
+    assert runner.calls == [_ADD, _LOCK]
 
 
 def test_the_a2kay_shaped_repo_that_holds_the_dependency_passes_and_a_second_apply_writes_nothing(repo: Repo) -> None:
@@ -103,3 +108,38 @@ def test_the_a2kay_shaped_repo_that_holds_the_dependency_passes_and_a_second_app
     runner = _Runner()
     assert apply.apply(repo.root, _ROW, yes=True, runner=runner, env=repo.env).applied is False
     assert runner.calls == []
+
+
+def _git(where: Path, *argv: str) -> None:
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *argv], cwd=where, check=True, capture_output=True)
+
+
+def _pinned_uv(argv: list[str], cwd: Path) -> int:
+    """Run the fix's `uv ...` command with the uv a2kay pins, not the one on this machine."""
+    return subprocess.run(["uvx", f"uv@{_PINNED_UV}", *argv[1:]], cwd=cwd, check=False, capture_output=True).returncode
+
+
+def test_the_fix_runs_on_the_uv_a2kay_pins_and_leaves_a_locked_shelf_spelled_source(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shelf = tmp_path / "shelf"
+    (shelf / "packages/any-dev/src/any_dev").mkdir(parents=True)
+    (shelf / "packages/any-dev/src/any_dev/__init__.py").write_text("")
+    (shelf / "packages/any-dev/pyproject.toml").write_text(
+        '[project]\nname = "any-dev"\nversion = "0.1.0"\n[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
+        '[tool.hatch.build.targets.wheel]\npackages = ["src/any_dev"]\n'
+    )
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=shelf, check=True)
+    _git(shelf, "add", "-A")
+    _git(shelf, "commit", "-qm", "any-dev")
+    _git(shelf, "tag", "blueprint-v9")
+    url = shelf.as_uri()
+    monkeypatch.setattr(shelf_sources, "canonical_url", lambda: url)
+    _python_and_vite(repo)
+    repo.write(".config/dev.toml", _SPEC)
+    done = apply.apply(repo.root, _ROW, yes=True, runner=_pinned_uv, env=repo.env)
+    assert done.applied is True, done.message
+    written = tomllib.loads((repo.root / "backend/pyproject.toml").read_text())
+    assert written["tool"]["uv"]["sources"]["any-dev"] == {"git": url, "subdirectory": "packages/any-dev", "tag": "blueprint-v9"}
+    assert shelf_sources.problems(written) == []
+    assert _pinned_uv(["uv", "lock", "--locked", "--directory", "backend"], repo.root) == 0

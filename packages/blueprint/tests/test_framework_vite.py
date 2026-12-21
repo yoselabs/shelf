@@ -57,6 +57,15 @@ def test_the_freshness_row_passes_when_the_gate_rebuilds_into_a_temp_dir_and_fai
     assert _rows(repo)["framework.vite.surface-integrity"][0] in _NOT_PASSING
 
 
+def test_a_vite_config_with_no_outdir_builds_to_the_default_folder_and_the_row_still_judges_the_gate(repo: Repo) -> None:
+    """a2kay's frontend/vite.config.ts sets no `outDir`: the build goes to Vite's default `dist`, which the row accepts."""
+    repo.write("frontend/vite.config.ts", "import { defineConfig } from 'vite';\nexport default defineConfig({ server: {} });\n")
+    repo.write("justfile", _FRESHNESS)
+    assert _rows(repo)["framework.vite.surface-integrity"][0] is Verdict.PASSING
+    repo.write("justfile", "check:\n\tpnpm exec vite build\n")
+    assert _rows(repo)["framework.vite.surface-integrity"][0] in _NOT_PASSING
+
+
 def test_the_hygiene_row_wants_engine_strict_in_the_folders_npmrc(repo: Repo) -> None:
     _vite(repo)
     assert _rows(repo)["framework.vite.project-hygiene"][0] in _NOT_PASSING

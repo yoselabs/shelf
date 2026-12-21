@@ -55,9 +55,10 @@ class Result:
 
 @dataclass(frozen=True)
 class Fix:
-    """Commands to run first; then `edits` (path -> text rewrite, read from disk after the commands), `creates` and `deletes`."""
+    """Commands to run first; then `edits` (path -> text rewrite, read from disk after them), `creates`, `deletes`, then `after`."""
 
     commands: list[list[str]] = field(default_factory=list)
+    after: list[list[str]] = field(default_factory=list)
     edits: dict[str, Callable[[str], str]] = field(default_factory=dict)
     creates: dict[str, str] = field(default_factory=dict)
     deletes: list[str] = field(default_factory=list)
@@ -225,15 +226,28 @@ def _drop_removed_config_keys(ctx: Context) -> Fix | None:
     return Fix(edits=found) if found else None
 
 
+def _pin_as_tag(name: str, tag: str) -> Callable[[str], str]:
+    """`uv add name @ git+url@tag` records the tag as `rev`; the shelf spelling is `tag` (a no-op when the entry is not there yet)."""
+    line = re.compile(rf'^({re.escape(name)} = \{{.*?)\brev = "{re.escape(tag)}"', re.MULTILINE)
+    return lambda text: line.sub(rf'\1tag = "{tag}"', text)
+
+
 def _add_any_dev(ctx: Context) -> Fix | None:
-    """The `any-dev` dev dependency, from the shelf snapshot tag like every shelf source; `uv add` writes both tables and the lock."""
+    """The `any-dev` dev dependency from the shelf snapshot tag, as a PEP 508 direct reference (every uv takes it, `--git` is newer).
+
+    `uv add` writes `rev = "<tag>"`, so the entry is rewritten to the shelf's `tag =` spelling and the lock refreshed after it.
+    """
     pyproject, folder = ctx.py("pyproject.toml"), ctx.py_folder()
     if not (ctx.repo / pyproject).is_file() or dev_session_row.has_dependency(ctx, pyproject):
         return None
-    package = dev_session_row.PACKAGE
+    package, tag = dev_session_row.PACKAGE, shelf_sources.snapshot_tag()
     where = [] if folder == "." else ["--directory", folder]
-    add = ["uv", "add", *where, "--group", "dev", "--git", shelf_sources.canonical_url(), "--tag", shelf_sources.snapshot_tag()]
-    return Fix(commands=[[*add, "--subdirectory", f"packages/{package}", package]])
+    reference = f"{package} @ git+{shelf_sources.canonical_url()}@{tag}#subdirectory=packages/{package}"
+    return Fix(
+        commands=[["uv", "add", *where, "--group", "dev", reference]],
+        edits={pyproject: _pin_as_tag(package, tag)},
+        after=[["uv", "lock", *where]],
+    )
 
 
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
@@ -259,6 +273,7 @@ def _diff(root: Path, fix: Fix) -> str:
         lines.extend(difflib.unified_diff(old.splitlines(), edit(old).splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
     lines += [f"delete: {rel}" for rel in fix.deletes]
     lines += [f"create: {rel}" for rel in fix.creates]
+    lines += [f"then run: {' '.join(c)}" for c in fix.after]
     return "\n".join(lines)
 
 
@@ -278,6 +293,33 @@ def _left_over(root: Path, env: Mapping[str, str]) -> str:
     return "; still to edit by hand: " + ", ".join(lines) if lines else ""
 
 
+def _write_files(root: Path, fix: Fix) -> None:
+    """The fix's edits, creates and deletes."""
+    for rel, edit in fix.edits.items():  # the commands may have changed the file: edit what is on disk now
+        target = root / rel
+        target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
+    for rel, text in fix.creates.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    for rel in fix.deletes:
+        (root / rel).unlink(missing_ok=True)
+
+
+def _first_failure(commands: list[list[str]], runner: Runner, root: Path) -> str:
+    """The first command that exits non-zero, as a line; empty when all pass."""
+    return next((" ".join(argv) for argv in commands if runner(argv, root) != 0), "")
+
+
+def _execute(root: Path, fix: Fix, runner: Runner) -> str:
+    """Run the fix: commands, file changes, `after`. The failure message of the first command that fails, empty when all went through."""
+    failed = _first_failure(fix.commands, runner, root)
+    if failed:
+        return f"`{failed}` failed; nothing else was written"
+    _write_files(root, fix)
+    failed = _first_failure(fix.after, runner, root)
+    return f"`{failed}` failed after the files were written" if failed else ""
+
+
 def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner = _run_command) -> Result:
     """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
     if row_id not in _FIXES:
@@ -292,17 +334,9 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     diff = _diff(root, fix)
     if not yes:
         return Result(applied=False, diff=diff, message="dry run: nothing written; rerun with --yes to apply")
-    for argv in fix.commands:
-        if runner(argv, root) != 0:
-            return Result(applied=False, diff=diff, message=f"`{' '.join(argv)}` failed; nothing else was written")
-    for rel, edit in fix.edits.items():  # the commands may have changed the file: edit what is on disk now
-        target = root / rel
-        target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
-    for rel, text in fix.creates.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(text, encoding="utf-8")
-    for rel in fix.deletes:
-        (root / rel).unlink(missing_ok=True)
+    failure = _execute(root, fix, runner)
+    if failure:
+        return Result(applied=False, diff=diff, message=failure)
     return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
 
 
