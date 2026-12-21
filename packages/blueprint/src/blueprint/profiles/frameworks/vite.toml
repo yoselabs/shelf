@@ -21,7 +21,7 @@ role = "surface-integrity"
 tool = """a committed build cannot go stale: when build.outDir is a committed folder (e.g. ../src/app/web/static, served by the Python app), the gate rebuilds into a temp dir and diffs it against the committed folder. \
 Judged by the gate running `vite build --emptyOutDir` (the flag a rebuild into another folder needs). A repo whose build folder is ignored, not committed, waives this row with an [[override]]"""
 install = """declare the committed build folder in the module: `[[module]] path = "<node folder>" stack = "node" build = "<folder, relative to the repo root>"` in .config/blueprint.toml, then `blueprint gate render` writes the `build-check` step: a rebuild with `vite build --outDir <temp> --emptyOutDir` diffed against that folder (and its inputs include the folder, so a hand edit of the committed build starts it). The folder is declared, never parsed from vite.config"""
-config = [{ path = "{root}/vite.config.*", contains = "outDir" }]
+config = [{ path = "{root}/vite.config.*" }]  # no `outDir` is the Vite default (`dist`), judged like any other
 gate = "--emptyOutDir"
 
 [[role]]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.3
+
+- Fixes found by applying 0.45.2 to a2kay:
+  - The `dev.session-declared` fix (shelf-nbmm.212) failed on a2kay's pinned uv 0.13.0 ("unexpected argument '--git'"). It now runs `uv add --group dev "any-dev @ git+<shelf url>@<snapshot tag>#subdirectory=packages/any-dev"`, a PEP 508 direct reference every uv takes; uv records the tag as `rev`, so the entry is rewritten to the shelf spelling `tag = "..."` and `uv lock` runs after (a new `after` step of a fix). The test runs the fix with uv 0.13.0 against a local git fixture and checks the source with `stack.shelf-sources` and `uv lock --locked`.
+  - `framework.vite.surface-integrity` (shelf-nbmm.213) no longer demands `outDir` in the vite config: a config with none builds into Vite's default `dist`, and the row judges only the gate's `--emptyOutDir` rebuild.
+- Corpus finding: no row moved from passing to failing. `framework.vite.surface-integrity` moves from not set up to failing on eight repos with a vite config that has no `outDir` (their gate has no `--emptyOutDir` rebuild); a real gap now reported.
+
 ## 0.45.2
 
 - `dev.session-declared` (and its `any-dev` fix, shelf-nbmm.209) never fired on a2kay (shelf-nbmm.211): a declared `[profile.frameworks]` (a2kay's `mcp = "backend"`) replaced framework detection wholesale, so the Vite module in `frontend` was never seen and the row was "not applicable". A declared framework now wins over detection of that framework only; every other framework is still detected. The 0.45.1 test passed because its fixture declared nothing.
