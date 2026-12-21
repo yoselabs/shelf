@@ -27,6 +27,9 @@ _TOOLS = {
     install) [ -f "$STUB_TRUSTED" ] || exit 1; touch "$STUB_INSTALLED" ;;
 esac""",
     "uv": '[ -f "$STUB_INSTALLED" ] || exit 1',
+    "pnpm": """[ -f "$STUB_INSTALLED" ] || exit 1
+echo "pnpm in ${PWD##*/}" >> "$STUB_LOG"
+""",
     "prek": """[ -f "$STUB_INSTALLED" ] || exit 1
 mkdir -p "$(git rev-parse --git-path hooks)"
 : > "$(git rev-parse --git-path hooks/pre-commit)"
@@ -95,6 +98,35 @@ def test_a_fresh_workspace_is_made_ready_in_order_with_timed_stages(ws: Workspac
     for stage in ("mise install", "uv sync", "bd bootstrap", "prek install"):
         assert f"workspace-init: {stage} ok " in done.stderr
     assert oct((ws.repo.root / ".beads").stat().st_mode & 0o777) == "0o700"
+
+
+def test_a_node_folder_with_a_lockfile_gets_its_frozen_install_after_the_stack_sync(ws: Workspace) -> None:
+    ws.repo.write("ui/pnpm-lock.yaml", "lock\n")
+    ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
+    done = ws.init()
+    assert done.returncode == 0, done.stderr
+    calls = ws.calls()
+    assert "pnpm install --frozen-lockfile" in calls
+    assert calls.index("pnpm in ui") == calls.index("pnpm install --frozen-lockfile") + 1
+    assert calls.index("uv sync --locked") < calls.index("pnpm install --frozen-lockfile")
+    assert "workspace-init: pnpm install ui ok " in done.stderr
+    ws.repo.write("ui/pnpm-lock.yaml", "newer\n")
+    before = len(ws.calls())
+    assert ws.init().returncode == 0
+    assert len(ws.calls()) > before
+
+
+def test_a_node_folder_without_a_lockfile_is_left_alone(ws: Workspace) -> None:
+    ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
+    assert ws.init().returncode == 0
+    assert not any(c.startswith("pnpm") for c in ws.calls())
+
+
+def test_the_rendered_script_names_the_declared_node_folders(repo: Repo) -> None:
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\n')
+    repo.write("ui/pnpm-lock.yaml", "lock\n")
+    assert render.parts(repo.root)[workspace_init.PATH] == workspace_init.render(".", ("ui",))
 
 
 def test_a_second_run_changes_nothing_and_a_changed_lock_runs_again(ws: Workspace) -> None:

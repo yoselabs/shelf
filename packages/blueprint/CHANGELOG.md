@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixes found by the a2kay upgrade to 0.45.0:
+  - `dev.session-declared` has a fix `apply` runs for the dependency half (shelf-nbmm.209): `uv add --group dev --git <shelf> --tag <snapshot tag> --subdirectory packages/any-dev any-dev` in the Python folder, so the source is spelled like every shelf source and `uv` writes the lock. A repo that holds the dependency gets no fix, so a second apply writes nothing. The spec itself stays the owner's.
+  - A node module's fresh clone gets its packages (shelf-nbmm.210): the rendered `workspace-init` runs `pnpm install --frozen-lockfile` in each declared node folder that has a `pnpm-lock.yaml` (stage `pnpm install <folder>`, lockfile and manifest in the marker), and the apply's clean-clone verification runs the same command before the gate. Both use the gate's own install command (`node_gate.INSTALL`), so a clone no longer depends on a step's recipe having installed first. Re-render (`blueprint gate render`) to pick up the script.
+
 ## 0.45.0
 
 - The dev session (`any-dev`, `.config/dev.toml`) gets blueprint's half (shelf-81y4.14): a repo that declares the spec renders the `dev` recipe into `.config/blueprint/dev.just` (`just dev` starts the session and prints the urls, `just dev stop|status|restart|logs|open` follow; the recipe runs `any_dev` in the Python module's environment) and one line into the AGENTS block ("Run the app: `just dev up` ..."; the any-knowledge template has a `{{dev_line}}` slot that renders to nothing without a spec). Blueprint never runs the servers.

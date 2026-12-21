@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from blueprint.model import Context
 
 ID = "dev.session-declared"
-_PACKAGE = "any-dev"
+PACKAGE = "any-dev"
 _PYTHON_STACKS = frozenset({"python-uv", "python"})
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _DRAFT = """write {spec} with one service per module (the backend's entry command is yours to fill in):
@@ -38,8 +38,8 @@ command = ["pnpm", "exec", "vite", "--host", "127.0.0.1", "--port", "{{port}}", 
 needs = ["api"]
 primary = true"""
 _DEPENDENCY = (
-    f"add `{_PACKAGE}` to the `dev` dependency group of {{pyproject}} and a `[tool.uv.sources]` git entry for it at the shelf snapshot tag "
-    "(`uv run blueprint apply` spells the source), then `uv lock`"
+    f"add `{PACKAGE}` to the `dev` dependency group of {{pyproject}} and a `[tool.uv.sources]` git entry for it at the shelf snapshot tag "
+    "(`uv run blueprint apply` runs `uv add`), then `uv lock`"
 )
 
 
@@ -54,13 +54,13 @@ def _services(ctx: Context) -> list[dict[str, object]]:
     return [s for s in raw if isinstance(s, dict)] if isinstance(raw, list) else []
 
 
-def _has_dependency(ctx: Context, pyproject: str) -> bool:
+def has_dependency(ctx: Context, pyproject: str) -> bool:
     data = ctx.toml(pyproject)
     group = toml_table(data, "dependency-groups").get("dev")
     specs = [g for g in group if isinstance(g, str)] if isinstance(group, list) else []
     names = [m.group(0).lower().replace("_", "-").replace(".", "-") for g in specs if (m := _NAME.match(g))]
-    source = toml_table(data, "tool", "uv", "sources").get(_PACKAGE)
-    return _PACKAGE in names and isinstance(source, dict) and "git" in source
+    source = toml_table(data, "tool", "uv", "sources").get(PACKAGE)
+    return PACKAGE in names and isinstance(source, dict) and "git" in source
 
 
 @check(
@@ -85,10 +85,10 @@ def judge(ctx: Context) -> Finding:
         problems += [f"{dev_session.SPEC} has no service in {folder}" for folder in missing]
         if problems:
             fixes.append(f"add a `[[service]]` with `cwd` in each module named, to {dev_session.SPEC}")
-    if not _has_dependency(ctx, pyproject):
-        problems.append(f"`{_PACKAGE}` is not in the dev dependency group of {pyproject} with a git source")
+    if not has_dependency(ctx, pyproject):
+        problems.append(f"`{PACKAGE}` is not in the dev dependency group of {pyproject} with a git source")
         fixes.append(_DEPENDENCY.format(pyproject=pyproject))
     if not problems:
         where = ", ".join((python, *vite))
-        return passing(f"{dev_session.SPEC} has a service in {where}; {_PACKAGE} is a dev dependency{PROVISIONAL_NOTE}")
+        return passing(f"{dev_session.SPEC} has a service in {where}; {PACKAGE} is a dev dependency{PROVISIONAL_NOTE}")
     return provisional_finding(STATUS, failing("; ".join(problems), "\n".join(fixes)))

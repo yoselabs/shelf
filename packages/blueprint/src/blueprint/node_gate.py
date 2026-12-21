@@ -98,6 +98,11 @@ def node_folders(repo: Path) -> list[str]:
     return sorted(m.path for m in load_state(repo).modules if m.stack == "node")
 
 
+def install_folders(repo: Path) -> list[str]:
+    """The declared node folders that hold a lockfile: where a fresh clone runs `INSTALL` before any step (the recipes' own install)."""
+    return [f for f in node_folders(repo) if (repo / f / LOCKFILE).is_file()]
+
+
 def plan(repo: Path) -> NodePlan | None:
     """The node steps for this repo, or None when no node folder has a lockfile or a configured tool."""
     for folder in node_folders(repo):

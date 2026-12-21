@@ -41,10 +41,14 @@ for candidate in .config/mise.lock mise.lock; do
     [ -f "$candidate" ] && lock=$candidate && break
 done
 uv_folder='.'
+node_folders=''  # the declared node folders: each with a pnpm-lock.yaml gets the install below
 
 # The marker lives in this worktree's own git dir: never committed, never shared with a sibling worktree.
 marker=$(git rev-parse --git-path blueprint-workspace-init)
 inputs=".config/blueprint/workspace-init $mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
+for folder in $node_folders; do
+    inputs="$inputs $folder/pnpm-lock.yaml $folder/package.json"
+done
 stamp=$(for f in $inputs; do [ -f "$f" ] && cat "$f"; done | cksum)
 bead_db=0
 [ -d .beads/embeddeddolt ] && bead_db=1
@@ -90,6 +94,14 @@ fi
 if [ -f "$uv_folder/uv.lock" ]; then
     stage "uv sync" sh -c 'cd "$1" && uv sync --locked' sh "$uv_folder"
 fi
+
+# 3b. The node packages, from the frozen lockfile, the one command the gate's own install recipe runs: a fresh clone has none, and
+# every node step (lint, types, test) needs them. The recipe finds node_modules there and skips its own install.
+for folder in $node_folders; do
+    if [ -f "$folder/pnpm-lock.yaml" ]; then
+        stage "pnpm install $folder" sh -c 'cd "$1" && $2' sh "$folder" "pnpm install --frozen-lockfile"
+    fi
+done
 
 # 4. The backlog: bd refuses a .beads folder others can read, and its database is pulled from refs/dolt/data, not cloned.
 if [ -f .beads/config.yaml ]; then

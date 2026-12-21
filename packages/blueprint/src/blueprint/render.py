@@ -222,7 +222,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
     if workspace_init.wanted(repo, py_folder):  # after the folder rewrite: the script is no recipe
-        rendered[workspace_init.PATH] = workspace_init.render(py_folder)
+        rendered[workspace_init.PATH] = workspace_init.render(py_folder, node_gate.install_folders(repo))
     if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered_header.just_parts(rendered)

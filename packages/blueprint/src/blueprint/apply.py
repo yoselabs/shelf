@@ -15,8 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import config, config_removed, hidden_files_fix, hook_config, readonly_allowlist, workspace_init
+from blueprint import config, config_removed, hidden_files_fix, hook_config, readonly_allowlist, shelf_sources, workspace_init
 from blueprint.concerns.agents import allowlist
+from blueprint.concerns.dev import session as dev_session_row
 from blueprint.concerns.gate import gate_check_managed
 from blueprint.concerns.git_hooks import gate_hooks, hooks
 from blueprint.concerns.stacks import shelf_renamed_imports
@@ -224,7 +225,19 @@ def _drop_removed_config_keys(ctx: Context) -> Fix | None:
     return Fix(edits=found) if found else None
 
 
+def _add_any_dev(ctx: Context) -> Fix | None:
+    """The `any-dev` dev dependency, from the shelf snapshot tag like every shelf source; `uv add` writes both tables and the lock."""
+    pyproject, folder = ctx.py("pyproject.toml"), ctx.py_folder()
+    if not (ctx.repo / pyproject).is_file() or dev_session_row.has_dependency(ctx, pyproject):
+        return None
+    package = dev_session_row.PACKAGE
+    where = [] if folder == "." else ["--directory", folder]
+    add = ["uv", "add", *where, "--group", "dev", "--git", shelf_sources.canonical_url(), "--tag", shelf_sources.snapshot_tag()]
+    return Fix(commands=[[*add, "--subdirectory", f"packages/{package}", package]])
+
+
 _FIXES: dict[str, Callable[[Context], Fix | None]] = {
+    "dev.session-declared": _add_any_dev,
     "stack.hidden-files": _widen_lint_coverage,
     "stack.removed-config-keys": _drop_removed_config_keys,
     "tools.prek-only": _replace_with_prek,
