@@ -1,7 +1,7 @@
 ---
 id: 0043
 title: A repo is one service at its root or many services at paths; each is judged on its own
-statement: One stack is the repo root; several stacks each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/ with tests beside it), at most 25 files a folder, a file warns at 500 lines and fails at 800.
+statement: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), at most 25 files a folder, a file warns at 500 lines, fails at 800.
 concerns: [gate, stack]
 status: accepted
 decided_by: owner
