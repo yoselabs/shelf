@@ -31,7 +31,7 @@ the file holds the reasons, the rejected options and the history.
 - [0034](0034-repo-layout.md) **Repo layout: one code base at the root, two in backend/ and frontend/**: One code base stays at the repo root; two live in backend/ and frontend/, the root holding repo-level files only; a workspace needs a second package; the stacks' contract is a committed file.
 - [0035](0035-tool-config-lives-in-dot-config.md) **Tool config lives in .config/, caches in .cache/, deploy files in deploy/**: Tool config leaves the repo root for .config/, caches for .cache/, deploy files for deploy/, unless the tool cannot, moving breaks it, or it is an IDE or ecosystem file.
 - [0036](0036-the-project-is-the-unit-config-and-logs-are-scoped-by.md) **The project (a folder with its own manifest) is the unit config and gate logs are scoped by**: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`, a run from a project folder judges only it.
-- [0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) **A repo is one service at its root or many services at paths; each is judged on its own**: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), at most 25 files a folder, a file warns at 500 lines, fails at 800.
+- [0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) **A repo is one service at its root or many services at paths; each is judged on its own**: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), at most 25 files a folder, warn at 500 lines, fail at 800.
 
 ## knowledge
 
