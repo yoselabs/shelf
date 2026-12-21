@@ -184,7 +184,7 @@ where = "packages/mcp-bridge/pyproject.toml:11"   # the evidence it rejects; mat
 decided_by = "agent"
 reason = "a client library, not a server"
 
-[profile.frameworks]      # overrides detection: framework -> its folder
+[profile.frameworks]      # framework -> its folder; wins over detection of that framework only, the rest is still detected
 godot = "src/Game.Godot"
 
 [settings]
