@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `dev.session-declared` (and its `any-dev` fix, shelf-nbmm.209) never fired on a2kay (shelf-nbmm.211): a declared `[profile.frameworks]` (a2kay's `mcp = "backend"`) replaced framework detection wholesale, so the Vite module in `frontend` was never seen and the row was "not applicable". A declared framework now wins over detection of that framework only; every other framework is still detected. The 0.45.1 test passed because its fixture declared nothing.
+
 ## 0.45.1
 
 - Fixes found by the a2kay upgrade to 0.45.0:

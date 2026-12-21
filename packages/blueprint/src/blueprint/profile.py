@@ -471,6 +471,15 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
     )
 
 
+def _merged_frameworks(declared: dict[str, str], detected: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """A declared framework wins over detection of the same name; a framework the repo did not declare is still detected.
+
+    Declaring `mcp = "backend"` says where the server is, not that the repo has no Vite module: dropping every detected
+    framework made a repo with one declaration invisible to the rows of the others (`dev.session-declared`, shelf-nbmm.211).
+    """
+    return (*declared.items(), *((name, root) for name, root in detected if name not in declared))
+
+
 def manifest_profile(repo: Path, state: State) -> Profile:
     """`detect` before the facts: the kind, stacks and frameworks the manifests and the state give, without the fact scan (the costly part).
 
@@ -493,7 +502,7 @@ def manifest_profile(repo: Path, state: State) -> Profile:
         traits=declared.traits,
         stacks=declared_stacks or tuple(found),
         tracker="beads" if (repo / ".beads").is_dir() else (declared.tracker or None),
-        frameworks=tuple(declared.frameworks.items()) or detect_frameworks(repo, skip, kind=kind),
+        frameworks=_merged_frameworks(declared.frameworks, detect_frameworks(repo, skip, kind=kind)),
         stack_files=stack_files,
         # A declared stack still has its manifest folder: the rows judge it there, not at ./ (shelf-nbmm.73).
         stack_roots=manifest_roots(detected),
