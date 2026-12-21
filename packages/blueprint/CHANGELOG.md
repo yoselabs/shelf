@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.45.2
 
 - `dev.session-declared` (and its `any-dev` fix, shelf-nbmm.209) never fired on a2kay (shelf-nbmm.211): a declared `[profile.frameworks]` (a2kay's `mcp = "backend"`) replaced framework detection wholesale, so the Vite module in `frontend` was never seen and the row was "not applicable". A declared framework now wins over detection of that framework only; every other framework is still detected. The 0.45.1 test passed because its fixture declared nothing.
+- Corpus finding: `stack.shelf-sources` moves from not checked to failing on a2kay, a2web and homelab (no passing row turned failing); a real gap those repos now report.
 
 ## 0.45.1
 
