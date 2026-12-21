@@ -5,6 +5,7 @@
 - Fixes found by the a2kay upgrade to 0.45.0:
   - `dev.session-declared` has a fix `apply` runs for the dependency half (shelf-nbmm.209): `uv add --group dev --git <shelf> --tag <snapshot tag> --subdirectory packages/any-dev any-dev` in the Python folder, so the source is spelled like every shelf source and `uv` writes the lock. A repo that holds the dependency gets no fix, so a second apply writes nothing. The spec itself stays the owner's.
   - A node module's fresh clone gets its packages (shelf-nbmm.210): the rendered `workspace-init` runs `pnpm install --frozen-lockfile` in each declared node folder that has a `pnpm-lock.yaml` (stage `pnpm install <folder>`, lockfile and manifest in the marker), and the apply's clean-clone verification runs the same command before the gate. Both use the gate's own install command (`node_gate.INSTALL`), so a clone no longer depends on a step's recipe having installed first. Re-render (`blueprint gate render`) to pick up the script.
+- `stack.shelf-sources` now reports a real gap in a2kay, a2web and homelab (their shelf sources are on mixed tags); corpus_diff showed it moving from not checked to failing. The remedy is the bare `blueprint` upgrade plan.
 
 ## 0.45.0
 
