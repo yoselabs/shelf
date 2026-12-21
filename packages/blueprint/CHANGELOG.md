@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.45.1
 
 - Fixes found by the a2kay upgrade to 0.45.0:
   - `dev.session-declared` has a fix `apply` runs for the dependency half (shelf-nbmm.209): `uv add --group dev --git <shelf> --tag <snapshot tag> --subdirectory packages/any-dev any-dev` in the Python folder, so the source is spelled like every shelf source and `uv` writes the lock. A repo that holds the dependency gets no fix, so a second apply writes nothing. The spec itself stays the owner's.
