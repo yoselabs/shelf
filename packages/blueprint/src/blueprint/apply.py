@@ -310,7 +310,7 @@ def _first_failure(commands: list[list[str]], runner: Runner, root: Path) -> str
     return next((" ".join(argv) for argv in commands if runner(argv, root) != 0), "")
 
 
-def _execute(root: Path, fix: Fix, runner: Runner) -> str:
+def _execute_fix(root: Path, fix: Fix, runner: Runner) -> str:
     """Run the fix: commands, file changes, `after`. The failure message of the first command that fails, empty when all went through."""
     failed = _first_failure(fix.commands, runner, root)
     if failed:
@@ -334,7 +334,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     diff = _diff(root, fix)
     if not yes:
         return Result(applied=False, diff=diff, message="dry run: nothing written; rerun with --yes to apply")
-    failure = _execute(root, fix, runner)
+    failure = _execute_fix(root, fix, runner)
     if failure:
         return Result(applied=False, diff=diff, message=failure)
     return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
