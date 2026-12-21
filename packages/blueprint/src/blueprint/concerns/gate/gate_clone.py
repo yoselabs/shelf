@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import audit_clone, gate_graph
+from blueprint import audit_clone, gate_graph, node_gate
 from blueprint.concerns.gate.gate_lfs import LFS_PACKAGE, uses_lfs
 from blueprint.model import (
     Context,
@@ -237,6 +237,8 @@ def _step_fix(argv: tuple[str, ...]) -> str:
             "on the "
             "transport, `sync.remote` in .beads/config.yaml may name ssh on an https-only machine or the reverse"
         )
+    if argv[0] == "pnpm":
+        return "run `pnpm install --frozen-lockfile` in the node folder of a new clone: the lockfile must match its package.json"
     return "make the documented after-clone steps work on a new clone"
 
 
@@ -275,9 +277,12 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
         "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"),
         "MISE_SYSTEM_CONFIG_FILE": NO_SYSTEM_MISE_CONFIG,
     }
-    for marker, argv in _FRESH_CLONE_STEPS:
-        # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034).
-        folder = clone / (python_folder(clone) or ".") if marker == uv_tool.LOCK else clone
+    node = tuple(node_gate.INSTALL.split())
+    # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034). A node folder's
+    # frozen install comes after the uv sync, in its folder: the same command the workspace init and the gate's install recipe run.
+    steps = [(m, a, clone / (python_folder(clone) or ".") if m == uv_tool.LOCK else clone) for m, a in _FRESH_CLONE_STEPS]
+    steps += [(node_gate.LOCKFILE, node, clone / f) for f in node_gate.install_folders(clone)]
+    for marker, argv, folder in steps:
         if not (folder / marker).is_file() and not (folder / ".config" / marker).is_file():
             continue
         with timings.stage(" ".join(argv[:2])) as stage:

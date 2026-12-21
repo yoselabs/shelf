@@ -267,6 +267,32 @@ def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> N
     assert calls[:3] == ["mise trust --yes .", "mise install --locked", "bd bootstrap --yes"]
 
 
+def test_clean_clone_installs_the_node_packages_the_way_the_repo_does_before_the_gate(repo: Repo) -> None:
+    # a consumer: the fresh snapshot had no `pnpm install`, so a node module's steps failed on missing packages.
+    repo.write("justfile", "check:\n\ttest -f calls.log || true\n")
+    repo.write("ui/pnpm-lock.yaml", "lock\n")
+    repo.write(".config/blueprint.toml", '[settings]\nclean-clone-seconds = 60\n\n[[module]]\npath = "ui"\nstack = "node"\n')
+    repo.commit()
+    log = repo.bin_dir / "calls.log"
+    (repo.bin_dir / "pnpm").write_text(f'#!/bin/sh\necho "pnpm $* in ${{PWD##*/}}" >> "{log}"\nexit 0\n')
+    (repo.bin_dir / "pnpm").chmod(0o755)
+    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
+    assert log.read_text().splitlines() == ["pnpm install --frozen-lockfile in ui"]
+
+
+def test_clean_clone_names_a_node_install_that_failed(repo: Repo) -> None:
+    repo.write("justfile", "check:\n\ttrue\n")
+    repo.write("ui/pnpm-lock.yaml", "lock\n")
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\n')
+    repo.commit()
+    (repo.bin_dir / "pnpm").write_text("#!/bin/sh\necho 'ERR_PNPM_OUTDATED_LOCKFILE' >&2\nexit 1\n")
+    (repo.bin_dir / "pnpm").chmod(0o755)
+    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.FAILING
+    assert "pnpm install --frozen-lockfile" in evidence
+    assert "ERR_PNPM_OUTDATED_LOCKFILE" in evidence
+
+
 def test_clean_clone_trusts_only_its_own_throwaway_clone_never_the_owners_checkout(repo: Repo) -> None:
     # shelf-nbmm.3: `mise trust` here trusts committed content copied to a temp dir; the owner's real checkout stays untrusted.
     repo.write("justfile", "check:\n\ttrue\n")
