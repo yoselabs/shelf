@@ -1,11 +1,11 @@
 ---
 id: 0042
 title: Blueprint installs the standard and restructures every repo to one shape
-statement: Blueprint enforces one shape on every repo: a missing tool is installed, a foreign one replaced, a stray file removed. An exception needs the owner's yes and an expiry or a named rule.
+statement: Blueprint enforces one shape: a missing tool is installed, a foreign one replaced. A declared repo fact or shrink-only baseline is no exception; a disagreement with the standard is, owner-only.
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
-updated: 2026-12-18
+updated: 2026-12-22
 distilled_into: N/A — direction; each rule becomes audit rows and remediation, tracked as beads under shelf-nbmm
 ---
 
@@ -19,6 +19,7 @@ distilled_into: N/A — direction; each rule becomes audit rows and remediation,
 - **Enforcement is capital-E.** Adopting a Blueprint version on a repo, one that had Blueprint or not, restructures the repo to the standard unless the change is crazy expensive, dangerous or makes no sense.
 - **Every exception is the owner's.** An exception is confirmed by the owner each time (an agent never grants one), carries a reason and an expiry, or becomes a named rule in the standard when the case is lasting. The `[[tool.blueprint.waivers]]` 90-day ceiling (ADR 0018) stays.
 - **A ratchet baseline is such an exception.** A `[[ratchet]]` only shrinks; `baseline = true` freezes today's count of an unfixed backlog, so it carries `until`, `decided_by = "owner"` and `confirmed_on` (an agent never writes them). Both the `gate.ratchets` row and `blueprint gate ratchet` refuse a baseline missing one or past its `until`.
+- **A declared fact is not an exception.** A fact about a repo's shape (a fixture folder, committed build output) and a shrink-only ratchet baseline are not exceptions: an agent may write them and a row checks they are true. Only a disagreement with the standard is an override, and only the owner grants it.
 
 Why: owner 2026-12-16 ("not an option that a node project has no coverage tool... it's a duty of Blueprint"; "all projects should look the same, except composed of multiple pieces"; "every exception confirmed by the user").
 
@@ -32,3 +33,4 @@ Why: owner 2026-12-16 ("not an option that a node project has no coverage tool..
 
 - 2026-12-16: decided by the owner while closing shelf-nbmm.7. Rows and remediations that do not yet meet it are tracked as beads.
 - 2026-12-18: the ratchet baseline named as an exception (shelf-nbmm.134, .137).
+- 2026-12-22: owner ruling ("Yes to all four"): a declared repo fact and a shrink-only ratchet baseline are not exceptions; an agent may write them and a row checks they are true. Only a disagreement with the standard is an override, owner-only. The 2026-12-18 bullet naming a baseline an exception, and the rows enforcing it, are not changed here.

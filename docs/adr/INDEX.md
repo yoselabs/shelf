@@ -31,7 +31,7 @@ the file holds the reasons, the rejected options and the history.
 - [0034](0034-repo-layout.md) **Repo layout: one code base at the root, two in backend/ and frontend/**: One code base stays at the repo root; two live in backend/ and frontend/, the root holding repo-level files only; a workspace needs a second package; the stacks' contract is a committed file.
 - [0035](0035-tool-config-lives-in-dot-config.md) **Tool config lives in .config/, caches in .cache/, deploy files in deploy/**: Tool config leaves the repo root for .config/, caches for .cache/, deploy files for deploy/, unless the tool cannot, moving breaks it, or it is an IDE or ecosystem file.
 - [0036](0036-the-project-is-the-unit-config-and-logs-are-scoped-by.md) **The project (a folder with its own manifest) is the unit config and gate logs are scoped by**: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`, a run from a project folder judges only it.
-- [0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) **A repo is one service at its root or many services at paths; each is judged on its own**: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), at most 25 files a folder, warn at 500 lines, fail at 800.
+- [0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) **A repo is one service at its root or many services at paths; each is judged on its own**: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), 25 files a folder, 500/800 lines, as a shrink-only ratchet.
 
 ## knowledge
 
@@ -56,7 +56,7 @@ the file holds the reasons, the rejected options and the history.
 - [0026](0026-checkpoints-follow-facts.md) **checkpoints follow facts about the repo, never its size; one override format**: Checkpoints apply because of facts (technology, surface, trait, what happens to a file), never file counts; the agent classifies the rest; every exception is one override. Amended 2026-11-28.
 - [0038](0038-no-written-any-in-the-shelf.md) **No written Any in the shelf; pyrefly explicit-any is an error**: No shelf code or test writes `Any`. pyrefly `explicit-any = error` holds everywhere; a place that truly cannot be typed carries `# pyrefly: ignore[explicit-any]  # boundary: <reason>`.
 - [0041](0041-base-ui-is-the-component-engine.md) **Base UI is the engine under every node UI; we promote it**: Every node code base builds its components on Base UI. shadcn on Base UI is fine; Radix primitives get a promote-Base-UI warning (tools.base-ui), accepted mid-migration by an expiring waiver.
-- [0042](0042-blueprint-installs-the-standard-and-restructures-to-it.md) **Blueprint installs the standard and restructures every repo to one shape**: Blueprint enforces one shape on every repo: a missing tool is installed, a foreign one replaced, a stray file removed. An exception needs the owner's yes and an expiry or a named rule.
+- [0042](0042-blueprint-installs-the-standard-and-restructures-to-it.md) **Blueprint installs the standard and restructures every repo to one shape**: Blueprint enforces one shape: a missing tool is installed, a foreign one replaced. A declared repo fact or shrink-only baseline is no exception; a disagreement with the standard is, owner-only.
 
 ## workflow
 

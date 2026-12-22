@@ -61,3 +61,4 @@ someone ran the audit.
 - 2026-11-28: rewritten (owner: the list is dead weight next to the pin). a2kay audit: no list, 54 KB of stale
   narrative reports, two new rows that warned for weeks. Reviewers (Opus, Fable) judged the missing clock a defect.
   The list and the 🆕 state go; waivers with an expiry replace them (shelf-86uh).
+- 2026-12-22: owner ruling ("Yes to all four"): yes, the engine may leave the consumer's dependency lock, conditional on the spike (shelf-nbmm.221.3: green `just check` in a fresh untrusted clone, and the app's lock unchanged by a tooling bump). The decision text changes when the spike is green.

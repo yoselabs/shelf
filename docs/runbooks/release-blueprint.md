@@ -5,8 +5,8 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
 1. `just check-all` green on main's tip.
 2. `python3 -I tools/corpus_diff/corpus_diff.py` (base: the newest `blueprint-v*` tag, head: the working tree). It prints only the rows whose verdict
    moved, per repository of `.config/corpus-diff/corpus.toml`. Read every `passing -> failing`: each one is either a real gap the release now reports
-   (say so in the CHANGELOG) or a false positive (fix the row first). A new row warns until the next audit (ADR 0018); one that fails
-   here as a hard fail is a bug.
+   (say so in the CHANGELOG) or a false positive (fix the row first). A new row fails a repo from its next pin bump (ADR 0018: the pin is the rollout, no warn state exists); say so in the CHANGELOG. One that fails
+   here as a hard fail on a pinned consumer is a bug.
 3. `python3 -I tools/consumer_smoke/consumer_smoke.py`: a throwaway worktree of a2kay's `origin/main` with its shelf sources pointed at this tree,
    then `blueprint gate test` (collect only) and `blueprint check` there; one line per command with its exit code. **A non-zero exit stops the
    tag**, and the failing or not-set-up rows are printed first, before the exit line.
@@ -38,4 +38,5 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
    version (first parent, the merge commit), makes the annotated tag `NAME-vX.Y.Z` there, checks it as the tag-only push does, skips a
    package already tagged on origin, refuses on a tree with uncommitted tracked changes, and prints `git push origin NAME-vX.Y.Z`; it never pushes.
    An untagged merge otherwise blocks every later, unrelated gate through `tag-check`, whose failure line names this command.
-7. Adoption by repositories is a separate step, with the diff from 2 as its list.
+7. **Replay record (owner-ruled 2026-12-22): no blueprint tag without a green one.** Replay = the candidate ref applied to fda, ogy and a2kay: plan, `apply --approve`, plan empty, `just check` green. A deviation is a flag written into the record. The replay record (shelf-nbmm.221.1, not built yet: until it exists a release records each deviation in the CHANGELOG). Do this before step 6 tags.
+8. Adoption by repositories is a separate step, with the diff from 2 as its list.
