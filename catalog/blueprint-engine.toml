@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "blueprint-engine"
+kind = "tool"
+tier = "T1"
+release = "blueprint-engine-v0.1.0"
+capability = "Pin the whole blueprint engine with one rev — a meta-package with no code whose dependencies are the full closure the engine runs (blueprint, gate-runner, gate-runner-python, any-knowledge and the shelf packages they use), so a consumer's engine project declares one dependency and one git source instead of one source line per package."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "From docs/missions/blueprint-next/spike-engine-out-of-lock-2026-12-22.md (migration bead 3). A test keeps the dependency set equal to the closure of the engine packages and covering every workspace package they import, run with -m or locate with find_spec. Born candidate."
