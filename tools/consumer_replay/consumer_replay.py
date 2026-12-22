@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -246,6 +247,12 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     return {"steps": steps, "flags": flags}
 
 
+def trusted_paths(tree: Path, found: Candidate) -> str:
+    """The mise-trusted paths: the throwaway tree and the scratch candidate clone, nothing else. Untrusted, mise shims refuse; with the
+    clone untrusted the pinned render (which runs from it) writes other bytes than the receipt recorded, and the apply fails."""
+    return os.pathsep.join((str(tree.resolve()), str(found.path.resolve())))
+
+
 def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     repo = root / consumer.name
     if not (repo / ".git").exists():
@@ -255,7 +262,7 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         tree = Path(tmp) / "tree"
         consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
-            trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": str(tree.resolve())}  # this throwaway tree only; untrusted, mise shims refuse
+            trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": trusted_paths(tree, found)}
             return _replay_tree(tree, consumer, found, commands, trusted)
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)

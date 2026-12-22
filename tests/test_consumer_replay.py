@@ -16,7 +16,7 @@ ENGINE = """\
 import os, pathlib, re, sys
 mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
-if mode == "needs-trust" and os.environ.get("MISE_TRUSTED_CONFIG_PATHS") != str(pathlib.Path.cwd().resolve()):
+if mode == "needs-trust" and str(pathlib.Path.cwd().resolve()) not in os.environ.get("MISE_TRUSTED_CONFIG_PATHS", "").split(os.pathsep):
     sys.exit("mise ERROR: config is not trusted")
 if mode == "apply-fails" and args[0] == "apply":
     print(*(f"line {n}" for n in range(60)), sep="\\n")
@@ -158,6 +158,12 @@ def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(
     assert argv[-1] == "blueprint"
     fresh = {argv[i + 1] for i, word in enumerate(argv) if word == "--reinstall-package"}  # never a cached build of the same version
     assert {"blueprint", "any-knowledge"} <= fresh
+
+
+def test_mise_trusts_the_throwaway_tree_and_the_candidate_clone_only(tmp_path: Path):
+    found = cr.Candidate(tmp_path / "clone", "sha", "1.0.0", "blueprint-v1.0.0")
+    trusted = cr.trusted_paths(tmp_path / "tree", found).split(os.pathsep)
+    assert trusted == [str((tmp_path / "tree").resolve()), str((tmp_path / "clone").resolve())]
 
 
 def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path):
