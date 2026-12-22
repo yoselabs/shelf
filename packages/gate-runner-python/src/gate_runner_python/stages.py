@@ -8,7 +8,6 @@ that is not a failure. A repo declares the `serial` and `quarantine` markers its
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +20,7 @@ from gate_runner.plan import workers as plan_workers
 from stream_proc import run as run_process
 
 from gate_runner_python.lanes_plugin import PREFIX
+from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -82,15 +82,11 @@ def _read(path: str) -> dict[str, float]:
         return {}
 
 
-def _collect(
-    paths: Sequence[str], *, cwd: Path, python: str, wall: float, idle: float, env: Mapping[str, str], nice: int = 0
-) -> tuple[int, set[str]]:
+def _collect(paths: Sequence[str], *, cwd: Path, wall: float, idle: float, env: Mapping[str, str], nice: int = 0) -> tuple[int, set[str]]:
     """The number of selected tests and the lanes some are marked for: one collection, so an empty lane costs no process."""
     heard: list[str] = []
     cmd = [
-        python,
-        "-m",
-        "pytest",
+        *argv("pytest", cwd),
         "--collect-only",
         "-q",
         "-p",
@@ -114,7 +110,6 @@ def run_tests(
     *,
     cwd: Path,
     workers: int | None = 1,
-    python: str = sys.executable,
     wall: float = 3600.0,
     idle: float = 600.0,
     env: Mapping[str, str],
@@ -130,7 +125,7 @@ def run_tests(
     Output lines (newline kept) go to `on_output`.
     """
     env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}  # agent hosts set it; children then recompile every import
-    count, lanes = _collect(paths, cwd=cwd, python=python, wall=wall, idle=idle, env=env, nice=nice)
+    count, lanes = _collect(paths, cwd=cwd, wall=wall, idle=idle, env=env, nice=nice)
     if workers is None:
         resources = detect()
         pool = plan_workers(count, resources)
@@ -148,9 +143,7 @@ def run_tests(
         if name != "parallel" and name not in lanes:
             continue
         cmd = [
-            python,
-            "-m",
-            "pytest",
+            *argv("pytest", cwd),
             "-p",
             "no:cacheprovider",
             "-q",

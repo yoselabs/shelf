@@ -1,0 +1,41 @@
+"""The toolchain seam: no gate module starts a stack tool by naming the interpreter itself."""
+
+from __future__ import annotations
+
+import ast
+import sys
+from pathlib import Path
+
+import blueprint
+import gate_runner_python
+from blueprint.concerns.python.toolchain import PYTHON
+
+_ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}  # the engine, not a stack tool: moves with the engine
+_OWNERS = {"toolchain.py"}
+
+
+def _is_interpreter(node: ast.expr) -> bool:
+    return isinstance(node, ast.Attribute) and node.attr == "executable" and isinstance(node.value, ast.Name) and node.value.id == "sys"
+
+
+def _direct_tool_calls(root: Path) -> list[str]:
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        if path.name in _OWNERS:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.List) and len(node.elts) >= 3 and _is_interpreter(node.elts[0]):
+                flag, tool = node.elts[1], node.elts[2]
+                if isinstance(flag, ast.Constant) and flag.value == "-m" and not (isinstance(tool, ast.Constant) and tool.value in _ENGINE):
+                    found.append(f"{path.name}:{node.lineno}")
+    return found
+
+
+def test_no_module_starts_a_stack_tool_with_the_interpreter_directly() -> None:
+    roots = [Path(blueprint.__file__).parent, Path(gate_runner_python.__file__).parent]
+    assert [hit for root in roots for hit in _direct_tool_calls(root)] == []
+
+
+def test_python_toolchain_runs_a_tool_as_a_module_of_this_interpreter(tmp_path: Path) -> None:
+    assert PYTHON.argv("ruff", tmp_path) == [sys.executable, "-m", "ruff"]
+    assert PYTHON.argv("codespell", tmp_path) == [sys.executable, "-m", "codespell_lib"]
