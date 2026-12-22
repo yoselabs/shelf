@@ -1518,6 +1518,8 @@ source_modules = [
     "blueprint.names",
     "blueprint.values",
     "blueprint.exemption",
+    "blueprint.gate_step",
+    "blueprint.config_step",
 ]
 forbidden_modules = [
     "blueprint.concerns",

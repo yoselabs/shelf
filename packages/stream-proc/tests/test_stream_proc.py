@@ -467,3 +467,39 @@ def test_a_passed_descriptor_reaches_the_child_and_nothing_else_does() -> None:
     finally:
         for fd in (read_end, write_end, stray_read, stray_write):
             os.close(fd)
+
+
+HOG = "import time\nb = bytearray(150 * 1024 * 1024)\nb[::4096] = b'x' * len(b[::4096])\nprint('held', flush=True)\ntime.sleep(60)\n"
+
+
+@needs_proc
+def test_a_tree_over_max_rss_is_stopped_and_reported_as_rss() -> None:
+    res = run(py(HOG), timeout=60, max_rss=50 * 1024 * 1024)
+    assert res.timed_out == "rss"
+    assert res.secs < 30
+    assert not stream_proc.group_alive(res.pgid)
+
+
+@needs_proc
+def test_a_tree_under_max_rss_runs_to_its_end() -> None:
+    res = run(py("import time\ntime.sleep(0.5)"), timeout=60, max_rss=2 * 1024**3)
+    assert (res.returncode, res.timed_out) == (0, None)
+
+
+@needs_proc
+def test_the_cap_counts_a_descendant() -> None:
+    code = f"import subprocess, sys\nsubprocess.run([sys.executable, '-c', {HOG!r}])"
+    res = run(py(code), timeout=60, max_rss=50 * 1024 * 1024)
+    assert res.timed_out == "rss"
+
+
+def test_tree_rss_of_this_process_is_its_own_resident_set() -> None:
+    if not proctable.has_table():
+        pytest.skip("needs a process table")
+    assert proctable.tree_rss(os.getpid()) > 0
+
+
+def test_a_cap_with_no_process_table_is_refused_before_anything_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(proctable, "has_table", lambda: False)
+    with pytest.raises(stream_proc.StreamProcError):
+        run(py("raise SystemExit(0)"), timeout=5, max_rss=1024)

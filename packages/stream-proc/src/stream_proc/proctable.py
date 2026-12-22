@@ -92,3 +92,10 @@ def group_alive(pgid: int) -> bool:
 def group_rss(pgid: int, rows: dict[int, Proc] | None = None) -> int:
     """Resident bytes of every process in group ``pgid``: from ``rows`` when given, else the table read now. 0 for no such group."""
     return sum(row.rss for row in (table() if rows is None else rows).values() if row.pgid == pgid)
+
+
+def tree_rss(root: int) -> int:
+    """Resident bytes of ``root`` and every process under it, whatever group they are in. 0 for no such process."""
+    rows = table()
+    own = rows.get(root)
+    return (own.rss if own else 0) + sum(row.rss for row in descendants(root, rows))
