@@ -28,7 +28,7 @@ Amended 2026-11-20: the pin covers what builds or tests the repo (uv, just, prek
 (codex, claude code, opencode, gemini) are never pinned: they update themselves on each person's machine, so an exact
 pin is false the day they do and fights macOS and NixOS installs. A machine-owned system tool (git) gets a minimum
 (`git = ">=2.40"`), not an exact pin; the audit checks the installed version meets it. `stack.agent-cli-pins` flags a
-pinned agent CLI (list: `blueprint/tools.toml`); as a new checkpoint it warns until the repo's next audit (ADR 0018).
+pinned agent CLI (list: `blueprint/tools.toml`); as a new checkpoint it fails from the pin bump that brings it (ADR 0018; a waiver waits).
 
 Amended 2026-12-18 (owner, shelf-nbmm.17): a tool the stack ships through its own channel is installed there, not by mise. Python tools (ruff,
 pyrefly, import-linter, codespell, deptry, pytest) are dev dependencies locked in `uv.lock` and run as `uv run --locked <tool>`; JS tools are

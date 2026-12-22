@@ -1,6 +1,6 @@
 # Tasks: blueprint outcome contracts across several stacks
 
-Beads with acceptance criteria; tests first; Done = `just check` green over the whole repo. New checkpoints warn until the next audit (ADR 0018).
+Beads with acceptance criteria; tests first; Done = `just check` green over the whole repo. A new checkpoint is enforced from the pin bump; a waiver waits (ADR 0018).
 
 - [x] 1. List every checkpoint with: cost per run, which consumer overrides or ignores it, per-commit or audit-only. Cut or justify each (owner reviews the list).
 - [x] 2. Write the adapter interface on paper against `dotnet.toml` and `python-uv.toml`; prove no Python assumption sits in the core. Output: `design` addendum. Done 2026-11-20: the proof failed, three real Python assumptions found (addendum items 1 to 3), not fixed by tasks 4 and 5 (verified on main 66e772e); items 1 to 4 fixed under shelf-51yk, items 5 and 6 left (design.md, Status).

@@ -17,6 +17,11 @@ Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd
 - Shelved → `bd defer <id> --reason "<trigger>"`.
 - Waiting on a person or access → `--status blocked` + a comment.
 
+## Work in progress limit
+
+- At most five beads in progress per label or epic (`bd list --status in_progress --label <label>`). Claim a sixth only after closing, deferring or releasing one.
+- Filing is cheap, ruling is not: a new bead is `bd defer`red unless it replaces one closed in the same change.
+
 ## Config traps
 
 - Every bead still to start (open or blocked) needs acceptance criteria (`just beads-lint` in the gate). An idea without
