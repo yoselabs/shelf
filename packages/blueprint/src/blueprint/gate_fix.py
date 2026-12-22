@@ -11,7 +11,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py
+from blueprint import gate_py, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +24,7 @@ def _digests(repo: Path, files: list[str]) -> dict[str, str]:
 
 
 def _ruff_pass(repo: Path, verb: list[str], files: list[str]) -> int:
-    cmd = [sys.executable, "-m", "ruff", *verb, "--force-exclude", *files]
+    cmd = [*toolchain.for_stack("python").argv("ruff", repo), *verb, "--force-exclude", *files]
     return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
 
 

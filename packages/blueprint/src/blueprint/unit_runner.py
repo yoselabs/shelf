@@ -22,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from blueprint import gate_units
+from blueprint import gate_units, toolchain
 
 KEY_LENGTH = 32
 KEEP = 3  # data files kept per unit: the newest keys, so switching branches does not rerun a unit
@@ -51,19 +51,21 @@ def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str
     return config.arguments() if marks else config.every_mark()
 
 
-def _command(mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
+def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
     if mode == "pytest-cov":
         # `fail_under` in the coverage config would fail one unit alone against the whole repo's floor; `combine` applies it.
-        return [sys.executable, "-m", "pytest", "--cov", "--cov-fail-under=0", *pytest_args, *paths]
-    return [sys.executable, "-m", "coverage", "run", "-m", "pytest", *pytest_args, *paths]
+        return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
+    return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
 
 
-def _gather(target: Path) -> str | None:
+def _gather(repo: Path, target: Path) -> str | None:
     """Make `target` the run's one data file. `parallel = true` writes `target.<host>.<pid>.<random>` files instead: join them."""
     parts = sorted(p for p in target.parent.glob(f"{target.name}.*") if p.is_file())
     if parts:
         done = subprocess.run(
-            [sys.executable, "-m", "coverage", "combine", f"--data-file={target}", *map(str, parts)], check=False, timeout=_TOOL_TIMEOUT
+            [*toolchain.for_stack("python").argv("coverage", repo), "combine", f"--data-file={target}", *map(str, parts)],
+            check=False,
+            timeout=_TOOL_TIMEOUT,
         )
         if done.returncode != 0:
             return "its parallel coverage data could not be combined"
@@ -104,7 +106,7 @@ def run_units(
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             target = Path(tmp) / "data"
             env = {**os.environ, **config.env, "COVERAGE_FILE": str(target)}
-            command = _command(config.coverage, [*_selection(config, marks=marks, only=only), *pytest_args], todo)
+            command = _command(repo, config.coverage, [*_selection(config, marks=marks, only=only), *pytest_args], todo)
             done = subprocess.run(command, cwd=repo, env=env, check=False, timeout=RUN_TIMEOUT)
             if only and done.returncode in (0, _NO_TESTS):
                 continue
@@ -112,7 +114,7 @@ def run_units(
                 return done.returncode
             if pytest_args:
                 continue  # CLI selection is not proof that the unit's plain suite passed.
-            if (problem := _gather(target)) is not None:
+            if (problem := _gather(repo, target)) is not None:
                 sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")
                 return 1
             target.replace(data_file(cache, unit.name, unit_key))
@@ -132,7 +134,7 @@ def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[
         files.append(str(file))
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         combined = str(Path(tmp) / "combined")
-        py = [sys.executable, "-m", "coverage"]
+        py = toolchain.for_stack("python").argv("coverage", repo)
         steps = [[*py, "combine", "--keep", f"--data-file={combined}", *files]]
         report = [*py, "report", f"--data-file={combined}"]
         if config.floor is not None:
