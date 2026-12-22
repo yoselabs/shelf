@@ -49,6 +49,6 @@ def test_a_row_fix_runs_through_the_registry(monkeypatch: pytest.MonkeyPatch) ->
 
     row = next(c for c in REGISTRY if c.id == "gate.runner")
     patched = Check(id=row.id, concern=row.concern, statement=row.statement, run=row.run, fix=fix)
-    monkeypatch.setattr("blueprint.model.REGISTRY", [patched])
+    monkeypatch.setattr("blueprint.model_registry.REGISTRY", [patched])
     found = fix_of("gate.runner")
     assert found is fix
