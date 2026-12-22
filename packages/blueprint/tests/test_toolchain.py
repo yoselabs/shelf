@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import sys
 from pathlib import Path
 
 import blueprint
-import gate_runner_python
 from blueprint.concerns.python.toolchain import PYTHON
 
 _ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}  # the engine, not a stack tool: moves with the engine
@@ -32,7 +32,7 @@ def _direct_tool_calls(root: Path) -> list[str]:
 
 
 def test_no_module_starts_a_stack_tool_with_the_interpreter_directly() -> None:
-    roots = [Path(blueprint.__file__).parent, Path(gate_runner_python.__file__).parent]
+    roots = [Path(blueprint.__file__).parent, Path(str(importlib.util.find_spec("gate_runner_python").origin)).parent]
     assert [hit for root in roots for hit in _direct_tool_calls(root)] == []
 
 
