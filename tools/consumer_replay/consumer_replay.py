@@ -112,7 +112,11 @@ class Commands:
 
 def real_commands() -> Commands:
     return Commands(
-        engine=lambda found: ("uv", "run", "--project", str(found.path / "packages" / "blueprint"), "blueprint"),
+        engine=lambda found: (
+            *("uv", "run", "--project", str(found.path / "packages" / "blueprint")),
+            *("--with", str(found.path / "packages" / "any-knowledge")),  # the agent-doc templates: the plan exits 3 without them
+            "blueprint",
+        ),
         check=("just", "check"),
     )
 
@@ -178,6 +182,12 @@ def _last_line(out: str) -> str:
     return consumer_smoke.evidence(out).splitlines()[-1] if out.strip() else ""
 
 
+def _seen(out: str) -> str:
+    """What a plan without a digest said: its last lines, one line (a crash names its cause there), or that it said nothing."""
+    lines = [line.strip() for line in out.strip().splitlines() if line.strip()]
+    return " | ".join(lines[-4:]) if lines else "no output"
+
+
 def _pin_moved(tree: Path, consumer: Consumer, tag: str) -> bool:
     pyproject = tree / consumer.project / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else ""
@@ -201,12 +211,16 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     first = go("plan", (*engine, "--repo", "."))
     digest = DIGEST.search(first or "")
     if not digest:
-        flags.append("no digest in the first plan: nothing could be approved")
+        flags.append(f"no digest in the first plan (exit {steps[0]['exit']}), nothing could be approved: {_seen(first or '')}")
         return {"steps": steps, "flags": flags}
-    if go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None:
-        after = go("plan-after", (*engine, "--repo", "."))
+    if PLAN_EMPTY.search(first or ""):  # nothing to approve: the consumer is already planned empty, the pin and its own check judge it
+        applied = True
+    else:
+        applied = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None
+        after = go("plan-after", (*engine, "--repo", ".")) if applied else None
         if after is not None and not PLAN_EMPTY.search(after):
             flags.append("plan is not empty after apply")
+    if applied:
         if not _pin_moved(tree, consumer, found.tag):
             flags.append(f"no shelf pin moved to {found.tag} in {consumer.project}/pyproject.toml")
         step, out = _step("check", commands.check, tree, env)
@@ -225,7 +239,8 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         tree = Path(tmp) / "tree"
         consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
-            return _replay_tree(tree, consumer, found, commands, env)
+            trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": str(tree.resolve())}  # this throwaway tree only; untrusted, mise shims refuse
+            return _replay_tree(tree, consumer, found, commands, trusted)
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
             consumer_smoke.git(repo, "worktree", "prune", check=False)
