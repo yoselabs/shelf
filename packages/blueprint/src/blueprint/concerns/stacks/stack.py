@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules, versions
-from blueprint.concerns.stacks import node_coverage_fix
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
 from blueprint.model import (
     Finding,
@@ -464,8 +463,8 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     "each stack's tool for each role, from its profile, is set up and run by `just check`",
     layer="stack",
     version=5,
-    fix=node_coverage_fix.c8_for_a_test_script,
-    fix_rows=(node_coverage_fix.ROW,),
+    fix="blueprint.fixes.c8_coverage:c8_for_a_test_script",
+    fix_rows=("stack.node.coverage",),
 )
 def roles(ctx: Context) -> list[Sub]:
     """Per detected stack: one profile row, then one row per role."""

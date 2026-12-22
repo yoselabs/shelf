@@ -3,4 +3,4 @@ title = "The stack machinery shared by every language"
 default = "on"
 requires = []
 rows = ["stack.roles", "stack.hidden-files", "stack.one-owner", "stack.shelf-sources", "stack.shelf-renamed-imports", "stack.shelf-renamed-imports-by-hand", "stack.removed-config-keys", "framework.roles"]
-modules = ["stacks.stack", "stacks.hidden_files", "stacks.profile_data", "stacks.owners", "stacks.shelf_sources", "stacks.shelf_renamed_imports", "stacks.removed_config_keys", "stacks.cli_parse", "stacks.node_coverage_fix"]
+modules = ["stacks.stack", "stacks.hidden_files", "stacks.profile_data", "stacks.owners", "stacks.shelf_sources", "stacks.shelf_renamed_imports", "stacks.removed_config_keys", "stacks.cli_parse"]

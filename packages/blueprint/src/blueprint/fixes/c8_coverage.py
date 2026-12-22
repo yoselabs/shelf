@@ -11,7 +11,6 @@ from blueprint.fix import Fix
 if TYPE_CHECKING:
     from blueprint.model import Context
 
-ROW = "stack.node.coverage"
 _C8_FLAGS = "c8 --check-coverage --lines 80"
 _C8_ADD = ["pnpm", "add", "-D", "-E", "c8"]
 

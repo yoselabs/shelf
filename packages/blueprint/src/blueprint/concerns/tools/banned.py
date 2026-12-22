@@ -66,6 +66,7 @@ class Family:
     required: str
     stacks: tuple[str, ...]
     tools: tuple[Tool, ...]
+    fix_ref: str = ""  # `module:function` of the fix `apply` runs, imported only then (rows never import the write side)
     replace_with: tuple[str, ...] = ()  # the command that installs `required` once the banned tools are removed (`blueprint apply`)
 
 
@@ -79,6 +80,7 @@ def families() -> list[Family]:
             required=str(fam["required"]),
             stacks=tuple(fam["stacks"]),
             replace_with=tuple(fam.get("replace-with", ())),
+            fix_ref=str(fam.get("fix-ref", "")),
             tools=tuple(
                 Tool(
                     name=str(t["name"]),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import shutil
@@ -525,9 +526,8 @@ class Check:
     audit_only: bool = False
     applies: Callable[[Profile], bool] = lambda _profile: True
     layer: str = "generic"
-    # The fix of a failing row, or None when the row has none: `apply` runs it, it never knows a row by name. A multi-row check names
-    # the rows the fix belongs to in `fix_rows` (a single-row check's fix belongs to its own id).
-    fix: Callable[[Context], Fix | None] | None = None
+    # A row's fix: a function, or `module:function` imported when `apply` runs it. `fix_rows`: the rows of a multi-row check it fixes.
+    fix: Callable[[Context], Fix | None] | str | None = None
     fix_rows: tuple[str, ...] = ()
 
 
@@ -536,7 +536,11 @@ REGISTRY: list[Check] = []
 
 def fix_of(row_id: str) -> Callable[[Context], Fix | None] | None:
     """The fix registered for row `row_id`, or None."""
-    return next((c.fix for c in REGISTRY if c.fix is not None and (c.id == row_id or row_id in c.fix_rows)), None)
+    named = next((c.fix for c in REGISTRY if c.fix is not None and (c.id == row_id or row_id in c.fix_rows)), None)
+    if isinstance(named, str):  # `module:function`, imported now: a row never imports the write side
+        module, _, function = named.partition(":")
+        named = getattr(importlib.import_module(module), function)
+    return named
 
 
 def check(
@@ -547,7 +551,7 @@ def check(
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
     layer: str = "generic",
-    fix: Callable[[Context], Fix | None] | None = None,
+    fix: Callable[[Context], Fix | None] | str | None = None,
 ) -> Callable[[Callable[[Context], Finding]], Callable[[Context], Finding]]:
     """Register the decorated function as checkpoint `id` (`<concern>.<name>`)."""
 
@@ -579,7 +583,7 @@ def check_each(
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
     layer: str = "generic",
-    fix: Callable[[Context], Fix | None] | None = None,
+    fix: Callable[[Context], Fix | None] | str | None = None,
     fix_rows: tuple[str, ...] = (),
 ) -> Callable[[Callable[[Context], list[Sub]]], Callable[[Context], list[Sub]]]:
     """Register a function that emits several rows, each with its own concern and id (one per stack)."""

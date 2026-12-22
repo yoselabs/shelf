@@ -4,19 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint.concerns.tools import banned, banned_fix
+from blueprint.concerns.tools import banned
 from blueprint.model import check
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from blueprint.fix import Fix
     from blueprint.model import Context, Finding, Profile
-
-_FIX_BY_FAMILY: dict[str, Callable[[Context], Fix | None]] = {
-    "biome-only": banned_fix.replace_with_biome,
-    "prek-only": banned_fix.replace_with_prek,
-}
 
 
 def _register(family: banned.Family) -> None:
@@ -29,7 +21,7 @@ def _register(family: banned.Family) -> None:
         return banned.judge(ctx, family)
 
     run.__doc__ = family.statement
-    check(f"tools.{family.id}", family.statement, applies=applies, fix=_FIX_BY_FAMILY.get(family.id))(run)
+    check(f"tools.{family.id}", family.statement, applies=applies, fix=family.fix_ref or None)(run)
 
 
 for _family in banned.families():

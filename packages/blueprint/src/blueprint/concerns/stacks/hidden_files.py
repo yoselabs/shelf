@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_files, hidden_files_fix
-from blueprint.fix import Fix
+from blueprint import hidden_files
 from blueprint.model import FixedBy, check, failing, not_applicable, passing
 from blueprint.profile import load_state
 
@@ -14,17 +13,11 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 
-def _widen_lint_coverage(ctx: Context) -> Fix | None:
-    """Hidden files: Biome reads the code folders it missed, a ruff exclude the defaults already serve goes (D2b)."""
-    found = hidden_files_fix.edits(ctx.repo)
-    return Fix(edits=found) if found else None
-
-
 @check(
     "stack.hidden-files",
     "every ignore, exclude and skip-header that hides files from the lint and type gates has a written reason",
     layer="stack",
-    fix=_widen_lint_coverage,
+    fix="blueprint.fixes.hidden_files:widen_lint_coverage",
 )
 def hidden_files_row(ctx: Context) -> Finding:
     """List what hides files (ruff, pyrefly, Biome, tsconfig, file headers) and name each with no reason in the allow file.
