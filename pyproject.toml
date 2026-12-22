@@ -458,7 +458,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 # ── import-linter — the import graph, enforced (ADR 0005) ─────────────────────
-# Two contracts. The root_packages list is every package's import name; a guard test
+# Two package contracts (then blueprint's own, below). The root_packages list is every package's import name; a guard test
 # (tests/test_arch_rules.py) fails when a package is added to packages/ and not here, and
 # when `ignore_imports` below differs from the workspace dependencies the packages declare.
 # `just arch` runs it; a violation prints the importing line.
@@ -1395,6 +1395,7 @@ repo-tests = "tests"
 "test_arch_rules.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
 "test_preflight.py" = [".config/*", "tests/*", "tools/*", "packages/*/src/*", "packages/*/tests/*", "packages/*/pyproject.toml"]
 "test_arch_sqlite_access.py" = ["packages/*/src/*", "packages/*/tests/*", "skills/*", "tests/*", "tools/*"]
+"test_arch_stack_literals.py" = ["packages/*", "tools/*"]
 "test_arch_swallowed_exceptions.py" = ["packages/*/src/*"]
 "test_arch_test_module_names.py" = ["packages/*/src/*", "packages/*/tests/*"]
 "test_arch_text_hygiene.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
@@ -1433,6 +1434,598 @@ repo-tests = "tests"
 "test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]
 "test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
+
+# blueprint's own layering (audit docs/missions/blueprint-next/fable-encapsulation-audit-2026-12-22.md section 7, refactor R1).
+# Module groups are the audit's classification (section 2.1); direct imports only (allow_indirect_imports), TYPE_CHECKING imports count.
+# Each ignore_imports list is a SHRINK-ONLY baseline of today's breaks: delete a line when its refactor lands, never add one.
+# C11 to C13 are not here: they need the Stack seam, the folders and the Tool bindings first.
+
+# C2 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 0 edge(s); holds today; keep it held
+[[tool.importlinter.contracts]]
+name = "blueprint C2: audit never imports write or the CLI"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C2, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+]
+forbidden_modules = [
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.__main__",
+]
+allow_indirect_imports = true
+
+# C3 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 2 edge(s); it will shrink as refactor R2 (known_flags to a leaf) and testing.main out of the kernel.
+[[tool.importlinter.contracts]]
+name = "blueprint C3: nothing imports blueprint.__main__"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C3, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint",
+]
+forbidden_modules = [
+    "blueprint.__main__",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.concerns.gate.gate_recipes -> blueprint.__main__",
+    "blueprint.testing -> blueprint.__main__",
+]
+
+# C4 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 2 edge(s); it will shrink as refactor R2 (facts stops importing rows).
+[[tool.importlinter.contracts]]
+name = "blueprint C4: the kernel never imports rows"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C4, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.model",
+    "blueprint.config",
+    "blueprint.config_at",
+    "blueprint.config_removed",
+    "blueprint.config_unknown",
+    "blueprint.profile",
+    "blueprint.facts",
+    "blueprint.plugins",
+    "blueprint.waivers",
+    "blueprint.stack_manifests",
+    "blueprint.module_decl",
+    "blueprint.reads",
+    "blueprint.listing",
+    "blueprint.toml_shape",
+    "blueprint.toml_spans",
+    "blueprint.errors",
+    "blueprint.names",
+    "blueprint.values",
+    "blueprint.exemption",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.facts -> blueprint.concerns.secrets.secrets",
+    "blueprint.facts -> blueprint.concerns.stacks.cli_parse",
+]
+
+# C5 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (config_at under tools/) and the pyrefly adapter.
+[[tool.importlinter.contracts]]
+name = "blueprint C5: tools/ imports only tools/ and the kernel"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C5, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.tools",
+]
+forbidden_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+    "blueprint.secret_scan",
+    "blueprint.guard",
+    "blueprint.guard_args",
+    "blueprint.guards_gate",
+    "blueprint.images_gate",
+    "blueprint.workflows_gate",
+    "blueprint.ratchet",
+    "blueprint.protected",
+    "blueprint.generated",
+    "blueprint.hidden_files",
+    "blueprint.workflow_pins",
+    "blueprint.compose_pins",
+    "blueprint.concerns",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+    "blueprint.__main__",
+    "blueprint.config_at",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.tools.biome -> blueprint.config_at",
+    "blueprint.tools.pyrefly -> blueprint.config_at",
+    "blueprint.tools.pyrefly -> blueprint.stdlib_shadow",
+    "blueprint.tools.ruff -> blueprint.config_at",
+    "blueprint.tools.typescript -> blueprint.config_at",
+]
+
+# C6 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (owner_card, snippets, gate_graph, parts_folder move to the kernel).
+[[tool.importlinter.contracts]]
+name = "blueprint C6: gate steps import no row, audit, write, render or migrator module"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C6, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+    "blueprint.secret_scan",
+    "blueprint.guard",
+    "blueprint.guard_args",
+    "blueprint.guards_gate",
+    "blueprint.images_gate",
+    "blueprint.workflows_gate",
+    "blueprint.ratchet",
+    "blueprint.protected",
+    "blueprint.generated",
+    "blueprint.hidden_files",
+    "blueprint.workflow_pins",
+    "blueprint.compose_pins",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.coverage_lint -> blueprint.owner_card",
+    "blueprint.import_sort -> blueprint.owner_card",
+    "blueprint.node_gate -> blueprint.gate_graph",
+    "blueprint.node_gate -> blueprint.parts_folder",
+    "blueprint.node_gate -> blueprint.snippets",
+]
+
+# C7 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 7 edge(s); it will shrink as refactors R2 (versions, __main__) and R3 (rows own their fix); the four migrator edges wait for the migrator split.
+[[tool.importlinter.contracts]]
+name = "blueprint C7: rows never import write, the CLI, the audit runner or the migrator"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C7, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.concerns",
+]
+forbidden_modules = [
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.__main__",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.audit_clone",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.concerns.gate.gate_clone -> blueprint.audit_clone",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.__main__",
+    "blueprint.concerns.mise.tool_pins -> blueprint.versions",
+    "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_moves",
+    "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_survey",
+    "blueprint.concerns.stacks.shelf_sources -> blueprint.shelf_sources",
+    "blueprint.concerns.stacks.stack -> blueprint.versions",
+]
+
+# C8 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 43 edge(s); it will shrink as refactor R2 (gate_graph and hook_config become kernel readers) then R5 (Step record).
+[[tool.importlinter.contracts]]
+name = "blueprint C8: rows never import render"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C8, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.concerns",
+]
+forbidden_modules = [
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.concerns.agents.agents -> blueprint.workspace_init",
+    "blueprint.concerns.agents.allowlist -> blueprint.tool_manifest",
+    "blueprint.concerns.beads.backlog -> blueprint.hook_config",
+    "blueprint.concerns.beads.hooks -> blueprint.hook_config",
+    "blueprint.concerns.dev.session -> blueprint.dev_session",
+    "blueprint.concerns.dev.surfaces -> blueprint.dev_session",
+    "blueprint.concerns.gate.gate_arg -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.own_recipes",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.render",
+    "blueprint.concerns.gate.gate_clone -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_command -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_guards -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_guards -> blueprint.hook_config",
+    "blueprint.concerns.gate.gate_inputs -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_inputs -> blueprint.parts_folder",
+    "blueprint.concerns.gate.gate_just_comment_paths -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_just_fmt -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_just_quoting -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_minimum_version -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_module_snippets -> blueprint.snippets",
+    "blueprint.concerns.gate.gate_one_test_run -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.own_recipes",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.parts_folder",
+    "blueprint.concerns.gate.gate_script -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_shellcheck -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_unreadable -> blueprint.gate_graph",
+    "blueprint.concerns.git_hooks.gate_hooks -> blueprint.hook_config",
+    "blueprint.concerns.git_hooks.hooks -> blueprint.hook_config",
+    "blueprint.concerns.layout.blueprint_parts -> blueprint.gate_graph",
+    "blueprint.concerns.layout.blueprint_parts -> blueprint.parts_folder",
+    "blueprint.concerns.layout.root_files -> blueprint.hook_config",
+    "blueprint.concerns.layout.stale_twin -> blueprint.parts_folder",
+    "blueprint.concerns.mise.tool_pins -> blueprint.gate_graph",
+    "blueprint.concerns.mise.tool_pins -> blueprint.hook_config",
+    "blueprint.concerns.secret_scan.secrets_scanner -> blueprint.gate_graph",
+    "blueprint.concerns.secret_scan.secrets_scanner -> blueprint.hook_config",
+    "blueprint.concerns.stacks.stack -> blueprint.gate_graph",
+    "blueprint.concerns.stacks.stack -> blueprint.hook_config",
+    "blueprint.concerns.uv.uv_tool -> blueprint.gate_graph",
+    "blueprint.concerns.uv.uv_tool -> blueprint.hook_config",
+    "blueprint.concerns.workflows.workflows -> blueprint.gate_graph",
+]
+
+# C9 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 0 edge(s); holds today; keep it held
+[[tool.importlinter.contracts]]
+name = "blueprint C9a: render never imports rows"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C9a, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+]
+allow_indirect_imports = true
+
+# C9 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 3 edge(s); it will shrink as refactor R2 (agents_block, agents_docs, parts_folder leave the audit runner and report).
+[[tool.importlinter.contracts]]
+name = "blueprint C9b: audit never imports render"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C9b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+]
+forbidden_modules = [
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.report -> blueprint.parts_folder",
+    "blueprint.runner -> blueprint.agents_block",
+    "blueprint.runner -> blueprint.agents_docs",
+]
+
+# C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit; coverage_lint stops naming node_gate).
+[[tool.importlinter.contracts]]
+name = "blueprint C10a: Python gate steps never import node gate steps"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C10a, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+]
+forbidden_modules = [
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.coverage_lint -> blueprint.node_gate",
+]
+
+# C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit).
+[[tool.importlinter.contracts]]
+name = "blueprint C10b: node gate steps never import Python gate steps"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C10b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+]
+forbidden_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.node_audit -> blueprint.dep_audit",
+]
 
 # import-linter 2.17: a `_private` module is importable only inside its parent package.
 [[tool.importlinter.contracts]]
