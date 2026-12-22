@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from blueprint.model import dockerfiles, python_folder, walk
+from blueprint.model_walk import dockerfiles, python_folder, walk
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
 

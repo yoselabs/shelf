@@ -314,7 +314,7 @@ _ALLOWED = {
     ),
     **_rows(
         "outcome: the checkpoint registry filled at import by the `@check` decorator; the engine reads it as the catalog of checks",
-        ("blueprint/src/blueprint/model.py", 1),
+        ("blueprint/src/blueprint/model_registry.py", 1),
     ),
     **_rows(
         "outcome: a `flock` belongs to the process, so the table of held locks is process-wide by the operation's nature",

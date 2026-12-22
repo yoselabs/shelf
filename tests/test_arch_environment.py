@@ -22,7 +22,7 @@ _OS_NAMES = frozenset({"environ", "getenv", "putenv", "unsetenv"})
 # self-location probe sit at its public entry, and its testing double builds a developer-shaped PATH. Not debts of a
 # library function that should take `env`; revisit if blueprint grows a real caller-supplied env at every entry.
 _ALLOWLIST = {
-    "blueprint/src/blueprint/model.py": "Context.env defaults to dict(os.environ): the stdlib-only engine's one entry default",
+    "blueprint/src/blueprint/model_types.py": "Context.env defaults to dict(os.environ): the stdlib-only engine's one entry default",
     "blueprint/src/blueprint/report.py": "engine() probes the shelf checkout blueprint itself runs from (cached, no caller env exists)",
     "blueprint/src/blueprint/unit_runner.py": "the process gate-runner spawns: passes its environment on, plus COVERAGE_FILE",
     "blueprint/src/blueprint/testing.py": "test double builds its PATH from os.environ",

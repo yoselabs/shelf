@@ -63,7 +63,7 @@ def test_a_tree_is_listed_once_inside_the_cache_and_every_time_outside(tmp_path:
         scans += 1
         return real(top)
 
-    monkeypatch.setattr(model.os, "walk", counting)
+    monkeypatch.setattr(os, "walk", counting)
     model.walk(tmp_path, "*.py")
     model.walk(tmp_path, "*.md")
     assert scans == 2

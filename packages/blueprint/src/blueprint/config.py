@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import config_removed
 from blueprint.config_unknown import Unknown, installed_slots, line, nearest, unused_agent_keys
+from blueprint.model_walk import python_folder
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -460,8 +461,6 @@ def parse_tool(pyproject: object) -> tuple[ToolConfig, list[Unknown]]:
 
 def manifest(repo: Path) -> Path:
     """The Python stack's `pyproject.toml`: the repo's own at the root, else the one in the folder below it (ADR 0034)."""
-    from blueprint.model import python_folder  # noqa: PLC0415 -- model imports config for the Context's settings
-
     return repo / (python_folder(repo) or ".") / "pyproject.toml"
 
 

@@ -34,6 +34,7 @@ _ALLOWED = {
     **{
         key: Row(reason)
         for key, reason in {
+            "packages/blueprint/src/blueprint/cli_args.py": "the blueprint CLI's parser, split from __main__: stdlib only, no verb-cli",
             "packages/blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
             "packages/blueprint/src/blueprint/compose_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "packages/blueprint/src/blueprint/stdlib_shadow.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
