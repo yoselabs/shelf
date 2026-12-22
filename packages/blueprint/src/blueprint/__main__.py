@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from blueprint import (
     checkpoints,
     config,
+    coverage_lint,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -44,6 +45,7 @@ from blueprint import (
 )
 from blueprint.cli_args import build_parser
 from blueprint.concerns.gate import gate_audit_leftovers
+from blueprint.concerns.layout import structure
 from blueprint.model import walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
@@ -142,7 +144,9 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock)
+    sizes = structure.measure(coverage_lint.context(repo, os.environ))
+    own = {structure.ROW: sizes} if sizes else {}
+    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock, own=own)
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
 
