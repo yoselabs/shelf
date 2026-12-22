@@ -8,14 +8,16 @@ renewal cannot run forever: the first `since` stays in git history), read from
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import asdict, dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from blueprint import config
+from blueprint.exemption import ExceptionRecord, Shape
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from datetime import date
     from pathlib import Path
 
     from blueprint.config import WaiverEntry
@@ -38,17 +40,27 @@ class Waiver:
     decided_by: str = ""
     confirmed_on: date | None = None
 
+    @property
+    def record(self) -> ExceptionRecord:
+        return ExceptionRecord(
+            Shape.WAIVER,
+            self.id,
+            reason=self.reason,
+            until=self.until,
+            since=self.since,
+            decided_by=self.decided_by,
+            confirmed_on=self.confirmed_on,
+            project=self.project,
+        )
+
     def days_left(self, today: date) -> int:
         """Days from `today` to `until`; 0 on the last day."""
         return ((self.until or today) - today).days
 
 
 def _one(raw: WaiverEntry, today: date) -> Waiver:
-    wid = raw.id.strip()
-    reason = raw.reason
-    until = _as_date(raw.until)
-    since = _as_date(raw.since)
-    project = raw.project.strip()
+    record = Shape.WAIVER.parse(asdict(raw))
+    wid, reason, until, since, project = record.row, record.reason, record.until, record.since, record.project
     what = f"waiver {wid!r}"
     problem = None
     if not wid:
@@ -67,26 +79,7 @@ def _one(raw: WaiverEntry, today: date) -> Waiver:
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days after since {since.isoformat()}; fix the checkpoint"
     elif until > today + timedelta(days=MAX_DAYS):
         problem = f"{what} runs until {until.isoformat()}, more than {MAX_DAYS} days out; shorten it"
-    return Waiver(wid, reason, until, problem, since, project, raw.decided_by.strip(), _as_date(raw.confirmed_on))
-
-
-def _as_date(value: object) -> date | None:
-    """A TOML date, a datetime (its day) or an ISO string; anything else is None."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str) and _is_iso(value):
-        return date.fromisoformat(value)
-    return None
-
-
-def _is_iso(text: str) -> bool:
-    try:
-        date.fromisoformat(text)
-    except ValueError:
-        return False
-    return True
+    return Waiver(wid, reason, until, problem, since, project, record.decided_by, record.confirmed_on)
 
 
 def load(repo: Path, in_state: tuple[WaiverEntry, ...], today: date) -> tuple[Waiver, ...]:

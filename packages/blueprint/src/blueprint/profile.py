@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import calendar
 import os
 import posixpath
 import re
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -28,6 +27,7 @@ from blueprint.config import (
     parse_state,
     state_files,
 )
+from blueprint.exemption import DETECTION, ExceptionRecord, Shape
 from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json, runtime_dependencies
 from blueprint.model import (
     SKIP_DIRS,
@@ -79,23 +79,7 @@ def justification_problem(what: str, reason: str, expires: date | None, adr_numb
     return None
 
 
-_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
-
-
-def _date_or_none(raw: object) -> date | None:
-    """A TOML date, or an ISO string (`expires = "2027-01-31"` read as 'no expires date' before 2026-12-16); anything else None."""
-    if isinstance(raw, str):
-        found = _ISO_DATE.fullmatch(raw.strip())
-        if found is None:
-            return None
-        year, month, day = (int(g) for g in found.groups())
-        return date(year, month, day) if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1] else None
-    return raw if isinstance(raw, date) else None
-
-
 DECIDERS = ("owner", "agent")
-# The id an override uses to skip a path in detection and role globs (it replaces `[[profile.ignore]]`).
-DETECTION = "detection"
 _LINE_SCOPE = re.compile(r"^(?P<path>.+):(?P<line>\d+)$")
 
 
@@ -122,6 +106,20 @@ class Override:
     project: str = ""
     # ADR 0042: the day the owner said yes; the `layout.exceptions-confirmed` row judges it with `decided_by`.
     confirmed_on: date | None = None
+
+    @property
+    def record(self) -> ExceptionRecord:
+        return ExceptionRecord(
+            Shape.OVERRIDE,
+            self.id,
+            self.scope,
+            self.reason,
+            self.expires,
+            decided_by=self.decided_by,
+            confirmed_on=self.confirmed_on,
+            adr=self.adr,
+            project=self.project,
+        )
 
     def problem(self, today: date) -> str | None:
         """Why this override does not count, or None when it does."""
@@ -235,35 +233,28 @@ def _load_judgements(declared: ProfileConfig, problems: list[str]) -> tuple[tupl
 
 
 def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
-    oid = raw.id
+    record = Shape.OVERRIDE.parse(asdict(raw))
+    oid, scope, reason, expires = record.row, record.subject, record.reason, record.until
     if not oid:
         problems.append("an override has no id")
         return None
-    scope = raw.scope.strip()
-    reason = raw.reason
-    expires = _date_or_none(raw.expires)
-    adr_number = raw.adr
     # Missing means nobody recorded who decided; "agent" would claim it (seen 2026-10-12: an owner's yes read as agent).
-    decided_by = raw.decided_by or "unknown"
+    decided_by = record.decided_by or "unknown"
     what = f"override {oid!r}" + (f" ({scope})" if scope else "")
-    unjustified = justification_problem(what, reason, expires, adr_number)
+    unjustified = justification_problem(what, reason, expires, record.adr)
     if unjustified is None and decided_by not in (*DECIDERS, "unknown"):
         unjustified = f"{what}: decided_by {decided_by!r} is not one of {', '.join(DECIDERS)}"
     if unjustified is None and oid == DETECTION and not scope:
         unjustified = f"{what} needs a scope: the path glob detection skips"
     if unjustified:
         problems.append(unjustified)
-    return Override(
-        oid, reason, scope, raw.code, decided_by, expires, adr_number, unjustified, raw.project.strip(), _date_or_none(raw.confirmed_on)
-    )
+    return Override(oid, reason, scope, raw.code, decided_by, expires, record.adr, unjustified, record.project, record.confirmed_on)
 
 
 def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[Override | None, str]:
     """An old `[[profile.ignore]]` entry as the detection override it becomes, and the notice to move it."""
-    path = raw.path.strip()
-    expires = _date_or_none(raw.expires)
-    adr_number = raw.adr
-    why = raw.reason
+    record = Shape.IGNORE.parse(asdict(raw))
+    path, expires, adr_number, why = record.subject, record.until, record.adr, record.reason
     problem = (
         f"ignore entry has no path (reason: {why!r})" if not path else justification_problem(f"ignore {path!r}", why, expires, adr_number)
     )
@@ -344,10 +335,11 @@ def _load_shared(entries: tuple[SharedEntry, ...], problems: list[str]) -> tuple
     """The `[[shared]]` folders: each inside the repo and with a reason; a bad entry is a problem and is not kept."""
     kept: list[str] = []
     for entry in entries:
-        path = posixpath.normpath(entry.path.strip() or ".")
+        record = Shape.SHARED.parse(asdict(entry))
+        path = posixpath.normpath(record.subject or ".")
         if path in {".", ""} or path.startswith(("/", "..")):
             problems.append(f"shared path {entry.path!r} must be a folder inside the repo, below its root")
-        elif not entry.reason.strip():
+        elif not record.reason.strip():
             problems.append(f"shared {path!r} needs a reason: why the folder stays at the root (what two modules read from it)")
         else:
             kept.append(path)

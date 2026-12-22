@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from blueprint.exemption import ExceptionRecord, Shape
+
 WAIVER_DAYS = 60  # inside the 90 days a waiver may run (ADR 0018)
 _LETTERS = "ABCD"
 
@@ -40,10 +42,8 @@ def waiver_until(today: date) -> str:
 
 def waiver(row: str, today: date) -> str:
     """The waiver an agent writes after the owner's yes, as TOML: dated, with an expiry, never `decided_by` before the yes."""
-    return (
-        f'[[tool.blueprint.waivers]]\nid = "{row}"\nreason = "<why it waits>"\nsince = "{today.isoformat()}"\n'
-        f'until = "{waiver_until(today)}"'
-    )
+    until = today + timedelta(days=WAIVER_DAYS)
+    return ExceptionRecord(Shape.WAIVER, row, reason="<why it waits>", since=today, until=until).toml()
 
 
 def render(card: Card) -> str:

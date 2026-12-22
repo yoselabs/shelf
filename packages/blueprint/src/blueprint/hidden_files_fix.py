@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import hidden_files
 from blueprint.config_at import as_table, files_under, join, norm, read_toml
-from blueprint.exemption import lapsed
+from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
 from blueprint.tools import Covered
@@ -89,7 +89,7 @@ def _allowed(repo: Path, subject: str) -> bool:
     """The owner wrote a reason (still holding) for hiding `subject`: the fix leaves it hidden, so a waiver survives the next apply."""
     today = date.today()  # noqa: DTZ011 -- an `until` is a calendar date in the owner's zone
     allow = as_table(read_toml(repo / hidden_files.ALLOW_FILE).get("allow"))
-    return any(hidden_files.allowed(key, subject) and lapsed(entry, today) is None for key, entry in allow.items())
+    return any(hidden_files.allowed(key, subject) and Shape.ALLOW.parse(entry).lapsed(today) is None for key, entry in allow.items())
 
 
 def _biome_widenings(repo: Path) -> dict[str, tuple[str, list[str]]]:
