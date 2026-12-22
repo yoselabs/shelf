@@ -32,7 +32,10 @@ def _direct_tool_calls(root: Path) -> list[str]:
 
 
 def test_no_module_starts_a_stack_tool_with_the_interpreter_directly() -> None:
-    roots = [Path(blueprint.__file__).parent, Path(str(importlib.util.find_spec("gate_runner_python").origin)).parent]
+    spec = importlib.util.find_spec("gate_runner_python")
+    assert spec is not None
+    assert spec.origin is not None
+    roots = [Path(blueprint.__file__).parent, Path(spec.origin).parent]
     assert [hit for root in roots for hit in _direct_tool_calls(root)] == []
 
 
