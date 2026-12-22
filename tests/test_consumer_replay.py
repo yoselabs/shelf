@@ -12,9 +12,19 @@ from tests.test_consumer_smoke import fake_consumer
 from tools.consumer_replay import consumer_replay as cr
 
 ENGINE = """\
-import pathlib, re, sys
+import os, pathlib, re, sys
 mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
+if mode == "needs-trust" and os.environ.get("MISE_TRUSTED_CONFIG_PATHS") != str(pathlib.Path.cwd().resolve()):
+    sys.exit("mise ERROR: config is not trusted")
+if mode == "crash":
+    print("blueprint: agent-doc templates unavailable: any-knowledge is missing", file=sys.stderr)
+    sys.exit(3)
+if mode.startswith("pre-empty"):
+    if mode == "pre-empty":
+        pin.write_text(re.sub(r'tag = "blueprint-v[\\d.]+"', f'tag = "{tag}"', pin.read_text()))
+    print("State: current\\n\\nPlan:\\n  nothing to write\\nDigest: d0\\nNext: nothing to write")
+    sys.exit(0)
 if args[0] == "apply":
     if args[2] != "d1":
         sys.exit(2)
@@ -97,6 +107,35 @@ def test_every_deviation_is_a_named_flag_and_the_record_is_red(tmp_path: Path, m
     record = replay_in(tmp_path, mode, check_exit)
     assert record["green"] is False
     assert any(flag in line for line in record["consumers"]["consumer"]["flags"])
+
+
+def test_a_first_plan_with_nothing_to_write_is_judged_by_pin_and_check_not_flagged_for_lacking_an_apply(tmp_path: Path):
+    record = replay_in(tmp_path, "pre-empty")
+    assert record["consumers"]["consumer"]["flags"] == []
+    assert [step["name"] for step in record["consumers"]["consumer"]["steps"]] == ["plan", "check"]
+
+
+def test_an_empty_first_plan_whose_pin_is_not_on_the_candidate_is_still_a_flag(tmp_path: Path):
+    record = replay_in(tmp_path, "pre-empty-pin-stays")
+    assert any("no shelf pin moved" in line for line in record["consumers"]["consumer"]["flags"])
+
+
+def test_a_plan_that_prints_no_digest_names_its_exit_and_what_it_said(tmp_path: Path):
+    flags = replay_in(tmp_path, "crash")["consumers"]["consumer"]["flags"]
+    assert len(flags) == 1
+    assert "first plan (exit 3)" in flags[0]
+    assert "any-knowledge is missing" in flags[0]
+
+
+def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path):
+    assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
+
+
+def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path):
+    found = cr.Candidate(tmp_path, "sha", "1.0.0", "blueprint-v1.0.0")
+    argv = cr.real_commands().engine(found)
+    assert str(tmp_path / "packages" / "any-knowledge") in argv
+    assert argv[-1] == "blueprint"
 
 
 def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path):
