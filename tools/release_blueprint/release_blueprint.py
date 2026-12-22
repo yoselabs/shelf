@@ -10,7 +10,8 @@ It commits nothing.
 tag locally or on origin) and prints EVERY failure with the command that fixes it; exit 1 when any. Run it before the release PR is opened
 and again on the merge commit, so a package that moved after `emit` is found while it is still one commit to fix.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
-change and the committed inventory matches that commit's manifests and policy; it never pushes. Its refusals name the fix command.
+change, the committed inventory matches that commit's manifests and policy, and a green replay record exists for HEAD
+(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22); it never pushes. Its refusals name the fix command.
 Run through `uv run python -I` to use the workspace Blueprint engine.
 """
 
@@ -26,6 +27,9 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.release_inventory import Inventory, build_inventory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_replay"))  # `python3 -I` leaves the sibling's folder off the path
+import consumer_replay
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -205,6 +209,11 @@ def _verify_catalog(repo: Path, commit: str, version: str) -> None:
         raise ReleaseProblem(msg)
 
 
+def _verify_replay(repo: Path, commit: str) -> None:
+    if message := consumer_replay.record_problem(repo, commit):
+        raise ReleaseProblem(message)
+
+
 def _verify_tag_absent(repo: Path, version: str) -> None:
     name = f"blueprint-v{version}"
     if git(repo, "tag", "--list", name).strip():
@@ -248,6 +257,7 @@ def tag(repo: Path, version: str) -> None:
         _verify_head_declares(repo, commit, version)
         _verify_committed(repo)
         _verify_release_inventory(repo, commit)
+        _verify_replay(repo, commit)
     except ReleaseProblem as problem:
         raise SystemExit(str(problem)) from problem.__cause__
     git(repo, "tag", "-a", f"blueprint-v{version}", commit, "-m", f"blueprint {version}")

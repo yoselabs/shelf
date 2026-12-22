@@ -1,0 +1,13 @@
+# The consumers a blueprint candidate is replayed on before its tag (tools/consumer_replay/consumer_replay.py): the folder name under the
+# corpus root (`--root`, default ~/Workspaces) and the folder, relative to the repository, whose pyproject.toml holds the shelf sources.
+[[consumer]]
+name = "fda-docs-agent"
+project = "backend"
+
+[[consumer]]
+name = "ogy"
+project = "."
+
+[[consumer]]
+name = "a2kay"
+project = "backend"
