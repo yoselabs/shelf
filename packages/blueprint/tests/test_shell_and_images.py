@@ -37,9 +37,25 @@ def test_one_short_wrapper_is_not_a_shell_stack(repo: Repo) -> None:
 
 
 def test_scripts_deeper_than_three_folders_make_a_shell_stack(repo: Repo) -> None:
+    repo.write_executable("tools/naming/v2/a.sh", _LONG)
+    repo.write_executable("tools/naming/v2/deep/b.sh", _LONG)
+    assert "tools/naming/v2/deep/b.sh" in _rows(repo)["stack.shell.profile"][1]
+
+
+def test_scripts_under_a_tests_evals_or_bench_folder_are_fixtures_not_a_shell_stack(repo: Repo) -> None:
+    """A script a test, an eval or a benchmark runs is data of that suite: it does not switch the shell standard on."""
+    repo.write_executable("backend/tests/smoke.sh", _LONG)
     repo.write_executable("evals/naming/v2/a.sh", _LONG)
-    repo.write_executable("evals/naming/v2/deep/b.sh", _LONG)
-    assert "evals/naming/v2/deep/b.sh" in _rows(repo)["stack.shell.profile"][1]
+    repo.write_executable("packages/x/bench/run.sh", _LONG)
+    assert "stack.shell.profile" not in _rows(repo)
+
+
+def test_a_fixture_script_beside_a_real_one_is_left_out_of_the_stack(repo: Repo) -> None:
+    repo.write_executable("tools/build.sh", _LONG)
+    repo.write_executable("backend/tests/smoke.sh", _LONG)
+    evidence = _rows(repo)["stack.shell.profile"][1]
+    assert "tools/build.sh" in evidence
+    assert "backend/tests/smoke.sh" not in evidence
 
 
 def test_bats_tests_alone_make_a_shell_stack(repo: Repo) -> None:

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shell detection (shelf-nbmm.218.2): a `.sh` script under a `tests`, `test`, `evals`, `bench`, `fixtures` or `testdata` folder is that suite's data, not repo tooling, so it no longer switches the shell standard on. fda, a2kay and shelf each overrode `detection` for it. Bats tests still count.
+
 ## 0.45.3
 
 - Fixes found by applying 0.45.2 to a2kay:
