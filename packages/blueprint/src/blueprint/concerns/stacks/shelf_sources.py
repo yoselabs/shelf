@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     layer="stack",
 )
 def shelf_sources_agree(ctx: Context) -> Finding:
-    """Judge pyproject.toml against shelf_sources.toml; no network. New checkpoints warn first (ADR 0018)."""
+    """Judge pyproject.toml against shelf_sources.toml; no network. The pin enforces it (ADR 0018)."""
     pyproject = ctx.toml(ctx.py("pyproject.toml"))
     shelf = shelf_sources.sources(pyproject)
     if not shelf:

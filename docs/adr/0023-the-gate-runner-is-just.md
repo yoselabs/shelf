@@ -26,7 +26,7 @@ distilled_into: blueprint gate.runner, gate_graph.py; the shelf justfile; tools/
   multi-line shell in a shebang recipe, because just has no loops.
 - **Migration:** `gate.runner` fails a Makefile-only gate and names the move. The other gate rows still read a Makefile
   (a fallback in `gate_graph.py`), so a repo not yet migrated is judged, not skipped. The row is a new checkpoint, so by
-  ADR 0018 it only warns until the repo's next audit.
+  ADR 0018 it fails from the pin bump that brings it (a waiver waits).
 
 Why: the gate is read by agents, hooks and blueprint. Make gave blueprint a regex over tab-indented text and a
 dry-run that is unsafe by construction; just gives a JSON graph and a safe dry-run for one pinned dependency.

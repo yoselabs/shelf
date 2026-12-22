@@ -33,7 +33,7 @@ def step_inputs(ctx: Context) -> Finding:
     """Each name `check` hands to `steps` has inputs: the blueprint's default (`.config/blueprint/step-inputs.toml`) or the repo's own list.
 
     The repo file holds only its exceptions: a repo's own step (no default) declares its globs there; a known step needs nothing.
-    No network. New checkpoints warn first (ADR 0018).
+    No network. The pin enforces it (ADR 0018).
     """
     if (blind := gate_unreadable.unreadable(ctx, "the gate's step inputs")) is not None:
         return blind
@@ -112,7 +112,7 @@ WIDE_KINDS = {
 
 
 def wide_inputs(ctx: Context) -> Finding:
-    """A step declared `["*"]` runs on any change; each says why in `[wide]`, with one of `WIDE_KINDS`. New: warns first (ADR 0018).
+    """A step declared `["*"]` runs on any change; each says why in `[wide]`, with one of `WIDE_KINDS`. New: the pin enforces it (ADR 0018).
 
     The row does not judge what a recipe reads (free-form shell hides tool config files: narrowing from what a script seems to read is
     the worse error). It makes the owner of a `*` say why it is not narrower, from a closed list.

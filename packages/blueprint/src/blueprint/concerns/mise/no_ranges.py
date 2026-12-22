@@ -72,7 +72,7 @@ def _unpinned(key: str, spec: object, machine_owned: frozenset[str]) -> list[str
     layer="stack",
 )
 def mise_no_ranges(ctx: Context) -> Finding:
-    """Read every tracked `.toml` with a `[tools]` table; no network. New checkpoints warn first (ADR 0018)."""
+    """Read every tracked `.toml` with a `[tools]` table; no network. The pin enforces it (ADR 0018)."""
     machine_owned = floored()
     found: list[str] = []
     files = 0
