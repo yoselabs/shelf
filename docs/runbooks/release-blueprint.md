@@ -38,5 +38,12 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
    version (first parent, the merge commit), makes the annotated tag `NAME-vX.Y.Z` there, checks it as the tag-only push does, skips a
    package already tagged on origin, refuses on a tree with uncommitted tracked changes, and prints `git push origin NAME-vX.Y.Z`; it never pushes.
    An untagged merge otherwise blocks every later, unrelated gate through `tag-check`, whose failure line names this command.
-7. **Replay record (owner-ruled 2026-12-22): no blueprint tag without a green one.** Replay = the candidate ref applied to fda, ogy and a2kay: plan, `apply --approve`, plan empty, `just check` green. A deviation is a flag written into the record. The replay record (shelf-nbmm.221.1, not built yet: until it exists a release records each deviation in the CHANGELOG). Do this before step 6 tags.
+7. **Replay record (owner-ruled 2026-12-22): no blueprint tag without a green one.** Run it on the commit to be tagged, before step 6 tags:
+   `python3 -I tools/consumer_replay/consumer_replay.py` (`--ref` defaults to HEAD, `--root` to `~/Workspaces`). For each consumer of
+   `.config/consumer-replay/consumers.toml` (fda-docs-agent, ogy, a2kay) it makes a throwaway worktree of the consumer's `origin/main`, then with the
+   candidate engine: plan, `apply --approve DIGEST`, plan empty and a shelf pin on the candidate tag, then the consumer's own `just check`
+   (minutes per consumer). The candidate is tagged only in a scratch clone of this repo; a scratch `XDG_CONFIG_HOME` git config rewrites the
+   shelf's github URL to that clone, so nothing is pushed or tagged for real. Every deviation, a consumer missing on this machine included, is a
+   flag in `.blueprint-replay/<sha>.json` (git-ignored) and makes the record red. `release_blueprint.py tag` refuses a commit without a green record
+   and prints the flags. Fix the engine or the consumer, rerun; never tag past a red one.
 8. Adoption by repositories is a separate step, with the diff from 2 as its list.

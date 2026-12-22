@@ -8,6 +8,13 @@ from blueprint.release_inventory import Inventory, build_inventory
 
 from tools.release_blueprint import release_blueprint as rb
 
+
+@pytest.fixture(autouse=True)
+def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay gate has its own tests (test_release_requires_replay.py): these tests are about the other refusals."""
+    monkeypatch.setattr(rb.consumer_replay, "record_problem", lambda repo, sha: None)
+
+
 PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.26.0"\n'
 CATALOG = 'name = "blueprint"\nrelease = "blueprint-v0.26.0"\ncapability = "x"\n'
 CHANGELOG = "# Changelog\n\n## Unreleased\n\n- a change\n\n## 0.26.0\n\n- older\n"

@@ -30,3 +30,6 @@ evals/results/
 .turbo/
 .cache/
 .beads.gate.lock*
+
+# A replay of a blueprint candidate on the consumers (tools/consumer_replay): evidence of one machine, read by the tag.
+.blueprint-replay/

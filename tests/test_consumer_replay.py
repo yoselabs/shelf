@@ -1,0 +1,164 @@
+"""The consumer replay: a candidate blueprint ref applied to each real consumer before a tag, one record of what deviated."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.test_consumer_smoke import fake_consumer
+from tools.consumer_replay import consumer_replay as cr
+
+ENGINE = """\
+import pathlib, re, sys
+mode, tag, *args = sys.argv[1:]
+state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
+if args[0] == "apply":
+    if args[2] != "d1":
+        sys.exit(2)
+    state.write_text("applied")
+    if mode != "pin-stays":
+        pin.write_text(re.sub(r'tag = "blueprint-v[\\d.]+"', f'tag = "{tag}"', pin.read_text()))
+    sys.exit(0)
+if state.exists() and mode != "stuck":
+    print("State: current\\n\\nPlan:\\n  nothing to write\\nDigest: d2\\nNext: nothing to write")
+else:
+    print("State: stale\\n\\nPlan:\\n  would write: x\\nDigest: d1\\nNext: blueprint apply --approve d1")
+"""
+SHELF_PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.50.0"\n'
+
+
+def run_git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True
+    )
+    return done.stdout.strip()
+
+
+def fake_shelf(tmp_path: Path) -> Path:
+    shelf = tmp_path / "shelf"
+    (shelf / "packages" / "blueprint").mkdir(parents=True)
+    (shelf / "packages" / "blueprint" / "pyproject.toml").write_text(SHELF_PYPROJECT, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", "-b", "main", str(shelf)], check=True)
+    run_git(shelf, "add", ".")
+    run_git(shelf, "commit", "-q", "-m", "candidate")
+    return shelf
+
+
+def commands(tmp_path: Path, mode: str, check_exit: int = 0) -> cr.Commands:
+    script = tmp_path / "engine.py"
+    script.write_text(ENGINE, encoding="utf-8")
+    probe = (sys.executable, "-c", f"import sys; sys.exit({check_exit})")
+    return cr.Commands(engine=lambda found: (sys.executable, str(script), mode, found.tag), check=probe)
+
+
+def consumers(*names: str) -> list[cr.Consumer]:
+    return [cr.Consumer(name=name, project="backend") for name in names]
+
+
+def replay_in(tmp_path: Path, mode: str = "ok", check_exit: int = 0, names: tuple[str, ...] = ("consumer",)) -> dict:
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    if "consumer" in names and not (root / "consumer").exists():
+        fake_consumer(tmp_path).rename(root / "consumer")
+    shelf = fake_shelf(tmp_path)
+    return cr.replay(shelf, "HEAD", consumers(*names), root, commands(tmp_path, mode, check_exit))
+
+
+def test_a_consumer_that_plans_applies_empties_and_checks_green_makes_a_green_record(tmp_path: Path):
+    record = replay_in(tmp_path)
+    assert record["green"] is True
+    assert record["version"] == "0.50.0"
+    assert record["tag"] == "blueprint-v0.50.0"
+    assert record["consumers"]["consumer"]["flags"] == []
+    steps = [step["name"] for step in record["consumers"]["consumer"]["steps"]]
+    assert steps == ["plan", "apply", "plan-after", "check"]
+
+
+def test_the_consumer_checkout_and_the_real_shelf_stay_untouched(tmp_path: Path):
+    replay_in(tmp_path)
+    consumer = tmp_path / "root" / "consumer"
+    assert run_git(consumer, "worktree", "list").count("\n") == 0
+    assert not (consumer / ".replay-state").exists()
+    assert run_git(tmp_path / "shelf", "tag", "--list") == ""
+
+
+@pytest.mark.parametrize(
+    ("mode", "check_exit", "flag"),
+    [
+        ("stuck", 0, "plan is not empty after apply"),
+        ("ok", 3, " exit 3"),
+        ("pin-stays", 0, "no shelf pin moved to blueprint-v0.50.0"),
+    ],
+)
+def test_every_deviation_is_a_named_flag_and_the_record_is_red(tmp_path: Path, mode: str, check_exit: int, flag: str):
+    record = replay_in(tmp_path, mode, check_exit)
+    assert record["green"] is False
+    assert any(flag in line for line in record["consumers"]["consumer"]["flags"])
+
+
+def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path):
+    record = replay_in(tmp_path, names=("consumer", "ghost"))
+    assert record["green"] is False
+    assert any("not found" in line for line in record["consumers"]["ghost"]["flags"])
+    assert record["consumers"]["consumer"]["flags"] == []
+
+
+def test_the_record_is_written_under_the_sha_it_judged_and_read_back(tmp_path: Path):
+    record = replay_in(tmp_path)
+    shelf = tmp_path / "shelf"
+    path = cr.write_record(shelf, record)
+    assert path == shelf / cr.RECORD_DIR / f"{record['sha']}.json"
+    assert json.loads(path.read_text(encoding="utf-8"))["green"] is True
+    assert cr.record_problem(shelf, record["sha"]) is None
+
+
+def test_no_record_or_a_red_one_is_a_problem_naming_the_command(tmp_path: Path):
+    shelf = tmp_path / "shelf"
+    shelf.mkdir()
+    assert "no replay record" in (cr.record_problem(shelf, "abc") or "")
+    cr.write_record(shelf, {"sha": "abc", "green": False, "consumers": {"x": {"flags": ["boom"]}}})
+    message = cr.record_problem(shelf, "abc") or ""
+    assert "x: boom" in message
+    assert "consumer_replay.py" in message
+
+
+def test_the_candidate_tag_exists_only_in_the_scratch_clone(tmp_path: Path):
+    shelf = fake_shelf(tmp_path)
+    sha = run_git(shelf, "rev-parse", "HEAD")
+    with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
+        assert (found.version, found.tag, found.sha) == ("0.50.0", "blueprint-v0.50.0", sha)
+        assert run_git(found.path, "rev-parse", f"{found.tag}^{{commit}}") == sha
+    assert run_git(shelf, "tag", "--list") == ""
+
+
+def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_xdg_config(tmp_path: Path):
+    shelf = fake_shelf(tmp_path)
+    with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
+        env = cr.redirect_env(tmp_path / "xdg", found.path)
+        done = subprocess.run(
+            ["git", "ls-remote", "--tags", "https://github.com/yoselabs/shelf"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, **env},
+            cwd=tmp_path,
+        )
+        assert found.tag in done.stdout
+        assert cr.redirect_works(env, found, tmp_path)
+
+
+def test_the_consumer_list_is_data(tmp_path: Path):
+    config = tmp_path / "consumers.toml"
+    config.write_text('[[consumer]]\nname = "a"\nproject = "backend"\n[[consumer]]\nname = "b"\nproject = "."\n', encoding="utf-8")
+    assert cr.load_consumers(config) == [cr.Consumer("a", "backend"), cr.Consumer("b", ".")]
+
+
+def test_help_exits_zero_and_prints_usage():
+    done = subprocess.run(
+        [sys.executable, "-I", "tools/consumer_replay/consumer_replay.py", "--help"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0
+    assert "usage" in done.stdout
