@@ -215,6 +215,7 @@ def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_x
         )
         assert found.tag in done.stdout
         assert cr.redirect_works(env, found, tmp_path)
+        assert env["UV_NO_GITHUB_FAST_PATH"] == "1"  # else uv takes a published tag's commit from GitHub's API, past the redirect
 
 
 def test_the_consumer_list_is_data(tmp_path: Path):

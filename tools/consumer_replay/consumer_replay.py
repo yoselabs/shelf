@@ -144,11 +144,14 @@ def candidate(shelf: Path, ref: str, scratch: Path) -> Generator[Candidate]:
 
 
 def redirect_env(xdg: Path, scratch: Path) -> dict[str, str]:
-    """The environment under which git reads the shelf's github URL as the scratch clone (a config file, not GIT_CONFIG_*)."""
+    """The environment under which git reads the shelf's github URL as the scratch clone (a config file, not GIT_CONFIG_*).
+
+    uv must go through git for it: its GitHub fast path asks the API for a tag's commit, so a candidate whose version is already
+    released would resolve to the released commit and the pinned render would write the released templates (shelf-nbmm.221.32)."""
     config = xdg / "git" / "config"
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text(f'[url "file://{scratch}"]\n\tinsteadOf = {SHELF_URL}\n\tinsteadOf = {SHELF_URL}.git\n', encoding="utf-8")
-    return {"XDG_CONFIG_HOME": str(xdg)}
+    return {"XDG_CONFIG_HOME": str(xdg), "UV_NO_GITHUB_FAST_PATH": "1"}
 
 
 def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
