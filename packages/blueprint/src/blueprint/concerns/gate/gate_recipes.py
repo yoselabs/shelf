@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from blueprint import gate_graph, own_recipes, parts_folder
+from blueprint.cli_args import known_flags
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, not_checked, passing
 
@@ -116,8 +117,6 @@ _LIVE_CLONE = re.compile(r"PYTHONPATH=\S*packages/blueprint|\S*/shelf/packages/b
 
 def calls(ctx: Context) -> Finding:
     """A recipe runs `blueprint` with a flag it no longer has, or runs it from a shelf clone."""
-    from blueprint.__main__ import known_flags  # noqa: PLC0415 -- __main__ imports every check, so it cannot be imported at load time
-
     if (blind := gate_unreadable.unreadable(ctx, "its calls of blueprint")) is not None:
         return blind
     gate = gate_graph.load(ctx)

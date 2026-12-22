@@ -6,7 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import mise_trust, model
+from blueprint import mise_trust
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ def test_the_diagnosis_lists_the_tree_once_not_once_per_detection_question(repo:
         listed += top == repo.root
         return real(top)
 
-    monkeypatch.setattr(model.os, "walk", counting)
+    monkeypatch.setattr(os, "walk", counting)
     assert mise_trust.diagnosis(repo.root, repo.env) is None
     assert listed == 1
 

@@ -11,13 +11,11 @@ from typing import TYPE_CHECKING
 
 from blueprint.concerns.secrets.sops_tree import plain_json, plain_yaml
 from blueprint.model import check, failing, not_applicable, not_checked, not_set_up, passing
+from blueprint.sops_files import RULES_FILE, sops_files
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
-# A sops file by name: `x.sops`, `x.sops.yaml`, `x.secrets.env.sops`; `.sops.yaml` is the rules file, not a secret.
-_SOPS_NAME = re.compile(r"(^|/)[^/]*\.sops(\.[^/]*)?$")
-_RULES = ".sops.yaml"
 _NO_SOPS = "no sops files and no .sops.yaml: this repo seals no secrets"
 # dotenv: the trailer holds `sops_mac=ENC[`; yaml/json: a top-level `sops:` key. Both carry ENC[AES256_GCM, values.
 _DOTENV_MAC = re.compile(r"^sops_mac=ENC\[", re.MULTILINE)
@@ -29,13 +27,6 @@ _DOTENV_META = re.compile(
 )
 _ENC = re.compile(r"ENC\[AES256_GCM,")
 _PATH_REGEX = re.compile(r"^\s*-?\s*path_regex:\s*['\"]?(.+?)['\"]?\s*$", re.MULTILINE)
-
-
-def _sops_files(ctx: Context) -> list[str] | None:
-    listed = ctx.listing()
-    if listed is None:
-        return None
-    return [p for p in listed.tracked if p != _RULES and _SOPS_NAME.search(p)]
 
 
 def _plain(text: str) -> list[str]:
@@ -56,10 +47,10 @@ def _sealed(text: str) -> bool:
 @check("secrets.encrypted", "every sops file in git is encrypted: sops markers on every value, no plaintext line")
 def encrypted(ctx: Context) -> Finding:
     """Read without a key: dotenv values are all `ENC[...]` with a `sops_mac`; yaml/json carry a `sops:` block."""
-    files = _sops_files(ctx)
+    files = sops_files(ctx)
     if files is None:
         return ctx.not_a_repository()
-    if not files and ctx.read(_RULES) is None:
+    if not files and ctx.read(RULES_FILE) is None:
         return not_applicable(_NO_SOPS)
     bad = [rel for rel in files if not _sealed(ctx.read(rel) or "")]
     if bad:
@@ -73,10 +64,10 @@ def encrypted(ctx: Context) -> Finding:
 @check("secrets.rule-coverage", "every sops file matches a creation_rules path_regex in .sops.yaml")
 def rule_coverage(ctx: Context) -> Finding:
     """sops picks recipients by the first matching rule; a file no rule matches cannot be re-keyed (`sops updatekeys`)."""
-    files = _sops_files(ctx)
+    files = sops_files(ctx)
     if files is None:
         return ctx.not_a_repository()
-    rules = ctx.read(_RULES)
+    rules = ctx.read(RULES_FILE)
     if not files and rules is None:
         return not_applicable(_NO_SOPS)
     if rules is None:

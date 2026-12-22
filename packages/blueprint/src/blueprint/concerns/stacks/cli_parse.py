@@ -12,7 +12,8 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.model import Sub, check_each, failing, is_skipped, not_applicable, passing, toml_table
+from blueprint.console_scripts import console_scripts
+from blueprint.model import Sub, check_each, failing, is_skipped, not_applicable, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
@@ -25,17 +26,6 @@ _TESTS = re.compile(r"(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py
 def _uses_python_uv(profile: Profile) -> bool:
     """The python-uv stack is detected."""
     return "python-uv" in profile.stacks
-
-
-def _scripts(ctx: Context) -> dict[str, str]:
-    """`[project.scripts]` of the root and each uv workspace member: each console script and the module it runs."""
-    root = ctx.toml(ctx.py("pyproject.toml"))
-    members = toml_table(root, "tool", "uv", "workspace").get("members", [])
-    dirs = [
-        d.relative_to(ctx.repo).as_posix() for m in (members if isinstance(members, list) else []) for d in sorted(ctx.repo.glob(str(m)))
-    ]
-    manifests = [root, *(ctx.toml(f"{d}/pyproject.toml") for d in dirs)]
-    return {name: str(target).split(":", 1)[0] for data in manifests for name, target in toml_table(data, "project", "scripts").items()}
 
 
 def _is_main_guard(node: ast.stmt) -> bool:
@@ -104,7 +94,7 @@ def _credits(rel: str, text: str, tested_modules: set[str]) -> bool:
 
 
 def _help_tested(ctx: Context) -> Finding:
-    scripts = _scripts(ctx)
+    scripts = console_scripts(ctx)
     listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository() if scripts else not_applicable("no [project.scripts] in pyproject.toml")
