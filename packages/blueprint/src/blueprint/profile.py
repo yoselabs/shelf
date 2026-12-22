@@ -28,20 +28,18 @@ from blueprint.config import (
     parse_state,
     state_files,
 )
-from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json
+from blueprint.facts import KINDS, SURFACES, TRAITS, Judgement, detect_facts, judgement_problem, package_json, runtime_dependencies
 from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
-    as_list,
     is_skipped,
     override_toml,
-    python_folder,
     toml_table,
     walk,
 )
+from blueprint.model_walk import python_folder
 from blueprint.module_decl import Module, load_modules
-from blueprint.names import canonical_name
 from blueprint.stack_manifests import (
     COMPOSE_FILES,
     detect_stacks,
@@ -397,19 +395,6 @@ FRAMEWORK_DEPENDENCIES = {"mcp": DependencyRule(deps=("fastmcp", "fastmcp-slim")
 _NOT_SOURCE = SKIP_DIRS | {"tests", "test"}
 
 
-def _runtime_dependencies(pyproject: Path) -> set[str]:
-    """Normalized (PEP 503) names in [project] dependencies and optional-dependencies; dev groups are left out."""
-    try:
-        project = toml_table(tomllib.loads(pyproject.read_text(encoding="utf-8")), "project")
-    except (tomllib.TOMLDecodeError, OSError):
-        return set()
-    specs = list(as_list(project.get("dependencies")))
-    for extra in toml_table(project, "optional-dependencies").values():
-        specs += as_list(extra)
-    names = (re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(spec).strip()) for spec in specs)
-    return {canonical_name(m.group()) for m in names if m}
-
-
 def _source_uses(folder: Path, needles: tuple[str, ...]) -> bool:
     for here, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in _NOT_SOURCE]
@@ -433,7 +418,7 @@ def detect_frameworks(repo: Path, skip: tuple[str, ...] = (), *, kind: str = "ap
         found += [(name, str(r.relative_to(repo)) or ".") for r in roots if r is not None]
     for name, rule in () if kind == "library" else FRAMEWORK_DEPENDENCIES.items():
         for pyproject in walk(repo, "pyproject.toml", 4, skip):
-            if _runtime_dependencies(pyproject) & set(rule.deps) and _source_uses(pyproject.parent, rule.used):
+            if runtime_dependencies(pyproject) & set(rule.deps) and _source_uses(pyproject.parent, rule.used):
                 found.append((name, str(pyproject.parent.relative_to(repo)) or "."))
     return tuple(found)
 

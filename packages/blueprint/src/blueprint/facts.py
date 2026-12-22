@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from dataclasses import asdict, dataclass
 from fnmatch import fnmatch
 from typing import TYPE_CHECKING, Literal
 
-from blueprint.concerns.secrets.secrets import _RULES, _sops_files
-from blueprint.concerns.stacks.cli_parse import _scripts
-from blueprint.model import walk
+from blueprint.console_scripts import console_scripts
+from blueprint.model_walk import as_list, toml_table, walk
+from blueprint.names import canonical_name
+from blueprint.sops_files import RULES_FILE, sops_files
+from blueprint.stack_manifests import COMPOSE_FILES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -168,7 +171,7 @@ def _node_dependencies(ctx: Context) -> list[Evidence]:
 
 
 def _console_scripts(ctx: Context) -> list[Fact]:
-    if not _scripts(ctx):
+    if not console_scripts(ctx):
         return []
     for p in ["pyproject.toml", *(q.relative_to(ctx.repo).as_posix() for q in walk(ctx.repo, "pyproject.toml", 4))]:
         for n, ln in enumerate((ctx.read(p) or "").splitlines(), 1):
@@ -178,17 +181,28 @@ def _console_scripts(ctx: Context) -> list[Fact]:
 
 
 def _sops(ctx: Context) -> list[Fact]:
-    found = [_RULES] if ctx.read(_RULES) is not None else (_sops_files(ctx) or [])[:1]
+    found = [RULES_FILE] if ctx.read(RULES_FILE) is not None else (sops_files(ctx) or [])[:1]
     return [Fact("holds-secrets", found[0])] if found else []
 
 
-def _dependencies(ctx: Context) -> list[Evidence]:
-    from blueprint.profile import _runtime_dependencies  # noqa: PLC0415 -- profile imports this module
+def runtime_dependencies(pyproject: Path) -> set[str]:
+    """Normalized (PEP 503) names in [project] dependencies and optional-dependencies; dev groups are left out."""
+    try:
+        project = toml_table(tomllib.loads(pyproject.read_text(encoding="utf-8")), "project")
+    except (tomllib.TOMLDecodeError, OSError):
+        return set()
+    specs = list(as_list(project.get("dependencies")))
+    for extra in toml_table(project, "optional-dependencies").values():
+        specs += as_list(extra)
+    names = (re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(spec).strip()) for spec in specs)
+    return {canonical_name(m.group()) for m in names if m}
 
+
+def _dependencies(ctx: Context) -> list[Evidence]:
     found: list[Evidence] = []
     for path in walk(ctx.repo, "pyproject.toml", 4):
         rel = path.relative_to(ctx.repo).as_posix()
-        have = _runtime_dependencies(path)
+        have = runtime_dependencies(path)
         lines = path.read_text(
             encoding="utf-8", errors="replace"
         ).splitlines()  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
@@ -201,8 +215,6 @@ def _dependencies(ctx: Context) -> list[Evidence]:
 
 
 def _named_volumes(ctx: Context) -> list[Evidence]:
-    from blueprint.profile import COMPOSE_FILES  # noqa: PLC0415 -- profile imports this module
-
     for pattern in COMPOSE_FILES:
         for path in walk(ctx.repo, pattern, 3):
             lines = path.read_text(

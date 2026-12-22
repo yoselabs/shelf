@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from blueprint import model
 from blueprint.model import Context, Profile
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Callable, Sequence
 
     import pytest
@@ -24,14 +23,14 @@ def _ctx(repo: Repo) -> Context:
 
 def _listings(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     started: list[tuple[str, ...]] = []
-    original = cast("Callable[..., subprocess.CompletedProcess[str]]", model.subprocess.run)
+    original = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
     def counting(argv: Sequence[str], *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         if "ls-files" in argv:
             started.append(tuple(argv))
         return original(argv, *args, **kwargs)
 
-    monkeypatch.setattr(model.subprocess, "run", counting)
+    monkeypatch.setattr(subprocess, "run", counting)
     return started
 
 

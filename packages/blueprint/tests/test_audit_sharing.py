@@ -6,15 +6,15 @@ question hundreds of times (shelf, 2026-11-27: 182 reads of every plugin manifes
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from blueprint import model, plugins
+from blueprint import plugins
 from blueprint.model import Context, Profile
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Callable, Sequence
 
     import pytest
@@ -120,13 +120,13 @@ def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
 def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
     """Every child process `Context.run` starts, as (argv, cwd)."""
     started: list[tuple[tuple[str, ...], str]] = []
-    original = cast("Callable[..., subprocess.CompletedProcess[str]]", model.subprocess.run)  # one wrapper, every call shape
+    original = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)  # one wrapper, every call shape
 
     def counting(argv: Sequence[str], *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         started.append((tuple(argv), str(kwargs.get("cwd"))))
         return original(argv, *args, **kwargs)
 
-    monkeypatch.setattr(model.subprocess, "run", counting)
+    monkeypatch.setattr(subprocess, "run", counting)
     return started
 
 
