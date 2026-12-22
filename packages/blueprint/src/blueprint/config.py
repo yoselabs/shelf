@@ -275,7 +275,8 @@ class RatchetEntry:
 
     name: str
     command: tuple[str, ...]
-    # An adoption baseline (a frozen count) is an exception: it needs `until` and the owner's yes (ratchet_baseline.py).
+    # An adoption baseline (a frozen count of an unfixed backlog) is a declared fact, not an exception (ADR 0042): no owner fields needed;
+    # `until`, `decided_by` and `confirmed_on` are still read and ignored, so an older config loads.
     baseline: bool = field(default=False)
     until: date | None = None
     decided_by: str = ""

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exceptions (shelf-nbmm.221.4, ADR 0042): bare `blueprint` prints an `Exceptions:` table (also in `--json`): each override, waiver, declared fact and ratchet baseline with who decided, until when, and live or dead (its row passes without it, names no row the repo runs, or it expired). `exceptions in effect: N` counts live overrides and waivers only.
+- A declared fact (an `id = "detection"` override) and a `baseline = true` ratchet are not exceptions: `layout.exceptions-confirmed` skips the first, and `gate.ratchets` and `blueprint gate ratchet` no longer demand `until`, `decided_by = "owner"` or `confirmed_on` of the second (still read, ignored). Only a disagreement with a row stays owner-only. `blueprint.ratchet_baseline` is removed.
 - Shell detection (shelf-nbmm.218.2): a `.sh` script under a `tests`, `test`, `evals`, `bench`, `fixtures` or `testdata` folder is that suite's data, not repo tooling, so it no longer switches the shell standard on. fda, a2kay and shelf each overrode `detection` for it. Bats tests still count.
 
 ## 0.45.3

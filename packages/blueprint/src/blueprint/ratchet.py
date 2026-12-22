@@ -30,10 +30,7 @@ import subprocess
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from blueprint import ratchet_baseline
-
 if TYPE_CHECKING:
-    from datetime import date
     from pathlib import Path
 
     from blueprint.config import RatchetEntry
@@ -173,13 +170,11 @@ def lock(repo: Path, entries: tuple[RatchetEntry, ...], found: Judged) -> list[s
     return changes
 
 
-def command(repo: Path, entries: tuple[RatchetEntry, ...], env: dict[str, str], today: date, *, lock_it: bool) -> tuple[int, list[str]]:
-    """`(exit code, lines)` of `blueprint gate ratchet`: 1 on a baseline without its dated owner yes (ratchet_baseline.py), growth, an
+def command(repo: Path, entries: tuple[RatchetEntry, ...], env: dict[str, str], *, lock_it: bool) -> tuple[int, list[str]]:
+    """`(exit code, lines)` of `blueprint gate ratchet`: 1 on growth, an
     unrunnable command or, unlocked, an unrecorded ratchet."""
     if not entries:
         return 0, ["ratchet: no [[ratchet]] declared"]
-    if gaps := ratchet_baseline.gaps(entries, today):
-        return 1, [f"ratchet: {g}" for g in gaps] + [f"ratchet: {ratchet_baseline.FIX}"]
     found = judge(repo, entries, spawn(repo, env))
     if found.problems:
         return 1, [f"ratchet: {p}" for p in found.problems]
