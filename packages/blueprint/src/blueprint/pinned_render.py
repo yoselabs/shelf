@@ -93,16 +93,18 @@ def judge(repo: Path, env: Mapping[str, str]) -> Judged:
     try:
         done = run_check((*argv, "--check"), cwd=repo, env=upgrade_steps.process_environment(env))
     except (OSError, subprocess.TimeoutExpired) as error:
-        return _fallback(repo, str(error))
+        return _fallback(repo, str(error), "")
     if done.code == 0:
         return Judged([])
     if found := _differences(done.stderr):
         return Judged(found)
-    return _fallback(repo, f"exit {done.code}")
+    return _fallback(repo, f"exit {done.code}", done.stderr)
 
 
-def _fallback(repo: Path, why: str) -> Judged:
+def _fallback(repo: Path, why: str, child_stderr: str = "") -> Judged:
     sys.stderr.write(f"blueprint: the pinned blueprint could not judge the render ({why}); judged with the running engine\n")
+    if cause := child_stderr.strip():
+        sys.stderr.write("blueprint: the pinned engine said:\n" + "".join(f"  {line}\n" for line in cause.splitlines()))
     return Judged(render.drift(repo), why)
 
 

@@ -315,7 +315,8 @@ def _reported(
         for path in saved(found.run, root, date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
             sys.stderr.write(f"wrote {path}\n")
     bad = sum(tally.fails_exit(r) for r in found.run.rows)
-    return (1 if found.state != "current" or bad else 0), bad + len(found.writes) + len(found.drift)
+    unjudged = bool(found.fallback)  # the verdict is not the gate's: never a clean exit (shelf-nbmm.221.7)
+    return (1 if found.state != "current" or bad or unjudged else 0), bad + len(found.writes) + len(found.drift)
 
 
 _OWNED = (".config/blueprint/", "docs/agents/")
