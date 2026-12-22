@@ -52,7 +52,7 @@ Steps 1, 2, 4 to 6 work today. Not yet built:
 | decision | why it is the owner's | recommendation |
 |---|---|---|
 | Does blueprint file beads itself (call `bd`/`tl`) or only print text | writes to the shelf tracker from a consumer repo; a consumer may have no `bd` or no shelf checkout | print only (this change). Filing stays a shelf-session act. |
-| Is `bead` required on every scoped exception | a new refusal for existing consumers; verdict change at release | warn first (ADR 0018: a new row warns until the next audit), fail one release later |
+| Is `bead` required on every scoped exception | a new refusal for existing consumers; verdict change at release | no warn state exists (ADR 0018): the row fails from the pin bump, a dated waiver waits |
 | Where metrics live (time to fix, time to adoption, repeat friction, exception age) | needs a store joining bead dates, release tags and exception dates; `ledger/` is the fitness record | derive from data that exists (bead closed date, tag date, exception `until` and `bead`), no new store; report from `tools/blueprint_fitness` |
 | Who confirms "resolved": the originating repo | design.md says so; needs a consumer session per bead | keep; the closing comment names the consumer's passing run |
 | Acceptance proof of `.12`: one real ogy gap, scratch clone, intake to retry | needs an ogy assessment run and a release | after the owner picks the gap |

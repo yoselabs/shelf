@@ -56,5 +56,4 @@ The receipt and selection machinery (`gate-test-loop`); the package and CLI home
 ## Amended
 
 ADR 0023 (gate runner is just) stays: the rendered justfile calls the `blueprint` verbs. ADR 0004 (linters are a config preset, not a CLI)
-stays for lint configuration; this change moves gate orchestration, not lint rules. ADR 0018 (a new checkpoint warns until the next
-audit) governs rollout of each new checkpoint.
+stays for lint configuration; this change moves gate orchestration, not lint rules. ADR 0018 (a new checkpoint is enforced from the pin bump; a waiver waits) governs rollout of each new checkpoint.

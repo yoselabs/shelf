@@ -277,7 +277,7 @@ def tool_pins(ctx: Context) -> Finding:
     layer="stack",
 )
 def agent_cli_pins(ctx: Context) -> Finding:
-    """Read mise.toml for a pinned tool `tools.toml` lists as self-updating; no network. New checkpoints warn first (ADR 0018)."""
+    """Read mise.toml for a pinned tool `tools.toml` lists as self-updating; no network. The pin enforces it (ADR 0018)."""
     if ctx.read(_MISE) is None:
         return not_applicable("no mise.toml")
     known = agent_clis()
