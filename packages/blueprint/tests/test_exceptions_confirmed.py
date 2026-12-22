@@ -15,7 +15,8 @@ _ID = "layout.exceptions-confirmed"
 _TODAY = date(2026, 12, 16)
 _STATE = ".config/blueprint.toml"
 _WAIVER = '[[tool.blueprint.waivers]]\nid = "gate.example"\nreason = "waiting on an upstream fix"\nsince = 2026-12-01\nuntil = 2027-01-15\n'
-_OVERRIDE = '[[override]]\nid = "detection"\nscope = "evals"\nreason = "fixtures"\nexpires = 2027-06-01\n'
+_OVERRIDE = '[[override]]\nid = "stack.example"\nreason = "disagree"\nexpires = 2027-06-01\n'
+_FACT = '[[override]]\nid = "detection"\nscope = "evals"\nreason = "fixtures"\nexpires = 2027-06-01\n'
 
 
 def _row(repo: Repo, *, audit: bool = True):
@@ -35,7 +36,7 @@ def test_an_override_with_no_confirmation_fails_naming_it(repo: Repo) -> None:
     row = _row(repo)
     assert row is not None
     assert row.verdict is Verdict.FAILING
-    assert "override `detection`" in row.evidence
+    assert "override `stack.example`" in row.evidence
     assert "confirmed_on" in row.remediation
 
 
@@ -74,3 +75,19 @@ def test_a_confirmation_dated_in_the_future_fails(repo: Repo) -> None:
 def test_the_row_is_audit_only(repo: Repo) -> None:
     repo.write(_STATE, _OVERRIDE)
     assert _row(repo, audit=False) is None
+
+
+def test_a_declared_fact_needs_no_confirmation(repo: Repo) -> None:
+    repo.write(_STATE, _FACT)
+    row = _row(repo)
+    assert row is not None
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_a_fact_beside_an_unconfirmed_override_names_only_the_override(repo: Repo) -> None:
+    repo.write(_STATE, _OVERRIDE + _FACT)
+    row = _row(repo)
+    assert row is not None
+    assert row.verdict is Verdict.FAILING
+    assert "stack.example" in row.evidence
+    assert "`detection`" not in row.evidence

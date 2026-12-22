@@ -282,7 +282,7 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), date.today(), lock_it=args.lock)  # noqa: DTZ011 -- a calendar date in the owner's zone
+    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock)
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
 

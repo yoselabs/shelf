@@ -18,6 +18,7 @@ from blueprint import apply as row_fixes
 from blueprint import (
     apply_write,
     config,
+    exceptions_table,
     init,
     mise_trust,
     owner_rows,
@@ -62,6 +63,7 @@ class Status:
     diffs: tuple[tuple[str, str], ...] = ()
     reconciles: tuple[tuple[str, str], ...] = ()
     cards: tuple[tuple[str, str], ...] = ()  # owner row id -> its card (`owner_rows`): the finding, the options, where the yes is kept
+    exceptions: tuple[exceptions_table.Entry, ...] = ()  # overrides, waivers, declared facts, ratchet baselines: live or dead
     fallback: str = ""  # why the pinned engine did not judge the render ("" when it did): the verdict is then not the gate's
 
 
@@ -151,8 +153,10 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
     folders = ", ".join(f"{folder} ({stack})" for stack, folder in profile.stack_folders)
     detected.append(f"services: {folders or 'none'}")
     detected.append(f"git: {_git(repo)}")
-    detected.append(f"exceptions in effect: {len(result.overrides)}")
-    setup = load_state(repo).settings
+    loaded = load_state(repo)
+    table = exceptions_table.build(repo, loaded, result, date.today())  # noqa: DTZ011 -- a calendar date in the owner's zone
+    detected.append(f"exceptions in effect: {exceptions_table.count(table)}")
+    setup = loaded.settings
     detected += init.setup_notes(repo, env, hooks=not setup.no_hooks, beads=setup.beads)
     return Status(
         state,
@@ -165,6 +169,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         tuple(diffs.items()),
         tuple((f"reconcile {name}", diff) for name, diff in legacy.items()),
         tuple(owner_rows.cards(repo, env, result.rows).items()),
+        table,
         verdict.fallback,
     )
 
@@ -174,6 +179,8 @@ def text(found: Status) -> str:
     engine = f" (the render was judged by the running engine, not the pinned one: {found.fallback})" if found.fallback else ""
     out = [f"State: {found.state}{engine}", "", "Detected:"]
     out += [f"  {line}" for line in found.detected]
+    if found.exceptions:
+        out += ["", "Exceptions:", *(f"  {line}" for line in exceptions_table.lines(found.exceptions))]
     out += ["", "Plan:"]
     out += [f"  would write: {step}" for step in found.writes]
     out += [f"  blocked: {line.strip()}" if _blocked(line) else f"  would change: {line.strip()}" for line in found.drift]
@@ -239,6 +246,18 @@ def as_json(found: Status) -> str:
             "detected": list(found.detected),
             "writes": list(found.writes),
             "drift": list(found.drift),
+            "exceptions": [
+                {
+                    "kind": e.kind,
+                    "id": e.id,
+                    "scope": e.scope,
+                    "decided_by": e.decided_by,
+                    "until": e.until and e.until.isoformat(),
+                    "live": e.live,
+                    "why": e.why,
+                }
+                for e in found.exceptions
+            ],
             "digest": found.digest,
             "next": _next_command(found),
             "engine_fallback": found.fallback,

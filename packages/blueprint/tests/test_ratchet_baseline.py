@@ -1,4 +1,4 @@
-"""A ratchet that is an adoption baseline is a dated, owner-confirmed exception (shelf-nbmm.134, ADR 0042); a plain ratchet is strict."""
+"""A ratchet that is an adoption baseline is a declared fact, not an exception (ADR 0042, 2026-12-22): an agent may write it."""
 
 from __future__ import annotations
 
@@ -41,70 +41,30 @@ def test_a_confirmed_dated_baseline_passes(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_a_baseline_without_until_fails_naming_it(repo: Repo) -> None:
-    _declare(repo, 'baseline = true\ndecided_by = "owner"\nconfirmed_on = 2026-12-18\n')
-    verdict, text = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert "ruff" in text
-    assert "until" in text
-
-
-def test_a_baseline_without_the_owners_yes_fails_naming_each_missing_field(repo: Repo) -> None:
-    _declare(repo, "baseline = true\nuntil = 2027-02-01\n")
-    verdict, text = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert "decided_by" in text
-    assert "confirmed_on" in text
-
-
-def test_an_expired_baseline_fails(repo: Repo) -> None:
-    _declare(repo, _FULL.replace("2027-02-01", "2026-12-17"))
-    verdict, text = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert "expired 2026-12-17" in text
-
-
-def test_a_baseline_expiring_today_still_holds(repo: Repo) -> None:
-    _declare(repo, _FULL.replace("2027-02-01", "2026-12-18"))
+def test_a_baseline_needs_no_owner_fields_no_until_and_never_expires(repo: Repo) -> None:
+    _declare(repo, "baseline = true\n")
+    assert _row(repo)[0] is Verdict.PASSING
+    _declare(repo, _FULL.replace("2027-02-01", "2020-01-01"))
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_a_baseline_confirmed_in_the_future_fails(repo: Repo) -> None:
-    _declare(repo, _FULL.replace("confirmed_on = 2026-12-18", "confirmed_on = 2026-12-19"))
-    assert _row(repo)[0] is Verdict.FAILING
-
-
-def test_the_check_runs_without_a_measure(repo: Repo) -> None:
+def test_a_baseline_is_still_checked_for_growth(repo: Repo) -> None:
     _declare(repo, "baseline = true\n")
-    repo.write("measure.json", "not json")
-    assert "until" in _row(repo)[1]
+    repo.write("measure.json", "6")
+    verdict, text = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "ruff" in text
 
 
-def _cli(repo: Repo, *, lock_it: bool, today: date = TODAY) -> tuple[int, str]:
-    code, lines = ratchet.command(repo.root, config.state(repo.root)[0].ratchets, repo.env, today, lock_it=lock_it)
+def _cli(repo: Repo, *, lock_it: bool) -> tuple[int, str]:
+    code, lines = ratchet.command(repo.root, config.state(repo.root)[0].ratchets, repo.env, lock_it=lock_it)
     return code, "\n".join(lines)
 
 
-def test_the_cli_refuses_a_baseline_missing_the_owners_yes_and_measures_nothing(repo: Repo) -> None:
-    _declare(repo, "baseline = true\nuntil = 2027-02-01\n")
-    repo.write("measure.json", "not json")
-    code, text = _cli(repo, lock_it=False)
-    assert code == 1
-    assert "decided_by" in text
-    assert "confirmed_on" in text
-
-
-def test_the_cli_refuses_to_lock_an_expired_baseline(repo: Repo) -> None:
-    _declare(repo, _FULL.replace("2027-02-01", "2026-12-17"))
+def test_the_cli_runs_a_bare_baseline_and_an_expired_one_and_locks_it(repo: Repo) -> None:
+    _declare(repo, "baseline = true\n")
+    assert _cli(repo, lock_it=False)[0] == 0
+    _declare(repo, _FULL.replace("2027-02-01", "2020-01-01"))
     repo.write(".config/ratchets.json", "{}")
-    code, text = _cli(repo, lock_it=True)
-    assert code == 1
-    assert "expired 2026-12-17" in text
-    assert (repo.root / ".config/ratchets.json").read_text() == "{}"
-
-
-def test_the_cli_runs_a_whole_baseline_and_a_plain_ratchet(repo: Repo) -> None:
-    _declare(repo, _FULL)
-    assert _cli(repo, lock_it=False)[0] == 0
-    _declare(repo, "")
-    assert _cli(repo, lock_it=False)[0] == 0
+    assert _cli(repo, lock_it=True)[0] == 0
+    assert (repo.root / ".config/ratchets.json").read_text() != "{}"
