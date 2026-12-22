@@ -42,7 +42,9 @@ A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo tha
 `[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml` or `pyproject.toml`.
 `since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
 Every waiver and override also records the owner's yes (ADR 0042): `decided_by = "owner"` and `confirmed_on = <the day they said it>`,
-written only after they said it in words. The audit row `layout.exceptions-confirmed` fails one without both; never write them for the owner.
+written only after they said it in words. The audit row `layout.exceptions-confirmed` fails one without both; never write them for the owner. A `detection` override (a declared fixture
+folder or build output) and a `[[ratchet]]` with `baseline = true` are facts, not exceptions: write them yourself, no owner fields. Bare
+`blueprint` prints the `Exceptions:` table, dead ones included; delete a dead one.
 
 ## 3. Remediate (after the owner's yes)
 

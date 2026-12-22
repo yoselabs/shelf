@@ -1,10 +1,11 @@
-"""Gate ratchets: every `[[ratchet]]` a repo declares holds its recorded number (`blueprint.ratchet`)."""
+"""Gate ratchets: every `[[ratchet]]` a repo declares holds its recorded number (`blueprint.ratchet`).
+
+A `baseline = true` ratchet is a declared fact (ADR 0042), not an exception: it is judged like any other, with no owner fields.
+"""
 
 from __future__ import annotations
 
-from datetime import date
-
-from blueprint import config, ratchet, ratchet_baseline
+from blueprint import config, ratchet
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 
 
@@ -13,9 +14,6 @@ def ratchets(ctx: Context) -> Finding:
     entries = config.state(ctx.repo)[0].ratchets
     if not entries:
         return not_applicable("no [[ratchet]] declared")
-    today = ctx.today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
-    if gaps := ratchet_baseline.gaps(entries, today):
-        return failing("; ".join(gaps), ratchet_baseline.FIX, FixedBy.OWNER)
     found = ratchet.judge(ctx.repo, entries, ratchet.spawn(ctx.repo, ctx.env))
     if found.problems:
         return failing(
