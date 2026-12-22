@@ -1521,6 +1521,7 @@ source_modules = [
     "blueprint.stack_seam",
     "blueprint.gate_step",
     "blueprint.config_step",
+    "blueprint.config_table",
 ]
 forbidden_modules = [
     "blueprint.concerns",
@@ -1569,6 +1570,7 @@ forbidden_modules = [
     "blueprint.workflow_pins",
     "blueprint.compose_pins",
     "blueprint.concerns",
+    "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
     "blueprint.hook_config",
@@ -1708,6 +1710,7 @@ forbidden_modules = [
     "blueprint.receipt_record",
     "blueprint.receipt_report",
     "blueprint.relay",
+    "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
     "blueprint.hook_config",
@@ -1824,6 +1827,7 @@ source_modules = [
     "blueprint.concerns",
 ]
 forbidden_modules = [
+    "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
     "blueprint.hook_config",
@@ -1895,6 +1899,7 @@ name = "blueprint C9a: render never imports rows"
 type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C9a, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
+    "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
     "blueprint.hook_config",
@@ -1937,6 +1942,7 @@ source_modules = [
     "blueprint.verification",
 ]
 forbidden_modules = [
+    "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
     "blueprint.hook_config",

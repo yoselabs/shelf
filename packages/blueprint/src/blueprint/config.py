@@ -2,6 +2,8 @@
 
 Each table is a frozen dataclass, parsed by one function that takes its keys through `Table`; a key no parse function takes is unknown, and
 the audit names it (renamed, removed, mistyped, or newer than this blueprint). The dataclass fields are the schema: there is no second list.
+The engine's own settings (`gate`, `test`, `verify`) have two homes, the state file's top-level tables and the older
+`[tool.blueprint]` ones: `tool` merges them and refuses a key set in both.
 Values keep today's coercion: a value of the wrong type reads as the default, never as a problem (a stricter read is a separate decision).
 Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file readers below them only read.
 """
@@ -10,14 +12,16 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
-from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import config_removed, config_step
-from blueprint.config_unknown import Unknown, installed_slots, line, nearest, unused_agent_keys
+from blueprint.config_table import Table
+from blueprint.config_unknown import Unknown, installed_slots, line, unused_agent_keys
+from blueprint.errors import BlueprintError
 from blueprint.model_walk import python_folder
 
 if TYPE_CHECKING:
+    from datetime import date
     from pathlib import Path
 
 # The repo-level config lives in `.config/` (ADR 0035); the two older places are still read until the repo moves.
@@ -25,84 +29,11 @@ STATE_FILE = ".config/blueprint.toml"
 LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
 ROOT_STATE_FILE = "blueprint.toml"
 STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
+ENGINE_TABLES = ("gate", "test", "verify")  # the engine's own settings, whatever the stack
 
 
-class Table:
-    """A parsed TOML table read key by key; `unknown()` is every key, at any depth, that no reader took."""
-
-    def __init__(self, data: object, at: str) -> None:
-        self._data: dict[str, object] = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
-        self._at = at
-        self._taken: set[str] = set()
-        self._asked: set[str] = set()
-        self._children: list[Table] = []
-
-    def _take(self, key: str) -> object:
-        self._asked.add(key)
-        self._taken.add(key)
-        return self._data.get(key)
-
-    def _path(self, key: str) -> str:
-        return f"{self._at}.{key}" if self._at else key
-
-    def text(self, key: str) -> str:
-        value = self._take(key)
-        return value if isinstance(value, str) else ""
-
-    def texts(self, key: str) -> tuple[str, ...]:
-        """An array of strings; any other value, or an array holding a non-string, reads as empty."""
-        value = self._take(key)
-        items: list[object] = value if isinstance(value, list) else []
-        return tuple(v for v in items if isinstance(v, str)) if all(isinstance(v, str) for v in items) else ()
-
-    def flag(self, key: str) -> bool:
-        """True only for an explicit TOML `true`."""
-        return self._take(key) is True
-
-    def number(self, key: str) -> float | None:
-        value = self._take(key)
-        return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
-
-    def count(self, key: str) -> int | None:
-        """A whole number of 1 or more, else None (an absent, fractional, boolean or non-positive value caps nothing)."""
-        value = self._take(key)
-        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
-
-    def day(self, key: str) -> date | None:
-        value = self._take(key)
-        return value if isinstance(value, date) else None
-
-    def raw(self, key: str) -> object:
-        """The value as parsed, for a reader that judges it itself (a date or an ISO string, a bool switch)."""
-        return self._take(key)
-
-    def table(self, key: str) -> Table:
-        child = Table(self._take(key), self._path(key))
-        self._children.append(child)
-        return child
-
-    def tables(self, key: str) -> tuple[Table, ...]:
-        value = self._take(key)
-        items: list[object] = value if isinstance(value, list) else []
-        found = tuple(Table(v, f"{self._path(key)}[{i}]") for i, v in enumerate(items, 1) if isinstance(v, dict))
-        self._children += found
-        return found
-
-    def names(self) -> tuple[str, ...]:
-        """An open table (any key is a name): every key, each taken."""
-        self._taken |= set(self._data)
-        return tuple(self._data)
-
-    def texts_map(self, key: str) -> dict[str, str]:
-        """An open table of strings, `env = {NAME = "value"}`; a non-string value is dropped."""
-        child = self.table(key)
-        return {k: v for k in child.names() if isinstance(v := child.raw(k), str)}
-
-    def unknown(self) -> list[Unknown]:
-        mine = [
-            Unknown(self._path(k), nearest(k, self._asked, f"{self._at}." if self._at else "")) for k in self._data if k not in self._taken
-        ]
-        return [*mine, *(p for c in self._children for p in c.unknown())]
+class ConflictError(BlueprintError, ValueError):
+    """One engine setting is written in two files, so neither can be the one that counts."""
 
 
 @dataclass(frozen=True)
@@ -118,7 +49,7 @@ class Generated:
 
 @dataclass(frozen=True)
 class GateConfig:
-    """`[tool.blueprint.gate]`."""
+    """`[gate]` of the state file, or `[tool.blueprint.gate]`."""
 
     adr_index: bool = False
     release_gate: bool = False
@@ -135,7 +66,7 @@ class GateConfig:
 
 @dataclass(frozen=True)
 class UnitConfig:
-    """One `[tool.blueprint.test.units.<name>]`."""
+    """One `[test.units.<name>]`."""
 
     paths: tuple[str, ...] = ()
     rest: bool = False
@@ -144,7 +75,7 @@ class UnitConfig:
 
 @dataclass(frozen=True)
 class TestConfig:
-    """`[tool.blueprint.test]`."""
+    """`[test]` of the state file, or `[tool.blueprint.test]`."""
 
     coverage: str = ""
     floor: float | None = None
@@ -158,7 +89,7 @@ class TestConfig:
 
 @dataclass(frozen=True)
 class VerifyConfig:
-    """`[tool.blueprint.verify]`."""
+    """`[verify]` of the state file, or `[tool.blueprint.verify]`."""
 
     pure_core: tuple[str, ...] = ()
     platforms: tuple[str, ...] = ()
@@ -180,7 +111,7 @@ class WaiverEntry:
 
 @dataclass(frozen=True)
 class ToolConfig:
-    """`[tool.blueprint]` of the Python stack's pyproject.toml."""
+    """The engine's settings, and the waivers of the `[tool.blueprint]` table they were read from."""
 
     gate: GateConfig = GateConfig()
     test: TestConfig = TestConfig()
@@ -373,6 +304,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
     settings = t.table("settings")
     plugins = t.table("plugins")
     agents = t.table("agents")
+    _engine(t)  # read by `tool`; taken here so their keys are known, and a typo among them is named with this file
     state = StateConfig(
         _profile(t.table("profile")),
         tuple(
@@ -454,11 +386,15 @@ def _test_table(t: Table) -> TestConfig:
     )
 
 
+def _engine(t: Table) -> tuple[GateConfig, TestConfig, VerifyConfig]:
+    verify = VerifyConfig(*map(t.table("verify").texts, ("pure-core", "platforms")))
+    return _gate(t.table("gate")), _test_table(t.table("test")), verify
+
+
 def parse_tool(pyproject: object) -> tuple[ToolConfig, list[Unknown]]:
     """The typed `[tool.blueprint]` of one parsed pyproject.toml and the dotted paths of its unknown keys."""
     t = Table(pyproject, "").table("tool").table("blueprint")
-    verify = VerifyConfig(*map(t.table("verify").texts, ("pure-core", "platforms")))
-    return ToolConfig(_gate(t.table("gate")), _test_table(t.table("test")), verify, _waivers(t)), t.unknown()
+    return ToolConfig(*_engine(t), _waivers(t)), t.unknown()
 
 
 def manifest(repo: Path) -> Path:
@@ -472,12 +408,6 @@ def _read(path: Path) -> dict[str, object] | Exception:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         return exc
-
-
-def tool(repo: Path) -> tuple[ToolConfig, list[Unknown]]:
-    """`[tool.blueprint]` of the Python stack's pyproject.toml (its folder's, ADR 0034) and its unknown keys; defaults when unreadable."""
-    data = _read(manifest(repo))
-    return parse_tool(data) if isinstance(data, dict) else (ToolConfig(), [])
 
 
 def state_files(repo: Path) -> list[str]:
@@ -556,12 +486,79 @@ def state(repo: Path) -> tuple[StateConfig, list[Unknown], str | None]:
     return parsed, unknown, name
 
 
+def _engine_state(repo: Path) -> tuple[Path, str, dict[str, object]] | None:
+    """The folder whose state file sets an engine table for `repo`, that file's name below it, and its parsed tables.
+
+    A gate step runs in its stack's folder, so the nearest state file from there up to the git top level is the repo's.
+    """
+    here = repo.resolve()
+    top = next((d for d in (here, *here.parents) if (d / ".git").exists()), here)
+    for folder in (here, *here.parents):
+        if names := state_files(folder):
+            data = _read(folder / names[0])
+            found = {k: data[k] for k in ENGINE_TABLES if k in data} if isinstance(data, dict) else {}
+            return (folder, names[0], found) if found else None
+        if folder == top:
+            break
+    return None
+
+
+def engine_file(repo: Path) -> Path | None:
+    """The state file that sets `gate`, `test` or `verify` for `repo`: an input of the steps that read them."""
+    found = _engine_state(repo)
+    return found[0] / found[1] if found else None
+
+
+def _merged(repo: Path, pyproject: dict[str, object]) -> dict[str, object]:
+    """`[tool.blueprint]` of `pyproject` with the state file's engine tables added key by key; a key in both raises."""
+    tools = pyproject.get("tool")
+    own = tools.get("blueprint") if isinstance(tools, dict) else None
+    merged: dict[str, object] = {str(k): v for k, v in own.items()} if isinstance(own, dict) else {}
+    if (found := _engine_state(repo)) is None:
+        return merged
+    root, source, tables = found
+    for name, theirs in tables.items():
+        mine = merged.get(name)
+        if not isinstance(theirs, dict):
+            continue
+        mine = mine if isinstance(mine, dict) else {}
+        if both := sorted(set(mine) & set(theirs)):
+            here = manifest(repo).resolve()
+            label = here.relative_to(root).as_posix() if here.is_relative_to(root) else str(here)
+            msg = (
+                f"{label} [tool.blueprint.{name}] and {source} [{name}] both set {', '.join(both)}: "
+                "keep each key in one of them (the state file is its home)"
+            )
+            raise ConflictError(msg)
+        merged[name] = {**mine, **theirs}
+    return merged
+
+
+def _pyproject(repo: Path) -> dict[str, object]:
+    data = _read(manifest(repo))
+    return data if isinstance(data, dict) else {}
+
+
+def tool(repo: Path, *, pyproject: dict[str, object] | None = None) -> tuple[ToolConfig, list[Unknown]]:
+    """The settings of `repo` (both homes merged), and the unknown keys of `[tool.blueprint]`.
+
+    `pyproject`: the parsed manifest to read instead of the one on disk (a project's own, or the one init is about to write).
+    """
+    data = _pyproject(repo) if pyproject is None else pyproject
+    return parse_tool({"tool": {"blueprint": _merged(repo, data)}})[0], parse_tool(data)[1]
+
+
+def waivers(repo: Path) -> tuple[WaiverEntry, ...]:
+    """The waivers of the Python stack's pyproject.toml; a broken one declares none, and no engine setting is read."""
+    return parse_tool(_pyproject(repo))[0].waivers
+
+
 def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
     """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
     parsed, unknown, name = state(repo)
     if name and (slots := installed_slots() if agent_slots is None else agent_slots) is not None:
         unknown += unused_agent_keys(parsed.agents, slots)
     found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]  # a dropped key is the row's, not an error
-    _, tool_unknown = tool(repo)
+    tool_unknown = parse_tool(_pyproject(repo))[1]
     label = manifest(repo).relative_to(repo).as_posix()
     return found + [line(label, p) for p in tool_unknown]

@@ -35,6 +35,7 @@ from blueprint import (
     config,
     dev_session,
     gate_graph,
+    gate_inputs,
     gate_py,
     guards_gate,
     images_gate,
@@ -57,7 +58,6 @@ from blueprint.tools import importlinter as importlinter_tool
 
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
-_STEP_DEFAULTS = Path(__file__).resolve().parent / "step_inputs.toml"
 INPUTS_PART = f"{FOLDER}/step-inputs.toml"
 _SETTING = "set allow-duplicate-recipes"
 _HEADER = (
@@ -82,8 +82,6 @@ _WHOLE = {
     "typecheck": "typecheck-all",
 }
 _COMMON_STEPS = ("blueprint", "secrets")
-# The quick gate steps `just preflight` runs (a few seconds each), in gate order; a repo adds its own: `[tool.blueprint.gate] preflight`.
-_PREFLIGHT_STEPS = ("blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts")
 
 
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
@@ -191,17 +189,18 @@ def _compose(
     first: dict[str, Step] = {}
     for step in composed:
         first.setdefault(step.name, step)
-    return list(first.values()), held
+    return [gate_inputs.standard(s) for s in first.values()], held
 
 
 def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
-    settings = gate_py.gate(repo) if pyproject_text is None else config.parse_tool(tomllib.loads(pyproject_text))[0].gate
+    pyproject = None if pyproject_text is None else tomllib.loads(pyproject_text)
+    settings = config.tool(repo, pyproject=pyproject)[0].gate
     node = node_gate.plan(repo)
     arch = _import_contracts(repo, pyproject_text=pyproject_text)
     py_folder = _python_folder(repo)
     ordered, held = _compose(repo, settings, pyproject_text, node=node, arch=arch, py_folder=py_folder)
     steps = [s.name for s in ordered]
-    quick = _preflight_steps(steps, settings)
+    quick = _preflight_steps(ordered, settings)
     release = _release_gate(repo, settings)
     whole: list[str] = [s.whole.name if s.whole else s.name for s in ordered] if release else []
     owners = {s.name: s.owner for s in ordered if s.owner is not None}
@@ -225,13 +224,14 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered.update(node.files)
     rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
     rendered.update({f"{FOLDER}/{p.file}": p.text(capper=gate_py.CAPPER) for p in held})
-    if inputs := _step_inputs(
-        steps,
+    state = config.engine_file(repo)
+    if inputs := gate_inputs.table(
+        ordered,
         node.folder if node else ".",
-        {s.name: list(s.reads) for s in ordered if s.reads is not None},
         py_folder,
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
+        settings_file=config.STATE_FILE if state else "",
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):
@@ -249,12 +249,13 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     return rendered_header.just_parts(rendered)
 
 
-def _preflight_steps(steps: list[str], settings: config.GateConfig) -> list[str]:
-    """The gate steps `just preflight` runs: the quick ones this gate has, then the repo's own (`[tool.blueprint.gate] preflight`)."""
+def _preflight_steps(ordered: list[Step], settings: config.GateConfig) -> list[str]:
+    """The gate steps `just preflight` runs: the quick ones this gate has, then the repo's own (`[gate] preflight`)."""
+    steps = [s.name for s in ordered]
     if unknown := [name for name in settings.preflight if name not in steps]:
-        message = f"[tool.blueprint.gate] preflight names steps the gate does not run: {', '.join(unknown)}; its steps: {', '.join(steps)}"
+        message = f"`preflight` of the gate settings names steps the gate does not run: {', '.join(unknown)}; its steps: {', '.join(steps)}"
         raise BlueprintError(message)
-    return list(dict.fromkeys([*(s for s in _PREFLIGHT_STEPS if s in steps), *settings.preflight]))
+    return list(dict.fromkeys([*gate_inputs.quick(ordered), *settings.preflight]))
 
 
 def _python_root(repo: Path) -> Path:
@@ -270,65 +271,6 @@ def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
         return False
     tool = tomllib.loads(pyproject.read_text() if pyproject_text is None else pyproject_text).get("tool", {})
     return isinstance(tool, dict) and "importlinter" in tool
-
-
-# The steps that read only the Python stack's own folder: with the stack in `backend/` their globs are scoped to it, so an edit in the
-# frontend starts none of them. `lint-changed` and `test` are `*` by default and scope to the folder too: a repo whose Python steps read
-# files outside it (a unit that reads `frontend/*`, a root document to spell-check) widens them in the repo's `.config/gate-inputs.toml`.
-_PYTHON_STEPS = frozenset({"lint-changed", "typecheck", "deps", "arch", "test", "dep-audit"})
-
-
-def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
-    """`globs` of a Python step with the stack in `py_folder`: each under that folder (`*` becomes `backend/*`)."""
-    if py_folder == "." or step not in _PYTHON_STEPS:
-        return globs
-    return [f"{py_folder}/{g}" for g in globs]
-
-
-def _step_inputs(
-    steps: list[str],
-    node_folder: str = ".",
-    defaults: dict[str, list[str]] | None = None,
-    py_folder: str = ".",
-    node_keys: dict[str, str] | None = None,
-    *,
-    node_build: str = "",
-) -> str:
-    """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`."""
-    table = tomllib.loads(_STEP_DEFAULTS.read_text())
-    wide = table.pop("wide", {})
-    for default, step in (node_keys or {}).items():  # a module's steps (`ui::lint`) read what the flat default (`ui-lint`) does
-        table[step] = table.pop(default)
-    table.update(defaults or {})
-    known = [s for s in dict.fromkeys(steps) if isinstance(table.get(s), list)]
-    if not known:
-        return ""
-    lines = [
-        "# The files each gate step reads (gate-runner):",
-        "# a step none of whose inputs changed is not started.",
-        "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
-    ]
-    glob = node_gate.inputs_folder(node_folder)
-    build = f"{node_build}/*" if node_build else ""
-    prefix = glob.removesuffix("*")  # `ui/`, or nothing for a folder at the repo root: a file name is then the root's own
-
-    def expand(g: str) -> str:
-        return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
-
-    expanded = {s: [expand(g) for g in table[s]] for s in known}
-    scoped = {s: _scoped(s, [g for g in dict.fromkeys(expanded[s]) if g], py_folder) for s in known}
-    for s in known:
-        globs = scoped[s]
-        lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
-    reasons = [s for s in known if s in wide and "*" in scoped[s]]
-    if reasons:
-        lines += ["", "[wide]", *(f"{s} = {_quote(wide[s])}" for s in reasons)]
-    return "\n".join(lines) + "\n"
-
-
-def _quote(text: str) -> str:
-    """A TOML basic string for `text` (a glob or a reason: no control characters)."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _release_gate(repo: Path, settings: config.GateConfig) -> bool:

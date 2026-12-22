@@ -32,7 +32,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from blueprint.config import UnitConfig, parse_tool
+from blueprint.config import UnitConfig, tool
 from blueprint.model import as_strs, toml_table
 from blueprint.tools import coverage as coverage_tool
 from blueprint.tools import uv as uv_tool
@@ -84,13 +84,11 @@ def load(repo: Path) -> Config | None:
 def read_config(repo: Path) -> Config:
     """Test settings, including repos with no declared units; invalid unit paths remain visible as problems."""
     manifest = repo / "pyproject.toml"
-    if not manifest.is_file():
-        return Config(())
     try:
-        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
     except (OSError, tomllib.TOMLDecodeError):
         return Config(())
-    test = parse_tool(data)[0].test
+    test = tool(repo, pyproject=data)[0].test
     roots = _unit_test_roots(repo, data)
     units, problems = _declared_units(repo, test.units, roots)
     return Config(

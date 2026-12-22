@@ -91,7 +91,7 @@ def _is_iso(text: str) -> bool:
 
 def load(repo: Path, in_state: tuple[WaiverEntry, ...], today: date) -> tuple[Waiver, ...]:
     """Every waiver the repo declares, in `blueprint.toml` and the Python stack's `pyproject.toml` (a broken one declares none)."""
-    return tuple(_one(r, today) for r in (*in_state, *config.tool(repo)[0].waivers))
+    return tuple(_one(r, today) for r in (*in_state, *config.waivers(repo)))
 
 
 def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:

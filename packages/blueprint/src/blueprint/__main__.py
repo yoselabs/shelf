@@ -71,6 +71,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser(__doc__).parse_args(words)
     if rest:
         args.rest = rest
+    try:
+        return _dispatch(args)
+    except config.ConflictError as exc:
+        sys.stderr.write(f"blueprint: {exc}\n")
+        return 2
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command is None:
         return _run_named_verb(_bare, args)
     if args.command == "gate":

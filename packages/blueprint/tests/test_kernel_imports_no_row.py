@@ -18,6 +18,7 @@ KERNEL = (
     "console_scripts",
     "sops_files",
     "cli_args",
+    "config_table",
 )
 
 

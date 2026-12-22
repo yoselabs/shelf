@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import posixpath
 
-from blueprint import gate_py, ruff_rules
+from blueprint import config, gate_py, ruff_rules
 from blueprint.model import Context, Finding, failing, is_skipped, not_applicable, not_checked, passing
 
 _SHOWN = 8
@@ -32,10 +32,12 @@ def lint_paths_cover(ctx: Context) -> Finding:
         return passing(f"{len(files)} tracked .py files, all under lint-paths ({', '.join(entries)})")
     folders = sorted({f.rsplit("/", 1)[0] if "/" in f else f for f in outside})
     shown = ", ".join(folders[:_SHOWN]) + (f" and {len(folders) - _SHOWN} more" if len(folders) > _SHOWN else "")
+    state = config.engine_file(ctx.repo)
+    where = f"[gate] of {config.STATE_FILE}" if state else f"[tool.blueprint.gate] of {ctx.py('pyproject.toml')}"
     return failing(
         f"{len(outside)} tracked .py files sit outside lint-paths and are never linted: {shown}",
-        f"add {', '.join(repr(_entry(folder, f)) for f in folders[:_SHOWN])} to lint-paths in [tool.blueprint.gate] of "
-        f"{ctx.py('pyproject.toml')}, or drop lint-paths to lint {'the repo root' if folder == '.' else folder}",
+        f"add {', '.join(repr(_entry(folder, f)) for f in folders[:_SHOWN])} to lint-paths in {where}, "
+        f"or drop lint-paths to lint {'the repo root' if folder == '.' else folder}",
     )
 
 
