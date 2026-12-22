@@ -19,12 +19,14 @@ COMPOSE_FILES = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-co
 
 # A shell stack is two or more scripts, or one long enough to hold logic; a lone `exec` wrapper is not one. Scripts count at any depth
 # (a stack must not hang on which folder one file sits in), and so do bats tests, which are shell tests.
-# bd writes its own hook shims under .beads/hooks.
+# bd writes its own hook shims under .beads/hooks. A script under a tests, evals or bench folder is data of that suite (a fixture a
+# test runs), not repo tooling: it does not switch the shell standard on (fda, a2kay and shelf each overrode this).
 _SHELL_MIN_LINES = 10
+_FIXTURE_FOLDERS = frozenset({"tests", "test", "__tests__", "evals", "eval", "bench", "benchmarks", "fixtures", "testdata"})
 
 
 def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
-    scripts = walk(repo, "*.sh", None, (*skip, ".beads/hooks"))
+    scripts = [p for p in walk(repo, "*.sh", None, (*skip, ".beads/hooks")) if not _FIXTURE_FOLDERS & set(p.relative_to(repo).parts[:-1])]
     tests = walk(repo, "*.bats", None, skip)
     if (
         len(scripts) == 1 and not tests and len(scripts[0].read_text(encoding="utf-8", errors="replace").splitlines()) < _SHELL_MIN_LINES
