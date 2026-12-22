@@ -1524,8 +1524,6 @@ forbidden_modules = [
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.facts -> blueprint.concerns.secrets.secrets",
-    "blueprint.facts -> blueprint.concerns.stacks.cli_parse",
 ]
 
 # C5 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (config_at under tools/) and the pyrefly adapter.
