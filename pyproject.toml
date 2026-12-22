@@ -1094,7 +1094,7 @@ project-includes = ["packages", "tools"]
 # (an excluded path Claude Code adds) it matched no file and passed (homelab, 2026-10-11).
 use-ignore-files = false
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools/exemption", "tools/tag_check", "packages/git-porcelain/tests"]
+search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests"]
 preset = "strict"
 
 # convert-md's bench probe runners for marker/unstructured/docling/pandoc (D4):
@@ -1405,6 +1405,8 @@ repo-tests = "tests"
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
 "test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
 "test_consumer_smoke.py" = ["tools/*", "packages/*"]
+"test_consumer_replay.py" = ["tools/*", "packages/*", "tests/test_consumer_smoke.py"]
+"test_release_requires_replay.py" = ["tools/*", "packages/*", "tests/test_release_check.py"]
 "test_corpus_diff.py" = ["tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]

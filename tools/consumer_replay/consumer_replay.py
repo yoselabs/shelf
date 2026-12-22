@@ -26,13 +26,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))  # `python3 -I` leaves the sibling's folder off the path
 import consumer_smoke
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
 SHELF = Path(__file__).resolve().parents[2]
 CONFIG = SHELF / ".config" / "consumer-replay" / "consumers.toml"
@@ -47,9 +47,9 @@ def record_path(repo: Path, sha: str) -> Path:
     return repo / RECORD_DIR / f"{sha}.json"
 
 
-def write_record(repo: Path, record: dict) -> Path:
+def write_record(repo: Path, record: Record) -> Path:
     """Write `record` under its `sha`; the path."""
-    path = record_path(repo, str(record["sha"]))
+    path = record_path(repo, record["sha"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return path
@@ -73,6 +73,21 @@ def record_problem(repo: Path, sha: str) -> str | None:
 
 
 IDENTITY = ("-c", "user.name=replay", "-c", "user.email=replay@localhost")
+
+
+class ConsumerResult(TypedDict):
+    steps: list[dict[str, object]]  # name, cmd, exit, seconds of each command run
+    flags: list[str]  # each deviation; empty = green
+
+
+class Record(TypedDict):
+    sha: str
+    ref: str
+    version: str
+    tag: str
+    green: bool
+    consumers: dict[str, ConsumerResult]
+    at: str
 
 
 @dataclass(frozen=True)
@@ -108,7 +123,7 @@ def load_consumers(config: Path) -> list[Consumer]:
 
 
 @contextmanager
-def candidate(shelf: Path, ref: str, scratch: Path) -> Iterator[Candidate]:
+def candidate(shelf: Path, ref: str, scratch: Path) -> Generator[Candidate]:
     """Clone `shelf` at `ref` into `scratch` and tag it `blueprint-v<version>` there only; the clone is left for the caller to remove."""
     sha = consumer_smoke.git(shelf, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
     subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(shelf), str(scratch)], check=True, capture_output=True, timeout=600)
@@ -141,7 +156,7 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
     return done.returncode == 0 and found.tag in done.stdout
 
 
-def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[dict, str]:
+def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[dict[str, object], str]:
     start = time.monotonic()
     code, out = _run(argv, tree, env)
     return {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}, out
@@ -169,9 +184,9 @@ def _pin_moved(tree: Path, consumer: Consumer, tag: str) -> bool:
     return any(f'tag = "{tag}"' in line for line in text.splitlines() if "yoselabs/shelf" in line)
 
 
-def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Commands, env: dict[str, str]) -> dict:
+def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     """plan, apply, plan again, the consumer's own check, in `tree`; the result with its steps and flags."""
-    steps: list[dict] = []
+    steps: list[dict[str, object]] = []
     flags: list[str] = []
     engine = commands.engine(found)
 
@@ -201,7 +216,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     return {"steps": steps, "flags": flags}
 
 
-def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> dict:
+def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     repo = root / consumer.name
     if not (repo / ".git").exists():
         return {"steps": [], "flags": [f"{consumer.name} not found under {root}: replayed on nothing"]}
@@ -216,11 +231,11 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
             consumer_smoke.git(repo, "worktree", "prune", check=False)
 
 
-def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> dict:
+def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> Record:
     """The record of `ref` replayed on `consumers`: green only when no consumer carries a flag."""
     with tempfile.TemporaryDirectory(prefix="consumer-replay-shelf-") as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
         env = redirect_env(Path(tmp) / "xdg", found.path)
-        results: dict[str, dict] = {}
+        results: dict[str, ConsumerResult] = {}
         if not redirect_works(env, found, Path(tmp)):
             lost = ["the shelf url did not resolve to the candidate clone (insteadOf)"]
             results = {c.name: {"steps": [], "flags": lost} for c in consumers}
