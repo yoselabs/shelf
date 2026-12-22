@@ -17,7 +17,7 @@ distilled_into: gate-runner inputs.py (`steps` skips, `--all` for check-all), ga
 - **Unaffected means not started.** `gate-runner steps` compares the changed files (the upstream merge-base, as `gate-runner changed`) with each declared step; a step none of whose inputs changed gets no process and no file read. Git is asked three times at most, and not at all when no step declares anything.
 - **Everything runs** when the changed files cannot be told (no base), when `gate-inputs.toml`, the `justfile` or `.config/blueprint/` changed, and in `check-all` (`steps-all`, `--all`), the release gate.
 - **A golden test per step** (`packages/gate-runner/tests/test_inputs.py`): on an unchanged tree no declared step starts a process and git is asked at most three times.
-- **Audit row** `gate.step-inputs` (new checkpoints warn first, ADR 0018): every step `check` hands to `steps` has inputs (the blueprint's default or the repo's own declaration).
+- **Audit row** `gate.step-inputs` (a new checkpoint is enforced from the pin, ADR 0018): every step `check` hands to `steps` has inputs (the blueprint's default or the repo's own declaration).
 - **Blueprint checkpoints are not scoped.** The `blueprint` step declares `["*"]`: a checkpoint reads repo-wide facts, so per-checkpoint scoping would need each to declare inputs, and a wrong declaration is a silent miss. The cost that earlier kept them unscoped was 0 s on Linux; on Windows with Defender each process start costs about 20 ms, and the one `blueprint` step is one process, which an unaffected commit now skips whole. Revisit when one checkpoint's work is measured, not before.
 
 ## Rejected

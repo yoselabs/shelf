@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=2d5d2d514b248925: never edit -->
+<!-- rendered by `blueprint gate render` sha256=ca6609b282556fc0: never edit -->
 # Issue tracker: beads
 
 Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd --help`, `bd prime`.
@@ -17,6 +17,11 @@ Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd
 - Blocked by a bead → `bd dep add ... --type blocks`.
 - Shelved → `bd defer <id> --reason "<trigger>"`.
 - Waiting on a person or access → `--status blocked` + a comment.
+
+## Work in progress limit
+
+- At most five beads in progress per label or epic (`bd list --status in_progress --label <label>`). Claim a sixth only after closing, deferring or releasing one.
+- Filing is cheap, ruling is not: a new bead is `bd defer`red unless it replaces one closed in the same change.
 
 ## Config traps
 
