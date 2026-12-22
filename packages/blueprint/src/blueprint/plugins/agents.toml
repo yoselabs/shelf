@@ -3,4 +3,4 @@ title = "Agent instructions and worktrees"
 default = "on"
 requires = []
 rows = ["agents.instructions", "agents.other-worktrees", "agents.worktrees", "agents.worktrees-in-sync", "agents.workspace-init-hook", "agents.read-only-allowlist"]
-modules = ["agents.agents", "agents.allowlist"]
+modules = ["agents.agents", "agents.allowlist", "agents.settings_json"]
