@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_block, agents_docs, audit_clone, concerns, config, tally, waivers
 from blueprint.concerns.gate import gate_git
+from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
-from blueprint.profile import DETECTION, Override, State, detect, load_state
+from blueprint.profile import Override, State, detect, load_state
 from blueprint.projects import discover
 
 if TYPE_CHECKING:

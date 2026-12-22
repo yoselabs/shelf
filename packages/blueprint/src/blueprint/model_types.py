@@ -5,7 +5,6 @@ Split out of model.py (shelf-caap.2); `blueprint.model` re-exports it.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -19,6 +18,7 @@ from typing import TYPE_CHECKING, assert_never, cast
 from blueprint import listing as listing_mod
 from blueprint import reads
 from blueprint.config import SettingsConfig
+from blueprint.exemption import ExceptionRecord, Shape
 from blueprint.tools import mise as mise_tool
 
 # Files that moved to `.config/` (ADR 0035): read there first, at the root second, while repos on older pins move.
@@ -39,12 +39,7 @@ def override_toml(
     oid: str, scope: str, reason: str, *, decided_by: str = "agent", expires: date | None = None, adr_number: str = ""
 ) -> str:
     """The `[[override]]` table to paste into blueprint.toml."""
-    lines = ["[[override]]", f"id = {json.dumps(oid)}"]
-    if scope:
-        lines.append(f"scope = {json.dumps(scope)}")
-    lines += [f"reason = {json.dumps(reason)}", f"decided_by = {json.dumps(decided_by)}"]
-    lines.append(f"expires = {expires.isoformat()}" if expires is not None else f"adr = {json.dumps(adr_number)}")
-    return "\n".join(lines)
+    return ExceptionRecord(Shape.OVERRIDE, oid, scope, reason, expires, decided_by=decided_by, adr=adr_number).toml()
 
 
 class Verdict(StrEnum):

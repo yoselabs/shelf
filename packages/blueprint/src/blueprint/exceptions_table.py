@@ -13,11 +13,11 @@ says so in its notices; this module reads them beside the dated facts it can com
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import config
-from blueprint.profile import DETECTION
+from blueprint.exemption import Kind, Shape
 
 if TYPE_CHECKING:
     from datetime import date
@@ -58,7 +58,7 @@ def _notice_for(run: Run, kind: str, entry_id: str, scope: str) -> str:
 
 def _override(o: Override, run: Run, today: date) -> Entry:
     why = o.problem(today) or _notice_for(run, "override", o.id, o.scope)
-    return Entry("fact" if o.id == DETECTION else "override", o.id, o.scope, o.decided_by, o.expires, not why, why)
+    return Entry("fact" if o.record.kind is Kind.FACT else "override", o.id, o.scope, o.decided_by, o.expires, not why, why)
 
 
 def _waiver(w: Waiver, run: Run) -> Entry:
@@ -70,9 +70,8 @@ def build(repo: Path, state: State, run: Run, today: date) -> tuple[Entry, ...]:
     """Every override and declared fact, waiver and ratchet baseline the repo records, in that order."""
     overrides = [_override(o, run, today) for o in state.overrides]
     waivers = [_waiver(w, run) for w in state.waivers if w.id]
-    baselines = [
-        Entry("baseline", r.name, "", r.decided_by or "agent", r.until, live=True) for r in config.state(repo)[0].ratchets if r.baseline
-    ]
+    records = [Shape.BASELINE.parse(asdict(r)) for r in config.state(repo)[0].ratchets if r.baseline]
+    baselines = [Entry("baseline", r.subject, "", r.decided_by or "agent", r.until, live=True) for r in records]
     return (*overrides, *waivers, *baselines)
 
 
