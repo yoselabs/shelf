@@ -40,7 +40,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.config_at import as_table, files_under, grep, reaches, read_toml
-from blueprint.exemption import lapsed, reason_of
+from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
 from blueprint.tools import At, Hider, Tool, serving
@@ -131,12 +131,13 @@ def problems(repo: Path, today: date) -> list[str]:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"]
     out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in unreasoned(repo)]
     for key, entry in sorted(allow.items()):
-        reason = reason_of(entry)
+        record = Shape.ALLOW.parse(entry, subject=key)
+        reason = record.reason
         if not reason.strip():
             out.append(f"{ALLOW_FILE}: {key} has no reason; every entry needs a one-line reason")
         elif not any(allowed(key, h.subject) for h in hiders):
             out.append(f"{ALLOW_FILE}: {key} no longer hides anything; delete its entry ({reason})")
-        elif (late := lapsed(entry, today)) is not None:
+        elif (late := record.lapsed(today)) is not None:
             out.append(f"{ALLOW_FILE}: {key} {late}; close the gap, or extend `until` with the reason it still stands")
     return out
 
