@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.concerns.git_hooks import gate_hooks
+from blueprint import hook_config
 from blueprint.concerns.tools import banned
 from blueprint.fix import Fix
 from blueprint.tools import biome as biome_tool
@@ -66,5 +66,5 @@ def replace_with_prek(ctx: Context) -> Fix | None:
     removals, files = _node_removals(ctx, family)
     commands = [_pnpm_in(_manifest_folder(m), "remove", *sorted(names)) for m, names in sorted(removals.items())]
     commands += _uv_removals(ctx, family)
-    commands.append(gate_hooks.hooks_install_command(ctx))
-    return Fix(commands=commands, creates=gate_hooks.hook_config_to_write(ctx), deletes=sorted(set(files)))
+    commands.append(hook_config.install_argv(ctx.repo))
+    return Fix(commands=commands, creates=hook_config.config_to_write(ctx.repo), deletes=sorted(set(files)))
