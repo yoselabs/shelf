@@ -61,6 +61,8 @@ def _roots_problems(root: Path) -> list[str]:
         if contract["type"] == "private_modules" and "packages_with_private_modules" not in contract:
             continue  # no package list: it checks every root package, so none can sit outside it
         listed = set(contract.get("source_modules") or contract.get("modules") or contract.get("packages_with_private_modules") or [])
+        if len({name.split(".")[0] for name in listed}) == 1:
+            continue  # scoped inside one package (blueprint's own layering): not a package-set contract
         if listed != roots:
             found.append(f"contract {contract['name']!r} lists a different package set: {sorted(listed ^ roots)}")
     return found
