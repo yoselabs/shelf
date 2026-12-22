@@ -6,7 +6,6 @@ its one line. A card states what the owner's yes implies; the agent writes it af
 
 from __future__ import annotations
 
-import posixpath
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -36,19 +35,9 @@ def _waive_row(row: Row, today: date, consequence: str) -> Option:
 
 
 def _structure(row: Row, repo: Path, env: Mapping[str, str], today: date) -> Card:
-    problems, strays = structure.scan(coverage_lint.context(repo, env))
+    problems = structure.scan(coverage_lint.context(repo, env))
     options: list[Option] = []
-    if strays:
-        moves = [f"git mv {path} {posixpath.join(service if service != '.' else '', 'scripts')}/" for service, path in strays[:_SHOWN]]
-        more = [f"and {len(strays) - _SHOWN} more"] if len(strays) > _SHOWN else []
-        options.append(
-            owner_card.Option(
-                "move the stray files into scripts/",
-                "a folder the row already allows; paths in package.json and the justfile follow the move",
-                "\n".join([*moves, *more]),
-            )
-        )
-    if len(problems) > len(strays):
+    if problems:
         options.append(owner_card.Option("fix the layout as the standard says", "the row turns green", row.remediation))
     options.append(_waive_row(row, today, "the row waits until the date; the layout stays as it is"))
     return owner_card.Card(

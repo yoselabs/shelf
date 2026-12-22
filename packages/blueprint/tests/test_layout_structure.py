@@ -81,14 +81,13 @@ def test_a_file_over_500_lines_warns_and_over_800_fails(repo: Repo) -> None:
     assert "src/app/long.py" in row.evidence
 
 
-def test_a_node_service_keeps_its_source_under_src(repo: Repo) -> None:
+def test_a_node_service_has_no_src_rule_src_is_pythons_layout(repo: Repo) -> None:
+    """ADR 0043: `src/` is Python's layout only; a node service's code outside `src/` is no finding."""
     _node(repo)
+    repo.write("main.ts", "export const y = 2\n")
+    repo.write("app.test.ts", "export {}\n")
     row, _ = _result(repo)
     assert row.verdict is Verdict.PASSING, row.evidence
-    repo.write("main.ts", "export const y = 2\n")
-    row, _ = _result(repo)
-    assert row.verdict is Verdict.FAILING
-    assert "main.ts" in row.evidence
 
 
 def test_each_service_is_judged_at_its_own_path(repo: Repo) -> None:
@@ -137,9 +136,17 @@ def test_a_tools_dotfile_config_is_not_source(repo: Repo) -> None:
     assert row.verdict is Verdict.PASSING, row.evidence
 
 
-def test_loose_tooling_outside_the_allowed_folders_still_fails(repo: Repo) -> None:
+def test_a_dev_folder_of_scripts_is_no_finding_in_a_node_service(repo: Repo) -> None:
     _node(repo)
     repo.write("dev/dev-server.mjs", "export {}\n")
     row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+
+
+def test_a_node_service_still_obeys_the_folder_cap(repo: Repo) -> None:
+    _node(repo)
+    for i in range(26):
+        repo.write(f"dev/s{i}.mjs", "")
+    row, _ = _result(repo)
     assert row.verdict is Verdict.FAILING
-    assert "dev/dev-server.mjs" in row.evidence
+    assert "dev/ holds 26 files" in row.evidence

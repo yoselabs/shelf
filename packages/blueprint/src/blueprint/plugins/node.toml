@@ -3,4 +3,4 @@ title = "Node"
 default = "detected"
 requires = ["stacks"]
 rows = ["stack.node.*", "stack.node-tooling.*"]
-modules = []
+modules = ["node.node_layout"]

@@ -30,7 +30,7 @@ _ALTERNATION = "|".join(re.escape(name) for name in _NAMES)
 _TOKEN = re.compile(rf"(?<![A-Za-z0-9])(?:{_ALTERNATION})(?![A-Za-z0-9])")
 
 # The stack and tool modules, relative to the blueprint package: the only places these names belong.
-_OWNER_PREFIXES = ("tools/", "concerns/python/", "concerns/uv/", "concerns/frameworks/")
+_OWNER_PREFIXES = ("tools/", "concerns/python/", "concerns/node/", "concerns/uv/", "concerns/frameworks/")
 _OWNER_MODULES = frozenset(
     {
         "gate_py", "gate_test", "gate_units", "unit_runner", "gate_hook", "gate_fix", "dep_audit", "stdlib_shadow", "preset",
