@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from any_arch import check
 from gate_runner_python import reads_audit
 
-from tools.scan_rules import arch_tests, atomic_writes, http_clients
+from tools.scan_rules import arch_tests, atomic_writes, http_clients, stack_literals
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -45,6 +45,14 @@ def _http_clients(root: Path) -> list[str]:
     return problems
 
 
+def _stack_literals(root: Path) -> list[str]:
+    try:
+        check(stack_literals.STACK_LITERALS, root)
+    except AssertionError as error:
+        return [str(error)]
+    return []
+
+
 def _reads_mapped(root: Path) -> list[str]:
     return [*reads_audit.audit(root), *reads_audit.audit_repo_tests(root)]
 
@@ -54,6 +62,7 @@ SCANS: dict[str, Callable[[Path], list[str]]] = {
     "atomic-writes": _atomic_writes,
     "http-clients": _http_clients,
     "reads-mapped": _reads_mapped,
+    "stack-literals": _stack_literals,
 }
 _WORKERS = 8  # the scans are CPU-bound and independent; more processes than this only fight the gate's other steps for the cores
 
