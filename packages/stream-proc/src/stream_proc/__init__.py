@@ -6,7 +6,8 @@
   :func:`stop_tree_report` — the same, with a :class:`StopReport` of the signals the kernel took.
 - :func:`alive`, :func:`proc_start` — pid-reuse-safe liveness (``/proc`` on Linux, libproc on macOS);
   :func:`table`, :func:`descendants` — the process table (pid, ppid, pgid, uid, rss bytes, start token);
-  :func:`group_alive` — is any process in a group; :func:`group_rss` — resident bytes of a group.
+  :func:`group_alive` — is any process in a group; :func:`group_rss` — resident bytes of a group;
+  :func:`tree_rss` — of a process and all under it.
 - :func:`capture` — a child to its end, one :class:`Captured`: output as exact bytes with a ``.text`` view, exit 124 on a
   timeout, optional ``input`` on stdin, stdin devnull or inherited; :func:`run_inherited` for a child that writes to our stdout/stderr.
 - :func:`spawn_detached` — a child in its own session with stdin /dev/null and output appended to a log file, returned at once as
@@ -42,7 +43,7 @@ from stream_proc.owned import (
 )
 from stream_proc.pid import PidHandle, stop_pid
 from stream_proc.procfs import Proc
-from stream_proc.proctable import alive, descendants, group_alive, group_rss, proc_start, table
+from stream_proc.proctable import alive, descendants, group_alive, group_rss, proc_start, table, tree_rss
 from stream_proc.pump import Pump, PumpStuckError
 from stream_proc.registered import RegisteredStartUncertainError, popen_registered
 from stream_proc.runner import Kind, Result, run, run_registered
@@ -88,4 +89,5 @@ __all__ = [
     "stop_tree_report",
     "table",
     "this_process",
+    "tree_rss",
 ]

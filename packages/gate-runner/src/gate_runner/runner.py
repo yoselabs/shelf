@@ -11,13 +11,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from stream_proc import StreamProcError
 from stream_proc import run as run_process
+
+from gate_runner.errors import GateError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["RunResult", "run_runner"]
+__all__ = ["CappedError", "CappedResult", "RunResult", "run_capped_tree", "run_runner"]
 
 
 @dataclass(frozen=True)
@@ -25,7 +28,7 @@ class RunResult:
     """The runner's exit code (None when we stopped it), and why we stopped it (`wall`, `idle` or `stopped`), if we did."""
 
     returncode: int | None
-    stopped: Literal["wall", "idle", "stopped"] | None
+    stopped: Literal["wall", "idle", "stopped", "rss"] | None
 
     @property
     def ok(self) -> bool:
@@ -45,3 +48,25 @@ def run_runner(
     """Run `runner UNIT...` in `cwd` with `env` (None: ours); its output lines (newline kept) go to `on_output`."""
     result = run_process([*runner, *units], cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle)
     return RunResult(result.returncode, result.timed_out)
+
+
+class CappedError(GateError):
+    """A resident-set cap cannot be enforced here (the host has no process table)."""
+
+
+@dataclass(frozen=True)
+class CappedResult:
+    """How a capped command ended: its exit code (None when a signal ended it), whether the cap stopped it, and the seconds it ran."""
+
+    returncode: int | None
+    over_cap: bool
+    secs: float
+
+
+def run_capped_tree(cmd: Sequence[str], *, max_rss: int, out: Callable[[str], None], err: Callable[[str], None]) -> CappedResult:
+    """Run `cmd`, stopping it and all under it when their resident set passes `max_rss` bytes (stream-proc's process table)."""
+    try:
+        result = run_process(cmd, on_stdout=out, on_stderr=err, max_rss=max_rss)
+    except StreamProcError as error:
+        raise CappedError(str(error)) from error
+    return CappedResult(result.returncode, result.timed_out == "rss", result.secs)

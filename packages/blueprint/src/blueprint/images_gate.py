@@ -15,6 +15,7 @@ import shlex
 from typing import TYPE_CHECKING
 
 from blueprint import gate_py
+from blueprint.gate_step import RENDERED_HEADER, Part, Step
 from blueprint.profile import detect_stacks
 
 if TYPE_CHECKING:
@@ -29,14 +30,10 @@ _BUILD_CHECK = (
     'while IFS= read -r -d "" f; do case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac; '
     'docker build --check -f "$f" "$ctx" || rc=1; done < <({files})'
 )
-_HEADER = (
-    "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
-    "# only through a declared override (gate.recipe-shadowing).\n"
-)
 
 
-def render(repo: Path, *, settings: GateConfig | None = None) -> str | None:
-    """The part's text, or None when the repo tracks neither a Dockerfile nor a compose file."""
+def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
+    """The part with the one step, or None when the repo tracks neither a Dockerfile nor a compose file."""
     stacks = detect_stacks(repo)
     dockerfiles, composes = "dockerfile" in stacks, "compose" in stacks
     if not (dockerfiles or composes):
@@ -53,7 +50,6 @@ def render(repo: Path, *, settings: GateConfig | None = None) -> str | None:
     if composes:
         lines += _compose_lines(repo, settings or gate_py.gate(repo))
     lines.append('exit "$rc"')
-    body = "\n".join(f"    {line}" for line in lines)
     kinds = " and ".join(
         kind
         for kind, present in (
@@ -62,13 +58,11 @@ def render(repo: Path, *, settings: GateConfig | None = None) -> str | None:
         )
         if present
     )
-    return f"""{_HEADER}# Image files: {kinds}.
-# `docker build --check` parses and lints the Dockerfile with BuildKit and runs no layer; a failing RUN is the image build's.
-[group('gate')]
-[script]
-images:
-{body}
-"""
+    doc = (
+        f"# Image files: {kinds}.",
+        "# `docker build --check` parses and lints the Dockerfile with BuildKit and runs no layer; a failing RUN is the image build's.",
+    )
+    return Part("images.just", RENDERED_HEADER, (Step(STEP, tuple(lines), doc, attrs=("script",)),))
 
 
 def _flag(repo: Path, tool: str, flag: str, rel: str) -> str:
@@ -81,7 +75,7 @@ def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:
     lines = []
     if gate.image_pins:
         flags = "".join(f" --context {shlex.quote(c)}" for c in gate.image_pin_contexts)
-        lines.append(f"uv run python -I -m blueprint.recipes.check_dockerfile_pins{flags} || rc=1")
+        lines.append(f"{gate_py.ENGINE} blueprint.recipes.check_dockerfile_pins{flags} || rc=1")
     lines += [
         f"{files} | xargs -0 -r {_flag(repo, 'hadolint', '-c', '.config/hadolint.yaml')} || rc=1",
         f"{files} | xargs -0 -r -n1 dockerfmt --check -n || rc=1",
@@ -98,7 +92,7 @@ def _compose_lines(repo: Path, gate: GateConfig) -> list[str]:
         flags = "".join(f" --exempt {shlex.quote(e)}" for e in gate.image_pin_exempt)
         if "$" in flags:  # an exempt prefix such as `ghcr.io/org/app:${IMAGE_TAG:?` is a literal: shellcheck's SC2016 is wrong about it
             pins.append("# shellcheck disable=SC2016")
-        pins.append(f"uv run python -I -m blueprint.compose_pins{flags} || rc=1")
+        pins.append(f"{gate_py.ENGINE} blueprint.compose_pins{flags} || rc=1")
     return [
         *pins,
         f"{files} | xargs -0 -r {_flag(repo, 'dclint', '-c', '.config/dclintrc.json')} --max-warnings 0 || rc=1",

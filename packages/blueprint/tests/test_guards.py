@@ -71,7 +71,7 @@ def test_values_render_ranked_with_the_table_and_the_state_file_as_a_row(tmp_pat
 def test_a_repo_that_declares_nothing_renders_no_region_no_part_and_no_step(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     assert values.render(root) is None
-    assert guards_gate.render(root) is None
+    assert guards_gate.part(root) is None
     assert not any("guards" in name for name in render.parts(root))
     render.write(root)
     assert not (root / "AGENTS.md").exists()
@@ -91,9 +91,9 @@ def test_the_region_is_written_between_its_markers_and_a_hand_edit_is_drift(tmp_
 
 def test_declared_protected_files_add_the_step_and_the_part(tmp_path: Path) -> None:
     root = _repo(tmp_path, DECLARED)
-    assert guards_gate.steps(root) == ("protected",)
+    assert [s.name for s in guards_gate.steps(root)] == ["protected"]
     assert "blueprint.protected" in render.parts(root)[".config/blueprint/guards.just"]
-    assert "size" not in guards_gate.steps(root)
+    assert "size" not in [s.name for s in guards_gate.steps(root)]
 
 
 def test_shelf_size_in_pyproject_adds_the_size_step_and_its_whole_form(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_shelf_size_in_pyproject_adds_the_size_step_and_its_whole_form(tmp_path:
         '[project]\nname = "x"\nversion = "0"\n[tool.shelf-size]\ncode-file = 400\n[tool.blueprint.gate]\nrelease-gate = true\n'
     )
     part = render.parts(root)[".config/blueprint/guards.just"]
-    assert guards_gate.steps(root) == ("size",)
+    assert [s.name for s in guards_gate.steps(root)] == ["size"]
     assert "blueprint.size" in part
     assert "size-all" in part
 

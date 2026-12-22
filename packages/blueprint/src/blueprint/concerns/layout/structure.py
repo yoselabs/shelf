@@ -1,48 +1,47 @@
-"""`layout.service-structure`: each service has the shape its stack expects, and no folder or file outgrows its cap (ADR 0043).
+"""`layout.service-structure`: each service has the shape its stack expects, and no folder or file outgrows its number (ADR 0043).
 
-A service is a `[[module]]` path or a detected code base (the repo root counts: path "."). Python keeps its package under `src/<pkg>/`
-with tests beside `src/`, never inside the shipped package; node keeps its source under `src/`, tests in `tests/` or beside the source.
-A folder over 25 code files fails; a code file over 500 lines warns (a notice), over 800 fails. A uv workspace root is no service: its
-members are libraries, which this row leaves alone.
+A service is a `[[module]]` path or a detected code base (the repo root counts: path "."). The shape comes from the stack the service
+belongs to (`blueprint.stack_seam`, one module per language); a stack no module registered is no service here.
+A folder over 25 code files fails; a code file over 500 lines warns (a notice), over 800 fails. The numbers are a shrink-only ratchet:
+an oversize folder or file recorded in `.config/ratchets.json` may not grow, a new one fails. `measure` is what `blueprint gate
+ratchet --lock` records.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from blueprint import ratchet, stack_seam
 from blueprint.concerns.layout.layout import code_bases
-from blueprint.model import Context, Finding, FixedBy, check, failing, not_applicable, passing, toml_table, walk
+from blueprint.model import Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
 from blueprint.profile import load_state
 
-_ID = "layout.service-structure"
-_STATEMENT = "each service has its stack's layout (python: src/<pkg>/, tests beside it; node: src/); a folder holds at most 25 files"
+ROW = "layout.service-structure"
+_STATEMENT = "each service has its stack's layout; a folder holds at most 25 files, a file 800 lines, both as a shrink-only ratchet"
 FOLDER_FILES = 25
 FILE_WARN = 500
 FILE_FAIL = 800
-_CODE = {".py": "python", ".ts": "node", ".tsx": "node", ".js": "node", ".jsx": "node", ".mjs": "node", ".cjs": "node", ".vue": "node"}
-_SIZED = (*_CODE, ".css", ".scss", ".svelte")
 # Data a service ships or tests with, never its code: a flat folder of fixtures is no missing boundary.
 _DATA = frozenset({"fixtures", "testdata", "vendor", "__snapshots__", "migrations"})
-_NODE_TESTS = frozenset({"tests", "test", "e2e", "__tests__"})
-_NODE_OUTSIDE = _NODE_TESTS | {"scripts", "public", "docs", "tools", "bin", "config"}
-_SHOWN = 3
 
 
-def _kind(stack: str) -> str:
-    return "node" if stack.startswith("node") else "python"
+@dataclass(frozen=True)
+class _Item:
+    """One finding: `key` and `number` when it is a size over its cap (a ratchet key), no key when it is a layout problem."""
+
+    text: str
+    key: str = ""
+    number: int = 0
 
 
-def _workspace(ctx: Context, path: str) -> bool:
-    """A uv workspace root: the members carry the code, the root only the lock."""
-    return "workspace" in toml_table(ctx.toml(_join(path, "pyproject.toml")), "tool", "uv")
-
-
-def services(ctx: Context) -> dict[str, str]:
-    """`{path: kind}` of every service: a declared `[[module]]` first, then each detected code base ("." is the repo root)."""
+def services(ctx: Context) -> dict[str, stack_seam.Stack]:
+    """`{path: stack}` of every service: a declared `[[module]]` first, then each detected code base ("." is the repo root)."""
     found = {m.path: m.stack for m in load_state(ctx.repo, ctx.today).modules}
     for stack, folder in code_bases(ctx.profile):
-        found.setdefault(folder, _kind(stack))
-    return {path: kind for path, kind in sorted(found.items()) if not (kind == "python" and _workspace(ctx, path))}
+        found.setdefault(folder, stack)
+    known = {path: s for path, name in sorted(found.items()) if (s := stack_seam.stack_for(name)) is not None}
+    return {path: s for path, s in known.items() if not s.skips(ctx, path)}
 
 
 def _relative_to_service(rel: str, path: str) -> str | None:
@@ -52,113 +51,87 @@ def _relative_to_service(rel: str, path: str) -> str | None:
     return rel.removeprefix(f"{path}/") if rel.startswith(f"{path}/") else None
 
 
-def _join(path: str, rest: str) -> str:
-    return rest if path == "." else f"{path}/{rest}"
-
-
-def _python_layout(path: str, inside: list[str]) -> list[str]:
-    """Problems with a python service's layout; `inside` are its files relative to it."""
-    problems: list[str] = []
-    packages = sorted({PurePosixPath(f).parts[0] for f in inside if f.endswith("/__init__.py") and f.count("/") == 1})
-    problems += [
-        f"package {_join(path, pkg)}/ sits beside pyproject.toml, not under {_join(path, 'src')}/"
-        for pkg in packages
-        if pkg not in {"tests", "test", "docs", "scripts"}
-    ]
-    for f in inside:
-        parts = PurePosixPath(f).parts
-        if len(parts) > 3 and parts[0] == "src" and (set(parts[2:-1]) & {"tests", "test"} or parts[-1].startswith("test_")):
-            where = _join(path, "/".join(parts[:-1]))
-            problems.append(f"tests inside the shipped package: {where}/ (put them in {_join(path, 'tests')}/)")
-            break
-    return problems
-
-
-def _node_strays(inside: list[str]) -> list[str]:
-    """The code files of a node service that sit outside `src/` and the folders a service keeps beside it (service-relative)."""
-    return [
-        f
-        for f in inside
-        if Path(f).suffix in _CODE
-        and PurePosixPath(f).parts[0] not in {"src", *_NODE_OUTSIDE}
-        and ".config." not in f
-        and not PurePosixPath(f).name.startswith(".")  # a tool's dotfile config (.dependency-cruiser.cjs) is not source
-        and not f.endswith(".d.ts")
-        and ".test." not in f
-        and ".spec." not in f
-    ]
-
-
-def _node_layout(path: str, inside: list[str]) -> list[str]:
-    """Problems with a node service's layout."""
-    stray = _node_strays(inside)
-    problems = [f"{_join(path, f)} sits outside {_join(path, 'src')}/" for f in stray[:_SHOWN]]
-    loose_tests = [f for f in inside if "/" not in f and (".test." in f or ".spec." in f)]
-    return problems + [
-        f"{_join(path, f)}: tests belong in {_join(path, 'tests')}/ or beside the source in src/" for f in loose_tests[:_SHOWN]
-    ]
-
-
-def _caps(ctx: Context, path: str, inside: list[str]) -> list[str]:
-    """Folder and file caps over the service's code files; a 500-line file is a notice."""
-    problems: list[str] = []
+def _sizes(ctx: Context, service: stack_seam.Service) -> list[_Item]:
+    """Folder and file sizes over the service's code files that pass a cap; a 500-line file is a notice."""
+    items: list[_Item] = []
     folders: dict[str, int] = {}
-    for f in inside:
-        if Path(f).suffix in _SIZED and not _DATA & set(PurePosixPath(f).parts):
+    suffixes = stack_seam.sized_suffixes()
+    for f in service.files:
+        if Path(f).suffix in suffixes and not _DATA & set(PurePosixPath(f).parts):
             folders[PurePosixPath(f).parent.as_posix()] = folders.get(PurePosixPath(f).parent.as_posix(), 0) + 1
-            rel = _join(path, f)
-            if (ctx.repo / rel).stat().st_size > FILE_WARN and ctx.excused(_ID, rel) is None:
+            rel = service.at(f)
+            if (ctx.repo / rel).stat().st_size > FILE_WARN and ctx.excused(ROW, rel) is None:
                 lines = (ctx.repo / rel).read_bytes().count(b"\n")
                 if lines > FILE_FAIL:
-                    problems.append(f"{rel} is {lines} lines, over {FILE_FAIL}: split it")
+                    items.append(_Item(f"{rel} is {lines} lines, over {FILE_FAIL}: split it", rel, lines))
                 elif lines > FILE_WARN:
                     ctx.notices.append(f"{rel} is {lines} lines, over {FILE_WARN} (warns; over {FILE_FAIL} fails)")
     for folder, count in sorted(folders.items()):
-        rel = _join(path, folder) if folder != "." else path
-        if count > FOLDER_FILES and ctx.excused(_ID, rel) is None:
-            problems.append(f"{rel}/ holds {count} files, over {FOLDER_FILES}: group them into folders")
-    return problems
+        rel = service.at(folder) if folder != "." else service.path
+        if count > FOLDER_FILES and ctx.excused(ROW, rel) is None:
+            items.append(_Item(f"{rel}/ holds {count} files, over {FOLDER_FILES}: group them into folders", f"{rel}/", count))
+    return items
 
 
-def scan(ctx: Context) -> tuple[list[str], list[tuple[str, str]]]:
-    """`(problem lines, stray node files as (service, repo path))` of every service: what the row names, and the part a move fixes."""
+def _inspect(ctx: Context) -> list[_Item]:
+    """What every service shows: its stack's layout problems, then the sizes over a cap, service by service."""
     files = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "*", None, ctx.profile.ignore)]
     found = services(ctx)
-    problems: list[str] = []
-    strays: list[tuple[str, str]] = []
-    for path, kind in found.items():
+    items: list[_Item] = []
+    for path, stack in found.items():
         others = [p for p in found if p != path and (path == "." or p.startswith(f"{path}/"))]
-        inside = [
+        inside = tuple(
             r
             for f in files
             if (r := _relative_to_service(f, path)) is not None and not any(_relative_to_service(f, o) is not None for o in others)
-        ]
-        problems += (_python_layout if kind == "python" else _node_layout)(path, inside) + _caps(ctx, path, inside)
-        if kind != "python":
-            strays += [(path, _join(path, f)) for f in _node_strays(inside)]
-    return problems, strays
+        )
+        service = stack_seam.Service(path, inside)
+        items += [_Item(problem) for problem in stack.layout(service)] + _sizes(ctx, service)
+    return items
+
+
+def _recorded(ctx: Context) -> dict[str, int]:
+    """The numbers `.config/ratchets.json` freezes for this row; none when the record is absent, unreadable or of another shape."""
+    record = ratchet.read_record(ctx.read(ratchet.RECORD))
+    held = record.get(ROW) if isinstance(record, dict) else None
+    return held if isinstance(held, dict) else {}
+
+
+def measure(ctx: Context) -> dict[str, int]:
+    """The sizes over a cap, by path: a file's lines and a folder's file count. What the ratchet record holds."""
+    return {item.key: item.number for item in _inspect(ctx) if item.key}
+
+
+def scan(ctx: Context) -> list[str]:
+    """The problem lines of every service: a layout problem, or a size over a cap that grew past its record."""
+    frozen = _recorded(ctx)
+    items = _inspect(ctx)
+    grown = ratchet.grown_keys(frozen, {i.key: i.number for i in items if i.key})
+    return [
+        f"{i.text} (frozen at {grown[i.key]} in {ratchet.RECORD}; it only shrinks)" if i.key in grown and i.key in frozen else i.text
+        for i in items
+        if not i.key or i.key in grown
+    ]
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when every service has its stack's layout and stays under the caps; else name each offender."""
+    """Pass when every service has its stack's layout and no size grew past its record; else name each offender."""
     found = services(ctx)
-    for folder in sorted({f for s, f in ctx.profile.stack_folders if s == "node-tooling"} - {p for p, k in found.items() if k == "node"}):
-        where = "the repo root" if folder == "." else f"{folder}/"
-        ctx.notices.append(
-            f"package.json at {where} is tooling (no runtime dependencies, no framework, no dev or start script): not a service. "
-            "Declare it a [[module]] to count it as one"
-        )
+    for stack in stack_seam.LAYOUTS.values():
+        ctx.notices.extend(stack.notes(ctx, frozenset(p for p, s in found.items() if s is stack)))
     if not found:
         return not_applicable("no service to judge")
-    problems, _ = scan(ctx)
+    problems = scan(ctx)
     if not problems:
-        return passing("; ".join(f"{p if p != '.' else 'repo root'} ({k})" for p, k in found.items()) + " each have their stack's layout")
+        where = "; ".join(f"{p if p != '.' else 'repo root'} ({s.id})" for p, s in found.items())
+        return passing(f"{where} each have their stack's layout")
+    standards = "; ".join(f"{s.id}: {s.standard}" for s in dict.fromkeys(found.values()) if s.standard)
     return failing(
         "; ".join(problems),
-        "python: `src/<pkg>/` with `tests/` beside `src/`; node: source under `src/`; split a folder past 25 files into feature folders "
-        "and a file past 800 lines along its seams",
+        f"{standards + '; ' if standards else ''}split a folder past 25 files into feature folders and a file past 800 lines along its "
+        f"seams; an oversize one already there is frozen by `blueprint gate ratchet --lock` and may only shrink",
         FixedBy.OWNER,
     )
 
 
-check(_ID, _STATEMENT, layer="stack")(judge)
+check(ROW, _STATEMENT, layer="stack")(judge)

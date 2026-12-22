@@ -46,13 +46,10 @@ def _card(plan: str, row: str) -> str:
     return "\n".join(out)
 
 
-def _stray_frontend(repo: Repo) -> None:
-    repo.declare_module("frontend")
-    repo.write("frontend/package.json", _PACKAGE)
-    repo.write("frontend/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-    repo.write("frontend/src/main.ts", "export const x = 1\n")
-    repo.write("frontend/dev/dev-server.mjs", "export {}\n")
-    repo.write("frontend/build_stamp.py", "")
+def _misplaced_package(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("app/__init__.py", "")  # the package sits beside pyproject.toml, not under src/
     repo.commit()
 
 
@@ -73,27 +70,15 @@ def _vite_without_tests(repo: Repo) -> None:
     repo.commit()
 
 
-def test_service_structure_prints_the_stray_files_and_the_move_that_fixes_them(repo: Repo) -> None:
-    _stray_frontend(repo)
+def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Repo) -> None:
+    _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
-    assert "frontend/build_stamp.py" in card
-    assert "frontend/dev/dev-server.mjs" in card
-    assert "git mv frontend/build_stamp.py frontend/scripts/" in card  # the exact command, not "move them"
+    assert "app/" in card
+    assert "git mv" not in card  # ADR 0043: no stack has a stray-file move any more
     assert "[[tool.blueprint.waivers]]" in card
     assert 'id = "layout.service-structure"' in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
     assert len(card.encode()) <= _BUDGET
-
-
-def test_service_structure_offers_no_move_for_a_python_layout_or_a_size_cap(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
-    repo.write("uv.lock", "version = 1\n")
-    repo.write("app/__init__.py", "")  # the package sits beside pyproject.toml, not under src/
-    repo.commit()
-    card = _card(_plan(repo), "layout.service-structure")
-    assert "app/" in card
-    assert "git mv" not in card  # a move command is for stray node files only
-    assert "[[tool.blueprint.waivers]]" in card
 
 
 def test_hidden_files_prints_the_hidden_path_and_the_allow_line_to_paste(repo: Repo) -> None:
@@ -129,7 +114,7 @@ def test_the_vite_tests_card_names_the_missing_runner_and_both_ways_forward(repo
 
 
 def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:
-    _stray_frontend(repo)
+    _misplaced_package(repo)
     plan = _plan(repo)
     for row in ("layout.service-structure",):
         card = _card(plan, row)

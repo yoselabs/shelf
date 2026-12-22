@@ -43,12 +43,14 @@ from blueprint import (
     own_recipes,
     parts_folder,
     rendered_header,
+    step_parts,
     values,
     workflows_gate,
     workspace_init,
 )
 from blueprint.errors import BlueprintError
 from blueprint.gate_graph import JUSTFILES
+from blueprint.gate_step import Part, Step
 from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
 from blueprint.tools import importlinter as importlinter_tool
@@ -150,33 +152,60 @@ def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
         return _parts(repo, pyproject_text=pyproject_text)
 
 
+def _template_step(name: str, owner: str | None = None, *, whole: str | None = None) -> Step:
+    """A step whose recipe a part template holds: it counts for the gate's list, its whole form and the folder it judges."""
+    release = _WHOLE.get(name) or whole
+    return Step(name, owner=owner, whole=Step(release) if release else None)
+
+
+def _compose(
+    repo: Path, settings: config.GateConfig, pyproject_text: str | None, *, node: node_gate.NodePlan | None, arch: bool, py_folder: str
+) -> tuple[list[Step], list[Part]]:
+    """The gate's steps in order (each once, the first wins) and the parts that hold the recipes of the ones with a body."""
+    fixed = [
+        images_gate.part(repo, settings=settings),
+        workflows_gate.part(repo),
+        guards_gate.part(repo, pyproject_text=pyproject_text),
+    ]
+    generated = gate_py.generated_steps(gate_py.generated(repo, settings=settings))
+    declared = gate_py.declared(repo, settings=settings)
+    held = [
+        *(p for p in fixed if p),
+        *step_parts.generated(generated),
+        *step_parts.declared(declared),
+    ]
+    node_steps = [_template_step(s, node.folder, whole=node.whole.get(s)) for s in node.steps] if node else []
+    composed = [
+        *(_template_step(s) for s in _COMMON_STEPS),
+        *(
+            _template_step(step, py_folder if name == "python" else None)
+            for name, group in _stack_parts(repo)
+            for step in (*group, *(("arch",) if name == "python" and arch else ()))
+        ),
+        *node_steps,
+        *(s for p in fixed if p for s in p.steps),
+        *generated,
+        *declared,
+        *(_template_step(s) for s in settings.steps),
+    ]
+    first: dict[str, Step] = {}
+    for step in composed:
+        first.setdefault(step.name, step)
+    return list(first.values()), held
+
+
 def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     settings = gate_py.gate(repo) if pyproject_text is None else config.parse_tool(tomllib.loads(pyproject_text))[0].gate
-    stack_parts = _stack_parts(repo)
     node = node_gate.plan(repo)
-    contracts = _import_contracts(repo, pyproject_text=pyproject_text)
-    images = images_gate.render(repo, settings=settings)
-    workflows = workflows_gate.render(repo)
-    guards = guards_gate.render(repo, pyproject_text=pyproject_text)
-    generated = gate_py.generated(repo, settings=settings)
-    steps = [
-        *_COMMON_STEPS,
-        *(step for name, group in stack_parts for step in (*group, *(("arch",) if name == "python" and contracts else ()))),
-        *(node.steps if node else ()),
-        *((images_gate.STEP,) if images else ()),
-        *((workflows_gate.STEP,) if workflows else ()),
-        *guards_gate.steps(repo, pyproject_text=pyproject_text),
-        *(f"generated-{g.name}" for g in generated),
-        *settings.steps,
-    ]
-    steps = list(dict.fromkeys(steps))
+    arch = _import_contracts(repo, pyproject_text=pyproject_text)
+    py_folder = _python_folder(repo)
+    ordered, held = _compose(repo, settings, pyproject_text, node=node, arch=arch, py_folder=py_folder)
+    steps = [s.name for s in ordered]
     quick = _preflight_steps(steps, settings)
     release = _release_gate(repo, settings)
-    node_whole = node.whole if node else {}
-    whole: list[str] = [_WHOLE.get(s, node_whole.get(s, s)) for s in steps] if release else []
+    whole: list[str] = [s.whole.name if s.whole else s.name for s in ordered] if release else []
+    owners = {s.name: s.owner for s in ordered if s.owner is not None}
     base = (_TEMPLATES / "base.just").read_text()
-    py_steps = [step for name, group in stack_parts if name == "python" for step in (*group, *(("arch",) if contracts else ()))]
-    owners = {**dict.fromkeys(py_steps, _python_folder(repo)), **dict.fromkeys(node.steps if node else (), node.folder if node else ".")}
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@PREFLIGHT_NAMES@", ", ".join(quick)).replace("@PREFLIGHT@", " ".join(f'"{s}"' for s in quick))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
@@ -195,28 +224,20 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     if node:
         rendered.update(node.files)
     rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
-    if images:
-        rendered[f"{FOLDER}/images.just"] = images
-    if workflows:
-        rendered[f"{FOLDER}/workflows.just"] = workflows
-    if guards:
-        rendered[f"{FOLDER}/guards.just"] = guards
-    if generated:
-        rendered[f"{FOLDER}/generated.just"] = _generated_part(generated)
-    py_folder = _python_folder(repo)
+    rendered.update({f"{FOLDER}/{p.file}": p.text(capper=gate_py.CAPPER) for p in held})
     if inputs := _step_inputs(
         steps,
         node.folder if node else ".",
-        generated,
+        {s.name: list(s.reads) for s in ordered if s.reads is not None},
         py_folder,
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
     ):
         rendered[INPUTS_PART] = inputs
-    for name, _ in stack_parts:
+    for name, _ in _stack_parts(repo):
         text = (_TEMPLATES / f"{name}.just").read_text()
         rendered[f"{FOLDER}/{name}.just"] = text + (
-            "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and contracts else ""
+            "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
@@ -234,31 +255,6 @@ def _preflight_steps(steps: list[str], settings: config.GateConfig) -> list[str]
         message = f"[tool.blueprint.gate] preflight names steps the gate does not run: {', '.join(unknown)}; its steps: {', '.join(steps)}"
         raise BlueprintError(message)
     return list(dict.fromkeys([*(s for s in _PREFLIGHT_STEPS if s in steps), *settings.preflight]))
-
-
-def _generated_inputs(entry: config.Generated) -> list[str]:
-    """A `generated-<name>` step's default inputs: its outputs, what it reads and pyproject (the declaration); `*` if none declared."""
-    if not entry.reads:
-        return ["*"]
-    outputs = [f"{o}/*" if not Path(o).suffix else o for o in entry.outputs]
-    return [*outputs, *entry.reads, "*pyproject.toml"]
-
-
-def _needs(entry: config.Generated) -> str:
-    """` recipe ...`: the recipes a generated step runs first, as just dependencies (a private one is fine); a non-name is dropped."""
-    return "".join(f" {n}" for n in entry.needs if re.fullmatch(r"[A-Za-z_][\w-]*(::[A-Za-z_][\w-]*)*", n))
-
-
-def _generated_part(generated: tuple[config.Generated, ...]) -> str:
-    recipes = "\n\n".join(
-        f"# {g.name}: what `{g.command}` writes into a temp folder equals the committed {', '.join(g.outputs)}.\n"
-        f"[group('gate')]\ngenerated-{g.name}:{_needs(g)}\n    uv run python -I -m blueprint.generated {g.name}"
-        for g in generated
-    )
-    return (
-        "# A recipe of the same name in the repo's justfile replaces these only through a declared override (gate.recipe-shadowing).\n"
-        "# Generated files are current: each `[[tool.blueprint.gate.generated]]` entry is one step.\n\n" + recipes + "\n"
-    )
 
 
 def _python_root(repo: Path) -> Path:
@@ -292,7 +288,7 @@ def _scoped(step: str, globs: list[str], py_folder: str) -> list[str]:
 def _step_inputs(
     steps: list[str],
     node_folder: str = ".",
-    generated: tuple[config.Generated, ...] = (),
+    defaults: dict[str, list[str]] | None = None,
     py_folder: str = ".",
     node_keys: dict[str, str] | None = None,
     *,
@@ -303,8 +299,7 @@ def _step_inputs(
     wide = table.pop("wide", {})
     for default, step in (node_keys or {}).items():  # a module's steps (`ui::lint`) read what the flat default (`ui-lint`) does
         table[step] = table.pop(default)
-    for g in generated:
-        table[f"generated-{g.name}"] = _generated_inputs(g)
+    table.update(defaults or {})
     known = [s for s in dict.fromkeys(steps) if isinstance(table.get(s), list)]
     if not known:
         return ""
