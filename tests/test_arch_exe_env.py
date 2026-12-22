@@ -35,7 +35,7 @@ _OWNER = "packages/child-env/src/child_env/exe.py"
 
 _WHICH_DEBT = "debt: a current caller of shutil.which; the consumer wave moves it onto child_env.find"
 _WHICH_ALLOWED = {
-    **rows(_WHICH_DEBT, "packages/blueprint/src/blueprint/concerns/stacks/stack.py", "packages/blueprint/src/blueprint/model.py"),
+    **rows(_WHICH_DEBT, "packages/blueprint/src/blueprint/concerns/stacks/stack.py", "packages/blueprint/src/blueprint/model_types.py"),
     **rows(
         "outcome: a test helper asks the host's own PATH for a tool and probes that it starts; there is no injected env",
         "packages/any-proc/src/any_proc/testing.py",
