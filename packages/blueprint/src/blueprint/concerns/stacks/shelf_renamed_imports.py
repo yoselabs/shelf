@@ -12,6 +12,7 @@ import posixpath
 from typing import TYPE_CHECKING
 
 from blueprint import import_moves, import_survey, reads
+from blueprint.fix import Fix
 from blueprint.model import FixedBy, check, failing, not_applicable, not_checked, passing
 
 if TYPE_CHECKING:
@@ -40,10 +41,17 @@ def _remembered(ctx: Context) -> list[import_survey.Found] | str:
     return found if isinstance(found, list) else []
 
 
+def _move_renamed_imports(ctx: Context) -> Fix | None:
+    """Each import of a module a renamed shelf package moved names the new module: the module name changes, nothing else of the file."""
+    found = edits(ctx)
+    return Fix(edits=found) if found else None
+
+
 @check(
     AUTO_ROW,
     "no code imports a module a renamed shelf package moved: each import of the old module names the new one",
     layer="stack",
+    fix=_move_renamed_imports,
 )
 def moved_imports(ctx: Context) -> Finding:
     """Every import of exactly the old module moves to the new one (`apply` does it); the rest is the by-hand row."""

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
     from blueprint.facts import Evidence, Fact, Judgement
+    from blueprint.fix import Fix
     from blueprint.profile import Override
 
 # Never walked: tool caches, environments and build output hold no repo decisions, and a
@@ -524,9 +525,18 @@ class Check:
     audit_only: bool = False
     applies: Callable[[Profile], bool] = lambda _profile: True
     layer: str = "generic"
+    # The fix of a failing row, or None when the row has none: `apply` runs it, it never knows a row by name. A multi-row check names
+    # the rows the fix belongs to in `fix_rows` (a single-row check's fix belongs to its own id).
+    fix: Callable[[Context], Fix | None] | None = None
+    fix_rows: tuple[str, ...] = ()
 
 
 REGISTRY: list[Check] = []
+
+
+def fix_of(row_id: str) -> Callable[[Context], Fix | None] | None:
+    """The fix registered for row `row_id`, or None."""
+    return next((c.fix for c in REGISTRY if c.fix is not None and (c.id == row_id or row_id in c.fix_rows)), None)
 
 
 def check(
@@ -537,13 +547,24 @@ def check(
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
     layer: str = "generic",
+    fix: Callable[[Context], Fix | None] | None = None,
 ) -> Callable[[Callable[[Context], Finding]], Callable[[Context], Finding]]:
     """Register the decorated function as checkpoint `id` (`<concern>.<name>`)."""
 
     def register(fn: Callable[[Context], Finding]) -> Callable[[Context], Finding]:
         concern = id.split(".", 1)[0]
         REGISTRY.append(
-            Check(id=id, concern=concern, statement=statement, run=fn, version=version, audit_only=audit_only, applies=applies, layer=layer)
+            Check(
+                id=id,
+                concern=concern,
+                statement=statement,
+                run=fn,
+                version=version,
+                audit_only=audit_only,
+                applies=applies,
+                layer=layer,
+                fix=fix,
+            )
         )
         return fn
 
@@ -558,6 +579,8 @@ def check_each(
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
     layer: str = "generic",
+    fix: Callable[[Context], Fix | None] | None = None,
+    fix_rows: tuple[str, ...] = (),
 ) -> Callable[[Callable[[Context], list[Sub]]], Callable[[Context], list[Sub]]]:
     """Register a function that emits several rows, each with its own concern and id (one per stack)."""
 
@@ -572,6 +595,8 @@ def check_each(
                 audit_only=audit_only,
                 applies=applies,
                 layer=layer,
+                fix=fix,
+                fix_rows=fix_rows,
             )
         )
         return fn

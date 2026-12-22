@@ -12,12 +12,15 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import dev_session
+from blueprint import dev_session, shelf_sources
 from blueprint.concerns.dev.verdict import STATUS
 from blueprint.concerns.stacks.stack import PROVISIONAL_NOTE, provisional_finding
+from blueprint.fix import Fix
 from blueprint.model import Finding, check, failing, not_applicable, passing, toml_table
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from blueprint.model import Context
 
 ID = "dev.session-declared"
@@ -63,10 +66,35 @@ def has_dependency(ctx: Context, pyproject: str) -> bool:
     return PACKAGE in names and isinstance(source, dict) and "git" in source
 
 
+def _pin_as_tag(name: str, tag: str) -> Callable[[str], str]:
+    """`uv add name @ git+url@tag` records the tag as `rev`; the shelf spelling is `tag` (a no-op when the entry is not there yet)."""
+    line = re.compile(rf'^({re.escape(name)} = \{{.*?)\brev = "{re.escape(tag)}"', re.MULTILINE)
+    return lambda text: line.sub(rf'\1tag = "{tag}"', text)
+
+
+def _add_any_dev(ctx: Context) -> Fix | None:
+    """The `any-dev` dev dependency from the shelf snapshot tag, as a PEP 508 direct reference (every uv takes it, `--git` is newer).
+
+    `uv add` writes `rev = "<tag>"`, so the entry is rewritten to the shelf's `tag =` spelling and the lock refreshed after it.
+    """
+    pyproject, folder = ctx.py("pyproject.toml"), ctx.py_folder()
+    if not (ctx.repo / pyproject).is_file() or has_dependency(ctx, pyproject):
+        return None
+    tag = shelf_sources.snapshot_tag()
+    where = [] if folder == "." else ["--directory", folder]
+    reference = f"{PACKAGE} @ git+{shelf_sources.canonical_url()}@{tag}#subdirectory=packages/{PACKAGE}"
+    return Fix(
+        commands=[["uv", "add", *where, "--group", "dev", reference]],
+        edits={pyproject: _pin_as_tag(PACKAGE, tag)},
+        after=[["uv", "lock", *where]],
+    )
+
+
 @check(
     ID,
     "a repo with a Python module and a Vite module declares `.config/dev.toml`, one service each, and `any-dev` in the Python dev group",
     layer="stack",
+    fix=_add_any_dev,
 )
 def judge(ctx: Context) -> Finding:
     """Judge the spec against the modules the profile detected; a repo without both modules is not concerned."""

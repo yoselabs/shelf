@@ -31,9 +31,11 @@ from blueprint.concerns.git_hooks import gate_hooks
 from blueprint.model import check
 
 check("gate.one-command", "`just check` exists and every recipe it names resolves")(gate_command.one_command)
-check("gate.check-managed", "`just check` is blueprint's rendered gate: the repo defines no `check` recipe of its own")(
-    gate_check_managed.check_managed
-)
+check(
+    "gate.check-managed",
+    "`just check` is blueprint's rendered gate: the repo defines no `check` recipe of its own",
+    fix=gate_check_managed.managed_check,
+)(gate_check_managed.check_managed)
 check("gate.runner", "the gate runner is just: a justfile holds the gate, not a Makefile")(gate_command.runner)
 check("gate.no-ci", "the repo holds no GitHub Actions configuration (no repository has CI, ADR 0027)")(gate_no_ci.no_ci)
 check(
@@ -55,9 +57,13 @@ check(
     "prek owns the git hooks through .pre-commit-config.yaml and pre-push runs the gate",
     version=5,
 )(gate_hooks.hooks_recipe)
-check("gate.hooks-installed", "the installed git hooks are prek's, in .git/hooks, pre-push included", version=4, audit_only=True)(
-    gate_hooks.hooks_installed
-)
+check(
+    "gate.hooks-installed",
+    "the installed git hooks are prek's, in .git/hooks, pre-push included",
+    version=4,
+    audit_only=True,
+    fix=gate_hooks.unset_hooks_path,
+)(gate_hooks.hooks_installed)
 check(
     "gate.runs-blueprint",
     "`just check` runs blueprint's per-commit checkpoints (`just blueprint`)",

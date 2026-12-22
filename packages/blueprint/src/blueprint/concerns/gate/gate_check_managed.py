@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import gate_graph, own_recipes, render
 from blueprint.concerns.gate.gate_recipes import CHECK, declared_names
+from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 
 if TYPE_CHECKING:
@@ -116,3 +117,9 @@ def _swap_edit(imports: dict[str, str] | None) -> Callable[[str], str]:
         return text if imports is None else render.with_imports(text, imports)
 
     return rewrite
+
+
+def managed_check(ctx: Context) -> Fix | None:
+    """A hand-written `check`: the rendered parts are written and imported, the recipe is dropped (what it ran stays the owner's)."""
+    swap = replacement(ctx)
+    return None if swap is None else Fix(edits=swap[0], creates=swap[1])

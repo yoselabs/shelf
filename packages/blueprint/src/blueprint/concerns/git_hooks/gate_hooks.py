@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import itertools
 import re
+import shlex
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
 from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
+from blueprint.fix import Fix
 from blueprint.model import (
     Context,
     Finding,
@@ -117,6 +119,26 @@ def held_hooks_path(ctx: Context) -> tuple[str, str]:
     the shared `local` config and its own `worktree` one, and a machine-wide `global` one; unset the scope that holds it."""
     scope, _, rest = (ctx.git("config", "--show-scope", "--get", "core.hooksPath") or "").strip().partition("\t")
     return (scope, rest.strip()) if scope in {"local", "worktree", "global"} and rest.strip() else ("", "")
+
+
+def hooks_install_command(ctx: Context) -> list[str]:
+    """The command that installs prek's hooks for this repo, as argv."""
+    return shlex.split(hook_config.install_command(ctx.repo))
+
+
+def hook_config_to_write(ctx: Context) -> dict[str, str]:
+    """The recipe, unless the repo already has a hook config (prek then reads it)."""
+    where = hook_config.locate(ctx.repo)
+    return {} if (ctx.repo / where).is_file() else {where: hook_config.recipe_text(ctx.repo)}
+
+
+def unset_hooks_path(ctx: Context) -> Fix | None:
+    """core.hooksPath set: unset it at the scope that holds it (`git config --show-scope`), then install prek's hooks."""
+    scope, value = held_hooks_path(ctx)
+    if not value:
+        return None
+    unset = ["git", "config", f"--{scope}", "--unset", "core.hooksPath"]
+    return Fix(commands=[unset, hooks_install_command(ctx)], creates=hook_config_to_write(ctx))
 
 
 def hooks_installed(ctx: Context) -> Finding:
