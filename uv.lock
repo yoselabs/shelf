@@ -73,6 +73,7 @@ members = [
     "bdd-tags",
     "beads-client",
     "blueprint",
+    "blueprint-engine",
     "browser-cookies",
     "child-env",
     "content-digest",
@@ -2004,6 +2005,9 @@ wheels = [
 name = "blueprint"
 version = "0.45.3"
 source = { editable = "packages/blueprint" }
+dependencies = [
+    { name = "any-knowledge" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -2015,6 +2019,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "any-knowledge", editable = "packages/any-knowledge" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2024,6 +2029,51 @@ dev = [
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
+
+[[package]]
+name = "blueprint-engine"
+version = "0.1.0"
+source = { editable = "packages/blueprint-engine" }
+dependencies = [
+    { name = "any-agent-session" },
+    { name = "any-knowledge" },
+    { name = "any-lease" },
+    { name = "any-printable" },
+    { name = "async-scope" },
+    { name = "atomic-io" },
+    { name = "blueprint" },
+    { name = "child-env" },
+    { name = "content-digest" },
+    { name = "gate-runner" },
+    { name = "gate-runner-python" },
+    { name = "process-lock" },
+    { name = "stream-proc" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "any-agent-session", editable = "packages/any-agent-session" },
+    { name = "any-knowledge", editable = "packages/any-knowledge" },
+    { name = "any-lease", editable = "packages/any-lease" },
+    { name = "any-printable", editable = "packages/any-printable" },
+    { name = "async-scope", editable = "packages/async-scope" },
+    { name = "atomic-io", editable = "packages/atomic-io" },
+    { name = "blueprint", editable = "packages/blueprint" },
+    { name = "child-env", editable = "packages/child-env" },
+    { name = "content-digest", editable = "packages/content-digest" },
+    { name = "gate-runner", editable = "packages/gate-runner" },
+    { name = "gate-runner-python", editable = "packages/gate-runner-python" },
+    { name = "process-lock", editable = "packages/process-lock" },
+    { name = "stream-proc", editable = "packages/stream-proc" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8,<10" }]
 
 [[package]]
 name = "boolean-py"

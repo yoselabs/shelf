@@ -1,0 +1,56 @@
+[project]
+name = "blueprint-engine"
+version = "0.1.0"
+description = "The blueprint engine as one pin: declares blueprint, gate-runner, gate-runner-python, any-knowledge and every shelf package they run, so a consumer's engine project names one rev."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+# The full closure, direct. uv does not follow a git source's `workspace = true` links, so a package left out here is one the consumer sources by hand.
+dependencies = [
+    "any-agent-session>=0.1,<1",
+    "any-knowledge>=0.4,<1",
+    "any-lease>=0.6,<1",
+    "any-printable>=0.2,<1",
+    "async-scope>=0.5,<1",
+    "atomic-io>=0.5,<1",
+    "blueprint>=0.45,<1",
+    "child-env>=0.5,<1",
+    "content-digest>=0.4,<1",
+    "gate-runner>=0.14,<1",
+    "gate-runner-python>=0.4,<1",
+    "process-lock>=0.7,<1",
+    "stream-proc>=0.21,<1",
+]
+
+[tool.uv.sources]
+any-agent-session = { workspace = true }
+any-knowledge = { workspace = true }
+any-lease = { workspace = true }
+any-printable = { workspace = true }
+async-scope = { workspace = true }
+atomic-io = { workspace = true }
+blueprint = { workspace = true }
+child-env = { workspace = true }
+content-digest = { workspace = true }
+gate-runner = { workspace = true }
+gate-runner-python = { workspace = true }
+process-lock = { workspace = true }
+stream-proc = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/blueprint_engine"]
+
+[tool.deptry.per_rule_ignores]
+# A meta-package: it imports nothing, its dependencies are the product.
+DEP002 = [
+    "any-agent-session", "any-knowledge", "any-lease", "any-printable", "async-scope", "atomic-io", "blueprint", "child-env",
+    "content-digest", "gate-runner", "gate-runner-python", "process-lock", "stream-proc",
+]
