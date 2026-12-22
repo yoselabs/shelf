@@ -3,4 +3,4 @@ title = "Banned tools: npm/yarn, pip/poetry/pipenv, mypy/ty, each with what repl
 default = "on"
 requires = ["stacks"]
 rows = ["tools.*"]
-modules = ["tools.banned"]
+modules = ["tools.banned", "tools.banned_rows"]

@@ -15,15 +15,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.facts import package_json
-from blueprint.model import Context, Finding, FixedBy, check, dockerfiles, failing, passing, toml_table, walk
+from blueprint.model import Context, Finding, FixedBy, dockerfiles, failing, passing, toml_table, walk
 from blueprint.names import canonical_name
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from blueprint.model import Profile
 
 TABLE = Path(__file__).with_name("banned_tools.toml")
 # `pre-commit-config.yaml` matches the hook config in `.config/` (ADR 0035), `.pre-commit-config.yaml` the root one.
@@ -68,6 +66,7 @@ class Family:
     required: str
     stacks: tuple[str, ...]
     tools: tuple[Tool, ...]
+    fix_ref: str = ""  # `module:function` of the fix `apply` runs, imported only then (rows never import the write side)
     replace_with: tuple[str, ...] = ()  # the command that installs `required` once the banned tools are removed (`blueprint apply`)
 
 
@@ -81,6 +80,7 @@ def families() -> list[Family]:
             required=str(fam["required"]),
             stacks=tuple(fam["stacks"]),
             replace_with=tuple(fam.get("replace-with", ())),
+            fix_ref=str(fam.get("fix-ref", "")),
             tools=tuple(
                 Tool(
                     name=str(t["name"]),
@@ -271,20 +271,3 @@ def judge(ctx: Context, family: Family) -> Finding:
         + ". A tool that truly cannot be avoided waits through a waiver ([[tool.blueprint.waivers]], ADR 0018).",
         FixedBy.OWNER,
     )
-
-
-def _register(family: Family) -> None:
-    def applies(profile: Profile) -> bool:
-        return "*" in family.stacks or any(s in family.stacks for s in profile.stacks)
-
-    applies.__doc__ = "any repo" if "*" in family.stacks else f"the repo has a {' or '.join(family.stacks)} stack"
-
-    def run(ctx: Context) -> Finding:
-        return judge(ctx, family)
-
-    run.__doc__ = family.statement
-    check(f"tools.{family.id}", family.statement, applies=applies)(run)
-
-
-for _family in families():
-    _register(_family)

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     "stack.hidden-files",
     "every ignore, exclude and skip-header that hides files from the lint and type gates has a written reason",
     layer="stack",
+    fix="blueprint.fixes.hidden_files:widen_lint_coverage",
 )
 def hidden_files_row(ctx: Context) -> Finding:
     """List what hides files (ruff, pyrefly, Biome, tsconfig, file headers) and name each with no reason in the allow file.

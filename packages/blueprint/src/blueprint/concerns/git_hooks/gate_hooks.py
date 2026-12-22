@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import hook_config
 from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
+from blueprint.fix import Fix
 from blueprint.model import (
     Context,
     Finding,
@@ -117,6 +118,15 @@ def held_hooks_path(ctx: Context) -> tuple[str, str]:
     the shared `local` config and its own `worktree` one, and a machine-wide `global` one; unset the scope that holds it."""
     scope, _, rest = (ctx.git("config", "--show-scope", "--get", "core.hooksPath") or "").strip().partition("\t")
     return (scope, rest.strip()) if scope in {"local", "worktree", "global"} and rest.strip() else ("", "")
+
+
+def unset_hooks_path(ctx: Context) -> Fix | None:
+    """core.hooksPath set: unset it at the scope that holds it (`git config --show-scope`), then install prek's hooks."""
+    scope, value = held_hooks_path(ctx)
+    if not value:
+        return None
+    unset = ["git", "config", f"--{scope}", "--unset", "core.hooksPath"]
+    return Fix(commands=[unset, hook_config.install_argv(ctx.repo)], creates=hook_config.config_to_write(ctx.repo))
 
 
 def hooks_installed(ctx: Context) -> Finding:

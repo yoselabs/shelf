@@ -66,3 +66,14 @@ def install_types(config: str) -> tuple[str, ...]:
     else:
         items = [found["rest"], *(ln.strip().removeprefix("-") for ln in found["block"].splitlines())]
     return tuple(t for i in items if (t := i.split("#", 1)[0].strip().strip("\"'")))
+
+
+def install_argv(repo: Path) -> list[str]:
+    """The command that installs prek's hooks for `repo`, as argv."""
+    return shlex.split(install_command(repo))
+
+
+def config_to_write(repo: Path) -> dict[str, str]:
+    """The recipe as a file to create, unless the repo already has a hook config (prek then reads it)."""
+    where = locate(repo)
+    return {} if (repo / where).is_file() else {where: recipe_text(repo)}
