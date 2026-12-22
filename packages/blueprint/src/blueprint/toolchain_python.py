@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = ["PYTHON", "PythonToolchain"]
+__all__ = ["TOOLCHAIN", "PythonToolchain"]
 
 _MODULES = {"codespell": "codespell_lib"}  # tools whose importable module is not their name
 
@@ -23,4 +23,4 @@ class PythonToolchain:
         return [sys.executable, "-m", _MODULES.get(tool, tool)]
 
 
-PYTHON = PythonToolchain()
+TOOLCHAIN = PythonToolchain()

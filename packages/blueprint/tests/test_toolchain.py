@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 
 import blueprint
-from blueprint.concerns.python.toolchain import PYTHON
+from blueprint.toolchain import for_stack
 
 _ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}  # the engine, not a stack tool: moves with the engine
-_OWNERS = {"toolchain.py"}
+_OWNERS = {"toolchain_python.py", "toolchain.py"}
 
 
 def _is_interpreter(node: ast.expr) -> bool:
@@ -40,5 +40,5 @@ def test_no_module_starts_a_stack_tool_with_the_interpreter_directly() -> None:
 
 
 def test_python_toolchain_runs_a_tool_as_a_module_of_this_interpreter(tmp_path: Path) -> None:
-    assert PYTHON.argv("ruff", tmp_path) == [sys.executable, "-m", "ruff"]
-    assert PYTHON.argv("codespell", tmp_path) == [sys.executable, "-m", "codespell_lib"]
+    assert for_stack("python").argv("ruff", tmp_path) == [sys.executable, "-m", "ruff"]
+    assert for_stack("python").argv("codespell", tmp_path) == [sys.executable, "-m", "codespell_lib"]

@@ -21,8 +21,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, guard, preset, secret_scan
-from blueprint.concerns.python.toolchain import PYTHON
+from blueprint import gate_py, guard, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +68,7 @@ def _run_ruff(repo: Path, files: list[str]) -> int:
     code = 0
     for args in (["check"], ["format", "--check"]):
         done = subprocess.run(
-            [*PYTHON.argv("ruff", repo), *args, "--force-exclude", *files],
+            [*toolchain.for_stack("python").argv("ruff", repo), *args, "--force-exclude", *files],
             cwd=repo,
             capture_output=True,
             text=True,

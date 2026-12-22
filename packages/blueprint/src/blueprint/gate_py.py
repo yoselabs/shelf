@@ -19,8 +19,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import config
-from blueprint.concerns.python.toolchain import PYTHON
+from blueprint import config, toolchain
 from blueprint.model import toml_table
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
@@ -169,7 +168,7 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
     sys.stdout.write(
         f"gate-note: {len(targets)} {'files' if only_changed else 'paths'}\n"
     )  # the gate's step line shows it (gate_runner.note)
-    ruff = PYTHON.argv("ruff", repo)
+    ruff = toolchain.for_stack("python").argv("ruff", repo)
     check = [*ruff, "check", *(["--force-exclude"] if only_changed else []), *targets]
     form = [*ruff, "format", "--check", *(["--force-exclude"] if only_changed else []), *targets]
     checked, formatted = _call(check, repo), _call(form, repo)
@@ -177,7 +176,7 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
 
 
 def format_(repo: Path) -> int:
-    return _call([*PYTHON.argv("ruff", repo), "format", *(lint_paths(repo) or ["."])], repo)
+    return _call([*toolchain.for_stack("python").argv("ruff", repo), "format", *(lint_paths(repo) or ["."])], repo)
 
 
 def spell(repo: Path) -> int:
@@ -200,4 +199,4 @@ def _run_spell(repo: Path, *, only_changed: bool) -> int:
                 sys.stdout.write("skipped spell: no file changed\n")
                 return 0
             targets = files
-    return _call([*PYTHON.argv("codespell", repo), *targets], repo)
+    return _call([*toolchain.for_stack("python").argv("codespell", repo), *targets], repo)

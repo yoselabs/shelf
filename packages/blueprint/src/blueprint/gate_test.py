@@ -21,8 +21,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from blueprint import config, gate_py, gate_units, unit_runner
-from blueprint.concerns.python.toolchain import PYTHON
+from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 
 # Coverage is a whole-repo measure: a partial run cannot meet a floor, so the default run turns the plugin off (`just cov` measures).
@@ -197,7 +196,7 @@ def run(
             )[1]
             code = execute(slow, cwd=repo, stdin=slow_plan, env=test_env)[0]
         if code == 0 and floor is not None:
-            report = [*PYTHON.argv("coverage", repo), "report", "--show-missing", f"--fail-under={floor:g}"]
+            report = [*toolchain.for_stack("python").argv("coverage", repo), "report", "--show-missing", f"--fail-under={floor:g}"]
             code = execute(report, cwd=repo, stdin="", env=test_env)[0]
     judged = config is not None and measuring and not filtered and declared_floor(repo) is not None
     if code != 0 or not judged or config is None:
