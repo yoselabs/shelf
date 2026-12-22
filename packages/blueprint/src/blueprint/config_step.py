@@ -9,7 +9,7 @@ from blueprint.gate_step import Env, Limits, Step
 __all__ = ["Step", "gate_steps"]
 
 if TYPE_CHECKING:
-    from blueprint.config import Table
+    from blueprint.config_table import Table
 
 
 def gate_steps(t: Table) -> tuple[Step, ...]:

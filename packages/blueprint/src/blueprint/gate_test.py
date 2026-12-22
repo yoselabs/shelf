@@ -175,6 +175,8 @@ def run(
             return code
         if blank:
             plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
+        else:
+            plan = gate_units.with_settings(plan, gate_units.read_config(repo))
     test_env = {**env, **gate_units.read_config(repo).env}
     with tempfile.TemporaryDirectory() as tmp:
         # Pytest prunes `pytest-of-<user>` in the system temp dir at every session start, and every gate on the machine shares it: one

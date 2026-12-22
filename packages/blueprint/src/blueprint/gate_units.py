@@ -32,7 +32,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from blueprint.config import UnitConfig, parse_tool
+from blueprint.config import UnitConfig, tool
 from blueprint.model import as_strs, toml_table
 from blueprint.tools import coverage as coverage_tool
 from blueprint.tools import uv as uv_tool
@@ -84,13 +84,11 @@ def load(repo: Path) -> Config | None:
 def read_config(repo: Path) -> Config:
     """Test settings, including repos with no declared units; invalid unit paths remain visible as problems."""
     manifest = repo / "pyproject.toml"
-    if not manifest.is_file():
-        return Config(())
     try:
-        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
     except (OSError, tomllib.TOMLDecodeError):
         return Config(())
-    test = parse_tool(data)[0].test
+    test = tool(repo, pyproject=data)[0].test
     roots = _unit_test_roots(repo, data)
     units, problems = _declared_units(repo, test.units, roots)
     return Config(
@@ -348,6 +346,16 @@ def _project_part(repo: Path, config: Config, reader: Reader) -> str:
     }
     seen["blueprint-test"] = {"pytest-args": config.pytest_args, "env": config.env, "marks": config.marks}
     return json.dumps(seen, sort_keys=True, default=repr)
+
+
+def with_settings(plan: str, settings: Config) -> str:
+    """An adapter's plan with the test settings a run sees in every key: the adapter hashes packages, not the files that hold these."""
+    if not (settings.pytest_args or settings.env or settings.marks):
+        return plan
+    seen = json.dumps([settings.pytest_args, settings.env, settings.marks], sort_keys=True)
+    digest = hashlib.sha256(seen.encode()).hexdigest()[:12]
+    lines = (line.partition("\t") for line in plan.splitlines())
+    return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)
 
 
 def keys(repo: Path, config: Config) -> dict[str, str]:
