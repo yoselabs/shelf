@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.config_at import as_table, files_under, grep, reaches, read_toml
 from blueprint.exemption import lapsed, reason_of
-from blueprint.model import python_folder
+from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
 from blueprint.tools import At, Hider, Tool, serving
 

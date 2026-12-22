@@ -24,8 +24,8 @@ from blueprint.model import (
     not_checked,
     not_set_up,
     passing,
-    python_folder,
 )
+from blueprint.model_walk import python_folder
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 

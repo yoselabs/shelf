@@ -35,10 +35,10 @@ from blueprint.model import (
     Profile,
     is_skipped,
     override_toml,
-    python_folder,
     toml_table,
     walk,
 )
+from blueprint.model_walk import python_folder
 from blueprint.module_decl import Module, load_modules
 from blueprint.stack_manifests import (
     COMPOSE_FILES,

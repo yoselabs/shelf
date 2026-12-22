@@ -36,7 +36,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint.model import as_strs, python_folder, toml_table
+from blueprint.model import as_strs, toml_table
+from blueprint.model_walk import python_folder
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools import uv as uv_tool
 

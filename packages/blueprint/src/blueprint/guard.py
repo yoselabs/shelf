@@ -36,7 +36,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint.model import python_folder
+from blueprint.model_walk import python_folder
 
 SHELF_MARKER = "shelf"
 COULD_NOT_CHECK = 2

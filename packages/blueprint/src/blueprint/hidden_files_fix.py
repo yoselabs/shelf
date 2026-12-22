@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from blueprint import hidden_files
 from blueprint.config_at import as_table, files_under, join, norm, read_toml
 from blueprint.exemption import lapsed
-from blueprint.model import python_folder
+from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
 from blueprint.tools import Covered
 from blueprint.tools import biome as biome_tool

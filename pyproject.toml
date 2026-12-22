@@ -1490,7 +1490,6 @@ forbidden_modules = [
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.concerns.gate.gate_recipes -> blueprint.__main__",
     "blueprint.testing -> blueprint.__main__",
 ]
 
@@ -1808,7 +1807,6 @@ forbidden_modules = [
 allow_indirect_imports = true
 ignore_imports = [
     "blueprint.concerns.gate.gate_clone -> blueprint.audit_clone",
-    "blueprint.concerns.gate.gate_recipes -> blueprint.__main__",
     "blueprint.concerns.mise.tool_pins -> blueprint.versions",
     "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_moves",
     "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_survey",
