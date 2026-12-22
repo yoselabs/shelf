@@ -39,7 +39,7 @@ class Stage:
     name: str
     returncode: int | None
     seconds: float
-    stopped: Literal["wall", "idle", "stopped"] | None
+    stopped: Literal["wall", "idle", "stopped", "rss"] | None
 
 
 @dataclass(frozen=True)

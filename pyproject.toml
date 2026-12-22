@@ -1519,6 +1519,8 @@ source_modules = [
     "blueprint.values",
     "blueprint.exemption",
     "blueprint.stack_seam",
+    "blueprint.gate_step",
+    "blueprint.config_step",
 ]
 forbidden_modules = [
     "blueprint.concerns",

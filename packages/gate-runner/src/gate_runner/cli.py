@@ -1,4 +1,6 @@
-"""`python -m gate_runner`: `test`, `changed`, `steps`, and the gate's state verbs `start`, `passed` and `pre-push`.
+"""`python -m gate_runner`: `test`, `changed`, `steps`, `capped`, and the state verbs `start`, `passed`, `pre-push`.
+
+`capped --max-rss-mb N -- CMD...` runs CMD and stops its process tree when its resident set passes N (`gate_runner.capped`).
 
 `steps [--runner just] [--fail-fast] [--step-limit S] STEP...` runs the gate's steps at once, each into its own log; exit 1 when one failed.
 Exit codes of `steps`: 0 every step passed; 1 a check failed (or was not judged); 2 usage; 70 the gate itself failed (an internal
@@ -64,6 +66,7 @@ from any_lease import Leases
 from gate_runner import budget, history, inputs, reads
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
+from gate_runner.capped import capped_parser, run_capped
 from gate_runner.cli_history import history_parser, run_history
 from gate_runner.cli_steps import steps_parser
 from gate_runner.compact import outline
@@ -489,6 +492,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     ch.add_argument("patterns", nargs="+", metavar="GLOB")
     steps_parser(sub)
     history_parser(sub)
+    capped_parser(sub)
     args = parser.parse_args(argv)
     args.argv = list(sys.argv[1:] if argv is None else argv)
     if args.command == "steps":
@@ -497,6 +501,8 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         return _changed(args)
     if args.command == "history":
         return run_history(args)
+    if args.command == "capped":
+        return run_capped(args)
     if args.command != "test":
         return _state(args, stdin if stdin is not None else sys.stdin)
     args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner

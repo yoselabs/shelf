@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config_removed
+from blueprint import config_removed, config_step
 from blueprint.config_unknown import Unknown, installed_slots, line, nearest, unused_agent_keys
 from blueprint.model_walk import python_folder
 
@@ -130,6 +130,7 @@ class GateConfig:
     image_pin_exempt: tuple[str, ...] = ()
     generated: tuple[Generated, ...] = ()
     preflight: tuple[str, ...] = ()
+    declared: tuple[config_step.Step, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -431,6 +432,7 @@ def _gate(t: Table) -> GateConfig:
             for g in t.tables("generated")
         ),
         t.texts("preflight"),
+        config_step.gate_steps(t),
     )
 
 

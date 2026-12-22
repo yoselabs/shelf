@@ -14,18 +14,24 @@ base, selects everything. `test-all` is `blueprint gate test` over every suite (
 from __future__ import annotations
 
 import posixpath
+import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 from blueprint import config, toolchain
+from blueprint.gate_step import Limits, Step
 from blueprint.model import toml_table
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
 LINT_CONFIGS = RUFF_FILES
 SPELL_CONFIGS = ("pyproject.toml", codespell_tool.RC)
+ENGINE = "uv run python -I -m"  # how a rendered recipe starts one of the engine's own modules
+CAPPER = "uv run python -m gate_runner capped"  # and the wrapper that caps a step's process tree (`Limits.max_rss_mb`)
+DECLARED = "step-"  # a declared step's recipe name: `[[tool.blueprint.gate.step]] name = "x"` is `step-x`
+_STEP_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _TIMEOUT = 3600.0  # seconds one tool may take
 
 
@@ -67,6 +73,39 @@ def extra_steps(repo: Path) -> tuple[str, ...]:
 def generated(repo: Path, *, settings: config.GateConfig | None = None) -> tuple[config.Generated, ...]:
     """The `[[tool.blueprint.gate.generated]]` entries that name a generator, a command with `{out}` and outputs."""
     return tuple(g for g in (settings or gate(repo)).generated if g.name and "{out}" in g.command and g.outputs)
+
+
+def _inputs(reads: tuple[str, ...]) -> tuple[str, ...]:
+    """The globs that start a declared step: what it reads and its project's declaration, or everything when it declares no reads."""
+    return (*reads, "*pyproject.toml") if reads else ("*",)
+
+
+def generated_steps(entries: tuple[config.Generated, ...]) -> tuple[Step, ...]:
+    """The `generated-<name>` step of each entry: the engine compares what its command writes with the committed outputs."""
+    return tuple(
+        Step(
+            f"generated-{g.name}",
+            (f"{ENGINE} blueprint.generated {g.name}",),
+            (f"# {g.name}: what `{g.command}` writes into a temp folder equals the committed {', '.join(g.outputs)}.",),
+            reads=_inputs((*(o if Path(o).suffix else f"{o}/*" for o in g.outputs), *g.reads) if g.reads else ()),
+            needs=g.needs,
+        )
+        for g in entries
+    )
+
+
+def declared(repo: Path, *, settings: config.GateConfig | None = None) -> tuple[Step, ...]:
+    """The `[[tool.blueprint.gate.step]]` entries with a lowercase-hyphen name and a one-line command, as `step-<name>` steps."""
+    out = []
+    for d in (settings or gate(repo)).declared:
+        command = d.run[0].strip() if d.run else ""
+        if not (_STEP_NAME.fullmatch(d.name) and command and "\n" not in command):
+            continue
+        cap = d.limits.max_rss_mb
+        doc = f"# {d.name}: the declared command" + (f", its tree capped at {cap} MB resident" if cap else "") + "."
+        run = (command.replace("{{", '{{ "{{" }}'),)
+        out.append(Step(f"{DECLARED}{d.name}", run, (doc,), reads=_inputs(d.reads or ()), needs=d.needs, limits=Limits(cap), env=d.env))
+    return tuple(out)
 
 
 def release_gate(repo: Path) -> bool:

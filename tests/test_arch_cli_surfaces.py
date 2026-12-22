@@ -69,6 +69,7 @@ _ALLOWED = {
             "packages/gate-runner/src/gate_runner/cli.py": (
                 "needs argparse.REMAINDER (`-- RUNNER`, `-- CMD`) and repeatable flags; verb-cli has neither"
             ),
+            "packages/gate-runner/src/gate_runner/capped.py": "the `capped` verb of gate-runner's cli.py, split out for size",
             "packages/gate-runner/src/gate_runner/cli_history.py": "the `history` verb of gate-runner's cli.py, split out for size",
             "packages/gate-runner/src/gate_runner/cli_steps.py": "the `steps` flags of gate-runner's cli.py, split out for size",
             "packages/any-knowledge/src/any_knowledge/cli.py": "repeatable flags (--stack, --framework); verb-cli has none",

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from stream_proc import proctable
+from stream_proc.errors import StreamProcError
 from stream_proc.hold import popen_held
 from stream_proc.pump import MAX_LINE, Pump, check_max_line
 from stream_proc.registered import popen_registered
@@ -21,9 +22,10 @@ if TYPE_CHECKING:
 
     from stream_proc.owned import OwnedProcess
 
-Kind = Literal["wall", "idle", "stopped"]
+Kind = Literal["wall", "idle", "stopped", "rss"]
 _FIRST_NAP_S = 0.001  # the wait for a child starts short and doubles to _NAP_S: a child that ends in a few ms is seen in a few ms
 _NAP_S = 0.02
+_RSS_EVERY_S = 0.2  # the process table is read this often for a resident-set cap: a read walks every process
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +33,7 @@ class Result:
     """How a run ended.
 
     ``returncode`` is the exit code, None when a signal ended the child (then ``signal`` is its number).
-    ``timed_out`` is why *we* stopped it (``wall``, ``idle``, ``stopped``), None when it ended by itself.
+    ``timed_out`` is why *we* stopped it (``wall``, ``idle``, ``stopped``, ``rss``), None when it ended by itself.
     ``pid``, ``pgid`` (the child's own group) and ``start`` (its start token, None without ``/proc``) name it
     for good: a pid alone can be reused. ``survivors`` are pids of its tree still alive after the stop.
     ``exec_errno`` (:func:`run_registered` only) is the errno of an exec that failed after registration: the
@@ -65,12 +67,18 @@ def _wait(
     timeout: float | None,
     idle: float | None,
     stop: threading.Event | None,
+    max_rss: int | None = None,
 ) -> Kind | None:
     if p.poll() is not None:
         return None
     nap = _FIRST_NAP_S
+    next_rss = time.monotonic() + _RSS_EVERY_S
     while True:
         now = time.monotonic()
+        if max_rss is not None and now >= next_rss:
+            next_rss = now + _RSS_EVERY_S
+            if proctable.tree_rss(p.pid) > max_rss:
+                return "rss"
         if timeout is not None and now >= t0 + timeout:
             return "wall"
         if idle is not None and now >= last[0] + idle:
@@ -106,12 +114,15 @@ def run(
     drain: float = 5.0,
     max_line: int = MAX_LINE,
     pass_fds: Sequence[int] = (),
+    max_rss: int | None = None,
 ) -> Result:
     """Run ``argv`` in a session of its own and stream each output line (newline kept) to the callbacks.
 
     ``pass_fds`` are descriptors the child inherits (everything else is closed), e.g. the terminal a step writes a notice to.
 
-    ``timeout`` is the wall limit, ``idle`` the longest silence on both streams. ``stop`` is observed between
+    ``timeout`` is the wall limit, ``idle`` the longest silence on both streams, ``max_rss`` (bytes) the most resident memory the child and
+    every process under it may hold together, read from the process table every 0.2 s (``timed_out`` is then ``rss``; a host with
+    no process table refuses the cap, ``StreamProcError``). ``stop`` is observed between
     bounded waits, so observation can take up to the nap interval (20 ms). An already exited child succeeds;
     otherwise an exit succeeds only when a bounded wait sees it before the deadline, even if we resume later.
     A wait that times out at the deadline returns ``wall`` or ``idle`` before polling again.
@@ -123,6 +134,9 @@ def run(
     pieces of ``max_line`` bytes and ``Result.split_lines`` counts the cuts.
     """
     check_max_line(max_line)
+    if max_rss is not None and not proctable.has_table():
+        message = "max_rss needs a process table, and this host has none: the cap cannot be enforced"
+        raise StreamProcError(message)
     t0 = time.monotonic()
     p, hold = popen_held(
         list(argv),
@@ -134,7 +148,7 @@ def run(
         start_new_session=True,
         pass_fds=tuple(pass_fds),
     )
-    limits = _Limits(timeout, idle, stop, grace, prove, drain, max_line)
+    limits = _Limits(timeout, idle, stop, grace, prove, drain, max_line, max_rss)
     return _supervise(p, (_text(on_stdout), _text(on_stderr)), t0=t0, replay=hold.replay, limits=limits)
 
 
@@ -201,6 +215,7 @@ class _Limits:
     prove: float
     drain: float
     max_line: int = MAX_LINE
+    max_rss: int | None = None
 
 
 def _supervise(
@@ -227,7 +242,7 @@ def _supervise(
             replay()
             pump.start()
             start = proctable.proc_start(p.pid)
-            kind = _wait(p, t0=t0, last=last, timeout=limits.timeout, idle=limits.idle, stop=limits.stop)
+            kind = _wait(p, t0=t0, last=last, timeout=limits.timeout, idle=limits.idle, stop=limits.stop, max_rss=limits.max_rss)
             if kind is not None:
                 survivors = stop_tree(p, grace=limits.grace, prove=limits.prove)
         except BaseException:

@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- additive  ⇒  `capped --max-rss-mb N -- CMD...` runs CMD and stops its process tree over N MB resident (stream-proc `max_rss`; exit 1 over the cap, 2 with no process table); needs stream-proc with `max_rss`.
 - 0.14.2: `changed.everything`'s non-git fallback also skips `.claude`.
 - 0.14.1: measured subprocess integration scenarios carry explicit slow-test budgets; runtime behavior unchanged.
 

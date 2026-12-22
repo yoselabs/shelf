@@ -9,29 +9,25 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import workflow_pins
+from blueprint import gate_py, workflow_pins
+from blueprint.gate_step import RENDERED_HEADER, Part, Step
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 STEP = "workflows"
-_HEADER = (
-    "# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it\n"
-    "# only through a declared override (gate.recipe-shadowing).\n"
-)
 
 
-def render(repo: Path) -> str | None:
-    """The part's text, or None when the repo has no workflow file."""
+def part(repo: Path) -> Part | None:
+    """The part with the one step, or None when the repo has no workflow file."""
     if not workflow_pins.workflow_files(repo):
         return None
-    return f"""{_HEADER}# GitHub workflows: actionlint (pinned in .config/mise.toml), and every `uses:` pinned to a SHA or a digest.
-[group('gate')]
-[script]
-workflows:
-    command -v actionlint >/dev/null || {{ echo "workflows: actionlint is not installed -- run just tools" >&2; exit 2; }}
-    rc=0
-    git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml' | xargs -0 -r actionlint || rc=1
-    uv run python -I -m blueprint.workflow_pins || rc=1
-    exit "$rc"
-"""
+    run = (
+        'command -v actionlint >/dev/null || { echo "workflows: actionlint is not installed -- run just tools" >&2; exit 2; }',
+        "rc=0",
+        "git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml' | xargs -0 -r actionlint || rc=1",
+        f"{gate_py.ENGINE} blueprint.workflow_pins || rc=1",
+        'exit "$rc"',
+    )
+    doc = ("# GitHub workflows: actionlint (pinned in .config/mise.toml), and every `uses:` pinned to a SHA or a digest.",)
+    return Part("workflows.just", RENDERED_HEADER, (Step(STEP, run, doc, attrs=("script",)),))
