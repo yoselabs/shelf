@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,10 @@ mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
 if mode == "needs-trust" and os.environ.get("MISE_TRUSTED_CONFIG_PATHS") != str(pathlib.Path.cwd().resolve()):
     sys.exit("mise ERROR: config is not trusted")
+if mode == "apply-fails" and args[0] == "apply":
+    print(*(f"line {n}" for n in range(60)), sep="\\n")
+    print("apply: failed; every file is back as it was before apply", file=sys.stderr)
+    sys.exit(1)
 if mode == "crash":
     print("blueprint: agent-doc templates unavailable: any-knowledge is missing", file=sys.stderr)
     sys.exit(3)
@@ -127,6 +132,21 @@ def test_a_plan_that_prints_no_digest_names_its_exit_and_what_it_said(tmp_path: 
     assert "any-knowledge is missing" in flags[0]
 
 
+def test_a_failing_step_keeps_the_tail_of_its_output_and_a_full_log(tmp_path: Path):
+    root = tmp_path / "root"
+    root.mkdir()
+    fake_consumer(tmp_path).rename(root / "consumer")
+    logs = tmp_path / "logs"
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, replace(commands(tmp_path, "apply-fails"), logs=logs))
+    steps = {step["name"]: step for step in record["consumers"]["consumer"]["steps"]}
+    tail = steps["apply"]["tail"]
+    assert len(tail) == cr.TAIL_LINES
+    assert tail[-1].startswith("apply: failed")
+    assert "line 59" in tail[-2]
+    assert Path(str(steps["apply"]["log"])).read_text(encoding="utf-8").count("line ") >= 60
+    assert "tail" not in steps["plan"]
+
+
 def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path):
     assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
 
@@ -136,6 +156,8 @@ def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(
     argv = cr.real_commands().engine(found)
     assert str(tmp_path / "packages" / "any-knowledge") in argv
     assert argv[-1] == "blueprint"
+    fresh = {argv[i + 1] for i, word in enumerate(argv) if word == "--reinstall-package"}  # never a cached build of the same version
+    assert {"blueprint", "any-knowledge"} <= fresh
 
 
 def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path):
