@@ -6,14 +6,14 @@ import json
 from typing import TYPE_CHECKING
 
 from blueprint import readonly_allowlist, tool_manifest
+from blueprint.concerns.agents.settings_json import SETTINGS, merge
+from blueprint.fix import Fix
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _PERMS_SHAPE = "a JSON object with list `permissions.allow`"
-
-SETTINGS = ".claude/settings.json"
 
 
 def _loaded(ctx: Context) -> dict[str, object] | None:
@@ -54,25 +54,21 @@ def widened(ctx: Context) -> list[str]:
     return [str(rule) for rule in have if tool_manifest.widened(str(rule))]
 
 
-def merge(text: str, rules: list[str]) -> str:
-    """`text` with `rules` appended to `permissions.allow`; every other key and rule stays."""
-    data = json.loads(text)
-    have = data.setdefault("permissions", {}).setdefault("allow", [])
-    have.extend(rule for rule in rules if rule not in have)
-    return json.dumps(data, indent=json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
-
-
-def json_indent(text: str) -> int:
-    for line in text.splitlines()[1:]:
-        if line.startswith(" "):
-            return len(line) - len(line.lstrip(" "))
-    return 2
+def _render_allowlist(ctx: Context) -> Fix | None:
+    """The rendered read-only allowlist appended to `permissions.allow`; the file is created when only `[settings] allow` asks for it."""
+    lacking = missing(ctx)
+    if not lacking:
+        return None
+    if not (ctx.repo / SETTINGS).is_file():
+        return Fix(creates={SETTINGS: merge("{}\n", lacking)})
+    return Fix(edits={SETTINGS: lambda text: merge(text, lacking)})
 
 
 @check(
     "agents.read-only-allowlist",
     "agent settings carry the permissions computed from the tool manifest (the read rules allowed)",
     layer="agent",
+    fix=_render_allowlist,
 )
 def read_only_allowlist(ctx: Context) -> Finding:
     """Computed from blueprint's own manifest (never a worker-editable path); the repo extends allow with `[settings] allow`."""

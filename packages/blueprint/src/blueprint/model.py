@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from blueprint.model_registry import REGISTRY, Check, check, check_each
+from blueprint.model_registry import REGISTRY, Check, check, check_each, fix_of
 from blueprint.model_types import (
     CONFIG_HOMED,
     MOVE,
@@ -56,6 +56,7 @@ __all__ = [
     "check_each",
     "dockerfiles",
     "failing",
+    "fix_of",
     "is_skipped",
     "not_applicable",
     "not_checked",

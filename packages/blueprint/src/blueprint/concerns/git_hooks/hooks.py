@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
+from blueprint.fix import Fix
 from blueprint.model import check, failing, not_applicable, passing
 
 if TYPE_CHECKING:
@@ -238,7 +239,20 @@ def restore_entries(config: str, shipped: dict[str, str]) -> str:
     return out
 
 
-@check("hooks.entry-is-the-recipe", "the blueprint-hook and gate entries are the recipe's, so a hand edit shows as drift")
+def _restore_hook_entries(ctx: Context) -> Fix | None:
+    """A recipe-owned hook (`blueprint-hook`, `gate`) whose entry drifted: its `entry:` line becomes the recipe's, the rest stays."""
+    where = hook_config.locate(ctx.repo)
+    shipped = recipe_owned_entries(ctx.repo)
+    if not (ctx.repo / where).is_file():
+        return None
+    return Fix(edits={where: lambda text: restore_entries(text, shipped)})
+
+
+@check(
+    "hooks.entry-is-the-recipe",
+    "the blueprint-hook and gate entries are the recipe's, so a hand edit shows as drift",
+    fix=_restore_hook_entries,
+)
 def entry_is_the_recipe(ctx: Context) -> Finding:
     """The recipe is written once; an entry edited since (the gate as bare `just check`, which has no pre-push skip) drifts silently."""
     config = hook_config.read(ctx)

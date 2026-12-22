@@ -33,7 +33,7 @@ MODULES = (
     "shell.shell",
     "uv.uv_tool",
     "uv.locked_parity",
-    "tools.banned",
+    "tools.banned_rows",
     "release.content",
     "mise.no_ranges",
     "mise.tool_pins",

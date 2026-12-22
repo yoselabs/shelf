@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -9,7 +10,9 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import workspace_init
+from blueprint import readonly_allowlist, workspace_init
+from blueprint.concerns.agents import settings_json
+from blueprint.fix import Fix
 from blueprint.model import FixedBy, check, failing, not_applicable, not_checked, not_set_up, passing
 from blueprint.profile import python_stack_folder
 
@@ -287,10 +290,37 @@ def _ago(stamp: int) -> str:
     return f"{(time.time() - stamp) / 3600:.0f}h ago"
 
 
+def _session_start_hook(ctx: Context) -> Fix | None:
+    """The SessionStart hook that runs the workspace init: added to the settings the repo has, never replacing what is there; a settings
+    file of another shape is left to its owner."""
+    entry = {"hooks": [{"type": "command", "command": workspace_init.HOOK_COMMAND}]}
+    target = ctx.repo / settings_json.SETTINGS
+    if not target.is_file():
+        fresh = json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"
+        stacks = ctx.profile.stacks  # a new file is born whole
+        allow = readonly_allowlist.render_allow(stacks, ctx.settings.allow)
+        return Fix(creates={settings_json.SETTINGS: settings_json.merge(fresh, allow)})
+    loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
+    if (
+        not isinstance(loaded, dict)
+        or not isinstance(loaded.get("hooks", {}), dict)
+        or not isinstance(loaded.get("hooks", {}).get("SessionStart", []), list)
+    ):
+        return None
+
+    def add(text: str) -> str:
+        data = json.loads(text)
+        data.setdefault("hooks", {}).setdefault("SessionStart", []).append(entry)
+        return json.dumps(data, indent=settings_json.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+
+    return Fix(edits={settings_json.SETTINGS: add})
+
+
 @check(
     "agents.workspace-init-hook",
     "a SessionStart hook runs the workspace init, so a fresh clone or worktree runs `just check` with no manual step",
     layer="agent",
+    fix=_session_start_hook,
 )
 def workspace_init_hook(ctx: Context) -> Finding:
     """The init script is rendered where the repo has a mise config or a beads database; the hook is what runs it each session."""

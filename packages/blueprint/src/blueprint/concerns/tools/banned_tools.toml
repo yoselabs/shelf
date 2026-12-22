@@ -96,6 +96,7 @@ required = "Biome"
 stacks = ["node"]
 # `blueprint apply --approve DIGEST` (the fix is in the Plan) removes the foreign dependencies and files and installs this.
 replace-with = ["pnpm", "add", "-D", "-E", "@biomejs/biome"]
+fix-ref = "blueprint.fixes.banned_tools:replace_with_biome"
 
 [[family.tool]]
 name = "eslint"
@@ -154,6 +155,8 @@ required = "prek"
 stacks = ["*"]
 # `blueprint apply --approve DIGEST` (the fix is in the Plan) removes the foreign hook files and node dependencies, writes the hook config
 # when the repo has none and runs `prek install`; core.hooksPath is the `gate.hooks-installed` row's fix.
+
+fix-ref = "blueprint.fixes.banned_tools:replace_with_prek"
 
 [[family.tool]]
 name = "husky"

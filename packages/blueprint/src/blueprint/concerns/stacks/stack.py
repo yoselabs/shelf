@@ -458,7 +458,14 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     return Sub(f"stack/{stack}", f"stack.{stack}.profile", statement, passing(f"{prof.status} profile: {tools}{note}{seen}"))
 
 
-@check_each("stack.roles", "each stack's tool for each role, from its profile, is set up and run by `just check`", layer="stack", version=5)
+@check_each(
+    "stack.roles",
+    "each stack's tool for each role, from its profile, is set up and run by `just check`",
+    layer="stack",
+    version=5,
+    fix="blueprint.fixes.c8_coverage:c8_for_a_test_script",
+    fix_rows=("stack.node.coverage",),
+)
 def roles(ctx: Context) -> list[Sub]:
     """Per detected stack: one profile row, then one row per role."""
     if not ctx.profile.stacks:

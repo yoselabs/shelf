@@ -67,6 +67,7 @@ def has_dependency(ctx: Context, pyproject: str) -> bool:
     ID,
     "a repo with a Python module and a Vite module declares `.config/dev.toml`, one service each, and `any-dev` in the Python dev group",
     layer="stack",
+    fix="blueprint.fixes.dev_session:add_any_dev",
 )
 def judge(ctx: Context) -> Finding:
     """Judge the spec against the modules the profile detected; a repo without both modules is not concerned."""
