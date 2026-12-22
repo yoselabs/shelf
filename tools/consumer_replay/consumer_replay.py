@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,6 +41,7 @@ SHELF_URL = "https://github.com/yoselabs/shelf"
 DIGEST = re.compile(r"^Digest: (\w+)$", re.MULTILINE)
 PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$", re.MULTILINE | re.DOTALL)
 RECORD_DIR = ".blueprint-replay"
+TAIL_LINES = 30  # what a failing step keeps of its output in the record
 REPLAY_CMD = "python3 -I tools/consumer_replay/consumer_replay.py"
 
 
@@ -108,16 +110,19 @@ class Candidate:
 class Commands:
     engine: Callable[[Candidate], tuple[str, ...]]  # the engine prefix; `--repo .` or `apply --approve D --repo .` follow
     check: tuple[str, ...]  # the consumer's own gate
+    logs: Path | None = None  # where a failing step's whole output goes (one file per step); None keeps only the tail in the record
 
 
-def real_commands() -> Commands:
+def real_commands(logs: Path | None = None) -> Commands:
     return Commands(
         engine=lambda found: (
             *("uv", "run", "--project", str(found.path / "packages" / "blueprint")),
+            *("--reinstall-package", "blueprint", "--reinstall-package", "any-knowledge"),  # uv reuses a build of the same version: stale
             *("--with", str(found.path / "packages" / "any-knowledge")),  # the agent-doc templates: the plan exits 3 without them
             "blueprint",
         ),
         check=("just", "check"),
+        logs=logs,
     )
 
 
@@ -160,10 +165,18 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
     return done.returncode == 0 and found.tag in done.stdout
 
 
-def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[dict[str, object], str]:
+def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], log: Path | None = None) -> tuple[dict[str, object], str]:
+    """Run one command; a failing one also keeps the tail of its output and, given `log`, the whole output in that file."""
     start = time.monotonic()
     code, out = _run(argv, tree, env)
-    return {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}, out
+    step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}
+    if code:
+        step["tail"] = out.splitlines()[-TAIL_LINES:]
+        if log is not None:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(out, encoding="utf-8")
+            step["log"] = str(log)
+    return step, out
 
 
 def _run(argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[int, str]:
@@ -194,6 +207,10 @@ def _pin_moved(tree: Path, consumer: Consumer, tag: str) -> bool:
     return any(f'tag = "{tag}"' in line for line in text.splitlines() if "yoselabs/shelf" in line)
 
 
+def _log(logs: Path | None, found: Candidate, consumer: Consumer, name: str) -> Path | None:
+    return logs / f"{found.sha}-{consumer.name}-{name}.log" if logs else None
+
+
 def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     """plan, apply, plan again, the consumer's own check, in `tree`; the result with its steps and flags."""
     steps: list[dict[str, object]] = []
@@ -201,7 +218,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     engine = commands.engine(found)
 
     def go(name: str, argv: Sequence[str]) -> str | None:
-        step, out = _step(name, argv, tree, env)
+        step, out = _step(name, argv, tree, env, _log(commands.logs, found, consumer, name))
         steps.append(step)
         if step["exit"] and name != "plan":  # a bare plan exits 1 or 2 by its rows: the digest line is what matters
             flags.append(f"{name} exit {step['exit']}: {_last_line(out)}")
@@ -223,11 +240,17 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     if applied:
         if not _pin_moved(tree, consumer, found.tag):
             flags.append(f"no shelf pin moved to {found.tag} in {consumer.project}/pyproject.toml")
-        step, out = _step("check", commands.check, tree, env)
+        step, out = _step("check", commands.check, tree, env, _log(commands.logs, found, consumer, "check"))
         steps.append(step)
         if step["exit"]:
             flags.append(f"{' '.join(commands.check)} exit {step['exit']}: {_last_line(out)}")
     return {"steps": steps, "flags": flags}
+
+
+def trusted_paths(tree: Path, found: Candidate) -> str:
+    """The mise-trusted paths: the throwaway tree and the scratch candidate clone, nothing else. Untrusted, mise shims refuse; with the
+    clone untrusted the pinned render (which runs from it) writes other bytes than the receipt recorded, and the apply fails."""
+    return os.pathsep.join((str(tree.resolve()), str(found.path.resolve())))
 
 
 def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
@@ -239,7 +262,7 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         tree = Path(tmp) / "tree"
         consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
-            trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": str(tree.resolve())}  # this throwaway tree only; untrusted, mise shims refuse
+            trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": trusted_paths(tree, found)}
             return _replay_tree(tree, consumer, found, commands, trusted)
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
@@ -271,7 +294,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     args = parser.parse_args(argv)
-    record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands())
+    record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR))
     path = write_record(SHELF, record)
     for name, result in record["consumers"].items():
         sys.stdout.write(f"consumer-replay: {name}: {'green' if not result['flags'] else 'FLAGGED'}\n")
