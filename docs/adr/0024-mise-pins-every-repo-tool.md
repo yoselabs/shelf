@@ -55,3 +55,4 @@ recipe, and the python-uv profile no longer accepts `uv tool run ruff@x` as the 
 - 2026-11-20: amended (shelf-y4je, owner): agent CLIs are never pinned; machine-owned tools get a floor.
 - 2026-12-03: amended (shelf-aawb, owner): every repo with a code stack pins ripgrep (rg) and ast-grep, locked; agents search with rg and bulk-edit with ast-grep, and an unpinned one sends them hunting for a binary on disk. `stack.tool-pins` requires both; `stack.tools-installed` asks their version.
 - 2026-12-18: amended (shelf-nbmm.17 owner decision, shelf-nbmm.103): stack-native tools are locked dev dependencies; mise only for tools with no native channel; recipes never fetch a tool.
+- 2026-12-22: owner ruling ("Yes to all four"): yes, the engine may leave the consumer's dependency lock, conditional on the spike (shelf-nbmm.221.3: green `just check` in a fresh untrusted clone, and the app's lock unchanged by a tooling bump). The decision text changes when the spike is green.
