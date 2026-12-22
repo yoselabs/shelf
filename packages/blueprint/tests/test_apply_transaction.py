@@ -205,6 +205,17 @@ def test_the_fallback_to_the_running_engine_is_named_in_the_plans_state_line(rep
     assert "judged by the running engine, not the pinned one: exit 7" in first
 
 
+def test_a_pinned_engine_that_cannot_answer_prints_its_stderr_and_the_report_exits_non_zero(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """shelf-nbmm.221.7 (D4): the fallback hid the child's cause and a plan with no drift exited 0."""
+    _pin_differs_from_the_running_engine(repo, monkeypatch)
+    (repo.bin_dir / "uv").write_text("#!/bin/sh\necho 'no such tag blueprint-v0' >&2\nexit 7\n")
+    code = status.command(repo.root, repo.env, audit=False, as_json_=False, concern=None, write=False)
+    assert code != 0
+    assert "no such tag blueprint-v0" in capsys.readouterr().err
+
+
 def test_a_pinned_engine_that_answers_leaves_the_state_line_plain(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _pin_differs_from_the_running_engine(repo, monkeypatch)
     assert "running engine" not in status.text(_plan(repo)).splitlines()[0]
