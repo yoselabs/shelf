@@ -273,7 +273,8 @@ def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo
     assert slow[0][slow[0].index("--receipts") + 1] == str(tmp_path / "slow-r.json")  # its own record: a slow-green receipt
     assert "-m slow" in " ".join(slow[0])
     assert "not slow" not in " ".join(slow[0])
-    assert slow[1] == "packages/a/tests\tk1\n"  # the plan's key: unchanged key, receipt found, nothing runs
+    assert slow[1] == normal[1]  # the same key as the per-commit run: unchanged key, receipt found, nothing runs
+    assert str(slow[1]).startswith("packages/a/tests\tk1-")  # the adapter's key, with the test settings in it
 
 
 @pytest.mark.parametrize(

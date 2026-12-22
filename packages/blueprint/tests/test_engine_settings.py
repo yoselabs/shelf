@@ -6,11 +6,13 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import config, gate_py, gate_units, render
+from blueprint import config, gate_py, gate_test, gate_units, render
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 STATE = ".config/blueprint.toml"
@@ -149,3 +151,47 @@ def test_a_planned_manifest_is_merged_with_the_state_file(repo: Repo) -> None:
     planned = '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["other"]\n'
     with pytest.raises(config.ConflictError, match="steps"):
         render.parts(repo.root, pyproject_text=planned)
+
+
+def _suite_keys(repo: Repo) -> str:
+    """What a workspace's test run is handed: each suite and the key gate-runner skips it on."""
+    seen: list[str] = []
+
+    def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        if stdin is None:
+            return 0, "packages/a/tests\tk1\n"
+        seen.append(stdin)
+        return 0, ""
+
+    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=fake, env=repo.env) == 0
+    return seen[0]
+
+
+@pytest.mark.parametrize("setting", ['pytest-args = ["-x"]', 'env = {A = "1"}', 'marks = "fast"'])
+def test_a_test_setting_of_the_state_file_changes_every_suite_key(repo: Repo, setting: str) -> None:
+    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
+    bare = _suite_keys(repo)
+    assert bare == "packages/a/tests\tk1\n"  # no settings: the adapter's key as it is
+    repo.write(STATE, f"[test]\n{setting}\n")
+    first = _suite_keys(repo)
+    assert first != bare
+    repo.write(STATE, f"[test]\n{setting.replace('1', '2').replace('-x', '-v').replace('fast', 'smoke')}\n")
+    assert _suite_keys(repo) != first
+
+
+def test_a_test_setting_of_the_state_file_changes_every_unit_key(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\n')
+    repo.write("tests/test_a.py", "def test_a() -> None:\n    pass\n")
+    keys = []
+    for args in ("-x", "-v"):
+        repo.write(STATE, f'[test]\npytest-args = ["{args}"]\n[test.units.all]\npaths = ["tests"]\n')
+        keys.append(gate_units.keys(repo.root, gate_units.read_config(repo.root)))
+    assert keys[0] != keys[1]
+
+
+@pytest.mark.parametrize(("table", "step"), [("gate", "lint-changed"), ("test", "test"), ("verify", "blueprint")])
+def test_a_step_that_reads_a_table_starts_on_a_change_of_the_state_file(repo: Repo, table: str, step: str) -> None:
+    repo.write(STATE, f"[{table}]\n")
+    _backend(repo)
+    globs = _inputs(repo)[step]
+    assert globs == ["*"] or STATE in globs

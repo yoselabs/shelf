@@ -348,6 +348,16 @@ def _project_part(repo: Path, config: Config, reader: Reader) -> str:
     return json.dumps(seen, sort_keys=True, default=repr)
 
 
+def with_settings(plan: str, settings: Config) -> str:
+    """An adapter's plan with the test settings a run sees in every key: the adapter hashes packages, not the files that hold these."""
+    if not (settings.pytest_args or settings.env or settings.marks):
+        return plan
+    seen = json.dumps([settings.pytest_args, settings.env, settings.marks], sort_keys=True)
+    digest = hashlib.sha256(seen.encode()).hexdigest()[:12]
+    lines = (line.partition("\t") for line in plan.splitlines())
+    return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)
+
+
 def keys(repo: Path, config: Config) -> dict[str, str]:
     """The key of every unit, by name: one run's worth, each file read once however many units reach it."""
     reader = Reader()
