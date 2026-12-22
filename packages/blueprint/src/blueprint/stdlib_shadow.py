@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-from blueprint.exemption import lapsed, reason_of
+from blueprint.exemption import Shape
 
 ALLOW_FILE = ".config/stdlib-shadow/allow.toml"  # the consumer's own allowlist, relative to --repo
 ROOT = PurePosixPath()  # the repo root, spelled as a folder
@@ -96,12 +96,13 @@ def problems(found: dict[str, str], allow: dict[str, object], today: date) -> li
         if path not in allow
     ]
     for path, entry in sorted(allow.items()):
-        reason = reason_of(entry)
+        record = Shape.ALLOW.parse(entry, subject=path)
+        reason = record.reason
         if not reason.strip():
             out.append(f"{ALLOW_FILE}: {path} has no reason; every entry needs a one-line reason")
         elif path not in found:
             out.append(f"{ALLOW_FILE}: {path} no longer shadows anything; delete its entry ({reason})")
-        elif (late := lapsed(entry, today)) is not None:
+        elif (late := record.lapsed(today)) is not None:
             out.append(f"{ALLOW_FILE}: {path} {late}; rename it, or extend `until` with the reason it still stands")
     return out
 

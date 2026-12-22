@@ -22,7 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint.exemption import lapsed, reason_of, until_of
+from blueprint.exemption import Shape
 from blueprint.model import as_strs, as_tables
 
 if TYPE_CHECKING:
@@ -51,11 +51,12 @@ def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, 
         key = (str(entry["package"]), str(entry["version"]))
         reported = found.get(key, set())
         covers = set(as_strs(entry["ids"]))
-        if not reason_of(entry).strip():
+        record = Shape.ALLOW.parse(entry, subject=" ".join(key), row="dep-audit")
+        if not record.reason.strip():
             out.append(f"{key[0]} {key[1]}: an exception needs a reason")
-        if until_of(entry) is None:
+        if record.until is None:
             out.append(f"{key[0]} {key[1]}: an exception needs an until date")  # undated, it covers nothing
-        elif (late := lapsed(entry, today)) is not None:
+        elif (late := record.lapsed(today)) is not None:
             out.append(f"{key[0]} {key[1]}: the exception {late}; upgrade the package, or extend it with a reason")
         else:
             live.setdefault(key, set()).update(covers)

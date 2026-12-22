@@ -1,0 +1,9 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+# One file per (consumer x software); the consumer owns it.
+consumer = "shelf"
+software = "blueprint-engine"
+why = "The engine moves out of each consumer's lock into its own project (spike 2026-12-22); the consumer pins one rev, and this package is what that rev installs."
+needs = "one dependency that installs blueprint, gate-runner, gate-runner-python, any-knowledge and every shelf package they run."
+sponsor = "yoselabs"
+requester = "shelf"
+status = "active"          # active | retired

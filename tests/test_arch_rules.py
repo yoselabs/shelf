@@ -32,6 +32,12 @@ def _importlinter_config(root: Path) -> dict[str, Any]:
     return config
 
 
+#: Declared dependencies that are not imports, so the independence contract has no edge to ignore: `blueprint` locates the any-knowledge
+#: templates with `find_spec`; `blueprint-engine` is a meta-package with no code, its dependencies are the product.
+_NOT_IMPORTED = {("blueprint", "any_knowledge")}
+_META_PACKAGES = {"blueprint_engine"}
+
+
 def _declared_workspace_edges(root: Path) -> set[tuple[str, str]]:
     """(importing, imported) import-name pairs: each package's own dependencies and extras that name another workspace member."""
     projects = {pyproject: tomllib.loads(pyproject.read_text())["project"] for pyproject in (root / "packages").glob("*/pyproject.toml")}
@@ -46,9 +52,9 @@ def _declared_workspace_edges(root: Path) -> set[tuple[str, str]]:
             specs += extra
         for spec in specs:
             dep = _normalize(re.split(r"[\s<>=!~;\[]", spec.strip(), maxsplit=1)[0])
-            if dep in import_name:
+            if dep in import_name and import_name[_normalize(project["name"])] not in _META_PACKAGES:
                 edges.add((import_name[_normalize(project["name"])], import_name[dep]))
-    return edges
+    return edges - _NOT_IMPORTED
 
 
 def _roots_problems(root: Path) -> list[str]:
