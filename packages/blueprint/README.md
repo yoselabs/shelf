@@ -232,10 +232,13 @@ Every report starts, after its header, with the list of all overrides (id, scope
 **Every exception is justified** ([ADR 0022](../../docs/adr/0022-every-exception-is-justified.md)): a non-empty
 `reason`, and either `expires` or `adr`. An `adr` cites the decision record (blueprint does not read it); an exception with neither field is a problem the gate reports (exit 1), and it counts for nothing.
 
-**A ratchet baseline is an exception too** ([ADR 0042](../../docs/adr/0042-blueprint-installs-the-standard-and-restructures-to-it.md)):
-a `[[ratchet]]` only shrinks; `baseline = true` freezes today's count of an unfixed backlog and needs `until` (the day to be clean
-by), `decided_by = "owner"` and `confirmed_on` (the day the owner said yes; an agent never writes them). The `gate.ratchets` row
-and `blueprint gate ratchet` both refuse a baseline missing one of them or past its `until`.
+**Three kinds of record, only two are exceptions** ([ADR 0042](../../docs/adr/0042-blueprint-installs-the-standard-and-restructures-to-it.md)):
+an `[[override]]` or waiver is a disagreement with a row, and only the owner grants it (`decided_by = "owner"`, `confirmed_on`; an
+agent never writes them). A declared shape fact (`id = "detection"`: a fixture folder, committed build output) and a ratchet
+baseline (`[[ratchet]]` with `baseline = true`, a count that only shrinks) are not exceptions: an agent may write them with no owner
+fields, and a row checks them (`gate.ratchets` judges the number; `layout.exceptions-confirmed` skips facts). Bare `blueprint` prints
+an `Exceptions:` table of all of them: kind, id, scope, who decided, until, and live or dead (the row passes without it, names no
+row this repo runs, or it expired). `exceptions in effect: N` counts the live overrides and waivers only.
 
 A written report's header names the shelf commit and package version that produced it, the checkpoint-set hash,
 and the scope: concerns checked, concerns not run, and whether the audit-only checkpoints ran.
