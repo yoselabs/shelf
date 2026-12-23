@@ -1,5 +1,8 @@
 # Spike: the blueprint engine outside the consumer's app lock (shelf-nbmm.221.3)
 
+Correction 2026-12-23: the finding below that uv does not follow a git source's `workspace = true` links is false; see
+[engine-one-rev-2026-12-23.md](engine-one-rev-2026-12-23.md).
+
 Date: 2026-12-22. Owner's conditional yes: ADR 0018 and 0024 History, 2026-12-22 ("Yes to all four"): the engine may leave the
 consumer's dependency lock if (1) `just check` is green in a fresh untrusted clone and (2) a tooling bump leaves the app's lock unchanged.
 
