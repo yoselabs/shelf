@@ -23,8 +23,8 @@ owner only what is theirs.
 Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLAUDE_SKILL_DIR}/trust-first uv run blueprint --repo .`): in a clone whose mise config is untrusted, `uv` and `python3` are shims that die with raw mise errors before blueprint starts; the launcher prints the one-line diagnosis naming `mise trust --yes <config>` (exit 3) and runs nothing. Never run that command for the owner.
 
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint/src`, first that exists (`$SHELF_HOME`,
-`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `PYTHONPATH=<engine>/packages/blueprint/src python3 -m
-blueprint …` (Python 3.11+). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
+`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `uv run --project <engine>/packages/blueprint
+blueprint …`. `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
 ## 2. Audit (changes nothing tracked)
@@ -39,7 +39,7 @@ statement, the fact that turns it on. A failing row's install fix (ADR 0042; tod
 4. Reply as §4 says and stop.
 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
-`[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml` or `pyproject.toml`.
+`[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml`.
 `since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
 Every waiver and override also records the owner's yes (ADR 0042): `decided_by = "owner"` and `confirmed_on = <the day they said it>`,
 written only after they said it in words. The audit row `layout.exceptions-confirmed` fails one without both; never write them for the owner. A `detection` override (a declared fixture

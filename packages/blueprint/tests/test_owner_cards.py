@@ -62,14 +62,6 @@ def _hiding_fixtures(repo: Repo) -> None:
     repo.commit()
 
 
-def _vite_without_tests(repo: Repo) -> None:
-    repo.declare_module("ui")
-    repo.write("ui/package.json", '{"scripts": {"test": "node --test"}}')  # a hand-written runner, no vitest
-    repo.write("ui/vite.config.ts", 'export default { build: { outDir: "../static" } };\n')
-    repo.write("justfile", "check:\n\tpnpm test\n")
-    repo.commit()
-
-
 def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Repo) -> None:
     _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
@@ -100,17 +92,6 @@ def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_te
     card = _card(_plan(repo), "stack.hidden-files")
     assert "ran out on 2026-01-01" in card
     assert "ui/tests/fixtures" in card
-
-
-def test_the_vite_tests_card_names_the_missing_runner_and_both_ways_forward(repo: Repo) -> None:
-    _vite_without_tests(repo)
-    card = _card(_plan(repo), "framework.vite.tests")
-    assert "ui" in card
-    assert "pnpm --dir ui add -D vitest" in card
-    assert 'id = "framework.vite.tests"' in card
-    assert "until = " in card
-    assert len(_OPTION.findall(card)) in {2, 3, 4}
-    assert len(card.encode()) <= _BUDGET
 
 
 def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:

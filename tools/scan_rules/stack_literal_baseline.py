@@ -63,7 +63,7 @@ BASELINE: dict[str, int] = {
     "model_types.py": 2,
     "model_walk.py": 6,
     "module_decl.py": 4,
-    "owner_rows.py": 12,
+    "owner_rows.py": 8,
     "pin_blockers.py": 1,
     "pinned_render.py": 2,
     "profile.py": 8,
