@@ -90,3 +90,17 @@ def test_the_log_outlives_a_removed_linked_worktree(repo: Repo, tmp_path: Path) 
         repo.root = main
     repo.git("worktree", "remove", "--force", str(linked))
     assert named.is_file()
+
+
+def test_a_recipe_after_the_green_steps_is_named_with_its_failing_tests(repo: Repo) -> None:
+    # A repo's own `check-extra`: the steps' `gate ok` goes to stderr, the failing suite to stdout, above twenty passing lines.
+    suite = "1..30\nnot ok 1 scratch prints its folder\n" + "".join(f"ok {n} fine\n" for n in range(2, 31))
+    repo.write("suite.tap", suite)
+    repo.write(
+        "justfile",
+        "check: steps shell-test\n\nsteps:\n    @echo 'gate ok: 11 steps, 275s' >&2\n\nshell-test:\n    @cat suite.tap\n    @exit 1\n",
+    )
+    repo.commit()
+    headline = _evidence(repo).splitlines()[0]
+    assert "recipe shell-test fails" in headline
+    assert "not ok 1 scratch prints its folder" in headline

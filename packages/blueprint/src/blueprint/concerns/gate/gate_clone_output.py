@@ -14,8 +14,10 @@ if TYPE_CHECKING:
 
 _FAILED_STEP = re.compile(r"^FAIL (?P<name>.+?) \(exit -?\d+\) \S+s \|(?: log (?P<log>.+))?", re.MULTILINE)
 _TEST_ID = re.compile(r"^(?:FAILED|not ok) .+$", re.MULTILINE)  # pytest's short summary, bats' TAP
-# The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause.
-_RUNNER_LINE = re.compile(r"^error: [Rr]ecipe `")
+# The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause, nor does the
+# line of steps that passed before a later recipe failed.
+_RUNNER_LINE = re.compile(r"^(?:error: [Rr]ecipe `|gate ok: )")
+_FAILED_RECIPE = re.compile(r"^error: [Rr]ecipe `([^`]+)` failed", re.MULTILINE)
 TAIL_LINES = 20  # lines of a failing step's log the row shows
 NAMED_TESTS = 3  # failing tests the first line names; the tails hold the rest
 _LINE_CUT = 200
@@ -78,8 +80,11 @@ def red_gate_evidence(done: subprocess.CompletedProcess[str], took: int, root: P
         if kept is not None:
             kept.write_text(output, encoding="utf-8")
         where = f" (log: {kept})" if kept is not None else ""
-        tail = "\n".join(_tail(output))
-        return f"`just check` fails in a fresh clone ({took}s): {cause_of(done)}{where}\n{tail}"
+        recipes = [name for name in _FAILED_RECIPE.findall(output) if name != "check"]
+        recipe = f"recipe {recipes[-1]} " if recipes else ""
+        summary = _summary([line.strip() for line in _TEST_ID.findall(output)], [], cause_of(done))
+        tail = "\n".join(_tail(done.stdout) + _tail(done.stderr))  # each stream's own: the failing suite writes to one of them
+        return f"`just check` {recipe}fails in a fresh clone ({took}s): {summary}{where}\n{tail}"
     blocks: list[str] = []
     tests: list[str] = []
     for name, log in steps:
