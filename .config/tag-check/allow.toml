@@ -1,6 +1,7 @@
 # Packages allowed to sit at a version with no tag on origin (tools/tag_check/tag_check.py). Every entry needs its reason, and an entry may carry `until` (tools/exemption/exemption.py: the last day it holds); an entry whose package
 # gets tagged, or goes away, fails the check until it is deleted. Tag a package when it is first released, then delete its line.
 [allow]
+blueprint = { reason = "0.46.0 bumped on main, tag waits for a green consumer replay (shelf-nbmm.221.32); delete this line when tagged", until = 2026-12-27 }
 
 # Tags cut on a commit that declares another version (tools/tag_check/tag_check.py). Tags are never moved or deleted; each entry names why it stays.
 [mismatched-tag]
