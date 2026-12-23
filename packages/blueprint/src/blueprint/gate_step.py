@@ -13,7 +13,7 @@ import shlex
 from dataclasses import dataclass
 from enum import Enum
 
-__all__ = ["RENDERED_HEADER", "Env", "Limits", "Part", "Step"]
+__all__ = ["RENDERED_HEADER", "Env", "Limits", "Part", "Scope", "Step"]
 
 _RECIPE_NAME = re.compile(r"[A-Za-z_][\w-]*(::[A-Za-z_][\w-]*)*")
 _STACK_DIRECTORY = "[working-directory('@PY@')]"  # the stack folder: `render` fills it in, or drops it for a stack at the repo root
@@ -31,6 +31,13 @@ class Env(Enum):
     STACK = "stack"
 
 
+class Scope(Enum):
+    """What a step's default input globs are relative to: `REPO`, the whole repo; `FOLDER`, the stack's own folder, which it alone reads."""
+
+    REPO = "repo"
+    FOLDER = "folder"
+
+
 @dataclass(frozen=True)
 class Limits:
     """What a step may use: the most resident megabytes its process tree may hold (None: no cap)."""
@@ -45,6 +52,7 @@ class Step:
     `run`: the recipe body, one line each, in just syntax. `doc`: the comment lines above the recipe. `attrs`: just attributes beyond
     `group('gate')` (`script`). `reads`: the globs of the files that start it; None for a step whose inputs the blueprint ships.
     `needs`: recipes it depends on. `owner`: the project folder it judges, None for the repo. `whole`: the release gate's form of it.
+    `quick`: its place among the steps `just preflight` runs, 0 when it is not one. `scope`: what its default input globs start from.
     """
 
     name: str
@@ -57,6 +65,8 @@ class Step:
     env: Env = Env.ENGINE
     owner: str | None = None
     whole: Step | None = None
+    quick: int = 0
+    scope: Scope = Scope.REPO
 
     def recipe(self, *, capper: str = "") -> str:
         """The step's just recipe, or "" when it has no body. `capper` is the command line that runs the cap wrapper (`<engine> capped`)."""

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
-from blueprint.config import VerifyConfig, parse_tool
+from blueprint.config import VerifyConfig, tool
 from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
@@ -108,8 +108,8 @@ def ruff_rules_kept(ctx: Context) -> Finding:
 
 
 def _verify_table(ctx: Context) -> VerifyConfig:
-    """`[tool.blueprint.verify]` of the project's pyproject.toml."""
-    return parse_tool(_toml(ctx, "pyproject.toml"))[0].verify
+    """`[verify]` of the state file and `[tool.blueprint.verify]` of the project's pyproject.toml."""
+    return tool(ctx.repo, pyproject=_toml(ctx, "pyproject.toml"))[0].verify
 
 
 def _forbids(contract: dict[str, object], core: str) -> list[str]:

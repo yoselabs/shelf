@@ -1,6 +1,6 @@
 """The python stack's gate steps as engine commands, so a repo's justfile defines none of them: `lint`, `format`, `spell`.
 
-What a repo may differ in is data, in `pyproject.toml`, never a replacement recipe (ADR 0033):
+What a repo may differ in is data, never a replacement recipe (ADR 0033): `[gate]` in `.config/blueprint.toml`, or in `pyproject.toml`:
 
     [tool.blueprint.gate]
     lint-paths = ["packages", "tests", "tools", "conftest.py"]   # what ruff reads; default: the repo root
@@ -51,7 +51,7 @@ def coverage_fail_under(repo: Path) -> float | None:
 
 
 def gate(repo: Path) -> config.GateConfig:
-    """`[tool.blueprint.gate]` of the Python stack."""
+    """The gate settings of `repo` (`blueprint.config.tool`): the state file's `[gate]` and the manifest's `[tool.blueprint.gate]`."""
     return config.tool(repo)[0].gate
 
 
@@ -172,6 +172,9 @@ def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: st
     for name in configs:
         if (repo / name).is_file():
             cmd += ["--config", f"{prefix}{name}"]
+    # The state file that holds the settings is a config of the same linters; it sits at the root, not in the stack's folder.
+    if configs and (source := config.engine_file(repo)) and source.is_relative_to(top.resolve()):
+        cmd += ["--config", source.relative_to(top.resolve()).as_posix()]
     done = subprocess.run(cmd + [f"{prefix}{g}" for g in globs], cwd=top, capture_output=True, check=False, timeout=_TIMEOUT)
     if done.returncode != 0:
         return None
