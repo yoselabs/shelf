@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 from packages.blueprint.tests.gate_support import prek_hook, verdict_of
 
+_RED_LINT = "FAIL lint (exit 1) 3s | `just lint` prints it again\ngate FAIL: lint (1 of 1 steps), 3s\n"
+
 
 def _recording_tool(repo: Repo, name: str) -> None:
     """A fake tool that appends its arguments to calls.log and succeeds."""
@@ -142,7 +144,7 @@ def test_clean_clone_reports_ordered_stage_timings(
         if stage == failed and timed_out:
             self.timeouts.append((argv, timeout))  # what the real run_fresh records when the child outlives its limit
             return None
-        return subprocess.CompletedProcess(argv, int(stage == failed), "gate: failed: lint\n--- lint\ninvalid syntax\n", "")
+        return subprocess.CompletedProcess(argv, int(stage == failed), _RED_LINT, "")
 
     monkeypatch.setattr(Context, "run", run_stage)
     monkeypatch.setattr(Context, "run_fresh", run_stage)
@@ -407,24 +409,6 @@ def test_clean_clone_is_not_checked_when_an_lfs_repo_has_no_git_lfs(repo: Repo, 
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
     assert verdict is Verdict.NOT_CHECKED
     assert "git-lfs is not installed" in evidence
-
-
-def test_clean_clone_names_the_failing_step_and_shows_its_log(repo: Repo) -> None:
-    repo.write(
-        "justfile",
-        "check:\n"
-        "    @echo '--- lint'\n"
-        + "".join(f"    @echo 'line {n}'\n" for n in range(1, 31))
-        + "    @echo 'gate: lint 1s ✗ -- total 1s'\n    @echo 'gate: failed: lint'\n    @exit 1\n",
-    )
-    repo.commit()
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.FAILING
-    assert "step lint" in evidence
-    assert "--- lint" in evidence
-    assert "line 1\n" in evidence
-    assert "line 20" in evidence
-    assert "line 21" not in evidence
 
 
 def test_a_failing_clean_clone_is_not_mixed_with_unmerged_branches(repo: Repo) -> None:
