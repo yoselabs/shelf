@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
-# The full closure, direct. uv does not follow a git source's `workspace = true` links, so a package left out here is one the consumer sources by hand.
+# The full closure, direct. From a git source uv resolves each `workspace = true` sibling at this package's own URL and ref: a consumer names one.
 dependencies = [
     "any-agent-session>=0.1,<1",
     "any-knowledge>=0.4,<1",
