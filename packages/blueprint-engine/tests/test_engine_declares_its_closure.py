@@ -1,8 +1,8 @@
 """`blueprint-engine` declares every workspace package the engine runs, so a consumer's engine project pins one rev.
 
 The engine is `blueprint`, `gate-runner`, `gate-runner-python` and `any-knowledge` (the agent-doc templates `blueprint` finds with
-`find_spec`, so no import shows it). uv does not follow a git source's `workspace = true` links: a package the meta-package leaves out
-is a package the consumer must source by hand, which is the many-numbers problem this package removes.
+`find_spec`, so no import shows it). The meta-package declares the whole closure, so it reads as the engine's inventory and a package
+the engine starts to run cannot arrive only by accident of another package's dependencies.
 """
 
 from __future__ import annotations
