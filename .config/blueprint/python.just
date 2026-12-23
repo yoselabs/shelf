@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=825a0256dcd38bf3: never edit
+# rendered by `blueprint gate render` sha256=283cb259c9001da0: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -32,7 +32,7 @@ fix:
 [script]
 typecheck scope="changed":
     if [ -d packages ]; then
-        every=$(cd packages && printf '%s\n' */ | tr -d /)
+        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped typecheck: no package reached"; exit 0; }
         # The package names are a word list: split on purpose.
@@ -69,7 +69,7 @@ spell-changed:
 deps scope="changed":
     env -u UV_FROZEN uv lock --check
     if [ -d packages ]; then
-        every=$(cd packages && printf '%s\n' */ | tr -d /)
+        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
         # The package names are a word list: split on purpose.

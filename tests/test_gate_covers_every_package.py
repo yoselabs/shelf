@@ -38,14 +38,24 @@ def _declared_testpaths() -> set[str]:
     return set(cfg["tool"]["pytest"]["ini_options"]["testpaths"])
 
 
-def _package_test_dirs() -> set[str]:
-    return {str(p.relative_to(_ROOT)) for p in _PACKAGES.glob("*/tests") if p.is_dir()}
+def _package_test_dirs(packages: Path = _PACKAGES) -> set[str]:
+    """Each `packages/*/tests` that holds Python source: what a deleted package leaves behind (`__pycache__`) is no suite."""
+    return {str(p.relative_to(packages.parent)) for p in packages.glob("*/tests") if any(p.rglob("*.py"))}
 
 
 def test_the_walk_found_the_packages() -> None:
     """Non-vacuity. An empty `packages/` would satisfy every assertion below."""
     found = _package_test_dirs()
     assert len(found) >= _MIN_PACKAGES_WITH_TESTS, f"only {len(found)} package test dirs found — is the walk pointed at the right tree?"
+
+
+def test_a_folder_a_deleted_package_left_behind_is_no_suite(tmp_path: Path) -> None:
+    packages = tmp_path / "packages"
+    (packages / "gone" / "tests" / "__pycache__").mkdir(parents=True)
+    (packages / "gone" / "tests" / "__pycache__" / "test_x.cpython-312.pyc").write_bytes(b"")
+    (packages / "kept" / "tests").mkdir(parents=True)
+    (packages / "kept" / "tests" / "test_x.py").write_text("", encoding="utf-8")
+    assert _package_test_dirs(packages) == {"packages/kept/tests"}
 
 
 def test_every_package_suite_is_in_the_gate() -> None:

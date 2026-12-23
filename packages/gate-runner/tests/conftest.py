@@ -60,7 +60,9 @@ _OUTER = ("PRE_COMMIT", "GATE_", "GATE_RUNNER")
 @pytest.fixture(autouse=True)
 def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A test that runs `steps` queues behind its own lease folder, never the real gate that may be running this suite, and decides
-    as if no hook ran it: the outer gate's and hook's variables are dropped (the descriptor number is an xdist worker's pipe in here)."""
+    as if no hook ran it: the outer gate's and hook's variables are dropped (the descriptor number is an xdist worker's pipe in here).
+    It starts outside any checkout: a `steps` with no `--repo` must not read (or write) the green record of the tree under test."""
+    monkeypatch.chdir(tmp_path)
     for name in [name for name in os.environ if name.startswith(_OUTER)]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GATE_VERBOSE", "1")  # the tests of the per-step lines read them; test_gate_compact.py turns it off

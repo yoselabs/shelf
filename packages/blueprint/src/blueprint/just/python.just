@@ -36,7 +36,7 @@ fix:
 [working-directory('@PY@')]
 typecheck scope="changed":
     if [ -d packages ]; then
-        every=$(cd packages && printf '%s\n' */ | tr -d /)
+        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped typecheck: no package reached"; exit 0; }
         # The package names are a word list: split on purpose.
@@ -76,7 +76,7 @@ spell-changed:
 deps scope="changed":
     env -u UV_FROZEN uv lock --check
     if [ -d packages ]; then
-        every=$(cd packages && printf '%s\n' */ | tr -d /)
+        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
         # The package names are a word list: split on purpose.
