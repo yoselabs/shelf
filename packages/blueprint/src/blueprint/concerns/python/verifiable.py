@@ -236,7 +236,7 @@ def acyclic_siblings(ctx: Context) -> Finding:
         if (read := _ancestors(ctx, folder)) is None or not (packages := _packages(ctx, folder)):
             continue
         config, named = read
-        missing = [] if named & _EVERY else [p for p in packages if p not in named]
+        missing: list[str] = [] if named & _EVERY else [p for p in packages if p not in named]
         if not missing:
             covered += packages
             continue
