@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.46.0
+
+- Verdict change (shelf-caap.9): a quoted, past `until` date in an allow file now lapses; it used to stay in force. A repo with such a line turns red on upgrade: renew or remove the line.
+- Exceptions of six shapes (override, waiver, ignore, allow, shared, baseline) are read and written through one `ExceptionRecord` (shelf-caap.9).
+- The clean-clone check keeps a symlink to a folder in its snapshot and names the failing tests of a red step (shelf-nbmm.221.32).
+- The `uv` subprocesses the engine starts keep the caller's GitHub fast-path and mise-trust switches, so a redirected shelf URL is honoured.
+- The engine installs from the one `blueprint-engine` package: one git source pins its whole closure (shelf-nbmm.221.33).
+- Corpus finding (42 repos, against 0.45.3): no passing row turns failing. `layout.service-structure` passes or is not applicable on four repos, `framework.vite.tests` is not applicable, `stack.shelf-sources` reads failing on a2kay, a2web and homelab (mixed tags), and iorlas-task-loop loses its shell rows (the shell detection change below).
 
 - `typecheck` and `deps` take only `packages/*` folders that hold a `pyproject.toml`: the ignored files a deleted package leaves behind no longer crash `deps-all` with deptry's "no [project] section".
 - Deletions (shelf-nbmm.221.6): `framework.vite.tests` is now not applicable (`stack.node.tests` judges the same fact) and its owner card is removed; a Vite folder tested by another runner than vitest no longer fails a second row. The `PYTHONPATH` no-install route is gone from the help, README and skill: run from a shelf clone with `uv run --project <shelf>/packages/blueprint blueprint`.
