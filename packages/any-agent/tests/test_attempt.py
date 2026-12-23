@@ -9,6 +9,7 @@ import pytest
 from any_agent import (
     ClaudeHarness,
     CodexHarness,
+    ContextUsage,
     LaunchSpec,
     NullSink,
     RunOutcome,
@@ -141,6 +142,7 @@ def test_golden_final_answer_survives_real_run_postprocessing_failure(stage, tmp
     harness = ClaudeHarness(env=env)
     harness.evidence.ref = "vendor-session"
     harness.evidence.tokens = {"input_tokens": 12, "output_tokens": 4}
+    harness.evidence.context = ContextUsage(tokens=12, peak_tokens=12, compactions=0)
 
     class Sink(NullSink):
         final_text = ""
@@ -175,6 +177,7 @@ def test_golden_final_answer_survives_real_run_postprocessing_failure(stage, tmp
         assert result.raw.stream_tail
         assert result.summary.res["ref"] == harness.evidence.ref
         assert result.summary.res["tokens"] == harness.evidence.tokens
+        assert result.summary.context == harness.evidence.context
         assert result.summary.res["ref"] == "vendor-session"
         assert result.summary.tail == result.raw.out
 

@@ -117,6 +117,7 @@
    {
     "event": "TurnDone",
     "usage": {
+     "context": null,
      "in_": 100,
      "cached": 40,
      "out": 7,
@@ -127,6 +128,7 @@
   ]
  ],
  "evidence": {
+  "context": null,
   "rate_limits": [],
   "ref": "th-1",
   "last": "done",
@@ -149,7 +151,6 @@
   "net_at": null,
   "denials": [],
   "final": null,
-  "context_k": null,
   "model": "",
   "harness_version": "",
   "effort": "",

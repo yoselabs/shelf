@@ -12,6 +12,7 @@ from typing import Protocol
 from any_agent import events as ev
 from any_agent._json import Json, mutable, record
 from any_agent.access import AccessPolicy
+from any_agent.context import ContextUsage
 from any_agent.events import HarnessEvent
 from any_agent.quota import QuotaReading, RateLimit
 from any_agent.rollout import RolloutTurn
@@ -78,6 +79,7 @@ class Evidence:
     """The facts a stream established, for the supervisor and the classifier."""
 
     ref: str | None = None
+    context: ContextUsage | None = None
     rate_limits: tuple[RateLimit, ...] = ()
     last: str = ""  # the last agent message
     tokens: dict[str, Json] | None = None
@@ -93,7 +95,6 @@ class Evidence:
     net_at: float | None = None  # monotonic time the harness began waiting for the network; None = the stream moves
     denials: list[ev.Denied] = field(default_factory=list)  # what the harness or its reviewer refused, in order
     final: dict[str, Json] | None = None  # claude: the first `result` event
-    context_k: float | None = None  # the last request's whole input, in thousands of tokens
     model: str = ""  # the model id that actually answered (resolved, not the requested alias); "" = the stream did not say
     harness_version: str = ""  # the CLI's own version; "" = the stream did not say
     effort: str = ""  # the reasoning effort the launch asked for ("" = none, the CLI's default); a stream that reports its own wins
@@ -107,9 +108,10 @@ class Summary:
     inputs of the outcome ladder."""
 
     text: str = ""
+    context: ContextUsage | None = None
     rate_limits: tuple[RateLimit, ...] = ()
     rc: int | None = None
-    res: dict[str, Json] = field(default_factory=dict)  # ref, tokens, turns, context_k, started, partial, acct
+    res: dict[str, Json] = field(default_factory=dict)  # ref, tokens, turns, started, partial, acct
     vendor: str = ""  # the CLI's own error text (never the model's answer)
     stderr: str = ""  # the stderr the ladder may read
     work: bool = False  # the worker did something before it failed

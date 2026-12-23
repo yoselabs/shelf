@@ -118,12 +118,13 @@ class TestStream:
     def test_evidence_holds_what_the_stream_established(self):
         h, _ = stream("session")
         e = h.evidence
-        assert (e.work, e.last, e.turns, obj(e.final)["session_id"], e.context_k, len(e.steps), e.denials[0].tool) == (
+        assert e.context is not None
+        assert (e.work, e.last, e.turns, obj(e.final)["session_id"], e.context.tokens, len(e.steps), e.denials[0].tool) == (
             True,
             "all done",
             2,
             "sess-1",
-            0.1,
+            65,
             2,
             "Bash",
         )
@@ -133,11 +134,12 @@ class TestStream:
         h, _ = stream("session")
         s = h.summary(0, "", "", "answer", False)
         assert (s.text, s.rc, s.check, s.vendor, s.cost, s.warnings, s.work) == ("all done", 0, False, "", 0.25, [], True)
-        assert (s.res["ref"], s.res["tokens"], s.res["turns"], s.res["context_k"]) == (
+        assert s.context is not None
+        assert (s.res["ref"], s.res["tokens"], s.res["turns"], s.context.tokens) == (
             "sess-1",
             {"in": 120, "cached": 100, "out": 9},
             2,
-            0.1,
+            65,
         )
         acct = obj(s.res["acct"])
         assert (acct["cost_usd"], acct["ttl_s"]) == (0.25, 3600)

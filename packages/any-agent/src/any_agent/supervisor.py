@@ -464,6 +464,7 @@ class Supervisor:
             o.problems = (AttemptProblem(stage="summary", error=exc),)
             e = self.hx.evidence
             o.summary = Summary(
+                context=e.context,
                 rc=rc,
                 stderr=err,
                 tail=out,
@@ -475,7 +476,6 @@ class Supervisor:
                     "cumulative": e.cumulative,
                     "turns": e.turns,
                     "requests": e.requests,
-                    "context_k": e.context_k,
                     "usage_incomplete": True,
                 },
                 model=e.model,

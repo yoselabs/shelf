@@ -17,7 +17,7 @@ from app_dirs import tool_home
 from child_env import NotFound, find
 
 from any_agent import events as ev
-from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
+from any_agent._json import Json, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
 from any_agent.harnesses import codex_quota
 from any_agent.harnesses import codex_rollout as rollout
@@ -101,6 +101,7 @@ class CodexHarness(Quiet):
         self.env = env  # where the program is looked for (PATH) and CODEX_HOME is read; never the process's
         self.clock = clock
         self.evidence = Evidence(ref=resume)
+        self.context = rollout.CodexContext()
         self.out_file = ""
         self.overlay: CodexOverlay | None = None
         self.sealed_dir: SealedDir | None = None
@@ -256,9 +257,17 @@ class CodexHarness(Quiet):
             return []
         if not isinstance(raw, dict):
             return []
+        previous_context = self.context.value
+        self.context.feed(raw)
+        self.evidence.context = self.context.value
         self.evidence.rate_limits += tuple(reading.rate_limit() for reading in quota_windows([raw]))
-        usage = self._request_usage(raw)
-        events: list[ev.HarnessEvent] = [usage] if usage else self._events(raw)
+        usage, self.evidence.last_total = rollout.request_usage(raw, self.evidence.last_total, self.evidence.context)
+        rec = obj(raw.get("payload")) if raw.get("type") == "event_msg" else raw
+        events: list[ev.HarnessEvent] = (
+            [usage] if usage else [] if rec.get("type") in ("token_count", "compacted", "context_compacted") else self._events(raw)
+        )
+        if not usage and self.context.value is not None and self.context.value != previous_context:
+            events.append(self.context.value)
         self._note(raw, events)
         return events
 
@@ -300,25 +309,6 @@ class CodexHarness(Quiet):
         if item.get("status") == "declined":  # the reviewer refused an escalation
             out.append(ev.Denied(tool="Bash", input={"command": item.get("command")}, reason="the reviewer declined the escalation"))
         return out
-
-    def _request_usage(self, raw: dict[str, Json]) -> ev.Tokens | None:
-        """A `token_count` record (top level, or the payload of an `event_msg`): one model request's usage. The same running total
-        repeated is the same request."""
-        rec = obj(raw.get("payload")) if raw.get("type") == "event_msg" else raw
-        if text(rec.get("type")) != "token_count":
-            return None
-        info = obj(rec.get("info"))
-        total, last = obj(info.get("total_token_usage")), obj(info.get("last_token_usage"))
-        key = [int(num(total.get(k))) for k in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")]
-        if not last or key == self.evidence.last_total:
-            return None
-        self.evidence.last_total = key
-        return ev.Tokens(
-            in_=opt_int(last.get("input_tokens")),
-            cached=opt_int(last.get("cached_input_tokens")),
-            out=opt_int(last.get("output_tokens")),
-            reasoning=opt_int(last.get("reasoning_output_tokens")),
-        )
 
     def _item(self, kind: str, item: dict[str, Json]) -> list[ev.HarnessEvent]:
         ity, ident, done = item["type"], opt_str(item.get("id")), kind == "item.completed"
@@ -411,6 +401,7 @@ class CodexHarness(Quiet):
             "cumulative": total,
         }
         return Summary(
+            context=used.context if used and used.context is not None else e.context,
             text=text,
             rate_limits=e.rate_limits + limits,
             rc=rc,
