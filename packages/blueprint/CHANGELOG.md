@@ -1,11 +1,8 @@
 # Changelog
 
-## Unreleased
-
-- Fixes for a fresh clone (found on a2kay): the node `install` recipe no longer returns as soon as `node_modules/` exists. It waits for an install that finished, marked by a stamp keyed on the lockfile and `package.json`, and redoes a failed, killed or outdated one; the workspace init runs the same function. `backlog.no-duplicate-remote` judges the committed (indexed) `.beads/config.yaml`, so the `sync.remote` line `bd bootstrap` appends no longer fails the gate, and the workspace init puts the file back.
-
 ## 0.46.0
 
+- Fixes for a fresh clone (found on a2kay): the node `install` recipe no longer returns as soon as `node_modules/` exists. It waits for an install that finished, marked by a stamp keyed on the lockfile and `package.json`, and redoes a failed, killed or outdated one; the workspace init runs the same function. `backlog.no-duplicate-remote` judges the committed (indexed) `.beads/config.yaml`, so the `sync.remote` line `bd bootstrap` appends no longer fails the gate, and the workspace init puts the file back.
 - Verdict change (shelf-caap.9): a quoted, past `until` date in an allow file now lapses; it used to stay in force. A repo with such a line turns red on upgrade: renew or remove the line.
 - Exceptions of six shapes (override, waiver, ignore, allow, shared, baseline) are read and written through one `ExceptionRecord` (shelf-caap.9).
 - The clean-clone check keeps a symlink to a folder in its snapshot and names the failing tests of a red step (shelf-nbmm.221.32).
