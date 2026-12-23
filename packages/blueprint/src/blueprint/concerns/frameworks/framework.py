@@ -6,7 +6,6 @@ its own roles. Config paths may start with `{root}`, the folder the framework li
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from blueprint.concerns.stacks.profile_data import PROFILE_DIR, load_profiles
@@ -58,8 +57,6 @@ def roles(ctx: Context) -> list[Sub]:
             if not is_checkpoint(prof, role):
                 continue
             judged = judge_role(ctx, name, prof, role, reached, root=root)
-            if role == "tests" and judged.verdict == "not-set-up":
-                judged = _defer_to_the_stack(ctx, judged, reached, root)
             finding = finding_for(judged)
             if name == "unity" and role == "architecture" and judged.verdict in {"pass", "not-set-up"}:
                 finding = _with_rsp_problems(ctx, root, judged, finding)
@@ -72,17 +69,6 @@ def roles(ctx: Context) -> list[Sub]:
                 )
             )
     return subs
-
-
-def _defer_to_the_stack(ctx: Context, judged: _Judged, reached: str, root: str) -> _Judged:
-    """One missing test runner fails one row: with no runner at all, the node stack's `tests` row says so and this one stands aside."""
-    node = load_profiles().get("node")
-    if node is None or "node" not in ctx.profile.stacks:
-        return judged
-    stack = judge_role(ctx, "node", node, "tests", reached, root=root)
-    if stack.verdict != "not-set-up":
-        return judged
-    return replace(judged, verdict="na", evidence="no test runner in the folder at all: stack.node.tests judges that, once", remediation="")
 
 
 _STRICT_FLAGS = ("-nullable:enable", "-warnaserror+")

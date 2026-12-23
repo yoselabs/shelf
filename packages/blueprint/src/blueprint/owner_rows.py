@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import coverage_lint, hidden_files, node_gate, owner_card
+from blueprint import coverage_lint, hidden_files, owner_card
 from blueprint.concerns.layout import structure
 from blueprint.model import FixedBy
 from blueprint.profile import load_state
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 _SHOWN = 4
 _WAIVER_FILE = ".config/blueprint.toml"
-_UNPROVEN = "unproven-standard: "
 
 
 def _more(items: Sequence[str]) -> tuple[str, ...]:
@@ -96,23 +95,6 @@ def _hidden(row: Row, repo: Path, today: date) -> Card:
     )
 
 
-def _vite_tests(row: Row, repo: Path, today: date) -> Card:
-    root = row.concern.partition("@")[2] or next(iter(node_gate.vite_folders(repo)), ".")
-    flag = "" if root == "." else f" --dir {root}"
-    seen = row.evidence.removeprefix(_UNPROVEN)
-    options = (
-        owner_card.Option(
-            "add vitest",
-            "the gate runs the tests on the build's own pipeline; hand-written suites need porting",
-            f"pnpm{flag} add -D vitest\nadd vitest.config.ts with mergeConfig(viteConfig, defineConfig({{ test: {{}} }})) in {root}",
-        ),
-        _waive_row(row, today, "the gate runs no vitest until the date; a missing runner also waits under stack.node.tests"),
-    )
-    return owner_card.Card(
-        row.id, f"no vitest in {root}", (seen[:200],), options, f"{_WAIVER_FILE} (a waiver); package.json and vitest.config in {root}"
-    )
-
-
 def cards(repo: Path, env: Mapping[str, str], rows: Sequence[Row], today: date | None = None) -> dict[str, str]:
     """Row id -> its rendered card, for each failing owner row that has one."""
     day = today or date.today()  # noqa: DTZ011 -- an expiry is a calendar date in the owner's zone
@@ -124,6 +106,4 @@ def cards(repo: Path, env: Mapping[str, str], rows: Sequence[Row], today: date |
             out[row.id] = owner_card.render(_structure(row, repo, env, day))
         elif row.id == "stack.hidden-files":
             out[row.id] = owner_card.render(_hidden(row, repo, day))
-        elif row.concern.partition("@")[0] == "framework/vite" and row.id.endswith(".tests"):
-            out[row.id] = owner_card.render(_vite_tests(row, repo, day))
     return out
