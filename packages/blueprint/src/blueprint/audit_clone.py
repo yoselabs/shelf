@@ -68,16 +68,16 @@ def clone_head(ctx: Context, dest: Path) -> subprocess.CompletedProcess[str] | N
 
 
 def snapshot(ctx: Context, folder: Path) -> bool:
-    """A one-commit repo of the working tree as it is: tracked and untracked files git does not ignore."""
+    """A one-commit repo of the working tree as it is: tracked and untracked files git does not ignore, symlinks kept as symlinks."""
     listed = ctx.listing()
     if listed is None:
         return False
     for rel in listed.visible:
         source = ctx.path(rel)
-        if source.is_file():
+        if source.is_symlink() or source.is_file():
             target = folder / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            shutil.copy2(source, target, follow_symlinks=False)  # a followed link to a folder is not a file and would be dropped
     # A throwaway commit: the machine's signing key (commit.gpgsign) or global hooks (core.hooksPath) must not stop it.
     quiet = ("-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "-c", "user.email=blueprint@invalid")
     steps = (

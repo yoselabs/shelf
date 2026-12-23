@@ -74,3 +74,17 @@ def test_a_failing_steps_log_is_kept_under_the_repos_git_dir_not_in_the_deleted_
     root = Path(seen.read_text().strip())  # type: ignore[attr-defined]
     assert (repo.root / ".git") in root.parents
     assert (root / "run" / "lint.log").read_text() == "red\n"
+
+
+def test_the_working_tree_copy_keeps_symlinks_as_symlinks(repo: Repo) -> None:
+    # A consumer's package data is a symlink to a folder: the copy dropped it, so the gate was red only in the apply.
+    repo.write("data/entries/one.yml", "a: 1\n")
+    (repo.root / "src").mkdir()
+    (repo.root / "src" / "folder").symlink_to("../data/entries")
+    (repo.root / "src" / "file.yml").symlink_to("../data/entries/one.yml")
+    repo.write("justfile", "check:\n\ttest -L src/folder && test -f src/folder/one.yml && test -L src/file.yml\n")
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.commit()
+    repo.env[gate_clone.TREE_ENV] = gate_clone.WORKING_TREE
+    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert verdict is Verdict.PASSING, evidence
