@@ -76,15 +76,18 @@ def _workspace_modules(repo: Path) -> set[str]:
     return {entry.stem for src in repo.glob("packages/*/src") for entry in src.iterdir() if entry.is_dir() or entry.suffix == ".py"}
 
 
+def _with_tests(repo: Path) -> list[Path]:
+    """The `packages/*` folders whose tests hold Python source: a deleted package's leftover (`__pycache__`) is judged by nothing."""
+    return [package for package in sorted(repo.glob("packages/*")) if any((package / "tests").rglob("*.py"))]
+
+
 def undeclared_imports(repo: Path) -> list[str]:
     """One line per `package's tests import module (distribution) it does not declare`."""
     distributions = packages_distributions()
     workspace = _workspace_modules(repo)
     found: set[str] = set()
-    for package in sorted(repo.glob("packages/*")):
+    for package in _with_tests(repo):
         tests = package / "tests"
-        if not tests.is_dir():
-            continue
         declared = _declared(package / "pyproject.toml")
         imported: set[str] = set()
         for source in sorted(tests.rglob("*.py")):
@@ -101,9 +104,7 @@ def undeclared_imports(repo: Path) -> list[str]:
 def missing_baseline(repo: Path) -> list[str]:
     """One line per package whose dev group lacks a piece of the baseline."""
     found: list[str] = []
-    for package in sorted(repo.glob("packages/*")):
-        if not (package / "tests").is_dir():
-            continue
+    for package in _with_tests(repo):
         dev = _groups(package / "pyproject.toml").get("group:dev", set())
         found.extend(f"{package.name} dev group lacks {need}" for need in BASELINE if need not in dev)
     return found
@@ -131,3 +132,11 @@ def test_the_check_sees_a_missing_declaration_and_a_missing_baseline(tmp_path: P
     )
     assert undeclared_imports(tmp_path) == ["demo tests import hypothesis (hypothesis) without declaring it"]
     assert missing_baseline(tmp_path) == ["demo dev group lacks pytest-asyncio", "demo dev group lacks hypothesis"]
+
+
+def test_a_folder_a_deleted_package_left_behind_is_not_judged(tmp_path: Path) -> None:
+    cache = tmp_path / "packages" / "gone" / "tests" / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "test_x.cpython-312.pyc").write_bytes(b"")
+    assert undeclared_imports(tmp_path) == []
+    assert missing_baseline(tmp_path) == []

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `typecheck` and `deps` take only `packages/*` folders that hold a `pyproject.toml`: the ignored files a deleted package leaves behind no longer crash `deps-all` with deptry's "no [project] section".
 - Deletions (shelf-nbmm.221.6): `framework.vite.tests` is now not applicable (`stack.node.tests` judges the same fact) and its owner card is removed; a Vite folder tested by another runner than vitest no longer fails a second row. The `PYTHONPATH` no-install route is gone from the help, README and skill: run from a shelf clone with `uv run --project <shelf>/packages/blueprint blueprint`.
 - A workspace's suite receipts include the test settings (`pytest-args`, `env`, `marks`), from either home: a change reruns the suites instead of skipping them (shelf-caap.12).
 - Engine settings have a stack-neutral home (shelf-caap.12): `[gate]`, `[test]` and `[verify]` in `.config/blueprint.toml`, so a repo without Python can set them. `[tool.blueprint.gate/test/verify]` in pyproject.toml is still read; a key set in both fails, naming both. Preflight order and the stack-folder scoping of step inputs are now data on the `Step` record (`quick`, `scope`); rendered output is unchanged.
