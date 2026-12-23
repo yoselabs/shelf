@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -169,7 +170,8 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
 
 
 def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], log: Path | None = None) -> tuple[dict[str, object], str]:
-    """Run one command; a failing one also keeps the tail of its output and, given `log`, the whole output in that file."""
+    """Run one command; a failing one also keeps the tail of its output and, given `log`, the whole output in that file and the tree's gate
+    logs beside it (they live in the throwaway worktree's git folder, which is removed with it)."""
     start = time.monotonic()
     code, out = _run(argv, tree, env)
     step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}
@@ -179,7 +181,20 @@ def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], log: 
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding="utf-8")
             step["log"] = str(log)
+            kept = _keep_gate_logs(tree, log.with_suffix(".gate-logs"))
+            if kept:
+                step["gate_logs"] = str(kept)
     return step, out
+
+
+def _keep_gate_logs(tree: Path, dest: Path) -> Path | None:
+    """Copy `<git dir of tree>/gate-logs` to `dest`, replacing an earlier replay's; None when the command wrote none."""
+    found = consumer_smoke.git(tree, "rev-parse", "--absolute-git-dir", check=False)
+    logs = Path(found.stdout.strip()) / "gate-logs"
+    shutil.rmtree(dest, ignore_errors=True)
+    if found.returncode or not logs.is_dir():
+        return None
+    return Path(shutil.copytree(logs, dest, symlinks=True))
 
 
 def _run(argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[int, str]:

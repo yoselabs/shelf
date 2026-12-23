@@ -147,6 +147,24 @@ def test_a_failing_step_keeps_the_tail_of_its_output_and_a_full_log(tmp_path: Pa
     assert "tail" not in steps["plan"]
 
 
+def test_a_red_steps_gate_logs_outlive_the_throwaway_tree_and_the_record_names_them(tmp_path: Path):
+    root = tmp_path / "root"
+    root.mkdir()
+    fake_consumer(tmp_path).rename(root / "consumer")
+    write = (
+        "import pathlib, subprocess, sys; "
+        "git = subprocess.check_output(['git', 'rev-parse', '--absolute-git-dir'], text=True).strip(); "
+        "run = pathlib.Path(git, 'gate-logs', 'run-1'); run.mkdir(parents=True); "
+        "(run / 'ui-browser.log').write_text('the real cause'); sys.exit(1)"
+    )
+    red = replace(commands(tmp_path, "ok"), check=(sys.executable, "-c", write), logs=tmp_path / "logs")
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, red)
+    check = record["consumers"]["consumer"]["steps"][-1]
+    kept = Path(str(check["gate_logs"]))
+    assert kept.parent == tmp_path / "logs"
+    assert (kept / "run-1" / "ui-browser.log").read_text(encoding="utf-8") == "the real cause"
+
+
 def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path):
     assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
 
