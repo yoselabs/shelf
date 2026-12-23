@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import stack_seam
+from blueprint.concerns.python.folder_imports import folder_imports
 from blueprint.model import toml_table
 
 if TYPE_CHECKING:
@@ -46,4 +47,5 @@ stack_seam.LAYOUTS["python"] = stack_seam.Stack(
     layout=_python_layout,
     standard="`src/<pkg>/` with `tests/` beside `src/`",
     skips=_uv_workspace_root,
+    imports=folder_imports,
 )

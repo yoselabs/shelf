@@ -32,6 +32,11 @@ def _no_problems(_service: Service) -> list[str]:
     return []
 
 
+def no_imports(_ctx: Context, _folder: str, _files: tuple[str, ...]) -> dict[str, list[str]]:
+    """A stack with no reader of imports: its oversize folders get no grouping proposal."""
+    return {}
+
+
 def _never(_ctx: Context, _path: str) -> bool:
     return False
 
@@ -48,6 +53,7 @@ class Stack:
     count toward the folder and file caps; `sized`: the non-code files of its trade (stylesheets) that count too. `layout` names what
     is misplaced in a service; `standard` is the one phrase the remediation says of it ("" when the stack has no placement rule).
     `skips`: a path that is no service of this stack (a workspace root). `notes`: notices about this stack, given the paths served.
+    `imports`: for one oversize folder (repo-relative, with its code files), module -> the siblings it imports; it feeds the advice only.
     """
 
     id: str
@@ -58,6 +64,7 @@ class Stack:
     sized: tuple[str, ...] = ()
     skips: Callable[[Context, str], bool] = _never
     notes: Callable[[Context, frozenset[str]], list[str]] = field(default=_no_notes)
+    imports: Callable[[Context, str, tuple[str, ...]], dict[str, list[str]]] = field(default=no_imports)
 
 
 LAYOUTS: dict[str, Stack] = {}
