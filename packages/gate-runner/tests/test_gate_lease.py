@@ -13,20 +13,42 @@ from any_lease import Leases, OwnLimit
 from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from any_lease import Lease
+
+
+def _later(seconds: float, lease: Lease) -> Callable[[], None]:
+    """Release `lease` `seconds` after the waiter's first line, never before it waits (a loaded box starts it late)."""
+    return lambda: threading.Timer(seconds, lease.release).start()
 
 
 def _hold(
-    root: Path, env: dict[str, str] | None = None, *, slots: int = 1, limit: float = 5.0, stale: float | None = None, holder: str = ""
+    root: Path,
+    env: dict[str, str] | None = None,
+    *,
+    slots: int = 1,
+    limit: float = 5.0,
+    stale: float | None = None,
+    holder: str = "",
+    once_said: Callable[[], None] | None = None,
 ) -> tuple[dict[str, str], list[str]]:
+    """Run `hold` and collect what it says. `once_said` runs on the first line it says."""
     said: list[str] = []
+
+    def say(line: str) -> None:
+        said.append(line)
+        if once_said is not None and len(said) == 1:
+            once_said()
+
     with hold(
         root,
         slots=slots,
         wait_limit=limit,
         label="gate in /me",
         env=env or {},
-        say=said.append,
+        say=say,
         poll=0.02,
         stale_after=stale,
         holder=holder,
@@ -42,8 +64,7 @@ def test_a_free_box_runs_at_once_and_says_nothing(tmp_path: Path) -> None:
 
 def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other")
-    threading.Timer(0.3, first.release).start()
-    _, said = _hold(tmp_path)
+    _, said = _hold(tmp_path, once_said=_later(0.3, first))
     assert len(said) == 2
     assert "waiting for a gate slot, held by gate in /other (pid" in said[0]
     assert "got the gate slot after" in said[1]
@@ -51,8 +72,7 @@ def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path
 
 def test_a_long_wait_says_nothing_between_the_notices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint secrets lint-changed")
-    threading.Timer(0.6, first.release).start()
-    _, said = _hold(tmp_path)
+    _, said = _hold(tmp_path, once_said=_later(0.6, first))
     assert [line.split(",")[0].split(":")[0] for line in said] == ["gate", "gate"]  # the notice, then "got the gate slot"
     assert not any("still waiting" in line for line in said)
 
@@ -60,8 +80,7 @@ def test_a_long_wait_says_nothing_between_the_notices(tmp_path: Path, monkeypatc
 def test_a_wait_repeats_its_notice_only_every_repeat_interval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("gate_runner.gate_lease.REPEAT_WAIT_NOTICE", 0.25)
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b)")
-    threading.Timer(0.8, first.release).start()
-    _, said = _hold(tmp_path)
+    _, said = _hold(tmp_path, once_said=_later(0.8, first))
     notices = [line for line in said if "waiting for a gate slot" in line]
     assert 2 <= len(notices) <= 4
     assert "gate in /other (branch b)" in notices[0]
@@ -70,8 +89,7 @@ def test_a_wait_repeats_its_notice_only_every_repeat_interval(tmp_path: Path, mo
 def test_a_waiting_gate_names_the_holder_by_its_agent_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     who = 'Claude session "Fix - the gate" (7e30e21f)'
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint", meta={"holder": who})
-    threading.Timer(0.6, first.release).start()
-    _, said = _hold(tmp_path)
+    _, said = _hold(tmp_path, once_said=_later(0.6, first))
     assert f"held by {who}, gate in /other (branch b)" in said[0]
 
 
@@ -132,8 +150,7 @@ def test_a_gate_writes_no_box_limit(tmp_path: Path) -> None:
 
 def test_a_live_fresh_holder_is_waited_for_past_the_limit(tmp_path: Path) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other")
-    threading.Timer(0.5, first.release).start()
-    _, said = _hold(tmp_path, limit=0.1)
+    _, said = _hold(tmp_path, limit=0.1, once_said=_later(0.5, first))
     assert not any("running anyway" in line for line in said)
     assert any("got the gate slot" in line for line in said)
 
@@ -155,8 +172,7 @@ def test_a_holder_whose_pid_is_gone_is_overridden(tmp_path: Path, monkeypatch: p
 
 def test_a_waiter_in_the_holders_own_repo_is_told_so_at_once(tmp_path: Path) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /me")
-    threading.Timer(0.2, first.release).start()
-    _, said = _hold(tmp_path)
+    _, said = _hold(tmp_path, once_said=_later(0.2, first))
     assert "a gate already runs in this repo" in said[0]
 
 
