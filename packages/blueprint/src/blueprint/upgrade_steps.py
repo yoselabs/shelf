@@ -72,6 +72,8 @@ def process_environment(env: Mapping[str, str]) -> dict[str, str]:
         "XDG_STATE_HOME",
         "XDG_RUNTIME_DIR",
         "UV_OFFLINE",
+        "UV_NO_GITHUB_FAST_PATH",  # without it uv takes a tag's commit from GitHub's API, past any git `insteadOf`
+        "MISE_TRUSTED_CONFIG_PATHS",  # the operator's per-run trust; untrusted, every mise shim in the child refuses
         "UV_PYTHON_DOWNLOADS",
         "UV_INSECURE_HOST",
         "NETRC",
