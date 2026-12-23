@@ -16,10 +16,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from any_lease import Lease
+    from any_lease import Held
 
 
-def _later(seconds: float, lease: Lease) -> Callable[[], None]:
+def _later(seconds: float, lease: Held) -> Callable[[], None]:
     """Release `lease` `seconds` after the waiter's first line, never before it waits (a loaded box starts it late)."""
     return lambda: threading.Timer(seconds, lease.release).start()
 
