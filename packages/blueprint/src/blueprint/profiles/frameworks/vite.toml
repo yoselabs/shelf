@@ -49,11 +49,7 @@ na = "Biome (the node profile's formatter and linter rows) covers the TypeScript
 
 [[role]]
 role = "tests"
-tool = "vitest on the same Vite pipeline: the tests run under the plugins and aliases the build uses (a vitest.config that merges vite.config, or a `test` block in vite.config), headless, run once"
-install = "`pnpm add -D vitest`; vitest.config.ts with `mergeConfig(viteConfig, defineConfig({ test: { ... } }))`, or a `test` key in vite.config.ts; the gate runs `vitest run` (node.toml tests and coverage rows judge the runner and its floor)"
-config = [{ any = [{ path = "{root}/vitest.config.*" }, { path = "{root}/vite.config.*", contains = "test" }] }]
-outcome = "runs"
-runs = ['\bvitest\b', '\bblueprint\.node_test\b']
+na = "the node profile's tests and coverage rows judge a Vite folder's runner and its floor (stack.node.tests): the same fact, judged once"
 
 [[role]]
 role = "architecture"
