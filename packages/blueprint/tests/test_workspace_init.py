@@ -139,9 +139,11 @@ def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspa
     assert ws.calls().count("pnpm install --frozen-lockfile") == 2
 
 
-def test_the_line_bootstrap_appends_does_not_stay_in_the_tree(ws: Workspace) -> None:
+@pytest.mark.parametrize("status", [0, 1])
+def test_the_line_bootstrap_appends_does_not_stay_in_the_tree(ws: Workspace, status: int) -> None:
+    bootstrap = f"mkdir -p .beads/embeddeddolt; {_APPENDS}; exit {status} ;;"
     (ws.repo.bin_dir / "bd").write_text(
-        _STUB.format(body=_TOOLS["bd"].replace("mkdir -p .beads/embeddeddolt ;;", f"mkdir -p .beads/embeddeddolt; {_APPENDS} ;;")),
+        _STUB.format(body=_TOOLS["bd"].replace("mkdir -p .beads/embeddeddolt ;;", bootstrap)),
         encoding="utf-8",
     )
     ws.repo.write(".gitignore", ".beads/embeddeddolt\n")
@@ -149,7 +151,7 @@ def test_the_line_bootstrap_appends_does_not_stay_in_the_tree(ws: Workspace) -> 
     ws.repo.git("add", "-A")
     ws.repo.git("commit", "-qm", "init")
     done = ws.init()
-    assert done.returncode == 0, done.stderr
+    assert done.returncode == status, done.stderr
     assert ws.repo.git("status", "--porcelain").strip() == ""
 
 

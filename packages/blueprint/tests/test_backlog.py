@@ -306,6 +306,13 @@ def test_the_line_bootstrap_appends_uncommitted_passes_and_staged_fails(repo: Re
     assert _verdicts(repo)["backlog.no-duplicate-remote"] is Verdict.FAILING
 
 
+def test_a_config_git_does_not_track_yet_is_read_from_disk(repo: Repo) -> None:
+    _beads(repo)
+    repo.git("remote", "add", "origin", "https://github.com/o/r.git")
+    repo.write(".beads/config.yaml", 'sync:\n    remote: "https://github.com/o/r.git"\n')
+    assert _verdicts(repo)["backlog.no-duplicate-remote"] is Verdict.FAILING
+
+
 def test_no_sync_remote_passes(repo: Repo) -> None:
     assert _remote(repo, None, "https://github.com/o/r.git") is Verdict.PASSING
 

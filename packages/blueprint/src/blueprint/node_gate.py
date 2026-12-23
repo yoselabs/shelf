@@ -204,7 +204,7 @@ def _install(name: str) -> str:
     body = "\n".join(f"    {line}" for line in install_function().splitlines())
     return f"""# The node packages from the frozen lockfile. The gate starts every step at once and each needs them, so the first
 # caller takes a lock (mkdir is atomic; macOS has no flock) holding its pid and the rest wait for it. "Installed" is a stamp keyed on
-# the lockfile, written only after the install succeeds: a half-filled or crashed `node_modules/` is installed again. A lock whose
+# the lockfile, written only after the install succeeds: a half-filled or crashed install is run again. A lock whose
 # owner is dead is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
 # after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]

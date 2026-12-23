@@ -119,12 +119,14 @@ if [ -f .beads/config.yaml ]; then
     done
     if [ ! -d .beads/embeddeddolt ]; then
         # bootstrap appends `sync.remote` (a copy of git origin) to the committed config; bd keeps the remote in its database, so the
-        # file goes back to its own bytes.
-        before=$(mktemp)
-        cp .beads/config.yaml "$before"
-        stage "bd bootstrap" env BD_DISABLE_METRICS=1 bd bootstrap --yes
-        cp "$before" .beads/config.yaml
-        rm -f "$before"
+        # file goes back to its own bytes, whether bootstrap succeeds or not.
+        bootstrap() (
+            before=$(mktemp)
+            cp .beads/config.yaml "$before"
+            trap 'cp "$before" .beads/config.yaml; rm -f "$before"' EXIT
+            BD_DISABLE_METRICS=1 bd bootstrap --yes
+        )
+        stage "bd bootstrap" bootstrap
     fi
     if ! BD_DISABLE_METRICS=1 bd list --all --limit 1 --json 2>/dev/null | grep -q '"id"'; then
         echo "workspace-init: warning: bd's database holds no bead after bootstrap, so beads-lint would pass on nothing." >&2
