@@ -3,6 +3,7 @@
 the same records."""
 
 from any_agent._json import Json, record
+from any_agent.context import ContextUsage
 from any_agent.tool_call import tool_name
 
 
@@ -77,6 +78,7 @@ class Tokens:
     in_: int | None
     cached: int | None
     out: int | None
+    context: ContextUsage | None = None
     cache_write: int | None = None
     reasoning: int | None = None  # reasoning output tokens, when the harness reports them apart; None = not reported
 
@@ -147,4 +149,5 @@ HarnessEvent = (
     | RateLimit
     | Denied
     | Unknown
+    | ContextUsage
 )

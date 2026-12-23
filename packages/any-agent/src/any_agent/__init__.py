@@ -19,6 +19,7 @@ from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer
 from any_agent.answer_schema import strict_problems, strict_schema
 from any_agent.attempt import AttemptOutcome, AttemptProblem, AttemptResult, Transcript, attempt_outcome, finish_attempt
 from any_agent.classify import Exhaustion, Outcome, UnsupportedModel, classify
+from any_agent.context import ContextUsage
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
@@ -66,6 +67,7 @@ __all__ = [
     "CodexApproval",
     "CodexHarness",
     "CodexSandbox",
+    "ContextUsage",
     "DecodedAnswer",
     "Evidence",
     "Exhaustion",

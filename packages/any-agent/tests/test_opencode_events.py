@@ -103,12 +103,13 @@ class TestStream:
         assert names(per_line[5]) == ["Tokens"]
         assert (only(per_line[6], ev.Msg).final, names(per_line[7])) == (False, ["TurnDone"])  # only the step that stops ends the turn
         e = h.evidence
-        assert (e.ref, e.last, e.turns, e.tokens, e.context_k, e.work) == (
+        assert e.context is not None
+        assert (e.ref, e.last, e.turns, e.tokens, e.context.tokens, e.work) == (
             "ses_1",
             "opencode answer",
             2,
             {"in": 38, "cached": 5, "out": 6, "reasoning": 1},
-            0.0,
+            28,
             True,
         )
 

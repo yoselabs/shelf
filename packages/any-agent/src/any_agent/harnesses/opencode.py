@@ -15,6 +15,7 @@ from child_env import NotFound, find
 
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_str, record, text
+from any_agent.context import ContextUsage, context_input
 from any_agent.harnesses import opencode_sandbox as box
 from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
@@ -268,8 +269,10 @@ class OpenCodeHarness(Quiet):
         e.steps.append({"tokens": u, "cost": part.get("cost")})
         e.turns += 1
         e.requests += 1
-        e.context_k = round(whole / 1000, 1)
+        counts = {"input": u.get("input"), "read": c.get("read", 0), "write": c.get("write", 0)}
+        e.context = (e.context or ContextUsage()).observe(context_input(counts, "input", "read", "write"))
         t = ev.Tokens(
+            context=e.context,
             in_=int(whole),
             cached=int(num(c.get("read"))),
             out=int(num(u.get("output")) + num(u.get("reasoning"))),
@@ -365,7 +368,6 @@ class OpenCodeHarness(Quiet):
             "turns": e.turns or None,
             "requests": e.requests or None,
             "usage_incomplete": bool(timed_out or stop or (rc or 0) < 0),  # stopped: the step in flight is not in the usage
-            "context_k": e.context_k,
             "started": bool(e.ref),
             "partial": e.work,
             "acct": acct,
@@ -375,6 +377,7 @@ class OpenCodeHarness(Quiet):
             err if rc != 0 and stop != "answer" else ""
         )  # stderr after we stopped it ourselves is the shell reporting our kill
         return Summary(
+            context=e.context,
             text=text,
             rc=rc,
             res=res,

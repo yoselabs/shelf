@@ -16,10 +16,12 @@ from any_agent import drops
 from any_agent import events as ev
 from any_agent._json import Json, container, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import ClaudeAccess, refuse
+from any_agent.context import ContextUsage, context_input
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.quota import rate_limit
 from any_agent.sealed import SealedDir
 from any_agent.tool_call import file_paths
+from any_agent.usage import count
 from any_agent.watch import Limits
 
 ARG_KEYS = (
@@ -216,6 +218,8 @@ class ClaudeHarness(Quiet):
         self.evidence = Evidence()
         self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}  # id -> (shell, name, arg, paths), until tool_result
         self.seen_usage: set[str | None] = set()
+        self.seen_compactions: set[str] = set()
+        self.context_model = ""
         self.sealed_dir: SealedDir | None = None
 
     @override
@@ -259,9 +263,21 @@ class ClaudeHarness(Quiet):
             return self._user(blocks)
         if kind == "result":
             return self._result(raw)
+        return self._metadata(raw)
+
+    def _metadata(self, raw: dict[str, Json]) -> list[ev.HarnessEvent]:
+        kind, e = text(raw.get("type")), self.evidence
         if kind == "rate_limit_event":
             e.rate_limits += (rate_limit(obj(raw.get("rate_limit_info"))),)
             return []
+        if kind == "system" and raw.get("subtype") == "compact_boundary":
+            ident = opt_str(raw.get("uuid"))
+            if ident is not None and ident in self.seen_compactions:
+                return []
+            if ident is not None:
+                self.seen_compactions.add(ident)
+            e.context = (e.context or ContextUsage()).compacted()
+            return [e.context]
         if kind == "system" and raw.get("subtype") == "init":
             e.model = text(raw.get("model")) or e.model
             e.harness_version = text(raw.get("claude_code_version")) or e.harness_version
@@ -285,7 +301,11 @@ class ClaudeHarness(Quiet):
             self.evidence.model = answered  # no init event: the first real reply names the model ("<synthetic>" is the CLI's own)
         u = msg.get("usage")
         if isinstance(u, dict):  # one model request: its whole input is the context size
-            self.evidence.context_k = round(input_of(u) / 1000, 1)
+            if not answered.startswith("<"):
+                self.context_model = answered or self.context_model
+                self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
+                    context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+                )
             if opt_str(msg.get("id")) not in self.seen_usage:
                 self.seen_usage.add(opt_str(msg.get("id")))
                 self.evidence.steps.append(u)
@@ -293,6 +313,7 @@ class ClaudeHarness(Quiet):
                 cached = opt_int(u.get("cache_read_input_tokens")) or 0
                 out.append(
                     ev.Tokens(
+                        context=self.evidence.context,
                         in_=input_of(u),
                         cached=cached,
                         out=opt_int(u.get("output_tokens")),
@@ -330,8 +351,19 @@ class ClaudeHarness(Quiet):
         if e.final is not None:
             return []
         e.final = raw
+        previous_context = e.context
+        models = obj(raw.get("modelUsage"))
+        reported = models.get(self.context_model or e.model)
+        if reported is None and not (self.context_model or e.model) and len(models) == 1:
+            reported = next(iter(models.values()))
+        window = count(obj(reported).get("contextWindow")) or None
+        if window is not None:
+            base = e.context or ContextUsage()
+            e.context = base.observe(base.tokens, window)
         e.turns = int(num(raw.get("num_turns")))
         out: list[ev.HarnessEvent] = [ev.TurnDone(usage=None)]
+        if e.context is not None and e.context != previous_context:
+            out.append(e.context)
         for x in objs(raw.get("permission_denials")):  # a call the CLI's own classifier or our guard refused
             d = ev.Denied(
                 tool=text(x.get("tool_name")), input=obj(x.get("tool_input")), reason="the CLI's permission check refused the call"
@@ -364,13 +396,13 @@ class ClaudeHarness(Quiet):
             "turns": j.get("num_turns"),
             "requests": e.requests or None,
             "usage_incomplete": not e.final,  # no result event: the request in flight when the run ended is not in the usage
-            "context_k": e.context_k,
             "started": e.work,
             "partial": e.work,
         }
         # ae6v: the answer was in first
         warn = ["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else []
         return Summary(
+            context=e.context,
             text=text,
             rate_limits=e.rate_limits,
             rc=(rc or 1) if failed else 0,

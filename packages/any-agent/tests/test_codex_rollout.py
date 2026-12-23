@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from any_agent import ContextUsage
 from any_agent.harnesses import codex_rollout
 from any_agent.harnesses.codex import CodexHarness
 
@@ -172,3 +173,34 @@ def test_resume_without_prior_token_events_cannot_infer_delta(tmp_path):
     assert usage is not None and usage.cumulative is not None
     assert usage.input is None and usage.output is None and usage.requests == 1
     assert usage.cumulative.input == 300 and usage.incomplete is True
+
+
+def test_context_recovery_is_invocation_scoped_and_compaction_pairs_count_once(tmp_path):
+    old = count("2026-11-14T10:00:01Z", 900000)
+    first = count("2026-11-14T11:00:01Z", 1149000)
+    first["payload"]["info"]["last_token_usage"]["input_tokens"] = 249000
+    first["payload"]["info"]["model_context_window"] = 475000
+    last = count("2026-11-14T11:00:05Z", 1191000)
+    last["payload"]["info"]["last_token_usage"]["input_tokens"] = 42000
+    rows = [
+        old,
+        {"timestamp": "2026-11-14T10:00:02Z", "type": "compacted", "payload": {}},
+        first,
+        {"timestamp": "2026-11-14T11:00:02Z", "type": "event_msg", "payload": {"type": "context_compacted"}},
+        {"timestamp": "2026-11-14T11:00:03Z", "type": "compacted", "payload": {"message": ""}},
+        last,
+    ]
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, rows)
+    h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp()
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    path = codex_rollout.find(h.sessions, REF)
+    assert path is not None
+    with path.open("a") as output:
+        output.write('{"type":')  # a killed writer's torn final record
+    assert h.summary(-15, "", "", None, True).context == ContextUsage(
+        tokens=42000,
+        peak_tokens=249000,
+        window_tokens=475000,
+        compactions=1,
+    )

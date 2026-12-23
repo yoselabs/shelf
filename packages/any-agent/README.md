@@ -63,6 +63,24 @@ missing titles remain None. Opaque host IDs are retained but only UUIDs enter fi
 `Summary.usage() -> Usage | None` returns per-invocation tokens and requests; `.cumulative: Usage | None` retains Codex thread totals.
 Codex subtracts the resume baseline once; callers use these counts directly. Missing fields/baselines stay None; interrupted counts stay incomplete lower bounds.
 
+`Summary.context: ContextUsage | None` holds `tokens` (latest model call's input, including cached input),
+`peak_tokens` (largest observed input this invocation), `window_tokens` (reported capacity), and `compactions`.
+All counts are exact integers; unreported fields stay None. Read `RunOutcome.summary.context` or
+`AttemptResult.summary.context` after a run, `harness.evidence.context` during it, and `events.Tokens.context`
+(also `TurnDone.usage.context`) in the live stream. Context-only changes emit a `ContextUsage` event.
+Peaks cover observed calls only and remain useful lower bounds after interruption; a compaction boundary does not
+replace the latest call's count with the summary's size. Paid/cumulative usage is separate.
+
+| Harness | Latest and peak input | Window | Compactions |
+| --- | --- | --- | --- |
+| Codex | `last_token_usage.input_tokens`; rollout recovery scoped to the invocation on resume | `info.model_context_window` | `compacted` / `context_compacted` paired once |
+| Claude | Message input plus cache read/write | Answering model's `modelUsage.contextWindow` when reported | Distinct `system/compact_boundary` entries |
+| OpenCode | Step input plus cache read/write | None | None |
+| Pi | Completed message input plus cache read/write | None | None |
+
+No window is inferred from a model name. Codex's turn-wide `turn.completed.usage` is accounting, so it cannot
+supply per-call context without native token-count evidence. Claude result-wide totals are likewise never context.
+
 `command_exit(command, exit_code, output=None, *, signal=None) -> ExitMeaning | None` distinguishes `CommandReason.MISSING_MODULE` from `MISSING_TOOL`.
 `ExitMeaning.module: str | None` carries the missing Python module name; successful output never earns a failure classification.
 

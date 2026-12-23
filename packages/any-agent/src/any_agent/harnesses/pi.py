@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import PiAccess
+from any_agent.context import ContextUsage, context_input
 from any_agent.pin import installed_version
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary, word
 from any_agent.tool_call import file_paths
@@ -189,8 +190,10 @@ class PiHarness(Quiet):
 
     def _usage(self, u: dict[str, Json]) -> ev.Tokens:
         e = self.evidence
+        e.context = (e.context or ContextUsage()).observe(context_input(u, "input", "cacheRead", "cacheWrite"))
         whole = sum(num(u.get(k)) for k in ("input", "cacheRead", "cacheWrite")) if "input" in u else None
         t = ev.Tokens(
+            context=e.context,
             in_=int(whole) if whole is not None else None,
             cached=opt_int(u.get("cacheRead")),
             out=opt_int(u.get("output")),
@@ -201,7 +204,6 @@ class PiHarness(Quiet):
         e.tokens = {k: num(previous.get(k)) + v if v is not None else previous.get(k) for k, v in counts.items()}
         e.steps.append({"usage": u})
         e.requests += 1
-        e.context_k = round(whole / 1000, 1) if whole is not None else None
         self.usage = t
         return t
 
@@ -218,13 +220,13 @@ class PiHarness(Quiet):
             "partial": e.work,
             "answered": complete and bool(e.last),
             "usage_incomplete": not complete,
-            "context_k": e.context_k,
             "steps": e.steps,
         }
         vendor = e.error or (err if rc != 0 and not stop else "")
         if not complete and not vendor and not stop and not timed_out:
             vendor = "PI stream did not settle successfully"
         return Summary(
+            context=e.context,
             text=e.last.strip(),
             rc=rc,
             res=res,

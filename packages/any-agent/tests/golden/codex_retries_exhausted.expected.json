@@ -32,6 +32,7 @@
   ]
  ],
  "evidence": {
+  "context": null,
   "rate_limits": [],
   "ref": "th-4",
   "last": "",
@@ -46,7 +47,6 @@
   "net_at": null,
   "denials": [],
   "final": null,
-  "context_k": null,
   "model": "",
   "harness_version": "",
   "effort": "",

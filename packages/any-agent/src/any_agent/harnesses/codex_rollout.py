@@ -7,10 +7,63 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from any_agent._json import Json, obj
+from any_agent import events as ev
+from any_agent._json import Json, num, obj, opt_int
+from any_agent.context import ContextUsage
 from any_agent.usage import count
 
 KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
+
+
+class CodexContext:
+    """Fold native Codex context records once, shared by the live stream and rollout recovery."""
+
+    def __init__(self) -> None:
+        self.value: ContextUsage | None = None
+        self.pending: str = ""
+
+    def feed(self, raw: dict[str, Json]) -> None:
+        rec = obj(raw.get("payload")) if raw.get("type") == "event_msg" else raw
+        kind = rec.get("type")
+        if kind == "token_count":
+            info = obj(rec.get("info"))
+            last = obj(info.get("last_token_usage"))
+            window = count(info.get("model_context_window")) or None
+            if last or window is not None:
+                base = self.value or ContextUsage(compactions=0)
+                self.value = (
+                    base.observe(count(last.get("input_tokens")), window)
+                    if last
+                    else ContextUsage(tokens=base.tokens, peak_tokens=base.peak_tokens, window_tokens=window, compactions=base.compactions)
+                )
+            if last:
+                self.pending = ""
+        elif kind in ("compacted", "context_compacted"):
+            # A completed compaction may produce both the stored replacement and its notification, in either order.
+            if self.pending and self.pending != kind:
+                self.pending = ""
+            else:
+                self.value = (self.value or ContextUsage()).compacted()
+                self.pending = str(kind)
+
+
+def request_usage(raw: dict[str, Json], previous: list[int], context: ContextUsage | None) -> tuple[ev.Tokens | None, list[int]]:
+    """One native token_count request, unless its running total repeats the previous report."""
+    rec = obj(raw.get("payload")) if raw.get("type") == "event_msg" else raw
+    if rec.get("type") != "token_count":
+        return None, previous
+    info = obj(rec.get("info"))
+    total, last = obj(info.get("total_token_usage")), obj(info.get("last_token_usage"))
+    key = [int(num(total.get(k))) for k in KEYS]
+    if not last or key == previous:
+        return None, previous
+    return ev.Tokens(
+        context=context,
+        in_=opt_int(last.get("input_tokens")),
+        cached=opt_int(last.get("cached_input_tokens")),
+        out=opt_int(last.get("output_tokens")),
+        reasoning=opt_int(last.get("reasoning_output_tokens")),
+    ), key
 
 
 @dataclass(frozen=True)
@@ -21,6 +74,7 @@ class RolloutUsage:
     requests: int
     total: dict[str, int | None]
     before: dict[str, int | None]
+    context: ContextUsage | None = None
 
     def tokens(self) -> dict[str, Json]:
         """The thread's running total in the shape of `Summary.res["tokens"]` (input, cached, output, reasoning).
@@ -89,6 +143,7 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
     before: dict[str, int | None] = dict.fromkeys(KEYS, 0 if since == 0 else None)
     total: dict[str, int | None] = dict.fromkeys(KEYS)
     requests = 0
+    context = CodexContext()
     try:
         with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse: token counts from JSON lines, bad lines skipped
             for line in f:
@@ -96,6 +151,8 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
                     raw = json.loads(line)
                 except ValueError:
                     continue
+                if _when(obj(raw).get("timestamp")) >= since:
+                    context.feed(obj(raw))
                 rec = obj(obj(raw).get("payload"))
                 if rec.get("type") != "token_count":
                     continue
@@ -112,4 +169,4 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
                 total = now
     except OSError:
         return None
-    return RolloutUsage(requests=requests, total=total, before=before)
+    return RolloutUsage(requests=requests, total=total, before=before, context=context.value)
