@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New row `stack.python-uv.acyclic-siblings`: each python service package must be named by an import-linter `acyclic_siblings` contract. A repo with import-linter config and no such contract turns red on upgrade; the finding prints the contract to add. A uv workspace root has no service package and is not judged.
+
 - `layout.service-structure`: a failing oversize Python folder's fix now ends with a proposed grouping of its modules, from the imports among them: the widely imported ones as a shared group, the rest by greedy modularity, and the imports that cross groups both ways. Advice only: verdict, ratchet, digest and exit code are unchanged.
 
 ## 0.46.0
