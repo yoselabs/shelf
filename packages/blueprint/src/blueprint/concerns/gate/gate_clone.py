@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import audit_clone, gate_graph, node_gate
+from blueprint.concerns.gate.gate_clone_output import cause_of, clone_log_root, red_gate_evidence
 from blueprint.concerns.gate.gate_lfs import LFS_PACKAGE, uses_lfs
 from blueprint.model import (
     Context,
@@ -98,36 +99,6 @@ class _CloneTimings:
         return f"{self.tree or HEAD_TREE} stages: {stages}"
 
 
-# The runner's own trailer (`make: *** [check] Error 2`, "error: Recipe `lint` failed on line 9 ...") names no cause.
-_RUNNER_LINE = re.compile(r"^error: [Rr]ecipe `")
-
-
-def _cause(done: subprocess.CompletedProcess[str]) -> str:
-    """The last line of the failing run's output that the runner did not write itself; stderr first, it carries the error."""
-    for stream in (done.stderr, done.stdout):
-        lines = [line.strip() for line in stream.splitlines() if line.strip() and not _RUNNER_LINE.match(line.strip())]
-        if lines:
-            return lines[-1]
-    return "no output"
-
-
-_FAILED_STEPS = re.compile(r"^gate: failed: (.+)$", re.MULTILINE)
-LOG_LINES = 20  # lines of a failing step's log the row shows
-
-
-def failed_steps(done: subprocess.CompletedProcess[str]) -> tuple[list[str], str]:
-    """The steps the gate said failed (`gate: failed: lint test`) and the first lines of each one's log (`--- lint` blocks), as text."""
-    text = f"{done.stdout}\n{done.stderr}"
-    named = _FAILED_STEPS.findall(text)
-    names = named[-1].split() if named else []
-    logs = []
-    for name in names:
-        block = re.search(rf"^--- {re.escape(name)}\n(.*?)(?=^--- |^gate: |\Z)", text, re.MULTILINE | re.DOTALL)
-        lines = [line for line in (block.group(1) if block else "").splitlines() if line.strip()]
-        logs.append(f"--- {name}\n" + "\n".join(lines[:LOG_LINES]) if lines else f"--- {name}\n(no log)")
-    return names, "\n".join(logs)
-
-
 # What gate-runner says when it waited behind other sessions' gates on this machine (gate_lease: `got the gate slot after 12.3s`).
 _QUEUE_WAIT = re.compile(r"got (?:the gate|a heavy|a test) slot after (\d+(?:\.\d+)?)s")
 _SKIPPED_STEP = re.compile(r"^gate \S+: skipped \(", re.MULTILINE)
@@ -169,11 +140,8 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
             return failing("`just check` could not start in a fresh clone: `just` is not installed", "install the pinned `just`")
         return _timed_out("`just check` in a fresh clone", limit, "find the step that hangs", queue_note=_GATE_QUEUE_NOTE)
     if done.returncode != 0:
-        names, logs = failed_steps(done)
-        step = f"step {', '.join(names)} " if names else ""
-        shown = f"\n{logs}" if logs else ""
         return failing(
-            f"`just check` {step}fails in a fresh clone ({took}s): {_cause(done)}{shown}",
+            red_gate_evidence(done, took, clone_log_root(ctx.repo)),
             "make the gate pass from a clean checkout (a clone of a worktree also needs MISE_TRUSTED_CONFIG_PATHS set for bd's mise shim)",
         )
     queued = queued_seconds(done)
@@ -244,25 +212,9 @@ def _step_fix(argv: tuple[str, ...]) -> str:
 
 def _clone_env(ctx: Context) -> dict[str, str]:
     """The env a clone's steps and gate run in: no BD_*/BEADS_* from the shell (BEADS_DIR sends bd to another checkout's
-    database, backlog.no-local-override's reason), metrics off."""
-    kept = {k: v for k, v in ctx.env.items() if not k.startswith(("BD_", "BEADS_"))}
+    database, backlog.no-local-override's reason), metrics off, the gate's compact output (the one the evidence reads)."""
+    kept = {k: v for k, v in ctx.env.items() if not k.startswith(("BD_", "BEADS_")) and k != "GATE_VERBOSE"}
     return {**kept, "BD_DISABLE_METRICS": "1"}
-
-
-def _kept_logs(ctx: Context) -> dict[str, str]:
-    """Where the clone's gate writes its step logs: under the repo's own git dir, so a failing step's log path, printed after the
-    throwaway clone is deleted, still exists (shelf-nbmm.190). Empty when the repo has no git dir to keep them in."""
-    dot_git = ctx.repo / ".git"
-    if dot_git.is_file():  # a linked worktree: `.git` is a pointer file, `gitdir: <path>`
-        pointer = dot_git.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
-        git_dir = (ctx.repo / pointer).resolve()
-    elif dot_git.is_dir():
-        git_dir = dot_git
-    else:
-        return {}
-    root = git_dir / "gate-logs" / "blueprint-verify"
-    root.mkdir(parents=True, exist_ok=True)
-    return {"GATE_LOG_ROOT": str(root)}
 
 
 NO_SYSTEM_MISE_CONFIG = "/nonexistent/mise/config.toml"
@@ -297,7 +249,7 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
         if done is None and (limit := _timed_out_after(ctx, argv)) is not None:
             return _timed_out(f"fresh-clone step `{' '.join(argv)}`", limit, _step_fix(argv), queue_note="")
         if done is None or done.returncode != 0:
-            why = "not installed" if done is None else _cause(done)
+            why = "not installed" if done is None else cause_of(done)
             return failing(f"fresh-clone step `{' '.join(argv)}` failed: {why}", _step_fix(argv))
     return None
 
@@ -372,7 +324,7 @@ def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:
         return not_checked("the repo uses LFS and git-lfs is not installed: the fresh clone holds pointers, not files", LFS_PACKAGE)
     done = ctx.run("git", "lfs", "pull", cwd=clone, timeout=1800, env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"})
     if done is None or done.returncode != 0:
-        why = "timed out" if done is None else _cause(done)
+        why = "timed out" if done is None else cause_of(done)
         return not_checked(
             f"the repo uses LFS and `git lfs pull` in the fresh clone failed: {why}", "make `git lfs pull` work from a new clone"
         )
@@ -386,6 +338,8 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
         return timings.finding(failed)
     with timings.stage("gate") as stage:
-        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **_kept_logs(ctx)})
+        root = clone_log_root(ctx.repo)
+        logs = {"GATE_LOG_ROOT": str(root)} if root is not None else {}
+        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs})
         stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
