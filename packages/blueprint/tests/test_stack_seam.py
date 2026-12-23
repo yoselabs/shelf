@@ -55,6 +55,7 @@ def test_a_go_stack_brings_its_suffixes_into_the_folder_cap(repo: Repo, monkeypa
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert "cmd/app/ holds 26 files" in row.evidence
+    assert "proposed grouping" not in row.remediation  # no stack reader of imports, so no proposal
 
 
 def test_a_stack_with_no_registered_layout_is_no_service_and_nothing_falls_back_to_python(repo: Repo) -> None:

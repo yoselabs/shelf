@@ -1,6 +1,6 @@
 """Category 1 of "verify by type and lint, not by test": checks whose whole mechanism is tool config, with no change to the code's syntax.
 
-Four rows, each reading the repo's config and judging it against a fixed set:
+Five rows, each reading the repo's config and judging it against a fixed set:
 
 - `pyrefly-errors`: the type-checker error kinds that catch what a test would otherwise have to (a forgotten `await`, a written `Any`,
   an `Any` leaking out of a typed function, a suppression that suppresses nothing) are all `error`. `explicit-any` is the owner's call
@@ -14,16 +14,21 @@ Four rows, each reading the repo's config and judging it against a fixed set:
 - `platform-typecheck`: a repo that claims more than one OS (`[tool.blueprint.verify] platforms = ["win32", "linux"]`) runs a type check per
   platform, because pyrefly's `--python-platform` does not apply typeshed's platform gating and mypy does (`os.getuid` on win32,
   `msvcrt.getch` on linux). Not applicable when no platforms are claimed.
+- `acyclic-siblings`: each python service package is named (exactly, or by `*` / `**`) by an import-linter `acyclic_siblings` contract;
+  one over a sub-package or a neighbour leaves its folders free to cycle. It reads the declaration; `lint-imports` refuses the cycle.
+  The finding prints the contract to add and changes nothing: the consumer's layers are its own.
 """
 
 from __future__ import annotations
 
+import configparser
 from typing import TYPE_CHECKING
 
 from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, tool
-from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing
+from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing, toml_table
+from blueprint.profile import load_state
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
@@ -39,6 +44,11 @@ PYREFLY_KINDS = (
 )
 RUFF_CODES = ("B023", "B006", "RUF012", "PLW0603", "PLW2901", "A001", "F811", "ASYNC")
 AMBIENT_MODULES = ("time", "os", "socket", "random", "datetime")
+_ACYCLIC = "acyclic_siblings"
+_EVERY = frozenset({"*", "**"})
+_INI = ".importlinter"
+_NOT_PACKAGES = frozenset({"tests", "test", "docs", "scripts"})
+_PYTHON = frozenset({"python", "python-uv"})
 
 
 def _uv_stack(profile: Profile) -> bool:
@@ -173,3 +183,67 @@ def platform_typecheck(ctx: Context) -> Finding:
         "add a recipe running `uv run mypy --platform <p> <paths>` per claimed platform to `just check` (`uv add --dev mypy`)",
         FixedBy.AGENT,
     )
+
+
+def _ancestors(ctx: Context, folder: str) -> tuple[str, set[str]] | None:
+    """`(config file, every ancestor of its acyclic_siblings contracts)` of the service in `folder` ("" is the root); None without
+    an import-linter config."""
+    if (text := ctx.read(f"{folder}{_INI}")) is not None:
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(text)
+        named = {a for s in parser.sections() if parser[s].get("type") == _ACYCLIC for a in parser[s].get("ancestors", "").split()}
+        return f"{folder}{_INI}", named
+    linter = toml_table(ctx.toml(f"{folder}pyproject.toml"), "tool", "importlinter")
+    if not linter:
+        return None
+    contracts = [c for c in as_tables(linter.get("contracts")) if c.get("type") == _ACYCLIC]
+    listed = [c.get("ancestors") for c in contracts]
+    return f"{folder}pyproject.toml", {str(a) for held in listed if isinstance(held, list) for a in held}
+
+
+def _packages(ctx: Context, folder: str) -> list[str]:
+    """The service's import packages: those under `src/`, else those beside its pyproject.toml."""
+    base = ctx.repo / folder
+    found = sorted(p.parent.name for p in base.glob("src/*/__init__.py"))
+    return found or sorted(p.parent.name for p in base.glob("*/__init__.py") if p.parent.name not in _NOT_PACKAGES)
+
+
+def _contract(packages: list[str]) -> str:
+    listed = ", ".join(f'"{p}"' for p in packages)
+    return f'[[tool.importlinter.contracts]]\nname = "no import cycles between siblings"\ntype = "{_ACYCLIC}"\nancestors = [{listed}]\n'
+
+
+def _service_folders(ctx: Context) -> list[str]:
+    """Each python service folder as a path prefix ("" is the root): declared modules and detected ones; a uv workspace root is none."""
+    found = {m.path for m in load_state(ctx.repo, ctx.today).modules if m.stack in _PYTHON}
+    found |= {folder for stack, folder in ctx.profile.stack_folders if stack == "python-uv"} or {"."}
+    prefixes = sorted("" if f in {".", ""} else f"{f}/" for f in found)
+    return [p for p in prefixes if "workspace" not in toml_table(ctx.toml(f"{p}pyproject.toml"), "tool", "uv")]
+
+
+@check(
+    "stack.python-uv.acyclic-siblings",
+    "import cycles between sibling folders are refused: an import-linter `acyclic_siblings` contract names each service package",
+    applies=_uv_stack,
+    layer="stack",
+)
+def acyclic_siblings(ctx: Context) -> Finding:
+    """Every package of every python service with an import-linter config is an ancestor of an `acyclic_siblings` contract."""
+    gaps: list[str] = []
+    fixes: list[str] = []
+    covered: list[str] = []
+    for folder in _service_folders(ctx):
+        if (read := _ancestors(ctx, folder)) is None or not (packages := _packages(ctx, folder)):
+            continue
+        config, named = read
+        missing: list[str] = [] if named & _EVERY else [p for p in packages if p not in named]
+        if not missing:
+            covered += packages
+            continue
+        gaps.append(f"no `{_ACYCLIC}` contract in {config} covers {', '.join(missing)}")
+        fixes.append(f"add to {config}:\n{_contract(missing)}")
+    if gaps:
+        return failing("; ".join(gaps), "\n".join([*fixes, "then break the cycles `lint-imports` names; layers stay as they are"]))
+    if covered:
+        return passing(f"an `{_ACYCLIC}` contract names {', '.join(covered)}")
+    return not_applicable("no python service package with an import-linter config (the architecture row judges that)")

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New row `stack.python-uv.acyclic-siblings`: each python service package must be named by an import-linter `acyclic_siblings` contract. A repo with import-linter config and no such contract turns red on upgrade; the finding prints the contract to add. A uv workspace root has no service package and is not judged.
+
+- `layout.service-structure`: a failing oversize Python folder's fix now ends with a proposed grouping of its modules, from the imports among them: the widely imported ones as a shared group, the rest by greedy modularity, and the imports that cross groups both ways. Advice only: verdict, ratchet, digest and exit code are unchanged.
+
 ## 0.46.0
 
 - Fixes for a fresh clone (found on a2kay): the node `install` recipe no longer returns as soon as `node_modules/` exists. It waits for an install that finished, marked by a stamp keyed on the lockfile and `package.json`, and redoes a failed, killed or outdated one; the workspace init runs the same function. `backlog.no-duplicate-remote` judges the committed (indexed) `.beads/config.yaml`, so the `sync.remote` line `bd bootstrap` appends no longer fails the gate, and the workspace init puts the file back.
