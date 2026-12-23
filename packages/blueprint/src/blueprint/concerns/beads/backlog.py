@@ -173,8 +173,13 @@ def _same_place(url: str) -> str:
     applies=uses_beads,
 )
 def no_duplicate_remote(ctx: Context) -> Finding:
-    """A `sync.remote` naming the same repository as origin, in the same or another transport, is a second source of truth."""
-    config = ctx.read(".beads/config.yaml")
+    """A `sync.remote` naming the same repository as origin, in the same or another transport, is a second source of truth.
+
+    Judged on what git would commit (the index): only a committed copy reaches another machine, and `bd bootstrap` itself appends
+    the line to a fresh clone's working tree. A file git does not track yet is read from disk.
+    """
+    committed = ctx.git("show", ":.beads/config.yaml")
+    config = ctx.read(".beads/config.yaml") if committed is None else committed
     found = _SYNC_REMOTE.search(config or "")
     if found is None:
         return passing("no sync.remote: bd uses git origin")
@@ -187,8 +192,8 @@ def no_duplicate_remote(ctx: Context) -> Finding:
     return failing(
         f"sync.remote {remote} repeats git origin {origin.strip()}"
         + ("" if remote.removeprefix("git+") == origin.strip() else " (only the transport differs)"),
-        "delete the `sync:` block from .beads/config.yaml: bd takes the Dolt remote from git origin, so the clone's own transport "
-        "always works; a copy goes wrong the day one machine uses ssh and another https",
+        "delete the `sync:` block from .beads/config.yaml and commit it: bd takes the Dolt remote from git origin, so the clone's "
+        "own transport always works; a copy goes wrong the day one machine uses ssh and another https",
     )
 
 

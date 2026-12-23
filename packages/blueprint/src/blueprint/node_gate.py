@@ -14,8 +14,7 @@ from __future__ import annotations
 import os
 import shlex
 from dataclasses import dataclass
-from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from pathlib import Path, PurePosixPath
 
 from blueprint import gate_graph, snippets
 from blueprint.parts_folder import FOLDER
@@ -24,9 +23,6 @@ from blueprint.tools import biome as biome_tool
 from blueprint.tools import knip as knip_tool
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import typos as typos_tool
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 # The one package manager of a node stack (owner decision 2026-11-28, shelf-l73f): pnpm. npm and yarn lockfiles render nothing;
 # the `tools.pnpm-only` row fails them with the fix.
@@ -50,6 +46,7 @@ RELEASE_ONLY = ("test-all",)  # a recipe, never a step of `check`: the release g
 # The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
+_INSTALL_FUNCTION = Path(__file__).resolve().parent / "data" / "node-install"
 
 
 @dataclass(frozen=True)
@@ -115,7 +112,7 @@ def plan(repo: Path) -> NodePlan | None:
         )
         if not chosen:
             continue
-        install = _install("." if module else folder, "install" if module else "ui-install")
+        install = _install("install" if module else "ui-install")
         body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
         # `test-all` is the release gate's form; with a committed build, `build-check` is the step and `build` the developer's recipe.
         stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY and not (slot == "build" and build)]
@@ -197,43 +194,24 @@ def _package_mentions(root: Path, word: str) -> bool:
     return package.is_file() and word in package.read_text()
 
 
-def _install(folder: str, name: str) -> str:
-    lock = f"{folder}/.node-install.lock" if folder != "." else ".node-install.lock"
-    modules = f"{folder}/node_modules" if folder != "." else "node_modules"
-    run = INSTALL if folder == "." else f"( cd {shlex.quote(folder)} && {INSTALL} )"
-    return f"""# The node packages, installed once from the frozen lockfile. The gate starts every step at once and each needs them, so a
-# fresh clone would run several installs into one folder: the first takes a lock (mkdir is atomic; macOS has no flock) holding its
-# pid, the rest wait for it, then find the packages there. The lock is an absolute path, released on any exit; one whose owner is dead
-# is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
+def install_function() -> str:
+    """`node_install <label>` of `data/node-install`, run in the node folder: POSIX sh, and the one body of the gate's install recipe
+    and the workspace init, so both take the same lock and read the same completion stamp."""
+    return _INSTALL_FUNCTION.read_text(encoding="utf-8").replace("@NODE_INSTALL@", INSTALL).rstrip("\n")
+
+
+def _install(name: str) -> str:
+    body = "\n".join(f"    {line}" for line in install_function().splitlines())
+    return f"""# The node packages from the frozen lockfile. The gate starts every step at once and each needs them, so the first
+# caller takes a lock (mkdir is atomic; macOS has no flock) holding its pid and the rest wait for it. "Installed" is a stamp keyed on
+# the lockfile, written only after the install succeeds: a half-filled or crashed `node_modules/` is installed again. A lock whose
+# owner is dead is reclaimed; a wait longer than BLUEPRINT_INSTALL_WAIT seconds (default 600) fails naming the lock and its holder;
 # after BLUEPRINT_INSTALL_NOTICE seconds (default 10) it says it waits.
 [private]
 [script]
 {name}:
-    root="$PWD"
-    lock="$root/{lock}"
-    [ -d "$root/{modules}" ] && exit 0
-    limit="${{BLUEPRINT_INSTALL_WAIT:-600}}"
-    waited=0
-    until mkdir "$lock" 2>/dev/null; do
-        holder="$(cat "$lock/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            echo "{name}: reclaiming $lock, its holder pid $holder is dead" >&2
-            rm -rf "$lock"
-            continue
-        fi
-        if [ "$waited" -ge "$limit" ]; then
-            echo "{name}: waited ${{limit}}s for $lock, held by pid ${{holder:-unknown}}; delete it if no install runs" >&2
-            exit 1
-        fi
-        if [ "$waited" -eq "${{BLUEPRINT_INSTALL_NOTICE:-10}}" ]; then
-            echo "{name}: waiting for $lock, held by pid ${{holder:-unknown}}; fails after ${{limit}}s" >&2
-        fi
-        waited=$((waited + 1))
-        sleep 1
-    done
-    trap 'rm -rf "$lock"' EXIT
-    echo "$$" > "$lock/pid"
-    [ -d "$root/{modules}" ] || {run}"""
+{body}
+    node_install {name}"""
 
 
 _VITE_CONFIGS = tuple(f"vite.config.{ext}" for ext in ("ts", "js", "mts", "mjs", "cts", "cjs"))
