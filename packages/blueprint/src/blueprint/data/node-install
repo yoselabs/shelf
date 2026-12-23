@@ -1,0 +1,39 @@
+node_install() (
+    name=$1
+    root="$PWD"
+    lock="$root/.node-install.lock"
+    stamp=node_modules/.blueprint-install
+    key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
+    complete() { [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(key)" ]; }
+    if complete; then exit 0; fi
+    limit="${BLUEPRINT_INSTALL_WAIT:-600}"
+    waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        holder="$(cat "$lock/pid" 2>/dev/null || true)"
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null && mkdir "$lock.reclaim" 2>/dev/null; then
+            # One reclaimer at a time, and the holder read again: a second waiter must not delete the lock the first just took.
+            if [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$holder" ]; then
+                echo "$name: reclaiming $lock, its holder pid $holder is dead" >&2
+                rm -rf "$lock"
+            fi
+            rmdir "$lock.reclaim"
+            continue
+        fi
+        if [ "$waited" -ge "$limit" ]; then
+            echo "$name: waited ${limit}s for $lock, held by pid ${holder:-unknown}; delete it if no install runs" >&2
+            exit 1
+        fi
+        if [ "$waited" -eq "${BLUEPRINT_INSTALL_NOTICE:-10}" ]; then
+            echo "$name: waiting for $lock, held by pid ${holder:-unknown}; fails after ${limit}s" >&2
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    trap 'rm -rf "$lock"' EXIT
+    echo "$$" > "$lock/pid"
+    if complete; then exit 0; fi
+    rm -f "$stamp"
+    want="$(key)"
+    @NODE_INSTALL@ || exit $?
+    mkdir -p node_modules && echo "$want" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
+)

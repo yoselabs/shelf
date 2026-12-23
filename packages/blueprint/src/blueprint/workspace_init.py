@@ -45,4 +45,5 @@ def render(uv_folder: str, node_folders: Sequence[str] = ()) -> str:
     frozen install the gate's own install recipe runs."""
     folders = " ".join(shlex.quote(f) for f in node_folders)
     text = _TEMPLATE.read_text(encoding="utf-8").replace("@UV_FOLDER@", uv_folder)
-    return text.replace("@NODE_FOLDERS@", folders).replace("@NODE_INSTALL@", node_gate.INSTALL)
+    function = node_gate.install_function() if folders else ""
+    return text.replace("@NODE_FOLDERS@", folders).replace("@NODE_INSTALL_FUNCTION@", function)

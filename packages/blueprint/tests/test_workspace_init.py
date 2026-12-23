@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -40,6 +41,10 @@ mkdir -p "$(git rev-parse --git-path hooks)"
     list) [ -d .beads/embeddeddolt ] || exit 1; echo "$STUB_BEADS" ;;
 esac""",
 }
+
+
+# The bytes bd 1.3.4's `bootstrap` appends to a config that has no `sync.remote`.
+_APPENDS = """printf '\\nsync:\\n    remote: "https://example.invalid/o/r.git"\\n' >> .beads/config.yaml"""
 
 
 class Workspace:
@@ -114,6 +119,40 @@ def test_a_node_folder_with_a_lockfile_gets_its_frozen_install_after_the_stack_s
     before = len(ws.calls())
     assert ws.init().returncode == 0
     assert len(ws.calls()) > before
+
+
+def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspace) -> None:
+    ws.repo.write("ui/pnpm-lock.yaml", "lock\n")
+    ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
+    assert ws.init().returncode == 0
+    assert ws.init("--force").returncode == 0
+    assert ws.calls().count("pnpm install --frozen-lockfile") == 2  # --force installs again
+    lock = ws.repo.root / "ui" / ".node-install.lock"
+    lock.mkdir()
+    (lock / "pid").write_text(str(os.getpid()))
+    (ws.repo.root / "ui" / "node_modules" / ".blueprint-install").unlink()
+    ws.repo.env.update(BLUEPRINT_INSTALL_WAIT="1")
+    ws.repo.write("uv.lock", "newer lock\n")
+    done = ws.init()
+    assert done.returncode == 1
+    assert str(os.getpid()) in done.stderr
+    assert ws.calls().count("pnpm install --frozen-lockfile") == 2
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_the_line_bootstrap_appends_does_not_stay_in_the_tree(ws: Workspace, status: int) -> None:
+    bootstrap = f"mkdir -p .beads/embeddeddolt; {_APPENDS}; exit {status} ;;"
+    (ws.repo.bin_dir / "bd").write_text(
+        _STUB.format(body=_TOOLS["bd"].replace("mkdir -p .beads/embeddeddolt ;;", bootstrap)),
+        encoding="utf-8",
+    )
+    ws.repo.write(".gitignore", ".beads/embeddeddolt\n")
+    ws.repo.write(".beads/config.yaml", "no-git-ops: true\n")
+    ws.repo.git("add", "-A")
+    ws.repo.git("commit", "-qm", "init")
+    done = ws.init()
+    assert done.returncode == status, done.stderr
+    assert ws.repo.git("status", "--porcelain").strip() == ""
 
 
 def test_a_node_folder_without_a_lockfile_is_left_alone(ws: Workspace) -> None:
