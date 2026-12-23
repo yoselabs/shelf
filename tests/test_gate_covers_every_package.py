@@ -51,10 +51,11 @@ def test_the_walk_found_the_packages() -> None:
 
 def test_a_folder_a_deleted_package_left_behind_is_no_suite(tmp_path: Path) -> None:
     packages = tmp_path / "packages"
-    (packages / "gone" / "tests" / "__pycache__").mkdir(parents=True)
-    (packages / "gone" / "tests" / "__pycache__" / "test_x.cpython-312.pyc").write_bytes(b"")
-    (packages / "kept" / "tests").mkdir(parents=True)
-    (packages / "kept" / "tests" / "test_x.py").write_text("", encoding="utf-8")
+    cache, kept = packages / "gone/tests/__pycache__", packages / "kept/tests"
+    cache.mkdir(parents=True)
+    (cache / "test_x.cpython-312.pyc").write_bytes(b"")
+    kept.mkdir(parents=True)
+    (kept / "test_x.py").write_text("", encoding="utf-8")
     assert _package_test_dirs(packages) == {"packages/kept/tests"}
 
 
