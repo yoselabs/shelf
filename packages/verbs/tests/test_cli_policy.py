@@ -95,7 +95,7 @@ def _text(reply: CallToolResult) -> str:
 
 def _app() -> verbs.App:
     app = verbs.App("tasks", version="1")
-    app.include(Tasks(), group="task")
+    app.include(Tasks(), group="task", description="Tasks of a repo.")
     return app
 
 

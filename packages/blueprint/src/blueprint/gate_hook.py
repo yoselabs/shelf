@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, gate_py, guard, preset, secret_scan, toolchain
+from blueprint import code_files, comment_ban, gate_py, guard, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -72,4 +72,5 @@ def run(repo: Path) -> int:
     every = set(gate_py.code(folder, code_files.PYTHON) or [])
     if python := [p for p in (posixpath.relpath(s, base) for s in staged) if p in every]:
         codes.append(_run_ruff(folder, python))
+    codes.append(comment_ban.judge(repo, sorted(staged)))
     return max(codes)

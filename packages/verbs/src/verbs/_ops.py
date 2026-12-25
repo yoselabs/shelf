@@ -48,7 +48,14 @@ def operations(tools: list[FunctionTool]) -> list[Operation]:
             cache = NOCACHE_TAG not in tool.tags
             found.append(
                 Operation(
-                    op_id, tool.name, args, _returns(hints["return"]), inspect.getdoc(fn) or "", read_only and _flat(args), group, cache
+                    op_id,
+                    tool.name,
+                    args,
+                    _returns(hints["return"]),
+                    inspect.getdoc(fn) or tool.description or "",
+                    read_only and _flat(args),
+                    group,
+                    cache,
                 )
             )
     return found

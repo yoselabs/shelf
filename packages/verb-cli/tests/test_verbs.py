@@ -106,7 +106,10 @@ def _grouped() -> GroupedCli:
     def drop(key: str, *, force: bool = False) -> str:
         return f"{key}{force}"
 
-    return GroupedCli({"ping": (None, ping), "get": ("store", get), "drop": ("store", drop)})
+    return GroupedCli(
+        {"ping": (None, ping), "get": ("store", get), "drop": ("store", drop)},
+        docs={"ping": "Ping.", "get": "Get a key.", "drop": "Drop a key."},
+    )
 
 
 def test_a_grouped_verb_is_group_then_verb_and_a_flat_one_is_alone() -> None:

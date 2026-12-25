@@ -6,6 +6,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 
 ## 0.7.0
 
+- unreleased: fixed  ⇒  the OpenAPI description of an operation is the tool's `description=` when the function has no docstring (was: empty)
 - changed: the CLI refuses an abbreviated flag (`--prev` for `--preview`) and a single-value flag given twice (shared ones too), both exit 2 (was: the abbreviation ran, the last value won, the first for a shared one); MCP and API unchanged
 - requires: `verb-cli>=0.10`
 

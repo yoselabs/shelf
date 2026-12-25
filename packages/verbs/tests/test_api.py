@@ -55,6 +55,17 @@ def calls() -> Calls:
     return Calls()
 
 
+_SAYS = {
+    "read": "Read one note, or many.",
+    "find": "Find notes.",
+    "query": "A read whose input is an object.",
+    "write": "Write a note.",
+    "locked": "Always refused.",
+    "boom": "Always a bug.",
+    "ask": "Asks the user.",
+}
+
+
 @pytest.fixture
 def server(calls: Calls) -> FastMCP:
     app = FastMCP("demo")
@@ -93,7 +104,8 @@ def server(calls: Calls) -> FastMCP:
         return Note(id="a", text="a")
 
     for fn in (read, find, query, write, locked, boom, ask):
-        app.tool(fn, output_schema=None, annotations=read_only if fn in (read, find, query) else changes)
+        hints = read_only if fn in (read, find, query) else changes
+        app.tool(fn, description=_SAYS[fn.__name__], output_schema=None, annotations=hints)
     return app
 
 

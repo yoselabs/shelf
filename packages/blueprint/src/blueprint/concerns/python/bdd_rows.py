@@ -62,6 +62,9 @@ def _on_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
+_on_python_uv.__doc__ = "the python-uv stack is detected"
+
+
 def expected(text: str) -> Counter[str]:
     wanted: Counter[str] = Counter()
     name: str | None = None

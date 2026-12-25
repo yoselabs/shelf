@@ -31,6 +31,9 @@ def _for_locked_parity(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
+_for_locked_parity.__doc__ = "the python-uv stack is detected"
+
+
 def _lock_versions(ctx: Context) -> dict[str, str]:
     raw = ctx.toml(ctx.py(uv_files.LOCK)).get("package")
     packages = raw if isinstance(raw, list) else []

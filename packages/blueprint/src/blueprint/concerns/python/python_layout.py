@@ -54,6 +54,9 @@ def _on_python(profile: Profile) -> bool:
     return bool({"python", "python-uv"} & set(profile.stacks))
 
 
+_on_python.__doc__ = "a python stack is detected"
+
+
 def _project_packages(project: PurePosixPath, folders: set[PurePosixPath], packages: set[PurePosixPath]) -> set[PurePosixPath]:
     found: set[PurePosixPath] = set()
     for folder in folders:

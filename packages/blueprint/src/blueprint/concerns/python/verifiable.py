@@ -38,6 +38,9 @@ def _uv_stack(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
+_uv_stack.__doc__ = "the python-uv stack is detected"
+
+
 def _toml(ctx: Context, name: str) -> dict[str, object]:
     return dict(ctx.toml(ctx.py(name)))
 

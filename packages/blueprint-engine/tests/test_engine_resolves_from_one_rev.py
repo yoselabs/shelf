@@ -46,12 +46,16 @@ def _hermetic_env(home: Path) -> dict[str, str]:
     }
 
 
+def _without_third_party(manifest: str) -> str:
+    return manifest.replace('    "ast-grep-cli==0.51.4",\n', "")
+
+
 def _shelf_repo(root: Path, env: dict[str, str]) -> Path:
     members = sorted(_PACKAGES.glob("*/pyproject.toml"))
     for manifest in members:
         target = root / "packages" / manifest.parent.name / "pyproject.toml"
         target.parent.mkdir(parents=True)
-        shutil.copyfile(manifest, target)
+        target.write_text(_without_third_party(manifest.read_text(encoding="utf-8")), encoding="utf-8")
     sources = "".join(f"{manifest.parent.name} = {{ workspace = true }}\n" for manifest in members)
     (root / "pyproject.toml").write_text(_SHELF_ROOT + sources, encoding="utf-8")
     _run("git", "init", "-q", cwd=root, env=env)
