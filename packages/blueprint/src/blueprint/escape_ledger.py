@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.escape_scan import Key
+    from blueprint.listing import FileListing
 
 RECORD = ".config/escapes.json"
 LOCK_COMMAND = "blueprint gate escapes --lock"
@@ -74,9 +75,9 @@ def _ceiling(repo: Path, base: str, moved: Mapping[str, str], keys: set[Key]) ->
     return {key: held.get(was, 0) for key, was in old.items()}
 
 
-def judge(repo: Path, today: date) -> Judged:
+def judge(repo: Path, today: date, files: FileListing | None = None) -> Judged:
     """Set the silencers of the working tree against the record, the record against the base. Raises ValueError when it cannot."""
-    found = escape_scan.measure(repo)
+    found = escape_scan.measure(repo, files)
     granted = approvals.granted(repo, today)
     debt = {key: n - granted.get(key, 0) for key, n in sorted(found.items()) if n > granted.get(key, 0)}
     unused = tuple(

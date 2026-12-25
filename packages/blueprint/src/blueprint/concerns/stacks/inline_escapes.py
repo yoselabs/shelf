@@ -20,7 +20,7 @@ _LOCK = f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD} (
 def judge(ctx: Context) -> Finding:
     today = ctx.today or approvals.local_today()
     try:
-        judged = escape_ledger.judge(ctx.repo, today)
+        judged = escape_ledger.judge(ctx.repo, today, ctx.listing())
     except ValueError as exc:
         return failing(str(exc), _LOCK, FixedBy.AGENT)
     if not judged.problems:

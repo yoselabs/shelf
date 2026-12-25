@@ -6,6 +6,7 @@ import subprocess
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from blueprint import listing
 from blueprint.tools.comments import comments, family
 from blueprint.tools.silencers import CANDIDATES, rules
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 # The branch every change merges into. The upstream of a pushed work branch holds the work itself, so it comes last.
 _BASES = ("origin/HEAD", "origin/main", "origin/master", "main", "master", "@{upstream}")
 _TIMEOUT = 120
+_LINK = "120000"  # git's mode for a symbolic link
 
 # `(rule, file)`
 Key = tuple[str, str]
@@ -40,7 +42,7 @@ def _counted(path: str, data: bytes) -> Counter[Key]:
     return Counter((rule, path) for rule in rules(comments(path, text)))
 
 
-def measure(repo: Path) -> Counter[Key]:
+def measure(repo: Path, files: listing.FileListing | None = None) -> Counter[Key]:
     """Every silencer in the tracked and not-ignored files of the working tree."""
     done = subprocess.run(
         ["git", "grep", "--untracked", "-a", "-l", "-z", "-i", "-E", CANDIDATES, "--", "."],
@@ -56,19 +58,17 @@ def measure(repo: Path) -> Counter[Key]:
     for name in done.stdout.decode(errors="surrogateescape").split("\0"):
         if name and (repo / name).is_file() and not (repo / name).is_symlink():
             out += _counted(name, (repo / name).read_bytes())
-    return out + _linked_documents(repo)
+    return out + _linked_documents(repo, files)
 
 
-def _linked_documents(repo: Path) -> Counter[Key]:
+def _linked_documents(repo: Path, files: listing.FileListing | None) -> Counter[Key]:
     """A linter follows a link: code kept in a document and linked under a code name is counted under that name."""
     out: Counter[Key] = Counter()
-    listed = _git(repo, "ls-files", "-z", "-s", "--", ".") or b""
-    linked = {line.partition(b"\t")[2] for line in listed.split(b"\0") if line.startswith(b"120000")}
-    linked |= set((_git(repo, "ls-files", "-z", "-o", "--exclude-standard", "--", ".") or b"").split(b"\0"))
-    for raw in sorted(linked):
-        name = raw.decode(errors="surrogateescape")
+    if files is None:
+        files = listing.parse((_git(repo, *listing.LS_FILES) or b"").decode(errors="surrogateescape"))
+    for name in sorted([p for p, mode in files.modes.items() if mode == _LINK] + list(files.untracked)):
         link = repo / name
-        if not name or not link.is_symlink() or not link.is_file():
+        if not link.is_symlink() or not link.is_file():
             continue
         data = link.read_bytes()
         start = data[:200].decode("utf-8-sig", errors="replace")  # lossy-ok: detect: only the shebang is read
