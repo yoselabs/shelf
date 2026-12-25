@@ -15,8 +15,9 @@ Five rows, each reading the repo's config and judging it against a fixed set:
   platform, because pyrefly's `--python-platform` does not apply typeshed's platform gating and mypy does (`os.getuid` on win32,
   `msvcrt.getch` on linux). Not applicable when no platforms are claimed.
 - `acyclic-siblings`: each python service package is named (exactly, or by `*` / `**`) by an import-linter `acyclic_siblings` contract;
-  one over a sub-package or a neighbour leaves its folders free to cycle. It reads the declaration; `lint-imports` refuses the cycle.
-  The finding prints the contract to add and changes nothing: the consumer's layers are its own.
+  one over a sub-package or a neighbour leaves its folders free to cycle. Every way of the tool to check less fails too
+  (`blueprint.tools.importlinter`): an exception is blueprint's own override, never the tool's. It reads the declaration;
+  `lint-imports` refuses the cycle. The finding prints the contract to add and changes nothing: the consumer's layers are its own.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, tool
 from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing, toml_table
 from blueprint.profile import load_state
+from blueprint.tools.importlinter import ACYCLIC, partial_runs, read_config
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
@@ -44,9 +46,11 @@ PYREFLY_KINDS = (
 )
 RUFF_CODES = ("B023", "B006", "RUF012", "PLW0603", "PLW2901", "A001", "F811", "ASYNC")
 AMBIENT_MODULES = ("time", "os", "socket", "random", "datetime")
-_ACYCLIC = "acyclic_siblings"
 _EVERY = frozenset({"*", "**"})
-_INI = ".importlinter"
+_AFTER = (
+    "then break the cycles `lint-imports` names; layers stay as they are. A cycle is never silenced with a setting of the tool: an "
+    "exception is an `[[override]]` of `stack.python-uv.acyclic-siblings` in .config/blueprint.toml, with the owner's yes"
+)
 _NOT_PACKAGES = frozenset({"tests", "test", "docs", "scripts"})
 _PYTHON = frozenset({"python", "python-uv"})
 
@@ -185,22 +189,6 @@ def platform_typecheck(ctx: Context) -> Finding:
     )
 
 
-def _ancestors(ctx: Context, folder: str) -> tuple[str, set[str]] | None:
-    """`(config file, every ancestor of its acyclic_siblings contracts)` of the service in `folder` ("" is the root); None without
-    an import-linter config."""
-    if (text := ctx.read(f"{folder}{_INI}")) is not None:
-        parser = configparser.ConfigParser(interpolation=None)
-        parser.read_string(text)
-        named = {a for s in parser.sections() if parser[s].get("type") == _ACYCLIC for a in parser[s].get("ancestors", "").split()}
-        return f"{folder}{_INI}", named
-    linter = toml_table(ctx.toml(f"{folder}pyproject.toml"), "tool", "importlinter")
-    if not linter:
-        return None
-    contracts = [c for c in as_tables(linter.get("contracts")) if c.get("type") == _ACYCLIC]
-    listed = [c.get("ancestors") for c in contracts]
-    return f"{folder}pyproject.toml", {str(a) for held in listed if isinstance(held, list) for a in held}
-
-
 def _packages(ctx: Context, folder: str) -> list[str]:
     """The service's import packages: those under `src/`, else those beside its pyproject.toml."""
     base = ctx.repo / folder
@@ -210,7 +198,7 @@ def _packages(ctx: Context, folder: str) -> list[str]:
 
 def _contract(packages: list[str]) -> str:
     listed = ", ".join(f'"{p}"' for p in packages)
-    return f'[[tool.importlinter.contracts]]\nname = "no import cycles between siblings"\ntype = "{_ACYCLIC}"\nancestors = [{listed}]\n'
+    return f'[[tool.importlinter.contracts]]\nname = "no import cycles between siblings"\ntype = "{ACYCLIC}"\nancestors = [{listed}]\n'
 
 
 def _service_folders(ctx: Context) -> list[str]:
@@ -228,22 +216,37 @@ def _service_folders(ctx: Context) -> list[str]:
     layer="stack",
 )
 def acyclic_siblings(ctx: Context) -> Finding:
-    """Every package of every python service with an import-linter config is an ancestor of an `acyclic_siblings` contract."""
+    """Every package of every python service with an import-linter config is fully read by an `acyclic_siblings` contract."""
     gaps: list[str] = []
     fixes: list[str] = []
     covered: list[str] = []
     for folder in _service_folders(ctx):
-        if (read := _ancestors(ctx, folder)) is None or not (packages := _packages(ctx, folder)):
+        try:
+            config = read_config(ctx.read, ctx.toml, folder)
+        except configparser.Error as error:
+            where = f"{folder}setup.cfg or {folder}.importlinter"
+            gaps.append(f"`lint-imports` cannot read its config, {where}: {' '.join(str(error).split())}")
+            fixes.append(f"repair the ini file in {where}")
             continue
-        config, named = read
-        missing: list[str] = [] if named & _EVERY else [p for p in packages if p not in named]
-        if not missing:
-            covered += packages
+        if config is None or not (packages := _packages(ctx, folder)):
             continue
-        gaps.append(f"no `{_ACYCLIC}` contract in {config} covers {', '.join(missing)}")
-        fixes.append(f"add to {config}:\n{_contract(missing)}")
+        named = config.ancestors
+        claimed = [p for p in packages if named & _EVERY or p in named]
+        if missing := [p for p in packages if p not in claimed]:
+            gaps.append(f"no `{ACYCLIC}` contract in {config.file} covers {', '.join(missing)}")
+            fixes.append(f"add to {config.file}:\n{_contract(missing)}")
+        if unread := [p for p in claimed if p not in config.roots]:
+            gaps.append(f"{config.file}: {', '.join(unread)} is no `root_package`, so the `{ACYCLIC}` contract never reads it")
+            fixes.append(f"name {', '.join(unread)} in `root_packages` of {config.file}")
+        if narrowings := config.narrowings():
+            gaps.append(f"{config.file} narrows the `{ACYCLIC}` contract: {', '.join(narrowings)}")
+            fixes.append(f"remove from {config.file}: {', '.join(narrowings)}")
+        covered += claimed
+    if covered and (partial := partial_runs(stack.gate_text(ctx))):
+        gaps.append(f"the gate runs only a chosen part of the contracts: `lint-imports` with {', '.join(partial)}")
+        fixes.append("run `lint-imports` with no contract or config argument")
     if gaps:
-        return failing("; ".join(gaps), "\n".join([*fixes, "then break the cycles `lint-imports` names; layers stay as they are"]))
+        return failing("; ".join(gaps), "\n".join([*fixes, _AFTER]))
     if covered:
-        return passing(f"an `{_ACYCLIC}` contract names {', '.join(covered)}")
+        return passing(f"an `{ACYCLIC}` contract names {', '.join(covered)}")
     return not_applicable("no python service package with an import-linter config (the architecture row judges that)")
