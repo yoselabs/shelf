@@ -331,7 +331,7 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
 def test_a_shell_stack_adds_the_scripts_default(repo: Repo) -> None:
     _python_and_shell(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
-    assert table["scripts"] == ["*.sh", "*.bash", "*.bats", "*.zsh", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init"]
+    assert table["scripts"] == ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init"]
 
 
 def test_every_wide_default_says_why_in_a_known_kind(repo: Repo) -> None:

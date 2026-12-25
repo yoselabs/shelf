@@ -9,7 +9,7 @@ test = ["*"]
 typecheck = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
-scripts = ["*.sh", "*.bash", "*.bats", "*.zsh", "*.ksh", "*.shellcheckrc"]
+scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc"]
 js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*"]
 # stdlib-shadow reads every Python file (and the package folders their `__init__.py` make) and the repo's allowlist; dep-audit reads the
 # lock, the manifests that decide what it holds, and the repo's dated exceptions (it asks the advisory service, so it also runs on `check-all`).

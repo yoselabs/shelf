@@ -104,7 +104,7 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
 
 def _unsuffixed_shell(repo: Path) -> list[str]:
     """The shell files no `*.sh` glob names, the workspace script this render writes included before it exists."""
-    ends = (".sh", ".bash", ".bats", ".zsh", ".ksh")
+    ends = (".sh", ".bash", ".bats", ".ksh")
     found = {f for f in code_files.listed(repo, code_files.SHELL) or () if not f.endswith(ends)}
     if workspace_init.wanted(repo, _python_folder(repo)):
         found.add(workspace_init.PATH)

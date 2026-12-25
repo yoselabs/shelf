@@ -53,6 +53,13 @@ def test_the_less_common_endings_are_code_too(repo: Repo, path: str) -> None:
     assert _row(repo)[0].value == "failing"
 
 
+@pytest.mark.parametrize(("path", "text"), [("a/x.zsh", "echo\n"), ("a/run", "#!/usr/bin/env zsh\necho\n")])
+def test_zsh_which_no_linter_reads_is_an_unknown_interpreter(repo: Repo, path: str, text: str) -> None:
+    repo.write(path, text)
+    assert code_files.listed(repo.root, "shell") == []
+    assert _row(repo)[0].value == "failing"
+
+
 def test_an_executable_with_a_shebang_is_code_whatever_its_ending(repo: Repo) -> None:
     repo.write_executable("a/run.command", "#!/usr/bin/env bash\necho\n")
     assert code_files.listed(repo.root, "shell") == ["a/run.command"]

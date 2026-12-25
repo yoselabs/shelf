@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- **Gate-breaking on upgrade.** New row `gate.code-owned`: every code file (a code ending, or no ending and a shebang; hidden folders included) sits in a `[[module]]` of its language. Modules may now be `stack = "shell"`, need no project file, and one folder may hold one per language. The only way out is an owner's `[[override]] id = "gate.code-owned"` with a scope and an expiry.
+- **Code is:** `.py .pyi .pyw .sh .bash .bats .ksh .js .mjs .cjs .jsx .ts .tsx .mts .cts .zsh`, or a shebang with no ending or the executable bit. zsh and unknown interpreters fail `gate.code-owned`: no linter reads them.
+- **Every python repo gets the `scripts` (shellcheck) step:** the rendered `workspace-init` is shell.
+- **`<folder>/mod.just` is demanded** only of a node project or a module that renders recipes.
+
+- **Gate-breaking on upgrade.** New row `gate.code-owned`: every code file (the list above; hidden folders included) sits in a `[[module]]` of its language. Modules may now be `stack = "shell"`, need no project file, and one folder may hold one per language. The only way out is an owner's `[[override]] id = "gate.code-owned"` with a scope and an expiry.
 - **Gate-breaking on upgrade.** ruff, codespell, pyrefly, shellcheck and the commit hook are given every code file by name (`blueprint gate lint|typecheck|shellcheck`), so no `project-includes`, `exclude` or hidden folder hides one. `[gate] lint-paths` is gone and `gate.lint-paths-cover-python` with it. The `scripts` step is rendered wherever a shell file is tracked.
 - **Gate-breaking on upgrade.** New step `js-lint`: Biome over the JavaScript and TypeScript the node module's own recipes do not read. It needs `biome` pinned in `.config/mise.toml`.
 

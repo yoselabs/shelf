@@ -7,7 +7,7 @@ prek = "0.6.1"
 conftest = "0.71.1"
 shellcheck = "0.12.0"
 # Loose JavaScript (the gate's `js-lint` step).
-"github:biomejs/biome" = { version = "2.6.8", version_prefix = "@biomejs/biome@" }
+"github:biomejs/biome" = { version = "2.6.8", bin = "biome", version_prefix = "@biomejs/biome@" }
 gitleaks = "8.30.1"
 # Agents search with rg and bulk-edit with ast-grep (docs/agents/editing.md): pinned so none hunts for a binary on disk.
 ripgrep = "16.0.0"
