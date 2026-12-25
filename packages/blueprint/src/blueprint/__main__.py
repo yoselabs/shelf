@@ -31,8 +31,11 @@ from blueprint import (
     friction_bead,
     gate_fix,
     gate_hook,
+    gate_js,
     gate_py,
+    gate_shell,
     gate_test,
+    gate_types,
     guard,
     mise_trust,
     preset,
@@ -224,6 +227,18 @@ def _spell(args: argparse.Namespace) -> int:
     return gate_py.spell_changed(repo) if args.changed else gate_py.spell(repo)
 
 
+def _typecheck(args: argparse.Namespace) -> int:
+    return gate_types.typecheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
+
+
+def _shellcheck(args: argparse.Namespace) -> int:
+    return gate_shell.shellcheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
+
+
+def _js_lint(args: argparse.Namespace) -> int:
+    return gate_js.js_lint(args.repo.expanduser().resolve(), whole=args.scope == "all")
+
+
 def _format(args: argparse.Namespace) -> int:
     return gate_py.format_(args.repo.expanduser().resolve())
 
@@ -258,6 +273,9 @@ _GATE_STEPS = {
     "test": _test_changed,
     "lint": _lint,
     "spell": _spell,
+    "typecheck": _typecheck,
+    "shellcheck": _shellcheck,
+    "js-lint": _js_lint,
     "format": _format,
     "fix": _fix,
     "test-all": _test_all,

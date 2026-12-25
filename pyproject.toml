@@ -150,8 +150,6 @@ cache-dir = ".cache/ruff"
 target-version = "py311"
 line-length = 140
 output-format = "concise"
-# Eval fixtures are inputs the evals judge, deliberately not clean code: no linter reads them (gate.lint-paths-cover-python honours this).
-extend-exclude = ["evals/*/*/fixture"]
 
 [tool.ruff.lint]
 # PLW1514 (unspecified-encoding) is a preview rule: `explicit-preview-rules` turns on only the preview
@@ -1259,9 +1257,8 @@ exclude_lines = [
 # The shelf's gate differs from the rendered python steps in data only (blueprint gate_py, ADR 0033).
 [tool.blueprint.gate]
 release-gate = true
-lint-paths = ["packages", "tests", "tools", "conftest.py"]
 spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
-steps = ["scripts", "tag-check", "arch-scans"]
+steps = ["tag-check", "arch-scans"]
 # `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).
 preflight = ["arch-scans"]
 
@@ -1402,6 +1399,7 @@ repo-tests = "tests"
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
 "test_skill_fitness.py" = ["catalog/*", "evals/*", "skills/*", ".claude-plugin/*"]
 "test_hermetic_git_env.py" = ["conftest.py"]
+"test_hermetic_mise_env.py" = ["conftest.py"]
 "test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_release_blueprint.py" = ["catalog/*", "packages/*", "tools/*"]
 "test_release_inventory_is_current.py" = ["packages/*", "tools/*"]

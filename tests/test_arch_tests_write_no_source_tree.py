@@ -172,6 +172,7 @@ _ALLOWED = {
     **rows(
         "kept: the child loads `conftest.py` from the repo root as its cwd; the only thing it writes is its argument, under tmp_path",
         ("tests/test_hermetic_git_env.py", 1),
+        ("tests/test_hermetic_mise_env.py", 1),
     ),
 }
 

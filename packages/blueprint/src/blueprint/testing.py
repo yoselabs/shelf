@@ -12,6 +12,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from blueprint.tools.mise import NO_AUTO_INSTALL
+
 
 def run_cli(argv: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     """`blueprint <argv>` in this process, as a CompletedProcess: no interpreter start and no package import per call.
@@ -68,6 +70,10 @@ class Repo:
             # `stack.pytest-temp-base` walks `pytest-of-<user>` under the temp dir: the developer's own holds tens of thousands of
             # files (~2 s a walk, and ~20 s under load: shelf-d4qu), so a test reads an empty one of its own.
             "TMPDIR": str(bin_dir.parent / "tmp"),
+            # A test installs nothing with the developer's mise and writes no shim of theirs (tools/mise.py).
+            **NO_AUTO_INSTALL,
+            "MISE_OFFLINE": "1",
+            "MISE_SHIMS_DIR": str(bin_dir.parent / "shims"),
         }
         self.env.pop("DOTNET_ROOT", None)  # the developer's own install is not a fixture
         self.env.pop("BLUEPRINT_TIMEOUT", None)  # the developer's own raised timeout would change what a test's tool call may take

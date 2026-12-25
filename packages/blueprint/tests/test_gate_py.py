@@ -5,7 +5,6 @@ from __future__ import annotations
 import subprocess
 import tomllib
 from fnmatch import fnmatchcase
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,7 +22,6 @@ name = "x"
 
 [tool.blueprint.gate]
 release-gate = true
-lint-paths = ["src", "tests"]
 spell-paths = ["src", "README.md"]
 steps = ["arch", "tag-check"]
 
@@ -46,8 +44,8 @@ def _repo(repo: Repo) -> None:
 def test_the_repos_extra_steps_join_check_and_their_whole_form_joins_check_all(repo: Repo) -> None:
     _repo(repo)
     base = render.parts(repo.root)[".config/blueprint/base.just"]
-    assert '"test" "stdlib-shadow" "dep-audit" "arch" "tag-check")' in base
-    assert '"test-all" "stdlib-shadow" "dep-audit" "arch" "tag-check")' in base
+    assert '"test" "stdlib-shadow" "dep-audit" "scripts" "arch" "tag-check")' in base
+    assert '"test-all" "stdlib-shadow" "dep-audit" "scripts-all" "arch" "tag-check")' in base
     assert '"lint-changed"' in base
     assert '"lint" "typecheck-all" "deps-all"' in base  # the release gate runs the whole form of the changed-only steps
 
@@ -61,15 +59,10 @@ def test_deps_checks_the_packages_the_change_reaches_and_deps_all_every_package(
     assert 'deps-all: (deps "all")' in python
 
 
-def test_typecheck_checks_the_packages_the_change_reaches_and_typecheck_all_the_whole_project(repo: Repo) -> None:
+def test_typecheck_is_the_engine_command_and_typecheck_all_the_whole_project(repo: Repo) -> None:
     _repo(repo)
     python = render.parts(repo.root)[".config/blueprint/python.just"]
-    recipe = python.split("\ntypecheck scope=")[1].split("\n\n")[0]
-    assert "gate_runner_python packages" in recipe  # the reached packages; the adapter absent -> every package
-    assert "pkgs=$every" in recipe
-    assert "uv run pyrefly check\n" in recipe  # every package reached (or no packages folder): pyrefly's own project mode, tools included
-    assert "pyrefly check packages/" not in recipe  # the scoped form passes directories through xargs, never a hand-listed path
-    assert "xargs uv run pyrefly check" in recipe
+    assert "uv run blueprint gate typecheck --scope '{{ scope }}'" in python
     assert 'typecheck-all: (typecheck "all")' in python
 
 
@@ -86,15 +79,6 @@ def test_only_an_explicit_boolean_enables_the_release_gate(repo: Repo, setting: 
     assert gate_py.release_gate(repo.root) is (setting == "release-gate = true")
 
 
-def test_lint_reads_only_the_declared_paths(repo: Repo) -> None:
-    _repo(repo)
-    repo.write("src/bad.py", "import os\n")
-    repo.write("scripts/outside.py", "import os\n")
-    assert gate_py.lint(repo.root) == 1  # src/bad.py: unused import, found
-    (repo.root / "src" / "bad.py").unlink()
-    assert gate_py.lint(repo.root) == 0  # scripts/ is not a declared path
-
-
 def test_the_python_fenced_in_a_document_is_neither_checked_nor_formatted(repo: Repo) -> None:
     _repo(repo)
     snippet = "# t\n\n```python\nx=  1\n```\n"
@@ -108,13 +92,14 @@ def test_the_python_fenced_in_a_document_is_neither_checked_nor_formatted(repo: 
 def test_lint_runs_all_tools_and_preserves_first_failure(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, codes: tuple[int, int, int], expected: int
 ) -> None:
+    _repo(repo)
     calls: list[list[str]] = []
 
-    def lint_process(command: list[str], **kwargs: object) -> SimpleNamespace:
+    def lint_process(command: list[str], _repo: Path) -> int:
         calls.append(command)
-        return SimpleNamespace(returncode=codes[len(calls) - 1])
+        return codes[len(calls) - 1]
 
-    monkeypatch.setattr(gate_py.subprocess, "run", lint_process)
+    monkeypatch.setattr(gate_py, "_call", lint_process)
     assert gate_py.lint(repo.root) == expected
     assert len(calls) == 3  # ruff check, ruff format, codespell: all run, the first failure is the answer
 
@@ -139,7 +124,6 @@ _OUT = """\
 name = "x"
 
 [tool.blueprint.gate]
-lint-paths = ["src", "../tools"]
 spell-paths = [".."]
 """
 
@@ -165,8 +149,8 @@ def test_a_path_that_leaves_the_stack_folder_selects_tracked_and_untracked_chang
     repo.write("tools/t.py", "x = 2\n")
     repo.write("tools/new.py", "y = 1\n")
     repo.write("elsewhere/e.py", "z = 1\n")
-    found = gate_py.changed(backend, gate_py.lint_globs(backend), gate_py.LINT_CONFIGS, scope="changed")
-    assert sorted(found or []) == ["../tools/new.py", "../tools/t.py"]
+    found = gate_py.changed(backend, [gate_py.everywhere(backend)], gate_py.LINT_CONFIGS, scope="changed")
+    assert sorted(found or []) == ["../elsewhere/e.py", "../tools/new.py", "../tools/t.py"]
 
 
 @pytest.mark.parametrize("form", ["lint_changed", "spell_changed"])
@@ -220,7 +204,7 @@ def test_a_lint_path_spelled_any_way_matches_the_files_it_names(repo: Repo, spel
     import fnmatch  # noqa: PLC0415
 
     (repo.root / "src").mkdir(exist_ok=True)
-    globs = gate_py._globs(repo.root, [spelling], ".py")
+    globs = gate_py._globs(repo.root, [spelling])
     wanted = "a.py" if spelling in {".", "./"} else "src/a.py"
     assert any(fnmatch.fnmatchcase(wanted, g) for g in globs)
     assert not any(fnmatch.fnmatchcase("other/a.py", g) for g in globs) or spelling in {".", "./"}

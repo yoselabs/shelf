@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Fix: asking a tool its version installs nothing.** An audit or `apply` probe through a mise shim over an uninstalled pin downloaded it and rewrote every shim. Probes now run with mise's auto-install off, `apply` asks in the repo being pinned, and pins biome as `github:biomejs/biome`.
+
+- **Code is:** `.py .pyi .pyw .sh .bash .bats .ksh .js .mjs .cjs .jsx .ts .tsx .mts .cts .zsh`, or a shebang with no ending or the executable bit. zsh and unknown interpreters fail `gate.code-owned`: no linter reads them.
+- **Every python repo gets the `scripts` (shellcheck) step:** the rendered `workspace-init` is shell.
+- **`<folder>/mod.just` is demanded** only of a node project or a module that renders recipes.
+
+- **Gate-breaking on upgrade.** New row `gate.code-owned`: every code file (the list above; hidden folders included) sits in a `[[module]]` of its language. Modules may now be `stack = "shell"`, need no project file, and one folder may hold one per language. The only way out is an owner's `[[override]] id = "gate.code-owned"` with a scope and an expiry.
+- **Gate-breaking on upgrade.** ruff, codespell, pyrefly, shellcheck and the commit hook are given every code file by name (`blueprint gate lint|typecheck|shellcheck`), so no `project-includes`, `exclude` or hidden folder hides one. `[gate] lint-paths` is gone and `gate.lint-paths-cover-python` with it. The `scripts` step is rendered wherever a shell file is tracked.
+- **Gate-breaking on upgrade.** New step `js-lint`: Biome over the JavaScript and TypeScript the node module's own recipes do not read. It needs `biome` pinned in `.config/mise.toml`.
+
 - Documents are not code: the lint and format steps pass `--extend-exclude *.md` to ruff format, and `stack.hidden-files` lists a python tool's exclusion only when it reaches a Python file. A repo's `format.exclude = ["*.md"]` and its allow entry can go; an entry that hides no Python now fails as stale.
 - New row `stack.python.package-folders`: every folder of a root package that holds Python needs an `__init__.py`, because import-linter and coverage skip a folder without one. A root package is one import-linter names, or one a project ships (`src/<name>/`, or a package beside its pyproject.toml; uv workspace members included). No folder name skips a project: a sample project under `tests/`, `fixtures/` or `evals/` is judged too. A repo with a bare folder turns red on upgrade: add the file, or record one `[[override]]` per folder (`scope = "<folder>"`) with the owner's yes. Adding it puts the folder under the import contracts and the coverage floor, which may then report breaks that were there all along.
 - Fix: a `lint-paths` / `spell-paths` entry that leaves the stack folder (`../tools`, `..`) matched no changed file, so `just check` printed `skipped` and passed, and a change only there did not start the lint step. Upgrading re-renders `step-inputs.toml`; code outside the folder is now linted, and may be red.

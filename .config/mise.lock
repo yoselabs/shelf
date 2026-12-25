@@ -2162,6 +2162,55 @@ checksum = "sha256:9d8e7a2db860da3f362284650b447a96688b834bdb3122707b04bae512a1a
 url = "https://conda.anaconda.org/conda-forge/linux-64/zstd-1.6.0-h5c3369b_0.conda"
 checksum = "sha256:9be09472e95d66a2785b4cea74e7705b3da1e31202d5fcf6127aaa4d8557eb61"
 
+[[tools."github:biomejs/biome"]]
+version = "2.6.8"
+backend = "github:biomejs/biome"
+
+[tools."github:biomejs/biome".options]
+version_prefix = "@biomejs/biome@"
+
+[tools."github:biomejs/biome"."platforms.linux-arm64"]
+checksum = "sha256:3e5b3bf3ff21c4beecfef424fd429d6937c5e04fe5d332ad69d45806349ce20c"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-linux-arm64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278596"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.linux-arm64-musl"]
+checksum = "sha256:d0bffa012f42384fcd91bace89955724b6b29c4520d15d84d74caba76724afc5"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-linux-arm64-musl"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278582"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.linux-x64"]
+checksum = "sha256:fc1cb7c6664d6fa315144f58bd03096ee5d035e641538840a80262d59203d5dd"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-linux-x64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278589"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.linux-x64-musl"]
+checksum = "sha256:babd16e0725f9c1bc55fa090c11cacd248c29026f61b7fceb7f3d2177313c822"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-linux-x64-musl"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278584"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.macos-arm64"]
+checksum = "sha256:16c2a522889a679768bafe463523aded030c51f17004cf5c579750422443fcc4"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-darwin-arm64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278580"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.macos-x64"]
+checksum = "sha256:81fe7e521e010117fe6ef85f96ec4609e316059e630850084ac49a2e5a7b665a"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-darwin-x64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278581"
+provenance = "github-attestations"
+
+[tools."github:biomejs/biome"."platforms.windows-x64"]
+checksum = "sha256:4328e7468693a259474b8d6810899fafa4af3ef7ceec446d1b98553c8f7b3ace"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.8/biome-win32-x64.exe"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/751278595"
+provenance = "github-attestations"
+
 [[tools.ast-grep]]
 version = "0.51.3"
 backend = "aqua:ast-grep/ast-grep"

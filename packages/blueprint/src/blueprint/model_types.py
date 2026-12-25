@@ -19,6 +19,7 @@ from blueprint import listing as listing_mod
 from blueprint import reads
 from blueprint.config import SettingsConfig
 from blueprint.exemption import ExceptionRecord, Shape
+from blueprint.model_walk import listed_once
 from blueprint.tools import mise as mise_tool
 
 # Files that moved to `.config/` (ADR 0035): read there first, at the root second, while repos on older pins move.
@@ -307,7 +308,7 @@ class Context:
         """`run` without the cache: a command whose answer changes during the run (a clone, a load reading)."""
         reads.everything()
         timeout = max(timeout, float(self.env.get("BLUEPRINT_TIMEOUT", timeout)))
-        env = without_git_location(env or self.env)
+        env = {**without_git_location(env or self.env), **mise_tool.NO_AUTO_INSTALL}
         exe = shutil.which(argv[0], path=env.get("PATH"))
         if exe is None:
             return None
@@ -341,10 +342,13 @@ class Context:
         reads.everything()  # a cached listing still means this check read the whole tree
         key = "listing"
         if key not in self.memo:
-            out = self.git(*listing_mod.LS_FILES)
-            self.memo[key] = None if out is None else listing_mod.parse(out)
+            self.memo[key] = listed_once(self.repo, self._ask_listing)
         found = self.memo[key]
         return found if isinstance(found, listing_mod.FileListing) else None
+
+    def _ask_listing(self) -> listing_mod.FileListing | None:
+        out = self.git(*listing_mod.LS_FILES)
+        return None if out is None else listing_mod.parse(out)
 
     def git(self, *args: str) -> str | None:
         """stdout of a read-only git command, or None when it failed. Asked once per run: the repo does not change while a run reads it."""

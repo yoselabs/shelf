@@ -30,7 +30,7 @@ PYPROJECT = """[project]
 name = "x"
 
 [tool.blueprint.gate]
-lint-paths = ["src"]
+spell-paths = ["src"]
 steps = ["arch"]
 
 [[tool.blueprint.gate.generated]]
@@ -74,7 +74,7 @@ def test_a_config_using_only_known_keys_has_no_problem(tmp_path: Path) -> None:
         (STATE + "not_a_setting = 2\n", PYPROJECT, ".config/blueprint.toml: `agents.not_a_setting`"),
         (STATE.replace("[settings]\n", "[settings]\nnot_a_setting = 2\n"), PYPROJECT, ".config/blueprint.toml: `settings.not_a_setting`"),
         (STATE.replace('decided_by = "owner"', 'decided_by = "owner"\nwhy = "x"'), PYPROJECT, ".config/blueprint.toml: `override[1].why`"),
-        (STATE, PYPROJECT.replace("lint-paths", "lint-path"), "pyproject.toml: `tool.blueprint.gate.lint-path`"),
+        (STATE, PYPROJECT.replace("spell-paths", "spell-path"), "pyproject.toml: `tool.blueprint.gate.spell-path`"),
         (STATE, PYPROJECT + "[tool.blueprint.bogus]\nx = 1\n", "pyproject.toml: `tool.blueprint.bogus`"),
         (
             STATE,
@@ -107,7 +107,7 @@ def test_the_audit_fails_on_an_unknown_key(tmp_path: Path) -> None:
 def test_the_typed_tables_hold_the_values_the_readers_use(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     tool, _ = config.tool(root)
-    assert tool.gate.lint_paths == ("src",)
+    assert tool.gate.spell_paths == ("src",)
     assert tool.gate.steps == ("arch",)
     assert [g.name for g in tool.gate.generated] == ["schema"]
     assert tool.test.floor == 80

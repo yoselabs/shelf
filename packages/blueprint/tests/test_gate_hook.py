@@ -72,13 +72,6 @@ def test_preset_is_judged_only_when_pyproject_is_staged(repo: Repo) -> None:
     assert _hook(repo).returncode == 0
 
 
-def test_ruff_reads_only_the_declared_lint_paths(repo: Repo) -> None:
-    _stage(repo, "pyproject.toml", _PYPROJECT + '\n[tool.blueprint.gate]\nlint-paths = ["src"]\n')
-    _stage(repo, "scratch/a.py", "import os\n")
-    result = _hook(repo)
-    assert "scratch" not in result.stderr + result.stdout
-
-
 def test_the_worst_exit_code_wins_and_every_check_still_reports(repo: Repo) -> None:
     _stage(repo, "pyproject.toml", _LOCAL_SOURCE)
     _stage(repo, "a.py", "import os\n")

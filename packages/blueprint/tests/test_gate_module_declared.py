@@ -50,7 +50,7 @@ def test_a_module_with_no_path_an_unknown_stack_or_a_twin_is_a_typed_problem(rep
     repo.write(
         CONFIG,
         '[[module]]\nstack = "node"\n\n[[module]]\npath = "a"\nstack = "cobol"\n\n[[module]]\npath = "../x"\nstack = "node"\n\n'
-        '[[module]]\npath = "b"\nstack = "node"\n\n[[module]]\npath = "b"\nstack = "python"\n',
+        '[[module]]\npath = "b"\nstack = "node"\n\n[[module]]\npath = "b"\nstack = "node"\n',
     )
     problems = " | ".join(load_state(repo.root).problems)
     for text in ("needs a path", "stack 'cobol'", "inside the repo", "'b' is declared twice"):

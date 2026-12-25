@@ -11,7 +11,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, toolchain
+from blueprint import code_files, gate_py, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +24,7 @@ def _digests(repo: Path, files: list[str]) -> dict[str, str]:
 
 
 def _ruff_pass(repo: Path, verb: list[str], files: list[str]) -> int:
-    cmd = [*toolchain.for_stack("python").argv("ruff", repo), *verb, "--force-exclude", *files]
+    cmd = [*toolchain.for_stack("python").argv("ruff", repo), *verb, "--no-force-exclude", *files]
     return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
 
 
@@ -39,7 +39,9 @@ def fix(repo: Path) -> int:
     if not _has_base(repo):
         sys.stdout.write("fix: no upstream branch to diff against (set one), so every file would count; nothing touched\n")
         return 1
-    files = gate_py.changed(repo, gate_py.lint_globs(repo), (), scope="changed")
+    code = gate_py.code(repo, code_files.PYTHON)
+    picked = gate_py.changed(repo, [gate_py.everywhere(repo)], (), scope="changed")
+    files = None if code is None or picked is None else [f for f in code if f in set(picked)]
     if files is None:
         sys.stdout.write("fix: cannot tell which files changed; nothing touched\n")
         return 1

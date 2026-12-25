@@ -7,6 +7,7 @@ from blueprint.concerns.gate import (
     gate_audit_leftovers,
     gate_check_managed,
     gate_clone,
+    gate_code_owned,
     gate_command,
     gate_git,
     gate_guards,
@@ -15,7 +16,6 @@ from blueprint.concerns.gate import (
     gate_just_fmt,
     gate_just_quoting,
     gate_lfs,
-    gate_lint_paths,
     gate_minimum_version,
     gate_module_declared,
     gate_module_snippets,
@@ -96,9 +96,6 @@ check(
     "gate.recipe-shadowing",
     "the justfile redefines no recipe blueprint renders unless an [[override]] declares why (a shadowed step is unchecked)",
 )(gate_recipes.shadowing)
-check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], when set, covers every tracked .py file")(
-    gate_lint_paths.lint_paths_cover
-)
 check("gate.one-test-run", "the suite runs in the rendered `test` step only: a pytest under `check-extra` runs it twice")(
     gate_one_test_run.one_test_run
 )
@@ -121,9 +118,10 @@ check(
 check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
     gate_shellcheck.shellcheck
 )
+check("gate.code-owned", "every code file belongs to a [[module]], hidden folders included")(gate_code_owned.code_owned)
 check(
     "gate.module-declared",
-    "every code folder below the root is a declared [[module]] named by its folder, with its folder and its own mod.just",
+    "every code folder below the root is a declared [[module]] named by its folder, with its folder and the mod.just its recipes need",
 )(gate_module_declared.module_declared)
 check(
     "gate.module-snippets",

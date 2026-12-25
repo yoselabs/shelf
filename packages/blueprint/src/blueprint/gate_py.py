@@ -3,9 +3,11 @@
 What a repo may differ in is data, never a replacement recipe (ADR 0033): `[gate]` in `.config/blueprint.toml`, or in `pyproject.toml`:
 
     [tool.blueprint.gate]
-    lint-paths = ["packages", "tests", "tools", "conftest.py"]   # what ruff reads; default: the repo root
-    spell-paths = ["packages", "docs", "README.md"]               # what codespell reads; default: its own default
+    spell-paths = ["packages", "docs", "README.md"]               # the documents codespell reads; default: its own default
     steps = ["arch", "tag-check"]                                  # more steps after the rendered ones (recipes the repo defines)
+
+ruff reads every code file of `blueprint.code_files`, passed by name, so no folder and no exclude of its own hides one (shelf-qoh5.2);
+codespell reads them all too, beside the `spell-paths`.
 
 `--changed` (the per-commit gate) lints only the files changed against the base through `gate_runner changed`: a changed config file, or no
 base, selects everything. `test-all` is `blueprint gate test` over every suite (`gate_test`): one runner, one queue for the test slot.
@@ -20,7 +22,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import config, toolchain
+from blueprint import code_files, config, toolchain
 from blueprint.gate_step import Limits, Step
 from blueprint.model import toml_table
 from blueprint.tools import codespell as codespell_tool
@@ -35,6 +37,8 @@ _STEP_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _TIMEOUT = 3600.0  # seconds one tool may take
 # ruff 0.17 also formats the Python fenced in Markdown; no interpreter loads a document, so no step judges one.
 _NO_DOCUMENTS = ("--extend-exclude", "*.md")
+# Every file is named, so an exclude of ruff's own must not drop one: the owner's exception is the only way out.
+_EVERY_NAMED = ("--no-force-exclude",)
 
 
 def manifest(repo: Path) -> Path:
@@ -60,11 +64,6 @@ def gate(repo: Path) -> config.GateConfig:
 def spell_paths(repo: Path) -> list[str]:
     """The `spell-paths` of the Python stack in `repo` (relative to its folder, where the recipe runs codespell)."""
     return list(gate(repo).spell_paths)
-
-
-def lint_paths(repo: Path) -> list[str]:
-    """The `lint-paths` of the Python stack in `repo` (relative to its folder, where the recipe runs ruff)."""
-    return list(gate(repo).lint_paths)
 
 
 def extra_steps(repo: Path) -> tuple[str, ...]:
@@ -127,32 +126,20 @@ def norm(path: str) -> str:
 
 
 def under(path: str, roots: list[str]) -> bool:
-    """Whether `path` is inside a `lint-paths` entry (a folder holds what is below it, a file is itself); no entries means the whole repo.
-
-    The one reading shared by `lint-changed`'s globs, the commit hook and the `gate.lint-paths-cover-python` row.
-    """
+    """Whether `path` is inside one of `roots` (a folder holds what is below it, a file is itself); no entries means the whole repo."""
     if not roots:
         return True
     return any(not r or path == r or path.startswith(f"{r}/") for r in map(norm, roots))
 
 
-def _globs(repo: Path, paths: list[str], suffix: str) -> list[str]:
-    """`gate_runner changed` patterns for `paths`: a folder is everything below it (with `suffix`), a file is itself."""
+def _globs(repo: Path, paths: list[str]) -> list[str]:
+    """`gate_runner changed` patterns for `paths`: a folder is everything below it, a file is itself."""
     if not paths:
-        return [f"*{suffix}"]
-    globs = []
-    for raw in paths:
-        p = norm(raw)
-        globs.append(f"{p}/*{suffix}" if p and (repo / p).is_dir() else p or f"*{suffix}")
-    return globs
+        return ["*"]
+    return [f"{p}/*" if p and (repo / p).is_dir() else p or "*" for p in map(norm, paths)]
 
 
-def lint_globs(repo: Path) -> list[str]:
-    """`gate_runner changed` patterns for the Python files under the declared `lint-paths`."""
-    return _globs(repo, lint_paths(repo), ".py")
-
-
-def _anchor(repo: Path) -> tuple[Path, str]:
+def anchor(repo: Path) -> tuple[Path, str]:
     """The git top level `repo` sits in, and `repo`'s folder below it as a prefix (`backend/`; empty at the top).
 
     `gate_runner changed` reports git-root paths for tracked changes and folder-relative ones for untracked files, so a folder below the
@@ -167,18 +154,26 @@ def _anchor(repo: Path) -> tuple[Path, str]:
     return (top, "") if top == here or top not in here.parents else (top, f"{here.relative_to(top).as_posix()}/")
 
 
-def outside_globs(folder: Path, prefix: str) -> list[str]:
-    """Repo-root globs for the `lint-paths` and `spell-paths` of the stack in `folder` (`prefix`: `backend/`) that leave it (`../tools`)."""
-    if not prefix:
-        return []
-    declared = [paths for paths in (lint_paths(folder), spell_paths(folder)) if paths]  # none declared: the folder itself
-    found = (posixpath.normpath(f"{prefix}{g}") for paths in declared for g in _globs(folder, paths, ""))
-    return list(dict.fromkeys(g for g in found if not g.startswith(prefix)))
+def code(repo: Path, *languages: str) -> list[str] | None:
+    """The code files of `languages` in the whole repository, relative to the stack folder `repo`; None when git cannot list them."""
+    top, prefix = anchor(repo)
+    found: list[str] = []
+    for language in languages:
+        files = code_files.listed(top, language)
+        if files is None:
+            return None
+        found += files
+    return [posixpath.relpath(f, prefix or ".") for f in sorted(found)]
+
+
+def everywhere(repo: Path) -> str:
+    """The `changed` pattern, from the stack folder, for every path of the repository (`../*` from `backend/`)."""
+    return "../" * anchor(repo)[1].count("/") + "*"
 
 
 def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: str) -> list[str] | None:
     """The files to check (paths relative to `repo`), or None when git or gate_runner failed (the caller then checks everything)."""
-    top, prefix = _anchor(repo)
+    top, prefix = anchor(repo)
     cmd = [sys.executable, "-m", "gate_runner", "changed", "--scope", scope]
     for name in configs:
         if (repo / name).is_file():
@@ -200,7 +195,7 @@ def _call(cmd: list[str], repo: Path) -> int:
 
 
 def lint(repo: Path) -> int:
-    """Every declared path: ruff, then codespell (one gate step for the per-file linters)."""
+    """Every code file: ruff, then codespell (one gate step for the per-file linters)."""
     linted, spelled = _run_lint(repo, only_changed=False), _run_spell(repo, only_changed=False)
     return linted or spelled
 
@@ -212,27 +207,29 @@ def lint_changed(repo: Path) -> int:
 
 
 def _run_lint(repo: Path, *, only_changed: bool) -> int:
-    paths = lint_paths(repo) or ["."]
-    targets = paths
+    files = code(repo, code_files.PYTHON)
+    targets, unit = (["."], "paths") if files is None else (files, "files")
     if only_changed:
-        files = changed(repo, _globs(repo, lint_paths(repo), ".py"), LINT_CONFIGS, scope="changed")
-        if files is not None:
-            if not files:
-                sys.stdout.write("skipped lint: no Python file changed\n")
-                return 0
-            targets = files
-    sys.stdout.write(
-        f"gate-note: {len(targets)} {'files' if only_changed else 'paths'}\n"
-    )  # the gate's step line shows it (gate_runner.note)
+        picked = changed(repo, [everywhere(repo)], LINT_CONFIGS, scope="changed")
+        if picked is not None:
+            targets = picked if files is None else [f for f in files if f in set(picked)]
+            targets = [f for f in targets if f.endswith((".py", ".pyi")) or files is not None]
+    if not targets:
+        sys.stdout.write("skipped lint: no Python file changed\n")
+        return 0
+    sys.stdout.write(f"gate-note: {len(targets)} {unit}\n")  # the gate's step line shows it (gate_runner.note)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    check = [*ruff, "check", *(["--force-exclude"] if only_changed else []), *targets]
-    form = [*ruff, "format", "--check", *_NO_DOCUMENTS, *(["--force-exclude"] if only_changed else []), *targets]
-    checked, formatted = _call(check, repo), _call(form, repo)
+    checked = _call([*ruff, "check", *_EVERY_NAMED, *targets], repo)
+    formatted = _call([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *targets], repo)
     return checked or formatted
 
 
 def format_(repo: Path) -> int:
-    return _call([*toolchain.for_stack("python").argv("ruff", repo), "format", *_NO_DOCUMENTS, *(lint_paths(repo) or ["."])], repo)
+    files = code(repo, code_files.PYTHON)
+    if files == []:
+        return 0
+    ruff = toolchain.for_stack("python").argv("ruff", repo)
+    return _call([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(files or ["."])], repo)
 
 
 def spell(repo: Path) -> int:
@@ -245,14 +242,22 @@ def spell_changed(repo: Path) -> int:
     return _run_spell(repo, only_changed=True)
 
 
+def _walked(path: str, roots: list[str]) -> bool:
+    """Whether codespell reaches `path` by walking `roots` (none: its folder): it skips hidden names and never goes above."""
+    hidden = any(part.startswith(".") for part in path.split("/"))
+    return not hidden and under(path, roots)
+
+
 def _run_spell(repo: Path, *, only_changed: bool) -> int:
     paths = spell_paths(repo)
-    targets = paths
+    files = code(repo, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
+    targets = [*(paths or ["."]), *(f for f in files if not _walked(f, paths))]
     if only_changed:
-        files = changed(repo, _globs(repo, paths, ""), SPELL_CONFIGS, scope="changed")
-        if files is not None:
-            if not files:
+        picked = changed(repo, [*_globs(repo, paths), everywhere(repo)], SPELL_CONFIGS, scope="changed")
+        if picked is not None:
+            # A document counts inside the declared paths (none declared: the stack's folder); a code file counts anywhere.
+            targets = [f for f in picked if f in set(files) or (under(f, paths) and (paths or not f.startswith("..")))]
+            if not targets:
                 sys.stdout.write("skipped spell: no file changed\n")
                 return 0
-            targets = files
     return _call([*toolchain.for_stack("python").argv("codespell", repo), *targets], repo)

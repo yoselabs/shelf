@@ -34,8 +34,8 @@ _OWNER_PREFIXES = ("tools/", "concerns/python/", "concerns/node/", "concerns/uv/
 _OWNER_MODULES = frozenset(
     {
         "gate_py", "gate_test", "gate_units", "unit_runner", "gate_hook", "gate_fix", "dep_audit", "stdlib_shadow", "preset",
-        "ruff_rules", "import_sort", "coverage_lint", "size", "pyproject_shape",  # the Python gate steps
-        "node_gate", "node_test", "node_audit", "biome_format",  # the node gate steps
+        "ruff_rules", "import_sort", "coverage_lint", "size", "pyproject_shape", "gate_types",  # the Python gate steps
+        "node_gate", "node_test", "node_audit", "biome_format", "gate_js",  # the node gate steps
     }
 )  # fmt: skip
 

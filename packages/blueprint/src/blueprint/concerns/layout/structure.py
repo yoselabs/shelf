@@ -17,6 +17,7 @@ from blueprint.concerns.layout.grouping import proposal
 from blueprint.concerns.layout.layout import code_bases
 from blueprint.model import Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
 from blueprint.profile import load_state
+from blueprint.tools.languages import PYTHON
 
 ROW = "layout.service-structure"
 _STATEMENT = "each service has its stack's layout; a folder holds at most 25 files, a file 800 lines, both as a shrink-only ratchet"
@@ -39,7 +40,9 @@ class _Item:
 
 def services(ctx: Context) -> dict[str, stack_seam.Stack]:
     """`{path: stack}` of every service: a declared `[[module]]` first, then each detected code base ("." is the repo root)."""
-    found = {m.path: m.stack for m in load_state(ctx.repo, ctx.today).modules}
+    # A folder holding two languages is declared once per stack: the python service's layout is the one judged.
+    modules = sorted(load_state(ctx.repo, ctx.today).modules, key=lambda m: m.stack == PYTHON)
+    found = {m.path: m.stack for m in modules}
     for stack, folder in code_bases(ctx.profile):
         found.setdefault(folder, stack)
     known = {path: s for path, name in sorted(found.items()) if (s := stack_seam.stack_for(name)) is not None}

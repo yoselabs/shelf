@@ -1,3 +1,6 @@
+import '.config/blueprint/js.just'
+import '.config/blueprint/shell.just'
+
 import '.config/blueprint/guards.just'
 
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs.
@@ -28,24 +31,8 @@ check-extra: adr-check
 adr-check:
     uv run python -m any_knowledge check
 
-# Every tracked shell script passes shellcheck (pinned in .config/mise.toml), at its default severity. The name is the
-# blueprint's for this step in every repo (stack/shell).
-[arg('scope', pattern='changed|all')]
-[group('gate')]
-[script]
-scripts scope="changed":
-    command -v shellcheck >/dev/null || { echo "scripts: shellcheck is not installed -- run just tools" >&2; exit 2; }
-    list=$(mktemp); trap 'rm -f "$list"' EXIT
-    uv run python -m gate_runner changed --scope '{{ scope }}' --config .shellcheckrc '*.sh' > "$list"
-    [ -s "$list" ] || { echo "skipped scripts: no shell script changed"; exit 0; }
-    xargs -0 shellcheck < "$list"
-
 # Every package version on origin/main has its `<name>-v<version>` tag (2026-11-09: anyllm 0.8.0 was merged and never tagged, so a consumer
 # could not pin it). A release is bump, merge, tag, so the next gate after an untagged merge is the one that stops. Offline it reads local tags.
-# The release gate's form of `scripts`: every tracked shell script, not only the changed ones.
-[group('gate')]
-scripts-all: (scripts "all")
-
 [group('gate')]
 tag-check:
     python3 -I tools/tag_check/tag_check.py

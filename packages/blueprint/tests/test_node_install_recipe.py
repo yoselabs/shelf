@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -93,11 +92,10 @@ def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(rep
     lock = repo.root / "ui" / ".node-install.lock"
     lock.mkdir()
     (lock / "pid").write_text(str(os.getpid()))
-    began = time.monotonic()
     run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="2")
     code, err = _finish(run)
     assert code != 0
-    assert time.monotonic() - began < 20
+    assert "waited 2s for" in err  # the limit asked for, not the default 600; `_finish` bounds the run
     assert str(lock) in err
     assert str(os.getpid()) in err
     assert lock.exists()  # a live holder's lock is not ours to delete

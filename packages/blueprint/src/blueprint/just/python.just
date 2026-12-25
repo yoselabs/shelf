@@ -27,27 +27,13 @@ format:
 fix:
     uv run blueprint gate fix
 
-# A type warning fails the build (pyrefly's config). No slow rot. In a workspace only the packages the change reaches are checked (their own files and
-# everything depending on them, the same set `deps` reads: `gate_runner_python packages`), each under the repo's one pyrefly config; the whole project
-# when every package is reached (a config, lock or tools change) or the adapter is absent. Pyrefly has no incremental mode: cost scales with files read.
+# A type warning fails the build (pyrefly's config). No slow rot. Every Python file is named to pyrefly under the stack's one config, so
+# no folder is skipped. In a workspace only the packages the change reaches are read, and the files outside them (`blueprint gate typecheck`).
 [arg('scope', pattern='changed|all')]
 [group('gate')]
-[script]
 [working-directory('@PY@')]
 typecheck scope="changed":
-    if [ -d packages ]; then
-        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
-        if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
-        [ -n "$pkgs" ] || { echo "skipped typecheck: no package reached"; exit 0; }
-        reached=$(printf '%s\n' "$pkgs" | wc -w | tr -d ' ')
-        total=$(printf '%s\n' "$every" | wc -w | tr -d ' ')
-        if [ "$reached" != "$total" ]; then
-            echo "gate-note: $reached/$total packages"
-            printf '%s\n' "$pkgs" | tr -s ' ' '\n' | sed 's|.*|packages/&/|' | xargs uv run pyrefly check
-            exit
-        fi
-    fi
-    uv run pyrefly check
+    uv run blueprint gate typecheck --scope '{{ scope }}'
 
 # The release gate's form of `typecheck`: the whole project, not only the packages the change reaches.
 [group('gate')]

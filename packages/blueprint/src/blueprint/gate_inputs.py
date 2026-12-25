@@ -19,12 +19,12 @@ _STANDARD = {
     step.name: step
     for step in (
         Step("blueprint", quick=1),
-        Step("lint-changed", quick=2, scope=Scope.FOLDER),
+        Step("lint-changed", quick=2),
         Step("arch", quick=3, scope=Scope.FOLDER),
         Step("size", quick=4),
         Step("stdlib-shadow", quick=5),
         Step("scripts", quick=6),
-        Step("typecheck", scope=Scope.FOLDER),
+        Step("typecheck"),
         Step("deps", scope=Scope.FOLDER),
         Step("test", scope=Scope.FOLDER),
         Step("dep-audit", scope=Scope.FOLDER),
@@ -58,11 +58,11 @@ def table(
     *,
     node_build: str = "",
     settings_file: str = "",
-    outside: list[str] | None = None,
+    named: dict[str, list[str]] | None = None,
 ) -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`.
 
-    `outside`: the lint step's globs for the paths it reads outside `py_folder` (`gate_py.outside_globs`).
+    `named`: `{step: paths}` no glob can name (a script with no ending).
     `settings_file`: the state file holding the engine's settings, an input of the steps that read them ("" when it holds none).
     """
     by_name = {s.name: s for s in steps}
@@ -87,8 +87,9 @@ def table(
         return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
 
     scoped = {s: _scoped([g for g in dict.fromkeys(expand(g) for g in table[s]) if g], by_name[s], py_folder) for s in known}
-    if "lint-changed" in scoped:
-        scoped["lint-changed"] += outside or []
+    for step, paths in (named or {}).items():
+        if step in scoped:
+            scoped[step] += paths
     # gate-runner matches git's paths, which hold no `./` or `..`
     scoped = {s: list(dict.fromkeys(posixpath.normpath(g) for g in globs)) for s, globs in scoped.items()}
     if settings_file:

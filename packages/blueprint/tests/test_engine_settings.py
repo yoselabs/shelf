@@ -53,15 +53,16 @@ def test_preflight_runs_the_six_quick_steps_in_their_own_order_then_the_repos(re
 
 def test_a_repos_own_step_with_a_standard_name_counts_as_that_step(repo: Repo) -> None:
     _backend(repo, '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["size", "arch"]\n')
-    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow"]
+    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts"]
     assert _inputs(repo)["arch"] == [f"backend/{g}" for g in ("*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter")]
 
 
 def test_only_the_stacks_own_steps_are_scoped_to_its_folder(repo: Repo) -> None:
     _backend(repo, '[project]\nname = "x"\n[[tool.blueprint.gate.step]]\nname = "own"\ncommand = "c"\nenv = "stack"\nreads = ["s/*"]\n')
     inputs = _inputs(repo)
-    assert inputs["lint-changed"] == inputs["test"] == ["backend/*"]
-    assert inputs["typecheck"][0] == "backend/*.py"
+    assert inputs["test"] == ["backend/*"]
+    assert inputs["lint-changed"] == ["*"]
+    assert inputs["typecheck"][0] == "*.py"  # every Python file is named to pyrefly, wherever it is
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     assert inputs["step-own"] == ["s/*", "*pyproject.toml"]
 
@@ -79,15 +80,15 @@ def test_a_repo_without_python_sets_gate_settings(repo: Repo) -> None:
 
 
 def test_keys_split_between_the_two_files_all_apply(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nlint-paths = ["src"]\n')
+    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["arch"]\n')
     repo.write(STATE, '[gate]\nspell-paths = ["docs"]\n[test]\nworkers = 2\n[verify]\nplatforms = ["linux"]\n')
     tool, unknown = config.tool(repo.root)
-    assert (tool.gate.lint_paths, tool.gate.spell_paths, tool.test.workers, tool.verify.platforms) == (("src",), ("docs",), 2, ("linux",))
+    assert (tool.gate.steps, tool.gate.spell_paths, tool.test.workers, tool.verify.platforms) == (("arch",), ("docs",), 2, ("linux",))
     assert unknown == []
     assert config.problems(repo.root) == []
 
 
-_BOTH = [("gate", "lint-paths", '["a"]'), ("test", "floor", "50"), ("verify", "pure-core", "[]")]
+_BOTH = [("gate", "spell-paths", '["a"]'), ("test", "floor", "50"), ("verify", "pure-core", "[]")]
 
 
 @pytest.mark.parametrize(("table", "key", "value"), _BOTH)
@@ -105,21 +106,21 @@ def test_a_key_set_in_both_files_fails_naming_both(repo: Repo, table: str, key: 
 
 
 def test_the_conflict_reaches_the_user_as_a_message_from_a_verb_and_the_audit(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nlint-paths = ["a"]\n')
-    repo.write(STATE, '[gate]\nlint-paths = ["b"]\n')
+    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nspell-paths = ["a"]\n')
+    repo.write(STATE, '[gate]\nspell-paths = ["b"]\n')
     repo.commit()
     done = run_cli(["gate", "render", "--check", "--repo", str(repo.root)])
     assert done.returncode == 2
     assert "Traceback" not in done.stderr
-    assert "lint-paths" in done.stderr
-    rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
-    assert "lint-paths" in rows["gate.lint-paths-cover-python"].evidence
+    assert "spell-paths" in done.stderr
+    audited = run(repo.root, concern="gate", env=repo.env)
+    assert "spell-paths" in str((audited.problems, [r.evidence for r in audited.rows]))
 
 
 def test_a_step_run_in_the_stack_folder_reads_the_repos_settings(repo: Repo) -> None:
-    repo.write(STATE, '[gate]\nlint-paths = ["app"]\n[test]\npytest-args = ["-q"]\n')
+    repo.write(STATE, '[gate]\nspell-paths = ["app"]\n[test]\npytest-args = ["-q"]\n')
     _backend(repo)
-    assert gate_py.lint_paths(repo.root / "backend") == ["app"]
+    assert gate_py.spell_paths(repo.root / "backend") == ["app"]
     assert gate_units.read_config(repo.root / "backend").pytest_args == ("-q",)
 
 
@@ -131,13 +132,13 @@ def test_an_unknown_key_of_a_neutral_table_names_the_state_file(repo: Repo) -> N
 
 
 def test_neutral_settings_start_the_stack_steps_and_the_whole_lint(repo: Repo) -> None:
-    repo.write(STATE, '[gate]\nlint-paths = ["app"]\n')
+    repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 1\n")
     repo.write("backend/app/b.py", "y = 1\n")
     _backend(repo)
-    assert _inputs(repo)["lint-changed"] == ["backend/*", STATE]
+    assert _inputs(repo)["lint-changed"] == ["*"]  # the linters read every code file, wherever it is
     assert _inputs(repo)["test"] == ["backend/*", STATE]
-    repo.write(STATE, '[gate]\nlint-paths = ["app"]\nspell-paths = ["app"]\n')
+    repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 2\n")
     found = gate_py.changed(repo.root / "backend", ["app/*.py"], gate_py.LINT_CONFIGS, scope="changed")
     assert found is not None

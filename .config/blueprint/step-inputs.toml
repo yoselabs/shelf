@@ -1,9 +1,10 @@
-# rendered by `blueprint gate render` sha256=cb17b7e0258d2bd0: never edit
+# rendered by `blueprint gate render` sha256=ee3c3d062f8bd9e1: never edit
 # The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
 blueprint = ["*"]
 secrets = ["*"]
+js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*"]
 lint-changed = ["*"]
 typecheck = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
@@ -11,8 +12,8 @@ test = ["*"]
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
 dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
+scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init", "packages/blueprint/src/blueprint/data/workspace-init", "skills/blueprint/trust-first"]
 size = ["*.py", "*pyproject.toml"]
-scripts = ["*.sh", "*.shellcheckrc"]
 
 [wide]
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"

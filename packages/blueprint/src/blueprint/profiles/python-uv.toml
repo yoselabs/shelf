@@ -50,7 +50,7 @@ label = "ruff-pre-commit's `ruff-format` hook, run by the gate's `pre-commit run
 gate = '(?m)id:\s*ruff-format\b'
 
 [[role.alternative]]
-label = "blueprint's own `gate lint`, which runs `ruff format --check` over the repo's [tool.blueprint.gate] paths"
+label = "blueprint's own `gate lint`, which runs `ruff format --check` over every Python file"
 gate = 'blueprint gate lint'
 
 [[role]]
@@ -73,7 +73,7 @@ label = "ruff-pre-commit's `ruff` hook, run by the gate's `pre-commit run`"
 gate = '(?m)id:\s*ruff\s*$'
 
 [[role.alternative]]
-label = "blueprint's own `gate lint`, which runs `ruff check` over the repo's [tool.blueprint.gate] paths"
+label = "blueprint's own `gate lint`, which runs `ruff check` over every Python file"
 gate = 'blueprint gate lint'
 
 [[role]]
@@ -94,6 +94,10 @@ config = [
 ]
 gate = "pyrefly check"
 
+[[role.alternative]]
+label = "blueprint's own `gate typecheck`, which runs `pyrefly check` over every Python file, each named"
+gate = 'blueprint gate typecheck'
+
 [[role]]
 role = "spelling"
 tool = "codespell"
@@ -106,7 +110,7 @@ label = "blueprint's own `gate spell`, which runs codespell over the repo's [too
 gate = 'blueprint gate spell'
 
 [[role.alternative]]
-label = "blueprint's own `gate lint`, which runs ruff and codespell over the repo's [tool.blueprint.gate] paths"
+label = "blueprint's own `gate lint`, which runs ruff and codespell over every Python file"
 gate = 'blueprint gate lint'
 
 [[role]]

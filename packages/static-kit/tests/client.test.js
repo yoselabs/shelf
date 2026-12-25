@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getJson, HttpError } from "../src/static_kit/http.js";
-import { liveStream } from "../src/static_kit/stream.js";
 import { followCursor } from "../src/static_kit/follow.js";
 import { initHashRoute } from "../src/static_kit/hashroute.js";
+import { getJson, HttpError } from "../src/static_kit/http.js";
+import { liveStream } from "../src/static_kit/stream.js";
 import { stickToEnd } from "../src/static_kit/tail.js";
 import { makeSay } from "../src/static_kit/words.js";
 
@@ -11,17 +11,43 @@ const reply = (status, body) => async () => ({ ok: status < 400, status, json: a
 
 test("getJson returns the body, or throws an HttpError with status and the server's word", async () => {
   assert.deepEqual(await getJson("/a", { fetchImpl: reply(200, { x: 1 }) }), { x: 1 });
-  await assert.rejects(getJson("/a", { fetchImpl: reply(503, { error: "unavailable" }) }), (e) => e instanceof HttpError && e.status === 503 && e.word === "unavailable");
-  await assert.rejects(getJson("/a", { fetchImpl: async () => ({ ok: false, status: 500, json: async () => { throw new Error("no json"); } }) }), (e) => e.message === "/a: 500" && e.word === undefined);
+  await assert.rejects(
+    getJson("/a", { fetchImpl: reply(503, { error: "unavailable" }) }),
+    (e) => e instanceof HttpError && e.status === 503 && e.word === "unavailable",
+  );
+  await assert.rejects(
+    getJson("/a", {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 500,
+        json: async () => {
+          throw new Error("no json");
+        },
+      }),
+    }),
+    (e) => e.message === "/a: 500" && e.word === undefined,
+  );
 });
 
 test("liveStream resyncs on every open, reports the connection, parses messages and closes", () => {
   const listeners = {};
   let closed = false;
-  const fake = { addEventListener: (name, fn) => { listeners[name] = fn; }, close: () => { closed = true; } };
+  const fake = {
+    addEventListener: (name, fn) => {
+      listeners[name] = fn;
+    },
+    close: () => {
+      closed = true;
+    },
+  };
   const seen = [];
   const state = [];
-  const close = liveStream("/events", (m) => seen.push(m), (up) => state.push(up), { open: () => fake });
+  const close = liveStream(
+    "/events",
+    (m) => seen.push(m),
+    (up) => state.push(up),
+    { open: () => fake },
+  );
   listeners.open();
   listeners.message({ data: '{"kind":"task","id":"t1"}' });
   listeners.error();
@@ -41,7 +67,12 @@ test("followCursor keeps one request in flight, moves the cursor and drops a sta
   const follower = followCursor({
     cursor: "0:0",
     current: () => wanted,
-    fetchPage: (cursor) => { asked.push(cursor); return new Promise((resolve) => { release = resolve; }); },
+    fetchPage: (cursor) => {
+      asked.push(cursor);
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    },
     onPage: (p) => pages.push(p),
     onError: (e) => errors.push(e),
   });
@@ -64,7 +95,14 @@ test("followCursor keeps one request in flight, moves the cursor and drops a sta
   follower.stop();
   await follower.poll();
   assert.equal(asked.length, 3);
-  const failing = followCursor({ current: () => true, fetchPage: async () => { throw new Error("down"); }, onPage() {}, onError: (e) => errors.push(e.message) });
+  const failing = followCursor({
+    current: () => true,
+    fetchPage: async () => {
+      throw new Error("down");
+    },
+    onPage() {},
+    onError: (e) => errors.push(e.message),
+  });
   await failing.poll();
   assert.deepEqual(errors, ["down"]);
 });
@@ -74,10 +112,22 @@ test("hash route pushes, replaces an invalid hash and ignores its own writes", (
   const calls = [];
   const browser = {
     location: { hash: "#bogus", pathname: "/p", search: "?q=1" },
-    history: { pushState: (...a) => { calls.push(["push", a[2]]); browser.location.hash = a[2].split("#")[1] ? `#${a[2].split("#")[1]}` : ""; },
-      replaceState: (...a) => { calls.push(["replace", a[2]]); browser.location.hash = a[2].split("#")[1] ? `#${a[2].split("#")[1]}` : ""; } },
-    addEventListener: (name, fn) => { listeners[name] = fn; },
-    removeEventListener: (name) => { delete listeners[name]; },
+    history: {
+      pushState: (...a) => {
+        calls.push(["push", a[2]]);
+        browser.location.hash = a[2].split("#")[1] ? `#${a[2].split("#")[1]}` : "";
+      },
+      replaceState: (...a) => {
+        calls.push(["replace", a[2]]);
+        browser.location.hash = a[2].split("#")[1] ? `#${a[2].split("#")[1]}` : "";
+      },
+    },
+    addEventListener: (name, fn) => {
+      listeners[name] = fn;
+    },
+    removeEventListener: (name) => {
+      delete listeners[name];
+    },
   };
   const applied = [];
   const route = initHashRoute({

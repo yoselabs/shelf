@@ -317,7 +317,7 @@ def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, mon
     assert _build(repo).digest == found.digest
 
 
-_OLD_SHELL = ".config/blueprint/shell.just"
+_OLD_SHELL = ".config/blueprint/gone.just"
 _OLD_IMPORT = f"import '{_OLD_SHELL}'"
 
 
