@@ -1,0 +1,10 @@
+# convert-md's marker bench probe in its own environment: marker-pdf needs transformers <5 and any-tts[fish] needs >=5.14, so the
+# shelf's one venv cannot hold both. Lint and type rules are the root pyproject.toml's; the gate step is `marker-probe` there.
+[project]
+name = "convert-md-marker-probe"
+version = "0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["marker-pdf>=1,<2"]
+
+[tool.uv]
+package = false
