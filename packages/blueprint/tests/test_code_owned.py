@@ -47,6 +47,17 @@ def test_a_code_file_in_no_module_fails_and_is_named(repo: Repo, path: str, text
     assert path in seen
 
 
+@pytest.mark.parametrize("path", ["a/x.zsh", "a/x.ksh", "a/x.pyw"])
+def test_the_less_common_endings_are_code_too(repo: Repo, path: str) -> None:
+    repo.write(path, "echo\n")
+    assert _row(repo)[0].value == "failing"
+
+
+def test_an_executable_with_a_shebang_is_code_whatever_its_ending(repo: Repo) -> None:
+    repo.write_executable("a/run.command", "#!/bin/bash\necho\n")
+    assert code_files.listed(repo.root, "shell") == ["a/run.command"]
+
+
 def test_a_document_or_data_file_is_no_code(repo: Repo) -> None:
     repo.write("docs/a.md", "```sh\necho\n```\n")
     repo.write("LICENSE", "text\n")

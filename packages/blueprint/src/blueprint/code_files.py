@@ -1,7 +1,8 @@
 """Every code file of a repo, its language and the `[[module]]` that owns it (shelf-qoh5.2).
 
 The `gate.code-owned` row and the linters read this one list, so a file one of them sees is a file the others see. Code is a file
-git tracks or would add, with a code ending, or with no ending and a shebang line. No folder or file name is skipped here: the only
+git tracks or would add, with a code ending, or with a shebang line and either no ending or the executable bit.
+No folder or file name is skipped here: the only
 way out of the list is the owner's dated `[[override]] id = "gate.code-owned"`.
 """
 
@@ -24,8 +25,8 @@ if TYPE_CHECKING:
 ROW = "gate.code-owned"
 PYTHON, SHELL, NODE, UNKNOWN = "python", "shell", "node", ""
 _ENDINGS = {
-    **dict.fromkeys((".py", ".pyi"), PYTHON),
-    **dict.fromkeys((".sh", ".bash", ".bats"), SHELL),
+    **dict.fromkeys((".py", ".pyi", ".pyw"), PYTHON),
+    **dict.fromkeys((".sh", ".bash", ".bats", ".zsh", ".ksh"), SHELL),
     **dict.fromkeys((".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"), NODE),
 }
 _INTERPRETERS = {
@@ -59,8 +60,11 @@ def _interpreter_language(first_line: str) -> str:
 def _language(repo: Path, rel: str) -> str | None:
     """The language of `rel`, or None when it is no code."""
     ending = PurePosixPath(rel).suffix
-    if ending:
-        return _ENDINGS.get(ending)
+    if ending in _ENDINGS:
+        return _ENDINGS[ending]
+    # Another ending is code only when the file can be run by its shebang: no ending, or the executable bit (a stat, not an open).
+    if ending and not (repo / rel).stat().st_mode & 0o111:
+        return None
     with (repo / rel).open("rb") as handle:
         head = handle.read(_HEAD)
     if not head.startswith(b"#!"):

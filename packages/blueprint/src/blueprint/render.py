@@ -22,7 +22,6 @@ Exit codes of the check: 0 current · 1 renderable drift · 2 refusal (reconcile
 
 from __future__ import annotations
 
-import posixpath
 import re
 import shlex
 import sys
@@ -105,7 +104,8 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
 
 def _unsuffixed_shell(repo: Path) -> list[str]:
     """The shell files no `*.sh` glob names, the workspace script this render writes included before it exists."""
-    found = {f for f in code_files.listed(repo, code_files.SHELL) or () if "." not in posixpath.basename(f)}
+    ends = (".sh", ".bash", ".bats", ".zsh", ".ksh")
+    found = {f for f in code_files.listed(repo, code_files.SHELL) or () if not f.endswith(ends)}
     if workspace_init.wanted(repo, _python_folder(repo)):
         found.add(workspace_init.PATH)
     return sorted(found)
