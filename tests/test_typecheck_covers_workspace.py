@@ -12,6 +12,9 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
     project = tmp_path / "workspace"
     project.mkdir()
     (project / "pyproject.toml").write_text((root / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    base = Path(".config") / "blueprint" / "pyrefly.base.toml"
+    (project / base).parent.mkdir(parents=True)
+    (project / base).write_text((root / base).read_text(encoding="utf-8"), encoding="utf-8")
     source = project / "packages" / "probe" / "src"
     bad_source = source / "coverage_probe" / "__init__.py"
     bad_tool = project / "tools" / "probe.py"

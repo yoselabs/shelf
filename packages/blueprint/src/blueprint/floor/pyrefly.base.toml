@@ -1,6 +1,7 @@
 # The blueprint rule floor for pyrefly. A repo's config extends this file and may only raise a kind to "error".
 preset = "strict"
 use-ignore-files = false
+project-excludes = ["../../**/__pycache__"]
 
 [errors]
 abstract-method-call = "error"
