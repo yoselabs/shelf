@@ -24,7 +24,7 @@ utils:
               kind: decorated_definition
               has:
                 kind: decorator
-                regex: '^@(verbs\.(read|write)|([A-Za-z_]+\.)+(tool|command|callback|group|resource|prompt|get|post|put|patch|delete))\b'
+                regex: '^@((verbs\.)?(read|write)|([A-Za-z_]+\.)+(tool|command|callback|group|resource|prompt|get|post|put|patch|delete))\b'
       - inside:
           kind: block
           inside:

@@ -8,5 +8,6 @@ rule:
   not:
     any:
       - regex: '^#!'
+      - regex: '^#\s*strict:\s*no -e\b'
       - regex: '^#\s*shellcheck\s+(disable|source|source-path|shell|enable)='
 fix: ''

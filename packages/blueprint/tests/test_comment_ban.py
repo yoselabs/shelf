@@ -19,9 +19,13 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
     "text",
     [
         "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",
+        "import a  # noqa: PLC0415  # type: ignore[missing-import]\n",
         "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\nw = b''.decode()  # lossy-ok: display\n",
         's = "# not a comment"\nd = """data"""\n',
         '@mcp.tool()\ndef search():\n    """Read by MCP."""\n    return 1\n',
+        'server.tool(search, description="Search.")\n',
+        '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
+        "def f():\n    pass  # a2effect: may-raise ValueError\n",
         '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
@@ -46,6 +50,7 @@ def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:
         ('x = 1\n"""A note."""\n', "py-no-docstring"),
         ("x = 1  # noqa: E501 because it is long\n", "py-directive-prose"),
         ('cli = VerbCli({"a": a})\n', "py-cli-needs-help"),
+        ("server.tool(search)\n", "py-tool-needs-description"),
         ("# ast-grep-ignore\nx = 1\n", "ast-grep-ignore"),
     ],
 )

@@ -1,28 +1,62 @@
-# The blueprint rule floor (proposal, 2026-12-25; not yet accepted)
+# The blueprint rule floor
 
-Owner's direction: one strict rule set per language, demanded by blueprint, inherited by each repo (add only), no docstring requirement, no room for an agent to excuse itself.
+Owner's direction: one strict rule set per language, demanded by blueprint, inherited by each repo (add only), no warnings,
+comments and docstrings banned unless a program reads them, no room for an agent to excuse itself.
 
-Inputs: `ruleset-comparison.md` (repo root of this worktree, untracked) and three research reports in the session scratchpad `ai-guardrails/` (evidence, configs, evasion). No source measures size limits, strictness levels or comments-as-excuses: those choices are judgement.
+Inputs: `ruleset-comparison.md` and three research reports (evidence, configs, evasion), none committed. No source measures size
+limits, strictness levels or comments-as-excuses: those choices are judgement. Choices the owner did not state are
+decided_by: agent.
 
 ## Rules
-1. No warnings (owner, 2026-12-25): a rule is an error or it is off, and any warning a tool still prints fails the run. Biome defaults many to warn or info.
-   Proposed, awaiting the owner: ban docstrings except those a program reads (tool descriptions, CLI help, schema descriptions).
-2. Ruff: `select = ["ALL"]` minus a reasoned off list, pinned version, plus the chosen preview rules (PLR1702, PLR0914, PLR0916, PLW1514, RUF052). Complexity 10 (fda's value). No `D` presence rules.
-3. Pyrefly: strict preset, every error kind except the reasoned six in the comparison.
-4. Biome: recommended plus the added rules in the comparison, nursery included, pinned version.
-5. tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, run by the gate.
-6. Turn off `SIM105`: it rewrites `try/except/pass` into `suppress(Exception)`, which no rule flags.
-7. `banned-api` entries whose message names the replacement.
 
-## Constructs counted, shrink-only (extends stack.inline-escapes)
-Broad excepts and `suppress(Exception)`, casts, `Any`, test skips and xfails, patches of the unit under test, docstrings over 9 lines, comment blocks over 3 lines. Gate the construct, never the wording.
+| rule | decided_by |
+|---|---|
+| A rule fails the run or is off; a warning a tool prints fails the run | owner |
+| A repo extends the base file and only adds; the exit is the owner's `[[approval]]`, one rule in one file | owner |
+| Comments and docstrings are banned unless a program reads them | owner |
+| Ruff: `select = ["ALL"]` plus preview rules by name, minus a reasoned off list, pinned; complexity 10; line length 140 | agent |
+| Pyrefly: strict preset, every error kind but six | agent |
+| `SIM105` off: it rewrites `try/except/pass` into `suppress(Exception)`, which no rule flags | agent |
+| Custom rules are AST rules (ast-grep, pinned), run on the `git ls-files` list | agent |
+| Biome: recommended plus the added rules, pinned (not built) | agent |
+| tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (not built) | agent |
+| `banned-api` entries whose message names the replacement (not built) | agent |
 
-## Holes to close with it
-- A repo's `per-file-ignores` is not compared with the base.
-- `[[approval]]` lives in the repo's own file; nothing shows who wrote `decided_by = "owner"`. Needs a check outside the agent's tree. Separate decision.
+## Read by a program (what stays)
+
+- Shebang, coding line, PEP 723 block.
+- A bare tool directive: `noqa`, `type: ignore`, `pyrefly:`/`pyright:`/`mypy:`, `pragma: no cover|no branch`, `fmt:`/`isort:`/`ruff:`,
+  `lossy-ok: <category>`, `codespell:ignore`, `shellcheck <key>=<value>`, `@ts-*`, `biome-ignore`, triple-slash reference,
+  `sourceMappingURL`, `__PURE__`. Prose after a Python, shell or `@ts-` directive fails; its reason goes in the approval record.
+- A docstring of: a function decorated `@verbs.read|write` or `@<x>.tool|command|callback|group|resource|prompt|get|post|put|patch|delete`;
+  a class deriving `BaseModel` or `BaseSettings` by name; a module that uses its own `__doc__`.
+- Files blueprint renders (`.config/blueprint/`) and declared generator outputs are not judged.
+
+Not seen by the rule, so the text must be passed explicitly:
+
+- `VerbCli` / `GroupedCli`: `docs={verb: text}` (the rule fails a call without it, outside `tests/`).
+- A check's `applies` function: assign `__doc__`.
+- `app.include(cls)`: pass `description=`. A schema class that derives a model indirectly, a dataclass, an `Enum`, a `TypedDict`,
+  a `Cli(commands=)` function: nothing detects these.
+
+`blueprint gate comments [--fix]`; also in `gate lint`, the commit hook and the row `stack.comments-banned` (sealed).
+
+## Counted, shrink-only
+
+| what | record |
+|---|---|
+| ruff and pyrefly findings, per (rule, file) | `.config/rule-floor.json` (`blueprint gate baseline --lock`) |
+| broad except, `suppress(Exception)`, cast, `Any`, test skip and xfail, patch of own code | `.config/constructs.json` |
+| silencer comments | `.config/escapes.json` (both: `blueprint gate escapes --lock`) |
+
+Superseded by the comment ban: caps on docstring and comment-block length.
+
+## Holes left
+
+- `[[approval]]` lives in the repo's own file; nothing shows who wrote `decided_by = "owner"`. Needs a check outside the agent's tree.
 - `--no-verify` is stopped only by a written rule.
-- `PGH`, `PT`, `FIX` are off today.
-- blueprint-v0.46.0 has no suppression count: a2kay's are uncounted until the next release.
+- blueprint-v0.46.0 has no suppression count: a consumer's are uncounted until the next release.
 
 ## How repos get green
-Safe autofix and format, then freeze the remaining counts per rule; counts only fall.
+
+`blueprint gate comments --fix`, ruff safe fixes and format, then freeze what is left per (rule, file); counts only fall.

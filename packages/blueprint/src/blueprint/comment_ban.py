@@ -29,6 +29,7 @@ _RENDERED = ".config/blueprint/"
 _BATCH = 400
 _TIMEOUT = 600.0
 _SILENCE = "ast-grep-ignore"
+_NOT_IN_TESTS = frozenset({"py-cli-needs-help", "py-tool-needs-description"})
 _SHOWN = 40
 _DIRECTIVES = tuple(
     re.compile(pattern)
@@ -120,7 +121,6 @@ def _json(repo: Path, argv: list[str]) -> list[dict[str, object]]:
 
 
 def bare(comment: str) -> str | None:
-    """The directives of a comment without its prose, or None when it does not start with one."""
     kept: list[str] = []
     at = 0
     while at < len(comment):
@@ -149,7 +149,6 @@ def _hit(found: dict, rule: str, message: str) -> Hit:
 
 
 def _config(targets: dict[str, str]) -> str:
-    """The sgconfig of one run: the shipped rules, and each language's suffixes plus the names of its files that have none."""
     nameless = {PurePosixPath(n).name: language for n, language in targets.items() if not PurePosixPath(n).suffix}
     globs = ""
     for language in sorted(set(_SUFFIXES.values())):
@@ -159,8 +158,11 @@ def _config(targets: dict[str, str]) -> str:
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
 
 
+def _judged(found: dict[str, object]) -> bool:
+    return found["ruleId"] not in _NOT_IN_TESTS or "tests" not in PurePosixPath(str(found["file"])).parts
+
+
 def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
-    """Every `ast-grep-ignore`: `scan` obeys one, so only `run` can find it."""
     for language in sorted(set(targets.values())):
         named = sorted(n for n, have in targets.items() if have == language)
         options = ["-c", str(configured), "--kind", "comment", "-l", language, "--json=stream", "--no-ignore", "hidden"]
@@ -178,7 +180,7 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(_hit(one, str(one["ruleId"]), str(one["message"])) for one in found)
+            hits.extend(_hit(one, str(one["ruleId"]), str(one["message"])) for one in found if _judged(one))
         hits.extend(_silenced(repo, configured, targets))
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 

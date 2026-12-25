@@ -1,0 +1,17 @@
+id: py-tool-needs-description
+language: python
+severity: error
+message: "A tool registered by a call takes its text from `description=`, never from a docstring."
+rule:
+  kind: call
+  all:
+    - has: {field: function, regex: '\.tool$'}
+    - has: {field: arguments, has: {kind: identifier, nthChild: {position: 1, ofRule: {not: {kind: comment}}}}}
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: {field: name, regex: "^description$"}
+              - not: {has: {field: value, kind: none}}
