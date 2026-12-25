@@ -1,0 +1,97 @@
+"""`stack.python.package-folders`: every folder of a root package that holds Python has an `__init__.py`."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint.model import Verdict
+from blueprint.runner import Row, run
+
+if TYPE_CHECKING:
+    from blueprint.testing import Repo
+
+_ROW = "stack.python.package-folders"
+_PROJECT = '[project]\nname = "x"\nrequires-python = ">=3.12"\n'
+
+
+def _row(repo: Repo) -> Row:
+    repo.commit()
+    return next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
+
+
+def _project(repo: Repo, *files: str, folder: str = "", extra: str = "") -> None:
+    repo.write(f"{folder}pyproject.toml", _PROJECT + extra)
+    repo.write(f"{folder}uv.lock", "")
+    for name in files:
+        repo.write(f"{folder}{name}", "")
+
+
+def test_a_package_whose_every_folder_has_init_passes(repo: Repo) -> None:
+    _project(repo, "src/app/__init__.py", "src/app/a/__init__.py", "src/app/a/m.py", "src/app/data/seed.json", "tests/unit/test_a.py")
+    assert _row(repo).verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("files", "bare"),
+    [
+        (("src/app/__init__.py", "src/app/samples/s.py"), "src/app/samples"),
+        (("src/app/__init__.py", "src/app/a/b/__init__.py"), "src/app/a"),  # a bare folder between two packages
+        (("src/app/__init__.py", "src/app/a/__init__.pyi", "src/app/a/m.py"), "src/app/a"),  # a stub makes no package
+        (("src/app/__init__.py", "src/app/.hidden/m.py"), "src/app/.hidden"),
+        (("src/app/m.py",), "src/app"),  # the root package itself
+        (("app/__init__.py", "app/a/m.py"), "app/a"),  # no src/ layout
+    ],
+)
+def test_a_bare_folder_under_a_root_package_fails_and_names_it(repo: Repo, files: tuple[str, ...], bare: str) -> None:
+    _project(repo, *files)
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert bare in row.evidence
+    assert f"{bare}/__init__.py" in row.remediation
+    assert f'id = "{_ROW}"' in row.remediation
+
+
+def test_an_untracked_folder_is_judged_and_an_ignored_one_is_not(repo: Repo) -> None:
+    _project(repo, "src/app/__init__.py")
+    repo.write(".gitignore", "src/app/gen/\n")
+    repo.commit()
+    repo.write("src/app/gen/g.py", "")
+    assert next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW).verdict is Verdict.PASSING
+    repo.write("src/app/new/n.py", "")
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
+    assert "src/app/new" in row.evidence
+
+
+def test_a_uv_workspace_member_is_judged(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PROJECT + '[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    repo.write("uv.lock", "")
+    _project(repo, "src/lib/__init__.py", "src/lib/recipes/r.py", folder="packages/lib/")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "packages/lib/src/lib/recipes" in row.evidence
+
+
+@pytest.mark.parametrize("key", ['root_package = "extra"', 'root_packages = ["extra"]'])
+def test_an_import_linter_root_package_is_judged(repo: Repo, key: str) -> None:
+    _project(repo, "extra/a/m.py", extra=f"[tool.importlinter]\n{key}\n")
+    assert "extra" in _row(repo).evidence
+
+
+def test_a_fixture_project_under_tests_is_no_root_package(repo: Repo) -> None:
+    _project(repo, "src/app/__init__.py")
+    _project(repo, "src/lib/m.py", folder="tests/fixtures/tool/")
+    assert _row(repo).verdict is Verdict.PASSING
+
+
+def test_a_scoped_override_excuses_one_folder_only(repo: Repo) -> None:
+    _project(repo, "src/app/__init__.py", "src/app/samples/s.py", "src/app/other/o.py")
+    repo.write(
+        ".config/blueprint.toml",
+        f'[[override]]\nid = "{_ROW}"\nscope = "src/app/samples"\nreason = "sample jobs"\ndecided_by = "owner"\n'
+        "confirmed_on = 2026-01-01\nexpires = 2030-01-01\n",
+    )
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "src/app/other" in row.evidence
+    assert "src/app/samples" not in row.evidence.split("excused")[0]

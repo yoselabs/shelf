@@ -30,7 +30,7 @@ RECIPE_FILES = {
 
 def test_every_recipe_file_exists_and_is_the_target_of_one_stack() -> None:
     targets = {src for pairs in RECIPE_TARGETS.values() for src, _ in pairs}
-    assert {p.name for p in RECIPES.iterdir() if p.is_file()} - targets <= {"pre-commit-config.yaml"}
+    assert {p.name for p in RECIPES.iterdir() if p.is_file()} - targets <= {"pre-commit-config.yaml", "__init__.py"}
     assert all((RECIPES / src).is_file() for src in targets)
 
 

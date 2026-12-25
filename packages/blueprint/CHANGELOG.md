@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New row `stack.python.package-folders`: every folder of a root package that holds Python needs an `__init__.py`, because import-linter and coverage skip a folder without one. A root package is one import-linter names, or one a project ships (`src/<name>/`, or a package beside its pyproject.toml; uv workspace members included). A repo with a bare folder turns red on upgrade: add the file, or record one `[[override]]` per folder (`scope = "<folder>"`) with the owner's yes. Adding it puts the folder under the import contracts and the coverage floor, which may then report breaks that were there all along.
+- Fix: a `lint-paths` / `spell-paths` entry that leaves the stack folder (`../tools`, `..`) matched no changed file, so `just check` printed `skipped` and passed, and a change only there did not start the lint step. Upgrading re-renders `step-inputs.toml`; code outside the folder is now linted, and may be red.
+- Fix: a `[[protected]]` pattern spelled with `./`, `//` or `..` matched no changed path, so the file was unprotected.
+
 - `stack.python-uv.acyclic-siblings` refuses every way import-linter has to check less: `ignore_imports`, `skip_descendants` or a `depth` below 10 on an `acyclic_siblings` contract, `exclude_type_checking_imports`, a `contract_types` entry replacing the type, a package missing from `root_packages`, and a gate command that passes `lint-imports` a contract or config file. It reads the config the tool reads (setup.cfg, then .importlinter, then pyproject.toml). An exception is an `[[override]]` of the row with the owner's yes.
 
 - New row `stack.python-uv.acyclic-siblings`: each python service package must be named by an import-linter `acyclic_siblings` contract. A repo with import-linter config and no such contract turns red on upgrade; the finding prints the contract to add. A uv workspace root has no service package and is not judged.

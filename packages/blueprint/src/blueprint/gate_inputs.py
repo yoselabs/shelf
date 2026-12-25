@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import tomllib
 from dataclasses import replace
 from pathlib import Path
@@ -57,9 +58,11 @@ def table(
     *,
     node_build: str = "",
     settings_file: str = "",
+    outside: list[str] | None = None,
 ) -> str:
     """The default input globs of the steps this gate runs that the blueprint knows, as the repo's `.config/gate-inputs.toml`.
 
+    `outside`: the lint step's globs for the paths it reads outside `py_folder` (`gate_py.outside_globs`).
     `settings_file`: the state file holding the engine's settings, an input of the steps that read them ("" when it holds none).
     """
     by_name = {s.name: s for s in steps}
@@ -84,6 +87,10 @@ def table(
         return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
 
     scoped = {s: _scoped([g for g in dict.fromkeys(expand(g) for g in table[s]) if g], by_name[s], py_folder) for s in known}
+    if "lint-changed" in scoped:
+        scoped["lint-changed"] += outside or []
+    # gate-runner matches git's paths, which hold no `./` or `..`
+    scoped = {s: list(dict.fromkeys(posixpath.normpath(g) for g in globs)) for s, globs in scoped.items()}
     if settings_file:
         for s in known:
             # Declared steps, and the folder's steps that read everything in it (lint and test, whose settings the file holds).
