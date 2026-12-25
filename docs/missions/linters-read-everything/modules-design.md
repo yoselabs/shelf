@@ -18,7 +18,7 @@ Code: blueprint at origin/main 919cb3f0 (version 0.46.0), extracted to module-pr
 | python shebang file, no ending | skipped (explicit path reads it) | not probed | not probed | n/a | |
 | `js/x.js`, node module, no lockfile | no step at all | | | | biome run by hand does find the errors |
 | second node module with lockfile | no recipes: only the first (sorted) gets them | | | | |
-| hidden node module (`.hweb`) | `mod .hweb` makes the whole justfile unparseable | | | | |
+| hidden node module (`.hweb`) | `mod .hweb` makes the whole justfile unparsable | | | | |
 
 The table above is the python-at-root shape (shelf, ogy). With python in `backend/` (a2kay, fda; probe `module-probe/repo2`), root modules `tools/hooks` and `.a2kay/jobs` declared:
 
