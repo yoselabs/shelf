@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `stack.python-uv.acyclic-siblings` refuses every way import-linter has to check less: `ignore_imports`, `skip_descendants` or a `depth` below 10 on an `acyclic_siblings` contract, `exclude_type_checking_imports`, a `contract_types` entry replacing the type, a package missing from `root_packages`, and a gate command that passes `lint-imports` a contract or config file. It reads the config the tool reads (setup.cfg, then .importlinter, then pyproject.toml). An exception is an `[[override]]` of the row with the owner's yes.
+
 - New row `stack.python-uv.acyclic-siblings`: each python service package must be named by an import-linter `acyclic_siblings` contract. A repo with import-linter config and no such contract turns red on upgrade; the finding prints the contract to add. A uv workspace root has no service package and is not judged.
 
 - `layout.service-structure`: a failing oversize Python folder's fix now ends with a proposed grouping of its modules, from the imports among them: the widely imported ones as a shared group, the rest by greedy modularity, and the imports that cross groups both ways. Advice only: verdict, ratchet, digest and exit code are unchanged.
