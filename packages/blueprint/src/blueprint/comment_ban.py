@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import json
 import re
 import subprocess
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, config
+from blueprint import approvals, config, floor
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -115,9 +116,10 @@ def _generated(repo: Path) -> tuple[str, ...]:
 
 def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
     made = _generated(repo)
+    skipped = floor.fixtures(repo, approvals.local_today())
     out: dict[str, str] = {}
     for rel in _listed(repo) if files is None else files:
-        if rel.startswith(_RENDERED) or any(rel == o or rel.startswith(f"{o}/") for o in made):
+        if rel.startswith(_RENDERED) or floor.under(rel, made) or floor.under(rel, skipped):
             continue
         language = _file_language(repo, rel)
         if language is not None:
@@ -149,7 +151,8 @@ def bare(comment: str) -> str | None:
     while at < len(comment):
         match = next((m for p in _DIRECTIVES if (m := p.match(comment, at))), None)
         if match is None:
-            found = next((m for p in _DIRECTIVES if (m := p.search(comment, at))), None)
+            later = [m for p in _DIRECTIVES if (m := p.search(comment, at))]
+            found = min(later, key=re.Match.start, default=None)
             if found is None or not kept:
                 break
             match = found
@@ -195,6 +198,32 @@ def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator
                     yield _hit(found, _SILENCE, "`ast-grep-ignore` would hide a finding: delete it and fix the code")
 
 
+def _script_block(lines: list[str]) -> range:
+    if "# /// script" not in lines:
+        return range(0)
+    start = lines.index("# /// script")
+    closed = 0
+    for at in range(start + 1, len(lines)):
+        if not (lines[at] == "#" or lines[at].startswith("# ")):
+            break
+        if lines[at] == "# ///":
+            closed = at + 1
+    return range(start + 1, closed + 1) if closed else range(0)
+
+
+def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
+    if not found.get("ruleId", "").endswith("no-comment"):
+        return False
+    data = (repo / found["file"]).read_bytes().removeprefix(codecs.BOM_UTF8)
+    if found["text"].startswith("#!"):
+        return data.startswith(found["text"].encode(errors="surrogateescape"))
+    if found.get("ruleId") != "py-no-comment":
+        return False
+    lines = data.decode(errors="surrogateescape").splitlines()
+    line = found["range"]["start"]["line"]
+    return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()
+
+
 def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
     hits: list[Hit] = []
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
@@ -203,7 +232,11 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _argument_batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(_hit(one, one.get("ruleId", ""), one.get("message", "")) for one in found if _rule_applies(one))
+            hits.extend(
+                _hit(one, one.get("ruleId", ""), one.get("message", ""))
+                for one in found
+                if _rule_applies(one) and not _read_by_the_launcher(repo, one)
+            )
         hits.extend(_silenced(repo, configured, targets))
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 

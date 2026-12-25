@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -111,49 +111,57 @@ def _ceiling(ledger: Ledger, repo: Path, base: str, moved: Mapping[str, str], ke
     return {key: _UNBOUNDED if free(key) else held.get(was, 0) for key, was in old.items()}
 
 
-def judge(
-    repo: Path,
-    today: date,
-    files: FileListing | None = None,
-    ledger: Ledger = SILENCERS,
-    *,
-    scope: Callable[[Key], bool] | None = None,
-    history: History | None = None,
-) -> Judged:
-    found = ledger.measure(repo, files)
+@dataclass(frozen=True)
+class View:
+    files: FileListing | None = None
+    scope: Callable[[Key], bool] | None = None
+    history: History | None = None
+
+    def holds(self, key: Key) -> bool:
+        return self.scope is None or self.scope(key)
+
+
+def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None = None) -> Judged:
+    view = view or View()
+    found = ledger.measure(repo, view.files)
     granted = approvals.granted(repo, today)
     debt = {key: n - granted.get(key, 0) for key, n in sorted(found.items()) if n > granted.get(key, 0)}
     unused = tuple(
         f"approval of {_pair_text(key)} grants {n}, the file holds {found[key]}: lower its count"
         for key, n in sorted(granted.items())
-        if ledger.owns(key[0]) and n > found[key] and (scope is None or scope(key))
+        if ledger.owns(key[0]) and n > found[key] and view.holds(key)
     )
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
-    history = history or History(repo)
-    base = history.base
-    if base is None:
+    plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file())
+    history = view.history or History(repo)
+    if history.base is None:
         if not debt and not written:
-            return Judged(debt, stale=unused, total=found.total(), recorded=path.is_file())
-        why = "no base to compare with (no default branch or upstream): fetch it"
-        return Judged(debt, grown=(why,), stale=unused, total=found.total(), recorded=path.is_file())
+            return plain
+        return replace(plain, grown=("no base to compare with (no default branch or upstream): fetch it",))
+    compared = _compare(repo, ledger, replace(view, history=history), debt, written)
+    return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded)
+
+
+def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], written: dict[Key, int]) -> Judged:
+    history = view.history or History(repo)
+    base = history.base or ""
     moved = history.moved
     new_of = {old: new for new, old in moved.items()}
     record = {(rule, new_of.get(file, file)): n for (rule, file), n in written.items()}
     ceiling = _ceiling(ledger, repo, base, moved, set(record) | set(debt))
-    added = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in debt.items() if n > record.get(k, 0))
+    more = {k: n for k, n in debt.items() if n > record.get(k, 0)}
+    added = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items())
     grown = tuple(f"{_pair_text(k)}: record {n}, the base allows {ceiling[k]}" for k, n in sorted(record.items()) if n > ceiling[k])
-    over = tuple(f"{_pair_text(k)}: {n}, the base allows {ceiling[k]}" for k, n in debt.items() if n > ceiling[k] and n > record.get(k, 0))
+    over = tuple(f"{_pair_text(k)}: {n}, the base allows {ceiling[k]}" for k, n in more.items() if n > ceiling[k])
     stale = tuple(
         f"{_pair_text(k)}: record {n}, the file holds {debt.get(k, 0)}"
         for k, n in sorted(record.items())
-        if n > debt.get(k, 0) and (scope is None or scope(k))
+        if n > debt.get(k, 0) and view.holds(k)
     )
     stale += tuple(f"{_pair_text(k)}: recorded under its old path" for k in sorted(set(written) - set(record)))
-    new_rules = tuple(
-        f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in debt.items() if n > record.get(k, 0) and ceiling[k] == _UNBOUNDED
-    )
-    return Judged(debt, added, grown or over, stale + unused, new_rules, found.total(), path.is_file())
+    new_rules = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items() if ceiling[k] == _UNBOUNDED)
+    return Judged(debt, added, grown or over, stale, new_rules)
 
 
 def summary(lines: tuple[str, ...]) -> str:

@@ -122,7 +122,7 @@ def judge(repo: Path, found: Found, read: list[str] | None) -> int:
         return key[0].startswith(f"{found.tool}:") and (covered is None or key[1] in covered or not (repo / key[1]).is_file())
 
     try:
-        judged = escape_ledger.judge(repo, approvals.local_today(), ledger=ledger(counts(found)), scope=scope)
+        judged = escape_ledger.judge(repo, approvals.local_today(), ledger(counts(found)), escape_ledger.View(scope=scope))
     except ValueError as exc:
         sys.stderr.write(f"{found.tool}: {exc}\n")
         return 2

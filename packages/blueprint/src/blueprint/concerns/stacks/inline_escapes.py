@@ -23,7 +23,7 @@ def judge(ctx: Context) -> Finding:
     history = escape_ledger.History(ctx.repo)
     try:
         for ledger, what in ((escape_ledger.SILENCERS, "silencers"), (escape_ledger.CONSTRUCT_LEDGER, "counted constructs")):
-            judged = escape_ledger.judge(ctx.repo, today, ctx.listing(), ledger, history=history)
+            judged = escape_ledger.judge(ctx.repo, today, ledger, escape_ledger.View(ctx.listing(), history=history))
             totals.append(f"{judged.total} {what}")
             problems += judged.problems
             needs_fix = needs_fix or bool(judged.grown or (judged.recorded and judged.added))

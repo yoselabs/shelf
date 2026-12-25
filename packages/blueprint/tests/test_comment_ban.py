@@ -54,6 +54,11 @@ def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:
         ('cli = VerbCli({"a": a})\n', "py-cli-needs-help"),
         ("server.tool(search)\n", "py-tool-needs-description"),
         ("# ast-grep-ignore\nx = 1\n", "ast-grep-ignore"),
+        ("x = 1  #! because\n", "py-no-comment"),
+        ("x = 1\n#! because\n", "py-no-comment"),
+        ("x = 1  # /// script\n", "py-no-comment"),
+        ("# /// script\n# why\nx = 1\n", "py-no-comment"),
+        ("# /// script\n# dependencies = []\n# ///\n# why\nx = 1\n", "py-no-comment"),
     ],
 )
 def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
@@ -70,6 +75,7 @@ def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
         ("a.sh", "#!/bin/sh\n# shellcheck disable=SC2086\necho $1\n", []),
         ("run-it", "#!/usr/bin/env bash\necho 1 # why\n", ["sh-no-comment"]),
         ("run-it", "#!/usr/bin/env python3\n# why\n", ["py-no-comment"]),
+        ("a.sh", "#!/bin/sh\necho 1 #! why\n", ["sh-no-comment"]),
     ],
 )
 def test_the_other_languages(repo: Repo, name: str, text: str, rules: list[str]) -> None:
@@ -118,3 +124,19 @@ def test_the_message_says_what_to_do_and_the_owners_approval_is_the_exit(repo: R
 def test_cutting_the_prose_of_a_directive_is_final(comment: str) -> None:
     kept = comment_ban.bare(comment)
     assert kept is None or comment_ban.bare(kept) == kept
+
+
+def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) -> None:
+    repo.write(
+        ".config/blueprint.toml",
+        '[[override]]\nid = "detection"\nscope = "cases"\nreason = "fixtures"\nexpires = 2999-01-01\n'
+        'decided_by = "owner"\nconfirmed_on = "2026-01-02"\n',
+    )
+    repo.write("cases/a.py", "# part of the fixture\n")
+    repo.write("b.py", "# why\n")
+    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["b.py"]
+
+
+def test_cutting_prose_keeps_every_directive_in_order() -> None:
+    both = "# noqa: E501 long  # type: ignore[x] stubs  # noqa: B006"
+    assert comment_ban.bare(both) == "# noqa: E501  # type: ignore[x]  # noqa: B006"

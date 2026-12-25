@@ -9,11 +9,14 @@ decided_by: agent.
 
 ## Rules
 
+From the owner:
+
+- a rule fails the run or is off; a warning a tool prints fails the run;
+- a repo extends the base file and only adds; the exit is the owner's `[[approval]]`, one rule in one file;
+- comments and docstrings are banned unless a program reads them.
+
 | rule | decided_by |
 |---|---|
-| A rule fails the run or is off; a warning a tool prints fails the run | owner |
-| A repo extends the base file and only adds; the exit is the owner's `[[approval]]`, one rule in one file | owner |
-| Comments and docstrings are banned unless a program reads them | owner |
 | Ruff: `select = ["ALL"]` plus preview rules by name, minus a reasoned off list, pinned; complexity 10; line length 140 | agent |
 | Pyrefly: strict preset, every error kind but six | agent |
 | `SIM105` off: it rewrites `try/except/pass` into `suppress(Exception)`, which no rule flags | agent |
@@ -22,8 +25,8 @@ decided_by: agent.
 | tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (not built) | agent |
 | `banned-api` entries whose message names the replacement (not built) | agent |
 
-A folder the owner excepted from detection (`[[override]] id = "detection"`, `decided_by = "owner"`) is fixture code: the floor
-does not judge its linter configs (decided_by: agent).
+A folder the owner excepted from detection (the `detection` override) is fixture code: neither the floor nor the comment ban
+judges it (decided_by: agent).
 
 ## Read by a program (what stays)
 

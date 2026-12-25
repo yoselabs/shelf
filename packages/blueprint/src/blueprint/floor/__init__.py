@@ -86,7 +86,7 @@ def _ruff_weakens(key: str, value: object) -> str | None:
         limit = _LIMITS[key]
         return None if isinstance(value, int) and value <= limit else f"is above the floor's {limit}"
     if key.startswith(f"{_BANNED_API}."):
-        named = isinstance(value, dict) and str(value.get("msg", "")).strip()
+        named = str(toml_table(value).get("msg", "")).strip()
         return None if named else "needs a `msg` naming what to use instead"
     return "can switch off or narrow a rule"
 
@@ -95,7 +95,7 @@ def _pyrefly_weakens(key: str, value: object) -> str | None:
     if key in _PYREFLY_FREE:
         return None
     if key.startswith("errors."):
-        return None if value in ("error", True) else f"is {value!r}: a kind is an error or the floor's own off list"
+        return None if value in {"error", True} else f"is {value!r}: a kind is an error or the floor's own off list"
     if key == "disable-project-excludes-heuristics" and value is True:
         return None
     if key == "use-ignore-files" and value is False:
@@ -134,7 +134,7 @@ class _Judge:
 
     def per_file_ignores(self, file: str, key: str, value: object) -> None:
         folder = posixpath.dirname(file)
-        for pattern, codes in value.items() if isinstance(value, dict) else ():
+        for pattern, codes in toml_table(value).items():
             target = posixpath.normpath(posixpath.join(folder, pattern))
             for code in map(str, as_list(codes)):
                 one_file = not any(mark in pattern for mark in _GLOB) and (self.repo / target).is_file()
@@ -194,7 +194,7 @@ def _uncovered(files: list[str], configs: list[str]) -> list[str]:
 
 def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> None:
     base = f"{parts_folder.FOLDER}/{PYREFLY_BASE}"
-    mine = [p for p in paths if posixpath.basename(p) in (_PYREFLY_FILE, "pyproject.toml")]
+    mine = [p for p in paths if posixpath.basename(p) in {_PYREFLY_FILE, "pyproject.toml"}]
     for path in sorted({*mine, stack_manifest}):
         data = _toml_file(judge.repo, path)
         if data is None:
@@ -210,7 +210,7 @@ def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> No
         judge.settings(path, "pyrefly", table, _pyrefly_weakens)
 
 
-def _fixtures(repo: Path, today: date) -> tuple[str, ...]:
+def fixtures(repo: Path, today: date) -> tuple[str, ...]:
     return tuple(
         o.scope.rstrip("/")
         for o in load_state(repo, today).overrides
@@ -218,7 +218,7 @@ def _fixtures(repo: Path, today: date) -> tuple[str, ...]:
     )
 
 
-def _under(path: str, folders: tuple[str, ...]) -> bool:
+def under(path: str, folders: tuple[str, ...]) -> bool:
     return any(path == folder or path.startswith(f"{folder}/") for folder in folders)
 
 
@@ -229,9 +229,9 @@ def problems(repo: Path, today: date) -> list[str]:
         raise ValueError(message)
     if not files:
         return []
-    fixtures = _fixtures(repo, today)
-    files = [f for f in files if not _under(f, fixtures)]
-    paths = [p for p in _paths(repo) if not _under(p, fixtures)]
+    skipped = fixtures(repo, today)
+    files = [f for f in files if not under(f, skipped)]
+    paths = [p for p in _paths(repo) if not under(p, skipped)]
     judge = _Judge(repo, today)
     configs = _ruff_configs(repo, paths)
     for path in configs:

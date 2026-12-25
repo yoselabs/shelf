@@ -21,7 +21,7 @@ A green `just check` records its tree (a receipt, shared by every worktree of th
 |---|---|
 | `git commit --no-verify`, `git push --no-verify`, `SKIP=<hook>` | Fix the failure. Wrong check → change it in its own reviewed commit |
 | Deleting or weakening a test to go green | Fix the code; a test goes only with proof it guards nothing |
-| Inline suppression | One scoped config line with a reason |
+| Inline suppression | Fix the finding; else the owner's `[[approval]]` |
 | "It fails on main too" | Still not done: fix it, or open a bead and tell the owner |
 | `just check` piped or redirected (`\|`, `>`) | Bare. Slow → background |
 

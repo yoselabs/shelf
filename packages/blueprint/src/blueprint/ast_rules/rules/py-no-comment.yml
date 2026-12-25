@@ -7,7 +7,6 @@ rule:
   kind: comment
   not:
     any:
-      - regex: '^#!'
       - regex: '^#\s*lossy-ok:'
       - regex: '^#\s*codespell:[i]gnore'
       - regex: '^#\s*a2effect:\s*(may-raise|defect-ok)\b'
@@ -15,8 +14,4 @@ rule:
       - regex: '^#\s*strict:\s*no -e\b'
       - regex: '^#\s*(noqa|type:\s*ignore|pyrefly:|pyright:|mypy:|pragma:|fmt:|isort:|ruff:)'
       - regex: '^#\s*-\*-\s*coding:\s*[\w-]+\s*-\*-\s*$'
-      - regex: '^# /// script$'
-      - follows:
-          regex: '^# /// script$'
-          stopBy: {not: {kind: comment}}
 fix: ''
