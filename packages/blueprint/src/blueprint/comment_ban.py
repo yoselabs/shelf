@@ -8,7 +8,7 @@ import sysconfig
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from blueprint import approvals, config
 
@@ -45,6 +45,29 @@ _DIRECTIVES = tuple(
         r"//\s*@ts-(expect-error|ignore|nocheck|check)",
     )
 )
+
+
+class _Offsets(TypedDict):
+    start: int
+    end: int
+
+
+class _Position(TypedDict):
+    line: int
+
+
+class _Range(TypedDict):
+    byteOffset: _Offsets
+    start: _Position
+
+
+class _Match(TypedDict):
+    file: str
+    range: _Range
+    text: str
+    ruleId: NotRequired[str]
+    message: NotRequired[str]
+    replacement: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -111,7 +134,7 @@ def _batches(names: list[str]) -> Iterator[list[str]]:
         yield names[at : at + _BATCH]
 
 
-def _json(repo: Path, argv: list[str]) -> list[dict[str, object]]:
+def _json(repo: Path, argv: list[str]) -> list[_Match]:
     done = subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     text = done.stdout.decode(errors="surrogateescape")
     if done.returncode not in {0, 1} or b"warning" in done.stderr.lower():
@@ -135,7 +158,7 @@ def bare(comment: str) -> str | None:
     return "  ".join(kept) or None
 
 
-def _hit(found: dict, rule: str, message: str) -> Hit:
+def _hit(found: _Match, rule: str, message: str) -> Hit:
     offsets = found["range"]["byteOffset"]
     return Hit(
         found["file"],
@@ -144,7 +167,7 @@ def _hit(found: dict, rule: str, message: str) -> Hit:
         message,
         offsets["start"],
         offsets["end"],
-        bare(str(found["text"])) if rule.endswith("directive-prose") else found.get("replacement"),
+        bare(found["text"]) if rule.endswith("directive-prose") else found.get("replacement"),
     )
 
 
@@ -158,8 +181,8 @@ def _config(targets: dict[str, str]) -> str:
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
 
 
-def _judged(found: dict[str, object]) -> bool:
-    return found["ruleId"] not in _NOT_IN_TESTS or "tests" not in PurePosixPath(str(found["file"])).parts
+def _judged(found: _Match) -> bool:
+    return found.get("ruleId", "") not in _NOT_IN_TESTS or "tests" not in PurePosixPath(found["file"]).parts
 
 
 def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
@@ -168,7 +191,7 @@ def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator
         options = ["-c", str(configured), "--kind", "comment", "-l", language, "--json=stream", "--no-ignore", "hidden"]
         for batch in _batches(named):
             for found in _json(repo, [_ast_grep(), "run", *options, *batch]):
-                if _SILENCE in str(found["text"]):
+                if _SILENCE in found["text"]:
                     yield _hit(found, _SILENCE, "`ast-grep-ignore` would hide a finding: delete it and fix the code")
 
 
@@ -180,7 +203,7 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(_hit(one, str(one["ruleId"]), str(one["message"])) for one in found if _judged(one))
+            hits.extend(_hit(one, one.get("ruleId", ""), one.get("message", "")) for one in found if _judged(one))
         hits.extend(_silenced(repo, configured, targets))
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 

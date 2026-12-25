@@ -13,6 +13,8 @@ _FIX = (
 
 def judge(ctx: Context) -> Finding:
     listed = ctx.listing()
+    if listed is None:
+        return ctx.not_a_repository()
     names = sorted({*listed.modes, *listed.untracked})
     try:
         hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names))

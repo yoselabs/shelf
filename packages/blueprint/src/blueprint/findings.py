@@ -42,10 +42,12 @@ def _run(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)
 
 
-def _collect(tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[object], object]) -> Found:
+def _collect(
+    tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
+) -> Found:
     warnings = tuple(m.group(0).strip() for m in _WARNING.finditer(done.stderr))
     try:
-        entries = items(json.loads(done.stdout))
+        entries = items(done.stdout)
     except (ValueError, KeyError, TypeError):
         return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
     lines: dict[Key, list[str]] = {}
@@ -55,6 +57,10 @@ def _collect(tool: str, repo: Path, folder: Path, done: subprocess.CompletedProc
     return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
 
 
+def _ruff_entries(out: str) -> list[tuple[str, str, int, str]]:
+    return [(d["code"] or d["name"], d["filename"], d["location"]["row"], d["message"]) for d in json.loads(out)]
+
+
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
     argv = [*toolchain.for_stack("python").argv("ruff", folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
     return _collect(
@@ -62,7 +68,7 @@ def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
         repo,
         folder,
         _run(folder, argv),
-        lambda data: [(d["code"] or d["name"], d["filename"], d["location"]["row"], d["message"]) for d in data],
+        _ruff_entries,
     )
 
 
@@ -73,7 +79,7 @@ def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
         repo,
         folder,
         _run(folder, [*argv, *args]),
-        lambda data: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in data["errors"]],
+        lambda out: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in json.loads(out)["errors"]],
     )
 
 

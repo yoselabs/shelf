@@ -11,8 +11,10 @@ from blueprint.model import as_list, toml_table
 from blueprint.tools import ruff
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from datetime import date
+
+    Allowed = Callable[[str, object], str | None]
 
 RUFF_BASE = "ruff.base.toml"
 PYREFLY_BASE = "pyrefly.base.toml"
@@ -23,7 +25,6 @@ _TIMEOUT = 120
 _SHOWN = 8
 
 Settings = dict[str, object]
-Allowed = "Callable[[str, object], str | None]"
 
 
 def bases() -> dict[str, str]:

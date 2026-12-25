@@ -41,7 +41,8 @@ def _gate(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _record(repo: Repo) -> dict[str, int]:
-    return json.loads((repo.root / findings.RECORD).read_text())
+    record: dict[str, int] = json.loads((repo.root / findings.RECORD).read_text())
+    return record
 
 
 def test_a_clean_repo_needs_no_record(repo: Repo) -> None:
