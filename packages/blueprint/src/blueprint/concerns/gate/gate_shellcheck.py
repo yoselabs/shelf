@@ -73,6 +73,6 @@ def shellcheck(ctx: Context) -> Finding:
     if problems:
         return failing(
             f"shellcheck finds in recipe bodies: {', '.join(problems)}",
-            "fix the body (quote the variable, ...) or disable the one code on the line with `# shellcheck disable=SCxxxx` and say why",
+            "fix the body (quote the variable, ...); only the owner can allow a `# shellcheck disable` (stack.inline-escapes)",
         )
     return passing(f"{len(bodies)} recipe bodies pass shellcheck")

@@ -11,6 +11,7 @@ compose `image:` carry a digest too (`python -m blueprint.compose_pins`, one pro
 
 from __future__ import annotations
 
+import re
 import shlex
 from typing import TYPE_CHECKING
 
@@ -85,13 +86,19 @@ def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:
     return lines
 
 
+def _shell_word(word: str) -> str:
+    """`word` as one shell word. A prefix such as `app:${IMAGE_TAG:?` goes in double quotes: single ones trip shellcheck's SC2016."""
+    if "$" not in word:
+        return shlex.quote(word)
+    escaped = re.sub(r'([\\"$`])', r"\\\1", word)
+    return f'"{escaped}"'
+
+
 def _compose_lines(repo: Path, gate: GateConfig) -> list[str]:
     files = f"git ls-files -z {_COMPOSES}"
     pins = []
     if gate.image_pins:
-        flags = "".join(f" --exempt {shlex.quote(e)}" for e in gate.image_pin_exempt)
-        if "$" in flags:  # an exempt prefix such as `ghcr.io/org/app:${IMAGE_TAG:?` is a literal: shellcheck's SC2016 is wrong about it
-            pins.append("# shellcheck disable=SC2016")
+        flags = "".join(f" --exempt {_shell_word(e)}" for e in gate.image_pin_exempt)
         pins.append(f"{gate_py.ENGINE} blueprint.compose_pins{flags} || rc=1")
     return [
         *pins,

@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=283cb259c9001da0: never edit
+# rendered by `blueprint gate render` sha256=70a1ae302ef4a3d4: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -35,12 +35,11 @@ typecheck scope="changed":
         every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped typecheck: no package reached"; exit 0; }
-        # The package names are a word list: split on purpose.
-        # shellcheck disable=SC2086
-        if [ "$(echo $pkgs | wc -w)" != "$(echo $every | wc -w)" ]; then
-            echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
-            # shellcheck disable=SC2086
-            printf 'packages/%s/\n' $pkgs | xargs uv run pyrefly check
+        reached=$(printf '%s\n' "$pkgs" | wc -w | tr -d ' ')
+        total=$(printf '%s\n' "$every" | wc -w | tr -d ' ')
+        if [ "$reached" != "$total" ]; then
+            echo "gate-note: $reached/$total packages"
+            printf '%s\n' "$pkgs" | tr -s ' ' '\n' | sed 's|.*|packages/&/|' | xargs uv run pyrefly check
             exit
         fi
     fi
@@ -72,14 +71,11 @@ deps scope="changed":
         every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
         if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
-        # The package names are a word list: split on purpose.
-        # shellcheck disable=SC2086
-        echo "gate-note: $(echo $pkgs | wc -w | tr -d ' ')/$(echo $every | wc -w | tr -d ' ') packages"
-        # $pkgs is a word list; $p and $imp expand in the inner bash, not here.
-        # shellcheck disable=SC2086,SC2016
+        echo "gate-note: $(printf '%s\n' "$pkgs" | wc -w | tr -d ' ')/$(printf '%s\n' "$every" | wc -w | tr -d ' ') packages"
+        # The inner bash's own variables are escaped here: they expand there, once per package.
         # One `uv run` for the whole fan-out: the project environment is resolved once, not once per package (about 0.2 CPU s each).
-        printf 'packages/%s/\0' $pkgs | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c \
-            'p={}; imp=$(ls "$p/src"); out=$(cd "$p" && deptry . --known-first-party "$imp" 2>&1) || { printf -- "-- deptry %s\n%s\n" "$p" "$out"; exit 1; }'
+        one="p={}; imp=\$(ls \"\$p/src\"); out=\$(cd \"\$p\" && deptry . --known-first-party \"\$imp\" 2>&1) || { printf -- '-- deptry %s\\n%s\\n' \"\$p\" \"\$out\"; exit 1; }"
+        printf '%s\n' "$pkgs" | tr -s ' ' '\n' | sed 's|.*|packages/&/|' | tr '\n' '\0' | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c "$one"
     else
         uv run deptry .
     fi
