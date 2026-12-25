@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import subprocess
+import tomllib
+from fnmatch import fnmatchcase
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import gate_fix, gate_py, render
+from blueprint import gate_fix, gate_hook, gate_py, render
 from blueprint.__main__ import main
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _PYPROJECT = """\
@@ -118,6 +123,66 @@ def test_the_changed_form_checks_everything_when_no_base_can_be_told(repo: Repo)
     _repo(repo)
     repo.write("src/bad.py", "import os\n")
     assert gate_py.lint_changed(repo.root) == 1  # no upstream: run too much rather than too little
+
+
+_OUT = """\
+[project]
+name = "x"
+
+[tool.blueprint.gate]
+lint-paths = ["src", "../tools"]
+spell-paths = [".."]
+"""
+
+
+def _based_backend(repo: Repo, tmp_path: Path) -> Path:
+    """The stack in `backend/`, pushed, so the changed form has a base; its paths reach above the folder."""
+    repo.write("backend/pyproject.toml", _OUT)
+    repo.write("backend/uv.lock", "")
+    repo.write("backend/src/a.py", "x = 1\n")
+    repo.write("tools/t.py", "x = 1\n")
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True, timeout=60)
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "base")
+    repo.git("remote", "add", "origin", str(remote))
+    repo.git("push", "-q", "-u", "origin", "main")
+    return repo.root / "backend"
+
+
+def test_a_path_that_leaves_the_stack_folder_selects_tracked_and_untracked_changes(repo: Repo, tmp_path: Path) -> None:
+    pytest.importorskip("gate_runner")
+    backend = _based_backend(repo, tmp_path)
+    repo.write("tools/t.py", "x = 2\n")
+    repo.write("tools/new.py", "y = 1\n")
+    repo.write("elsewhere/e.py", "z = 1\n")
+    found = gate_py.changed(backend, gate_py.lint_globs(backend), gate_py.LINT_CONFIGS, scope="changed")
+    assert sorted(found or []) == ["../tools/new.py", "../tools/t.py"]
+
+
+@pytest.mark.parametrize("form", ["lint_changed", "spell_changed"])
+def test_the_changed_form_fails_on_a_violation_above_the_stack_folder(
+    repo: Repo, tmp_path: Path, capsys: pytest.CaptureFixture[str], form: str
+) -> None:
+    pytest.importorskip("gate_runner")
+    backend = _based_backend(repo, tmp_path)
+    repo.write("tools/t.py", "import os\n# a " + "re" + "cie" + "ve typo\n")
+    assert getattr(gate_py, form)(backend) != 0
+    assert "skipped" not in capsys.readouterr().out
+
+
+def test_the_commit_hook_lints_a_staged_file_above_the_stack_folder(repo: Repo, tmp_path: Path) -> None:
+    backend = _based_backend(repo, tmp_path)
+    repo.write("tools/t.py", "import os\n")
+    repo.git("add", "-A")
+    assert gate_hook.run(backend.parent) != 0
+
+
+def test_the_lint_step_starts_on_a_change_in_a_path_above_the_stack_folder(repo: Repo, tmp_path: Path) -> None:
+    _based_backend(repo, tmp_path)
+    inputs = tomllib.loads(render.parts(repo.root)[".config/blueprint/step-inputs.toml"])
+    assert any(fnmatchcase("tools/t.py", glob) for glob in inputs["lint-changed"])
+    assert not any(glob.startswith("backend/..") for globs in inputs.values() if isinstance(globs, list) for glob in globs)
 
 
 def test_spell_reads_the_declared_paths(repo: Repo) -> None:

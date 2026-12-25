@@ -232,6 +232,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
         settings_file=config.STATE_FILE if state else "",
+        outside=gate_py.outside_globs(repo / py_folder, "" if py_folder == "." else f"{py_folder}/"),
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):

@@ -12,6 +12,7 @@ unknown is not zero. Exit codes: 0 clean, 1 a protected file changed, 2 the chan
 
 from __future__ import annotations
 
+import posixpath
 import subprocess
 import sys
 import tomllib
@@ -60,6 +61,7 @@ def at_base(repo: Path, base: str) -> list[str]:
 
 def problems(paths: list[str], patterns: list[str], approved: frozenset[str]) -> list[str]:
     """One line per changed path a pattern protects and the owner has not named."""
+    patterns = [posixpath.normpath(p) for p in patterns]  # git's paths hold no `./` or `..`
     return [
         f"{path}: protected (it judges the agent's work); the owner changes it, or approves it with {APPROVED_ENV}={path}"
         for path in paths

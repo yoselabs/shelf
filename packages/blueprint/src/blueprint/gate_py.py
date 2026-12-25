@@ -165,6 +165,15 @@ def _anchor(repo: Path) -> tuple[Path, str]:
     return (top, "") if top == here or top not in here.parents else (top, f"{here.relative_to(top).as_posix()}/")
 
 
+def outside_globs(folder: Path, prefix: str) -> list[str]:
+    """Repo-root globs for the `lint-paths` and `spell-paths` of the stack in `folder` (`prefix`: `backend/`) that leave it (`../tools`)."""
+    if not prefix:
+        return []
+    declared = [paths for paths in (lint_paths(folder), spell_paths(folder)) if paths]  # none declared: the folder itself
+    found = (posixpath.normpath(f"{prefix}{g}") for paths in declared for g in _globs(folder, paths, ""))
+    return list(dict.fromkeys(g for g in found if not g.startswith(prefix)))
+
+
 def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: str) -> list[str] | None:
     """The files to check (paths relative to `repo`), or None when git or gate_runner failed (the caller then checks everything)."""
     top, prefix = _anchor(repo)
@@ -175,10 +184,13 @@ def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: st
     # The state file that holds the settings is a config of the same linters; it sits at the root, not in the stack's folder.
     if configs and (source := config.engine_file(repo)) and source.is_relative_to(top.resolve()):
         cmd += ["--config", source.relative_to(top.resolve()).as_posix()]
-    done = subprocess.run(cmd + [f"{prefix}{g}" for g in globs], cwd=top, capture_output=True, check=False, timeout=_TIMEOUT)
+    # Normalised on the way in and back: a configured path may leave the folder (`../tools`), and git names no path through `..`.
+    done = subprocess.run(
+        cmd + [posixpath.normpath(f"{prefix}{g}") for g in globs], cwd=top, capture_output=True, check=False, timeout=_TIMEOUT
+    )
     if done.returncode != 0:
         return None
-    return [f.removeprefix(prefix) for f in done.stdout.decode().split("\0") if f and f.startswith(prefix)]
+    return [posixpath.relpath(f, prefix or ".") for f in done.stdout.decode().split("\0") if f]
 
 
 def _call(cmd: list[str], repo: Path) -> int:

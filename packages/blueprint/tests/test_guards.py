@@ -194,3 +194,8 @@ def test_blank_and_comment_lines_never_change_the_count(lines: list[str]) -> Non
     plain, noisy = "\n".join(code) + "\n", noise + "\n" + "\n".join(code) + "\n" + noise + "\n"
     assert size.measure(noisy) == size.measure(plain) == (4, {"f": 2})
     assert len(size.source_lines(noisy, ast.parse(noisy))) == 4
+
+
+@pytest.mark.parametrize("pattern", ["./tests/rules/*.json", "tests//rules/*.json", "src/../tests/rules/*.json"])
+def test_a_protected_pattern_spelled_the_long_way_still_protects(pattern: str) -> None:
+    assert protected.problems(["tests/rules/a.json"], [pattern], frozenset())
