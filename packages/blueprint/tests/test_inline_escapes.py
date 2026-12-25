@@ -230,9 +230,10 @@ def test_a_committed_growth_does_not_become_the_base(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.FAILING
 
 
-def test_a_link_to_a_document_is_read_as_the_file_it_is_linted_as(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n", "code.md": _NOQA})
-    (repo.root / "m.py").symlink_to("code.md")
+@pytest.mark.parametrize("target", ["code.md", "code.dat", "code.tmpl"])
+def test_a_link_to_a_document_is_read_as_the_file_it_is_linted_as(repo: Repo, target: str) -> None:
+    _based(repo, {"a.py": "x = 1\n", target: _NOQA})
+    (repo.root / "m.py").symlink_to(target)
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert "m.py" in row.evidence

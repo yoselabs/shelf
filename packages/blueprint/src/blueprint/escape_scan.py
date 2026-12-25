@@ -58,11 +58,11 @@ def measure(repo: Path, files: listing.FileListing | None = None) -> Counter[Key
     for name in done.stdout.decode(errors="surrogateescape").split("\0"):
         if name and (repo / name).is_file() and not (repo / name).is_symlink():
             out += _counted(name, (repo / name).read_bytes())
-    return out + _linked_documents(repo, files)
+    return out + _linked_code(repo, files)
 
 
-def _linked_documents(repo: Path, files: listing.FileListing | None) -> Counter[Key]:
-    """A linter follows a link: code kept in a document and linked under a code name is counted under that name."""
+def _linked_code(repo: Path, files: listing.FileListing | None) -> Counter[Key]:
+    """A linter follows a link: code linked under a name that reads in another language than its target is counted under that name."""
     out: Counter[Key] = Counter()
     if files is None:
         files = listing.parse((_git(repo, *listing.LS_FILES) or b"").decode(errors="surrogateescape"))
@@ -72,7 +72,7 @@ def _linked_documents(repo: Path, files: listing.FileListing | None) -> Counter[
             continue
         data = link.read_bytes()
         start = data[:200].decode("utf-8-sig", errors="replace")  # lossy-ok: detect: only the shebang is read
-        if family(name, start) is not None and family(str(link.resolve()), start) is None:
+        if family(name, start) != family(str(link.resolve()), start):
             out += _counted(name, data)
     return out
 
