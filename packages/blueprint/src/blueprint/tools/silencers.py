@@ -50,8 +50,8 @@ _PRETTIER = re.compile(r"prettier-ignore(?![\w])")
 _GDLINT = re.compile(r"gdlint\s*:\s*(?P<form>ignore|disable)\s*=\s*(?P<codes>[\w-]+(?:\s*,\s*[\w-]+)*)")
 _PRAGMA = re.compile(r"^\s*#\s*pragma\s+warning\s+disable\b(?P<codes>[^/]*)")
 _SUPPRESS = re.compile(r'SuppressMessage(?:Attribute)?\s*\(\s*"[^"]*"\s*,\s*"(?P<code>\w+)')
-# Written in two parts so that this module holds neither marker.
-_GITLEAKS = re.compile("gitleaks:allow")
+# Written so that this module holds neither marker.
+_GITLEAKS = re.compile(r"gitleaks:[a]llow")
 # codespell honours it after punctuation: `#`, `<!--`, a backtick, but not a plain word.
 _CODESPELL = re.compile(r"[^\w\s]\s?codespell" r":ignore(?![\w-])(?:[ \t]+(?P<codes>\w[\w'-]*(?:\s*,\s*\w[\w'-]*)*))?")
 

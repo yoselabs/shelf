@@ -6,17 +6,15 @@ private-name collisions are not checked: the same name over different bodies is 
 """
 
 import re
-import sys
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import pytest
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "arch_rules"))
+from tools.arch_rules import arch_rules
 
-import arch_rules  # noqa: E402  -- path-injected tool module, imported after sys.path setup
+_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _normalize(name: str) -> str:
@@ -27,8 +25,22 @@ def _src_import_names(root: Path) -> set[str]:
     return {p.name for p in (root / "packages").glob("*/src/*") if p.is_dir() and p.name.isidentifier()}
 
 
-def _importlinter_config(root: Path) -> dict[str, Any]:
-    config: dict[str, Any] = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["importlinter"]
+class _Contract(TypedDict, total=False):
+    name: str
+    type: str
+    source_modules: list[str]
+    modules: list[str]
+    packages_with_private_modules: list[str]
+    ignore_imports: list[str]
+
+
+class _ImportLinter(TypedDict):
+    root_packages: list[str]
+    contracts: list[_Contract]
+
+
+def _importlinter_config(root: Path) -> _ImportLinter:
+    config: _ImportLinter = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["importlinter"]
     return config
 
 
@@ -64,20 +76,20 @@ def _roots_problems(root: Path) -> list[str]:
     on_disk = _src_import_names(root)
     found = [f"[tool.importlinter] root_packages differs from packages/*/src: {sorted(roots ^ on_disk)}"] if roots != on_disk else []
     for contract in config["contracts"]:
-        if contract["type"] == "private_modules" and "packages_with_private_modules" not in contract:
+        if contract.get("type") == "private_modules" and "packages_with_private_modules" not in contract:
             continue  # no package list: it checks every root package, so none can sit outside it
         listed = set(contract.get("source_modules") or contract.get("modules") or contract.get("packages_with_private_modules") or [])
         if len({name.split(".")[0] for name in listed}) == 1:
             continue  # scoped inside one package (blueprint's own layering): not a package-set contract
         if listed != roots:
-            found.append(f"contract {contract['name']!r} lists a different package set: {sorted(listed ^ roots)}")
+            found.append(f"contract {contract.get('name')!r} lists a different package set: {sorted(listed ^ roots)}")
     return found
 
 
 def _independence_problems(root: Path) -> list[str]:
     # The only allowed sibling edges are the ones a package declares in its own pyproject; two lists, kept equal here.
-    independence = next(c for c in _importlinter_config(root)["contracts"] if c["type"] == "independence")
-    pairs = (edge.split("->") for edge in independence["ignore_imports"])
+    independence = next(c for c in _importlinter_config(root)["contracts"] if c.get("type") == "independence")
+    pairs = (edge.split("->") for edge in independence.get("ignore_imports", []))
     allowed = {(importer.strip().split(".")[0], imported.strip().split(".")[0]) for importer, imported in pairs}
     declared = _declared_workspace_edges(root)
     if allowed == declared:
@@ -90,9 +102,17 @@ def _allowlist(allowlist: dict[str, object], section: str) -> dict[str, str]:
     return entry if isinstance(entry, dict) else {}
 
 
-def _body_dup_rows(allowlist: dict[str, object]) -> list[dict[str, Any]]:
+class _BodyDup(TypedDict, total=False):
+    names: list[str]
+    reason: str
+
+
+def _body_dup_rows(allowlist: dict[str, object]) -> list[_BodyDup]:
     raw = allowlist.get("body_dup", [])
-    return raw if isinstance(raw, list) else []
+    rows = raw if isinstance(raw, list) else []
+    return [
+        _BodyDup(names=[str(n) for n in row.get("names", [])], reason=str(row.get("reason", ""))) for row in rows if isinstance(row, dict)
+    ]
 
 
 def _bound_problems(root: Path, allowlist: dict[str, object]) -> list[str]:
@@ -104,7 +124,7 @@ def _bound_problems(root: Path, allowlist: dict[str, object]) -> list[str]:
 
 def _duplication_problems(facts: list[arch_rules.FunctionFact], allowlist: dict[str, object]) -> list[str]:
     # RG001 -- copy-pasted / renamed-but-identical bodies WITHIN one package should be one function.
-    allowed = {frozenset(str(n) for n in row["names"]) for row in _body_dup_rows(allowlist)}
+    allowed = {frozenset(row.get("names", [])) for row in _body_dup_rows(allowlist)}
     within = [
         (a.file, a.name, b.file, b.name)
         for a, b in arch_rules.body_dups(facts, cross_package=False)
@@ -136,12 +156,12 @@ def _reason_problems(allowlist: dict[str, object]) -> list[str]:
         f"{section} allowlist entry {name!r} has no reason"
         for section in ("dep_upper_bound", "name_collision")
         for name, reason in _allowlist(allowlist, section).items()
-        if not str(reason).strip()
+        if not reason.strip()
     ]
     return found + [
         f"body_dup allowlist entry {row.get('names')} has no reason"
         for row in _body_dup_rows(allowlist)
-        if not str(row.get("reason", "")).strip()
+        if not row.get("reason", "").strip()
     ]
 
 

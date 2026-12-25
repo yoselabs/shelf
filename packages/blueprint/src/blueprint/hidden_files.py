@@ -24,7 +24,8 @@ What it lists (the subject is what the allow file's key is matched against):
 
 An entry with no reason, one that ran out, or one matching nothing hidden fails too, so the list never outlives the need.
 
-Never listed: a lock file, a tool's own config (`biome.jsonc`, `knip.jsonc`, a dotfile config, `tsconfig*.json`) and an exclusion that
+Never listed: an exclusion of a python tool that reaches no Python file (documents are not code), a lock file, a tool's own config
+(`biome.jsonc`, `knip.jsonc`, a dotfile config, `tsconfig*.json`) and an exclusion that
 matches no tracked file (`node_modules`, a git-ignored `.dev`): none is code a gate should read. `blueprint apply` fixes the two shapes
 that are real holes (`hidden_files_fix`).
 
@@ -53,6 +54,7 @@ __all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "su
 
 ALLOW_FILE = ".config/hidden-files/allow.toml"  # the consumer's own record, relative to the repo
 _MORE = 8  # problems the row names before "and N more"
+_PYTHON_CODE = (".py", ".pyi", ".pyw", ".ipynb")
 
 
 def _header_of(tools: list[Tool]) -> str:
@@ -102,11 +104,14 @@ def found(repo: Path) -> list[Hider]:
     Only what hides a tracked (or would-be tracked) code file: an exclusion matching none, a lock file and a tool's config are left out.
     """
     files = set(files_under(repo, ".", ("",)))
+    # What the interpreter would load: a python tool's exclusion of documents or config hides no code.
+    python = {f for f in files if f.endswith(_PYTHON_CODE)}
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
-    for hider in [*_python(repo), *(h for folder in folders for h in _node(repo, folder))]:
-        if (hider.kind, hider.subject) not in seen and _worth_listing(hider, files):
+    hiders = [(h, python) for h in _python(repo)] + [(h, files) for folder in folders for h in _node(repo, folder)]
+    for hider, code in hiders:
+        if (hider.kind, hider.subject) not in seen and _worth_listing(hider, code):
             seen.add((hider.kind, hider.subject))
             out.append(hider)
     return out

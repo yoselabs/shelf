@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documents are not code: the lint and format steps pass `--extend-exclude *.md` to ruff format, and `stack.hidden-files` lists a python tool's exclusion only when it reaches a Python file. A repo's `format.exclude = ["*.md"]` and its allow entry can go; an entry that hides no Python now fails as stale.
 - New row `stack.python.package-folders`: every folder of a root package that holds Python needs an `__init__.py`, because import-linter and coverage skip a folder without one. A root package is one import-linter names, or one a project ships (`src/<name>/`, or a package beside its pyproject.toml; uv workspace members included). No folder name skips a project: a sample project under `tests/`, `fixtures/` or `evals/` is judged too. A repo with a bare folder turns red on upgrade: add the file, or record one `[[override]]` per folder (`scope = "<folder>"`) with the owner's yes. Adding it puts the folder under the import contracts and the coverage floor, which may then report breaks that were there all along.
 - Fix: a `lint-paths` / `spell-paths` entry that leaves the stack folder (`../tools`, `..`) matched no changed file, so `just check` printed `skipped` and passed, and a change only there did not start the lint step. Upgrading re-renders `step-inputs.toml`; code outside the folder is now linted, and may be red.
 - Fix: a `[[protected]]` pattern spelled with `./`, `//` or `..` matched no changed path, so the file was unprotected.

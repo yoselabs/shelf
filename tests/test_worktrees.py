@@ -75,7 +75,7 @@ def plan_digest(out: str) -> str:
     return found.group(1)
 
 
-def test_the_list_says_branch_merged_clean_use_and_age_for_each_worktree(farm, capsys):
+def test_the_list_says_branch_merged_clean_use_and_age_for_each_worktree(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     farm.worktree("done", merged=True)
     farm.worktree("wip", merged=False)
     assert survey(farm) == 0
@@ -90,7 +90,7 @@ def test_the_list_says_branch_merged_clean_use_and_age_for_each_worktree(farm, c
     assert "main" in out
 
 
-def test_prune_without_the_digest_lists_and_removes_nothing(farm, capsys):
+def test_prune_without_the_digest_lists_and_removes_nothing(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     path = farm.worktree("done", merged=True)
     assert survey(farm, None, "prune") == 0
     out = capsys.readouterr().out
@@ -99,14 +99,14 @@ def test_prune_without_the_digest_lists_and_removes_nothing(farm, capsys):
     assert path.exists()
 
 
-def test_a_wrong_digest_removes_nothing_and_gives_the_current_one(farm, capsys):
+def test_a_wrong_digest_removes_nothing_and_gives_the_current_one(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     path = farm.worktree("done", merged=True)
     assert survey(farm, None, "prune", "--approve", "deadbeef") == 1
     assert "digest" in capsys.readouterr().err
     assert path.exists()
 
 
-def test_the_approved_digest_removes_merged_clean_unused_worktrees_and_their_branch(farm, capsys):
+def test_the_approved_digest_removes_merged_clean_unused_worktrees_and_their_branch(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     path = farm.worktree("done", merged=True)
     survey(farm, None, "prune")
     digest = plan_digest(capsys.readouterr().out)
@@ -116,7 +116,7 @@ def test_the_approved_digest_removes_merged_clean_unused_worktrees_and_their_bra
     assert farm.main.exists()
 
 
-def test_dirty_unmerged_and_in_use_worktrees_are_skipped(farm, capsys):
+def test_dirty_unmerged_and_in_use_worktrees_are_skipped(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     dirty = farm.worktree("dirty", merged=True)
     (dirty / "scratch.txt").write_text("x", encoding="utf-8")
     unmerged = farm.worktree("wip", merged=False)
@@ -148,7 +148,7 @@ def survey_out(farm: Farm, capsys: pytest.CaptureFixture[str]) -> str:
             child.communicate("", timeout=30)
 
 
-def test_the_main_checkout_and_the_current_worktree_are_never_removed(farm, capsys):
+def test_the_main_checkout_and_the_current_worktree_are_never_removed(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     here = farm.worktree("done", merged=True)
     other = farm.worktree("other", merged=True)
     assert survey(farm, here, "prune") == 0
@@ -159,7 +159,7 @@ def test_the_main_checkout_and_the_current_worktree_are_never_removed(farm, caps
     assert not other.exists()
 
 
-def test_a_digest_goes_stale_when_the_worktrees_change(farm, capsys):
+def test_a_digest_goes_stale_when_the_worktrees_change(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     farm.worktree("one", merged=True)
     survey(farm, None, "prune")
     digest = plan_digest(capsys.readouterr().out)
@@ -168,14 +168,14 @@ def test_a_digest_goes_stale_when_the_worktrees_change(farm, capsys):
     assert (farm.root / "wt" / "one").exists()
 
 
-def test_a_worktree_younger_than_the_minimum_age_is_kept(farm, capsys):
+def test_a_worktree_younger_than_the_minimum_age_is_kept(farm: Farm, capsys: pytest.CaptureFixture[str]) -> None:
     path = farm.worktree("fresh", merged=True)
     assert worktrees.main(["--repo", str(farm.main), "--min-age-days", "1", "prune"]) == 0
     assert "approve with" not in capsys.readouterr().out
     assert path.exists()
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run([sys.executable, "-I", "tools/worktrees/worktrees.py", "--help"], capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "usage" in done.stdout

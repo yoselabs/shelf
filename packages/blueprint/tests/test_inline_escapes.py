@@ -26,8 +26,8 @@ _TODAY = date(2026, 12, 25)
 _STATE = ".config/blueprint.toml"
 _NOQA = "x = 1  # noqa: S608\n"
 # gitleaks and codespell honour these on any raw line, a string included: never whole in this module's source.
-_LEAK = "gitleaks:allow"
-_SPELL = "codespell:ignore"
+_LEAK = "gitleaks@allow".replace("@", ":")
+_SPELL = "codespell@ignore".replace("@", ":")
 
 
 def _row(repo: Repo):

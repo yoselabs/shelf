@@ -12,7 +12,11 @@ from tools.release_blueprint import release_blueprint as rb
 @pytest.fixture(autouse=True)
 def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """The replay gate has its own tests (test_release_requires_replay.py): these tests are about the other refusals."""
-    monkeypatch.setattr(rb.consumer_replay, "record_problem", lambda repo, sha: None)
+
+    def no_problem(repo: Path, sha: str) -> None:
+        """Every commit has its record here."""
+
+    monkeypatch.setattr(rb.consumer_replay, "record_problem", no_problem)
 
 
 PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.26.0"\n'

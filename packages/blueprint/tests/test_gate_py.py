@@ -95,6 +95,15 @@ def test_lint_reads_only_the_declared_paths(repo: Repo) -> None:
     assert gate_py.lint(repo.root) == 0  # scripts/ is not a declared path
 
 
+def test_the_python_fenced_in_a_document_is_neither_checked_nor_formatted(repo: Repo) -> None:
+    _repo(repo)
+    snippet = "# t\n\n```python\nx=  1\n```\n"
+    repo.write("src/README.md", snippet)
+    assert gate_py.lint(repo.root) == 0
+    assert gate_py.format_(repo.root) == 0
+    assert (repo.root / "src" / "README.md").read_text(encoding="utf-8") == snippet
+
+
 @pytest.mark.parametrize(("codes", "expected"), [((-15, 0, 0), -15), ((0, -9, 0), -9), ((2, 1, 0), 2), ((0, 0, 3), 3)])
 def test_lint_runs_all_tools_and_preserves_first_failure(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, codes: tuple[int, int, int], expected: int

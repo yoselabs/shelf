@@ -42,14 +42,14 @@ def tag(repo: Path, name: str) -> None:
     run(repo, "push", "-q", "origin", name)
 
 
-def test_untagged_versions_block_and_name_the_missing_tag(repo, capsys):
+def test_untagged_versions_block_and_name_the_missing_tag(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert check(repo) == 1
     err = capsys.readouterr().err
     assert "a 0.1.0: no tag a-v0.1.0" in err
     assert "b 0.2.0: no tag b-v0.2.0" in err
 
 
-def test_a_pushed_tag_satisfies_its_package(repo, capsys):
+def test_a_pushed_tag_satisfies_its_package(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     assert check(repo) == 1
     err = capsys.readouterr().err
@@ -57,25 +57,25 @@ def test_a_pushed_tag_satisfies_its_package(repo, capsys):
     assert "b-v0.2.0" in err
 
 
-def test_all_tagged_passes(repo):
+def test_all_tagged_passes(repo: Path) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     assert check(repo) == 0
 
 
-def test_a_local_only_tag_does_not_count(repo, capsys):
+def test_a_local_only_tag_does_not_count(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(repo, "tag", "a-v0.1.0")
     run(repo, "tag", "b-v0.2.0")
     assert check(repo) == 1
     assert "no tag a-v0.1.0" in capsys.readouterr().err
 
 
-def test_an_allowed_package_passes(repo):
+def test_an_allowed_package_passes(repo: Path) -> None:
     tag(repo, "a-v0.1.0")
     assert check(repo, '[allow]\nb = "candidate, never released"\n') == 0
 
 
-def test_a_stale_allowance_fails(repo, capsys):
+def test_a_stale_allowance_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     assert check(repo, '[allow]\nb = "was pending"\nghost = "gone"\n') == 1
@@ -84,7 +84,7 @@ def test_a_stale_allowance_fails(repo, capsys):
     assert "ghost is not a package" in err
 
 
-def test_the_branch_checked_is_the_released_one_not_the_working_branch(repo):
+def test_the_branch_checked_is_the_released_one_not_the_working_branch(repo: Path) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     run(repo, "checkout", "-q", "-b", "feature")
@@ -93,13 +93,13 @@ def test_the_branch_checked_is_the_released_one_not_the_working_branch(repo):
     assert check(repo) == 0  # the bump is not released until it is on main
 
 
-def test_no_released_branch_checks_nothing(tmp_path):
+def test_no_released_branch_checks_nothing(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     subprocess.run(["git", "init", "-q", "-b", "main", str(empty)], check=True)
     assert tag_check.main(["--repo", str(empty)]) == 0
 
 
-def test_a_tag_cut_on_a_commit_with_another_version_blocks(repo, capsys):
+def test_a_tag_cut_on_a_commit_with_another_version_blocks(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     (repo / "packages" / "a" / "pyproject.toml").write_text('[project]\nname = "a"\nversion = "0.2.0"\n', encoding="utf-8")
@@ -110,7 +110,7 @@ def test_a_tag_cut_on_a_commit_with_another_version_blocks(repo, capsys):
     assert "tag a-v0.3.0 points at a commit that declares 0.2.0" in capsys.readouterr().err
 
 
-def test_a_mismatched_tag_can_be_allowed_with_a_reason_and_a_stale_entry_fails(repo, capsys):
+def test_a_mismatched_tag_can_be_allowed_with_a_reason_and_a_stale_entry_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     run(repo, "tag", "b-v0.9.0")
@@ -125,18 +125,18 @@ def test_a_mismatched_tag_can_be_allowed_with_a_reason_and_a_stale_entry_fails(r
 _DATED = '[allow]\nb = { reason = "candidate, never released", until = 2026-12-01 }\n'
 
 
-def test_a_dated_allowance_holds_through_its_last_day(repo):
+def test_a_dated_allowance_holds_through_its_last_day(repo: Path) -> None:
     tag(repo, "a-v0.1.0")
     assert check(repo, _DATED, today="2026-12-01") == 0
 
 
-def test_a_dated_allowance_past_its_day_fails_and_names_the_package(repo, capsys):
+def test_a_dated_allowance_past_its_day_fails_and_names_the_package(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     assert check(repo, _DATED, today="2026-12-02") == 1
     assert "b 0.2.0 ran out on 2026-12-01" in capsys.readouterr().err
 
 
-def test_a_dated_mismatched_tag_past_its_day_fails(repo, capsys):
+def test_a_dated_mismatched_tag_past_its_day_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tag(repo, "a-v0.1.0")
     tag(repo, "b-v0.2.0")
     tag(repo, "b-v0.9.0")
@@ -146,7 +146,7 @@ def test_a_dated_mismatched_tag_past_its_day_fails(repo, capsys):
     assert "[mismatched-tag] b-v0.9.0 ran out on 2026-12-01" in capsys.readouterr().err
 
 
-def test_a_check_that_read_only_local_tags_passes_but_marks_the_gate_unjudged(repo):
+def test_a_check_that_read_only_local_tags_passes_but_marks_the_gate_unjudged(repo: Path) -> None:
     from gate_runner.state import UNJUDGED  # noqa: PLC0415
 
     run(repo, "remote", "set-url", "origin", str(repo / "nowhere.git"))

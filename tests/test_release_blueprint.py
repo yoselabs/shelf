@@ -14,7 +14,11 @@ from tools.release_blueprint import release_blueprint as rb
 @pytest.fixture(autouse=True)
 def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """The replay gate has its own tests (test_release_requires_replay.py): these tests are about the other refusals."""
-    monkeypatch.setattr(rb.consumer_replay, "record_problem", lambda repo, sha: None)
+
+    def no_problem(repo: Path, sha: str) -> None:
+        """Every commit has its record here."""
+
+    monkeypatch.setattr(rb.consumer_replay, "record_problem", no_problem)
 
 
 PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.26.0"\n'
@@ -63,7 +67,7 @@ def manifest_repo(tmp_path: Path, changelog: str = CHANGELOG) -> Path:
     return repo
 
 
-def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_path: Path):
+def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_path: Path) -> None:
     repo = manifest_repo(tmp_path)
     ran: list[list[str]] = []
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: ran.append(argv))
@@ -81,21 +85,21 @@ def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_pa
     assert rb.INVENTORY in rb.VERSION_FILES
 
 
-def test_bump_adds_a_heading_when_the_changelog_has_no_unreleased(tmp_path: Path):
+def test_bump_adds_a_heading_when_the_changelog_has_no_unreleased(tmp_path: Path) -> None:
     repo = manifest_repo(tmp_path, "# Changelog\n\n## 0.26.0\n\n- older\n")
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     assert (repo / "packages/blueprint/CHANGELOG.md").read_text(encoding="utf-8").startswith("# Changelog\n\n## 0.26.1\n\n## 0.26.0")
 
 
 @pytest.mark.parametrize("version", ["0.26.0", "0.25.9", "1.0", "x"])
-def test_bump_refuses_a_version_that_is_not_newer_or_not_semver(tmp_path: Path, version: str):
+def test_bump_refuses_a_version_that_is_not_newer_or_not_semver(tmp_path: Path, version: str) -> None:
     repo = manifest_repo(tmp_path)
     with pytest.raises(SystemExit):
         rb.bump(repo, version, run=lambda argv, cwd: None)
     assert (repo / "packages/blueprint/pyproject.toml").read_text(encoding="utf-8") == PYPROJECT
 
 
-def test_tag_refuses_while_the_version_is_not_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_tag_refuses_while_the_version_is_not_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = manifest_repo(tmp_path)
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     calls = committed_repo(monkeypatch, repo, dirty=True)
@@ -104,7 +108,7 @@ def test_tag_refuses_while_the_version_is_not_committed(tmp_path: Path, monkeypa
     assert not any(call[0] == "tag" for call in calls)
 
 
-def test_tag_refuses_when_head_declares_another_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_tag_refuses_when_head_declares_another_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = manifest_repo(tmp_path)
     calls = committed_repo(monkeypatch, repo, dirty=False)
     with pytest.raises(SystemExit, match=r"0\.26\.0"):
@@ -112,7 +116,7 @@ def test_tag_refuses_when_head_declares_another_version(tmp_path: Path, monkeypa
     assert not any(call[0] == "tag" for call in calls)
 
 
-def test_tag_cuts_an_annotated_tag_on_a_committed_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_tag_cuts_an_annotated_tag_on_a_committed_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = manifest_repo(tmp_path)
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     calls = committed_repo(monkeypatch, repo, dirty=False)
@@ -140,7 +144,7 @@ def test_tag_refuses_manifest_changes_merged_after_the_bump(tmp_path: Path, monk
     assert not any(call[0] == "tag" for call in calls)
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run(
         [sys.executable, "-I", "tools/release_blueprint/release_blueprint.py", "--help"], capture_output=True, text=True, check=False
     )

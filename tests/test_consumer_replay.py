@@ -73,7 +73,7 @@ def consumers(*names: str) -> list[cr.Consumer]:
     return [cr.Consumer(name=name, project="backend") for name in names]
 
 
-def replay_in(tmp_path: Path, mode: str = "ok", check_exit: int = 0, names: tuple[str, ...] = ("consumer",)) -> dict:
+def replay_in(tmp_path: Path, mode: str = "ok", check_exit: int = 0, names: tuple[str, ...] = ("consumer",)) -> cr.Record:
     root = tmp_path / "root"
     root.mkdir(exist_ok=True)
     if "consumer" in names and not (root / "consumer").exists():
@@ -82,7 +82,7 @@ def replay_in(tmp_path: Path, mode: str = "ok", check_exit: int = 0, names: tupl
     return cr.replay(shelf, "HEAD", consumers(*names), root, commands(tmp_path, mode, check_exit))
 
 
-def test_a_consumer_that_plans_applies_empties_and_checks_green_makes_a_green_record(tmp_path: Path):
+def test_a_consumer_that_plans_applies_empties_and_checks_green_makes_a_green_record(tmp_path: Path) -> None:
     record = replay_in(tmp_path)
     assert record["green"] is True
     assert record["version"] == "0.50.0"
@@ -92,7 +92,7 @@ def test_a_consumer_that_plans_applies_empties_and_checks_green_makes_a_green_re
     assert steps == ["plan", "apply", "plan-after", "check"]
 
 
-def test_the_consumer_checkout_and_the_real_shelf_stay_untouched(tmp_path: Path):
+def test_the_consumer_checkout_and_the_real_shelf_stay_untouched(tmp_path: Path) -> None:
     replay_in(tmp_path)
     consumer = tmp_path / "root" / "consumer"
     assert run_git(consumer, "worktree", "list").count("\n") == 0
@@ -108,31 +108,31 @@ def test_the_consumer_checkout_and_the_real_shelf_stay_untouched(tmp_path: Path)
         ("pin-stays", 0, "no shelf pin moved to blueprint-v0.50.0"),
     ],
 )
-def test_every_deviation_is_a_named_flag_and_the_record_is_red(tmp_path: Path, mode: str, check_exit: int, flag: str):
+def test_every_deviation_is_a_named_flag_and_the_record_is_red(tmp_path: Path, mode: str, check_exit: int, flag: str) -> None:
     record = replay_in(tmp_path, mode, check_exit)
     assert record["green"] is False
     assert any(flag in line for line in record["consumers"]["consumer"]["flags"])
 
 
-def test_a_first_plan_with_nothing_to_write_is_judged_by_pin_and_check_not_flagged_for_lacking_an_apply(tmp_path: Path):
+def test_a_first_plan_with_nothing_to_write_is_judged_by_pin_and_check_not_flagged_for_lacking_an_apply(tmp_path: Path) -> None:
     record = replay_in(tmp_path, "pre-empty")
     assert record["consumers"]["consumer"]["flags"] == []
     assert [step["name"] for step in record["consumers"]["consumer"]["steps"]] == ["plan", "check"]
 
 
-def test_an_empty_first_plan_whose_pin_is_not_on_the_candidate_is_still_a_flag(tmp_path: Path):
+def test_an_empty_first_plan_whose_pin_is_not_on_the_candidate_is_still_a_flag(tmp_path: Path) -> None:
     record = replay_in(tmp_path, "pre-empty-pin-stays")
     assert any("no shelf pin moved" in line for line in record["consumers"]["consumer"]["flags"])
 
 
-def test_a_plan_that_prints_no_digest_names_its_exit_and_what_it_said(tmp_path: Path):
+def test_a_plan_that_prints_no_digest_names_its_exit_and_what_it_said(tmp_path: Path) -> None:
     flags = replay_in(tmp_path, "crash")["consumers"]["consumer"]["flags"]
     assert len(flags) == 1
     assert "first plan (exit 3)" in flags[0]
     assert "any-knowledge is missing" in flags[0]
 
 
-def test_a_failing_step_keeps_the_tail_of_its_output_and_a_full_log(tmp_path: Path):
+def test_a_failing_step_keeps_the_tail_of_its_output_and_a_full_log(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
     fake_consumer(tmp_path).rename(root / "consumer")
@@ -140,14 +140,15 @@ def test_a_failing_step_keeps_the_tail_of_its_output_and_a_full_log(tmp_path: Pa
     record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, replace(commands(tmp_path, "apply-fails"), logs=logs))
     steps = {step["name"]: step for step in record["consumers"]["consumer"]["steps"]}
     tail = steps["apply"]["tail"]
+    assert isinstance(tail, list)
     assert len(tail) == cr.TAIL_LINES
-    assert tail[-1].startswith("apply: failed")
-    assert "line 59" in tail[-2]
+    assert str(tail[-1]).startswith("apply: failed")
+    assert "line 59" in str(tail[-2])
     assert Path(str(steps["apply"]["log"])).read_text(encoding="utf-8").count("line ") >= 60
     assert "tail" not in steps["plan"]
 
 
-def test_a_red_steps_gate_logs_outlive_the_throwaway_tree_and_the_record_names_them(tmp_path: Path):
+def test_a_red_steps_gate_logs_outlive_the_throwaway_tree_and_the_record_names_them(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
     fake_consumer(tmp_path).rename(root / "consumer")
@@ -165,11 +166,11 @@ def test_a_red_steps_gate_logs_outlive_the_throwaway_tree_and_the_record_names_t
     assert (kept / "run-1" / "ui-browser.log").read_text(encoding="utf-8") == "the real cause"
 
 
-def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path):
+def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path) -> None:
     assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
 
 
-def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path):
+def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path) -> None:
     found = cr.Candidate(tmp_path, "sha", "1.0.0", "blueprint-v1.0.0")
     argv = cr.real_commands().engine(found)
     assert str(tmp_path / "packages" / "any-knowledge") in argv
@@ -178,20 +179,20 @@ def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(
     assert {"blueprint", "any-knowledge"} <= fresh
 
 
-def test_mise_trusts_the_throwaway_tree_and_the_candidate_clone_only(tmp_path: Path):
+def test_mise_trusts_the_throwaway_tree_and_the_candidate_clone_only(tmp_path: Path) -> None:
     found = cr.Candidate(tmp_path / "clone", "sha", "1.0.0", "blueprint-v1.0.0")
     trusted = cr.trusted_paths(tmp_path / "tree", found).split(os.pathsep)
     assert trusted == [str((tmp_path / "tree").resolve()), str((tmp_path / "clone").resolve())]
 
 
-def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path):
+def test_a_consumer_missing_on_this_machine_is_a_flag_not_a_skip(tmp_path: Path) -> None:
     record = replay_in(tmp_path, names=("consumer", "ghost"))
     assert record["green"] is False
     assert any("not found" in line for line in record["consumers"]["ghost"]["flags"])
     assert record["consumers"]["consumer"]["flags"] == []
 
 
-def test_the_record_is_written_under_the_sha_it_judged_and_read_back(tmp_path: Path):
+def test_the_record_is_written_under_the_sha_it_judged_and_read_back(tmp_path: Path) -> None:
     record = replay_in(tmp_path)
     shelf = tmp_path / "shelf"
     path = cr.write_record(shelf, record)
@@ -200,17 +201,20 @@ def test_the_record_is_written_under_the_sha_it_judged_and_read_back(tmp_path: P
     assert cr.record_problem(shelf, record["sha"]) is None
 
 
-def test_no_record_or_a_red_one_is_a_problem_naming_the_command(tmp_path: Path):
+def test_no_record_or_a_red_one_is_a_problem_naming_the_command(tmp_path: Path) -> None:
     shelf = tmp_path / "shelf"
     shelf.mkdir()
     assert "no replay record" in (cr.record_problem(shelf, "abc") or "")
-    cr.write_record(shelf, {"sha": "abc", "green": False, "consumers": {"x": {"flags": ["boom"]}}})
+    failed: cr.ConsumerResult = {"steps": [], "flags": ["boom"]}
+    cr.write_record(
+        shelf, {"sha": "abc", "ref": "HEAD", "version": "1.0.0", "tag": "v", "green": False, "consumers": {"x": failed}, "at": ""}
+    )
     message = cr.record_problem(shelf, "abc") or ""
     assert "x: boom" in message
     assert "consumer_replay.py" in message
 
 
-def test_the_candidate_tag_exists_only_in_the_scratch_clone(tmp_path: Path):
+def test_the_candidate_tag_exists_only_in_the_scratch_clone(tmp_path: Path) -> None:
     shelf = fake_shelf(tmp_path)
     sha = run_git(shelf, "rev-parse", "HEAD")
     with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
@@ -219,7 +223,7 @@ def test_the_candidate_tag_exists_only_in_the_scratch_clone(tmp_path: Path):
     assert run_git(shelf, "tag", "--list") == ""
 
 
-def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_xdg_config(tmp_path: Path):
+def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_xdg_config(tmp_path: Path) -> None:
     shelf = fake_shelf(tmp_path)
     with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
         env = cr.redirect_env(tmp_path / "xdg", found.path)
@@ -236,13 +240,13 @@ def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_x
         assert env["UV_NO_GITHUB_FAST_PATH"] == "1"  # else uv takes a published tag's commit from GitHub's API, past the redirect
 
 
-def test_the_consumer_list_is_data(tmp_path: Path):
+def test_the_consumer_list_is_data(tmp_path: Path) -> None:
     config = tmp_path / "consumers.toml"
     config.write_text('[[consumer]]\nname = "a"\nproject = "backend"\n[[consumer]]\nname = "b"\nproject = "."\n', encoding="utf-8")
     assert cr.load_consumers(config) == [cr.Consumer("a", "backend"), cr.Consumer("b", ".")]
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run(
         [sys.executable, "-I", "tools/consumer_replay/consumer_replay.py", "--help"], capture_output=True, text=True, check=False
     )

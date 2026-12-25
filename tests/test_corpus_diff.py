@@ -4,16 +4,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.corpus_diff import corpus_diff
 
 
-def test_moved_names_every_row_whose_verdict_differs_or_that_one_engine_lacks():
+def test_moved_names_every_row_whose_verdict_differs_or_that_one_engine_lacks() -> None:
     old = {"a": "passing", "b": "failing", "c": "passing"}
     new = {"a": "passing", "b": "passing", "d": "failing"}
     assert corpus_diff.moved(old, new) == ["b: failing -> passing", "c: passing -> absent", "d: absent -> failing"]
 
 
-def test_the_report_prints_changes_and_counts_the_rest():
+def test_the_report_prints_changes_and_counts_the_rest() -> None:
     results = {
         "same": ({"a": "passing"}, {"a": "passing"}),
         "worse": ({"a": "passing", "b": "passing"}, {"a": "passing", "b": "failing"}),
@@ -28,7 +30,7 @@ def test_the_report_prints_changes_and_counts_the_rest():
     ]
 
 
-def test_one_engine_against_itself_changes_nothing(tmp_path: Path, capsys):
+def test_one_engine_against_itself_changes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     shelf = Path(__file__).resolve().parent.parent
     repo = tmp_path / "corpus" / "tiny"
     repo.mkdir(parents=True)
@@ -44,7 +46,7 @@ def test_one_engine_against_itself_changes_nothing(tmp_path: Path, capsys):
     assert out.strip() == "unchanged: 1 of 1 repos; not on this machine: absent"
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run([sys.executable, "-I", "tools/corpus_diff/corpus_diff.py", "--help"], capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "usage" in done.stdout

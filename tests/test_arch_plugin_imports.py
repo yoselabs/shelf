@@ -53,7 +53,7 @@ def _undeclared(source: Source) -> Iterator[Hit]:
     mine = _HOME.get(name)
     if mine is None:
         return
-    for node in ast.walk(source.tree):
+    for node in (n for n in ast.walk(source.tree) if isinstance(n, ast.stmt)):
         for target in _imported_modules(node):
             theirs = _HOME.get(target)
             if theirs is not None and theirs != mine and theirs not in requires_closure(mine, _PLUGINS):
