@@ -75,11 +75,24 @@ def _first_line(text: str | None) -> str | None:
     return lines[0] if lines else None
 
 
+def _checked_docs(verbs: Mapping[str, object], docs: Mapping[str, str] | None) -> dict[str, str] | None:
+    if docs is None:
+        return None
+    if set(docs) != set(verbs):
+        message = f"docs must name every verb and nothing else; differs on {sorted(set(docs) ^ set(verbs))}"
+        raise vc.VerbCliError(message)
+    return {name: inspect.cleandoc(text) for name, text in docs.items()}
+
+
 class VerbCli:
     """One parser from ``{name: fn}``; ``shared`` is folded into every verb."""
 
-    def __init__(self, verbs: Mapping[str, Callable[..., object]], *, shared: type | None = None) -> None:
+    def __init__(
+        self, verbs: Mapping[str, Callable[..., object]], *, shared: type | None = None, docs: Mapping[str, str] | None = None
+    ) -> None:
+        """`docs` is each verb's help (first line: the listing; whole: its `-h`); without it the verb's docstring is."""
         self.verbs = dict(verbs)
+        self._docs = _checked_docs(self.verbs, docs)
         self.shared = shared
         self._shared_specs = vc.choice_flags_of(shared) if shared is not None else []
         self._specs: dict[str, list[vc.FlagSpec]] = {}
@@ -90,6 +103,10 @@ class VerbCli:
                 message = f"{name}: parameter {sorted(clash)} is also a shared parameter"
                 raise vc.VerbCliError(message)
             self._specs[name] = specs
+
+    def doc(self, name: str) -> str | None:
+        """The verb's help text."""
+        return inspect.getdoc(self.verbs[name]) if self._docs is None else self._docs[name]
 
     def specs(self, name: str) -> list[vc.FlagSpec]:
         """The verb's own flags and positionals, shared parameters excluded."""
@@ -103,8 +120,8 @@ class VerbCli:
         """The parser: one subparser per verb, its help the first line of the docstring."""
         parser = _Parser(prog=prog, description=description or "Commands.")
         sub = parser.add_subparsers(dest="_verb", metavar="command", required=True)
-        for name, fn in self.verbs.items():
-            doc = inspect.getdoc(fn)
+        for name in self.verbs:
+            doc = self.doc(name)
             child = sub.add_parser(
                 name,
                 help=vc.help_text(_first_line(doc) or name),
@@ -157,11 +174,15 @@ class GroupedCli:
         *,
         shared: type | None = None,
         descriptions: Mapping[str, str] | None = None,
+        docs: Mapping[str, str] | None = None,
     ) -> None:
         """``shared`` is folded into every verb of every group; ``descriptions`` is a line of help per group."""
         self.descriptions = dict(descriptions or {})
-        self.flat = VerbCli({n: fn for n, (g, fn) in verbs.items() if g is None}, shared=shared)
+        checked = _checked_docs(verbs, docs)
+        flat = {n: fn for n, (g, fn) in verbs.items() if g is None}
+        self.flat = VerbCli(flat, shared=shared, docs=None if checked is None else {n: checked[n] for n in flat})
         grouped: dict[str, dict[str, Callable[..., object]]] = {}
+        leaf_docs: dict[str, dict[str, str]] = {}
         for name, (group, fn) in verbs.items():
             if group is None:
                 continue
@@ -170,7 +191,9 @@ class GroupedCli:
                 message = f"{group}: two verbs are called {leaf!r} once the {group}_ prefix is stripped"
                 raise vc.VerbCliError(message)
             grouped[group][leaf] = fn
-        self.groups = {g: VerbCli(members, shared=shared) for g, members in grouped.items()}
+            if checked is not None:
+                leaf_docs.setdefault(group, {})[leaf] = checked[name]
+        self.groups = {g: VerbCli(members, shared=shared, docs=None if checked is None else leaf_docs[g]) for g, members in grouped.items()}
 
     def names(self) -> list[str]:
         """Every verb name as typed, groups flattened."""
@@ -187,8 +210,8 @@ class GroupedCli:
         head = parser.add_subparsers(
             dest="_head", metavar="command", required=True, help="a group (its verbs are listed under it) or a command"
         )
-        for name, fn in self.flat.verbs.items():
-            self._leaf(head, self.flat, name, fn, _first_line(inspect.getdoc(fn)) or name).set_defaults(_group=None, _verb=name)
+        for name in self.flat.verbs:
+            self._leaf(head, self.flat, name, _first_line(self.flat.doc(name)) or name).set_defaults(_group=None, _verb=name)
         for group, cli in self.groups.items():
             said = self.descriptions.get(group)
             names = " ".join(cli.verbs)
@@ -199,10 +222,10 @@ class GroupedCli:
             )
             node.set_defaults(_group=group)
             sub = node.add_subparsers(dest="_verb", metavar="command", required=True)
-            for name, fn in cli.verbs.items():
+            for name in cli.verbs:
                 needs = " ".join(f"--{s.flag.removeprefix('--')}" for s in cli.specs(name) if s.required and not s.positional)
-                line = _first_line(inspect.getdoc(fn)) or name
-                self._leaf(sub, cli, name, fn, f"{needs}  {line}" if needs else line)
+                line = _first_line(cli.doc(name)) or name
+                self._leaf(sub, cli, name, f"{needs}  {line}" if needs else line)
         return parser
 
     @staticmethod
@@ -210,10 +233,9 @@ class GroupedCli:
         sub: argparse._SubParsersAction[_Parser],
         cli: VerbCli,
         name: str,
-        fn: Callable[..., object],
         help_line: str,
     ) -> argparse.ArgumentParser:
-        doc = inspect.getdoc(fn)
+        doc = cli.doc(name)
         child: argparse.ArgumentParser = sub.add_parser(
             name, help=vc.help_text(help_line), description=doc or name, formatter_class=argparse.RawDescriptionHelpFormatter
         )

@@ -174,6 +174,9 @@ def uses_beads(profile: Profile) -> bool:
     return profile.tracker == "beads"
 
 
+uses_beads.__doc__ = "Whether the repo tracks its work in beads (an `applies` predicate)."
+
+
 # Set by git for a hook (the pre-push gate runs blueprint): inherited, they send every `git` blueprint runs, a sandbox's
 # `git init` included, to the hook's repository instead of the folder it runs in. From a worktree that set core.bare on
 # the main clone (2026-10-12). Each check finds its repo by its cwd instead.

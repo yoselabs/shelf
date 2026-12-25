@@ -72,7 +72,8 @@ class Cli(GroupedCli):
             msg = f"a command is named like a verb: {', '.join(clash)}"
             raise DeclarationError(msg)
         merged = {**verbs, **{name: (None, fn) for name, fn in (commands or {}).items()}}
-        super().__init__(merged, shared=shared, descriptions=descriptions)
+        docs = {name: inspect.getdoc(fn) or "" for name, (_, fn) in merged.items()}
+        super().__init__(merged, shared=shared, descriptions=descriptions, docs=docs)
         self.hooks = hooks or CliHooks()
         self.lenient = lenient
         self._names = dict(names or {})

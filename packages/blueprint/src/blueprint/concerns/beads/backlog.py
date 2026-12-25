@@ -441,6 +441,9 @@ def _has_tracker(profile: Profile) -> bool:
     return profile.tracker is not None
 
 
+_has_tracker.__doc__ = "The repo names an issue tracker."
+
+
 @check("backlog.no-tracker-file", "no second backlog: no TODO.md or docs/backlog.md beside beads", applies=_has_tracker)
 def no_tracker_file(ctx: Context) -> Finding:
     """Work lives in beads only."""

@@ -1,7 +1,7 @@
 id: py-cli-needs-help
 language: python
 severity: error
-message: "A verb registered by a call takes its help from `help=`, never from a docstring."
+message: "A verb registered by a call takes its help from `docs=`, never from a docstring."
 rule:
   kind: call
   has:
@@ -13,5 +13,5 @@ rule:
       has:
         kind: keyword_argument
         all:
-          - has: {field: name, regex: "^help$"}
+          - has: {field: name, regex: "^docs$"}
           - not: {has: {field: value, kind: none}}

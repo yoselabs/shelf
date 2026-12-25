@@ -130,6 +130,16 @@ def _slots(s: Settings) -> Slots:
     return Slots(s.transcribe_slots or auto.transcribe, s.diarize_slots or auto.diarize, s.total_slots or auto.total)
 
 
+_DOCS = {
+    "setup": "Build FluidAudio's command line at the pinned commit and install it, so no path flag is ever needed.",
+    "transcribe": "Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.stt.json`); --diarize adds speakers.",
+    "text": "Print a stored transcript as markdown: a front-matter header, then one `[MM:SS] S1: text` turn per paragraph.",
+    "drain": "Transcribe every audio file under ROOT without a current transcript, one model per machine.",
+    "embed": "Embed a voice (a clip, or START to END seconds of it) and save it to OUT.",
+    "match": "Print how alike a clip's voice is to a saved voice (1 is identical); compare against a threshold you calibrated.",
+}
+
+
 def _speech(build: Callable[[Settings], Pipeline], leases_root: Callable[[], Path], s: Settings) -> Speech:
     return Speech(build(s), leases_root(), _slots(s))
 
@@ -208,7 +218,7 @@ def main(
     embedder: Callable[[Settings], VoiceEmbedder] = make_embedder,
     leases_root: Callable[[], Path] = lambda: app_dirs.state_dir(APP) / "leases",
 ) -> int:
-    cli = VerbCli(_verbs(build, embedder, leases_root), shared=Settings)
+    cli = VerbCli(_verbs(build, embedder, leases_root), shared=Settings, docs=_DOCS)
     return cli.parse(argv, prog=APP).exit_code()
 
 

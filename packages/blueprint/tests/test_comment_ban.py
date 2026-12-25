@@ -26,7 +26,7 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
         '"""Read as help."""\nimport argparse\nargparse.ArgumentParser(description=__doc__)\n',
-        'cli = VerbCli({"a": a}, help={"a": "Do a."})\n',
+        'cli = VerbCli({"a": a}, docs={"a": "Do a."})\n',
     ],
 )
 def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:

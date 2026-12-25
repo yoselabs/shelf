@@ -57,8 +57,15 @@ def gate(
     return 1 if rep.n_gate else 0
 
 
+_DOCS = {
+    "rank": "Print the functions most aimed at by unit tests, as a Markdown table.",
+    "change": "Print every function changed against a base: shape before and after, tests aimed. Reports, exits 0.",
+    "gate": "Print only the flagged rows (cc or fan-out grown past its cap); exit 1 when there is one.",
+}
+
+
 def build_cli() -> VerbCli:
-    return VerbCli({"rank": rank, "change": change, "gate": gate})
+    return VerbCli({"rank": rank, "change": change, "gate": gate}, docs=_DOCS)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

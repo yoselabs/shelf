@@ -28,6 +28,9 @@ def _uses_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
+_uses_python_uv.__doc__ = "The python-uv stack is detected."
+
+
 def _is_main_guard(node: ast.stmt) -> bool:
     """A top-level `if __name__ == "__main__":`."""
     if not (isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Name)):

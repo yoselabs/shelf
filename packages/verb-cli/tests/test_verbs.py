@@ -247,3 +247,24 @@ def test_many_marks_only_a_list_of_scalars() -> None:
 
     with pytest.raises(VerbCliError, match="cards"):
         flags_of(bad)
+
+
+def _quiet() -> int:
+    return 0
+
+
+def test_the_help_of_a_verb_comes_from_docs_when_given() -> None:
+    cli = VerbCli({"quiet": _quiet}, docs={"quiet": "Say nothing.\n\nAt length."})
+    text = cli.parser(prog="x").format_help()
+    assert "Say nothing." in text
+    assert "At length." not in text
+    grouped = GroupedCli({"quiet": (None, _quiet), "g_quiet": ("g", _quiet)}, docs={"quiet": "Flat.", "g_quiet": "In a group."})
+    assert "Flat." in grouped.parser(prog="x").format_help()
+
+
+@pytest.mark.parametrize("docs", [{}, {"quiet": "a", "other": "b"}])
+def test_docs_name_every_verb_and_nothing_else(docs: dict[str, str]) -> None:
+    with pytest.raises(VerbCliError):
+        VerbCli({"quiet": _quiet}, docs=docs)
+    with pytest.raises(VerbCliError):
+        GroupedCli({"quiet": (None, _quiet)}, docs=docs)

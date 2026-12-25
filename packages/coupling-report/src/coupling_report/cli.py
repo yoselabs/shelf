@@ -58,8 +58,17 @@ def catalog() -> int:
     return 0
 
 
+_DOCS = {
+    "report": (
+        "Print the Markdown summary of the packages under the package roots; with --out, write both files instead (read-only on the code)."
+    ),
+    "report-json": "Print the full JSON report of the packages under the package roots.",
+    "catalog": "Print the anti-pattern catalog (id, detector, threshold, remedy, seen_in) as JSON.",
+}
+
+
 def build_cli() -> VerbCli:
-    return VerbCli({"report": report, "report-json": report_json, "catalog": catalog})
+    return VerbCli({"report": report, "report-json": report_json, "catalog": catalog}, docs=_DOCS)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

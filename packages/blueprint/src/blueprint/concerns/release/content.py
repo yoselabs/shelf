@@ -91,6 +91,9 @@ def _declared(profile: Profile) -> bool:
     return bool(profile.releases)
 
 
+_declared.__doc__ = "the repo declares a [[release]]"
+
+
 @check("release.content", "an artifact the repo ships holds no dev tooling and nothing it denies", applies=_declared)
 def content(ctx: Context) -> Finding:
     """One `[[release]]` is judged per run; the first bad one speaks, since each names its own artifact."""

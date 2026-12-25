@@ -30,6 +30,9 @@ def _applies(profile: Profile) -> bool:
     return profile.kind == "application" and "python-uv" in profile.stacks
 
 
+_applies.__doc__ = "The repo is an application on the python-uv stack."
+
+
 def _reinstall_step(ctx: Context) -> str | None:
     """The repo's own reinstall: a recipe running `uv tool install`, else a hook that does."""
     gate = gate_graph.load(ctx)

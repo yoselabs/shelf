@@ -9,7 +9,7 @@ license = "Apache-2.0"
 dependencies = [
     "grimp>=3.17,<4",
     "managed-region>=0.2,<1",
-    "verb-cli>=0.2,<1",
+    "verb-cli>=0.11,<1",
 ]
 
 [tool.uv.sources]

@@ -134,6 +134,17 @@ def template(kind: Annotated[Literal["feature", "bug"], POSITIONAL]) -> int:
     return 0
 
 
+_DOCS = {
+    "lint": (
+        "Report findings with the remedy and the fix of each; exit 1 when there are any.\n\n`lint one ID` checks one "
+        "task in the repo of the current directory.\n`lint scan` checks every task that is not closed; `--all-repos` "
+        "covers every main checkout under ~/Workspaces."
+    ),
+    "template": "Print a task body to fill in; once filled it passes `lint one`.",
+    "queue": "List the proposed tasks waiting for the owner, each with its finding count.",
+}
+
+
 def build_cli(
     runner: Callable[[Sequence[str], Path], str] = run_bd,
     cwd: Path | None = None,
@@ -141,7 +152,7 @@ def build_cli(
     tracked: Callable[[Path], frozenset[str]] = tracked_files,
 ) -> VerbCli:
     cli = _Cli(runner, cwd or Path.cwd(), workspaces or Path.home() / "Workspaces", tracked)
-    return VerbCli({"lint": cli.lint, "template": template, "queue": cli.queue})
+    return VerbCli({"lint": cli.lint, "template": template, "queue": cli.queue}, docs=_DOCS)
 
 
 def main(
