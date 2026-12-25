@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, node_gate
+from blueprint import code_files, node_gate, projects
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
 
@@ -50,8 +50,9 @@ def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     folder = module.path
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
-    # A node module keeps the repo's recipes there; another has one only when the render wrote a body that imports it.
-    if folder == "." or not (module.stack == code_files.NODE or (ctx.repo / node_gate.module_body_path(folder)).is_file()):
+    # A node project keeps the repo's recipes there; another module only when the render wrote a body that imports them.
+    node_project = module.stack == code_files.NODE and (ctx.repo / folder / dict(projects.MANIFESTS)[module.stack]).is_file()
+    if folder == "." or not (node_project or (ctx.repo / node_gate.module_body_path(folder)).is_file()):
         return None
     mod_just = node_gate.module_justfile(folder)
     if not (ctx.repo / mod_just).is_file():
