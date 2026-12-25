@@ -1424,7 +1424,7 @@ repo-tests = "tests"
 "test_tag_push_gate.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
 "test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]
-"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
+"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*", "tests/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 
 # blueprint's own layering (audit docs/missions/blueprint-next/fable-encapsulation-audit-2026-12-22.md section 7, refactor R1).
