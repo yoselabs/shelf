@@ -39,7 +39,9 @@ class _Item:
 
 def services(ctx: Context) -> dict[str, stack_seam.Stack]:
     """`{path: stack}` of every service: a declared `[[module]]` first, then each detected code base ("." is the repo root)."""
-    found = {m.path: m.stack for m in load_state(ctx.repo, ctx.today).modules}
+    # A folder holding two languages is declared once per stack: the python service's layout is the one judged.
+    modules = sorted(load_state(ctx.repo, ctx.today).modules, key=lambda m: m.stack == "python")
+    found = {m.path: m.stack for m in modules}
     for stack, folder in code_bases(ctx.profile):
         found.setdefault(folder, stack)
     known = {path: s for path, name in sorted(found.items()) if (s := stack_seam.stack_for(name)) is not None}

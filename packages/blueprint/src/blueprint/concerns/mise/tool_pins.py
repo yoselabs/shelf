@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, hook_config, versions
+from blueprint import code_files, gate_graph, gate_js, hook_config, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 from blueprint.tools import mise as mise_tool
@@ -49,6 +49,7 @@ VERSION_ARGV = {
     "git": ("git", "--version"),
     "node": ("node", "--version"),
     "shellcheck": ("shellcheck", "--version"),
+    "biome": ("biome", "--version"),
     "actionlint": ("actionlint", "--version"),
     "hadolint": ("hadolint", "--version"),
 }
@@ -79,6 +80,10 @@ def needed(ctx: Context) -> dict[str, str]:
         # Agents search with rg and bulk-edit with ast-grep (docs/agents/editing.md); unpinned, each hunts for a binary on disk.
         needed["rg"] = "agent search and counts"
         needed["ast-grep"] = "agent bulk edits"
+    if code_files.listed(ctx.repo, code_files.SHELL, ctx.listing()):
+        needed.setdefault("shellcheck", "a tracked shell file (the gate's `scripts` step)")
+    if gate_js.loose(ctx.repo, ctx.listing()):
+        needed.setdefault("biome", "JavaScript no node module lints (the gate's `js-lint` step)")
     if hook_config.read(ctx) is not None:
         needed["prek"] = hook_config.locate(ctx.repo)
     if uses_beads(ctx.profile):

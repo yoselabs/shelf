@@ -53,7 +53,6 @@ class GateConfig:
 
     adr_index: bool = False
     release_gate: bool = False
-    lint_paths: tuple[str, ...] = ()
     spell_paths: tuple[str, ...] = ()
     steps: tuple[str, ...] = ()
     image_pins: bool = False
@@ -355,7 +354,6 @@ def _gate(t: Table) -> GateConfig:
     return GateConfig(
         t.flag("adr-index"),
         t.flag("release-gate"),
-        t.texts("lint-paths"),
         t.texts("spell-paths"),
         t.texts("steps"),
         t.flag("image-pins"),

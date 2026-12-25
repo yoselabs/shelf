@@ -91,4 +91,4 @@ def test_a_checkout_folder_named_with_a_trailing_space_is_still_the_git_top(
     top = tmp_path / "app "
     (top / "backend").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(top)], env=repo.env, check=True, capture_output=True)
-    assert gate_py._anchor(top / "backend") == (top.resolve(), "backend/")
+    assert gate_py.anchor(top / "backend") == (top.resolve(), "backend/")

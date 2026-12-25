@@ -19,14 +19,15 @@ _SHOWN = 10
 
 def code_owned(ctx: Context) -> Finding:
     """A code file in no module, and no owner's exception, fails: unowned code is code nobody said how to judge."""
-    found = code_files.code_files(ctx.repo)
+    found = code_files.code_files(ctx.repo, ctx.listing())
     if found is None:
         return ctx.not_a_repository()
     if not found:
         return not_applicable("no code file")
     modules = tuple((m.path, m.stack) for m in load_state(ctx.repo, ctx.today).modules)
     loose = [f for f in found if not code_files.owned(f, modules)]
-    loose = [f for f in loose if not (code_files.excepted(ctx.repo, f.path, ctx.today) and ctx.excused(code_files.ROW, f.path))]
+    excepted = code_files.exceptions(ctx.repo, ctx.today)
+    loose = [f for f in loose if not (excepted(f.path) and ctx.excused(code_files.ROW, f.path))]
     if not loose:
         return passing(f"{len(found)} code file(s), each in a module")
     shown = ", ".join(f.path for f in loose[:_SHOWN]) + (f" and {len(loose) - _SHOWN} more" if len(loose) > _SHOWN else "")

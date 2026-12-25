@@ -5,9 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-from blueprint.model import Verdict
-from blueprint.runner import run
 from blueprint.tools import At
 from blueprint.tools.ruff import FILES, TOOL, in_folder, resolve
 from hypothesis import given
@@ -16,8 +13,6 @@ from hypothesis import strategies as st
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    from blueprint.testing import Repo
 
 
 def _loader(files: dict[str, dict[str, object]]) -> Callable[[str], dict[str, object] | None]:
@@ -56,18 +51,6 @@ def test_hidden_reads_the_one_file_ruff_reads_not_a_merge(tmp_path: Path) -> Non
     pyproject: dict[str, object] = {"ruff": {"exclude": ["from_pyproject"]}}
     subjects = [h.subject for h in TOOL.hidden(At(tmp_path, ".", pyproject))]
     assert subjects == ["from_ruff_toml"]
-
-
-@pytest.mark.parametrize("layout", ["dot-file-without-exclude", "ruff-toml-without-exclude"])
-def test_lint_paths_reads_the_resolved_file_not_the_first_that_sets_an_exclude(repo: Repo, layout: str) -> None:
-    """A higher file with no `exclude` means ruff excludes nothing from the pyproject: `gen` stays linted."""
-    repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.ruff]\nexclude = ["gen"]\n[tool.blueprint.gate]\nlint-paths = ["src"]\n')
-    repo.write(".ruff.toml" if layout.startswith("dot") else "ruff.toml", "line-length = 100\n")
-    repo.write("src/m.py", "x = 1\n")
-    repo.write("gen/g.py", "x = 1\n")
-    repo.commit()
-    row = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}["gate.lint-paths-cover-python"]
-    assert row.verdict is Verdict.FAILING
 
 
 @given(command=st.text(), folder=st.text(min_size=1).filter(lambda f: f != "."))

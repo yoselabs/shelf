@@ -82,6 +82,22 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _file_steps(
+    steps: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """The steps that name every code file of one language to its tool."""
+    for name, text in (
+        ("typecheck", "pyrefly over every Python file (`just typecheck`)"),
+        ("shellcheck", "shellcheck over every shell file (`just scripts`)"),
+        ("js-lint", "biome over the JavaScript no node module lints (`just js-lint`)"),
+    ):
+        step = steps.add_parser(name, help=text)
+        step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+        step.add_argument(
+            "--scope", default="changed", choices=("changed", "all"), help="`all`: every file, not only what a change reaches"
+        )
+
+
 def build_parser(description: str) -> argparse.ArgumentParser:
     """The `blueprint` command line, `description` its top help."""
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -124,13 +140,14 @@ def build_parser(description: str) -> argparse.ArgumentParser:
         sp = steps.add_parser(name, help=f"{text} over `[tool.blueprint.gate]` paths (`just {name}`)")
         sp.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
         sp.add_argument("--changed", action="store_true", help="only the files changed against the base (the per-commit gate)")
+    _file_steps(steps)
     rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
     esc = steps.add_parser("escapes", help="judge the comments that silence a linter; with --lock, lower their record")
     esc.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     esc.add_argument("--lock", action="store_true", help="write .config/escapes.json: the baseline at adoption, lower counts later")
-    fmt = steps.add_parser("format", help="ruff format over `[tool.blueprint.gate]` lint-paths (`just format`)")
+    fmt = steps.add_parser("format", help="ruff format over every Python file (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")
     fx.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")

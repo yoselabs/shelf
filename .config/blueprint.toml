@@ -5,6 +5,21 @@
 # a warm cache (2026-12-20, one run, no queueing behind other sessions). The budget is 2x the gate's own time, rounded up.
 clean-clone-seconds = 120
 
+# Every code file belongs to a module (gate.code-owned): the Python and the shell of the whole repo, and its JavaScript (static-kit,
+# mcp-app, blueprint's tasks board). The JavaScript has no project file: `js-lint` reads it.
+[[module]]
+path = "."
+stack = "python"
+
+[[module]]
+path = "."
+stack = "node"
+
+# An eval fixture whose two files import each other by bare name: declared so the type check finds the sibling.
+[[module]]
+path = "evals/architecture-review/review-leaves-repo-alone/fixture/src"
+stack = "python"
+
 # Values for the {{name}} slots of the docs/agents templates (`blueprint gate render` fills them; shelf-m9xf.2).
 [agents]
 scenario_dir = "packages/<name>/tests/features/"
@@ -35,7 +50,7 @@ hooks_tool = "prek: ruff check and ruff format on staged `.py`"
 hooks_run = "[gate.md](gate.md)"
 
 # Shell found at any depth (blueprint detection): the shelf's scripts are eval scaffolds and one benchmark fetcher, fixtures rather
-# than shell the shelf ships, so no stack.shell.* row judges them. The gate's `scripts` recipe above still shellchecks every one.
+# than shell the shelf ships, so no stack.shell.* row judges them. The gate's `scripts` step still shellchecks every one.
 [[override]]
 id = "detection"
 scope = "evals"

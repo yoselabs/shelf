@@ -16,7 +16,6 @@ from blueprint.concerns.gate import (
     gate_just_fmt,
     gate_just_quoting,
     gate_lfs,
-    gate_lint_paths,
     gate_minimum_version,
     gate_module_declared,
     gate_module_snippets,
@@ -97,9 +96,6 @@ check(
     "gate.recipe-shadowing",
     "the justfile redefines no recipe blueprint renders unless an [[override]] declares why (a shadowed step is unchecked)",
 )(gate_recipes.shadowing)
-check("gate.lint-paths-cover-python", "`lint-paths` in [tool.blueprint.gate], when set, covers every tracked .py file")(
-    gate_lint_paths.lint_paths_cover
-)
 check("gate.one-test-run", "the suite runs in the rendered `test` step only: a pytest under `check-extra` runs it twice")(
     gate_one_test_run.one_test_run
 )

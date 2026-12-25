@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
 from blueprint import listing
+from blueprint.model_walk import listed_once
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROW = "gate.code-owned"
 PYTHON, SHELL, NODE, UNKNOWN = "python", "shell", "node", ""
@@ -63,22 +68,28 @@ def _language(repo: Path, rel: str) -> str | None:
     return _interpreter_language(head.split(b"\n", 1)[0].decode("utf-8", errors="replace"))
 
 
-def _git_paths(repo: Path) -> list[str] | None:
-    """The regular files of `repo` git tracks or would add, relative to `repo`; None when git cannot tell."""
+def _git_listing(repo: Path) -> listing.FileListing | None:
     try:
         done = subprocess.run(["git", *listing.LS_FILES], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
-    if done.returncode != 0:
+    return listing.parse(done.stdout.decode("utf-8", errors="surrogateescape")) if done.returncode == 0 else None
+
+
+def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | None:
+    """The regular files of `repo` git tracks or would add, relative to `repo`; None when git cannot tell."""
+    if (found := found or listed_once(repo, lambda: _git_listing(repo))) is None:
         return None
-    found = listing.parse(done.stdout.decode("utf-8", errors="surrogateescape"))
     paths = [p for p in found.tracked if found.modes[p] in _REGULAR]
     return sorted({*paths, *found.untracked})
 
 
-def code_files(repo: Path) -> list[CodeFile] | None:
-    """Every code file of `repo`; None when git cannot list them (the caller must then not narrow anything)."""
-    paths = _git_paths(repo)
+def code_files(repo: Path, known: listing.FileListing | None = None) -> list[CodeFile] | None:
+    """Every code file of `repo`; None when git cannot list them (the caller must then not narrow anything).
+
+    `known` is a listing the caller already holds (an audit asks git once).
+    """
+    paths = _git_paths(repo, known)
     if paths is None:
         return None
     out = []
@@ -97,21 +108,22 @@ def blueprint_owned(rel: str) -> bool:
     return rel.startswith(f"{FOLDER}/")
 
 
-def excepted(repo: Path, rel: str, today: date | None = None) -> bool:
-    """Whether the owner's dated, unexpired `[[override]]` of this row names `rel`."""
-    day = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
-    return any(
-        o.id == ROW and o.scope and o.problem(day) is None and o.record.lacks_yes(day) is None and o.covers(rel, None, None)
-        for o in load_state(repo, day).overrides
-    )
+def exceptions(repo: Path, today: date | None = None) -> Callable[[str], bool]:
+    """Whether the owner's dated, unexpired `[[override]]` of this row names a file; the state file is read once."""
+    day = today or datetime.now(UTC).astimezone().date()  # override expiry is a calendar date in the owner's zone
+    yes = [
+        o for o in load_state(repo, day).overrides if o.id == ROW and o.scope and o.problem(day) is None and o.record.lacks_yes(day) is None
+    ]
+    return lambda rel: any(o.covers(rel, None, None) for o in yes)
 
 
-def listed(repo: Path, language: str) -> list[str] | None:
+def listed(repo: Path, language: str, known: listing.FileListing | None = None) -> list[str] | None:
     """The files a linter of `language` reads: all of them but the owner's exceptions; None when git cannot list them."""
-    found = code_files(repo)
+    found = code_files(repo, known)
     if found is None:
         return None
-    return [f.path for f in found if f.language == language and not excepted(repo, f.path)]
+    excepted = exceptions(repo)
+    return [f.path for f in found if f.language == language and not excepted(f.path)]
 
 
 def owned(file: CodeFile, modules: tuple[tuple[str, str], ...]) -> bool:

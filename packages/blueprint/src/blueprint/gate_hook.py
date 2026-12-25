@@ -9,19 +9,19 @@ Every check still runs after one fails, so a commit shows everything to fix at o
 | secret scan | the index | always |
 | guard | the staged pyproject.toml | always (a clean pass when none is staged) |
 | preset drift | the repo's lint config | only when pyproject.toml is staged |
-| ruff check, ruff format --check | staged `.py` under `lint-paths` (none set: all) | when one is staged |
+| ruff check, ruff format --check | the staged Python files of `blueprint.code_files` | when one is staged |
 
-A git failure reading the index fails the hook (exit 2): a hook that cannot see the staged files must not pass. With no `lint-paths`
-every staged `.py` is linted, so the hook may refuse a scratch file the gate does not lint: set `lint-paths` to narrow both alike.
+A git failure reading the index fails the hook (exit 2): a hook that cannot see the staged files must not pass.
 """
 
 from __future__ import annotations
 
+import posixpath
 import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, guard, preset, secret_scan, toolchain
+from blueprint import code_files, gate_py, guard, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,10 +45,6 @@ def _staged(repo: Path) -> list[str]:
     return [p for p in done.stdout.split("\0") if p]
 
 
-def _under(path: str, roots: list[str]) -> bool:
-    return gate_py.under(path, roots)
-
-
 def _secrets(repo: Path) -> int:
     try:
         leaks = secret_scan.scan_staged(repo)
@@ -64,12 +60,12 @@ def _secrets(repo: Path) -> int:
     return 1 if leaks else 0
 
 
-def _run_ruff(repo: Path, files: list[str]) -> int:
+def _run_ruff(folder: Path, files: list[str]) -> int:
     code = 0
     for args in (["check"], ["format", "--check"]):
         done = subprocess.run(
-            [*toolchain.for_stack("python").argv("ruff", repo), *args, "--force-exclude", *files],
-            cwd=repo,
+            [*toolchain.for_stack("python").argv("ruff", folder), *args, "--no-force-exclude", *files],
+            cwd=folder,
             capture_output=True,
             text=True,
             check=False,
@@ -89,14 +85,12 @@ def run(repo: Path) -> int:
         sys.stderr.write(f"hook: git diff --cached failed ({error}): the staged files are unknown, so the commit is refused\n")
         return 2
     codes = [_secrets(repo), guard.check(committed=False)]
-    base = gate_py.manifest(repo).parent.relative_to(repo).as_posix()
-    prefix = "" if base == "." else f"{base}/"
-    if f"{prefix}pyproject.toml" in staged:
+    folder = gate_py.manifest(repo).parent
+    base = folder.relative_to(repo).as_posix()
+    if ("pyproject.toml" if base == "." else f"{base}/pyproject.toml") in staged:
         codes.append(preset.check(repo))
-    roots = gate_py.lint_paths(repo)
-    python = [
-        p for p in staged if p.endswith(".py") and _under(p, [f"{prefix}{r}" for r in roots] or ([prefix.rstrip("/")] if prefix else []))
-    ]
-    if python:
-        codes.append(_run_ruff(repo, python))
+    # The staged files among those the lint step reads, run where it runs, so both read the same config.
+    every = set(gate_py.code(folder, code_files.PYTHON) or [])
+    if python := [p for p in (posixpath.relpath(s, base) for s in staged) if p in every]:
+        codes.append(_run_ruff(folder, python))
     return max(codes)

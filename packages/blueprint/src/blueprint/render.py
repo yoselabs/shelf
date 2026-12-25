@@ -22,6 +22,7 @@ Exit codes of the check: 0 current · 1 renderable drift · 2 refusal (reconcile
 
 from __future__ import annotations
 
+import posixpath
 import re
 import shlex
 import sys
@@ -32,10 +33,12 @@ from blueprint import (
     adr_index,
     agents_block,
     agents_docs,
+    code_files,
     config,
     dev_session,
     gate_graph,
     gate_inputs,
+    gate_js,
     gate_py,
     guards_gate,
     images_gate,
@@ -70,6 +73,7 @@ _STACKS = {
     "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
+    "js": ("js", ("js-lint",)),
 }
 # What the release gate runs instead of a step: the whole-history and whole-suite form.
 _WHOLE = {
@@ -77,6 +81,7 @@ _WHOLE = {
     "secrets": "secrets-all",
     "test": "test-all",
     "scripts": "scripts-all",
+    "js-lint": "js-lint-all",
     "lint-changed": "lint",
     "deps": "deps-all",
     "typecheck": "typecheck-all",
@@ -86,7 +91,11 @@ _COMMON_STEPS = ("blueprint", "secrets")
 
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     """The stack parts this repo has, in a fixed order, each once."""
-    found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS]
+    found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
+    if code_files.listed(repo, code_files.SHELL):  # any tracked shell file, whatever detection makes of it
+        found.append(_STACKS["shell"])
+    if gate_js.loose(repo):
+        found.append(_STACKS["js"])
     seen: dict[str, tuple[str, ...]] = {}
     for name, steps in found:
         seen.setdefault(name, steps)
@@ -232,7 +241,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
         settings_file=config.STATE_FILE if state else "",
-        outside=gate_py.outside_globs(repo / py_folder, "" if py_folder == "." else f"{py_folder}/"),
+        named={"scripts": [f for f in code_files.listed(repo, code_files.SHELL) or () if "." not in posixpath.basename(f)]},
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):
@@ -282,7 +291,18 @@ def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
     """Drop release-only recipes, retaining any that the repo or another retained recipe references."""
-    optional = {"check-all", "steps-all", "secrets-all", "scripts-all", "test-all", "deps-all", "typecheck-all", "size-all", "ui-test-all"}
+    optional = {
+        "check-all",
+        "steps-all",
+        "secrets-all",
+        "scripts-all",
+        "js-lint-all",
+        "test-all",
+        "deps-all",
+        "typecheck-all",
+        "size-all",
+        "ui-test-all",
+    }
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
     references = set(steps) | _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))

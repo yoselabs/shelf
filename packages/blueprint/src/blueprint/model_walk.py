@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING, cast
 from blueprint import reads
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
+
+    from blueprint.listing import FileListing
 
 # Never walked: tool caches, environments and build output hold no repo decisions, and a
 # virtualenv alone can be gigabytes.
@@ -78,6 +80,20 @@ _Folder = tuple[Path, str, int, list[str]]  # the folder, its repo-relative slas
 _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_trees", default=None)
 
 
+_LISTINGS: ContextVar[dict[Path, FileListing | None] | None] = ContextVar("blueprint_listings", default=None)
+
+
+def listed_once(root: Path, ask: Callable[[], FileListing | None]) -> FileListing | None:
+    """`ask()`, git's listing of `root`; inside `walk_cache` it is asked once per root."""
+    cache = _LISTINGS.get()
+    if cache is None:
+        return ask()
+    key = root.resolve()
+    if key not in cache:
+        cache[key] = ask()
+    return cache[key]
+
+
 @contextmanager
 def walk_cache() -> Generator[None]:
     """Read-only runs only: inside, each root is listed once and every `walk` filters that listing (a run walks one tree hundreds of times).
@@ -87,11 +103,12 @@ def walk_cache() -> Generator[None]:
     if _TREES.get() is not None:  # already inside one: share its listings
         yield
         return
-    token = _TREES.set({})
+    token, listings = _TREES.set({}), _LISTINGS.set({})
     try:
         yield
     finally:
         _TREES.reset(token)
+        _LISTINGS.reset(listings)
 
 
 def _listing(root: Path) -> list[_Folder]:
