@@ -19,8 +19,11 @@ _SLOW_PNPM = """#!/bin/sh
 echo run >> "$INSTALL_LOG"
 mkdir -p node_modules
 rm -f node_modules/done
+# The sleeper exists before "started" is said: a test that kills the group on that line can then miss no child. A fork racing
+# `killpg` escapes it (about 1 in 15 under load) and holds this script's pipes for the whole sleep.
+sleep "${INSTALL_SECONDS:-0}" &
 echo started >&2
-sleep "${INSTALL_SECONDS:-0}"
+wait $!
 [ -z "${INSTALL_FAILS:-}" ] || exit 3
 touch node_modules/done
 """
