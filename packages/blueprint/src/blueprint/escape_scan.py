@@ -6,7 +6,7 @@ import subprocess
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from blueprint.tools.comments import comments
+from blueprint.tools.comments import comments, family
 from blueprint.tools.silencers import CANDIDATES, rules
 
 if TYPE_CHECKING:
@@ -56,6 +56,24 @@ def measure(repo: Path) -> Counter[Key]:
     for name in done.stdout.decode(errors="surrogateescape").split("\0"):
         if name and (repo / name).is_file() and not (repo / name).is_symlink():
             out += _counted(name, (repo / name).read_bytes())
+    return out + _linked_documents(repo)
+
+
+def _linked_documents(repo: Path) -> Counter[Key]:
+    """A linter follows a link: code kept in a document and linked under a code name is counted under that name."""
+    out: Counter[Key] = Counter()
+    listed = _git(repo, "ls-files", "-z", "-s", "--", ".") or b""
+    linked = {line.partition(b"\t")[2] for line in listed.split(b"\0") if line.startswith(b"120000")}
+    linked |= set((_git(repo, "ls-files", "-z", "-o", "--exclude-standard", "--", ".") or b"").split(b"\0"))
+    for raw in sorted(linked):
+        name = raw.decode(errors="surrogateescape")
+        link = repo / name
+        if not name or not link.is_symlink() or not link.is_file():
+            continue
+        data = link.read_bytes()
+        start = data[:200].decode("utf-8-sig", errors="replace")  # lossy-ok: detect: only the shebang is read
+        if family(name, start) is not None and family(str(link.resolve()), start) is None:
+            out += _counted(name, data)
     return out
 
 

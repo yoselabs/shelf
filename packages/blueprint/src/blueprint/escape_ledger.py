@@ -66,7 +66,9 @@ class Judged:
 
 def _ceiling(repo: Path, base: str, moved: Mapping[str, str], keys: set[Key]) -> dict[Key, int]:
     """The most the base lets each key hold, under the path the file has now."""
-    old = {key: (key[0], moved.get(key[1], key[1])) for key in keys}
+    # A new file under a name a rename left behind starts from nothing: the count went with the renamed file.
+    left = set(moved.values()) - set(moved)
+    old = {key: (key[0], moved.get(key[1], "" if key[1] in left else key[1])) for key in keys}
     text = escape_scan.file_at(repo, base, RECORD)
     held = _recorded_counts(text) if text is not None else escape_scan.at_commit(repo, base, {path for _, path in old.values()})
     return {key: held.get(was, 0) for key, was in old.items()}

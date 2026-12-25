@@ -25,6 +25,9 @@ _ID = "stack.inline-escapes"
 _TODAY = date(2026, 12, 25)
 _STATE = ".config/blueprint.toml"
 _NOQA = "x = 1  # noqa: S608\n"
+# gitleaks and codespell honour these on any raw line, a string included: never whole in this module's source.
+_LEAK = "gitleaks:allow"
+_SPELL = "codespell:ignore"
 
 
 def _row(repo: Repo):
@@ -78,7 +81,7 @@ def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owne
         ("a.py", "# isort: skip_file\n# ruff: isort: off\n", ["isort-off", "isort-skip_file"]),
         ("a.py", "def f():  # pragma: no cover\n    pass  # PRAGMA no branch\n", ["no-branch", "no-cover"]),
         ("a.py", "import x  # deptry: ignore[DEP001]\n", ["deptry-ignore:DEP001"]),
-        ("a.py", "KEY = 'k'  # gitleaks:allow\nTEH = 1  # codespell:ignore teh\n", ["codespell-ignore:teh", "gitleaks-allow"]),
+        ("a.py", f"KEY = 'k'  # {_LEAK}\nTEH = 1  # {_SPELL} word\n", ["codespell-ignore:word", "gitleaks-allow"]),
         ("s.sh", "# shellcheck disable=SC2086,SC2016\n", ["shellcheck:SC2016", "shellcheck:SC2086"]),
         ("s.sh", "#shellcheck disable=all\n", ["shellcheck:all"]),
         ("s.sh", "echo $v # x # shellcheck source=/dev/null disable=SC2086\n", ["shellcheck:SC2086"]),
@@ -93,7 +96,33 @@ def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owne
             "// @ts-ignore\n// @ts-expect-error\n// eslint-disable-next-line no-var\n",
             ["eslint-disable:no-var", "ts-expect-error", "ts-ignore"],
         ),
-        ("c.toml", 'key = "v"  # gitleaks:allow\n', ["gitleaks-allow"]),
+        ("c.toml", f'key = "v"  # {_LEAK}\n', ["gitleaks-allow"]),
+        # What gitleaks and codespell honour: a string, a document, a mention in backticks (probed: gitleaks 8.30, codespell 2.4).
+        ("a.py", f'k = "AKIA" + "{_LEAK}"\n', ["gitleaks-allow"]),
+        ("a.md", f"token = abc `{_LEAK}`\n", ["gitleaks-allow"]),
+        ("a.md", f"word <!-- {_SPELL} -->\n", ["codespell-ignore"]),
+        ("a.py", f's = "word # {_SPELL} word"\n', ["codespell-ignore:word"]),
+        # GDScript comments start with `#`.
+        ("a.gd", "var x = 1  # gdlint: ignore=no-var,no-arg\n", ["gdlint-ignore:no-arg", "gdlint-ignore:no-var"]),
+        ("a.gd", "# gdlint:disable = max-line-length\n# fmt: off\n", ["fmt-off", "gdlint-disable:max-line-length"]),
+        ("Dockerfile", "# hadolint ignore=DL3008,SC2086\nRUN x\n", ["hadolint-ignore:DL3008", "hadolint-ignore:SC2086"]),
+        ("Dockerfile", "# hadolint global ignore=DL3008\n", ["hadolint-ignore:DL3008"]),
+        ("Dockerfile", "# check=skip=RuleA,RuleB\n", ["buildkit-skip:RuleA", "buildkit-skip:RuleB"]),
+        ("compose.yaml", "# dclint disable-file no-version-field\n", ["dclint-disable-file:no-version-field"]),
+        (
+            "compose.yaml",
+            "# dclint disable\n# !yamlfmt!:ignore\n# prettier-ignore\n",
+            ["dclint-disable", "prettier-ignore", "yamlfmt-ignore"],
+        ),
+        ("a.ts", "// prettier-ignore\n", ["prettier-ignore"]),
+        ("a.cs", "#pragma warning disable CS0168, CA1822 // why\n", ["pragma-warning-disable:CA1822", "pragma-warning-disable:CS0168"]),
+        ("a.cs", "    #pragma warning disable\n", ["pragma-warning-disable"]),
+        ("a.cs", '[SuppressMessage("Style", "IDE0060:Remove", Justification = "x")]\n', ["suppress-message:IDE0060"]),
+        ("a.cs", '[assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("a", "CA1016")]\n', ["suppress-message:CA1016"]),
+        ("a.ts", "/*\neslint-disable\n*/\n", ["eslint-disable"]),
+        ("a.ts", "code(); /*\n  biome-ignore-all lint/a/b: x\n*/\n", ["biome-ignore-all:lint/a/b"]),
+        ("a.py", "x = 1\rimport os  # noqa\r", ["noqa"]),
+        ("bin/tool", "#!/usr/bin/env -S uv run --script\nx = 1  # noqa\n", ["noqa"]),
         ("n.ipynb", '{"cells": [{"cell_type": "code", "source": ["x = 1  # noqa\\n"]}]}', ["noqa"]),
     ],
 )
@@ -108,7 +137,8 @@ def test_a_silencer_is_found(path: str, text: str, rules: list[str]) -> None:
         ("a.py", "x = 1  # the noqa rule; a pragma for no one\n"),
         ("s.sh", 'echo "fix it with # shellcheck disable=SC2086"\n'),
         ("a.ts", 'const s = "// biome-ignore lint: x";\n'),
-        ("README.md", "add `# noqa` and <!-- codespell:ignore -->\n"),
+        ("README.md", "add `# noqa` and <!-- prettier-ignore -->\n"),
+        ("a.cs", "#pragma warning restore CS0168\nvar s = 1;  // never SuppressMessage here\n"),
     ],
 )
 def test_a_string_or_a_doc_is_no_silencer(path: str, text: str) -> None:
@@ -197,6 +227,27 @@ def test_a_committed_growth_does_not_become_the_base(repo: Repo) -> None:
     repo.write(escape_ledger.RECORD, '{"noqa:S608 a.py": 1}\n')
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/work", "HEAD")  # pushed: still not the default branch
+    assert _row(repo).verdict is Verdict.FAILING
+
+
+def test_a_link_to_a_document_is_read_as_the_file_it_is_linted_as(repo: Repo) -> None:
+    _based(repo, {"a.py": "x = 1\n", "code.md": _NOQA})
+    (repo.root / "m.py").symlink_to("code.md")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "m.py" in row.evidence
+
+
+def test_a_reused_old_name_gets_no_second_count(repo: Repo) -> None:
+    body = "".join(f"v{i} = {i}\n" for i in range(20))
+    _based(repo, {"a.py": _NOQA + body})
+    _lock(repo)
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.git("mv", "a.py", "b.py")
+    repo.write("a.py", _NOQA)  # untracked, so git still reports the rename
+    (repo.root / escape_ledger.RECORD).unlink()  # or the old record itself refuses the growth
+    assert _lock(repo)[0] == 1
     assert _row(repo).verdict is Verdict.FAILING
 
 
