@@ -308,7 +308,7 @@ class Context:
         """`run` without the cache: a command whose answer changes during the run (a clone, a load reading)."""
         reads.everything()
         timeout = max(timeout, float(self.env.get("BLUEPRINT_TIMEOUT", timeout)))
-        env = without_git_location(env or self.env)
+        env = {**without_git_location(env or self.env), **mise_tool.NO_AUTO_INSTALL}
         exe = shutil.which(argv[0], path=env.get("PATH"))
         if exe is None:
             return None

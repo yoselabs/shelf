@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix: asking a tool its version installs nothing.** An audit or `apply` probe through a mise shim over an uninstalled pin downloaded it and rewrote every shim. Probes now run with mise's auto-install off, `apply` asks in the repo being pinned, and pins biome as `github:biomejs/biome`.
+
 - **Code is:** `.py .pyi .pyw .sh .bash .bats .ksh .js .mjs .cjs .jsx .ts .tsx .mts .cts .zsh`, or a shebang with no ending or the executable bit. zsh and unknown interpreters fail `gate.code-owned`: no linter reads them.
 - **Every python repo gets the `scripts` (shellcheck) step:** the rendered `workspace-init` is shell.
 - **`<folder>/mod.just` is demanded** only of a node project or a module that renders recipes.

@@ -45,6 +45,7 @@ from blueprint.model import Context, toml_table, without_git_location
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
+from blueprint.tools import biome as biome_tool
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -178,15 +179,21 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
 
 
 # tool -> the line mise.toml holds for it ({version} filled in); bd ships under another name.
-_MISE_LINE = {"bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}'}
+_MISE_LINE = {
+    "bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}',
+    biome_tool.NAME: f'"github:biomejs/{biome_tool.NAME}" = {{{{ version = "{{version}}", bin = "{biome_tool.NAME}", '
+    f'version_prefix = "@biomejs/{biome_tool.NAME}@" }}}}',
+}
 
 
-def _installed_version(tool: str, env: Mapping[str, str]) -> str | None:
+def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
     """The release a tool on PATH says it is, the way the audit asks (`uv --version`, `bd --version`)."""
     argv = tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
-    done = subprocess.run(argv, env=dict(env), capture_output=True, text=True, check=False, timeout=30)
+    # In the repo, not in blueprint's own cwd: the release pinned there is the one that folder runs.
+    asked = {**env, **mise_tool.NO_AUTO_INSTALL}
+    done = subprocess.run(argv, cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
     return versions.printed_release(done.stdout) if done.returncode == 0 else None
 
 
@@ -199,7 +206,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
     lines = [
         _MISE_LINE.get(tool, '{tool} = "{version}"').format(tool=tool, version=version)
         for tool in _mise_needed(repo, profile, env)
-        if (version := _installed_version(tool, env))
+        if (version := _installed_version(tool, env, repo))
     ]
     if not lines:
         return []
@@ -352,7 +359,7 @@ def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[
     if not rust_just:
         tools.add("just")
     tools.update(tool for tool, prefix in (("prek", "the hook"), ("bd", "beads")) if any(s.startswith(prefix) for s in steps))
-    if not any(_installed_version(tool, env) for tool in sorted(tools)):
+    if not any(_installed_version(tool, env, repo) for tool in sorted(tools)):
         return []
     return [".config/mise.toml", *([".config/mise.lock"] if shutil.which("mise", path=env.get("PATH")) is not None else [])]
 
