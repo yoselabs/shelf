@@ -1,5 +1,3 @@
-import '.config/blueprint/steps.just'
-
 import '.config/blueprint/guards.just'
 
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs.

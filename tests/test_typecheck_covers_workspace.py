@@ -19,7 +19,7 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
     bad_source = source / "coverage_probe" / "__init__.py"
     bad_tool = project / "tools" / "probe.py"
     bad_test = project / "tests" / "test_probe.py"
-    bench = project / "packages" / "convert-md" / "bench" / "engines" / "run_docling.py"
+    bench = project / "packages" / "convert-md" / "bench" / "engines" / "run_mammoth.py"
     excluded = project / "packages" / "probe" / "__pycache__" / "probe.py"
     for path in (bad_source, bad_tool, bad_test, bench, excluded):
         path.parent.mkdir(parents=True, exist_ok=True)

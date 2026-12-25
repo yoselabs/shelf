@@ -117,9 +117,6 @@ dev = [
     "hypothesis>=6.170,<7",   # property-based testing — invariant-rich packages get a property suite alongside their example tests, never instead of. See docs/runbooks/property-based-testing.md.
     "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
     "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
-    "docling>=2,<3",             # the engines convert-md's bench probes import (never its own dependencies), so the type gate reads them
-    "unstructured[pdf]>=0.18,<1",
-    "pypandoc-binary>=1.15,<2",
     "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
     "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
     "zendriver>=0.18,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
@@ -284,8 +281,6 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 # import lazily by design), full D (docstrings not policed in throwaway code, as
 # in tests), and SLF (the docx fixture generator does low-level oxml surgery).
 "packages/*/bench/**" = ["T201", "INP001", "PLC0415", "SLF"]
-# The marker probe imports its engine after reading its arguments, as the bench probes above do.
-"probes/marker_probe/run_marker.py" = ["PLC0415"]
 # any-stt: verb-cli reads the verbs' and Settings' annotations at runtime (typing.get_type_hints), so Path stays a
 # real import in the CLI module; the engine lane imports each optional engine inside its test, skipping when it is not installed.
 "packages/any-stt/src/any_stt/cli.py" = ["TC003"]
@@ -1264,17 +1259,11 @@ exclude_lines = [
 # The shelf's gate differs from the rendered python steps in data only (blueprint gate_py, ADR 0033).
 [tool.blueprint.gate]
 release-gate = true
-lint-paths = ["packages", "probes", "tests", "tools", "conftest.py"]
-spell-paths = ["packages", "probes", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
+lint-paths = ["packages", "tests", "tools", "conftest.py"]
+spell-paths = ["packages", "tests", "tools", "docs", "catalog", "use-cases", "ledger", "README.md", "AGENTS.md", "conftest.py"]
 steps = ["scripts", "tag-check", "arch-scans"]
 # `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).
 preflight = ["arch-scans"]
-
-# A probe with an environment of its own is type-checked from there, by the root's pyrefly and rules, only when it changes.
-[[tool.blueprint.gate.step]]
-name = "marker-probe"
-command = "uv sync --locked --quiet --project probes/marker_probe && uv run pyrefly check -c pyproject.toml --python-interpreter-path probes/marker_probe/.venv/bin/python probes/marker_probe/run_marker.py"
-reads = ["probes/marker_probe/*"]
 
 [tool.blueprint.test]
 floor = 65
@@ -1421,7 +1410,7 @@ repo-tests = "tests"
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
 "test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
 "test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
-"test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "probes/*", "tools/*"]
+"test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
 "test_shelf_discovery_on_this_repo.py" = ["packages/*"]
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]
 "test_integrate.py" = ["tools/*"]

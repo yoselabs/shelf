@@ -54,7 +54,7 @@ packages = ["src/convert_md"]
 
 [tool.deptry]
 # bench/ (D4: the pdf-engine comparison harness) deliberately imports engines
-# that are NEVER declared dependencies of this package — marker/unstructured
+# that may not be declared dependencies of this package: they
 # run isolated via `uv run --with <pkg>` at bench time by design, so DEP001
 # ("missing from dependency definitions") would be a false positive here, not
 # a real dependency-hygiene gap. `extend_exclude`, not `exclude` — the latter
