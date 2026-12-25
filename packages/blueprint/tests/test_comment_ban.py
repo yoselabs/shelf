@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import comment_ban
 from blueprint.testing import run_cli
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -110,3 +112,9 @@ def test_the_message_says_what_to_do_and_the_owners_approval_is_the_exit(repo: R
         "confirmed_on = 2026-01-01\n",
     )
     assert run_cli(["gate", "comments", "--repo", str(repo.root)]).returncode == 0
+
+
+@given(st.lists(st.sampled_from(["# noqa: E501", "# type: ignore[x]", "# lossy-ok: display", " because", "  ", "#"])).map("".join))
+def test_cutting_the_prose_of_a_directive_is_final(comment: str) -> None:
+    kept = comment_ban.bare(comment)
+    assert kept is None or comment_ban.bare(kept) == kept

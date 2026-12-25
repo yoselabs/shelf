@@ -101,6 +101,10 @@ _ALLOWED = {
         ("packages/any-agent/src/any_agent/version_check.py:_store", 1),
     ),
     **rows(
+        "outcome: a file that does not parse holds no countable construct; ruff reports it as invalid-syntax, which is never frozen",
+        ("packages/blueprint/src/blueprint/constructs.py:rules", 1),
+    ),
+    **rows(
         "outcome: a union option that fails its shape is the answer to is-this-option-the-fit (False), not an error to hide",
         ("packages/blueprint/src/blueprint/toml_shape.py:_fits", 1),
     ),

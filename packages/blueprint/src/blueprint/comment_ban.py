@@ -95,7 +95,7 @@ def _listed(repo: Path) -> list[str]:
     return sorted({n for n in done.stdout.decode(errors="surrogateescape").split("\0") if n})
 
 
-def _language(repo: Path, rel: str) -> str | None:
+def _file_language(repo: Path, rel: str) -> str | None:
     path = repo / rel
     if not path.is_file() or path.is_symlink():
         return None
@@ -119,7 +119,7 @@ def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
     for rel in _listed(repo) if files is None else files:
         if rel.startswith(_RENDERED) or any(rel == o or rel.startswith(f"{o}/") for o in made):
             continue
-        language = _language(repo, rel)
+        language = _file_language(repo, rel)
         if language is not None:
             out[rel] = language
     return out
@@ -129,7 +129,7 @@ def _ast_grep() -> str:
     return str(Path(sysconfig.get_path("scripts")) / "ast-grep")
 
 
-def _batches(names: list[str]) -> Iterator[list[str]]:
+def _argument_batches(names: list[str]) -> Iterator[list[str]]:
     for at in range(0, len(names), _BATCH):
         yield names[at : at + _BATCH]
 
@@ -138,7 +138,7 @@ def _json(repo: Path, argv: list[str]) -> list[_Match]:
     done = subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     text = done.stdout.decode(errors="surrogateescape")
     if done.returncode not in {0, 1} or b"warning" in done.stderr.lower():
-        message = f"ast-grep failed: {done.stderr.decode(errors='replace').strip() or done.returncode}"
+        message = f"ast-grep failed: {done.stderr.decode(errors='replace').strip() or done.returncode}"  # lossy-ok: display
         raise ValueError(message)
     return [json.loads(line) for line in text.splitlines() if line]
 
@@ -171,7 +171,7 @@ def _hit(found: _Match, rule: str, message: str) -> Hit:
     )
 
 
-def _config(targets: dict[str, str]) -> str:
+def _sgconfig(targets: dict[str, str]) -> str:
     nameless = {PurePosixPath(n).name: language for n, language in targets.items() if not PurePosixPath(n).suffix}
     globs = ""
     for language in sorted(set(_SUFFIXES.values())):
@@ -181,7 +181,7 @@ def _config(targets: dict[str, str]) -> str:
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
 
 
-def _judged(found: _Match) -> bool:
+def _rule_applies(found: _Match) -> bool:
     return found.get("ruleId", "") not in _NOT_IN_TESTS or "tests" not in PurePosixPath(found["file"]).parts
 
 
@@ -189,7 +189,7 @@ def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator
     for language in sorted(set(targets.values())):
         named = sorted(n for n, have in targets.items() if have == language)
         options = ["-c", str(configured), "--kind", "comment", "-l", language, "--json=stream", "--no-ignore", "hidden"]
-        for batch in _batches(named):
+        for batch in _argument_batches(named):
             for found in _json(repo, [_ast_grep(), "run", *options, *batch]):
                 if _SILENCE in found["text"]:
                     yield _hit(found, _SILENCE, "`ast-grep-ignore` would hide a finding: delete it and fix the code")
@@ -199,11 +199,11 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
     hits: list[Hit] = []
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
         configured = Path(tmp) / "sgconfig.yml"
-        configured.write_text(_config(targets), encoding="utf-8")
+        configured.write_text(_sgconfig(targets), encoding="utf-8")
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
-        for batch in _batches(sorted(targets)):
+        for batch in _argument_batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(_hit(one, one.get("ruleId", ""), one.get("message", "")) for one in found if _judged(one))
+            hits.extend(_hit(one, one.get("ruleId", ""), one.get("message", "")) for one in found if _rule_applies(one))
         hits.extend(_silenced(repo, configured, targets))
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 

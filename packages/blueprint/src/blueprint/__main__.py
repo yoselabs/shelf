@@ -181,7 +181,7 @@ def _baseline(args: argparse.Namespace) -> int:
     return findings_baseline.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
 
 
-def _comments(args: argparse.Namespace) -> int:
+def _comment_ban(args: argparse.Namespace) -> int:
     return comment_ban.command(args.repo.expanduser().resolve(), fix_them=args.fix)
 
 
@@ -276,7 +276,7 @@ _GATE_STEPS = {
     "clean-reports": _clean_reports,
     "preset": _preset,
     "baseline": _baseline,
-    "comments": _comments,
+    "comments": _comment_ban,
     "ratchet": _ratchet,
     "render": _render,
     "test": _test_changed,

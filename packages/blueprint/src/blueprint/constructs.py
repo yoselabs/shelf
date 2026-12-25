@@ -141,12 +141,12 @@ def own_packages(paths: Iterable[str]) -> frozenset[str]:
     return frozenset(tops - {"tests", "test", ""})
 
 
-def _counted(path: str, data: bytes, own: frozenset[str]) -> Counter[Key]:
+def _constructs_in(path: str, data: bytes, own: frozenset[str]) -> Counter[Key]:
     text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
     return Counter((rule, path) for rule in rules(path, text, own))
 
 
-def _python(repo: Path) -> list[str]:
+def _python_files(repo: Path) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
         message = "git cannot list the files of this repository"
@@ -155,17 +155,17 @@ def _python(repo: Path) -> list[str]:
 
 
 def measure(repo: Path) -> Counter[Key]:
-    files = _python(repo)
+    files = _python_files(repo)
     own = own_packages(files)
     out: Counter[Key] = Counter()
     for path in files:
-        out += _counted(path, (repo / path).read_bytes(), own)
+        out += _constructs_in(path, (repo / path).read_bytes(), own)
     return out
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
-    own = own_packages(_python(repo))
+    own = own_packages(_python_files(repo))
     out: Counter[Key] = Counter()
     for path, data in escape_scan.blobs(repo, commit, paths):
-        out += _counted(path, data, own)
+        out += _constructs_in(path, data, own)
     return out

@@ -85,6 +85,7 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
+            "packages/blueprint/src/blueprint/constructs.py:at_commit#P1",
             "packages/blueprint/src/blueprint/names.py:canonical_name#P4",
             "packages/blueprint/src/blueprint/node_gate.py:inputs_folder#P4",
             "packages/blueprint/src/blueprint/plugins.py:requires_closure#P1",

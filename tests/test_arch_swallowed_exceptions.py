@@ -47,6 +47,10 @@ def _rows(reason: str, *paths: tuple[str, int]) -> dict[str, Row]:
 
 _ALLOWED = {
     **_rows(
+        "outcome: a quoted annotation that is not an expression holds no construct; the type checker reports it",
+        ("blueprint/src/blueprint/constructs.py", 1),
+    ),
+    **_rows(
         "outcome: pruning folders a deleted file leaves empty stops at the first non-empty one (rmdir refuses): the end of the walk",
         ("blueprint/src/blueprint/apply_transaction.py", 1),
     ),

@@ -114,7 +114,7 @@ def _paths(repo: Path) -> list[str]:
     return sorted({*found.tracked, *found.untracked})
 
 
-def _read(repo: Path, rel: str) -> Settings | None:
+def _toml_file(repo: Path, rel: str) -> Settings | None:
     path = repo / rel
     if not path.is_file():
         return None
@@ -157,7 +157,7 @@ class _Judge:
             if path in self.seen:
                 return
             self.seen.add(path)
-            data = _read(self.repo, path)
+            data = _toml_file(self.repo, path)
             table = None if data is None else toml_table(data, "tool", "ruff") if path.endswith("pyproject.toml") else data
             extend = None if table is None else table.get("extend")
             if table is None or not isinstance(extend, str):
@@ -168,7 +168,7 @@ class _Judge:
 
 
 def _read_named(repo: Path, folder: str, names: set[str], name: str) -> Settings | None:
-    return _read(repo, posixpath.join(folder, name)) if name in names else None
+    return _toml_file(repo, posixpath.join(folder, name)) if name in names else None
 
 
 def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
@@ -196,7 +196,7 @@ def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> No
     base = f"{parts_folder.FOLDER}/{PYREFLY_BASE}"
     mine = [p for p in paths if posixpath.basename(p) in (_PYREFLY_FILE, "pyproject.toml")]
     for path in sorted({*mine, stack_manifest}):
-        data = _read(judge.repo, path)
+        data = _toml_file(judge.repo, path)
         if data is None:
             continue
         table = data if path.endswith(_PYREFLY_FILE) else toml_table(data, "tool", "pyrefly")
@@ -245,6 +245,6 @@ def problems(repo: Path, today: date) -> list[str]:
     manifest = config.manifest(repo).relative_to(repo).as_posix()
     _pyrefly_configs(judge, paths, manifest)
     for path in (p for p in paths if posixpath.basename(p) == "pyproject.toml"):
-        if "shelf-preset" in toml_table(_read(repo, path) or {}, "tool"):
+        if "shelf-preset" in toml_table(_toml_file(repo, path) or {}, "tool"):
             judge.found.append(f"{path}: delete [tool.shelf-preset]: the rule floor replaced it, and adding a rule needs no declaration")
     return judge.found

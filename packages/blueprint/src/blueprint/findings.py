@@ -38,11 +38,12 @@ def _repo_path(repo: Path, folder: Path, name: str) -> str:
     return path.relative_to(repo.resolve()).as_posix() if path.is_relative_to(repo.resolve()) else path.as_posix()
 
 
-def _run(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)
+def _run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
+    run = subprocess.run
+    return run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)  # lossy-ok: display
 
 
-def _collect(
+def _read_report(
     tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> Found:
     warnings = tuple(m.group(0).strip() for m in _WARNING.finditer(done.stderr))
@@ -57,28 +58,28 @@ def _collect(
     return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
 
 
-def _ruff_entries(out: str) -> list[tuple[str, str, int, str]]:
+def _ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
     return [(d["code"] or d["name"], d["filename"], d["location"]["row"], d["message"]) for d in json.loads(out)]
 
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
     argv = [*toolchain.for_stack("python").argv("ruff", folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
-    return _collect(
+    return _read_report(
         RUFF,
         repo,
         folder,
-        _run(folder, argv),
-        _ruff_entries,
+        _run_tool(folder, argv),
+        _ruff_rows,
     )
 
 
 def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
     argv = [*toolchain.for_stack("python").argv("pyrefly", folder), "check", "--config", "pyproject.toml", "--output-format", "json"]
-    return _collect(
+    return _read_report(
         PYREFLY,
         repo,
         folder,
-        _run(folder, [*argv, *args]),
+        _run_tool(folder, [*argv, *args]),
         lambda out: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in json.loads(out)["errors"]],
     )
 
