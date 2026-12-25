@@ -78,10 +78,14 @@ def test_an_import_linter_root_package_is_judged(repo: Repo, key: str) -> None:
     assert "extra" in _row(repo).evidence
 
 
-def test_a_fixture_project_under_tests_is_no_root_package(repo: Repo) -> None:
+@pytest.mark.parametrize("folder", ["tests/fixtures/tool/", "evals/case/", "testdata/tool/"])
+def test_a_project_is_judged_wherever_it_sits(repo: Repo, folder: str) -> None:
+    """No folder name skips a project: a sample that must stay bare is a recorded override."""
     _project(repo, "src/app/__init__.py")
-    _project(repo, "src/lib/m.py", folder="tests/fixtures/tool/")
-    assert _row(repo).verdict is Verdict.PASSING
+    _project(repo, "src/lib/m.py", folder=folder)
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert f"{folder}src/lib" in row.evidence
 
 
 def test_a_scoped_override_excuses_one_folder_only(repo: Repo) -> None:
