@@ -63,7 +63,7 @@ class _Index:
                     union = self.union(n.returns)
                     by_name.setdefault(n.name, []).append(union)
                     if n in s.tree.body and union:
-                        self.top[(_module(s.rel), n.name)] = union
+                        self.top[_module(s.rel), n.name] = union
         self.methods = {name: defs[0] for name, defs in by_name.items() if all(defs)}
 
     def expand(self, names: Iterable[str]) -> list[str]:

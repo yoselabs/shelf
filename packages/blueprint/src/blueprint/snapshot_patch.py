@@ -6,6 +6,7 @@ import math
 import re
 import tomllib
 from dataclasses import dataclass
+from itertools import starmap
 from typing import TYPE_CHECKING, NoReturn
 
 from blueprint.toml_spans import PatchError, Spans, Token, lex
@@ -137,7 +138,7 @@ def _same_toml_value(left: object, right: object) -> bool:
     if isinstance(left, dict) and isinstance(right, dict):
         return left.keys() == right.keys() and all(_same_toml_value(value, right[key]) for key, value in left.items())
     if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(_same_toml_value(a, b) for a, b in zip(left, right, strict=True))
+        return len(left) == len(right) and all(starmap(_same_toml_value, zip(left, right, strict=True)))
     if isinstance(left, float) and isinstance(right, float) and math.isnan(left) and math.isnan(right):
         return True
     return left == right

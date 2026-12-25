@@ -70,7 +70,8 @@ def test_the_clis_own_words_hold_for_any_vendor_choice():
 
 def test_the_spend_words_are_the_credit_words_and_more():
     w = vendors.words(("xai",))
-    assert w.spend.search("billing cycle cap reached") and w.spend.search("spending limit")
+    assert w.spend.search("billing cycle cap reached")
+    assert w.spend.search("spending limit")
     assert not vendors.words(("anthropic",)).spend.search("cycle cap")
 
 

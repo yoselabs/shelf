@@ -20,7 +20,7 @@ MAX_DEPTH = 32
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 SHELF_SIGNAL_PATTERNS = (
     re.compile(r"(?:^|[/:'\"])shelf(?:\.git)?(?:[^\w.-]|$)", re.IGNORECASE),
-    re.compile("yoselabs", re.IGNORECASE),
+    re.compile(r"yoselabs", re.IGNORECASE),
 )
 _TABLE_TOKENS = re.compile(
     r'"""(?:\\.|(?!""").)*"""'

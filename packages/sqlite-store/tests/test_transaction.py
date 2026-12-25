@@ -34,7 +34,8 @@ def test_change_counter_and_wal_snapshot(tmp_path: Path, store: Store) -> None:
     path = tmp_path / "journal.db"
     writer = store.open_rw(path)
     reader = store.open_ro(path)
-    assert writer is not None and reader is not None
+    assert writer is not None
+    assert reader is not None
     try:
         before_reader, before_writer = change_counter(reader), change_counter(writer)
         reader.execute("BEGIN")

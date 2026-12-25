@@ -47,7 +47,8 @@ def test_wrong_type_manifest_is_skipped_and_warned(caplog: pytest.LogCaptureFixt
     log = logging.getLogger("plugin_surface_test.wrong")
     with caplog.at_level(logging.WARNING, logger=log.name):
         registry = load_surface(_SURFACE, Widget, _CTX, logger=log)
-    assert "wrong" not in registry and ("not", "a", "manifest") not in registry.values()
+    assert "wrong" not in registry
+    assert ("not", "a", "manifest") not in registry.values()
     assert any(r.getMessage() == "plugin_manifest_wrong_type" for r in caplog.records)
 
 

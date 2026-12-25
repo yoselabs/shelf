@@ -50,7 +50,8 @@ def test_the_text_rules(path: str, why: str) -> None:
 
 def test_ordinary_paths_are_safe() -> None:
     assert [unsafe_repo_path(p) for p in ("a.txt", "src/pkg/mod.py", "x" * 255, "docs/.hidden")] == [None] * 4
-    assert not dot_git(".gitignore") and not dot_git("gitignore")
+    assert not dot_git(".gitignore")
+    assert not dot_git("gitignore")
 
 
 @pytest.mark.parametrize("path", [".github/x", ".gitignore", "a/.gitmodules", ".g\u200bitattributes"])

@@ -171,7 +171,8 @@ def test_a_done_item_equal_to_its_task_closes_bare_and_a_changed_one_refreshes_f
     apply(tracker, plan([owed], []))
     done = replace(owed, owed=False)
     [bare] = plan([done], tracker.list(LABEL)).steps
-    assert isinstance(bare, Close) and bare.refresh is None
+    assert isinstance(bare, Close)
+    assert bare.refresh is None
     fresh = replace(done, acceptance="alpha holds, finally")
     apply(tracker, plan([fresh], tracker.list(LABEL)))
     assert (fake.beads["fake-1"]["acceptance_criteria"], fake.beads["fake-1"]["status"]) == ("alpha holds, finally", "closed")
@@ -280,6 +281,7 @@ def test_a_real_bd_closes_a_done_item_equal_to_its_task_with_no_refresh(real_bd:
     owed = Item("kb:a", "Alpha", "body", (LABEL,), acceptance="  alpha holds:\n- one\n")
     apply(tracker, plan([owed], tracker.list(LABEL)))
     [step] = plan([replace(owed, owed=False)], tracker.list(LABEL)).steps
-    assert isinstance(step, Close) and step.refresh is None
+    assert isinstance(step, Close)
+    assert step.refresh is None
     apply(tracker, plan([replace(owed, owed=False)], tracker.list(LABEL)))
     assert tracker.list(LABEL)[0].closed

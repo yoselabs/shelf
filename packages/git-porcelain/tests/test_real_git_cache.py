@@ -120,7 +120,8 @@ def test_remote_results_preserve_complete_process_output(rig: Rig, git_process: 
     try:
         result = _remote_call(rig, operation, sha)
     except GitUnavailable as exc:
-        assert code and operation in {"fetch", "delete_remote_at", "ls_remote"}
+        assert code
+        assert operation in {"fetch", "delete_remote_at", "ls_remote"}
         result = exc
     assert getattr(result, "output", None) == (stdout + stderr).strip()
     assert len(rig.calls) == (2 if operation == "push" else 1), rig.calls

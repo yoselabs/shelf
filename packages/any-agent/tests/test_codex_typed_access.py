@@ -46,7 +46,8 @@ def test_system_and_typed_access_on_fresh_and_resume(resume, model, effort):
     assert any(v.startswith("model_reasoning_effort=") for v in spec.argv) == bool(effort)
     assert 'developer_instructions="pin\\n\\"quoted\\""' in spec.argv
     assert "--skip-git-repo-check" in spec.argv
-    assert "--ignore-user-config" in spec.argv and "--ignore-rules" in spec.argv
+    assert "--ignore-user-config" in spec.argv
+    assert "--ignore-rules" in spec.argv
     assert {'approval_policy="never"', "sandbox_workspace_write.network_access=false", "model_auto_compact_token_limit=250000"} <= set(
         spec.argv
     )
@@ -86,7 +87,8 @@ def test_the_probe_runs_the_script_under_the_same_policy() -> None:
     access = CodexAccess(writable_roots=("/r",), tool_output_token_limit=3000)
     argv = access.probe_argv("codex", ["/r"], {"TMPDIR": "/r"})
     cut = argv.index("--")
-    assert argv[:2] == ["codex", "sandbox"] and 'sandbox_workspace_write.writable_roots=["/r"]' in argv[:cut]
+    assert argv[:2] == ["codex", "sandbox"]
+    assert 'sandbox_workspace_write.writable_roots=["/r"]' in argv[:cut]
     assert argv[cut + 2 :] == ["-c", probe.SCRIPT, "sh", "1", "TMPDIR", "/r", "/r"]
     with pytest.raises(ValueError, match="identifiers"):
         access.probe_argv("codex", ["/r"], {"A B": "x"})
@@ -105,4 +107,5 @@ def test_the_script_names_what_it_found(tmp_path: Path) -> None:
     assert ok in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)
     assert run_script(env, [str(tmp_path)], {"UV_OFFLINE": "0"}) == ProbeExit.ENV_MISSING
     assert run_script(env, [str(tmp_path / "missing")], {}) == ProbeExit.ROOT_NOT_WRITABLE
-    assert "does not enforce" in probe.verdict(ProbeExit.TMP_WRITABLE) and "instead of a verdict" in probe.verdict(77)
+    assert "does not enforce" in probe.verdict(ProbeExit.TMP_WRITABLE)
+    assert "instead of a verdict" in probe.verdict(77)

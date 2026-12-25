@@ -21,6 +21,3 @@ packages = ["src/static_kit"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN", "ARG", "S101", "S603", "PLR2004", "SLF", "INP"]

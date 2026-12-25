@@ -97,18 +97,21 @@ def test_install_status_uninstall_round_trip(tmp_path: Path) -> None:
     agents = tmp_path / "LaunchAgents"
     ctl = FakeLaunchctl()
     plist = _install(tmp_path, ctl)
-    assert plist.exists() and plist == agents / f"{_LABEL}.plist"
+    assert plist.exists()
+    assert plist == agents / f"{_LABEL}.plist"
     assert (tmp_path / "logs").is_dir()
     assert any(c[1] == "bootstrap" for c in ctl.calls)
 
     st = la.status(_LABEL, agents_dir=agents, run_launchctl=ctl)
-    assert st.installed is True and st.loaded is True
+    assert st.installed is True
+    assert st.loaded is True
     assert st.plist_path == plist
 
     assert la.uninstall(_LABEL, agents_dir=agents, run_launchctl=ctl) is True
     assert not plist.exists()
     st2 = la.status(_LABEL, agents_dir=agents, run_launchctl=ctl)
-    assert st2.installed is False and st2.loaded is False
+    assert st2.installed is False
+    assert st2.loaded is False
 
 
 def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:

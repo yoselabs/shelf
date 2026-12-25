@@ -29,7 +29,7 @@ from blueprint import (
     config,
     coverage_lint,
     escape_ledger,
-    findings,
+    findings_baseline,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -178,7 +178,7 @@ def _preset(args: argparse.Namespace) -> int:
 
 
 def _baseline(args: argparse.Namespace) -> int:
-    return findings.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
+    return findings_baseline.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
 
 
 def _comments(args: argparse.Namespace) -> int:

@@ -115,7 +115,7 @@ def test_ids_are_unique_and_yaml_must_parse() -> None:
 def test_any_acyclic_declaration_order_compiles_with_every_node_after_its_dependencies(count: int, rng: random.Random) -> None:
     ids = [f"n{i}" for i in range(count)]
     deps = {n: sorted(rng.sample(ids[:i], rng.randint(0, i))) for i, n in enumerate(ids)}
-    order = ids[:]
+    order = ids.copy()
     rng.shuffle(order)
     nodes = "".join(
         f"  - id: {n}\n    kind: tool\n    exec: shell\n    argv: [x]\n    depends_on: {deps[n]}\n".replace("'", "") for n in order

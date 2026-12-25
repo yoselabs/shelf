@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from itertools import starmap
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ def test_the_preferred_port_is_the_same_in_another_process_with_another_hash_see
     out = subprocess.run(
         [sys.executable, "-c", script], env={"PYTHONHASHSEED": "random", "PATH": ""}, capture_output=True, text=True, timeout=60, check=True
     )
-    assert [int(n) for n in out.stdout.split()] == [preferred_port(*case) for case in _CASES]
+    assert [int(n) for n in out.stdout.split()] == list(starmap(preferred_port, _CASES))
 
 
 def test_the_preferred_port_has_a_pinned_value() -> None:

@@ -52,9 +52,12 @@ def test_identity_and_stdio_survive_exec(tmp_path: Path) -> None:
     values, fds = out.splitlines()
     assert json.loads(values) == [p.pid, p.pid, str(tmp_path), ["a b", "λ", "$(touch forbidden);*"], "prompt\n"]
     assert json.loads(fds) == []
-    assert err == b"diagnostic\n" and p.returncode == 0
+    assert err == b"diagnostic\n"
+    assert p.returncode == 0
     assert identities == [identity]
-    assert identity.pid == identity.pgid == p.pid and identity.start and identity.boot
+    assert identity.pid == identity.pgid == p.pid
+    assert identity.start
+    assert identity.boot
     assert observe_owned(identity).kind == "gone"
 
 
@@ -71,7 +74,8 @@ def test_original_target_environment_and_hostile_python_startup(tmp_path: Path) 
     p, _ = popen_registered(["/usr/bin/env"], env=env, cwd=tmp_path, registered=register)
     out, err = p.communicate(timeout=5)
     assert dict(line.split("=", 1) for line in out.decode().splitlines()) == env
-    assert err == b"" and p.returncode == 0
+    assert err == b""
+    assert p.returncode == 0
     assert not marker.exists()
 
 
@@ -96,7 +100,8 @@ def test_unknown_identity_refuses_registration_and_exec(tmp_path: Path, monkeypa
     monkeypatch.setattr(registered, "inspect_process", lambda _pid: ProcessObservation("unknown"))
     with pytest.raises(IdentityUnavailableError):
         popen_registered([sys.executable, "-c", f"open({str(marker)!r},'w').write('bad')"], env=os.environ, registered=calls.append)
-    assert calls == [] and not marker.exists()
+    assert calls == []
+    assert not marker.exists()
 
 
 def test_missing_target_is_an_explicit_startup_error() -> None:
@@ -192,7 +197,8 @@ def test_held_signal_replay_aborts_gated_child(tmp_path: Path, signum: int) -> N
         "except KeyboardInterrupt: print('interrupted')\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=5, check=False)
-    assert result.returncode == 0 and result.stdout == b"interrupted\n"
+    assert result.returncode == 0
+    assert result.stdout == b"interrupted\n"
     assert not marker.exists()
 
 
@@ -235,7 +241,9 @@ def test_controller_death_after_permission_keeps_prior_registration(tmp_path: Pa
         assert controller.stdout is not None
         assert select.select([controller.stdout], [], [], 5)[0]
         registration = controller.stdout.readline().decode().split()
-        assert registration[0] == "registered" and int(registration[1]) > 1 and registration[2]
+        assert registration[0] == "registered"
+        assert int(registration[1]) > 1
+        assert registration[2]
         assert select.select([controller.stdout], [], [], 5)[0]
         assert controller.stdout.readline() == b"executed\n"
         controller.kill()
@@ -262,7 +270,8 @@ def test_exec_gate_cli_help_and_unknown_flag_are_safe(tmp_path: Path, flag: str,
     assert b"usage:" in (result.stdout + result.stderr).lower()
     assert b"Traceback" not in result.stderr
     if flag == "--help":
-        assert b"registration" in result.stdout.lower() and result.stderr == b""
+        assert b"registration" in result.stdout.lower()
+        assert result.stderr == b""
     assert not list(tmp_path.iterdir())
 
 
@@ -279,8 +288,10 @@ def test_exec_gate_invalid_arguments_do_not_touch_protocol_descriptors(tmp_path:
         timeout=5,
         check=False,
     )
-    assert result.returncode == 2 and result.stdout == b""
-    assert b"usage:" in result.stderr.lower() and b"Traceback" not in result.stderr
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert b"usage:" in result.stderr.lower()
+    assert b"Traceback" not in result.stderr
     if "--unknown-gate-option" in values:
         assert b"--unknown-gate-option" in result.stderr
     assert not list(tmp_path.iterdir())
@@ -291,7 +302,8 @@ def test_run_registered_registers_before_the_command_and_logs_one_merged_stream(
     events: list[object] = []
 
     def register(identity: OwnedProcess) -> None:
-        assert observe_owned(identity).kind == "matching" and not marker.exists()
+        assert observe_owned(identity).kind == "matching"
+        assert not marker.exists()
         events.append(identity)
 
     script = f"touch {marker}; echo out; echo err >&2; cat; echo after"
@@ -300,8 +312,10 @@ def test_run_registered_registers_before_the_command_and_logs_one_merged_stream(
     assert isinstance(identity, OwnedProcess)
     assert events[1:] == [b"out\n", b"err\n", b"after\n"]
     assert (result.returncode, result.signal, result.timed_out, result.exec_errno) == (0, None, None, None)
-    assert result.pid == result.pgid == identity.pid == identity.pgid and result.start == identity.start
-    assert observe_owned(identity).kind == "gone" and not group_alive(result.pgid)
+    assert result.pid == result.pgid == identity.pid == identity.pgid
+    assert result.start == identity.start
+    assert observe_owned(identity).kind == "gone"
+    assert not group_alive(result.pgid)
 
 
 def test_run_registered_reports_a_nonzero_exit_with_its_partial_log() -> None:
@@ -332,8 +346,11 @@ def test_run_registered_stops_and_proves_the_whole_tree_on_deadline_or_stop(endi
         stop=stop,
         grace=0.5,
     )
-    assert result.timed_out == ending and result.returncode is None and result.signal is not None
-    assert result.survivors == () and not group_alive(result.pgid)
+    assert result.timed_out == ending
+    assert result.returncode is None
+    assert result.signal is not None
+    assert result.survivors == ()
+    assert not group_alive(result.pgid)
     assert lines == [b"started\n"]
 
 
@@ -346,8 +363,11 @@ def test_run_registered_exec_failure_after_registration_is_a_result(tmp_path: Pa
     identities: list[OwnedProcess] = []
     lines: list[bytes] = []
     result = run_registered([str(program)], env=os.environ, registered=identities.append, on_line=lines.append)
-    assert result.exec_errno == number and result.returncode is None and result.timed_out is None
-    assert [result.pid, result.pgid] == [identities[0].pid, identities[0].pgid] and lines == []
+    assert result.exec_errno == number
+    assert result.returncode is None
+    assert result.timed_out is None
+    assert [result.pid, result.pgid] == [identities[0].pid, identities[0].pgid]
+    assert lines == []
     assert observe_owned(identities[0]).kind == "gone"
 
 
@@ -358,8 +378,10 @@ def test_run_registered_leaves_a_descendant_in_the_group_to_the_caller() -> None
     )
     sleeper = int(lines[0])
     try:
-        assert result.returncode == 0 and result.timed_out is None
-        assert group_alive(result.pgid) and os.getpgid(sleeper) == result.pgid
+        assert result.returncode == 0
+        assert result.timed_out is None
+        assert group_alive(result.pgid)
+        assert os.getpgid(sleeper) == result.pgid
     finally:
         assert stop_pid(sleeper, proc_start(sleeper), grace=0.5) == ()
     assert not group_alive(result.pgid)

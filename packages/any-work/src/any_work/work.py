@@ -4,6 +4,7 @@ import json
 import random
 import time
 from dataclasses import dataclass, field
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, assert_never
 
@@ -309,4 +310,4 @@ class Work:
             "SELECT key, kind, attempts, last_error, next_try_at FROM work "
             "WHERE status = 'pending' AND attempts > 0 ORDER BY next_try_at, rowid"
         )
-        return [RetryRow(*r) for r in rows]
+        return list(starmap(RetryRow, rows))

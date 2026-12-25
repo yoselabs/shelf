@@ -38,7 +38,7 @@ def advisories(report: dict[str, object]) -> dict[tuple[str, str], set[str]]:
     for dep in as_tables(report.get("dependencies")):
         ids = {str(v["id"]) for v in as_tables(dep.get("vulns"))}
         if ids:
-            found[(str(dep["name"]), str(dep["version"]))] = ids
+            found[str(dep["name"]), str(dep["version"])] = ids
     return found
 
 

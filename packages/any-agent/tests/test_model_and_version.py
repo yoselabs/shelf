@@ -73,7 +73,8 @@ def test_codex_that_never_started_says_empty():
 
 def test_the_fields_are_properties_not_res_keys():
     got = ClaudeHarness(env={}).summary(0, "", "", None, False)
-    assert "model" not in got.res and "harness_version" not in got.res
+    assert "model" not in got.res
+    assert "harness_version" not in got.res
     assert (got.model, got.harness_version) == ("", "")
 
 

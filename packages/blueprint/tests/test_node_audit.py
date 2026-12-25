@@ -21,8 +21,8 @@ LODASH_HIGH = {"GHSA-35jh-r3h4-6jhm", "GHSA-p6mc-m468-83gw", "GHSA-r5fr-rjxr-66j
 
 def test_advisories_are_the_ghsa_ids_per_package_and_version() -> None:
     found = node_audit.advisories(REPORT, "low")
-    assert found[("minimist", "1.2.5")] == {MINIMIST}
-    assert found[("lodash", "4.17.15")] == LODASH_MODERATE | LODASH_HIGH
+    assert found["minimist", "1.2.5"] == {MINIMIST}
+    assert found["lodash", "4.17.15"] == LODASH_MODERATE | LODASH_HIGH
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_a_low_advisory_clears_a_moderate_floor_but_not_a_low_one() -> None:
         },
     }
     assert ("tiny", "1.0.0") not in node_audit.advisories(report, "moderate")
-    assert node_audit.advisories(report, "low")[("tiny", "1.0.0")] == {"GHSA-low"}
+    assert node_audit.advisories(report, "low")["tiny", "1.0.0"] == {"GHSA-low"}
 
 
 def test_a_severity_it_does_not_know_is_never_skipped() -> None:

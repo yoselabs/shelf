@@ -38,8 +38,7 @@ def _is_dunder(name: str) -> bool:
 def _local_names(fn: FuncDef) -> set[str]:
     names: set[str] = set()
     args = fn.args
-    for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs):
-        names.add(arg.arg)
+    names.update(arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs))
     if args.vararg:
         names.add(args.vararg.arg)
     if args.kwarg:

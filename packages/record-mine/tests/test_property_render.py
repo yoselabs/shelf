@@ -48,6 +48,8 @@ def test_property_to_markdown_header_matches_record_count_and_threading(n_record
     header = md.split("\n", 1)[0]
     assert f"({n_records} " in header
     if max_depth > 0:
-        assert "Discussion" in header and "comments" in header
+        assert "Discussion" in header
+        assert "comments" in header
     else:
-        assert "Listing" in header and "records" in header
+        assert "Listing" in header
+        assert "records" in header

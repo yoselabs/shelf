@@ -134,7 +134,7 @@ def judge(ctx: Context) -> Finding:
     for feature in features:
         for name, count in expected(feature.read_text(encoding="utf-8", errors="replace")).items():  # lossy-ok: parse
             total += count
-            short = have[(str(feature.resolve()), name)]
+            short = have[str(feature.resolve()), name]
             if short < count:
                 missing.append(f"{feature.relative_to(ctx.repo).as_posix()} `{name}`: {count - short} of {count} without a test")
     if not missing:

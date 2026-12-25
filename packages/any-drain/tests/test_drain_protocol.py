@@ -58,12 +58,14 @@ def test_running_work_is_waited_for_and_new_work_is_refused_meanwhile(drain: Dra
 
     watching = Drain(gate, outbox, "reconciler", world.observe, world.world, wait=wait, report=reports.append)
     found = watching.drain()
-    assert found.conclusion is Conclusion.COMPLETE and refused == [True]
+    assert found.conclusion is Conclusion.COMPLETE
+    assert refused == [True]
     assert [(r.conclusion, [w.subject for w in r.active]) for r in reports] == [
         (Conclusion.WAITING, []),
         (Conclusion.WAITING, ["a"]),
     ]
-    assert gate.boundary() == Boundary(1, Phase.COMPLETE) and gate.drained()
+    assert gate.boundary() == Boundary(1, Phase.COMPLETE)
+    assert gate.drained()
 
 
 def test_work_that_is_not_an_outbox_entry_also_blocks_completion(drain: Drain, world: World) -> None:
@@ -92,7 +94,8 @@ def test_a_crashed_owners_entry_is_reconciled_by_the_restarted_process(connectio
         return world.world(entry)
 
     found = Drain(Gate(restarted), restarted, "restarted", world.observe, ask, wait=lambda _s: None).drain()
-    assert found.conclusion is Conclusion.COMPLETE and found.unresolved == ()
+    assert found.conclusion is Conclusion.COMPLETE
+    assert found.unresolved == ()
     assert seen_in_transaction == [False, False]
     assert {key: (restarted.get(key) or pytest.fail(key)).state for key in ("push", "claim")} == {
         "push": State.DONE,
@@ -105,7 +108,8 @@ def test_an_action_the_world_cannot_place_keeps_the_fence_and_blocks_new_work(dr
     outbox.record("push", "land", "dead", {})
     found = drain.drain()
     assert found.conclusion is Conclusion.UNAVAILABLE
-    assert [w.subject for w in found.uncertain] == ["push"] and found.unresolved[0].state is State.UNCERTAIN
+    assert [w.subject for w in found.uncertain] == ["push"]
+    assert found.unresolved[0].state is State.UNCERTAIN
     assert gate.boundary() == Boundary(1, Phase.DRAINING)
     with pytest.raises(GateClosedError):
         outbox.record("more", "claim", "me", {}, admit=gate.admit)
@@ -114,9 +118,11 @@ def test_an_action_the_world_cannot_place_keeps_the_fence_and_blocks_new_work(dr
 def test_an_owner_that_cannot_be_observed_is_never_treated_as_gone(drain: Drain, outbox: Outbox, gate: Gate) -> None:
     outbox.record("a", "claim", "who", {})
     found = replace(drain, observe=lambda _owner: Seen.UNKNOWN).drain()
-    assert found.conclusion is Conclusion.UNAVAILABLE and gate.boundary().phase is Phase.DRAINING
+    assert found.conclusion is Conclusion.UNAVAILABLE
+    assert gate.boundary().phase is Phase.DRAINING
     entry = outbox.get("a")
-    assert entry is not None and entry.state is State.PENDING
+    assert entry is not None
+    assert entry.state is State.PENDING
 
 
 def test_a_competing_reconciler_leaves_the_entry_unresolved_and_asks_nothing(drain: Drain, outbox: Outbox, world: World) -> None:
@@ -133,9 +139,11 @@ def test_a_competing_reconciler_leaves_the_entry_unresolved_and_asks_nothing(dra
 
     found = replace(drain, observe=observe).inspect(1)
     assert world.asked == []
-    assert found.conclusion is Conclusion.UNAVAILABLE and [e.key for e in found.unresolved] == ["a"]
+    assert found.conclusion is Conclusion.UNAVAILABLE
+    assert [e.key for e in found.unresolved] == ["a"]
     entry = outbox.get("a")
-    assert entry is not None and (entry.owner, entry.state) == ("other", State.PENDING)
+    assert entry is not None
+    assert (entry.owner, entry.state) == ("other", State.PENDING)
 
 
 def test_an_interrupted_wait_leaves_the_fence_and_a_restart_joins_the_same_request(
@@ -162,7 +170,8 @@ def test_an_interrupted_wait_leaves_the_fence_and_a_restart_joins_the_same_reque
 def test_restart_finishes_a_draining_boundary_and_only_a_later_call_reopens(drain: Drain, outbox: Outbox, gate: Gate) -> None:
     gate.request()
     finished = drain.restart()
-    assert isinstance(finished, Result) and finished.conclusion is Conclusion.COMPLETE
+    assert isinstance(finished, Result)
+    assert finished.conclusion is Conclusion.COMPLETE
     assert gate.boundary() == Boundary(1, Phase.COMPLETE)
     assert drain.restart() == Boundary(2, Phase.OPEN)
     assert drain.restart() == Boundary(2, Phase.OPEN)
@@ -176,8 +185,10 @@ def test_restart_rechecks_idle_and_refuses_an_unknown_owner(drain: Drain, gate: 
     assert drain.drain().conclusion is Conclusion.COMPLETE
     entry = outbox.record("late", "claim", "ghost", {})
     result = replace(drain, observe=lambda _owner: Seen.UNKNOWN).restart()
-    assert isinstance(result, Result) and result.conclusion is Conclusion.UNAVAILABLE
-    assert gate.boundary().phase is Phase.COMPLETE and entry.state is State.PENDING
+    assert isinstance(result, Result)
+    assert result.conclusion is Conclusion.UNAVAILABLE
+    assert gate.boundary().phase is Phase.COMPLETE
+    assert entry.state is State.PENDING
 
 
 def test_a_boundary_that_moves_during_the_scan_is_refused_not_completed(drain: Drain, gate: Gate) -> None:
@@ -205,7 +216,8 @@ def test_settle_reconciles_only_dead_owners_of_the_named_kinds_and_requests_no_d
     world.happened["dead-claim"] = Observed.ABSENT
     found = drain.settle({"claim"})
     assert world.asked == ["dead-claim"]
-    assert [entry.key for entry in found.unresolved] == ["live-claim"] and found.conclusion is Conclusion.WAITING
+    assert [entry.key for entry in found.unresolved] == ["live-claim"]
+    assert found.conclusion is Conclusion.WAITING
     assert gate.boundary() == Boundary(0, Phase.OPEN)
     assert {e.key for e in outbox.pending()} == {"live-claim", "dead-land"}
 

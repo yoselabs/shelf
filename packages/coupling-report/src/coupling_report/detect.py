@@ -21,7 +21,7 @@ def cross_unit_imports(snapshot: Snapshot, layout: Layout) -> Cross:
         found = layout.parent_and_units(statement.importer, statement.imported)
         if found is not None:
             parent, a, b = found
-            cross[parent][(a, b)].append(statement)
+            cross[parent][a, b].append(statement)
     return cross
 
 

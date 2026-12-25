@@ -38,7 +38,8 @@ def _fake_proc_root(root: Path) -> None:
 def test_current_process_and_wrong_retained_identity() -> None:
     observation = inspect_process(os.getpid())
     identity = observation.identity
-    assert observation.kind == "matching" and identity is not None
+    assert observation.kind == "matching"
+    assert identity is not None
     assert observe_owned(identity).kind == "matching"
     assert observe_owned(replace(identity, start=identity.start + "0")).kind == "different_process"
     assert observe_owned(replace(identity, boot="another boot")).kind == "different_process"
@@ -94,7 +95,8 @@ def test_the_process_table_owns_the_boot_id_and_the_row() -> None:
     boot = proctable.boot_id()
     assert boot is None or str(UUID(boot)) == boot
     row = proctable.inspect(os.getpid())
-    assert isinstance(row, procfs.Proc) and row.pid == os.getpid()
+    assert isinstance(row, procfs.Proc)
+    assert row.pid == os.getpid()
     assert proctable.inspect(2**22 + 12345) == "gone"
 
 
@@ -121,8 +123,10 @@ def test_process_group_change_preserves_the_registered_process() -> None:
         [sys.executable, "-I", "-S", "-c", code], env=os.environ, registered=identities.append, start_new_session=False
     )
     try:
-        assert child.stdin is not None and child.stdout is not None
-        assert original.pgid == os.getpgrp() and original.pgid != child.pid
+        assert child.stdin is not None
+        assert child.stdout is not None
+        assert original.pgid == os.getpgrp()
+        assert original.pgid != child.pid
         child.stdin.write(b"change group\n")
         child.stdin.flush()
         assert select.select([child.stdout], [], [], 5)[0]
@@ -132,7 +136,8 @@ def test_process_group_change_preserves_the_registered_process() -> None:
         current = observation.identity
         assert current is not None
         assert (current.pid, current.start, current.boot) == (original.pid, original.start, original.boot)
-        assert current.pgid == child.pid and current.pgid != original.pgid
+        assert current.pgid == child.pid
+        assert current.pgid != original.pgid
         assert identities == [original]
         child.communicate(b"finish\n", timeout=5)
         assert child.returncode == 0
@@ -159,7 +164,8 @@ def test_non_utf8_command_label_preserves_native_process_identity(tmp_path: Path
     assert row.cmd == "bad-\ufffd-name"
     assert procfs.table()[pid].start == row.start
     observation = inspect_process(pid)
-    assert observation.kind == "matching" and observation.identity is not None
+    assert observation.kind == "matching"
+    assert observation.identity is not None
     assert (observation.identity.pid, observation.identity.start) == (pid, row.start)
 
 
@@ -191,7 +197,9 @@ def test_leader_has_group_id_of_its_pid() -> None:
 
 def test_this_process_and_current_boot_agree() -> None:
     me = this_process()
-    assert me is not None and me.pid == os.getpid() and me.boot == current_boot()
+    assert me is not None
+    assert me.pid == os.getpid()
+    assert me.boot == current_boot()
 
 
 def test_observe_tree_matching_is_alive_and_other_boot_is_gone() -> None:

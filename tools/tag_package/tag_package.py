@@ -40,7 +40,7 @@ def introducing_commit(repo: Path, rev: str, name: str, version: str) -> str | N
     )
     for commit in (listing or "").split():
         now = tag_check.versions_at(repo, [(commit, name), (f"{commit}^", name)])
-        if now[(commit, name)] == version and now[(f"{commit}^", name)] != version:
+        if now[commit, name] == version and now[f"{commit}^", name] != version:
             return commit
     return None
 

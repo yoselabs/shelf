@@ -47,7 +47,8 @@ def test_the_clean_removes_a_symlink_and_never_follows_it_out_of_the_worktree(wo
     (root / "link-out").symlink_to(outside)
     (root / "build" / "link-out").symlink_to(outside)
     RealRepo(root, ambient=dict(os.environ)).worktree(root).clean_ignored(["/.venv"])
-    assert not (root / "link-out").is_symlink() and not (root / "build").exists()
+    assert not (root / "link-out").is_symlink()
+    assert not (root / "build").exists()
     assert (outside / "precious").read_text() == "outside\n"
 
 
@@ -55,7 +56,8 @@ def test_a_kept_folder_holding_a_symlink_out_is_left_whole(work: tuple[Path, Pat
     root, outside = work
     (root / ".venv" / "out").symlink_to(outside)
     RealRepo(root, ambient=dict(os.environ)).worktree(root).clean_ignored(["/.venv"])
-    assert (root / ".venv" / "out").is_symlink() and (outside / "precious").exists()
+    assert (root / ".venv" / "out").is_symlink()
+    assert (outside / "precious").exists()
 
 
 def test_clean_nested_deletes_a_nested_repository_that_clean_ignored_leaves(work: tuple[Path, Path]) -> None:
@@ -72,8 +74,10 @@ def test_clean_nested_deletes_a_nested_repository_that_clean_ignored_leaves(work
     assert (root / "sub" / ".venv" / "one" / ".git").is_dir()
     (root / "untracked.txt").write_text("u\n")
     wt.clean_nested(["/.venv"])
-    assert not (root / "sub" / ".venv").exists() and not (root / "untracked.txt").exists()
-    assert (root / ".venv" / "lib" / "x").is_file() and (root / ".venv" / "nested" / ".git").is_dir()
+    assert not (root / "sub" / ".venv").exists()
+    assert not (root / "untracked.txt").exists()
+    assert (root / ".venv" / "lib" / "x").is_file()
+    assert (root / ".venv" / "nested" / ".git").is_dir()
 
 
 def test_clean_nested_removes_a_symlink_and_never_follows_it_out_of_the_worktree(work: tuple[Path, Path]) -> None:

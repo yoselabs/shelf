@@ -79,7 +79,7 @@ def test_any_work_ends_where_the_table_says_for_every_outcome(work: Work, clock:
 
 @pytest.mark.parametrize("final", sorted(WORK.terminal))
 def test_a_final_status_cannot_be_left_in_the_table_or_by_cancelling_in_any_work(work: Work, clock: ManualClock, final: Status) -> None:
-    outcome = next(o for o in Outcome if WORK.moves[(Status.PENDING, o)] is final)
+    outcome = next(o for o in Outcome if WORK.moves[Status.PENDING, o] is final)
     work.add([Item("k")])
     _drive(work, clock, outcome)
     assert work.cancel_key("k") == AlreadyFinal("k", final)

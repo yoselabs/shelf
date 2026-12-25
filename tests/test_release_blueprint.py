@@ -134,7 +134,8 @@ def test_tag_refuses_manifest_changes_merged_after_the_bump(tmp_path: Path, monk
     rb.emit_inventory(repo)
     with pytest.raises(SystemExit, match="stale") as error:
         rb.tag(repo, "0.26.1")
-    assert "child" in str(error.value) and "emit" in str(error.value)
+    assert "child" in str(error.value)
+    assert "emit" in str(error.value)
     assert not any(call[0] == "tag" for call in calls)
 
 
@@ -254,7 +255,8 @@ def test_real_git_tag_refuses_stale_committed_inventory(real_repo: Path, working
         rb.tag(real_repo, "0.26.1")
     message = str(error.value)
     if working_edit == "inventory":
-        assert "uncommitted" in message and rb.INVENTORY in message
+        assert "uncommitted" in message
+        assert rb.INVENTORY in message
     else:
         assert "child: changed dependencies" in message
         assert "uv run python -I tools/release_blueprint/release_blueprint.py emit" in message

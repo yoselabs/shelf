@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import posixpath
+import string
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table
@@ -42,7 +43,7 @@ def _names(table: dict[str, object], *keys: str) -> list[str]:
 
 
 def _letters_digits(text: str) -> tuple[str, str]:
-    letters = text.rstrip("0123456789")
+    letters = text.rstrip(string.digits)
     return letters, text[len(letters) :]
 
 

@@ -57,7 +57,8 @@ def test_nothing_answering_is_offline() -> None:
 
 def test_default_host_is_the_neutral_name() -> None:
     p = probe(resolve=_resolver({"one.one.one.one"}), connect=_connector())
-    assert p.up and "one.one.one.one:443" in p.per_host
+    assert p.up
+    assert "one.one.one.one:443" in p.per_host
 
 
 def test_a_hung_resolver_is_slow_and_the_call_returns_by_the_deadline() -> None:

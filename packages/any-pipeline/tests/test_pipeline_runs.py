@@ -43,7 +43,8 @@ async def test_one_failing_item_is_recorded_and_never_stops_the_others() -> None
 
     report = await run(Stage("picky", picky, L), [Doc("a", 1), Doc("bad", -1), Doc("c", 3)], key=key, workers=1)
     assert report.outcomes == (Ok("a", 1), Failed("bad", "picky", "ValueError: negative size"), Ok("c", 3))
-    assert [f.key for f in report.failed] == ["bad"] and [o.key for o in report.done] == ["a", "c"]
+    assert [f.key for f in report.failed] == ["bad"]
+    assert [o.key for o in report.done] == ["a", "c"]
 
 
 async def test_retries_stop_at_the_limit() -> None:
@@ -57,7 +58,8 @@ async def test_retries_stop_at_the_limit() -> None:
         return d.size
 
     ok = await run(Stage("flaky", flaky, Limit(1, 5.0, tries=3)), [Doc("a", 1)], key=key, workers=1)
-    assert ok.outcomes == (Ok("a", 1),) and ok.records[0].tries == 3
+    assert ok.outcomes == (Ok("a", 1),)
+    assert ok.records[0].tries == 3
     calls.clear()
 
     async def never(d: Doc) -> int:
@@ -66,7 +68,9 @@ async def test_retries_stop_at_the_limit() -> None:
         raise RuntimeError(message)
 
     bad = await run(Stage("never", never, Limit(1, 5.0, tries=2)), [Doc("a", 1)], key=key, workers=1)
-    assert len(calls) == 2 and isinstance(bad.outcomes[0], Failed) and bad.records[0].ok is False
+    assert len(calls) == 2
+    assert isinstance(bad.outcomes[0], Failed)
+    assert bad.records[0].ok is False
 
 
 async def test_a_stage_that_awaits_is_cancelled_at_its_time_limit() -> None:
@@ -76,7 +80,8 @@ async def test_a_stage_that_awaits_is_cancelled_at_its_time_limit() -> None:
 
     report = await run(Stage("hang", hang, Limit(1, 0.05, 1)), [Doc("a", 1)], key=key, workers=1)
     failed = report.outcomes[0]
-    assert isinstance(failed, Failed) and "TimeoutError" in failed.why
+    assert isinstance(failed, Failed)
+    assert "TimeoutError" in failed.why
 
 
 async def test_gather_runs_branches_at_the_same_time_and_a_failed_branch_stops_its_sibling() -> None:
@@ -108,7 +113,8 @@ async def test_gather_runs_branches_at_the_same_time_and_a_failed_branch_stops_i
         raise RuntimeError(message)
 
     bad = await run(gather(Stage("slow", slow, L), Stage("boom", boom, L)), [Doc("a", 1)], key=key, workers=1)
-    assert isinstance(bad.outcomes[0], Failed) and bad.outcomes[0].stage == "boom"
+    assert isinstance(bad.outcomes[0], Failed)
+    assert bad.outcomes[0].stage == "boom"
     assert stopped == ["slow"]
 
 
@@ -173,7 +179,8 @@ async def test_a_mutable_result_is_a_failure_of_that_stage() -> None:
 
     report = await run(Stage("listy", listy, L), [Doc("a", 1)], key=key, workers=1)
     failed = report.outcomes[0]
-    assert isinstance(failed, Failed) and "frozen" in failed.why
+    assert isinstance(failed, Failed)
+    assert "frozen" in failed.why
 
 
 async def test_a_persistent_stage_is_skipped_when_its_key_already_has_a_result() -> None:
@@ -187,7 +194,8 @@ async def test_a_persistent_stage_is_skipped_when_its_key_already_has_a_result()
     stage = Persistent("costly", costly, L, key=lambda d: f"{d.name}:{d.size}", store=store)
     first = await run(stage, [Doc("a", 1)], key=key, workers=1)
     second = await run(stage, [Doc("a", 1)], key=key, workers=1)
-    assert calls == ["a"] and second.outcomes == first.outcomes
+    assert calls == ["a"]
+    assert second.outcomes == first.outcomes
     assert [(r.skipped, r.tries) for r in second.records] == [(True, 0)]
 
 
@@ -204,7 +212,8 @@ async def test_a_failure_keeps_the_original_exception_and_run_one_raises_it() ->
     stage = Stage("boom", boom, L)
     report = await run(stage, [Doc("a", 1)], key=key, workers=1)
     failed = report.failed[0]
-    assert isinstance(failed.cause, OverflowError) and failed == Failed("a", "boom", "OverflowError: too big")
+    assert isinstance(failed.cause, OverflowError)
+    assert failed == Failed("a", "boom", "OverflowError: too big")
     with pytest.raises(OverflowError, match="too big"):
         await run_one(stage, Doc("a", 1), key="a")
     assert await run_one(Stage("size", size, L), Doc("a", 4), key="a") == 4

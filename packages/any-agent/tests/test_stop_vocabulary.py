@@ -22,7 +22,8 @@ def test_every_reason_has_a_cause_and_a_sentence(reason: StopReason) -> None:
 
 def test_the_reasons_are_the_supervisors_own_words() -> None:
     assert StopReason("hung:silence").cause is StopCause.INACTIVITY
-    assert StopReason("timeout") == "timeout" and StopReason("parent_gone").cause is StopCause.PARENT_LOST
+    assert StopReason("timeout") == "timeout"
+    assert StopReason("parent_gone").cause is StopCause.PARENT_LOST
     with pytest.raises(ValueError, match="nonsense"):
         StopReason("nonsense")
 
@@ -30,25 +31,33 @@ def test_the_reasons_are_the_supervisors_own_words() -> None:
 def test_a_stop_is_told_with_its_signals_survivors_and_exit() -> None:
     sent = StopReport(term_sent=True, term_delivered=True, kill_sent=True, kill_delivered=True, survivors=[Survivor(pid=7, start=None)])
     text = describe_stop(intent(StopReason.ENTRY_SIGNAL, signal.SIGTERM), sent, rc=-9)
-    assert "The entry received SIGTERM" in text and "escalated to SIGKILL" in text
-    assert "did not prove" in text and text.endswith("The agent ended with SIGKILL.")
+    assert "The entry received SIGTERM" in text
+    assert "escalated to SIGKILL" in text
+    assert "did not prove" in text
+    assert text.endswith("The agent ended with SIGKILL.")
     assert "No signal delivery was confirmed" in describe_stop(intent(StopReason.TIMEOUT))
 
 
 def test_an_exit_by_signal_with_no_stop_on_record_is_still_told() -> None:
-    assert describe_exit(-15) is not None and "SIGTERM" in str(describe_exit(-15))
-    assert describe_exit(0) is None and describe_exit(None) is None
+    assert describe_exit(-15) is not None
+    assert "SIGTERM" in str(describe_exit(-15))
+    assert describe_exit(0) is None
+    assert describe_exit(None) is None
 
 
 def test_the_record_moves_requested_reported_gone_and_says_the_same_sentence() -> None:
     record = stoplog.StopRecord.requested(intent(StopReason.HUNG_STALL), 1.0)
-    assert record.phase is stoplog.Phase.REQUESTED and record.cause is StopCause.STALLED and record.matches(intent(StopReason.HUNG_STALL))
+    assert record.phase is stoplog.Phase.REQUESTED
+    assert record.cause is StopCause.STALLED
+    assert record.matches(intent(StopReason.HUNG_STALL))
     assert not record.matches(intent(StopReason.TIMEOUT))
     report = StopReport(term_sent=True, term_delivered=True)
     reported = record.reported(report, 2.0)
-    assert reported.proof is not None and reported.describe() == describe_stop(intent(StopReason.HUNG_STALL), report)
+    assert reported.proof is not None
+    assert reported.describe() == describe_stop(intent(StopReason.HUNG_STALL), report)
     done = reported.gone(3.0)
-    assert done.phase is stoplog.Phase.OBSERVED_GONE and done.describe().endswith("observed gone.")
+    assert done.phase is stoplog.Phase.OBSERVED_GONE
+    assert done.describe().endswith("observed gone.")
     assert stoplog.StopRecord.model_validate_json(done.model_dump_json()) == done
 
 

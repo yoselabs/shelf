@@ -96,7 +96,8 @@ def test_finished_command_reason(code, output, sig, reason):
 def test_command_aware_benign_exits(tool, reason, template):
     text = template.format(tool=tool)
     meaning = command_exit(text, 1)
-    assert meaning is not None and (meaning.kind, meaning.reason) == ("benign", reason)
+    assert meaning is not None
+    assert (meaning.kind, meaning.reason) == ("benign", reason)
     assert command_word(text) == tool
     assert known_exit(text, 2).kind == "failed"
 
@@ -136,7 +137,8 @@ def test_ambiguous_shell_status_is_not_benign(text):
 )
 def test_diagnostics_beat_benign_status(output, reason):
     meaning = command_exit("rg x", 1, output)
-    assert meaning is not None and (meaning.kind, meaning.reason) == ("failed", reason)
+    assert meaning is not None
+    assert (meaning.kind, meaning.reason) == ("failed", reason)
 
 
 def test_argv_is_not_shell_text_and_unknown_stays_unknown():
@@ -157,6 +159,8 @@ def test_missing_python_module_retains_its_name(module, error):
     meaning = known_exit("python3", 1, output)
     assert (meaning.kind, meaning.reason, meaning.module) == ("failed", "missing_module", module)
     incidental = known_exit("printf", 0, output)
-    assert incidental.reason is CommandReason.OK and incidental.module is None
+    assert incidental.reason is CommandReason.OK
+    assert incidental.module is None
     missing = known_exit("nonexistent-command", 127, "zsh: command not found: nonexistent-command")
-    assert missing.reason is CommandReason.MISSING_TOOL and missing.module is None
+    assert missing.reason is CommandReason.MISSING_TOOL
+    assert missing.module is None

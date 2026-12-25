@@ -20,7 +20,3 @@ packages = ["src/any_shell_policy"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.extend-per-file-ignores]
-# One scanner over a shared cursor: splitting it only moves the cursor into every helper.
-"src/any_shell_policy/lex.py" = ["C901", "PLR0912", "PLR0915"]

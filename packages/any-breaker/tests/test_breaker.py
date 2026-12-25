@@ -125,7 +125,8 @@ def test_a_prefix_release_clears_every_key_under_it() -> None:
         + [fail(1000 + i, "fail", key="M|m") for i in range(3)]
     )
     s = B.fold([*facts, Fact(RELEASE, 1100, "L", prefix=True)])
-    assert B.view(s, "L", 1200).usable and B.view(s, "L|m", 1200).usable
+    assert B.view(s, "L", 1200).usable
+    assert B.view(s, "L|m", 1200).usable
     assert not B.view(s, "M|m", 1200).usable
 
 

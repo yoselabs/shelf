@@ -7,9 +7,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import code_files, comment_ban, config, toolchain
+from blueprint import code_files, comment_ban, config, findings, toolchain
 from blueprint.gate_step import Limits, Step
 from blueprint.model import toml_table
+from blueprint.profile import load_state
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
@@ -180,9 +181,16 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
     return checked or formatted
 
 
-def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
-    from blueprint import findings  # noqa: PLC0415
+def search_paths(folder: Path) -> list[str]:
+    top, prefix = anchor(folder)
+    out = list[str]()
+    for module in load_state(top).modules:
+        if module.stack == code_files.PYTHON and module.path != "." and not (top / module.path / "pyproject.toml").is_file():
+            out += ["--search-path", "../" * prefix.count("/") + module.path]
+    return out
 
+
+def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
     top, prefix = anchor(folder)
     read = [posixpath.normpath(f"{prefix}{t}") for t in targets] if only_these else None
     return findings.judge(top, findings.ruff(top, folder, targets), read)

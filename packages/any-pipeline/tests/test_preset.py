@@ -48,7 +48,8 @@ def test_a_bare_except_and_a_blocking_call_in_async_code_are_rejected(tmp_path: 
         "import subprocess\n\n\nasync def f() -> None:\n    subprocess.run(['x'], check=False)\n"
         "    try:\n        pass\n    except:\n        pass\n",
     )
-    assert "E722" in out and "ASYNC" in out
+    assert "E722" in out
+    assert "ASYNC" in out
 
 
 def test_the_stage_vocabulary_itself_is_allowed(tmp_path: Path) -> None:

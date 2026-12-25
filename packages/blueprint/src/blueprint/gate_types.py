@@ -6,7 +6,6 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, findings, gate_py
-from blueprint.profile import load_state
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,15 +42,6 @@ def selected(folder: Path) -> list[str] | None:
     return sorted([*(f for f in files if f.startswith(prefixes)), *outside]) if reached else outside
 
 
-def search_paths(folder: Path) -> list[str]:
-    top, prefix = gate_py.anchor(folder)
-    out = list[str]()
-    for module in load_state(top).modules:
-        if module.stack == code_files.PYTHON and module.path != "." and not (top / module.path / "pyproject.toml").is_file():
-            out += ["--search-path", "../" * prefix.count("/") + module.path]
-    return out
-
-
 def typecheck(folder: Path, *, whole: bool) -> int:
     files = gate_py.code(folder, code_files.PYTHON) if whole else selected(folder)
     if files is None:
@@ -63,4 +53,4 @@ def typecheck(folder: Path, *, whole: bool) -> int:
     sys.stdout.write(f"gate-note: {len(files)} files\n")
     top, prefix = gate_py.anchor(folder)
     read = None if whole else [posixpath.normpath(f"{prefix}{f}") for f in files]
-    return findings.judge(top, findings.pyrefly(top, folder, [*search_paths(folder), *files]), read)
+    return findings.judge(top, findings.pyrefly(top, folder, [*gate_py.search_paths(folder), *files]), read)

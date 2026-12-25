@@ -109,7 +109,8 @@ async def test_fallback_advances_on_retryable() -> None:
     second = _FakeProvider(ProviderName.ANTHROPIC_API)
     result = await _FallbackProvider([first, second]).complete(user="hi")
     assert result.text == "served-by-anthropic-api"
-    assert first.calls == 1 and second.calls == 1
+    assert first.calls == 1
+    assert second.calls == 1
 
 
 async def test_fallback_stops_on_non_retryable() -> None:

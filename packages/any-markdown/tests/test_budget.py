@@ -266,7 +266,8 @@ def test_a_line_longer_than_a_part_is_read_to_its_end() -> None:
 
 def test_each_part_of_a_long_line_comes_back_whole() -> None:
     view = budgeted_section(_RAW, "lines:3-3")
-    assert view is not None and view.outline
+    assert view is not None
+    assert view.outline
     for row in view.outline:
         part = budgeted_section(_RAW, row.id)
         assert part is not None and not part.truncated, row.id

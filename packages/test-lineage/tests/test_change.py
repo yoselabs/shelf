@@ -47,7 +47,8 @@ def test_io_gain_to_two_kinds_is_a_note_never_a_gate() -> None:
     old = functions("def f(p):\n    return open(p)\n")["f"]
     new = functions("import time\n\n\ndef f(p):\n    time.sleep(1)\n    return open(p)\n")["f"]
     gate, note = flags(old, new)
-    assert gate == [] and note == ["io +clock -> clock,fs"]
+    assert gate == []
+    assert note == ["io +clock -> clock,fs"]
 
 
 def test_no_merge_base_without_a_base_is_an_empty_report(tmp_path: Path) -> None:

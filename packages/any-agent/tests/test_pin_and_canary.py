@@ -32,7 +32,8 @@ def test_a_pin_needs_an_exact_version() -> None:
 
 def test_the_installed_version_is_asked_of_the_binary(tmp_path) -> None:
     exe = fake_cli(tmp_path, "2.1.225 (Claude Code)")
-    assert installed_version(exe, {}) == "2.1.225" and require_pin(PIN, exe, {}) == "2.1.225"
+    assert installed_version(exe, {}) == "2.1.225"
+    assert require_pin(PIN, exe, {}) == "2.1.225"
     with pytest.raises(FileNotFoundError):
         installed_version(str(tmp_path / "absent"), {})
 

@@ -29,7 +29,8 @@ def test_find_returns_the_span_of_a_module_level_symbol() -> None:
     for name in ("FEE", "RATE", "Money", "Loan"):
         assert find(CODE, name) is not None
     rate = find(CODE, "RATE")
-    assert rate is not None and rate.text == "RATE: float = 0.5"
+    assert rate is not None
+    assert rate.text == "RATE: float = 0.5"
 
 
 def test_find_reaches_a_member_and_includes_its_decorators() -> None:
@@ -64,7 +65,8 @@ def test_innermost_names_the_deepest_function_holding_the_line() -> None:
 
 def test_symbol_hash_follows_the_symbol_alone() -> None:
     before = symbol_hash(CODE, "late_fee")
-    assert before is not None and len(before) == 12
+    assert before is not None
+    assert len(before) == 12
     assert symbol_hash(CODE.replace("days * FEE", "days"), "late_fee") != before
     assert symbol_hash(CODE.replace("FEE = 3", "FEE = 4"), "late_fee") == before
     assert symbol_hash(CODE, "late_fee", length=8) == before[:8]

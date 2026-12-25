@@ -396,6 +396,8 @@ async def test_render_listing_scrolls_to_stable_and_render_does_not(monkeypatch:
     monkeypatch.setattr(zd_module, "_scroll_to_stable_cdp", fake_scroll)
     _install_fake_zendriver(monkeypatch, tab=_FakeTab("<html><body>" + "x" * 5000 + "</body></html>"))
     plain = await ZendriverBackend(env={}).render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
-    assert calls == [] and "<!-- more -->" not in plain.html
+    assert calls == []
+    assert "<!-- more -->" not in plain.html
     listing = await ZendriverBackend(env={}).render_listing("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
-    assert calls == ["scroll"] and listing.html.endswith("<!-- more -->")
+    assert calls == ["scroll"]
+    assert listing.html.endswith("<!-- more -->")

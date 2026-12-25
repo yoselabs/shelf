@@ -55,7 +55,8 @@ def test_bad_or_timed_out_server_returns_no_reading_and_is_reaped(tmp_path, monk
 
     monkeypatch.setattr(codex_quota, "popen_registered", spawn)
     assert codex_quota.read_fresh(env) == ()
-    assert len(children) == 1 and children[0].returncode is not None
+    assert len(children) == 1
+    assert children[0].returncode is not None
 
 
 @pytest.mark.parametrize("age,refresh,expected_calls", [(299, True, 0), (300, True, 1), (301, False, 0)])

@@ -21,6 +21,3 @@ packages = ["src/mcp_app"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN", "ARG", "S101", "PLR2004", "SLF", "INP", "T201"]

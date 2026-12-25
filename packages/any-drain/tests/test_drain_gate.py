@@ -23,8 +23,10 @@ def test_work_admitted_before_the_request_may_still_finish(gate: Gate, outbox: O
     gate.request()
     assert not gate.complete(1)
     settled = outbox.finish(entry)
-    assert settled is not None and settled.state is State.DONE
-    assert gate.complete(1) and gate.boundary() == Boundary(1, Phase.COMPLETE)
+    assert settled is not None
+    assert settled.state is State.DONE
+    assert gate.complete(1)
+    assert gate.boundary() == Boundary(1, Phase.COMPLETE)
 
 
 def test_a_second_request_joins_the_first(gate: Gate) -> None:

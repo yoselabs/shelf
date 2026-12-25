@@ -48,7 +48,7 @@ def versions(repo: Path, rev: str) -> dict[str, str]:
     listing = git(repo, "ls-tree", "--name-only", rev, "packages/") or ""
     names = [path.removeprefix("packages/") for path in listing.splitlines()]
     read = versions_at(repo, [(rev, name) for name in names])
-    return {name: version for name in names if (version := read[(rev, name)]) is not None}
+    return {name: version for name in names if (version := read[rev, name]) is not None}
 
 
 def remote_tags(repo: Path, remote: str) -> tuple[set[str], bool]:
@@ -107,7 +107,7 @@ def mismatched_tags(repo: Path, tags: set[str], found: dict[str, str], allow: di
     named = [(tag, m) for tag in sorted(tags) if (m := _TAG.fullmatch(tag)) is not None and m["name"] in found]
     declared_at = versions_at(repo, [(f"refs/tags/{tag}", m["name"]) for tag, m in named])
     for tag, m in named:
-        declared = declared_at[(f"refs/tags/{tag}", m["name"])]
+        declared = declared_at[f"refs/tags/{tag}", m["name"]]
         if declared is not None and declared != m["version"]:
             wrong[tag] = declared
     out = [

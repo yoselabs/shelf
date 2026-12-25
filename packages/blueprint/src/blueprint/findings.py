@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, escape_ledger, escape_scan, floor, gate_py, toolchain
+from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -105,7 +105,7 @@ def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
     )
 
 
-def _counts(found: Found) -> Counter[Key]:
+def counts(found: Found) -> Counter[Key]:
     return Counter({key: len(lines) for key, lines in found.lines.items() if key[0].partition(":")[2] not in _NEVER_FROZEN})
 
 
@@ -121,7 +121,7 @@ def judge(repo: Path, found: Found, read: list[str] | None) -> int:
         return key[0].startswith(f"{found.tool}:") and (covered is None or key[1] in covered or not (repo / key[1]).is_file())
 
     try:
-        judged = escape_ledger.judge(repo, approvals.local_today(), ledger=ledger(_counts(found)), scope=scope)
+        judged = escape_ledger.judge(repo, approvals.local_today(), ledger=ledger(counts(found)), scope=scope)
     except ValueError as exc:
         sys.stderr.write(f"{found.tool}: {exc}\n")
         return 2
@@ -150,39 +150,3 @@ def _over(repo: Path, found: Found) -> list[str]:
         if rule.partition(":")[2] in _NEVER_FROZEN or len(lines) > allowed:
             out += lines
     return out
-
-
-def _everything(repo: Path, folder: Path) -> tuple[Found, Found] | None:
-    from blueprint import gate_types  # noqa: PLC0415
-
-    files = gate_py.code(folder, code_files.PYTHON)
-    if files is None:
-        return None
-    if not files:
-        return Found(RUFF, {}), Found(PYREFLY, {})
-    return ruff(repo, folder, files), pyrefly(repo, folder, [*gate_types.search_paths(folder), *files])
-
-
-def baseline(repo: Path, *, lock_it: bool) -> int:
-    folder = gate_py.manifest(repo).parent
-    found = _everything(repo, folder)
-    if found is None:
-        sys.stderr.write("baseline: git cannot list the files of this repository\n")
-        return 2
-    for one in found:
-        for line in one.warnings:
-            sys.stderr.write(f"{one.tool}: a warning fails the run: {line}\n")
-        if one.failed:
-            sys.stderr.write(f"{one.tool}: {one.failed}\n")
-            return 2
-    if not lock_it:
-        return max(judge(repo, one, None) for one in found)
-    counts = _counts(found[0]) + _counts(found[1])
-    held = ledger(counts)
-    judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
-    if not escape_ledger.lock(repo, judged, held):
-        sys.stdout.write(f"baseline: refused, {RECORD} only shrinks\n")
-        sys.stdout.write("".join(f"baseline: {line}\n" for line in (*judged.grown, *judged.added)[:_SHOWN]))
-        return 1
-    sys.stdout.write(f"baseline: {RECORD} holds {sum(judged.debt.values())} findings in {len(judged.debt)} (rule, file) pairs\n")
-    return 1 if any(one.warnings for one in found) else 0

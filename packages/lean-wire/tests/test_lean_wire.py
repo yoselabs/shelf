@@ -154,7 +154,10 @@ def test_is_empty_is_public_and_matches_prune_dict() -> None:
 
 
 def test_is_empty_keeps_informative_falsy_values() -> None:
-    assert is_empty(None) and is_empty("") and is_empty([]) and is_empty({})
+    assert is_empty(None)
+    assert is_empty("")
+    assert is_empty([])
+    assert is_empty({})
     assert not is_empty(0)
     assert not is_empty(False)
     assert not is_empty(frozenset()), "an empty frozenset is not one of the four literal containers"

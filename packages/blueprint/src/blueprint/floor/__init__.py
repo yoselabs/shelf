@@ -3,11 +3,14 @@ from __future__ import annotations
 import posixpath
 import subprocess
 import tomllib
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, code_files, config, listing, parts_folder
+from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
+from blueprint.profile import load_state
 from blueprint.tools import ruff
 
 if TYPE_CHECKING:
@@ -93,6 +96,8 @@ def _pyrefly_weakens(key: str, value: object) -> str | None:
         return None
     if key.startswith("errors."):
         return None if value in ("error", True) else f"is {value!r}: a kind is an error or the floor's own off list"
+    if key == "disable-project-excludes-heuristics" and value is True:
+        return None
     if key == "use-ignore-files" and value is False:
         return None
     return "can switch off or narrow a check"
@@ -162,6 +167,10 @@ class _Judge:
             path = posixpath.normpath(posixpath.join(posixpath.dirname(path), extend))
 
 
+def _read_named(repo: Path, folder: str, names: set[str], name: str) -> Settings | None:
+    return _read(repo, posixpath.join(folder, name)) if name in names else None
+
+
 def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
     folders: dict[str, set[str]] = {}
     for path in paths:
@@ -170,7 +179,7 @@ def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
             folders.setdefault(posixpath.dirname(path), set()).add(name)
     out = []
     for folder, names in sorted(folders.items()):
-        found = ruff.resolve(lambda name: _read(repo, posixpath.join(folder, name)) if name in names else None)  # noqa: B023
+        found = ruff.resolve(partial(_read_named, repo, folder, names))
         if found is not None:
             out.append(posixpath.join(folder, found.source))
     return out
@@ -201,6 +210,18 @@ def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> No
         judge.settings(path, "pyrefly", table, _pyrefly_weakens)
 
 
+def _fixtures(repo: Path, today: date) -> tuple[str, ...]:
+    return tuple(
+        o.scope.rstrip("/")
+        for o in load_state(repo, today).overrides
+        if o.id == DETECTION and o.scope and o.decided_by == "owner" and o.confirmed_on and o.problem(today) is None
+    )
+
+
+def _under(path: str, folders: tuple[str, ...]) -> bool:
+    return any(path == folder or path.startswith(f"{folder}/") for folder in folders)
+
+
 def problems(repo: Path, today: date) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
@@ -208,7 +229,9 @@ def problems(repo: Path, today: date) -> list[str]:
         raise ValueError(message)
     if not files:
         return []
-    paths = _paths(repo)
+    fixtures = _fixtures(repo, today)
+    files = [f for f in files if not _under(f, fixtures)]
+    paths = [p for p in _paths(repo) if not _under(p, fixtures)]
     judge = _Judge(repo, today)
     configs = _ruff_configs(repo, paths)
     for path in configs:

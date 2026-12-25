@@ -252,8 +252,10 @@ def test_init_refuses_legacy_state_symlinks_before_writing(
     paths = set(tmp_path.rglob("*"))
     assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
-    assert location in error and "symlink" in error
-    assert source.is_symlink() and str(source.readlink()) == "settings.toml"
+    assert location in error
+    assert "symlink" in error
+    assert source.is_symlink()
+    assert str(source.readlink()) == "settings.toml"
     assert _snapshot(tmp_path) == before
     assert set(tmp_path.rglob("*")) == paths
 
@@ -273,7 +275,8 @@ def test_init_refuses_an_occupied_state_destination_before_writing(
     paths = set(tmp_path.rglob("*"))
     assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
-    assert "state conflict" in error and ".config/blueprint.toml" in error
+    assert "state conflict" in error
+    assert ".config/blueprint.toml" in error
     assert _snapshot(tmp_path) == before
     assert set(tmp_path.rglob("*")) == paths
 

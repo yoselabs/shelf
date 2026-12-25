@@ -276,7 +276,9 @@ def test_recorded_rename_is_an_informational_consequence() -> None:
     assert result.certain
     row = result.changes[0]
     assert row.package == "old"
-    assert "old" in row.reason and "new" in row.reason and "renamed" in row.reason
+    assert "old" in row.reason
+    assert "new" in row.reason
+    assert "renamed" in row.reason
     assert result.to_entries(".")[0].status == "informational"
 
 
@@ -449,7 +451,8 @@ def test_selected_extra_requires_held_group_metadata(source: str, entry_point: s
         notes = [row for row in result.changes if "selected extra absent from lock" in row.reason]
         assert len(notes) == 1
         assert notes[0].blocked != harmless
-        assert "bridge" in notes[0].reason and "x" in notes[0].reason
+        assert "bridge" in notes[0].reason
+        assert "x" in notes[0].reason
     elif group_state == "missing-dependency":
         assert not result.certain
         assert any("child" in reason and "missing lock entry" in reason for reason in result.reasons)

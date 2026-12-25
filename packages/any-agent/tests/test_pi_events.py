@@ -105,7 +105,9 @@ def test_turn_and_agent_end_do_not_establish_a_settled_answer():
     feed(h, "turn_end", message=message)
     feed(h, "agent_end", willRetry=True)
     s = h.summary(0, "", "", None, False)
-    assert not s.stands and not s.res["answered"] and s.res["usage_incomplete"]
+    assert not s.stands
+    assert not s.res["answered"]
+    assert s.res["usage_incomplete"]
     assert s.vendor
     feed(h, "agent_settled", aborted=True)
     assert not h.summary(0, "", "", None, False).res["answered"]
@@ -124,7 +126,9 @@ def test_tool_call_ids_preserve_arguments_and_unknown_output():
     feed(h, "tool_execution_start", toolCallId="r", toolName="read", args={"path": "a.py", "offset": 3})
     feed(h, "tool_execution_start", toolCallId="w", toolName="write", args={"path": "b.py"})
     done = feed(h, "tool_execution_end", toolCallId="r", result={})[0]
-    assert isinstance(done, ev.ToolEnd) and done.name == "read" and done.out is None
+    assert isinstance(done, ev.ToolEnd)
+    assert done.name == "read"
+    assert done.out is None
     assert json.loads(done.arg) == {"path": "a.py", "offset": 3}
 
 
@@ -175,7 +179,8 @@ def test_real_missing_provider_capture_is_a_session_header_only():
     assert len(lines) == 1
     assert isinstance(h.parse_line(lines[0])[0], ev.Started)
     s = h.summary(1, "", "No API key found for openai.", None, False)
-    assert not s.res["answered"] and s.vendor == "No API key found for openai."
+    assert not s.res["answered"]
+    assert s.vendor == "No API key found for openai."
 
 
 @pytest.mark.parametrize("code", [0, 2, 137])
@@ -198,7 +203,8 @@ def test_bash_text_only_exit_fallback_does_not_invent_status_from_is_error():
     event = feed(
         h, "tool_execution_end", toolName="bash", result={"content": [{"type": "text", "text": "oops\nCommand exited with code 7"}]}
     )[0]
-    assert isinstance(event, ev.CmdEnd) and event.exit == 7
+    assert isinstance(event, ev.CmdEnd)
+    assert event.exit == 7
 
 
 def test_partial_summary_keeps_usage_and_cost_after_timeout():
@@ -206,8 +212,11 @@ def test_partial_summary_keeps_usage_and_cost_after_timeout():
     for line in (GOLD / "pi_session.jsonl").read_text().splitlines():
         h.parse_line(line)
     s = h.summary(-9, "", "killed", None, True)
-    assert s.res["usage_incomplete"] and not s.stands and not s.res["answered"]
-    assert s.res["requests"] == 2 and s.cost == pytest.approx(0.003)
+    assert s.res["usage_incomplete"]
+    assert not s.stands
+    assert not s.res["answered"]
+    assert s.res["requests"] == 2
+    assert s.cost == pytest.approx(0.003)
 
 
 def test_a_later_empty_assistant_reply_cannot_reuse_an_earlier_answer():
@@ -216,4 +225,6 @@ def test_a_later_empty_assistant_reply_cannot_reuse_an_earlier_answer():
     feed(h, "message_end", message={"role": "assistant", "timestamp": 2, "content": []})
     feed(h, "agent_settled", aborted=False)
     s = h.summary(0, "", "", None, False)
-    assert s.text == "" and not s.res["answered"] and not s.stands
+    assert s.text == ""
+    assert not s.res["answered"]
+    assert not s.stands

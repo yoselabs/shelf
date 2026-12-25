@@ -31,7 +31,9 @@ def test_heading_sections_split() -> None:
     chunks = _chunks("# A\nalpha content\n\n## B\nbravo content\n\n## C\ncharlie content\n")
     assert len(chunks) >= 3
     joined = " ".join(c.text for c in chunks)
-    assert "alpha" in joined and "bravo" in joined and "charlie" in joined
+    assert "alpha" in joined
+    assert "bravo" in joined
+    assert "charlie" in joined
 
 
 def test_long_section_produces_overlapping_windows_with_growing_lines() -> None:
@@ -74,7 +76,8 @@ def test_a_chunk_inside_a_long_line_names_the_characters_it_holds() -> None:
     text = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
     doc = Markdown(text)
     hit = next(c for c in _chunks(text) if "больше 20 штук" in c.text)
-    assert hit.section is not None and hit.section.startswith("lines:3:")
+    assert hit.section is not None
+    assert hit.section.startswith("lines:3:")
     found = doc.section(hit.section)
     assert found is not None
     assert "больше 20 штук" in text[found.start : found.end]

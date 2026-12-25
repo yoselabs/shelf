@@ -54,8 +54,12 @@ def test_wrapper_output_is_a_path_operand(options: tuple[str, ...]) -> None:
 
 def test_name_of_and_is_assign() -> None:
     assert name_of("/a/b/git") == "git"
-    assert is_assign("A_1=x") and is_assign("A+=x") and is_assign("A=")
-    assert not is_assign("=x") and not is_assign("--a=b") and not is_assign("1A=x")
+    assert is_assign("A_1=x")
+    assert is_assign("A+=x")
+    assert is_assign("A=")
+    assert not is_assign("=x")
+    assert not is_assign("--a=b")
+    assert not is_assign("1A=x")
 
 
 @pytest.mark.parametrize(

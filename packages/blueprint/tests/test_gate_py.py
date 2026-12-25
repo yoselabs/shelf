@@ -86,9 +86,9 @@ def test_the_python_fenced_in_a_document_is_neither_checked_nor_formatted(repo: 
     assert (repo.root / "src" / "README.md").read_text(encoding="utf-8") == snippet
 
 
-@pytest.mark.parametrize(("codes", "expected"), [((-15, 0, 0), -15), ((0, -9, 0), -9), ((2, 1, 0), 2), ((0, 0, 3), 3)])
+@pytest.mark.parametrize(("codes", "expected"), [((-15, 0), -15), ((0, -9), -9), ((2, 1), 2), ((0, 3), 3)])
 def test_lint_runs_all_tools_and_preserves_first_failure(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, codes: tuple[int, int, int], expected: int
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, codes: tuple[int, int], expected: int
 ) -> None:
     _repo(repo)
     calls: list[list[str]] = []
@@ -98,9 +98,8 @@ def test_lint_runs_all_tools_and_preserves_first_failure(
         return codes[len(calls) - 1]
 
     monkeypatch.setattr(gate_py, "_call", lint_process)
-    monkeypatch.setattr(gate_py, "judged_ruff", lambda folder, _targets, **_kw: lint_process(["ruff", "check"], folder))
     assert gate_py.lint(repo.root) == expected
-    assert len(calls) == 3
+    assert len(calls) == 2
 
 
 def test_the_changed_form_skips_when_nothing_changed(

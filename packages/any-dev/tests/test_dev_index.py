@@ -58,7 +58,7 @@ def test_status_all_from_another_folder_lists_every_service_of_both_worktrees(
     by_key = {(r["worktree"], r["service"]): r for r in rows}
     for wt in (one, two):
         for name, url in wt.urls().items():
-            row = by_key[(str(wt.root), name)]
+            row = by_key[str(wt.root), name]
             assert (row["url"], row["state"], row["pid"]) == (url, "up", wt.pids()[name])
             assert str(row["url"]).startswith("http://127.0.0.1:")
     assert set(rows[0]) == {"session", "repo", "worktree", "service", "state", "url", "pid", "age_s", "primary", "listens"}

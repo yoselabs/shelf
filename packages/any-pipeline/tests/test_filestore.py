@@ -50,7 +50,9 @@ async def test_any_key_round_trips_and_stays_inside_the_directory(tmp_path: Path
     await store.put(key, "value")
     assert await store.get(key) == "value"
     written = files_under(tmp_path)
-    assert len(written) == 1 and written[0].parent == root and len(written[0].name) < 200
+    assert len(written) == 1
+    assert written[0].parent == root
+    assert len(written[0].name) < 200
 
 
 async def test_distinct_keys_never_share_a_file(tmp_path: Path) -> None:
@@ -88,7 +90,8 @@ async def test_a_persistent_stage_is_skipped_by_a_second_run_over_a_new_store_in
 
     first = await run(stage(), ["a/b"], key=str, workers=1)
     second = await run(stage(), ["a/b"], key=str, workers=1)
-    assert calls == ["a/b"] and second.outcomes == first.outcomes
+    assert calls == ["a/b"]
+    assert second.outcomes == first.outcomes
     assert [(r.skipped, r.tries) for r in second.records] == [(True, 0)]
 
 

@@ -9,7 +9,7 @@ rule:
     any:
       - regex: '^#!'
       - regex: '^#\s*lossy-ok:'
-      - regex: '^#\s*codespell:ignore'
+      - regex: '^#\s*codespell:[i]gnore'
       - regex: '^#\s*a2effect:\s*(may-raise|defect-ok)\b'
       - regex: '^#\s*verbs:\s*raw\s+\S'
       - regex: '^#\s*strict:\s*no -e\b'

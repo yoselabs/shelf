@@ -10,7 +10,8 @@ E = "<<E>>"
 def test_appends_region_when_absent_preserving_prose() -> None:
     body = "human notes above\n"
     out = replace_region(body, "MACHINE", start_marker=S, end_marker=E)
-    assert S in out and E in out
+    assert S in out
+    assert E in out
     assert "MACHINE" in out
     assert out.index("human notes above") < out.index(S)
 
@@ -51,7 +52,8 @@ def test_embedded_marker_neutralized_via_escape() -> None:
     out = replace_region(body, poison, start_marker=S, end_marker=E, escape=escape)
     assert out.count(S) == 1
     assert out.count(E) == 1
-    assert "<<S_>>" in out and "<<E_>>" in out
+    assert "<<S_>>" in out
+    assert "<<E_>>" in out
 
     again = replace_region(out, poison, start_marker=S, end_marker=E, escape=escape)
     assert again == out

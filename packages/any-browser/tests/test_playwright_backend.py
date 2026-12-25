@@ -445,9 +445,11 @@ async def test_render_listing_scrolls_to_stable_and_render_does_not(monkeypatch:
     backend, _, _ = _make_backend()
     try:
         plain = await backend.render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
-        assert calls == [] and "<!-- more -->" not in plain.html
+        assert calls == []
+        assert "<!-- more -->" not in plain.html
         listing = await backend.render_listing("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
-        assert calls == ["scroll"] and listing.html.endswith("<!-- more -->")
+        assert calls == ["scroll"]
+        assert listing.html.endswith("<!-- more -->")
         assert listing.outcome is RenderOutcome.ok
     finally:
         await backend.close()

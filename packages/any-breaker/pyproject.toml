@@ -20,7 +20,3 @@ packages = ["src/any_breaker"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.extend-per-file-ignores]
-# The guard records any call's failure, whatever it raised, then re-raises it unchanged.
-"src/any_breaker/guard.py" = ["BLE001"]

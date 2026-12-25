@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import string
 from typing import TYPE_CHECKING
 
 from any_shell_policy.excluded import strip_excluded
@@ -62,7 +63,7 @@ def path_arguments(name: str, words: Sequence[str], redirects: Sequence[str]) ->
         args = search_paths(words[1:])
     targets: list[str] = []
     for redirect in redirects:
-        if redirect.lstrip("0123456789").startswith("<<"):
+        if redirect.lstrip(string.digits).startswith("<<"):
             continue
         match = _REDIRECT.fullmatch(redirect)
         if match:

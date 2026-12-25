@@ -174,3 +174,23 @@ def test_the_render_writes_the_base_files(repo: Repo, tmp_path: Path) -> None:
     assert "never edit" in base.read_text().splitlines()[0]
     base.write_text(base.read_text().replace('"CPY001"', '"CPY001", "E501"'))
     assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
+
+
+@pytest.mark.parametrize(("decided_by", "judged"), [("owner", False), ("agent", True)])
+def test_a_fixture_folder_the_owner_excepted_from_detection_is_not_judged(repo: Repo, decided_by: str, judged: bool) -> None:
+    for name, text in floor.rendered().items():
+        repo.write(name, text)
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "c"\n[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
+        '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n',
+    )
+    repo.write("fixtures/a/pyproject.toml", '[project]\nname = "f"\n[tool.ruff]\nline-length = 80\n')
+    repo.write("fixtures/a/x.py", "")
+    repo.write("x.py", "")
+    repo.write(
+        ".config/blueprint.toml",
+        '[[override]]\nid = "detection"\nscope = "fixtures"\nreason = "planted defects"\n'
+        f'expires = 2999-01-01\ndecided_by = "{decided_by}"\nconfirmed_on = 2026-01-01\n',
+    )
+    assert bool(floor.problems(repo.root, date(2026, 12, 26))) is judged

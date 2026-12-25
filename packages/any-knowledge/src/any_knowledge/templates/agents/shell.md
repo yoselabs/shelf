@@ -16,7 +16,7 @@ Both tools pinned in `.config/mise.toml`.
 
 ## Rules
 
-- `set -euo pipefail` on the line after the header comment.
+- `set -euo pipefail` on the line after the shebang. No comments but `shellcheck` directives.
 - A script that must run on after a failure (a probe, a report) keeps `-u` and `pipefail`, excused by an `[[override]]` in
   `.config/blueprint.toml` (`id = "stack.shell.strict-mode"`, `scope` = the script path, a reason, `expires` or
   `adr`). The old `# strict: no -e` comment still works for now; it is reported with the override to write instead.

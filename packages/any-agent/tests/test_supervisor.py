@@ -82,7 +82,8 @@ def test_a_worker_that_exits_is_summarised_by_its_harness(tmp_path):
     out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT)), 30, hooks, limits=FAST)
     assert (out.rc, out.timed_out, out.stop, out.watch.why) == (0, False, None, None)
     assert (out.summary.text, out.summary.rc, out.summary.cost) == ("claude answer", 0, 0.25)
-    assert out.worker is not None and seen == [out.worker]
+    assert out.worker is not None
+    assert seen == [out.worker]
     assert hooks.stops == []
 
 
@@ -95,19 +96,24 @@ def test_a_worker_that_answers_and_lingers_is_stopped_after_the_grace(tmp_path):
     hooks = RunHooks()
     out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT, then="sleep 60")), 30, hooks, limits=SHORT_GRACE)
     assert (out.stop, out.timed_out) == ("answer", False)
-    assert out.summary.rc == 0 and out.summary.text == "claude answer"
-    assert len(hooks.stops) == 1 and hooks.stops[0].term_sent and hooks.stops[0].survivors == []
+    assert out.summary.rc == 0
+    assert out.summary.text == "claude answer"
+    assert len(hooks.stops) == 1
+    assert hooks.stops[0].term_sent
+    assert hooks.stops[0].survivors == []
 
 
 def test_before_stop_hears_the_intent_and_after_stop_the_report(tmp_path):
     told: list[tuple[str, StopIntent, StopReport | None]] = []
     hooks = RunHooks(before_stop=lambda i: told.append(("before", i, None)), after_stop=lambda i, r: told.append(("after", i, r)))
     out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT, then="sleep 60")), 30, hooks, limits=SHORT_GRACE)
-    assert out.stop == "answer" and out.worker is not None
+    assert out.stop == "answer"
+    assert out.worker is not None
     (kind1, intent, _), (kind2, intent2, rep) = told
     assert (kind1, kind2, intent2) == ("before", "after", intent)
     assert (intent.reason, intent.worker, intent.first_signal, intent.trigger_signal) == ("answer", out.worker, signal.SIGTERM, None)
-    assert rep is not None and rep is hooks.stops[0]
+    assert rep is not None
+    assert rep is hooks.stops[0]
     assert (rep.reason, rep.term_sent, rep.term_delivered, rep.kill_sent, rep.kill_delivered) == ("answer", True, True, False, False)
 
 
@@ -128,10 +134,14 @@ def test_a_failed_intent_record_does_not_forbid_the_stop_and_the_error_names_bot
             limits=Limits(first_event_s=60, silence_s=60),
         )
     err = info.value
-    assert isinstance(err.__cause__, RuntimeError) and str(err.__cause__) == "store is busy"
-    assert len(hooks.stops) == 1 and err.report is hooks.stops[0]
-    assert err.report.term_sent and err.intent.reason == "timeout"
-    assert "store is busy" in str(err) and "timeout" in str(err)
+    assert isinstance(err.__cause__, RuntimeError)
+    assert str(err.__cause__) == "store is busy"
+    assert len(hooks.stops) == 1
+    assert err.report is hooks.stops[0]
+    assert err.report.term_sent
+    assert err.intent.reason == "timeout"
+    assert "store is busy" in str(err)
+    assert "timeout" in str(err)
     assert heard == ["timeout"]
     with pytest.raises(ProcessLookupError):
         os.kill(int(pidfile.read_text()), 0)
@@ -213,7 +223,8 @@ def test_a_stop_asked_for_twice_is_made_once(tmp_path):
 
 def test_the_call_timeout_is_measured_on_the_injected_clock_not_the_wall_clock(tmp_path):
     frozen = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 1.2"), 1, limits=Limits(first_event_s=60, silence_s=60), clock=lambda: 0.0)
-    assert not frozen.timed_out and frozen.rc == 0
+    assert not frozen.timed_out
+    assert frozen.rc == 0
     fast = run(
         ClaudeHarness(env={}),
         spec(tmp_path, "sleep 30"),
@@ -227,7 +238,8 @@ def test_the_call_timeout_is_measured_on_the_injected_clock_not_the_wall_clock(t
 def test_the_timeout_stops_the_tree(tmp_path):
     hooks = RunHooks()
     out = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 1, hooks, limits=Limits(first_event_s=60, silence_s=60))
-    assert out.timed_out and (out.rc or 0) < 0
+    assert out.timed_out
+    assert (out.rc or 0) < 0
     assert len(hooks.stops) == 1
     assert end_status(out.timed_out, None, None, out.rc) == "timeout"
 
@@ -304,7 +316,8 @@ def test_a_worker_waiting_for_the_network_is_stopped_once_the_probe_says_it_is_d
 
 def test_the_unattended_flag_and_the_null_sink_are_defaults_that_do_nothing(tmp_path):
     out = run(ClaudeHarness(env={}), spec(tmp_path, "true"), 30, live=NullSink(), limits=FAST)
-    assert out.rc == 0 and out.stop is None
+    assert out.rc == 0
+    assert out.stop is None
 
 
 @pytest.mark.parametrize("cost", [None, 0.0, 0.25])

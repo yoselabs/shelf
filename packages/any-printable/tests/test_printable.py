@@ -83,7 +83,9 @@ def test_one_line_is_always_one_printable_line_within_its_cap(text: str, cap: in
     got = one_line(text, cap)
     assert len(got) <= cap
     assert check(got) is None
-    assert "\n" not in got and "\r" not in got and "\u2028" not in got
+    assert "\n" not in got
+    assert "\r" not in got
+    assert "\u2028" not in got
     assert got == got.strip()
 
 

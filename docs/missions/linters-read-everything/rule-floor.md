@@ -22,14 +22,18 @@ decided_by: agent.
 | tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (not built) | agent |
 | `banned-api` entries whose message names the replacement (not built) | agent |
 
+A folder the owner excepted from detection (`[[override]] id = "detection"`, `decided_by = "owner"`) is fixture code: the floor
+does not judge its linter configs (decided_by: agent).
+
 ## Read by a program (what stays)
 
 - Shebang, coding line, PEP 723 block.
 - A bare tool directive: `noqa`, `type: ignore`, `pyrefly:`/`pyright:`/`mypy:`, `pragma: no cover|no branch`, `fmt:`/`isort:`/`ruff:`,
-  `lossy-ok: <category>`, `codespell:ignore`, `shellcheck <key>=<value>`, `@ts-*`, `biome-ignore`, triple-slash reference,
-  `sourceMappingURL`, `__PURE__`. Prose after a Python, shell or `@ts-` directive fails; its reason goes in the approval record.
+  `lossy-ok: <category>`, the codespell ignore directive, `shellcheck <key>=<value>`, `@ts-*`, `biome-ignore`, triple-slash reference,
+  `sourceMappingURL`, `__PURE__`, `a2effect: may-raise|defect-ok`, `verbs: raw <reason>`, `strict: no -e`. Prose after a Python, shell or `@ts-` directive fails; its reason goes in the approval record.
 - A docstring of: a function decorated `@verbs.read|write` or `@<x>.tool|command|callback|group|resource|prompt|get|post|put|patch|delete`;
   a class deriving `BaseModel` or `BaseSettings` by name; a module that uses its own `__doc__`.
+- A function registered by `app.tool(fn)` or `server.tool(fn)` needs `description=` (the rule fails it, outside `tests/`).
 - Files blueprint renders (`.config/blueprint/`) and declared generator outputs are not judged.
 
 Not seen by the rule, so the text must be passed explicitly:

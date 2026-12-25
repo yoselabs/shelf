@@ -97,7 +97,8 @@ def test_flat_listing_is_located_at_depth_zero() -> None:
     rs = extract_records(_FLAT_LISTING)
     assert rs is not None
     assert len(rs.records) == 8
-    assert "article" in rs.child_signature and "Box-row" in rs.child_signature
+    assert "article" in rs.child_signature
+    assert "Box-row" in rs.child_signature
     assert all(r.depth == 0 for r in rs.records)
     assert rs.max_depth == 0
     assert rs.is_threaded is False
@@ -183,7 +184,8 @@ def test_record_markdown_leads_with_heading_link_then_body_without_duplication()
 def test_to_markdown_labels_flat_vs_threaded() -> None:
     flat = extract_records(_FLAT_LISTING)
     threaded = extract_records(_THREAD)
-    assert flat is not None and threaded is not None
+    assert flat is not None
+    assert threaded is not None
     assert flat.to_markdown().startswith("### Listing (8 records)")
     assert threaded.to_markdown().startswith("### Discussion (6 comments)")
 

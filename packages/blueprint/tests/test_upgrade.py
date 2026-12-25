@@ -437,7 +437,8 @@ def test_upgrade_refuses_hidden_index_changes(
         if "status" in args or "ls-files" in args:
             assert "core.fsmonitor=false" in args
         if "ls-files" in args:
-            assert "-v" in args and "-z" in args
+            assert "-v" in args
+            assert "-z" in args
             output = f"H backend/pyproject.toml\0{tag} pyproject.toml\0"
         return subprocess.CompletedProcess(args, 0, output, "")
 

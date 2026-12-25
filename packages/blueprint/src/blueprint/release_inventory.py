@@ -6,6 +6,7 @@ import re
 import tomllib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from itertools import starmap
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -106,7 +107,7 @@ class Inventory:
         payload = _inventory_fields(json.loads(text, object_pairs_hook=_inventory_json_object), {"packages", "policy"})
         packages = table(payload["packages"])
         inventory = cls(
-            tuple(_inventory_package(name, row) for name, row in sorted(packages.items())),
+            tuple(starmap(_inventory_package, sorted(packages.items()))),
             _inventory_json_policy(payload["policy"]),
         )
         if problems := inventory.policy.problems(set(packages)):

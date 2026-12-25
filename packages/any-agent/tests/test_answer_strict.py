@@ -34,7 +34,8 @@ def test_a_decoder_that_names_its_rule_has_it_kept() -> None:
 
 def test_the_repair_prompt_says_the_rule_and_asks_the_same_session() -> None:
     text = repair_prompt(InvalidAnswer(kind="schema", reason="paths must be unique", rule="paths"))
-    assert text.startswith("Your previous answer broke this rule: paths: paths must be unique\n") and "same session" in text
+    assert text.startswith("Your previous answer broke this rule: paths: paths must be unique\n")
+    assert "same session" in text
     assert "json: bad" in repair_prompt(InvalidAnswer(kind="json", reason="bad"))
     assert "it was empty" in repair_prompt(MissingAnswer())
 
@@ -54,8 +55,10 @@ class Plan(BaseModel):
 def test_the_strict_schema_of_a_model_passes_its_own_checker() -> None:
     schema = strict_schema(Plan)
     assert strict_problems(schema) == []
-    assert schema["additionalProperties"] is False and schema["required"] == ["disposition", "message", "inner", "items"]
-    assert "title" not in schema and "$defs" not in schema
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == ["disposition", "message", "inner", "items"]
+    assert "title" not in schema
+    assert "$defs" not in schema
     assert schema["properties"]["inner"]["required"] == ["name", "tags"]  # type: ignore[index,call-overload]
 
 

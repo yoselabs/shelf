@@ -83,7 +83,8 @@ def test_success_and_launch_safeguards(backend, monkeypatch):
         assert spec.argv[spec.argv.index("--system-prompt") + 1] == "rules"
         assert "--append-system-prompt" not in spec.argv
     else:
-        assert "exec" in spec.argv and "--json" in spec.argv
+        assert "exec" in spec.argv
+        assert "--json" in spec.argv
     assert spec.cwd != str(Path.cwd())
 
 
