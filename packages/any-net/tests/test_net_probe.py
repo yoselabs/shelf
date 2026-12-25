@@ -126,7 +126,7 @@ def test_record_creates_the_parent_directory(tmp_path: Path) -> None:
 
 
 def test_a_failed_write_leaves_no_temp_file(tmp_path: Path) -> None:
-    (tmp_path / "net.json").mkdir()  # replace() onto a directory fails
+    (tmp_path / "net.json").mkdir()
     assert record(tmp_path / "net.json", Probe(True, True, "ok", {}, 1.0)).up is True
     assert [p.name for p in tmp_path.iterdir()] == ["net.json"]
 

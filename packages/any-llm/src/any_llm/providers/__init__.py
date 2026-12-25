@@ -1,5 +1,3 @@
-"""The shipped completion backends. Each implements :class:`~any_llm.base.LLMProvider`."""
-
 from __future__ import annotations
 
 from any_llm.providers.anthropic_api import AnthropicApiAdapter

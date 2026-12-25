@@ -1,5 +1,3 @@
-"""beads-client: a lean, typed, fail-loud client over the bd CLI. Stdlib and child-env only; imports no host."""
-
 from beads_client.client import TESTED_BELOW, TESTED_FROM, Bd, SyncResult
 from beads_client.closing import CloseOutcome, CloseResult
 from beads_client.errors import BdError, ErrorKind

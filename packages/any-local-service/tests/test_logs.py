@@ -1,5 +1,3 @@
-"""Only the two known teardown records disappear; other errors remain visible."""
-
 from __future__ import annotations
 
 import logging

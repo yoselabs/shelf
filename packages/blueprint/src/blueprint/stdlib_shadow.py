@@ -36,16 +36,15 @@ if TYPE_CHECKING:
 
 from blueprint.exemption import Shape
 
-ALLOW_FILE = ".config/stdlib-shadow/allow.toml"  # the consumer's own allowlist, relative to --repo
-ROOT = PurePosixPath()  # the repo root, spelled as a folder
+ALLOW_FILE = ".config/stdlib-shadow/allow.toml"
+ROOT = PurePosixPath()
 GIT_TIMEOUT = 60.0
-SCRIPT_DIRS = frozenset({"scripts", "tools", "bin", "src", "tests", "test"})  # run from, an editable install's path, put first by pytest
+SCRIPT_DIRS = frozenset({"scripts", "tools", "bin", "src", "tests", "test"})
 SCRIPT_MARK = re.compile(r"""^if\s+__name__\s*==\s*["']__main__["']|^#\s*///\s*script\s*$""", re.MULTILINE)
-NOT_SHADOWS = frozenset({"__main__"})  # the stdlib set lists it; a `__main__.py` is how a folder is run, never an import target
+NOT_SHADOWS = frozenset({"__main__"})
 
 
 def tracked_python(repo: Path) -> list[str]:
-    """Repo-relative `*.py` paths git tracks or would track (new, not ignored); a git that fails raises, it is not an empty repo."""
     done = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
         cwd=repo,
@@ -58,16 +57,15 @@ def tracked_python(repo: Path) -> list[str]:
 
 
 def shadows(repo: Path, paths: Sequence[str]) -> dict[str, str]:
-    """{path: stdlib module it shadows} for each file or package dir that sits on a script's sys.path."""
     files = {PurePosixPath(p) for p in paths}
     packages = {p.parent for p in files if p.name == "__init__.py"}
 
     def marked(path: PurePosixPath) -> bool:
-        text = (repo / path).read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect: only a marker is searched for
+        text = (repo / path).read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect
         return SCRIPT_MARK.search(text) is not None
 
     scripty = {p.parent for p in files if marked(p)}
-    run_in_package = {p.parent for p in files if p.name != "__main__.py" and marked(p)}  # `python -m pkg` leads with cwd, not the folder
+    run_in_package = {p.parent for p in files if p.name != "__main__.py" and marked(p)}
 
     def inside_package(folder: PurePosixPath) -> bool:
         return any(up in packages for up in (folder, *folder.parents) if up != ROOT)
@@ -88,7 +86,6 @@ def shadows(repo: Path, paths: Sequence[str]) -> dict[str, str]:
 
 
 def problems(found: dict[str, str], allow: dict[str, object], today: date) -> list[str]:
-    """The lines to print: shadows not allowed, entries with no reason, entries that no longer shadow, and entries that ran out."""
     out = [
         f"{path}: shadows the standard library module `{name}` for any script run from its folder "
         f"(rename it, or allow it in {ALLOW_FILE} with a reason)"

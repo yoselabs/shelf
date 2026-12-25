@@ -1,8 +1,3 @@
-"""A repo's ruff config may `extend` a shared base (shared-base pilot, shelf-nbmm.8): the rule judge reads the whole chain.
-
-ruff merges `select` and `ignore` by replacement (the child's list wins) and `extend-select`/`extend-ignore` by addition.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

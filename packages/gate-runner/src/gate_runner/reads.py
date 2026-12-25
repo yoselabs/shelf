@@ -1,23 +1,3 @@
-"""Is a step's declared input set sound? Compare what a step read with the globs it declares (`gate-runner steps --reads`).
-
-Why: a step whose globs omit a file it reads is skipped when only that file changes, so a break reaches main (`gate_runner.inputs`). That
-is the worse error; a step declared wider than it reads is only slow, and is reported as information, never a failure.
-
-How: the audit hook of `gate_runner.opens` (a `sitecustomize` first on `PYTHONPATH` of every step) also writes, per Python process, the
-tracked files under the repo it opened for reading, the folders it listed, and the programs it started. A static scan of the recipe
-(`just --dump --dump-format json`, dependencies included) names every command that is not plain Python. A step is judged:
-
-- `UNDER`: it read a tracked file (or listed a folder) no declared glob covers. Proven: those reads happened. Exit 1.
-- `SOUND`: every read seen is declared, and nothing opaque ran: the verdict holds for what Python saw, no more.
-- `CANNOT`: nothing proven wrong, but the step ran something the hook cannot see (any non-Python program: ruff, git, uv, shells;
-  `python -I`, `-E`, `-S` start no hook), so the reads seen are a floor. Never a green.
-- `WHOLE` / `ALWAYS`: it declares `*`, or declares nothing: it runs on every change.
-
-Never seen, so never judged: reads by non-Python programs; Python run with `-I`/`-E`/`-S`; a process killed before it exits (its reads are
-written at exit); `stat` and `exists` checks (no audit event, so a step that only tests a file's presence); reads of untracked files; a
-read that depends on a file's absence. A Python reading through an opaque child is judged only for its own reads.
-"""
-
 from __future__ import annotations
 
 import fnmatch
@@ -47,8 +27,6 @@ _ASSIGN = re.compile(r"[A-Za-z_]\w*=")
 
 @dataclass(frozen=True)
 class Trace:
-    """What a step's Python processes saw: repo-relative files read, folders listed, programs started that the hook cannot follow."""
-
     reads: frozenset[str]
     dirs: frozenset[str]
     opaque: tuple[str, ...]
@@ -57,8 +35,6 @@ class Trace:
 
 @dataclass(frozen=True)
 class Verdict:
-    """One step's soundness: `status` (UNDER, SOUND, CANNOT, WHOLE, ALWAYS), the reads no glob covers, the globs read nothing."""
-
     step: str
     status: str
     under: tuple[str, ...] = ()
@@ -68,7 +44,6 @@ class Verdict:
 
 
 def blind_flag(args: Sequence[str]) -> str:
-    """The first of `-I`, `-E`, `-S` among a python's own options (those before the script, `-m` or `-c`), else ""."""
     for arg in args:
         if not arg.startswith("-") or arg == "-":
             return ""
@@ -83,7 +58,6 @@ def blind_flag(args: Sequence[str]) -> str:
 
 
 def _program(exe: str, args: Sequence[str]) -> str:
-    """ "" for a Python the hook follows, else the name to report."""
     name = PurePath(exe).name or "?"
     if not name.startswith("python"):
         return name
@@ -92,7 +66,6 @@ def _program(exe: str, args: Sequence[str]) -> str:
 
 
 def load(folder: Path, step: str, repo: Path) -> Trace:
-    """The step's trace from the files the hook wrote in `folder`, paths made relative to `repo` (a symlinked `repo` is resolved)."""
     roots = {str(repo), str(repo.resolve())}
     found: dict[str, set[str]] = {"r": set(), "d": set(), "s": set()}
     log = folder / f"{step}.reads"
@@ -121,7 +94,6 @@ def load(folder: Path, step: str, repo: Path) -> Trace:
 
 
 def _words(line: str) -> list[list[str]]:
-    """The commands of one recipe line: split at `&&`, `||`, `;`, `|`, redirections (and their targets) dropped."""
     lex = shlex.shlex(line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:
@@ -134,7 +106,7 @@ def _words(line: str) -> list[list[str]]:
         if skip:
             skip = False
         elif token and set(token) <= set("<>&") and ("<" in token or ">" in token):
-            skip = True  # a redirection: its target is not a command
+            skip = True
         elif token and set(token) <= set("&|;()"):
             commands.append([])
         else:
@@ -179,7 +151,6 @@ def _opaque_in(name: str, dump: Mapping[str, object], seen: set[str]) -> list[st
 
 
 def opaque_commands(dump: Mapping[str, object], step: str) -> tuple[str, ...]:
-    """The commands of recipe `step` (and its dependencies) a Python audit hook cannot follow, from `just --dump` JSON; in order, once."""
     names: list[str] = []
     for name in _opaque_in(step, dump, set()):
         if name not in names:
@@ -192,7 +163,6 @@ def _covered(path: str, globs: Sequence[str]) -> bool:
 
 
 def judge(step: str, globs: Sequence[str], tracked: frozenset[str], trace: Trace, static: Sequence[str]) -> Verdict:
-    """The verdict on one step: its `globs`, the repo's `tracked` files, what its processes `trace`d, what the recipe scan found opaque."""
     if "*" in globs:
         return Verdict(step, "WHOLE", why="declares *: every change runs it", seen=len(trace.reads))
     under = sorted(p for p in trace.reads if p in tracked and not _covered(p, globs))
@@ -219,7 +189,6 @@ def _tracked(repo: Path) -> frozenset[str]:
 
 
 def _recipes(repo: Path, runner: str) -> dict[str, object] | None:
-    """The runner's recipes (`just --dump --dump-format json`); None when it is not just or would not say."""
     if PurePath(runner).name != "just":
         return None
     done = capture([runner, "--dump", "--dump-format", "json"], cwd=repo, timeout=_GIT_TIMEOUT)
@@ -230,12 +199,10 @@ def _recipes(repo: Path, runner: str) -> dict[str, object] | None:
 
 
 def root_env(repo: Path) -> str:
-    """The `GATE_READS_ROOT` value: the repo as given and resolved (the hook sees whichever the step's cwd spells)."""
     return os.pathsep.join(dict.fromkeys([str(repo), str(repo.resolve())]))
 
 
 def _list(items: Sequence[str]) -> str:
-    """The first few items; past that, the folders they sit in (`126 under packages/gate-runner/src`), biggest first."""
     if len(items) <= _SHOWN:
         return ", ".join(items)
     groups: dict[str, int] = {}
@@ -248,7 +215,6 @@ def _list(items: Sequence[str]) -> str:
 
 
 def lines(verdicts: Sequence[Verdict]) -> list[str]:
-    """The report: one line per step, the wide globs as information, then what the check cannot see and the tally."""
     out: list[str] = []
     for v in verdicts:
         if v.status == "UNDER":
@@ -268,7 +234,6 @@ def lines(verdicts: Sequence[Verdict]) -> list[str]:
 
 
 def audit(repo: Path, names: Sequence[str], folder: Path, runner: str) -> tuple[list[str], bool]:
-    """Judge each of `names` (the steps that ran under the hook): the report lines, and whether any step is UNDER."""
     declared = inputs.declared(repo)
     tracked = _tracked(repo)
     dump = _recipes(repo, runner) or {}

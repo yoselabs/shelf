@@ -1,5 +1,3 @@
-"""A client sees boot progress before authentication and app publication."""
-
 from __future__ import annotations
 
 import asyncio

@@ -1,10 +1,3 @@
-"""Server-sent-events framing for :mod:`event_bus.stream`, with no HTTP framework attached.
-
-``frames`` yields text chunks; hand them to any streaming response (for example sse-starlette's ``EventSourceResponse`` or a
-plain ``StreamingResponse(media_type=MEDIA_TYPE)``). The wire shape is one JSON object per message with a ``kind``:
-``upsert`` (``key``, ``value``), ``gone`` (``key``), ``row`` (``row``), ``error`` (``error``) and ``resync``.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,8 +17,6 @@ PING = ": ping\n\n"
 
 @dataclass(frozen=True)
 class Wire:
-    """How events become messages. ``encode`` turns a value json cannot write (a model, a dataclass) into one it can."""
-
     encode: Callable[[object], object] | None = None
 
     def message(self, event: Event) -> str:
@@ -47,7 +38,6 @@ def _body(event: Event) -> dict[str, object]:
 
 
 async def frames(subscription: Subscription, wire: Wire | None = None, *, ping: float = 15.0) -> AsyncIterator[str]:
-    """``OPEN``, then each event as a message, a ``PING`` after ``ping`` seconds of silence; ends with the subscription."""
     wire = wire or Wire()
     yield OPEN
     while True:

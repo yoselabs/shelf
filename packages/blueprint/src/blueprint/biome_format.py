@@ -1,11 +1,3 @@
-"""After apply writes a Biome config file, the repo's own Biome settles its layout (shelf-nbmm.195).
-
-The `stack.hidden-files` fix rewrites `files.includes` as plain text; how Biome prints that array (one line, one entry a line, past
-which column) is Biome's decision, so the file is written compactly and `biome format --write` is asked, over exactly that file. It
-runs where the gate runs Biome (the node folder, through the package runner), offline, within a bounded time. Biome not runnable
-(no runner, not installed, no answer) is told as not-checked with the command to run; it never says formatted when it did not run.
-"""
-
 from __future__ import annotations
 
 import shlex
@@ -18,18 +10,16 @@ if TYPE_CHECKING:
     from blueprint.model import Context
     from blueprint.tools import Covered
 
-LIMIT = 60  # seconds Biome may take over one config file
-_NOTE = 120  # characters of Biome's own words shown when it could not run
+LIMIT = 60
+_NOTE = 120
 
 
 def command(folder: str, name: str) -> str:
-    """The shell line that formats `name` in `folder`: what the card tells the owner to run."""
     line = f"{node_gate.RUN} {biome_tool.FORMAT} {shlex.quote(name)}"
     return line if folder == "." else f"cd {shlex.quote(folder)} && {line}"
 
 
 def settle(ctx: Context, written: tuple[Covered, ...]) -> tuple[list[str], str]:
-    """Format each written config: (the lines apply prints, the clause for the closing line; empty when every one was formatted)."""
     lines: list[str] = []
     notes: list[str] = []
     for item in written:

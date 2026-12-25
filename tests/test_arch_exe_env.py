@@ -1,18 +1,3 @@
-"""One owner for binary discovery and for the environment a child gets (shelf-tyld.5).
-
-Two static rules over every ``packages/*/src`` module:
-
-- ``shutil.which`` (called, or referenced as a default such as ``which=shutil.which``) lives only in child-env's
-  ``exe.py``; everyone else calls ``child_env.find``, whose PATH is the injected env and which raises on a miss.
-- A whole process environment is never handed to a child: ``env=os.environ``, ``env=dict(os.environ)``,
-  ``env={**os.environ, ...}``, ``env=os.environ.copy()`` on any call. Build the child's env with ``child_env.build_env``.
-
-Both sets of rows name the CURRENT callers only, each a debt. The consumer wave (shelf-tyld.5 follow-ups) empties
-them; a row that no longer offends fails the test, so a fixed caller must be removed from the list. Only a literal
-env=<whole environ> keyword is seen: blueprint's gate_state.py and testing.py build the dict in a variable first
-(the consumer wave routes those through build_env too; this test does not follow data flow).
-"""
-
 from __future__ import annotations
 
 import ast
@@ -48,7 +33,6 @@ _WHICH_ALLOWED = {
 }
 
 _WHOLE_ENV_ALLOWED = {
-    # the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)
     **rows(
         "outcome: the gate passes the caller's own environment to the recipes and pytest it launches (UV_*, MISE_*, GIT_*, PRE_COMMIT_*)",
         "packages/gate-runner/src/gate_runner/cli.py",
@@ -72,7 +56,6 @@ def _is_os_environ(node: ast.expr) -> bool:
 
 
 def _is_whole_environ(node: ast.expr) -> bool:
-    """``os.environ``, ``dict(os.environ)``, ``os.environ.copy()`` or a dict display that spreads ``os.environ``."""
     if _is_os_environ(node):
         return True
     if isinstance(node, ast.Call):

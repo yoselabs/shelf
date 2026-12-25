@@ -1,5 +1,3 @@
-"""The waiter says who holds the slot and for how long; a long hold gets a kill hint (a hung holder never releases)."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -10,8 +8,6 @@ from gate_runner.cli import wait_message
 
 @dataclass(frozen=True)
 class Holder:
-    """The fields of a lock holder's record that the message reads (process-lock's Holder is not a dependency here)."""
-
     pid: int
     created: float
     label: str
@@ -19,7 +15,7 @@ class Holder:
 
 
 def _wait(holder: Holder | None) -> Waiting:
-    occupants = (Occupant(0, holder),)  # type: ignore[arg-type]  # a stand-in with the fields the message reads if holder else ()
+    occupants = (Occupant(0, holder),)  # type: ignore[arg-type]
     return Waiting("gate-test", 1, 5.0, occupants)
 
 

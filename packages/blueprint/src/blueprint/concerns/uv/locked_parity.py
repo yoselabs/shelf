@@ -1,10 +1,3 @@
-"""The repo's locked version of each tool blueprint advertises is no lower than the advertised one (`tool_versions.toml`).
-
-The advertised versions are the shelf's own lock, exported at release; a repo may be ahead, never behind: an older ruff misses rules,
-fixes and diagnostics the standard was written for.
-The remedy is the exact `uv add --dev <tool>==X`; a deviation is a scoped override (`scope` = the tool name) with an expiry or an ADR.
-"""
-
 from __future__ import annotations
 
 import re
@@ -30,7 +23,6 @@ def _advertised() -> dict[str, str]:
 
 
 def _version_key(version: str) -> tuple[int, ...]:
-    """The numeric release segments (`0.17.10` -> (0, 17, 10)); a suffix such as `rc1` or `.post2` is ignored."""
     head = re.match(r"[\d.]*", version)
     return tuple(int(part) for part in (head.group(0) if head else "").split(".") if part)
 
@@ -47,7 +39,6 @@ def _lock_versions(ctx: Context) -> dict[str, str]:
 
 @check_each(_ID, _STATEMENT, applies=_for_locked_parity, layer="stack")
 def locked_parity(ctx: Context) -> list[Sub]:
-    """Compare each advertised tool the lock holds with its advertised version."""
     locked = _lock_versions(ctx)
     held = {name: version for name, version in _advertised().items() if name in locked}
     if not held:

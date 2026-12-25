@@ -1,10 +1,3 @@
-"""An application installed as a uv tool: its environment is resolved at install time and drifts from uv.lock.
-
-`uv tool install --editable .` follows the source, not the lockfile: a dependency bump in uv.lock reaches
-the tool only on a reinstall. `just check` runs in `.venv`, so it stays green while the installed tool
-imports a name its old dependency lacks (e.g. the daemon died on start, the KB MCP was down).
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +19,6 @@ _INSTALL_RECIPES = ("install", "reinstall", "tool-install", "install-tool")
 
 
 def _applies(profile: Profile) -> bool:
-    """The repo is an application on the python-uv stack."""
     return profile.kind == "application" and "python-uv" in profile.stacks
 
 
@@ -34,7 +26,6 @@ _applies.__doc__ = "The repo is an application on the python-uv stack."
 
 
 def _reinstall_step(ctx: Context) -> str | None:
-    """The repo's own reinstall: a recipe running `uv tool install`, else a hook that does."""
     gate = gate_graph.load(ctx)
     if gate is not None:
         for name in _INSTALL_RECIPES:
@@ -49,7 +40,6 @@ def _single(finding: Finding) -> list[Sub]:
 
 @check_each(_ID, _STATEMENT, audit_only=True, applies=_applies, layer="stack")
 def uv_tool(ctx: Context) -> list[Sub]:
-    """Compare the installed tool's environment with uv.lock, package by package."""
     project = ctx.toml(ctx.py("pyproject.toml")).get("project")
     meta = project if isinstance(project, dict) else {}
     name = str(meta.get("name", ""))

@@ -1,5 +1,3 @@
-"""Public value records and operation outcomes shared by the real and fake adapters."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -76,15 +74,8 @@ Sha = NewType("Sha", str)
 TreeId = NewType("TreeId", str)
 
 
-# -- facts ------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class RepoIdentity:
-    """Canonical common directory and its stable local key, ``sha1(common_dir)[:12]``.
-
-    ``root`` is the common directory's parent when named ``.git``, otherwise the common
-    directory itself. It does not identify a selected checkout for separate Git directories.
-    """
-
     root: Path
     common_dir: Path
     origin_url: str | None
@@ -93,8 +84,6 @@ class RepoIdentity:
 
 @dataclass(frozen=True)
 class Health:
-    """Whether a checkout is the repository it claims to be. ``set_in`` is the config file to fix."""
-
     ok: bool
     problem: Literal["worktree_redirected", "bare", "toplevel_mismatch"] | None
     detail: str
@@ -104,10 +93,6 @@ class Health:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """The work as git would commit it. ``tree`` includes untracked files; ``head_tree`` is the committed tree
-    (a gate key, a hook env value). ``base`` is the merge-base of the base ref and HEAD (``base_tip`` when HEAD is
-    unborn); ``base_tip`` is the base ref's commit now (a check-cache key)."""
-
     tree: TreeId
     head: Sha | None
     head_tree: TreeId | None
@@ -126,8 +111,6 @@ class Change:
 
 @dataclass(frozen=True)
 class Diff:
-    """Between two trees. ``changes == ()`` and ``patch == ""`` mean no change, not an error."""
-
     changes: tuple[Change, ...]
     patch: str
     truncated: bool
@@ -135,9 +118,6 @@ class Diff:
 
 @dataclass(frozen=True)
 class Dirty:
-    """One status read. Raw dirty is ``tracked or untracked``; meaningful dirty is
-    ``tracked or (untracked - base_ignored)``. ``ignored`` lists only ignored files under the asked prefixes."""
-
     tracked: tuple[str, ...]
     untracked: tuple[str, ...]
     base_ignored: frozenset[str]
@@ -154,8 +134,6 @@ class Dirty:
 
 @dataclass(frozen=True)
 class LogEntry:
-    """A commit as ``Repo.history`` returns it. ``upstream``: its patch is already on the asked base, else None."""
-
     sha: Sha
     ts: int
     subject: str
@@ -165,8 +143,6 @@ class LogEntry:
 
 @dataclass(frozen=True)
 class Relation:
-    """``a`` against ``b``: ``ahead = |b..a|``, ``behind = |a..b|``."""
-
     merge_base: Sha | None
     ahead: int
     behind: int
@@ -174,32 +150,24 @@ class Relation:
 
 @dataclass(frozen=True)
 class Pick:
-    """One oldest-first git cherry row; upstream means an equivalent patch exists there."""
-
     oid: Sha
     upstream: bool
 
 
 @dataclass(frozen=True)
 class CommandResult(_Output):
-    """Exit status and complete stripped stdout plus stderr; command refusals are data."""
-
     ok: bool
     output: str
 
 
 @dataclass(frozen=True)
 class RefEntry:
-    """A full local ref name and its object id."""
-
     name: str
     sha: Sha
 
 
 @dataclass(frozen=True)
 class RemoteRef:
-    """An advertised ref, including HEAD and peeled tags; names remain fully qualified."""
-
     name: str
     oid: Sha
 
@@ -214,8 +182,6 @@ class WorktreeInfo:
 
 
 class Tree:
-    """A commit's (or tree's) files, read lazily. Resolved once at construction; ``files`` lists on first use."""
-
     def __init__(
         self,
         sha: Sha,
@@ -233,19 +199,16 @@ class Tree:
 
     @property
     def files(self) -> Mapping[str, tuple[str, Sha]]:
-        """Path to ``(mode, blob sha)``."""
         if self._files is None:
             self._files = self._lister()
         return self._files
 
     def read(self, path: str) -> bytes | None:
-        """The bytes of ``path`` here; None when absent."""
         if path not in self._blobs:
             self._blobs[path] = self._reader(path)
         return self._blobs[path]
 
     def read_many(self, paths: Iterable[str]) -> dict[str, bytes | None]:
-        """The bytes of each of ``paths`` here, None when absent or not a file; the ones not read yet come in one batch."""
         wanted = list(dict.fromkeys(paths))
         unread = [p for p in wanted if p not in self._blobs]
         if unread:
@@ -254,7 +217,6 @@ class Tree:
         return {p: self._blobs[p] for p in wanted}
 
 
-# -- results of the write operations ----------------------------------------------------------------------
 @dataclass(frozen=True)
 class Recorded(_Output):
     sha: Sha
@@ -309,9 +271,6 @@ class UpToDate(_Output):
 
 @dataclass(frozen=True)
 class MergeStarted(_Output):
-    """A merge stopped before its commit: ``merge_head`` is the commit being merged in; ``conflicts`` names the paths
-    left with conflict markers (empty: the merge is clean and only waits for ``finish_merge``)."""
-
     merge_head: Sha
     conflicts: tuple[str, ...]
     output: str = ""
@@ -327,8 +286,6 @@ class Rebased(_Output):
 
 @dataclass(frozen=True)
 class Conflict:
-    """A rebase stopped on conflicts. It stays paused."""
-
     files: tuple[str, ...]
     tail: str
     old_head: Sha
@@ -341,16 +298,12 @@ class Conflict:
 
 @dataclass(frozen=True)
 class Squashed:
-    """``Repo.squash`` made one commit: ``sha`` (parent ``onto``) and its ``tree``. No ref names it yet."""
-
     sha: Sha
     tree: TreeId
 
 
 @dataclass(frozen=True)
 class Conflicted:
-    """``Repo.squash`` could not merge ``head`` onto ``onto``: the conflicted paths, each once. Nothing was made."""
-
     paths: tuple[str, ...]
 
 
@@ -372,13 +325,11 @@ class Rejected:
 
 @dataclass(frozen=True)
 class RefRejected(Rejected):
-    """The destination changed or the update was not a fast-forward."""
+    pass
 
 
 @dataclass(frozen=True)
 class RemoteRejected:
-    """The remote refused an update for policy or another non-race reason."""
-
     tail: str
     output: str = ""
 
@@ -413,8 +364,6 @@ class Offline:
 
 
 class RemoteRefs(tuple[RemoteRef, ...]):
-    """Advertised refs, retaining tuple behavior and complete command diagnostics."""
-
     output: str
 
     def __new__(cls, refs: Iterable[RemoteRef] = (), *, output: str = "") -> Self:
@@ -433,15 +382,11 @@ SquashResult = Squashed | Conflicted
 
 @dataclass(frozen=True)
 class RefUpdated:
-    """``Repo.update_ref`` moved (or created) the ref: it now names ``sha``."""
-
     sha: Sha
 
 
 @dataclass(frozen=True)
 class RefMoved:
-    """``Repo.update_ref`` found the ref at ``actual`` (None: it does not exist), not at the expected value. Nothing changed."""
-
     actual: Sha | None
 
 
@@ -450,15 +395,11 @@ RefUpdate = RefUpdated | RefMoved
 
 @dataclass(frozen=True)
 class Ref:
-    """A ref's name and object id; branch listings use names relative to their namespace."""
-
     name: str
     oid: str
 
 
 class Refs(list[Ref]):
-    """Path-based remote refs with list behavior and complete command output."""
-
     def __init__(self, refs: Iterable[Ref] = (), *, output: str = "") -> None:
         super().__init__(refs)
         self.output = redact_output(output)

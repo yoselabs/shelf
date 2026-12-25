@@ -1,5 +1,3 @@
-"""Stack roots (ADR 0034): a stack is found at the repo root or one folder down, judged with its own profile, and rendered to run there."""
-
 from __future__ import annotations
 
 import json
@@ -101,7 +99,7 @@ def _stack_verdicts(repo: Repo, folder: str) -> dict[str, str]:
 
 
 def test_a_python_stack_in_backend_is_judged_as_it_is_at_the_root(repo: Repo, tmp_path: Path) -> None:
-    from blueprint.testing import Repo as Fresh  # noqa: PLC0415 -- a second repo in the same test
+    from blueprint.testing import Repo as Fresh  # noqa: PLC0415
 
     (tmp_path / "second").mkdir()
 
@@ -109,9 +107,6 @@ def test_a_python_stack_in_backend_is_judged_as_it_is_at_the_root(repo: Repo, tm
     below = _stack_verdicts(Fresh.create(tmp_path / "second" / "repo", tmp_path / "second" / "bin"), "backend")
     assert at_root == below
     assert {"passing", "not set up"} <= set(at_root.values()), at_root
-
-
-# --- rendering: each stack's steps run in its folder, and read only it ---------------------------------------------------------
 
 
 def _both(repo: Repo) -> None:
@@ -123,16 +118,16 @@ def _both(repo: Repo) -> None:
 
 
 def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
-    from blueprint import render  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import render  # noqa: PLC0415
 
     _both(repo)
     parts = render.parts(repo.root)
     python = parts[".config/blueprint/python.just"]
     assert "[working-directory('backend')]" in python
     assert "@PY@" not in python
-    assert python.count("[working-directory('backend')]") == 13  # all but `deps-all`, `test-all`
+    assert python.count("[working-directory('backend')]") == 13
     assert "mod frontend '../../frontend/mod.just'" in parts[".config/blueprint/node.just"]
-    assert "cd " not in parts[".config/blueprint/modules/frontend.just"].replace("( cd", "")  # the module runs in its folder
+    assert "cd " not in parts[".config/blueprint/modules/frontend.just"].replace("( cd", "")
     base = parts[".config/blueprint/base.just"]
     assert "uv run --project backend python -m gate_runner steps" in base
     assert "uv run --project backend blueprint gate blueprint --repo ." in base
@@ -140,7 +135,7 @@ def test_the_backend_recipes_run_in_the_backend_folder(repo: Repo) -> None:
 
 
 def test_a_stack_at_the_root_renders_what_it_always_did(repo: Repo) -> None:
-    from blueprint import render  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import render  # noqa: PLC0415
 
     _python(repo)
     parts = render.parts(repo.root)
@@ -161,7 +156,7 @@ def test_just_resolves_a_working_directory_from_the_root_justfile_through_an_imp
 
 
 def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
-    from blueprint import render  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import render  # noqa: PLC0415
 
     inputs = pytest.importorskip("gate_runner.inputs")
     _both(repo)
@@ -179,7 +174,7 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     names = sorted(python_steps | node_steps)
     store = pytest.importorskip("gate_runner").Receipts(tmp_path / "receipts.json")
 
-    def passed() -> None:  # every step passes on the tree as it is now, as a finished gate leaves it
+    def passed() -> None:
         for step, found in inputs.step_keys(repo.root, names, inputs.files_of(repo.root, os.environ) or {}).items():
             store.record(inputs.receipt_name(step), found)
 
@@ -199,11 +194,8 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     assert python_steps <= set(runs)
 
 
-# --- the repo-level checks that read the Python stack's files --------------------------------------------------------------------
-
-
 def test_the_lint_selection_asked_from_backend_sees_both_tracked_and_untracked_changes(repo: Repo, tmp_path: Path) -> None:
-    from blueprint import gate_py  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import gate_py  # noqa: PLC0415
 
     pytest.importorskip("gate_runner")
     _python(repo, "backend/")
@@ -223,7 +215,7 @@ def test_the_lint_selection_asked_from_backend_sees_both_tracked_and_untracked_c
 
 
 def test_the_local_shelf_source_guard_reads_the_backend_pyproject(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    from blueprint import guard  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import guard  # noqa: PLC0415
 
     repo.write(
         "backend/pyproject.toml", _PYPROJECT + '[tool.uv.sources]\nany-llm = { path = "../shelf/packages/any-llm", editable = true }\n'
@@ -235,13 +227,10 @@ def test_the_local_shelf_source_guard_reads_the_backend_pyproject(repo: Repo, mo
 
 
 def test_the_preset_check_finds_the_backend_pyproject_instead_of_refusing_to_verify(repo: Repo) -> None:
-    from blueprint import preset  # noqa: PLC0415 -- the engine imports every check
+    from blueprint import preset  # noqa: PLC0415
 
     _python(repo, "backend/")
-    assert preset.check(repo.root) in {0, 1}  # 2 is "cannot verify, not a pass"
-
-
-# --- repo-level config of a multi-stack repo: the root blueprint.toml -------------------------------------------------------------
+    assert preset.check(repo.root) in {0, 1}
 
 
 def test_the_root_blueprint_toml_holds_the_repo_level_config(repo: Repo) -> None:
@@ -265,7 +254,7 @@ def test_both_blueprint_toml_files_is_a_problem_that_names_the_move(repo: Repo) 
 
 
 def test_just_must_be_pinned_in_mise_when_the_python_stack_is_not_at_the_root(repo: Repo) -> None:
-    from blueprint.concerns.mise import tool_pins  # noqa: PLC0415 -- the engine imports every check
+    from blueprint.concerns.mise import tool_pins  # noqa: PLC0415
 
     _python(repo, "backend/")
     repo.write("backend/pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["rust-just>=1.58"]\n')
@@ -275,13 +264,12 @@ def test_just_must_be_pinned_in_mise_when_the_python_stack_is_not_at_the_root(re
 
 
 def _context(repo: Repo, result):
-    from blueprint.model import Context  # noqa: PLC0415 -- the engine imports every check
+    from blueprint.model import Context  # noqa: PLC0415
 
     return Context(repo.root, result.profile, env=repo.env)
 
 
 def test_a_node_project_three_folders_deep_is_a_node_stack_and_banned_tools_see_it(repo: Repo) -> None:
-    """shelf-nbmm.65: a consumer's only manifest was skill/sds-drift-review/ui/package.json; it read as 'stacks: none'."""
     repo.write("skill/sds-drift-review/ui/package.json", _TS_PACKAGE)
     repo.write("skill/sds-drift-review/ui/package-lock.json", "{}")
     profile = _profile(repo)
@@ -293,7 +281,6 @@ def test_a_node_project_three_folders_deep_is_a_node_stack_and_banned_tools_see_
 
 
 def test_a_declared_stack_is_judged_in_the_folder_its_manifest_sits_in(repo: Repo) -> None:
-    """shelf-nbmm.73: with [profile] stacks = ["node"], stack.node.* judged ./package.json while the project sat in ui/."""
     repo.write(".config/blueprint.toml", '[profile]\nkind = "application"\nstacks = ["node"]\n')
     repo.write("ui/package.json", _TS_PACKAGE)
     repo.write("ui/pnpm-lock.yaml", "{}")

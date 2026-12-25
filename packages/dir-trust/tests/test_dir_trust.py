@@ -1,5 +1,3 @@
-"""dir-trust: machine-local, content-hashed, revoked by any edit."""
-
 from __future__ import annotations
 
 import hashlib
@@ -102,7 +100,6 @@ def test_hash_is_order_independent(tmp_path: Path) -> None:
 
 
 def test_hash_digest_is_fixed(tmp_path: Path) -> None:
-    """The digest is part of the contract: a changed algorithm revokes every grant on disk."""
     folder = tmp_path / "jobs"
     _file(folder, "b.py", "bb")
     _file(folder, "a.py", "aa")
@@ -133,7 +130,6 @@ def test_a_folder_matching_the_pattern_is_skipped(tmp_path: Path) -> None:
 
 
 def test_store_reads_existing_yaml_layout(tmp_path: Path) -> None:
-    """A store written by an earlier version — a plain YAML mapping — still reads."""
     key = tmp_path / "vault"
     folder = key / "jobs"
     _file(folder, "a.py", "a")
@@ -165,7 +161,6 @@ def test_an_unwritable_store_raises(tmp_path: Path) -> None:
 
 
 def test_store_bytes_are_the_yaml_dump_of_the_grants() -> None:
-    # A short root: the YAML writer switches a mapping key over 128 characters to its `? ` form, and pytest's tmp_path can be that long.
     with tempfile.TemporaryDirectory(prefix="dt", dir="/tmp") as root:
         base = Path(root).resolve()
         store_path = base / "config" / "trust.yml"
@@ -198,7 +193,6 @@ def test_a_crash_before_the_swap_keeps_the_old_store(tmp_path: Path, monkeypatch
 
 
 def test_many_threads_reading_one_store_all_get_the_same_answer(setup: tuple[Path, Path, TrustStore]) -> None:
-    """A scheduler checks trust from executor threads: ruamel's YAML object is not thread-safe, so a shared one corrupts a parse."""
     key, folder, store = setup
     store.grant(key, folder, pattern="*.py")
     with ThreadPoolExecutor(16) as pool:

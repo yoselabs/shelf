@@ -1,5 +1,3 @@
-"""The hardened environment: config appended after the caller's, identity and ceiling only when asked, the push bar replaces."""
-
 from __future__ import annotations
 
 import os
@@ -15,7 +13,7 @@ def test_config_goes_after_the_entries_the_caller_already_has() -> None:
     env = hardened_env({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "x"})
     assert env["GIT_CONFIG_COUNT"] == str(1 + len(HARDENED))
     assert (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) == HARDENED[0]
-    assert "GIT_CONFIG_KEY_0" not in env  # the caller's own entry stays in the caller's environment
+    assert "GIT_CONFIG_KEY_0" not in env
     assert all(k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_CONFIG_COUNT")) for k in env)
 
 
@@ -47,7 +45,7 @@ def test_a_repository_run_hardened_commits_as_the_driver_and_runs_no_hook(tmp_pa
     (tmp_path / "a.txt").write_text("1", encoding="utf-8")
     wt = repo.worktree(tmp_path)
     wt.stage(["a.txt"])
-    assert type(wt.record_with_hooks("first", paths="staged")).__name__ == "Recorded"  # the hook did not run
+    assert type(wt.record_with_hooks("first", paths="staged")).__name__ == "Recorded"
     assert git(tmp_path, "log", "-1", "--format=%an <%ae> / %cn").strip() == "bot <bot@localhost> / bot"
 
 
@@ -63,6 +61,6 @@ def test_the_push_bar_stops_every_push_and_leaves_fetch_alone(tmp_path: Path, mo
     barred = RealRepo(work, ambient=dict(os.environ), env=push_barred_env())
     with pytest.raises(GitUnavailable, match="push-refused"):
         barred.worktree(work).push("main")
-    assert git(origin, "branch", "--list").strip() == ""  # nothing reached the origin
+    assert git(origin, "branch", "--list").strip() == ""
     assert PUSH_REFUSED in push_barred_env()["GIT_CONFIG_KEY_0"]
-    barred.fetch("origin")  # fetch is untouched
+    barred.fetch("origin")

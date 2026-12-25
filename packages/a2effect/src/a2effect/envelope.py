@@ -1,5 +1,3 @@
-"""`ErrorEnvelope` — the versioned, machine-readable wire shape of a typed error."""
-
 from __future__ import annotations
 
 from typing import Literal

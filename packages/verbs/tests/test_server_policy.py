@@ -1,5 +1,3 @@
-"""The MCP server is built from the registry with the app's policy: wire, hooks, kwargs, shaping, clean advertised list."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict, cast, override

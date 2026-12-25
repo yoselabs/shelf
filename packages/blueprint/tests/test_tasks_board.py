@@ -1,5 +1,3 @@
-"""The tasks board page: ready beads are roots, a bead hangs under its open blockers, owner questions surface, cycles terminate."""
-
 from __future__ import annotations
 
 import json
@@ -31,7 +29,6 @@ _EPIC: _Bead = {"id": "e-1", "title": "the epic", "status": "open", "priority": 
 
 
 def _page(*beads: _Bead) -> str:
-    """The e-1 section only: the all-epics section repeats every bead."""
     page = str(_load().render([_EPIC, *beads], "e-1"))
     start = page.index('<section class="epic on" data-epic="e-1">')
     return page[start : page.index("</section>", start)]

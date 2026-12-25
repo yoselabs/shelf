@@ -1,5 +1,3 @@
-"""Shared ref records and the path-based plumbing contract (real module or fake)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
@@ -16,8 +14,6 @@ if TYPE_CHECKING:
 
 
 class Plumbing(Protocol):
-    """The functional plumbing surface, implemented by the module and ``FakePlumbing``."""
-
     def ls_remote(self, repo: Path, remote: str, *patterns: str, ambient: Mapping[str, str]) -> Refs: ...
     def branches(self, repo: Path, remote: str | None = None, *, ambient: Mapping[str, str]) -> list[Ref]: ...
     def delete_ref_at(self, repo: Path, ref: str, oid: str, *, ambient: Mapping[str, str]) -> None: ...

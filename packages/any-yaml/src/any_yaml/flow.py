@@ -1,6 +1,3 @@
-"""Compact flow-style values under sorted top-level keys, quoted by ruamel
-(a value with `"`, `\\`, `: `, a leading `#`, or that reads as a number is quoted correctly, never by hand)."""
-
 import io
 from collections.abc import Mapping
 
@@ -24,10 +21,6 @@ def _flow(value: object) -> object:
 
 
 def flow_lines(mapping: Mapping[str, object]) -> str:
-    """Sorted entries with compact flow mappings and sequences (nested order kept as given).
-
-    The result parses back to `mapping`; explicit keys retain YAML's multiline syntax. Empty input gives an empty string.
-    """
     yaml = YAML(typ="rt")
     yaml.Emitter = FlowEmitter
     yaml.Representer = LosslessRepresenter

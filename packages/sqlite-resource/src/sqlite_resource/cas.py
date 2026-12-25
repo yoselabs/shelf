@@ -1,5 +1,3 @@
-"""The SQL of a compare-and-swap update, built by sqlite-store's own `cas_update` and run on the async connection."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -16,8 +14,6 @@ class _Rows:
 
 
 class _Recorder:
-    """Stands in for the sqlite3 connection: it records the one statement `cas_update` builds instead of running it."""
-
     def __init__(self, *, in_transaction: bool) -> None:
         self.in_transaction = in_transaction
         self.statement: tuple[str, tuple[SqlValue, ...]] | None = None
@@ -39,7 +35,6 @@ def cas_statement(
     cols: Mapping[str, SqlValue],
     in_transaction: bool,
 ) -> tuple[str, tuple[SqlValue, ...]]:
-    """The statement and parameters `sqlite_store.cas_update` would run; it raises its own ValueError for a bad call."""
     recorder = _Recorder(in_transaction=in_transaction)
     connection = cast("sqlite3.Connection", recorder)
     cas_update(connection, table, key_col, key, rev, revisioned=revisioned, where=where, where_args=where_args, **cols)

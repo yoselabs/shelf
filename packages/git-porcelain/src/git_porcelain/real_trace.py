@@ -1,5 +1,3 @@
-"""Which git hooks ran, read from a ``GIT_TRACE2_EVENT`` file."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +13,7 @@ def trace_hooks(trace: Path) -> tuple[tuple[str, ...], tuple[tuple[str, int], ..
     hooks: list[str] = []
     children: dict[tuple[str, int], str] = {}
     exits: list[tuple[str, int]] = []
-    for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():  # lossy-ok: parse: JSON trace lines, bad lines skipped
+    for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():  # lossy-ok: parse
         try:
             event = json.loads(line)
         except ValueError:

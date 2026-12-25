@@ -1,5 +1,3 @@
-"""`extends`: a TOML file inherits base files by relative path; tables merge, lists concatenate and dedupe, scalars override."""
-
 from __future__ import annotations
 
 import tomllib
@@ -11,21 +9,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 MAX_DEPTH = 8
-"""Files in one `extends` chain, the first included; a longer chain is refused."""
 
 
 @dataclass(frozen=True, slots=True)
 class ExtendsRefused:
-    """Why the chain failed: `toml` for syntax, `extends` for the rest; `detail` names the file chain."""
-
     kind: str
     detail: str
 
 
 @dataclass(frozen=True, slots=True)
 class Resolved:
-    """The merged dotted leaves and the file that set each."""
-
     leaves: dict[str, object]
     origins: dict[str, Path]
 
@@ -43,7 +36,6 @@ def _overlay(into: Resolved, leaves: Mapping[str, object], origin: Path) -> None
         before = into.leaves.get(key)
         if isinstance(before, list) and isinstance(value, list):
             value = [*before, *(item for item in value if item not in before)]  # noqa: PLW2901
-        # A scalar replacing a table (or the reverse) takes the whole subtree with it.
         for other in [name for name in into.leaves if name.startswith(f"{key}.") or key.startswith(f"{name}.")]:
             del into.leaves[other]
             del into.origins[other]
@@ -65,7 +57,6 @@ def _parse(path: Path, read: Callable[[Path], str], files: list[Path]) -> dict[s
 
 
 def resolve(path: Path, read: Callable[[Path], str], chain: tuple[Path, ...] = ()) -> Resolved | ExtendsRefused:
-    """Read `path` and every base it extends (relative to the extending file), merged in order, the file itself last."""
     files = [*chain, path]
     if path in chain:
         return ExtendsRefused("extends", f"cycle: {_chain(files)}")

@@ -1,12 +1,3 @@
-"""Tool pins: every tool the repo runs is pinned exactly in mise.toml, locked in mise.lock, installed at that version.
-
-ADR 0024. Two machines sharing one Dolt remote ran bd 1.1.2 and 1.3.1, and the newer one migrated the schema
-under the older; just, prek and the Godot editor had no pin at all. mise pins them; the languages keep their
-own pin files (`.python-version` is uv's, `global.json` is the .NET SDK's), and just stays with uv where it is
-the `rust-just` dev dependency (ADR 0023), so nothing is pinned twice.
-Research: docs/research/blueprint-skill/research/toolchain-installer.md.
-"""
-
 from __future__ import annotations
 
 import re
@@ -24,7 +15,6 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _MISE, _LOCK = mise_tool.CONFIG, mise_tool.LOCK
-# PEP 440 release segments have no fixed component count. Full matching keeps selectors out of suffixes too.
 _PYTHON_EXACT = re.compile(
     r"v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
     r"(?:[-_.]?(?:alpha|beta|preview|pre|a|b|rc|c)[-_.]?[0-9]*)?"
@@ -35,9 +25,7 @@ _PYTHON_EXACT = re.compile(
 )
 _NUMBERS = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 _FLOOR = re.compile(r">=\s*([0-9]+(?:\.[0-9]+)*)")
-# A tool's mise key names its source (`github:gastownhall/beads`); these sources ship the tool under another name.
 _ALIASES = {"beads": "bd", "ripgrep": "rg"}
-# How each tool says its version, for the audit; a tool not listed here is not asked.
 VERSION_ARGV = {
     "uv": ("uv", "--version"),
     "just": ("just", "--version"),
@@ -62,23 +50,17 @@ _INSTALL = (
 
 
 def _rust_just(ctx: Context) -> bool:
-    """Whether just comes from uv: `rust-just` in a dependency group of the ROOT pyproject (`uv run just` runs at the root, ADR 0023).
-
-    A repo whose Python stack lives in `backend/` has no root project to run it from: its `just` is pinned in mise.toml (ADR 0034).
-    """
     groups = toml_table(ctx.toml("pyproject.toml"), "dependency-groups")
     return any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
 
 
 def needed(ctx: Context) -> dict[str, str]:
-    """Each tool the repo runs, with what says so."""
     needed: dict[str, str] = {}
     profiles = load_profiles()
     for stack in ctx.profile.stacks:
         if profile := profiles.get(stack):
             needed.update(profile.pins)
     if ctx.profile.stacks:
-        # Agents search with rg and bulk-edit with ast-grep (docs/agents/editing.md); unpinned, each hunts for a binary on disk.
         needed["rg"] = "agent search and counts"
         needed["ast-grep"] = "agent bulk edits"
     if code_files.listed(ctx.repo, code_files.SHELL, ctx.listing()):
@@ -91,36 +73,29 @@ def needed(ctx: Context) -> dict[str, str]:
         needed["bd"] = ".beads/"
     if ctx.read("justfile") is not None and not _rust_just(ctx):
         needed["just"] = "justfile"
-    # git-lfs is deliberately absent: git runs it as a filter during `git clone`, before `mise trust` can run, so a mise
-    # shim breaks cloning an untrusted checkout. It comes from the system package manager.
     if any(name == "godot" for name, _ in ctx.profile.frameworks):
         needed["godot"] = "project.godot"
     return needed
 
 
 def agent_clis() -> dict[str, str]:
-    """Each self-updating agent CLI's tool name -> why it is never pinned (`tools.toml`)."""
     rows = tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("agent-cli", [])
     return {str(name): str(row["why"]) for row in rows for name in row["names"]}
 
 
 def floored() -> frozenset[str]:
-    """The machine-owned tools mise.toml states a minimum for, not an exact pin."""
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("floor", {}).get("tools", []))
 
 
 def two_component() -> frozenset[str]:
-    """Tools whose releases are numbered x.y, so `3.14` is their exact version (`tools.toml`)."""
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("two-component", {}).get("tools", []))
 
 
 def platform_independent() -> frozenset[str]:
-    """Backends whose lock entries carry no per-platform data (`tools.toml`)."""
     return frozenset(tomllib.loads(_TOOLS.read_text(encoding="utf-8")).get("platform-independent", {}).get("backends", []))
 
 
 def exact_version(key: str, version: str) -> bool:
-    """Whether a mise tool names an exact version under its ecosystem's release scheme."""
     if key.startswith(("pipx:", "uv:")):
         return _PYTHON_EXACT.fullmatch(version) is not None
     if re.split(r"[:/]", key)[-1] in two_component() and versions.is_two_part(version):
@@ -129,7 +104,6 @@ def exact_version(key: str, version: str) -> bool:
 
 
 def _name(key: str, spec: object) -> str:
-    """The tool a mise entry installs: its `bin`/`rename_exe`, else the last part of its key."""
     named = (spec.get("rename_exe") or spec.get("bin")) if isinstance(spec, dict) else None
     tail = re.split(r"[:/]", key)[-1]
     return str(named) if named else _ALIASES.get(tail, tail)
@@ -145,12 +119,10 @@ def _numbers(text: str) -> tuple[int, ...]:
 
 
 def _pins(ctx: Context) -> dict[str, tuple[str, str]]:
-    """tool name -> (mise key, pinned version)."""
     return {_name(key, spec): (key, _version(spec)) for key, spec in toml_table(ctx.toml(_MISE), "tools").items()}
 
 
 def _locked(ctx: Context) -> dict[str, set[str]]:
-    """mise key -> the versions mise.lock holds for it."""
     found: dict[str, set[str]] = {}
     for key, entries in toml_table(ctx.toml(_LOCK), "tools").items():
         rows = entries if isinstance(entries, list) else [entries]
@@ -163,7 +135,6 @@ def _os_restricted(spec: object) -> bool:
 
 
 def _lock_command(ctx: Context) -> str:
-    """The command that refreshes the lock; `mise lock` deletes the tracked files under .config/mise/locks, so the fix restores them."""
     kept = ctx.path(".config/mise/locks")
     if kept.is_dir() and any(p.is_file() for p in sorted(kept.rglob("*"))):
         return "`mise lock`, then restore what it removed with `git checkout -- .config/mise/locks`"
@@ -171,12 +142,6 @@ def _lock_command(ctx: Context) -> str:
 
 
 def _lock_platform_gaps(ctx: Context) -> list[str]:
-    """Tools locked for fewer platforms than the lock's other tools: `mise install --locked` fails there (shelf-nbmm.140).
-
-    The platforms the lock declares are the union over the tools that run everywhere; an `os`-restricted tool is exempt, a
-    platform the entry lists in `unsupported_platforms` is a settled state (the tool ships nothing there), and a registry
-    backend (npm, pipx, cargo ...) has no per-platform data at all (shelf-nbmm.205).
-    """
     pins = toml_table(ctx.toml(_MISE), "tools")
     held: dict[str, set[str]] = {}
     settled: dict[str, set[str]] = {}
@@ -199,18 +164,16 @@ def _lock_platform_gaps(ctx: Context) -> list[str]:
 
 
 def _godot_sdk(ctx: Context) -> str | None:
-    """The Godot.NET.Sdk version a csproj beside project.godot pins."""
     for _, root in ctx.profile.frameworks:
         for csproj in sorted(ctx.path(root).glob("*.csproj")):
             if found := re.search(
                 r"Godot\.NET\.Sdk/(\d+\.\d+\.\d+)", csproj.read_text(encoding="utf-8", errors="replace")
-            ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+            ):  # lossy-ok: parse
                 return found.group(1)
     return None
 
 
 def _cross_file(ctx: Context, pins: dict[str, tuple[str, str]]) -> list[str]:
-    """Pins that disagree with each other (the language pin files' copies are `stack.one-owner`)."""
     problems: list[str] = []
     if "just" in pins and _rust_just(ctx):
         problems.append("just is pinned twice: in mise.toml and as the rust-just dev dependency; keep one")
@@ -228,14 +191,12 @@ def _example(needed: dict[str, str]) -> str:
 
 
 def _installs_locked(ctx: Context) -> bool:
-    """Whether a recipe of the gate's file installs the lock (any name: `bootstrap` often means onboarding already)."""
     gate = gate_graph.load(ctx)
     return gate is not None and "mise install --locked" in gate.text
 
 
 @check("stack.tool-pins", "every tool the repo runs is pinned exactly in mise.toml and locked in mise.lock", layer="stack")
 def tool_pins(ctx: Context) -> Finding:
-    """Read mise.toml and mise.lock against the tools the repo's files say it runs; no network."""
     wanted_tools = needed(ctx)
     if not wanted_tools:
         return not_applicable("the repo runs no tool blueprint pins (uv, just, prek, bd, rg, ast-grep, godot)")
@@ -283,7 +244,6 @@ def tool_pins(ctx: Context) -> Finding:
     layer="stack",
 )
 def agent_cli_pins(ctx: Context) -> Finding:
-    """Read mise.toml for a pinned tool `tools.toml` lists as self-updating; no network. The pin enforces it (ADR 0018)."""
     if ctx.read(_MISE) is None:
         return not_applicable("no mise.toml")
     known = agent_clis()
@@ -303,15 +263,12 @@ def agent_cli_pins(ctx: Context) -> Finding:
     layer="stack",
 )
 def tools_installed(ctx: Context) -> Finding:
-    """Ask each pinned tool its version through PATH, the way the gate will find it."""
     pins = {t: v for t, (_, v) in _pins(ctx).items() if t in VERSION_ARGV}
     uv_drift = _rust_just_drift(ctx) if _rust_just(ctx) else None
     if not pins and uv_drift is None:
         return not_applicable("mise.toml pins no tool blueprint knows how to ask for its version")
     drift, untrusted = _probe(ctx, pins)
     if untrusted:
-        # One untrusted config makes every mise-managed probe refuse the same way, so any not-installed
-        # diagnoses beside it are the same cause misread (live run #6: three wrong remediations).
         return failing(
             f"this machine's mise refuses the repo's config: {'; '.join(untrusted)}",
             "run `mise trust` in the repo (it runs the config: an owner's yes), then re-run the audit",
@@ -329,7 +286,6 @@ def tools_installed(ctx: Context) -> Finding:
 
 
 def _probe(ctx: Context, pins: dict[str, str]) -> tuple[list[str], list[str]]:
-    """(drift, untrusted): what each pinned tool says against its pin, and the probes a mise shim refused over trust."""
     minimum = _just_minimum(ctx)
     drift: list[str] = []
     untrusted: list[str] = []
@@ -338,8 +294,6 @@ def _probe(ctx: Context, pins: dict[str, str]) -> tuple[list[str], list[str]]:
         if done is None:
             drift.append(f"{tool} is not installed")
             continue
-        # A mise shim over an untrusted mise.toml refuses before the tool runs; that is a trust problem,
-        # not a missing install, and its error text may carry numbers (a mise version) that are not the tool's.
         if done.returncode != 0 and (complaint := _trust_complaint(done.stderr)) is not None:
             untrusted.append(f"{tool}: {complaint}")
             continue
@@ -357,7 +311,6 @@ def _probe(ctx: Context, pins: dict[str, str]) -> tuple[list[str], list[str]]:
 
 
 def _rust_just_drift(ctx: Context) -> Finding | None:
-    """The rust-just copy (uv's pin, not mise's) older than the justfile's minimum-version: None when it meets it or nothing says."""
     minimum = _just_minimum(ctx)
     done = ctx.run(gate_graph.just_command(ctx), "--version", timeout=30) if minimum is not None else None
     said = versions.printed_release(done.stdout) if done is not None and done.returncode == 0 else None
@@ -370,14 +323,12 @@ def _rust_just_drift(ctx: Context) -> Finding | None:
 
 
 def _just_minimum(ctx: Context) -> str | None:
-    """The `set minimum-version` the rendered gate declares: the one source `tools-installed` holds just to."""
     gate = gate_graph.load(ctx)
     found = gate_graph.MINIMUM_VERSION.search(gate.text) if gate is not None else None
     return found.group(1) if found else None
 
 
 def _trust_complaint(stderr: str) -> str | None:
-    """The stderr line saying a mise shim refused over an untrusted config, or None when stderr says something else."""
     if "mise" not in stderr.lower():
         return None
     return next((line.strip() for line in stderr.splitlines() if "not trusted" in line.lower()), None)

@@ -1,5 +1,3 @@
-"""URL userinfo is removed from diagnostics without masking ordinary hosts and paths."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,8 +1,3 @@
-"""The holder record carries a start token, so a reused pid does not look like the holder (shelf-tyld.1).
-
-Old lock files (bare pid, JSON without ``start``) keep parsing; the bytes written for the other keys do not change.
-"""
-
 from __future__ import annotations
 
 import fcntl
@@ -19,7 +14,6 @@ if TYPE_CHECKING:
 
 
 def _held_elsewhere(path: Path, body: bytes) -> int:
-    """A second descriptor holds the flock (it conflicts even in-process) over a record we wrote."""
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
     os.write(fd, body)
@@ -43,14 +37,13 @@ def test_an_old_record_without_a_start_token_still_parses(tmp_path: Path) -> Non
     parsed = holder(path)
     assert parsed is not None
     assert (parsed.pid, parsed.created, parsed.label, parsed.start) == (7, 1.5, "old", None)
-    path.write_text("42", encoding="utf-8")  # v0.1 bare pid
+    path.write_text("42", encoding="utf-8")
     bare = holder(path)
     assert bare is not None
     assert (bare.pid, bare.start) == (42, None)
 
 
 def test_a_live_pid_with_another_start_token_is_a_gone_holder(tmp_path: Path) -> None:
-    """Pid reuse: the recorded pid is alive, but it began at another time, so it is not the holder."""
     if stream_proc.proc_start(os.getpid()) is None:
         pytest.skip("no process table on this OS")
     path = tmp_path / "reused.lock"

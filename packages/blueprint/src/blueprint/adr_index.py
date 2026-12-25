@@ -1,13 +1,3 @@
-"""The opt-in ADR index: `docs/adr/INDEX.md`, generated from the ADR files' frontmatter by `blueprint gate render`.
-
-Not a best practice every repo owes: a repo switches it on with `adr-index = true` under `[tool.blueprint.gate]`. On, `render` writes the
-index and `render --check` (a part of the gate's `blueprint` step) fails on a missing or stale one; off, nothing here runs.
-
-An ADR is one file per decision, frontmatter on top, `## History` below. Frontmatter read here: `id`, `title`, `statement`, `concerns`,
-`status` (proposed/accepted/superseded/rejected), `superseded_by` (the successor's id), `amends` (ids this one changes in part).
-The index lists accepted decisions grouped by their first concern, then proposed ones.
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,29 +23,23 @@ the file holds the reasons, the rejected options and the history.
 
 @dataclass(frozen=True)
 class Adr:
-    """One ADR file's frontmatter, as written."""
-
     name: str
     fields: dict[str, str]
 
     @property
     def number(self) -> str:
-        """The NNNN of the file name."""
         return self.name[:4]
 
     @property
     def concerns(self) -> list[str]:
-        """The `concerns: [a, b]` list."""
         return _items(self.fields.get("concerns", ""))
 
     @property
     def superseded_by(self) -> str:
-        """The successor's id, or empty."""
         return self.fields.get("superseded_by", "").strip("[] ")
 
     @property
     def amends(self) -> list[str]:
-        """The ids this ADR amends: `amends: 0001` or `amends: [0001, 0002]`."""
         return _items(self.fields.get("amends", ""))
 
 
@@ -64,7 +48,6 @@ def _items(value: str) -> list[str]:
 
 
 def files(repo: Path) -> list[Path]:
-    """The ADR files in the repo's folder, by name; the index and a README are not ADRs."""
     folder = repo / FOLDER
     if not folder.is_dir():
         return []
@@ -72,8 +55,7 @@ def files(repo: Path) -> list[Path]:
 
 
 def parse(path: Path) -> Adr | None:
-    """The frontmatter of `path`; None when the file does not open with a `---` block."""
-    text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: parse: matched for values, never stored or hashed
+    text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: parse
     if not text.startswith("---\n") or "\n---" not in text[4:]:
         return None
     fields = {}
@@ -85,12 +67,10 @@ def parse(path: Path) -> Adr | None:
 
 
 def parse_all(repo: Path) -> list[Adr]:
-    """Every ADR of the repo that has frontmatter."""
     return [a for a in (parse(p) for p in files(repo)) if a is not None]
 
 
 def index(repo: Path) -> str:
-    """The INDEX.md text: accepted decisions grouped by their first concern, then proposed ones."""
     groups: dict[str, list[str]] = {}
     proposed: list[str] = []
     for found in parse_all(repo):
@@ -110,7 +90,6 @@ def index(repo: Path) -> str:
 
 
 def problems(repo: Path) -> list[str]:
-    """What the links between ADRs get wrong: a successor or an amended ADR that does not exist, a superseded ADR with no successor."""
     known = {m.group(1) for p in files(repo) if (m := _FILE.match(p.name))}
     out: list[str] = []
     for found in parse_all(repo):

@@ -1,5 +1,3 @@
-"""A parent holding more descriptors than FD_SETSIZE (1024) still spawns and reads (select.select raised ValueError there)."""
-
 from __future__ import annotations
 
 import os

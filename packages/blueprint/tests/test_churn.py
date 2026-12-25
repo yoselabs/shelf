@@ -1,5 +1,3 @@
-"""Churn: a report is rewritten only when a verdict changes; an expiring override is named; one converge batch per run."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -50,8 +48,8 @@ def test_a_rerun_with_the_same_verdicts_does_not_touch_the_report(repo: Repo, sc
     _write(repo, date(2026, 11, 1))
     path = repo.root / ".config/blueprint/reports/scratch.md"
     first = path.read_text()
-    state["evidence"] = "two"  # the same verdict, other words
-    _write(repo, date(2026, 11, 2))  # another day
+    state["evidence"] = "two"
+    _write(repo, date(2026, 11, 2))
     assert path.read_text() == first
 
 

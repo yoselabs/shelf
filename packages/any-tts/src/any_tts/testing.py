@@ -1,5 +1,3 @@
-"""Scripted speech engines for a consumer's own tests; no model, no process."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -13,12 +11,6 @@ if TYPE_CHECKING:
 
 
 class FakeSynthesizer:
-    """Returns the scripted clips for a text, in order (the last one repeats); records every call as (text, seed).
-
-    `script` maps a text to its clips; a text not in it gets `default`. `on_call` runs before each answer, for a test
-    that checks the order of events.
-    """
-
     def __init__(
         self,
         script: dict[str, Sequence[Clip]] | None = None,
@@ -32,7 +24,7 @@ class FakeSynthesizer:
         self._on_call = on_call
         self.calls: list[tuple[str, int | None]] = []
 
-    def synthesize(self, text: str, ref: Reference, *, seed: int | None) -> Clip:  # noqa: ARG002  scripted, ignores the reference
+    def synthesize(self, text: str, ref: Reference, *, seed: int | None) -> Clip:  # noqa: ARG002
         index = sum(1 for t, _ in self.calls if t == text)
         self.calls.append((text, seed))
         if self._on_call is not None:

@@ -1,5 +1,3 @@
-"""SQLite-on-disk lifecycle and transaction primitives; application SQL stays yours."""
-
 from sqlite_store.cas import SqlValue, cas_update
 from sqlite_store.connection import StoreConnection, StoreUnavailable
 from sqlite_store.connections import SharedConnections

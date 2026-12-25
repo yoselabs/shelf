@@ -1,5 +1,3 @@
-"""A scenario tagged ``@real_only`` names a gap of FakeRepo (the feature says which); it runs on the real git only."""
-
 from __future__ import annotations
 
 import subprocess
@@ -29,9 +27,6 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def git_process(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[Callable[..., subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]]], None]:
-    """Install a fake git child for both runners: the repo runner (``stream_proc.capture``) and the path API
-    (``subprocess.run``). The fake gets ``(argv, env=, timeout=, input=)`` and returns a ``CompletedProcess`` (text or
-    bytes) or raises ``subprocess.TimeoutExpired``."""
 
     def install(process: Callable[..., subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]]) -> None:
         def capture(argv: Iterable[str], *, env: object = None, timeout: float, input: object = None, **_: object) -> Captured:  # noqa: A002

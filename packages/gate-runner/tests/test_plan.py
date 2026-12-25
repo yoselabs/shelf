@@ -1,5 +1,3 @@
-"""Sizing a test run to its work: few tests run in one process, many spread over workers the box can afford."""
-
 from __future__ import annotations
 
 import os
@@ -14,13 +12,13 @@ from stream_proc.capture import Captured
     [
         (0, 8, 16, 1),
         (1, 8, 16, 1),
-        (150, 8, 16, 1),  # a small selection costs more to spread than to run
+        (150, 8, 16, 1),
         (151, 8, 16, 2),
         (400, 8, 16, 3),
-        (5000, 14, 64, 8),  # the default cap: 8 workers, the lease holds one test run per box (shelf-a2kg)
+        (5000, 14, 64, 8),
         (5000, 8, 16, 8),
-        (5000, 2, 16, 2),  # never more workers than cores
-        (5000, 8, 1.5, 3),  # nor more than the memory feeds (0.5 GB each)
+        (5000, 2, 16, 2),
+        (5000, 8, 1.5, 3),
         (5000, 8, 0.4, 1),
     ],
 )
@@ -42,7 +40,6 @@ def test_a_selection_over_half_of_everything_is_too_wide(selected: int, total: i
 
 
 def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(monkeypatch: pytest.MonkeyPatch) -> None:
-    # macOS has no SC_AVPHYS_PAGES; every gate run there died in detect() before this.
     vm_stat = "Pages free: 100.\nPages inactive: 50.\nPages speculative: 10.\nPages active: 999999.\n"
     monkeypatch.setattr(os, "sysconf_names", {"SC_PAGE_SIZE": 0})
     monkeypatch.setattr(os, "sysconf", lambda name: 16384)
@@ -54,7 +51,7 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
     ("tests", "cpus", "ram", "size", "held"),
     [
         (5000, 14, 64, 8, "cap"),
-        (5000, 14, 1.5, 3, "ram"),  # a busy Mac: little free memory sizes the pool, not the cores (shelf-r3xj)
+        (5000, 14, 1.5, 3, "ram"),
         (5000, 4, 64, 4, "cpus"),
         (200, 14, 64, 2, "tests"),
     ],

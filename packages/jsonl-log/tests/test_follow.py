@@ -1,5 +1,3 @@
-"""jsonl_log.follow: the inode-aware cursor, byte-bounded reads, replacement and truncation."""
-
 from __future__ import annotations
 
 import io
@@ -56,7 +54,7 @@ def test_a_missing_file_is_unavailable_keeps_the_cursor_and_creates_nothing(tmp_
     assert (page.available, page.cursor, page.entries) == (False, START, ())
     assert not path.exists()
     _write(path, 1)
-    assert _n(follow(path, page.cursor, decode_object, max_bytes=100)) == [1]  # START adopts the file that appears
+    assert _n(follow(path, page.cursor, decode_object, max_bytes=100)) == [1]
 
 
 def test_a_replaced_file_answers_replaced_with_its_fresh_tail(tmp_path: Path) -> None:
@@ -154,7 +152,7 @@ def test_last_matching_scans_newest_first_across_chunks(tmp_path: Path) -> None:
     path.write_bytes(b'{"k": "run", "n": 1}\n' + b'{"k": "msg", "pad": "' + b"p" * 200_000 + b'"}\n{"k": "msg"}\n{"k": "run", "n"')
     found = last_matching(path, decode_object, lambda d: d["k"] == "run", max_bytes=1 << 20)
     assert found is not None
-    assert found.data["n"] == 1  # the torn last line is not a record
+    assert found.data["n"] == 1
     assert last_matching(path, decode_object, lambda d: d["k"] == "none", max_bytes=1 << 20) is None
     assert last_matching(tmp_path / "missing", decode_object, lambda _d: True, max_bytes=9) is None
 
@@ -180,7 +178,6 @@ def test_any_decoder_follows(tmp_path: Path) -> None:
 @settings(derandomize=True, max_examples=200, deadline=None)
 @given(data=st.binary(max_size=400), offset=st.integers(0, 450), cap=st.integers(1, 200), n=st.integers(0, 8))
 def test_read_window_and_tail_of_return_for_any_bytes_and_stay_inside_their_bounds(data: bytes, offset: int, cap: int, n: int) -> None:
-    """The property for read_window and tail_of: they return, entries are whole lines, and the cursor is past a whole line only."""
     with io.BytesIO(data) as handle:
         offset = min(offset, len(data))
         entries, cursor = read_window(handle, offset, bytes, cap)

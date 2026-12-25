@@ -25,7 +25,6 @@ HERE = Path(__file__).parent
 CORPUS = HERE / "corpus" / "html"
 DOCX = HERE / "corpus" / "docx"
 
-# page -> (MUST: main-content phrases the answer needs, JUNK: chrome phrases that should not be there)
 ANCHORS: dict[str, tuple[list[str], list[str]]] = {
     "wikipedia_article": (
         ["lightweight markup language", "John Gruber", "Aaron Swartz", "CommonMark", "GitHub Flavored Markdown", "Setext"],
@@ -79,9 +78,7 @@ ANCHORS: dict[str, tuple[list[str], list[str]]] = {
 
 
 def _read(path: Path) -> str:
-    return path.read_text(
-        encoding="utf-8", errors="replace"
-    )  # lossy-ok: input: scraped web pages of unknown charset, read for measurement only
+    return path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: input
 
 
 def _norm(s: str) -> str:
@@ -125,7 +122,7 @@ def _traf_comments(html: str) -> str:
 def _readability(html: str) -> str:
     import importlib
 
-    document = importlib.import_module("readability").Document  # isolated install, not a declared dependency
+    document = importlib.import_module("readability").Document
     return _h2t(document(html).summary(html_partial=True))
 
 
@@ -152,7 +149,7 @@ def _struct(md: str) -> dict[str, int]:
 
 def q1(out: Path | None) -> str:
     rows = ["| page | extractor | chars | recall | junk | secs | missed |", "|---|---|---:|---:|---:|---:|---|"]
-    totals: dict[str, list[float]] = {k: [0, 0, 0, 0, 0] for k in EXTRACTORS}  # must hit, must total, junk hit, junk total, secs
+    totals: dict[str, list[float]] = {k: [0, 0, 0, 0, 0] for k in EXTRACTORS}
     notes: list[str] = []
     for page, (must, junk) in ANCHORS.items():
         html = _read(CORPUS / f"{page}.html")
@@ -185,7 +182,6 @@ def q1(out: Path | None) -> str:
 
 
 def _fragments() -> dict[str, str]:
-    """Clean article fragments: the main-content element of real pages, no site chrome."""
     from bs4 import BeautifulSoup
 
     cuts = {

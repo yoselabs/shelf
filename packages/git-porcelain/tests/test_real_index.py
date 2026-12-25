@@ -1,5 +1,3 @@
-"""A hook's bound index supplies both its changed paths and its staged tree, across directory changes."""
-
 from __future__ import annotations
 
 import os
@@ -199,7 +197,6 @@ def test_git_runs_pre_commit_at_root_with_the_relative_alternate_index(repo: Rea
     )
     assert done.returncode == 1
     assert (root / "hook-cwd").read_text().strip() == str(root)
-    # Replay the exact environment and working directory observed by the real hook.
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(root)
         index = repo.index_from_env({"GIT_INDEX_FILE": (root / "hook-index").read_text()})

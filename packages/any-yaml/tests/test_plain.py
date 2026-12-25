@@ -1,5 +1,3 @@
-"""Plain YAML values and structural refusal paths through the public API."""
-
 from __future__ import annotations
 
 from datetime import date

@@ -1,5 +1,3 @@
-"""The supervisor state machine, on a fake child, a scripted probe and a hand-driven clock."""
-
 from __future__ import annotations
 
 import itertools
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 
 class FakeProc:
-    """A stand-in child: ``poll()`` is None while alive, else the exit code."""
-
     def __init__(self, *, alive: bool = True, exit_code: int = 0, stuck: bool = False) -> None:
         self.alive = alive
         self.exit_code = exit_code
@@ -44,8 +40,6 @@ class FakeProc:
 
 
 class ScriptedProbe:
-    """Returns queued verdicts in order, repeating the last one."""
-
     def __init__(self, *health: Health) -> None:
         self._queue = list(health)
 
@@ -379,7 +373,7 @@ def test_idle_is_not_supervised() -> None:
 
 def test_log_rotates_so_each_run_starts_clean(tmp_path: Path) -> None:
     log = tmp_path / "child.log"
-    rotate_log(log)  # nothing yet: a no-op
+    rotate_log(log)
     assert not log.exists()
     log.write_text("run A\n")
     rotate_log(log)

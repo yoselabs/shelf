@@ -1,5 +1,3 @@
-"""The package can be vendored: stdlib only, and no consumer app is imported."""
-
 from __future__ import annotations
 
 import ast

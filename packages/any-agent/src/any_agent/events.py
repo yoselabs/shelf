@@ -1,7 +1,3 @@
-"""HarnessEvent: what a harness's parser says happened, one record per fact. In memory only (never written to disk): each harness's
-`parse_line` turns one line of its output into zero or more of these, once, and the supervisor, the live sink and the classifier all read
-the same records."""
-
 from any_agent._json import Json, record
 from any_agent.context import ContextUsage
 from any_agent.tool_call import tool_name
@@ -17,7 +13,7 @@ class Cmd:
     id: str | None
     text: str
     cwd: str | None = None
-    prov: bool = False  # provisional: derived from a log line before the harness reported the call (closed by the next CmdEnd of its id)
+    prov: bool = False
 
 
 @record
@@ -26,7 +22,7 @@ class CmdEnd:
     text: str
     exit: int | None
     out: str | None = None
-    secs: float | None = None  # when the harness measured it; else the sink times it
+    secs: float | None = None
 
 
 @record
@@ -65,7 +61,7 @@ class ToolEnd:
 @record
 class Msg:
     text: str
-    final: bool = True  # this message ends the turn (false: the worker goes on, e.g. text before a tool call)
+    final: bool = True
 
 
 @record
@@ -80,7 +76,7 @@ class Tokens:
     out: int | None
     context: ContextUsage | None = None
     cache_write: int | None = None
-    reasoning: int | None = None  # reasoning output tokens, when the harness reports them apart; None = not reported
+    reasoning: int | None = None
 
 
 @record
@@ -97,7 +93,7 @@ class Stall:
 class HarnessError:
     text: str
     http_status: int | None = None
-    kind: str = "error"  # "error" (a failure) or "transient" (the harness is retrying by itself)
+    kind: str = "error"
 
 
 @record
@@ -121,9 +117,7 @@ class RateLimit:
 class Denied:
     tool: str
     input: dict[str, Json]
-    # "policy" (a reviewer or classifier refused: the owner decides) or "sandbox_limit" (the sandbox blocked a system resource: noise)
     kind: str = "policy"
-    # why, in the refuser's words or ours; empty when the harness gave none
     reason: str = ""
 
 

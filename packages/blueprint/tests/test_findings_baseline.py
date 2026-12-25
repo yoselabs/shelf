@@ -1,8 +1,3 @@
-"""The frozen findings (`.config/rule-floor.json`): what a repo already had when it took the floor, per (rule, file), and only falling.
-
-The gate's own steps judge it; a warning a tool prints fails the step.
-"""
-
 from __future__ import annotations
 
 import json
@@ -120,7 +115,6 @@ def test_a_warning_a_tool_prints_fails_the_step(repo: Repo) -> None:
 
 
 def test_a_child_ignore_adds_to_the_parents(repo: Repo) -> None:
-    """The defect of shelf-qoh5.11: ruff adds a child's `ignore` to its parent's; only `select` resets."""
     repo.write("base.toml", '[lint]\nselect = ["ALL"]\nignore = ["B"]\n')
     repo.write("pyproject.toml", '[tool.ruff]\nextend = "base.toml"\n[tool.ruff.lint]\nignore = ["E501"]\n')
     repo.write("a.py", "")

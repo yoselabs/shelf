@@ -1,5 +1,3 @@
-"""The clean-clone audit announces a long stage while it runs (shelf-nbmm.30)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -17,7 +15,6 @@ if TYPE_CHECKING:
 
 
 def test_clean_clone_announces_long_stage_before_it_finishes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # shelf-nbmm.30: exercise the heartbeat without sleeping or starting a subprocess.
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)})
     clock = [0.0]
     messages: list[str] = []
@@ -108,7 +105,6 @@ def test_real_heartbeat_prints_and_stops_on_event(monkeypatch: pytest.MonkeyPatc
     monitor.start()
     try:
         assert printed.wait(2)
-        # A second notice proves a failed write did not kill the heartbeat.
         printed.clear()
         assert printed.wait(2)
     finally:

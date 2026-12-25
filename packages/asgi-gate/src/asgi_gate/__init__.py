@@ -1,26 +1,3 @@
-"""ASGI gates in front of an app: a header token, the Host the request was addressed to, or a page from elsewhere.
-
-Two ways to know a token sit behind the one gate:
-
-- :class:`StaticTokenGate` — a static secret, compared in constant time; :func:`stable_token`
-  mints it once to a ``0600`` file and reuses it, so a client recipe survives a restart.
-- :class:`LeaseTokenGate` — a :class:`LeaseSet` of minted tokens, resolved on every request:
-  no TTL, and a revoke fails the very next call.
-
-- :class:`HostGate` — only a request addressed to an allowed ``Host`` (port included) is
-  answered, which stops DNS rebinding on a loopback server; :func:`local_hosts` builds the set.
-
-- :class:`BrowserGuard` — the whole browser-page rule for a server on a port a browser can reach: a
-  Host that is no name of this server (``421``), an Origin that is not its own (``403``) and a
-  ``Sec-Fetch-Site: cross-site`` request (``403``, except a top-level ``GET`` navigation to configured pages).
-
-- :class:`ResponseOnceMiddleware` — a request is answered once: the second response an MCP SDK sends after its
-  ``202`` already went out (and the closed-stream error after it) is dropped instead of logged as a traceback.
-
-Missing or refused token → ``401``, refused host → ``403``, each with a JSON body. Non-HTTP scopes (``lifespan``,
-``websocket``) pass straight through so the wrapped app's own lifecycle still runs.
-"""
-
 from __future__ import annotations
 
 import json
@@ -49,8 +26,6 @@ async def _reply(send: Send, status: int, body: bytes) -> None:
 
 
 class TokenGate:
-    """ASGI middleware: pass an HTTP request only when its ``header`` token ``accepts``."""
-
     def __init__(
         self, app: ASGIApp, *, header: str, accepts: Callable[[str], bool], deny_message: str = "missing or invalid token"
     ) -> None:
@@ -84,8 +59,6 @@ class TokenGate:
 
 
 class StaticTokenGate(TokenGate):
-    """A :class:`TokenGate` over one static secret, compared in constant time."""
-
     def __init__(self, app: ASGIApp, token: str, *, header: str, deny_message: str = "missing or invalid token") -> None:
         if not token:
             msg = "a static token gate needs a non-empty token"
@@ -94,27 +67,18 @@ class StaticTokenGate(TokenGate):
 
 
 class LeaseSet(Generic[_P]):
-    """An in-memory ``token -> holder`` set with mint / revoke / resolve. Never serialized."""
-
     def __init__(self) -> None:
         self._leases: dict[str, _P] = {}
 
     def mint(self, holder: _P) -> str:
-        """A fresh unguessable token (``secrets.token_urlsafe(32)``) that resolves to ``holder``."""
         token = secrets.token_urlsafe(_TOKEN_BYTES)
         self._leases[token] = holder
         return token
 
     def revoke(self, token: str) -> None:
-        """Drop ``token`` (idempotent). Effective on the next request."""
         self._leases.pop(token, None)
 
     def resolve(self, token: str) -> _P | None:
-        """The holder of ``token``, or ``None`` when unknown or revoked.
-
-        A constant-time scan, not ``dict.get``: a dict lookup short-circuits on the first
-        differing byte, so its timing leaks a prefix. The set is small (one per live lease).
-        """
         found: _P | None = None
         for known, holder in self._leases.items():
             if secrets.compare_digest(known, token):
@@ -126,24 +90,15 @@ class LeaseSet(Generic[_P]):
 
 
 class Resolver(Protocol):
-    """Anything that resolves a token to its holder, ``None`` when it is not live: a :class:`LeaseSet`."""
-
     def resolve(self, token: str, /) -> object | None: ...
 
 
 class LeaseTokenGate(TokenGate):
-    """A :class:`TokenGate` that passes a token only while ``leases`` resolves it."""
-
     def __init__(self, app: ASGIApp, leases: Resolver, *, header: str, deny_message: str = "missing or invalid lease token") -> None:
         super().__init__(app, header=header, accepts=lambda given: leases.resolve(given) is not None, deny_message=deny_message)
 
 
 class HostGate:
-    """ASGI middleware: pass an HTTP request only when its ``Host`` header is one of ``hosts`` (whole, port included).
-
-    A missing ``Host`` is refused. Refusal is ``403`` with ``{"error": <deny_message>}``. Non-HTTP scopes pass through.
-    """
-
     def __init__(self, app: ASGIApp, hosts: Iterable[str], *, deny_message: str = "forbidden_host") -> None:
         self._app = app
         self._hosts = frozenset(hosts)
@@ -167,23 +122,6 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 class BrowserGuard:
-    """ASGI middleware refusing a request that comes from a web page elsewhere; non-HTTP scopes pass through.
-
-    - ``Host`` must be loopback, the address the server is bound to (``scope["server"]``, never a
-      wildcard) or match a name in ``allowed_hosts`` (``fnmatch`` patterns, port ignored); else ``421``.
-    - ``Origin``, when a browser sends one, must be the request's own origin, loopback to loopback, or
-      ``https://`` plus a name in ``allowed_hosts`` (the page behind a TLS proxy: the server sees ``http``,
-      the browser sends its page's ``https`` origin); else ``403``.
-    - ``Sec-Fetch-Site: cross-site`` is refused, ``403``: a page on another site cannot even make the call
-      it cannot read the reply of. Exception: a ``GET``/``HEAD`` with ``Sec-Fetch-Mode: navigate`` (a
-      click on a link) to a path in ``link_paths``, under a prefix in ``link_prefixes``, or one that
-      ``link_match(path)`` accepts (for a route set no prefix can say, such as a single-page app's routes
-      but not its files). The Host rule still holds for it.
-
-    A caller that is not a browser sends whatever headers it likes: this stops pages, not programs; who may
-    reach the port at all is the bind and the network in front of it.
-    """
-
     def __init__(
         self,
         app: ASGIApp,
@@ -234,7 +172,6 @@ class BrowserGuard:
         return normalized == _normalize_origin(request_origin)
 
     def _link_click(self, scope: Scope, headers: dict[str, str]) -> bool:
-        """A top-level ``GET``/``HEAD`` navigation to a configured page: what a link click sends, never a script's fetch."""
         path = str(scope.get("path", ""))
         return (
             scope.get("method") in _LINK_METHODS
@@ -258,7 +195,6 @@ async def _text(send: Send, status: int, body: bytes) -> None:
 
 
 def _host_name(host: str) -> str:
-    """The name in a ``Host`` value, lower-cased, without its port or brackets."""
     host = host.strip().lower()
     if host.startswith("["):
         end = host.find("]")
@@ -286,7 +222,6 @@ def _is_unspecified(host: str) -> bool:
 
 
 def _split(origin: str) -> tuple[SplitResult, int | None] | None:
-    """The parts of ``origin`` and its port; ``None`` when it does not parse."""
     try:
         parsed = urlsplit(origin)
         port = parsed.port
@@ -301,7 +236,6 @@ def _origin_host(origin: str) -> str:
 
 
 def _normalize_origin(origin: str) -> str:
-    """``scheme://host:port`` with the scheme's default port spelled out, lower-cased; anything else, lower-cased as is."""
     origin = origin.strip().rstrip("/")
     split = _split(origin)
     if split is None:
@@ -317,20 +251,18 @@ def _normalize_origin(origin: str) -> str:
 
 
 def local_hosts(host: IPv4Address | IPv6Address, port: int) -> frozenset[str]:
-    """The ``Host`` values a client of a server bound to ``host:port`` sends: ``127.0.0.1``, ``localhost`` and the literal."""
     authority = f"[{host}]" if isinstance(host, IPv6Address) else str(host)
     return frozenset({f"127.0.0.1:{port}", f"localhost:{port}", f"{authority}:{port}"})
 
 
 def stable_token(path: Path) -> str:
-    """The token stored at ``path``; minted into a new ``0600`` file when there is none."""
     if path.exists():
         existing = path.read_text(encoding="utf-8").strip()
         if existing:
             return existing
     token = secrets.token_urlsafe(_TOKEN_BYTES)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600, exist_ok=True)  # 0600 before the secret is written: never world-readable
+    path.touch(mode=0o600, exist_ok=True)
     path.chmod(0o600)
     path.write_text(token, encoding="utf-8")
     return token
@@ -340,19 +272,6 @@ _STREAM_CLOSED = "ClosedResourceError"
 
 
 class ResponseOnceMiddleware:
-    """Answer an HTTP request once: swallow what the MCP SDK does after its reply went out.
-
-    The SDK's streamable-HTTP transport answers a POST that carries a notification with ``202`` *first* and only then
-    hands the message to the session's reader. When the session ends in between (a client that sends
-    ``notifications/initialized`` and closes at once, as a health probe does), the hand-over raises
-    ``ClosedResourceError``; the SDK catches it and sends a ``500`` on top of the reply already out, so the server logs
-    ``Unexpected ASGI message 'http.response.start' sent, after response already completed`` with a traceback.
-
-    The client already has its ``202``; nothing is wrong. This drops the second response, and the closed-stream error
-    that follows it, only once the first response has gone out. A request with no response yet, and any other error,
-    pass through untouched. Non-HTTP scopes pass through.
-    """
-
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
 
@@ -368,11 +287,11 @@ class ResponseOnceMiddleware:
             nonlocal started, dropping
             if message["type"] == "http.response.start":
                 if started:
-                    dropping = True  # a second response: the first one is already out
+                    dropping = True
                     return
                 started = True
             elif dropping:
-                return  # the body of the dropped second response
+                return
             await send(message)
 
         try:

@@ -1,5 +1,3 @@
-"""The glossary term tables (check and extract) and the docs inventory check, through the public functions and the CLI."""
-
 from __future__ import annotations
 
 import contextlib

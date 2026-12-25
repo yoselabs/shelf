@@ -1,5 +1,3 @@
-"""A scalar where a manifest table belongs never crashes detection; the table reads as absent."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

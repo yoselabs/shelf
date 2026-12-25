@@ -1,9 +1,3 @@
-"""`just check` is blueprint's: a hand-written `check` recipe fails, and the Plan's fix swaps in the rendered gate.
-
-What a repo needs beyond the rendered gate is data: `[tool.blueprint.gate]` in pyproject.toml (paths, extra `steps`, generated files)
-or a `check-extra` recipe. No override excuses a hand-written `check`: it replaces the gate's guarantee, not one step of it.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,27 +14,24 @@ ID = "gate.check-managed"
 
 
 def _holders(repo_files: dict[str, str]) -> list[str]:
-    """The repo files (own justfile and what it imports) that declare a `check` recipe."""
     return [rel for rel, text in repo_files.items() if CHECK in declared_names(text)]
 
 
 def _block_bounds(lines: list[str], at: int) -> tuple[int, int]:
-    """The lines of the recipe whose header is `lines[at]`: its attribute and comment lines above, its indented body below."""
     start = at
     while start > 0 and lines[start - 1].lstrip().startswith(("[", "#")) and not lines[start - 1][:1].isspace():
         start -= 1
     end = at + 1
-    while end < len(lines) and lines[end - 1].endswith("\\"):  # a header continued on the next line
+    while end < len(lines) and lines[end - 1].endswith("\\"):
         end += 1
     while end < len(lines) and (not lines[end].strip() or lines[end][0].isspace()):
         end += 1
-    while end > at + 1 and not lines[end - 1].strip():  # the blank lines after the body stay
+    while end > at + 1 and not lines[end - 1].strip():
         end -= 1
     return start, end
 
 
 def without_check(text: str) -> str:
-    """`text` with every `check` recipe (its comment, attributes and body) removed."""
     lines = text.splitlines()
     while True:
         at = next((i for i, line in enumerate(lines) if line and not line[0].isspace() and CHECK in declared_names(line)), None)
@@ -54,7 +45,6 @@ def without_check(text: str) -> str:
 
 
 def _own_steps(ctx: Context) -> list[str]:
-    """The recipes the hand-written `check` runs that are the repo's own (the rendered gate has no recipe of that name)."""
     gate = gate_graph.load(ctx)
     if gate is None or CHECK not in gate.recipes:
         return []
@@ -66,7 +56,6 @@ def _own_steps(ctx: Context) -> list[str]:
 
 
 def check_managed(ctx: Context) -> Finding:
-    """The repo's own justfiles define no `check` recipe."""
     files = own_recipes.own_recipe_files(ctx.repo)
     if not files:
         return not_applicable("no justfile: gate.one-command reports the missing gate")
@@ -89,7 +78,6 @@ def check_managed(ctx: Context) -> Finding:
 
 
 def replacement(ctx: Context) -> tuple[dict[str, Callable[[str], str]], dict[str, str]] | None:
-    """`(edits, creates)` that swap the hand-written `check` for the rendered gate: write the parts, import them, drop the recipe."""
     files = own_recipes.own_recipe_files(ctx.repo)
     holders = _holders(files)
     if not holders:
@@ -110,7 +98,6 @@ def replacement(ctx: Context) -> tuple[dict[str, Callable[[str], str]], dict[str
 
 
 def _swap_edit(imports: dict[str, str] | None) -> Callable[[str], str]:
-    """The rewrite of one justfile: its `check` recipe dropped, and (the root only, `imports` given) the rendered parts imported."""
 
     def rewrite(old: str) -> str:
         text = without_check(old)
@@ -120,6 +107,5 @@ def _swap_edit(imports: dict[str, str] | None) -> Callable[[str], str]:
 
 
 def managed_check(ctx: Context) -> Fix | None:
-    """A hand-written `check`: the rendered parts are written and imported, the recipe is dropped (what it ran stays the owner's)."""
     swap = replacement(ctx)
     return None if swap is None else Fix(edits=swap[0], creates=swap[1])

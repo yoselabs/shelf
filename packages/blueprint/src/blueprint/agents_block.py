@@ -1,10 +1,3 @@
-"""The AGENTS.md managed block: rendered by `blueprint gate render` between its markers, compared by `render --check` (shelf-m9xf.1).
-
-On when AGENTS.md has the markers or the repo has docs/agents/. The text is the any-knowledge template `agents-md-block.md`, found
-through `template.templates_dir` (no import, ADR 0017), with one row per stack or framework doc the templates have. Outside the
-markers AGENTS.md is the repo's own and never touched.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -24,7 +17,6 @@ _ROW = "| [docs/agents/{n}.md](docs/agents/{n}.md) | before writing or changing 
 
 
 def on(repo: Path) -> bool:
-    """Whether the repo carries the block: AGENTS.md has the markers, or the repo has docs/agents/."""
     return BEGIN in read_agents(repo) or (repo / template.FOLDER).is_dir()
 
 
@@ -32,7 +24,6 @@ _MAX_AGENTS_BYTES = 1_048_576
 
 
 def read_agents(repo: Path) -> str:
-    """Read AGENTS.md, with missing content empty and unreadable or over-1-MiB content a typed refusal."""
     try:
         path = repo / FILE
         if path.stat().st_size > _MAX_AGENTS_BYTES:
@@ -48,8 +39,7 @@ def read_agents(repo: Path) -> str:
 
 
 def _doc_names(repo: Path, folder: Path) -> list[str]:
-    """The stack and framework docs this repo needs: a detected one whose name, or name before `-` (python-uv), has a template."""
-    profile = manifest_profile(repo, load_state(repo))  # stacks and frameworks only: no fact scan per call
+    profile = manifest_profile(repo, load_state(repo))
     subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
@@ -65,7 +55,6 @@ def _doc_names(repo: Path, folder: Path) -> list[str]:
 
 
 def read_template(folder: Path, name: str) -> str:
-    """Read a template or raise a named unavailable-template failure."""
     try:
         return (folder / name).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -75,7 +64,6 @@ def read_template(folder: Path, name: str) -> str:
 
 
 def block(repo: Path) -> str | None:
-    """The block as the templates render it for this repo, markers included; None when the templates are not installed."""
     folder = template.templates_dir()
     if folder is None:
         return None
@@ -87,19 +75,16 @@ def block(repo: Path) -> str | None:
 
 
 def region(text: str, begin: str, end: str) -> str | None:
-    """The region of `text` from `begin` to `end`, markers included, or None without both markers."""
     if begin not in text or end not in text:
         return None
     return text[text.index(begin) : text.index(end) + len(end)]
 
 
 def _current(text: str) -> str | None:
-    """The block in `text`, markers included, or None without both markers."""
     return region(text, BEGIN, END)
 
 
 def drift(repo: Path) -> list[str]:
-    """One line per difference between AGENTS.md and the rendered block; nothing when the repo does not carry it."""
     if not on(repo):
         return []
     rendered = block(repo)
@@ -115,7 +100,6 @@ def drift(repo: Path) -> list[str]:
 
 
 def write(repo: Path) -> list[str]:
-    """Write the block between the markers, or append it; return what changed."""
     if not on(repo) or (rendered := block(repo)) is None:
         return []
     path = repo / FILE

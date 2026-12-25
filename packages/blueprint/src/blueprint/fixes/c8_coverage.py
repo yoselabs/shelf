@@ -1,5 +1,3 @@
-"""The fix of row `stack.node.coverage`: a node project whose tests are a script with no coverage tool gets c8 around the script."""
-
 from __future__ import annotations
 
 import json
@@ -16,7 +14,6 @@ _C8_ADD = ["pnpm", "add", "-D", "-E", "c8"]
 
 
 def c8_for_a_test_script(ctx: Context) -> Fix | None:
-    """A node project whose tests are a script with no coverage tool: c8 wraps the script and enforces a floor."""
     manifest = ctx.repo / "package.json"
     if not manifest.is_file():
         return None

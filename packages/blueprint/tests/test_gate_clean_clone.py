@@ -1,5 +1,3 @@
-"""The `gate.clean-clone` row: a fresh clone runs the gate, its stages, budget, LFS and hostile git config."""
-
 from __future__ import annotations
 
 import itertools
@@ -26,17 +24,15 @@ _RED_LINT = "FAIL lint (exit 1) 3s | `just lint` prints it again\ngate FAIL: lin
 
 
 def _recording_tool(repo: Repo, name: str) -> None:
-    """A fake tool that appends its arguments to calls.log and succeeds."""
     log = repo.bin_dir / "calls.log"
     (repo.bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{log}"\nexit 0\n')
     (repo.bin_dir / name).chmod(0o755)
 
 
 def _hostile_git(repo: Repo, tmp_path: Path) -> None:
-    """The machine's own git config: every commit signed by a signer that refuses, and global hooks that fail."""
     hooks = tmp_path / "global-hooks"
     hooks.mkdir()
-    for hook in ("pre-commit", "post-checkout"):  # a failing post-checkout fails `git clone` itself
+    for hook in ("pre-commit", "post-checkout"):
         (hooks / hook).write_text("#!/bin/sh\necho 'global hook says no' >&2\nexit 1\n")
         (hooks / hook).chmod(0o755)
     config = tmp_path / "gitconfig"
@@ -55,7 +51,6 @@ def _lfs_gate_repo(repo: Repo, lfs_script: str | None) -> None:
 
 
 def _runaway_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A clock that counts a second a call, so a real sub-second gate reads as over any budget."""
     ticks = itertools.count(step=1000)
     monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: float(next(ticks))))
 
@@ -109,7 +104,6 @@ def test_clean_clone_reports_ordered_stage_timings(
     verdict: Verdict,
     prefix: str,
 ) -> None:
-    # shelf-nbmm.30: a long bootstrap or failed gate must identify where the clone spent its budget.
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=budget))
     if lfs:
         (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
@@ -142,7 +136,7 @@ def test_clean_clone_reports_ordered_stage_timings(
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
         if stage == failed and timed_out:
-            self.timeouts.append((argv, timeout))  # what the real run_fresh records when the child outlives its limit
+            self.timeouts.append((argv, timeout))
             return None
         return subprocess.CompletedProcess(argv, int(stage == failed), _RED_LINT, "")
 
@@ -153,7 +147,6 @@ def test_clean_clone_reports_ordered_stage_timings(
     finding = gate_clone.clean_clone(ctx)
     assert finding.verdict is verdict
     assert finding.evidence.startswith(prefix)
-    # Retries belong to the same bootstrap stage; stages that never started are absent.
     ordered = [stage for stage in durations if lfs or stage != "lfs"]
     if failed:
         ordered = ordered[: ordered.index(failed) + 1]
@@ -168,7 +161,6 @@ def test_clean_clone_reports_ordered_stage_timings(
 
 @pytest.mark.parametrize("clone_seconds", [2, 3000])
 def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone_seconds: int) -> None:
-    # shelf-nbmm.30: slow cloning and LFS are evidence, without changing recorded budget semantics.
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=7))
     (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
     clock = [0.0]
@@ -219,7 +211,6 @@ def test_clean_clone_over_budget_without_a_load_reading_still_fails_and_says_so(
 
 
 def test_clean_clone_never_passes_on_an_uncommitted_file_and_names_it(repo: Repo) -> None:
-    # HEAD fails, the working tree passes: the row says what to commit (a consumer, shelf-83g), and never passes on it.
     repo.write("justfile", "check:\n\ttest -f generated.txt\n")
     repo.commit()
     repo.write("generated.txt", "only on this machine")
@@ -235,12 +226,11 @@ def test_clean_clone_still_fails_when_the_working_tree_fails_too(repo: Repo) -> 
     repo.write("notes.txt", "x")
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
     assert verdict is Verdict.FAILING
-    assert "second pass, a different tree (working tree snapshot" in evidence  # the second pass is told when it fails too
+    assert "second pass, a different tree (working tree snapshot" in evidence
     assert "working tree snapshot stages:" in evidence
 
 
 def test_clean_clone_evidence_is_the_cause_not_the_runners_own_trailer(repo: Repo) -> None:
-    # a consumer: the runner's "recipe `check` failed" trailer said nothing; the cause was the line printed before it.
     repo.write("justfile", "check:\n\t@echo 'cannot read missing-config.toml' >&2\n\t@exit 3\n")
     repo.commit()
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
@@ -256,7 +246,6 @@ def test_clean_clone_evidence_names_the_command_that_failed(repo: Repo) -> None:
 
 
 def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> None:
-    # a consumer (shelf-45k, shelf-8q7): an untrusted mise.toml and a clone with no bd database failed every fresh clone.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
     repo.write(".beads/config.yaml", "")
@@ -270,7 +259,6 @@ def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> N
 
 
 def test_clean_clone_installs_the_node_packages_the_way_the_repo_does_before_the_gate(repo: Repo) -> None:
-    # a consumer: the fresh snapshot had no `pnpm install`, so a node module's steps failed on missing packages.
     repo.write("justfile", "check:\n\ttest -f calls.log || true\n")
     repo.write("ui/pnpm-lock.yaml", "lock\n")
     repo.write(".config/blueprint.toml", '[settings]\nclean-clone-seconds = 60\n\n[[module]]\npath = "ui"\nstack = "node"\n')
@@ -296,7 +284,6 @@ def test_clean_clone_names_a_node_install_that_failed(repo: Repo) -> None:
 
 
 def test_clean_clone_trusts_only_its_own_throwaway_clone_never_the_owners_checkout(repo: Repo) -> None:
-    # shelf-nbmm.3: `mise trust` here trusts committed content copied to a temp dir; the owner's real checkout stays untrusted.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
@@ -336,7 +323,6 @@ def test_clean_clone_names_a_fresh_clone_step_that_failed(repo: Repo) -> None:
 
 
 def test_clean_clone_retries_bd_bootstrap_over_the_other_transport(repo: Repo) -> None:
-    # a consumer: its committed remote is https, the devbox has only an SSH key; CI is the reverse.
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "")
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
@@ -347,7 +333,6 @@ def test_clean_clone_retries_bd_bootstrap_over_the_other_transport(repo: Repo) -
 
 
 def test_clean_clone_does_not_count_a_dirty_submodule_as_uncommitted(repo: Repo, tmp_path: Path) -> None:
-    # a consumer: Unity's import rewrote materials inside a licensed submodule; that is not this repo's uncommitted work.
     vendor = tmp_path / "vendor"
     vendor.mkdir()
     for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
@@ -366,7 +351,6 @@ def test_clean_clone_does_not_count_a_dirty_submodule_as_uncommitted(repo: Repo,
 
 
 def test_clean_clone_is_not_failed_by_an_lfs_smudge_filter(repo: Repo, tmp_path: Path) -> None:
-    # a consumer: git ran the git-lfs shim as the smudge filter during clone and it errored; the clone skips smudge.
     repo.fake_tool(repo.bin_dir / "git-lfs", "")
     (repo.bin_dir / "git-lfs").write_text(
         '#!/bin/sh\n[ "$1" = pull ] || [ "$1" = version ] && exit 0\n[ -n "$GIT_LFS_SKIP_SMUDGE" ] && cat && exit 0\nexit 1\n'
@@ -427,7 +411,6 @@ def test_a_failing_clean_clone_is_not_mixed_with_unmerged_branches(repo: Repo) -
 
 
 def test_clean_clone_snapshot_survives_commit_signing_and_global_hooks(repo: Repo, tmp_path: Path) -> None:
-    # The snapshot is a throwaway one-commit repo: the owner's signing key or global hooks must not lose the "commit to verify".
     repo.write("justfile", "check:\n\ttest -f generated.txt\n")
     repo.commit()
     repo.write("generated.txt", "only on this machine")
@@ -438,7 +421,6 @@ def test_clean_clone_snapshot_survives_commit_signing_and_global_hooks(repo: Rep
 
 
 def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: Repo) -> None:
-    # BEADS_DIR (or any BD_*) from the shell points bd at another checkout's database: the clone must bootstrap its own.
     repo.write("justfile", "check:\n\tenv | grep -E '^(BD|BEADS)_' | sort >> \"$SEEN\" || true\n")
     repo.write(".beads/config.yaml", "")
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
@@ -452,8 +434,6 @@ def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: R
 
 
 def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path) -> None:
-    # Every trap of a real workstation at once (NixOS + an owner's dotfiles + another checkout's shell): signed commits, failing
-    # global hooks, BEADS_DIR and BD_* in the env, a HOME whose mise config pins `latest`. The verdict must be the repo's own.
     repo.write("justfile", "check:\n\ttest -f generated.txt\n")
     repo.write("mise.toml", '[tools]\nprek = "0.6.1"\n')
     repo.write(".beads/config.yaml", "")
@@ -479,7 +459,6 @@ def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path)
 
 
 def test_an_over_budget_clone_names_the_setting_and_twice_the_run(tmp_path: Path) -> None:
-    """2026-12-15: a stale 120 s budget on an 8-minute gate stayed a warning for days; the row names the setting and a value."""
     done = subprocess.CompletedProcess((), 0, "", "")
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={}, settings=SettingsConfig(clean_clone_seconds=60))
     finding = gate_clone._judge_clone(done, 207, 60, ctx)
@@ -494,7 +473,6 @@ def _judged(out: str, took: int, budget: int) -> Finding:
 
 
 def test_the_queue_wait_is_reported_and_not_charged_to_the_budget() -> None:
-    # shelf-nbmm.127: 536 s measured, most of it waiting behind other sessions' gates.
     found = _judged("gate: got the gate slot after 400.4s\ngate test: got a heavy slot after 80s\n", 536, 100)
     assert found.verdict is Verdict.PASSING
     assert found.evidence == "fresh-clone gate passed in 536s, of which queued 480s (budget 100s, queue excluded)"
@@ -516,7 +494,6 @@ def test_receipt_skipped_steps_name_the_run_warm() -> None:
 
 
 def _passes_by_tree(repo: Repo) -> list[str]:
-    """Each `just check` the row ran, as the tree it ran in: `head` (no generated.txt) or `working` (the uncommitted file)."""
     repo.write("justfile", 'check:\n\ttest -f generated.txt && echo working >> "$SEEN" || { echo head >> "$SEEN"; exit 1; }\n')
     repo.commit()
     repo.write("generated.txt", "only on this machine")
@@ -527,7 +504,6 @@ def _passes_by_tree(repo: Repo) -> list[str]:
 
 
 def test_clean_clone_checks_each_distinct_tree_once(repo: Repo) -> None:
-    # Two passes, two trees: committed HEAD, then the working tree with the uncommitted writes. Neither is redundant.
     assert _passes_by_tree(repo) == ["head", "working"]
 
 

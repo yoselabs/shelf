@@ -1,5 +1,3 @@
-"""gate_runner_python: a change selects its package, the packages depending on it, and the repo's own tests."""
-
 from __future__ import annotations
 
 import os
@@ -101,7 +99,6 @@ def test_an_onboarding_test_runs_alone_when_only_it_or_what_it_reads_changes(rep
     ],
 )
 def test_the_onboarding_tests_run_only_when_an_onboarding_input_changes(repo: Path, changed: list[str], runs_onboarding: bool) -> None:
-    # They build real consumer repos (8-14 s each, 2026-10-11); every other fitness test still runs on every change.
     _fitness_tests(repo)
     paths = affected.affected(repo, changed)
     fitness = [p for p in paths if p.startswith("tests")]
@@ -125,8 +122,6 @@ def test_a_change_selects_its_packages_and_their_dependents(repo: Path, changed:
     assert _pkgs(affected.affected(repo, changed)) == expected
 
 
-# --- the lock, read per package (ADR 0021, shelf-wctp): a release edits uv.lock, and that must not select every package ---
-
 PINS = {"base": "1", "middle": "1", "top": "1", "leaf": "1", "plug": "1"}
 ROOT_PYPROJECT = (
     '[tool.ruff]\nline-length = 100\n\n[dependency-groups]\ndev = ["pytest"]\n\n'
@@ -139,7 +134,6 @@ def _write_pins(repo: Path, pins: dict[str, str]) -> None:
 
 
 def pins_exporter(repo: Path, packages: list[str]) -> dict[str, str]:
-    """A stand-in for `uv export`: each package's answer is the pin its name has in this tree's uv.lock."""
     pins = dict(line.split("=") for line in (repo / "uv.lock").read_text().split())
     return {name: pins[name] for name in packages}
 
@@ -151,7 +145,6 @@ def _git(repo: Path, *args: str) -> None:
 
 @pytest.fixture
 def committed(repo: Path) -> Path:
-    """The workspace with a lock and a root pyproject, committed: the base a change is measured against."""
     _write_pins(repo, PINS)
     (repo / "pyproject.toml").write_text(ROOT_PYPROJECT)
     _git(repo, "init", "-q")
@@ -171,7 +164,6 @@ def test_a_lock_change_selects_only_the_packages_whose_resolved_set_changed_and_
 
 
 def test_a_lock_change_no_package_resolves_differently_selects_no_package(committed: Path) -> None:
-    # A release bumps a workspace member's own version in the lock; no package's installed third-party set changes.
     _write_pins(committed, dict(reversed(PINS.items())))
     assert _selected(committed, ["uv.lock"]) == set()
 
@@ -183,13 +175,11 @@ def test_a_root_pyproject_change_in_the_dependency_tables_is_read_like_the_lock(
 
 
 def test_a_root_pyproject_change_in_how_tests_run_selects_every_package(committed: Path) -> None:
-    # pytest options and coverage settings reach every suite; no export shows them.
     (committed / "pyproject.toml").write_text(ROOT_PYPROJECT.replace('addopts = "-q"', 'addopts = "-q -m not slow"'))
     assert _selected(committed, ["pyproject.toml"]) == set(PINS)
 
 
 def test_a_root_pyproject_change_no_test_can_see_selects_no_package(committed: Path) -> None:
-    # Lint, type and architecture settings, the list of test paths and the workspace edges: whole-repo gate steps read those, not a suite.
     edited = ROOT_PYPROJECT.replace("100", "88").replace('["packages/base/tests"]', '["packages/base/tests", "packages/leaf/tests"]')
     (committed / "pyproject.toml").write_text(
         edited + '[tool.importlinter]\nroot_package = "x"\n[tool.uv.sources]\nleaf = { workspace = true }\n'
@@ -264,17 +254,16 @@ def test_without_uv_the_lock_and_root_pyproject_stand_in_for_every_suites_key(co
 
 
 def test_a_selection_over_half_the_suites_gets_an_alarm_that_names_the_count(repo: Path) -> None:
-    wide = ["packages/base/tests", "packages/middle/tests", "packages/top/tests"]  # 3 of the 5 suites
+    wide = ["packages/base/tests", "packages/middle/tests", "packages/top/tests"]
     narrow = ["packages/leaf/tests", "packages/plug/tests"]
     alarm = affected.wide_alarm(repo, wide)
     assert alarm is not None
     assert "3 of 5" in alarm
     assert affected.wide_alarm(repo, narrow) is None
-    assert affected.wide_alarm(repo, [*narrow, "tests"]) is None  # the repo's own tests are no package suite
+    assert affected.wide_alarm(repo, [*narrow, "tests"]) is None
 
 
 def test_every_suite_is_listed_whatever_changed_and_the_repos_own_tests_run_whole(repo: Path) -> None:
-    """The release run (`blueprint gate test-all`) plans every suite: the repo's own tests as one folder, then each package's tests."""
     _fitness_tests(repo)
     paths = affected.everything(repo)
     assert paths[0] == "tests"
@@ -295,8 +284,6 @@ def test_the_plan_flag_all_lists_every_suite_with_keys(
     assert {line.split("\t")[0] for line in lines[1:]} == {f"packages/{d}/tests" for d in ("base", "middle", "top", "leaf", "plug")}
 
 
-# --- root files read by named packages (shelf-7aqn): a change to one selects its readers, not every package ---
-
 READS = """
 [tool.gate-runner.python.reads]
 "ci.yaml" = ["middle"]
@@ -315,14 +302,14 @@ def mapped(repo: Path) -> Path:
 @pytest.mark.parametrize(
     ("changed", "expected"),
     [
-        (["ci.yaml"], {"middle", "top"}),  # the reader and its dependents
-        ([".blueprint/python.just"], {"leaf", "middle", "top"}),  # a glob entry
-        ([".blueprint/python.just", "ci.yaml"], {"leaf", "middle", "top"}),  # entries union
-        (["none.toml"], set()),  # mapped to nobody: no suite reads it
-        (["other.toml"], {"base", "middle", "top", "leaf", "plug"}),  # unmapped, observable: every package, never a silent pass
-        (["typo.toml"], {"base", "middle", "top", "leaf", "plug"}),  # a reader that is not a package cannot be trusted
+        (["ci.yaml"], {"middle", "top"}),
+        ([".blueprint/python.just"], {"leaf", "middle", "top"}),
+        ([".blueprint/python.just", "ci.yaml"], {"leaf", "middle", "top"}),
+        (["none.toml"], set()),
+        (["other.toml"], {"base", "middle", "top", "leaf", "plug"}),
+        (["typo.toml"], {"base", "middle", "top", "leaf", "plug"}),
         (["ci.yaml", "other.toml"], {"base", "middle", "top", "leaf", "plug"}),
-        (["docs/x.md", "ci.yaml"], {"middle", "top"}),  # no-effect paths add nothing
+        (["docs/x.md", "ci.yaml"], {"middle", "top"}),
     ],
 )
 def test_a_root_file_selects_the_packages_that_read_it_and_their_dependents(mapped: Path, changed: list[str], expected: set[str]) -> None:
@@ -353,8 +340,6 @@ def test_a_mapped_root_file_is_part_of_its_readers_key_and_their_dependents(mapp
     assert {p.split("/")[1] for p in one if one[p] != two[p]} == {"leaf", "middle", "top"}
 
 
-# --- repo tests keyed by what they read (shelf-7aqn): a test file runs when a path it reads changed ---
-
 REPO_READS = """
 [tool.gate-runner.python]
 no-effect = ["tests/", "docs/", "ci.yaml"]
@@ -384,16 +369,16 @@ def _ran(repo: Path, changed: list[str]) -> list[str]:
 @pytest.mark.parametrize(
     ("changed", "ran"),
     [
-        (["docs/x.md"], ["test_docs.py", "test_unlisted.py"]),  # `!docs/*` names it without reading it
-        (["tools/x.py"], ["test_bang.py", "test_unlisted.py"]),  # a test no key names always runs: never a silent pass
+        (["docs/x.md"], ["test_docs.py", "test_unlisted.py"]),
+        (["tools/x.py"], ["test_bang.py", "test_unlisted.py"]),
         (["ci.yaml"], ["test_unlisted.py"]),
         (["packages/leaf/src/leaf/x.py"], ["test_scan_a.py", "test_scan_b.py", "test_unlisted.py"]),
         (["packages/leaf/tests/test_x.py"], ["test_unlisted.py"]),
-        (["tests/test_docs.py"], ["test_docs.py", "test_unlisted.py"]),  # the test itself
+        (["tests/test_docs.py"], ["test_docs.py", "test_unlisted.py"]),
         (
             ["conftest.py"],
             ["test_bang.py", "test_docs.py", "test_scan_a.py", "test_scan_b.py", "test_unlisted.py"],
-        ),  # a "*" entry reaches every keyed test
+        ),
         (["tests/helper.py"], ["test_bang.py", "test_docs.py", "test_scan_a.py", "test_scan_b.py", "test_unlisted.py"]),
         ([], ["test_unlisted.py"]),
     ],
@@ -407,18 +392,15 @@ def test_every_repo_test_keyed_and_nothing_changed_selects_none(keyed: Path) -> 
     assert _ran(keyed, ["ci.yaml"]) == []
 
 
-# --- `packages`: the package directories a change reaches, for a step that runs once per package (the deps step) ---
-
-
 def test_the_packages_command_names_the_affected_packages_one_per_line(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from gate_runner_python import cli  # noqa: PLC0415 -- patched below
+    from gate_runner_python import cli  # noqa: PLC0415
 
     monkeypatch.setattr(cli, "changed_files", lambda _repo: ["packages/base/src/base/x.py", "docs/a.md"])
     monkeypatch.setattr(cli, "lock_touched", lambda *_a, **_k: set())
     assert cli.main(["packages", "--repo", str(repo)]) == 0
-    assert capsys.readouterr().out.split() == ["base", "middle", "top"]  # the package and its dependents
+    assert capsys.readouterr().out.split() == ["base", "middle", "top"]
 
 
 def test_the_packages_command_names_every_package_when_asked_or_when_no_package_is_touched_by_all(
@@ -430,11 +412,7 @@ def test_the_packages_command_names_every_package_when_asked_or_when_no_package_
     assert capsys.readouterr().out.split() == ["base", "leaf", "middle", "plug", "top"]
 
 
-# --- an unknown base or a failed git is never "nothing changed" ---
-
-
 def test_a_clean_tree_with_no_upstream_selects_every_suite(committed: Path) -> None:
-    """The incident: a merge on a branch with no upstream left a clean tree; the diff against HEAD was empty and nothing ran."""
     assert select.changed_files(committed) is None
     assert _pkgs(affected.affected(committed, select.changed_files(committed))) == {"base", "leaf", "middle", "plug", "top"}
     assert affected.affected_packages(committed, None) == {"base", "leaf", "middle", "plug", "top"}
@@ -448,7 +426,6 @@ def test_the_packages_command_names_every_package_when_the_base_is_unknown(commi
 
 
 def test_a_failing_git_selects_every_suite_never_none(repo: Path) -> None:
-    """Not a git repo at all: git fails; that is not an empty change."""
     assert select.changed_files(repo) is None
 
 
@@ -477,14 +454,11 @@ def test_the_merge_base_is_none_without_an_upstream(committed: Path) -> None:
     assert select.merge_base(committed) is None
 
 
-# --- repo tests below subfolders, helpers, and a leading-glob `reads` pattern ---
-
-
 def test_a_repo_test_in_a_subfolder_is_selected_like_any_other(keyed: Path) -> None:
     (keyed / "tests" / "sub").mkdir()
     (keyed / "tests" / "sub" / "test_deep.py").write_text("")
     ran = _ran(keyed, ["ci.yaml"])
-    assert "sub/test_deep.py" in ran  # unkeyed: always
+    assert "sub/test_deep.py" in ran
 
 
 def test_a_changed_helper_no_key_names_runs_every_repo_test(keyed: Path) -> None:
@@ -520,7 +494,6 @@ def _worktree_of_files(repo: Path) -> None:
 
 
 def test_a_reads_pattern_never_scans_a_claude_session_worktree_in_a_git_repo(repo: Path) -> None:
-    """Claude Code keeps session worktrees (170k files) under `.claude/worktrees`: git ignores them, so the listing must too."""
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     (repo / ".gitignore").write_text(".claude/\n")
     _worktree_of_files(repo)
@@ -537,11 +510,7 @@ def test_a_reads_pattern_outside_git_skips_the_claude_folder(repo: Path) -> None
     assert not [f for f in found if f.startswith(".claude")]
 
 
-# --- the key is read from git's tree ids, not by opening every file of every closure ---
-
-
 def test_a_suites_key_in_a_git_repo_opens_no_package_file(committed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Under Defender each open costs ~20 ms: the fingerprint asks git (one temp-index tree) instead of reading the closure per package."""
 
     def boom(*_a: object) -> None:
         message = "a package file was read"
@@ -550,10 +519,10 @@ def test_a_suites_key_in_a_git_repo_opens_no_package_file(committed: Path, monke
     monkeypatch.setattr(select, "_hash_tree", boom)
     paths = ["packages/base/tests", "packages/middle/tests", "packages/top/tests"]
     before = _plan(committed, paths)
-    (committed / "packages" / "base" / "mod.py").write_text("x = 1\n")  # untracked, uncommitted: still part of the key
+    (committed / "packages" / "base" / "mod.py").write_text("x = 1\n")
     after = _plan(committed, paths)
     assert after["packages/base/tests"] != before["packages/base/tests"]
-    assert after["packages/top/tests"] != before["packages/top/tests"]  # a dependent's key moves with it
+    assert after["packages/top/tests"] != before["packages/top/tests"]
     assert after["packages/middle/tests"] != before["packages/middle/tests"]
 
 
@@ -569,7 +538,7 @@ def test_an_edit_to_a_package_outside_the_closure_leaves_the_key(committed: Path
 
 
 def test_the_explain_line_caps_the_file_list() -> None:
-    from gate_runner_python.cli import explain_line  # noqa: PLC0415 -- only this test needs the command line
+    from gate_runner_python.cli import explain_line  # noqa: PLC0415
 
     assert explain_line([]) == "affected: 0 changed file(s): -"
     assert explain_line(["a", "b"]) == "affected: 2 changed file(s): a b"
@@ -579,7 +548,6 @@ def test_the_explain_line_caps_the_file_list() -> None:
 
 
 def test_a_path_no_rule_maps_is_named_as_the_one_that_widens_the_selection(repo: Path) -> None:
-    """2026-12-16: an untracked `handover.md` in the repo root selected all 109 suites and the alarm named only the count."""
     assert affected.wideners(repo, ["packages/leaf/src/x.py"]) == []
     assert affected.wideners(repo, ["stray.md"]) == ["stray.md"]
     assert affected.wideners(repo, ["stray.md", "other.txt"]) == ["stray.md", "other.txt"]

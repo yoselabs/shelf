@@ -1,5 +1,3 @@
-"""The anti-pattern catalog is data: every entry has evidence from the a2kay slice map and a threshold the detectors use."""
-
 from __future__ import annotations
 
 from coupling_report import ANTIPATTERNS, THRESHOLDS

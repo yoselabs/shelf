@@ -37,7 +37,7 @@ def _provenance(**over: object) -> Provenance:
         "made_at": "2026-11-19T10:00:00Z",
         "source": "local",
     }
-    return Provenance(**{**base, **over})  # type: ignore[arg-type]  # table of overrides, checked by the round trip
+    return Provenance(**{**base, **over})  # type: ignore[arg-type]
 
 
 def _transcript() -> Transcript:
@@ -148,7 +148,6 @@ async def test_is_current_works_for_the_stem_name(tmp_path: Path) -> None:
 
 
 def _engine_like() -> Transcript:
-    """Times as an engine hands them over: long binary floats, several speakers, a pause, a failed-free diarizer."""
     words = (
         Word("ну", 0.08000000000000002, 0.2399999999999993, 0.987654321, "S1"),
         Word("да", 0.30000000000000004, 0.5, 0.91, "S1"),
@@ -176,7 +175,7 @@ def test_the_stored_file_is_compact_and_loads_back_equal_up_to_millisecond_times
     original = _engine_like()
     original.save(path)
     raw = path.read_text(encoding="utf-8")
-    assert raw.count("\n") == 1  # one line: no indent
+    assert raw.count("\n") == 1
     assert '"start": 0.08,' in raw
     assert Transcript.load(path) == _to_ms(original)
     assert Transcript.load(path).provenance.key == original.provenance.key
@@ -192,7 +191,7 @@ def test_a_second_save_of_a_loaded_file_changes_nothing(tmp_path: Path) -> None:
 def test_a_v2_file_written_before_compact_json_still_loads(tmp_path: Path) -> None:
     path = tmp_path / "old.json"
     path.write_text(json.dumps({"version": 2, **asdict(_engine_like())}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    assert Transcript.load(path) == _engine_like()  # old files keep their full-precision times
+    assert Transcript.load(path) == _engine_like()
 
 
 def test_segments_stay_in_the_file_because_they_are_not_always_what_the_words_cut_to() -> None:

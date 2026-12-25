@@ -1,5 +1,3 @@
-"""PI JSON-mode adapter. Explicit unsandboxed access only; completion is established by agent_settled, never agent_end."""
-
 from __future__ import annotations
 
 import json
@@ -19,13 +17,11 @@ from any_agent.watch import Limits
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-# Conservative initial deadlines, not a measured speed claim: no authenticated timing sample is available yet.
 READ_TOOLS = "read,grep,find,ls"
 WRITE_TOOLS = "read,bash,edit,write,grep,find,ls"
 
 
 def content_text(value: Json) -> str | None:
-    """Text blocks joined in order; an absent content list is unreported, an empty list is reported empty."""
     if isinstance(value, str):
         return value
     if not isinstance(value, list):
@@ -36,7 +32,7 @@ def content_text(value: Json) -> str | None:
 class PiHarness(Quiet):
     kind = "pi"
     limits = Limits.for_harness("pi")
-    secret_event = (ev.Cmd, ev.Tool)  # observation only: a start event cannot undo a read or enforce a sandbox
+    secret_event = (ev.Cmd, ev.Tool)
 
     def __init__(self, *, env: Mapping[str, str]) -> None:
         self.env = dict(env)
@@ -49,7 +45,6 @@ class PiHarness(Quiet):
         self.usage: ev.Tokens | None = None
 
     def supported(self) -> bool:
-        """False for constrained lanes: PI has no built-in sandbox on any platform."""
         return False
 
     def launch_spec(self, i: LaunchInputs) -> LaunchSpec:
@@ -154,7 +149,6 @@ class PiHarness(Quiet):
         if isinstance(structured.get("output"), str):
             output = text(structured["output"])
         code = opt_int(structured.get("exit_code"))
-        # Built-in bash reports nonzero exits in its text; successful isError=false is not a measured exit status.
         match = re.search(r"(?:^|\n)Command exited with code (\d+)\s*$", output or "")
         if code is None and match:
             code = int(match.group(1))
@@ -163,7 +157,6 @@ class PiHarness(Quiet):
     def _message(self, message: dict[str, Json]) -> list[ev.HarnessEvent]:
         if message.get("role") != "assistant":
             return []
-        # PI messages carry a timestamp, not a guaranteed ID. Keep the complete identity so equal usage on distinct replies counts.
         key = json.dumps(message, sort_keys=True, ensure_ascii=False)
         if key in self.seen:
             return []

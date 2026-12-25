@@ -1,5 +1,3 @@
-"""The local-host gate (moved from task-loop tests/cli/test_dash_server.py, the DNS-rebinding test)."""
-
 from __future__ import annotations
 
 import asyncio

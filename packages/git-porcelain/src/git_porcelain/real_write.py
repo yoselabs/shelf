@@ -1,7 +1,3 @@
-"""RealGit's writes. Each is one intent: it stages, commits, switches or pushes, and says what happened as a
-result variant. The English-text classification of git's complaints (a lost ref lock, a network error, a hook's
-refusal) is private to this file. Every write clears the mutable memo, even when it fails half-way."""
-
 from __future__ import annotations
 
 import re
@@ -73,7 +69,6 @@ def _identity_args(repo: RealRepo) -> list[str]:
     return [] if who is None else ["-c", f"user.name={who.name}", "-c", f"user.email={who.email}"]
 
 
-# -- Repo -------------------------------------------------------------------------------------------------
 def sync(repo: RealRepo, remote: str) -> SyncResult:
     validate_remote(remote)
     try:
@@ -111,7 +106,6 @@ def exclude_worktree(wt: RealWorktree, patterns: Sequence[str]) -> None:
         wt.repo.invalidate()
 
 
-# -- Worktree ---------------------------------------------------------------------------------------------
 def _stage(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None) -> None:
     if paths == "staged":
         return
@@ -128,7 +122,6 @@ def _stage(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], 
 
 
 def _delta(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None, old: Sha | None) -> bool:
-    """Stage the selected scope; whether the index now differs from HEAD."""
     _stage(wt, paths, base)
     against = str(old) if old is not None else "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     delta = wt.try_run("diff", "--cached", "--quiet", against)
@@ -158,7 +151,6 @@ def record(
 
 
 def amend(wt: RealWorktree, message: str) -> RecordResult:
-    """Fold the index into HEAD, even when it is unchanged; an empty message keeps HEAD's."""
     wt.run("rev-parse", "--git-dir")
     try:
         args = ["commit", "-q", "--no-verify", "--amend", *(["-m", message] if message else ["--no-edit"])]
@@ -175,7 +167,6 @@ def _commit(wt: RealWorktree, args: list[str], *, hooks: bool) -> RecordResult:
 
 
 def record_failure(args: Sequence[str], done: Done, *, hooks: bool) -> RecordResult:
-    """Keep complete command diagnostics, including hooks that never name themselves."""
     output = done.output
     if hooks and _hook_rejection(output):
         return HookRejected(output, output=output)
@@ -191,7 +182,6 @@ def _hook_rejection(output: str) -> bool:
         return True
     if re.search(r"^(?:fatal:|error:|warning:|hint:|git:)", output, re.MULTILINE | re.IGNORECASE):
         return False
-    # Git prefixes diagnostics and indents status details; hooks may print their own refusal verbatim.
     git_line = re.compile(
         r"^(?:fatal:|error:|warning:|hint:|git:|On branch |Changes |Unmerged |Untracked |Your branch |"
         r"You are |nothing |no changes |Aborting|\s|#)",
@@ -390,18 +380,12 @@ def rebase_onto(
 
 def has_markers(path: Path) -> bool:
     try:
-        return (
-            _MARKERS.search(path.read_text(encoding="utf-8", errors="replace")) is not None
-        )  # lossy-ok: detect: marker search, never written back
+        return _MARKERS.search(path.read_text(encoding="utf-8", errors="replace")) is not None  # lossy-ok: detect
     except OSError:
         return False
 
 
 def push(wt: RealWorktree, dst: str, remote: str, hook_env: Mapping[str, str] | None, head: Sha | None = None) -> PushResult:
-    """Push a pinned HEAD in two processes: rev-parse supplies the full SHA absent from porcelain.
-
-    Pass an already known full SHA as head for a single-process typed push.
-    """
     validate_remote(remote)
     if head is not None and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head) is None:
         msg = "head must be a full object id"

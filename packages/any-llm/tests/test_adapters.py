@@ -1,10 +1,3 @@
-"""The four shipped backends + the select factory + protocol conformance.
-
-No real network / CLI: the async SDK clients and the subprocess are faked. The
-point of these tests is the *contract* — fail-loud on failure, a rich
-:class:`Completion` on success, and the claude-code-cli safety rules.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +21,6 @@ from any_llm.errors import AnyLLMError
 from any_llm.providers import claude_code_sdk
 
 
-# ── anthropic-api (fake async client) ─────────────────────────────────────────
 class _Blk:
     def __init__(self, text: str) -> None:
         self.type = "text"
@@ -60,8 +52,7 @@ class _FakeAnthropicClient:
 
 
 class _FakeAnthropicError(anthropic.APIError):
-    # pyrefly: ignore[missing-super-call] — APIError.__init__ demands a request object
-    # this fake has no use for; Exception.__init__ is all the test needs.
+    # pyrefly: ignore[missing-super-call]
     def __init__(self, status: int) -> None:
         self.status_code = status
         Exception.__init__(self, f"status {status}")
@@ -90,7 +81,7 @@ def test_anthropic_happy_maps_completion(monkeypatch: pytest.MonkeyPatch) -> Non
     assert result.model == "claude-haiku-4-5"
     assert result.prompt_tokens == 12
     assert result.completion_tokens == 8
-    assert result.cost_usd > 0  # haiku is priced
+    assert result.cost_usd > 0
 
 
 def test_anthropic_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,7 +89,7 @@ def test_anthropic_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(adapter, "_client", lambda: _FakeAnthropicClient(raises=_FakeAnthropicError(429)))
     with pytest.raises(AnyLLMError) as exc:
         asyncio.run(adapter.complete(user="hi"))
-    assert exc.value.retryable is True  # 429 is transient
+    assert exc.value.retryable is True
 
 
 def test_anthropic_client_error_not_retryable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,7 +100,6 @@ def test_anthropic_client_error_not_retryable(monkeypatch: pytest.MonkeyPatch) -
     assert exc.value.retryable is False
 
 
-# ── openai-compatible (fake async client) ─────────────────────────────────────
 class _OaiMsg:
     content = "oai answer"
 
@@ -142,8 +132,7 @@ class _FakeOaiClient:
 
 
 class _FakeOaiError(openai.APIError):
-    # pyrefly: ignore[missing-super-call] — APIError.__init__ demands a request object
-    # this fake has no use for; Exception.__init__ is all the test needs.
+    # pyrefly: ignore[missing-super-call]
     def __init__(self, status: int) -> None:
         self.status_code = status
         Exception.__init__(self, f"status {status}")
@@ -161,7 +150,7 @@ def test_openai_happy_maps_completion_zero_cost(monkeypatch: pytest.MonkeyPatch)
     result = asyncio.run(adapter.complete(user="hi"))
     assert result.text == "oai answer"
     assert (result.prompt_tokens, result.completion_tokens) == (7, 3)
-    assert result.cost_usd == 0.0  # never guessed for arbitrary endpoints
+    assert result.cost_usd == 0.0
 
 
 def test_openai_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,7 +161,6 @@ def test_openai_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
     assert exc.value.retryable is True
 
 
-# ── claude-code-sdk (fake module surface) ─────────────────────────────────────
 def test_sdk_unavailable_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = ClaudeCodeSdkAdapter(env={})
     monkeypatch.setattr(adapter, "available", lambda: False)
@@ -184,15 +172,13 @@ def test_sdk_options_kwargs_block_host_context() -> None:
     kwargs = claude_code_sdk._options_kwargs(model="m", system="sys", thinking_disabled=True)
     assert kwargs["tools"] == []
     assert kwargs["max_turns"] == 1
-    assert kwargs["system_prompt"] == "sys"  # explicit — None would load the preset
-    assert kwargs["mcp_servers"] == {}  # host MCP servers blocked (memory-leak path)
+    assert kwargs["system_prompt"] == "sys"
+    assert kwargs["mcp_servers"] == {}
     assert kwargs["agents"] == {}
     assert "thinking" in kwargs
 
 
 def test_sdk_thinking_disabled_also_sets_effort_low() -> None:
-    # Haiku 5.5 thinks through ThinkingConfigDisabled and max_thinking_tokens=0 (4x the output tokens for the same answer,
-    # measured 2026-11-20); only effort "low" stops it.
     assert claude_code_sdk._options_kwargs(model="m", system="s", thinking_disabled=True)["effort"] == "low"
     assert "effort" not in claude_code_sdk._options_kwargs(model="m", system="s", thinking_disabled=False)
 
@@ -207,13 +193,13 @@ def test_sdk_result_raw_projection() -> None:
         usage = {"input_tokens": 1}  # noqa: RUF012
         num_turns = 1
 
-    raw = claude_code_sdk._result_raw(cast("ResultMessage", _RM()))  # a fake with the fields the projection reads
+    raw = claude_code_sdk._result_raw(cast("ResultMessage", _RM()))
     assert raw is not None
     assert raw["stop_reason"] == "end_turn"
 
 
 def test_sdk_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    import claude_agent_sdk as sdk  # noqa: PLC0415 — local: fake the SDK surface only for this test
+    import claude_agent_sdk as sdk  # noqa: PLC0415
 
     class FakeText:
         def __init__(self, text: str) -> None:
@@ -249,7 +235,6 @@ def test_sdk_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.prompt_tokens == 4
 
 
-# ── select factory + protocol conformance ─────────────────────────────────────
 def test_build_adapter_unknown_provider() -> None:
     with pytest.raises(AnyLLMError) as exc:
         build_adapter("gpt-9000", env={})
@@ -276,16 +261,6 @@ def test_all_backends_satisfy_protocol() -> None:
         assert isinstance(adapter, LLMProvider)
 
 
-# --------------------------------------------------------------------- #
-# ClaudeCodeSdkAdapter.available() — usable, not merely importable
-#
-# The SDK shells out to the `claude` binary on every completion, so package
-# importability alone is a false positive: a container that installs the Python
-# extra without the CLI would be selected by an availability-ranked chooser and
-# then fail every call, never falling through to a backend that works.
-# --------------------------------------------------------------------- #
-
-
 def test_claude_code_available_needs_cli_and_session(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_cc, "_find_cli", lambda _env: "/usr/local/bin/claude")
     monkeypatch.setattr(_cc, "_session_credentials_present", lambda _env: True)
@@ -299,7 +274,6 @@ def test_claude_code_unavailable_when_cli_missing(monkeypatch: pytest.MonkeyPatc
 
 
 def test_claude_code_unavailable_when_cli_bundled_but_no_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The container shape: the extra bundles a runnable CLI, but nobody is logged in."""
     monkeypatch.setattr(_cc, "_find_cli", lambda _env: "/site-packages/claude_agent_sdk/_bundled/claude")
     monkeypatch.setattr(_cc, "_session_credentials_present", lambda _env: False)
     assert ClaudeCodeSdkAdapter(env={}).available() is False
@@ -316,20 +290,17 @@ def test_session_credentials_from_file(tmp_path) -> None:
 
 
 def test_session_credentials_absent_on_linux_container(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    """No token, no credential file, non-Darwin -> no session."""
     monkeypatch.setattr(_cc, "_system", lambda: "Linux")
     assert _cc._session_credentials_present({"HOME": str(tmp_path)}) is False
     assert _cc._session_credentials_present({}) is False
 
 
 def test_find_cli_returns_none_when_sdk_absent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No SDK -> no bundled binary to find, and nothing to spawn."""
     monkeypatch.setattr(importlib.util, "find_spec", lambda *a, **k: None)
     assert _cc._find_cli({"PATH": "/usr/bin"}) is None
 
 
 def _no_bundled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Hide the SDK's bundled CLI so PATH/fallback ordering can be tested."""
     monkeypatch.setattr(importlib.util, "find_spec", lambda *a, **k: types.SimpleNamespace(submodule_search_locations=[]))
 
 
@@ -349,12 +320,11 @@ def test_find_cli_prefers_path_over_fallback_dirs(monkeypatch: pytest.MonkeyPatc
 
 
 def test_find_cli_uses_fallback_dirs_when_not_on_path(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    """A CLI outside PATH is still found; a `~` folder is the injected HOME's, not the process's."""
     _no_bundled(monkeypatch)
     monkeypatch.setattr(_cc, "_CLI_FALLBACK_DIRS", ("~/.claude/local",))
     fallback = _exe(tmp_path / ".claude" / "local")
     assert _cc._find_cli({"PATH": "", "HOME": str(tmp_path)}) == fallback
-    assert _cc._find_cli({"PATH": ""}) is None  # no HOME injected: the ~ folder is not guessed
+    assert _cc._find_cli({"PATH": ""}) is None
 
 
 def test_find_cli_never_consults_the_process_path(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:

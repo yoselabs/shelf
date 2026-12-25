@@ -1,5 +1,3 @@
-"""convert_html: the in-memory HTML string door — by source kind, never raises."""
-
 from __future__ import annotations
 
 from convert_md import convert_html
@@ -40,28 +38,20 @@ def test_empty_html_never_raises() -> None:
 
 
 def test_unextractable_markup_degrades_to_failed() -> None:
-    # A bare fragment with no extractable article body — both engines yield nothing
-    # meaningful; the door must return a result, not raise.
     result = convert_html("<div></div>")
     assert isinstance(result, ConversionResult)
-    assert result.fidelity in {"failed", "partial", "high"}  # never an exception
+    assert result.fidelity in {"failed", "partial", "high"}
 
 
 def test_clean_source_kind_bypasses_the_web_extractor() -> None:
-    # A clean fragment (e.g. rendered from docx): source_kind="clean" must render
-    # it faithfully via html2text and NOT route through trafilatura, whose web
-    # content-detection strips headings/tables when there is no page structure.
     fragment = "<h1>Heading</h1><table><tr><td>a</td><td>b</td></tr><tr><td>1</td><td>2</td></tr></table>"
 
     clean = convert_html(fragment, source_kind="clean")
-    assert clean.engine.startswith("html2text@")  # never trafilatura
+    assert clean.engine.startswith("html2text@")
     assert "# Heading" in clean.body_markdown
-    assert "|" in clean.body_markdown  # table survives as a table
+    assert "|" in clean.body_markdown
 
 
-# Realistic prose so trafilatura's yield heuristic keeps the block as main
-# content (a single short sentence gets collapsed and the anchor lost — not a
-# link-handling issue but a content-detection one).
 _PARA = (
     "This is a substantial paragraph of real prose that comfortably survives "
     "trafilatura's boilerplate and yield heuristics, describing the subject in "
@@ -89,10 +79,6 @@ def test_default_omits_link_target() -> None:
     assert "customer" in result.body_markdown
 
 
-# A discussion page: an original post plus a comment region. The markup shape is
-# the real one trafilatura keys on (`<div class="comments">` with `id`-bearing
-# comment nodes) rather than an invented one — a synthetic shape the extractor
-# does not recognise would make these tests pass or fail for the wrong reason.
 _COMMENT_BODY = (
     "The replies here carry the actual answer to the question, going into the "
     "specific failure mode and how the fix was verified, at enough length that "
@@ -115,19 +101,12 @@ pointers on where to look next.</p>
 
 
 def test_include_comments_keeps_the_discussion_region() -> None:
-    """On a thread, the comments ARE the content — the default drops them.
-
-    Without this knob a discussion page extracts to the original post alone: a
-    question with no answer, returned as though it were the whole page. The
-    caller cannot tell that from a thread that genuinely has no replies.
-    """
     result = convert_html(_THREAD, url="https://example.com/t", include_comments=True)
     assert "connection pool" in result.body_markdown
     assert "pool ceiling" in result.body_markdown
 
 
 def test_comments_are_dropped_by_default() -> None:
-    """The article default is unchanged — comments stay boilerplate."""
     result = convert_html(_THREAD, url="https://example.com/t")
     assert "stall" in result.body_markdown, "the original post must survive"
     assert "connection pool" not in result.body_markdown
@@ -149,6 +128,5 @@ def test_tables_are_kept_by_default() -> None:
 
 
 def test_include_tables_false_drops_the_table() -> None:
-    """A caller rendering its own rows from structured data opts out."""
     result = convert_html(_TABLED, url="https://example.com/s", include_tables=False)
     assert "420g" not in result.body_markdown

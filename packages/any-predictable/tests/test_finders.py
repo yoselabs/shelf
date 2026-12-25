@@ -1,5 +1,3 @@
-"""One planted-violation pair per finder: a function that must be reported and one that must not."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -16,7 +14,6 @@ MOD = "packages/pkg/src/pkg/mod.py"
 
 
 def _found(tmp_path: Path, source: str, codes: tuple[str, ...] = tuple(CODES)) -> list[str]:
-    """The `name#code` of each hit in `source`, sorted."""
     hits = plant(rule(tmp_path, {}, codes=codes), tmp_path, source)
     return sorted(key.removeprefix(f"{MOD}:") for key in hits)
 
@@ -33,7 +30,6 @@ REPORTED = {
     "P6": "def merge_runs(items: list[int]) -> list[int]:\n    return sorted(items)\n",
     "P7": "def share(total: int, parts: int) -> int:\n    return total // parts\n",
 }
-# Each is close to its code but must not be reported.
 NOT_REPORTED = {
     "P1": "def twice(n: int) -> int:\n    return n * 2\n",
     "P2": "def total(a: int, name: str) -> int:\n    return a + len(name)\n",

@@ -1,5 +1,3 @@
-"""Stable manifest snapshots shared by discovery and approval preflight."""
-
 from __future__ import annotations
 
 import os
@@ -20,13 +18,11 @@ if TYPE_CHECKING:
 
 
 class PrepareError(BlueprintError, ValueError):
-    """The whole migration cannot be prepared under this approval."""
+    pass
 
 
 @dataclass(frozen=True)
 class Snapshot:
-    """Bytes and filesystem identity obtained from the same opened regular file."""
-
     file: str
     data: bytes
     identity: tuple[int, int, int]
@@ -64,7 +60,6 @@ def _read_opened(parent: int, name: str, filename: str) -> Snapshot:
 
 
 def read_snapshot(repo: Path, filename: str) -> Snapshot:
-    """Read a regular repo-relative destination, refusing traversal and every symlink component."""
     relative = Path(filename)
     if not filename or relative.is_absolute() or ".." in relative.parts:
         message = f"unsafe migration path: {filename!r}"
@@ -99,7 +94,6 @@ def _table_at(data: bytes, parts: tuple[str | int, ...]) -> object:
 
 
 def _rename_reason(entry: Entry, found: str, data: bytes) -> str | None:
-    """Why a rename edit of the map does not hold in this file (None when it does): the bytes it names are there, on a shelf source."""
     try:
         edit = edits_from_entries((entry,))[0]
         held = _table_at(data, edit.selector)
@@ -136,11 +130,9 @@ def _tag_reason(entry: Entry, target: str, data: bytes) -> str | None:
 
 
 def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
-    """Why an entry is not approvable (None when it is): shelf source tags, direct shelf requirements and the map's rename edits."""
     found = rename_edits.kind(entry)
     return _tag_reason(entry, target, data) if found is None else _rename_reason(entry, found, data)
 
 
 def supports(entry: Entry, target: str, data: bytes) -> bool:
-    """Whether the entry can be approved and patched."""
     return unsupported_reason(entry, target, data) is None

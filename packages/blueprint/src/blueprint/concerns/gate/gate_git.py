@@ -1,5 +1,3 @@
-"""Gate git: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 from fnmatch import fnmatch
@@ -17,14 +15,12 @@ from blueprint.model import (
 
 
 def _main_checkout_branch(ctx: Context) -> str:
-    """The branch of the repo's main checkout (git lists it first), else "": a linked worktree's own branch is a feature branch."""
     listed = ctx.git("worktree", "list", "--porcelain") or ""
     first = listed.split("\n\n", 1)[0]
     return next((ln.removeprefix("branch refs/heads/").strip() for ln in first.splitlines() if ln.startswith("branch refs/heads/")), "")
 
 
 def default_branch(ctx: Context) -> Finding:
-    """origin/HEAD when there is a remote, else `main` if it exists, else the main checkout's branch, else the branch checked out."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     name = (ctx.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD") or "").strip().removeprefix("refs/remotes/origin/")
@@ -42,7 +38,6 @@ def default_branch(ctx: Context) -> Finding:
 
 
 def git_remote(ctx: Context) -> Finding:
-    """`git remote` lists origin; none at all is not set up yet, others without origin is a rename."""
     listed = ctx.git("remote")
     if listed is None:
         return ctx.not_a_repository()
@@ -58,7 +53,6 @@ def git_remote(ctx: Context) -> Finding:
 
 
 def git_config_clean(ctx: Context) -> Finding:
-    """A leaked GIT_WORK_TREE once wrote core.worktree into .git/config: every worktree then ran git against one tree."""
     if not ctx.path(".git").is_dir():
         return not_applicable("not the main checkout of a non-bare clone (a linked worktree or no git repository)")
     worktree = (ctx.git("config", "--local", "--get", "core.worktree") or "").strip()
@@ -74,10 +68,7 @@ def git_config_clean(ctx: Context) -> Finding:
     return passing("no core.worktree and no core.bare in .git/config")
 
 
-# The files that make a gate. A remote branch holding one of them may already carry the gate main lacks.
 _GATE_FILES = ("justfile", "Makefile", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml")
-# The rows that tell an agent to build or repair a gate: where an unmerged branch holding one changes who decides. Not
-# `gate.clean-clone`: that row says a step of the gate main already has fails in a fresh clone, a different question.
 BRANCH_AWARE = frozenset(
     {
         "gate.one-command",
@@ -89,10 +80,6 @@ BRANCH_AWARE = frozenset(
 
 
 def unmerged_gate_branches(ctx: Context) -> dict[str, list[str]]:
-    """Remote-tracking branches ahead of the default branch -> the gate files they change there.
-
-    Local refs only (no fetch), and nothing is run against a branch: the owner judges it.
-    """
     head = (ctx.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD") or "").strip().removeprefix("refs/remotes/")
     base = head or "origin/main"
     if ctx.git("rev-parse", "--verify", "--quiet", base) is None:
@@ -109,7 +96,6 @@ def unmerged_gate_branches(ctx: Context) -> dict[str, list[str]]:
 
 
 def branch_note(evidence: str, remediation: str, branches: dict[str, list[str]]) -> tuple[str, str]:
-    """A not-passing gate row's evidence and remediation, naming the branches that hold gate files and handing the decision to the owner."""
     held = "; ".join(f"{ref} changes {', '.join(files)}" for ref, files in branches.items())
     return (
         f"{evidence}; unmerged remote branch(es) hold gate files: {held}",

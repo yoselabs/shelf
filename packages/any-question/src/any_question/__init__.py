@@ -1,5 +1,3 @@
-"""A typed durable human question on SQLite: closed kinds, a deadline, a registered timeout action, a sweeper and a stored return point."""
-
 from any_question.ddl import questions_ddl
 from any_question.model import (
     AlreadyAskedError,

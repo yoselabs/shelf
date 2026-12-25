@@ -1,5 +1,3 @@
-"""Only a pytest exit code of 1 is a kill: timeouts, crashes and collection errors are not."""
-
 from __future__ import annotations
 
 import os

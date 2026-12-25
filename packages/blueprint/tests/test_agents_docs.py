@@ -1,8 +1,3 @@
-"""docs/agents/ is blueprint's: `blueprint gate render` writes every file the AGENTS.md block links, `render --check` fails on drift.
-
-Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy is never overwritten (shelf-m9xf.2).
-"""
-
 from __future__ import annotations
 
 import os
@@ -84,7 +79,6 @@ def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_pat
 def test_unreadable_stale_doc_refuses_before_any_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, unreadable: str
 ) -> None:
-    """shelf-nbmm.26: stale-file classification must finish before any render writes."""
     if unreadable == "permission" and os.geteuid() == 0:
         pytest.skip("root can read files with mode 000")
     root = _repo(tmp_path)
@@ -131,7 +125,6 @@ def test_unreadable_stale_doc_refuses_before_any_write(
 def test_agent_doc_io_failure_is_clean_and_preserves_tree(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, problem: str
 ) -> None:
-    """shelf-nbmm.31: bad linked targets and unremovable stale docs refuse before writes."""
     if problem in {"permission", "unlink"} and os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
     root = _repo(tmp_path)
@@ -161,7 +154,6 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
             code = main(["gate", "render", "--repo", str(root), *(["--check"] if command == "check" else [])])
         message = capsys.readouterr().err
         if command == "check" and problem == "unlink":
-            # A read-only checkout is judged, not refused: the stale doc is plain drift (exit 1).
             assert code == 1
             assert f"{target.relative_to(root)}: no longer rendered" in message
             return
@@ -186,7 +178,6 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
 def test_render_checks_write_permissions_before_mutation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, blocked: str
 ) -> None:
-    """shelf-nbmm.31: readable but unwritable render targets refuse before the first write."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
     root = _repo(tmp_path)
@@ -243,7 +234,6 @@ def test_render_checks_write_permissions_before_mutation(
 
 @pytest.mark.parametrize("content", ["current", "hand-written", "edited"])
 def test_render_does_not_require_write_access_to_preserved_docs(tmp_path: Path, content: str) -> None:
-    """shelf-nbmm.31: permission preflight checks only files the render intends to change."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
     root = _repo(tmp_path)
@@ -264,12 +254,10 @@ def test_render_does_not_require_write_access_to_preserved_docs(tmp_path: Path, 
 
 
 def _printed(root: Path) -> str:
-    """What the removed `blueprint check` printed, from the report function it called."""
     return report.markdown(runner.run(root))
 
 
 def test_read_only_stale_doc_does_not_change_audit(tmp_path: Path) -> None:
-    """shelf-nbmm.31: write permissions are irrelevant to read-only reporting."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
     root = _repo(tmp_path)
@@ -292,7 +280,6 @@ def test_read_only_stale_doc_does_not_change_audit(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("module_path", [None, "missing/package.py"])
 def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module_path: str | None) -> None:
-    """shelf-nbmm.31: expected render refusals must not mask a programming error in apply."""
     root = _repo(tmp_path)
     project = root / "pyproject.toml"
     project.write_text('[project]\nname = "example"\nversion = "0"\n')
@@ -312,7 +299,6 @@ def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypa
 
 @pytest.mark.parametrize("blocked", ["new-size-part", "tools", "policy", "npmrc", "pyproject", "hooks", "beads", "mise"])
 def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: pytest.CaptureFixture[str], blocked: str) -> None:
-    """shelf-nbmm.33: preset-dependent render and later setup writes refuse without changing the tree."""
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
     root = _repo(
@@ -377,7 +363,6 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
 def test_stale_doc_changes_during_render_are_handled_safely(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, change: str
 ) -> None:
-    """shelf-nbmm.31: cleanup preserves concurrent edits and diagnoses late unlink failures."""
     root = _repo(tmp_path)
     (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
     (root / "uv.lock").write_text("")
@@ -427,7 +412,6 @@ def test_stale_doc_changes_during_render_are_handled_safely(
 def test_a_retired_link_is_dropped_and_only_its_generated_doc_is_removed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hand_written: bool, command: str
 ) -> None:
-    """shelf-nbmm.25: a declared retirement must not look like an incomplete install."""
     root = tmp_path / "repo"
     root.mkdir()
     roles = ("toolchain", "formatter", "linter", "types", "spelling", "dependencies", "tests", "coverage", "architecture", "hooks")
@@ -451,7 +435,6 @@ def test_a_retired_link_is_dropped_and_only_its_generated_doc_is_removed(
 
     assert not any("templates unavailable" in line for line in render.drift(root))
     if command == "init":
-        # This minimal repo still has audit findings (1); a template refusal returns 2 before applying anything.
         assert apply_plan(root, {"PATH": ""}, hooks=False, beads=False) == 0
     elif command == "cli":
         assert main(["gate", "render", "--repo", str(root)]) == 0

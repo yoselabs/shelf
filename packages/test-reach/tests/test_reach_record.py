@@ -1,5 +1,3 @@
-"""A recorded reach map (test file -> source files), refreshed by a command, diffed, and flagged when a file widens."""
-
 import json
 from pathlib import Path
 

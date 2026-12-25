@@ -1,20 +1,3 @@
-"""One complete value, compact views (constitution Article IX): a package's README names its value, its default view and its opt-ins.
-
-The convention (see docs/arch-rules.md, "README convention"), checked on `packages/<name>/README.md`:
-
-- value: the first paragraph under the `# title` is prose, a sentence that says what the package is for (not a code fence, a
-  table, a list or a heading); every README already opens this way
-- default view: a line that starts with the label `Default view:` (bold allowed, a list marker allowed) and says which view the
-  most common reader gets
-- opt-ins: a line that starts with the label `Opt-ins:` (same forms) and lists what the caller asks for, or says `none`
-
-A hit is one part a README lacks; a package with no README lacks all three. Each package with hits is a row with an exact
-count, so a README that gains a line shrinks its row, and a README with all three parts has no row. Reason prefixes:
-
-- `debt:` the README does not name the part yet; the fix is one labelled line in the README
-- `outcome:` the package has no view or opt-in to name; its README says so in the line, so it never needs a row
-"""
-
 from __future__ import annotations
 
 import re
@@ -40,7 +23,6 @@ _NOT_PROSE = ("#", "```", "|", "- ", "* ", ">", "<")
 
 
 def _opens_with_prose(readme: str) -> bool:
-    """True when the first non-blank line after the `# title` is prose."""
     lines = iter(readme.splitlines())
     for line in lines:
         if line.startswith("# "):
@@ -62,7 +44,6 @@ def _missing(readme: str | None) -> list[str]:
 
 def _readme_rule(root: Path) -> Rule:
     def find(source: Source) -> Iterator[Hit]:
-        """One hit per missing part, once per package: the finder runs on the package's first module only."""
         package_dir = root / "packages" / source.package
         first = min((package_dir / "src").glob("*/__init__.py"), default=None)
         if first is None or first.relative_to(root).as_posix() != source.rel:

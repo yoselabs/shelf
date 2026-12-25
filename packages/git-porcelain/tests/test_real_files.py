@@ -1,5 +1,3 @@
-"""File listings require complete records and preserve literal bytes."""
-
 from __future__ import annotations
 
 import os

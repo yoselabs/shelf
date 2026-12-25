@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Export the tool versions blueprint advertises from the shelf's own `uv.lock`.
-
-Blueprint guarantees a repo locks each of these tools at no less than the shelf does (it may be ahead). The shelf adopts first, so its
-lock is the source: this writes `packages/blueprint/src/blueprint/tool_versions.toml` from it. The release flow runs it
-(`release_blueprint.py bump`); a gate test fails when the committed file differs from a fresh export. Stdlib only.
-"""
 
 from __future__ import annotations
 
@@ -16,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = Path("packages/blueprint/src/blueprint/tool_versions.toml")
 PROFILES = Path("packages/blueprint/src/blueprint/profiles")
-# `uv add --dev a b 'c>=1,<2'`: the names a profile's install text asks a repo to lock; each must be locked by the shelf.
 _INSTALL = re.compile(r"uv add --dev((?:\s+(?:'[^']+'|[A-Za-z][\w.-]*))+)")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HEADER = (
@@ -30,7 +23,6 @@ def _canonical(name: str) -> str:
 
 
 def roster(profiles: Path | None = None) -> tuple[str, ...]:
-    """The tools the profiles name (`uv add --dev ...`), canonical, in the order they first appear."""
     names: dict[str, None] = {}
     for profile in sorted((profiles or ROOT / PROFILES).glob("*.toml")):
         for found in _INSTALL.finditer(profile.read_text(encoding="utf-8")):

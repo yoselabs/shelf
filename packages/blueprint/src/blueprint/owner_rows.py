@@ -1,9 +1,3 @@
-"""The cards of the owner rows (shelf-nbmm.186): each row's facts become one `owner_card.Card`; `owner_card.render` draws them all.
-
-Rows with a card: `layout.service-structure`, `stack.hidden-files`, and a Vite profile's `tests` row. Any other owner row keeps
-its one line. A card states what the owner's yes implies; the agent writes it afterwards, `decided_by` included (ADR 0042).
-"""
-
 from __future__ import annotations
 
 from datetime import date
@@ -49,7 +43,6 @@ def _structure(row: Row, repo: Path, env: Mapping[str, str], today: date) -> Car
 
 
 def _close_edit(repo: Path, hider: hidden_files.Hider) -> str:
-    """The edit that closes one exclusion, in the file that holds it."""
     nodes = [m.path for m in load_state(repo).modules if m.stack == "node" and hider.subject.startswith(f"{m.path}/")]
     folder = max(nodes, key=len) if nodes else ""
     if hider.kind.startswith("biome"):
@@ -96,8 +89,7 @@ def _hidden(row: Row, repo: Path, today: date) -> Card:
 
 
 def cards(repo: Path, env: Mapping[str, str], rows: Sequence[Row], today: date | None = None) -> dict[str, str]:
-    """Row id -> its rendered card, for each failing owner row that has one."""
-    day = today or date.today()  # noqa: DTZ011 -- an expiry is a calendar date in the owner's zone
+    day = today or date.today()  # noqa: DTZ011
     out: dict[str, str] = {}
     for row in rows:
         if not (row.verdict.is_bad and row.fixed_by is FixedBy.OWNER):

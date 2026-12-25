@@ -1,5 +1,3 @@
-"""page-tsv contract tests — type routing + the consumer-aware render seam."""
-
 from __future__ import annotations
 
 import json
@@ -30,10 +28,7 @@ class Row(BaseModel):
 
 class Nested(BaseModel):
     id: int
-    tags: list[str]  # non-scalar → not TSV-able
-
-
-# --- type-driven inference ---------------------------------------------------
+    tags: list[str]
 
 
 def test_page_of_scalar_rows_infers_page_tsv() -> None:
@@ -57,7 +52,7 @@ def test_single_model_and_dict_and_any_are_json() -> None:
 def test_build_encoding_plan_envelope_for_flat_array_field() -> None:
     class Envelope(BaseModel):
         summary: str
-        rows: list[Row]  # a flat-array field → envelope plan
+        rows: list[Row]
 
     plan = build_encoding_plan(Envelope)
     assert plan.kind == "envelope"
@@ -68,9 +63,6 @@ def test_is_basemodel_unwraps_optional_and_annotated() -> None:
     assert is_basemodel(Row) is Row
     assert is_basemodel(Row | None) is Row
     assert is_basemodel(int) is None
-
-
-# --- encode_page_tsv ---------------------------------------------------------
 
 
 def test_encode_page_tsv_embeds_tsv_string_with_discriminator() -> None:
@@ -89,20 +81,16 @@ def test_encode_page_tsv_dict_matches_the_page_path() -> None:
     assert envelope["_items_format"] == "tsv"
 
 
-# --- one render view per consumer, never sniffed --------------------------
-
-
 def test_render_llm_compresses_page_to_tsv() -> None:
     page = Page[Row](items=[Row(id=1, title="a")])
     rendered = render_llm(page)
-    assert rendered.format == "json"  # outer envelope is JSON
+    assert rendered.format == "json"
     assert json.loads(rendered.text)["_items_format"] == "tsv"
 
 
 def test_render_json_never_compresses() -> None:
     page = Page[Row](items=[Row(id=1, title="a")])
     body = json.loads(render_json(page).text)
-    # plain JSON: items is a list of objects, no TSV blob, no discriminator
     assert isinstance(body["items"], list)
     assert "_items_format" not in body
 
@@ -118,9 +106,6 @@ def test_render_structured_payload_is_lazy_plain() -> None:
     assert rendered.structured == {"id": 1, "title": "a"}
 
 
-# --- encode_envelope / render_plain -----------------------------------------
-
-
 def test_encode_envelope_tsv_fields_become_blobs() -> None:
     class Env(BaseModel):
         summary: str
@@ -133,12 +118,8 @@ def test_encode_envelope_tsv_fields_become_blobs() -> None:
 
 
 def test_render_plain_reproduces_from_already_plain_payload() -> None:
-    # a middleware that runs after the result is plain JSON re-derives the wire text
     text = render_plain([{"id": 1, "title": "a"}], EncodingPlan("tsv"))
     assert text == "id\ttitle\n1\ta\n"
-
-
-# --- format_response legacy adapter -----------------------------------------
 
 
 def test_format_response_page_tsv_requires_page() -> None:

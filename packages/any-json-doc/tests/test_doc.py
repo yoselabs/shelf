@@ -1,5 +1,3 @@
-"""Doc and DocSet through their public interface, on real files."""
-
 from __future__ import annotations
 
 import os
@@ -50,7 +48,7 @@ def test_present_after_write_then_absent_after_delete(tmp_path: Path) -> None:
     assert doc.read() == Present({"v": WANT, "n": 1})
     assert doc.need() == {"v": WANT, "n": 1}
     doc.delete()
-    doc.delete()  # deleting nothing is fine
+    doc.delete()
     assert doc.read() == Absent()
 
 
@@ -91,7 +89,7 @@ def test_unreadable_path_is_torn(tmp_path: Path) -> None:
 def test_torn_write_from_a_killed_writer_leaves_the_old_document(tmp_path: Path) -> None:
     doc = _doc(tmp_path)
     doc.write({"v": WANT, "n": 1})
-    leftover = tmp_path / ".d.json.abc123.tmp"  # what a writer killed between temp-write and replace leaves
+    leftover = tmp_path / ".d.json.abc123.tmp"
     leftover.write_bytes(b'{"v": 2, "n"')
     assert doc.read() == Present({"v": WANT, "n": 1})
     doc.write({"v": WANT, "n": 2})
@@ -181,7 +179,7 @@ def test_a_writer_killed_before_the_replace_leaves_the_old_document(tmp_path: Pa
             child.kill()
             child.wait()
     assert old.read() == Present({"old": True})
-    assert DocSet(tmp_path).keys() == ["d"]  # the leftover temp is no key
+    assert DocSet(tmp_path).keys() == ["d"]
     old.write({"old": False})
     assert old.get() == {"old": False}
 
@@ -355,7 +353,7 @@ def test_seal_publishes_once_and_is_idempotent_for_the_same_record(tmp_path: Pat
     doc.seal({"n": 1, "v": WANT})
     doc.seal({"n": 1, "v": WANT})
     assert doc.need() == {"n": 1, "v": WANT}
-    assert [p.name for p in tmp_path.iterdir()] == ["d.json"]  # no temp file left
+    assert [p.name for p in tmp_path.iterdir()] == ["d.json"]
 
 
 def test_seal_refuses_a_different_record_and_keeps_the_first(tmp_path: Path) -> None:

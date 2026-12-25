@@ -1,8 +1,3 @@
-"""Generate mutmut mutants on a copy of the checkout and say which original lines each one changes.
-
-mutmut and libcst are not dependencies of this package: they are the `mutmut` extra, imported where used.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -48,7 +43,6 @@ class MutantInfo:
 
 
 def sync_tree(root: Path, dst: Path, *, git_timeout: float) -> None:
-    """dst becomes a copy of the checkout (its tracked and unignored files), keeping dst/mutants."""
     dst.mkdir(parents=True, exist_ok=True)
     for p in sorted(dst.iterdir()):
         if p.name == "mutants":
@@ -79,11 +73,9 @@ also_copy = {toml_list(cfg.also_copy)}
 
 
 def generate(cfg: PruneConfig, ws: Workspace, domain: str, covered: dict[str, list[int]], logdir: Path) -> None:
-    """Mutants on the domain's modules, on the lines the tests cover."""
     sync_tree(cfg.root, ws.tree, git_timeout=cfg.git_timeout)
     shutil.rmtree(ws.mutants, ignore_errors=True)
     base = (cfg.root / "pyproject.toml").read_text(encoding="utf-8")
-    # The suite's coverage settings would measure the original tree, not the mutants.
     base = re.sub(r"(?ms)^\[tool\.coverage\.run\]\n.*?(?=^\[)", "", base)
     (ws.tree / "pyproject.toml").write_text(base + mutmut_section(cfg, cfg.domains.modules(cfg.source, domain)), encoding="utf-8")
     covered_file = ws.dom / "a" / "covered.json"
@@ -97,14 +89,13 @@ def generate(cfg: PruneConfig, ws: Workspace, domain: str, covered: dict[str, li
 
 
 def mutants_and_lines(ws: Workspace) -> dict[str, MutantInfo]:
-    """Every mutant: its source file, the original lines it changes, and its diff."""
-    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]  # reason: the optional `mutmut` extra
+    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]
 
     previous = Path.cwd()
-    os.chdir(ws.tree)  # mutmut resolves its paths against the working directory
+    os.chdir(ws.tree)
     try:
-        from mutmut.mutation.diff_apply import get_diff_for_mutant, read_functions_from_index  # noqa: PLC0415  # type: ignore[missing-import]  # reason: the optional `mutmut` extra
-        from mutmut.utils.format_utils import orig_function_and_class_names_from_key  # noqa: PLC0415  # type: ignore[missing-import]  # reason: the optional `mutmut` extra
+        from mutmut.mutation.diff_apply import get_diff_for_mutant, read_functions_from_index  # noqa: PLC0415  # type: ignore[missing-import]
+        from mutmut.utils.format_utils import orig_function_and_class_names_from_key  # noqa: PLC0415  # type: ignore[missing-import]
 
         out: dict[str, MutantInfo] = {}
         for meta in sorted(ws.mutants.rglob("*.py.meta")):
@@ -144,8 +135,6 @@ class _LibcstName(Protocol):
 
 
 class _LibcstFunctionDef(Protocol):
-    """The slice of ``libcst.FunctionDef`` this module reads (libcst is an optional extra, unstubbed here)."""
-
     name: _LibcstName
 
 
@@ -163,7 +152,7 @@ class _LibcstModule(Protocol):
 
 
 def _find_def(module: _LibcstModule, fname: str, cname: str | None) -> _LibcstFunctionDef | None:
-    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]  # reason: the optional `mutmut` extra
+    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]
 
     for child in module.body:
         if cname is None and isinstance(child, cst.FunctionDef):
@@ -180,8 +169,6 @@ def _find_def(module: _LibcstModule, fname: str, cname: str | None) -> _LibcstFu
 
 
 def statement_spans(src: str) -> dict[int, set[int]]:
-    """For each line, the lines of the innermost statement holding it (a compound statement's
-    header only). Coverage records some lines of a multi-line statement, not all of them."""
     spans: dict[int, set[int]] = {}
 
     def visit(node: ast.AST) -> None:

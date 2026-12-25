@@ -1,5 +1,3 @@
-"""An interrupted upgrade cannot pass as a converged empty plan."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

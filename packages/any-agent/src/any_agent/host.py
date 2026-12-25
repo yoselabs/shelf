@@ -1,5 +1,3 @@
-"""Native host identity and bounded conversation titles. No account or credential files are read."""
-
 from __future__ import annotations
 
 import re
@@ -46,11 +44,6 @@ def _title(path: Path, kind: str, ident: str) -> str | None:
 
 
 def host_conversation(env: Mapping[str, str], kind: str = "", parent_id: str = "") -> HostConversation | None:
-    """Read the explicit host or discover Claude then Codex from injected env. Missing titles are None; I/O failures raise.
-
-    Explicit kind and parent_id must be supplied together, for displaying a saved host independent of the current process.
-    Opaque IDs identify a host but only UUIDs are used for native file discovery. Symlinks outside the native root are ignored.
-    """
     if bool(kind) != bool(parent_id) or kind not in ("", "claude", "codex"):
         msg = "kind and parent_id must name a Claude or Codex host together"
         raise ValueError(msg)

@@ -1,5 +1,3 @@
-"""The CLI tree and the API are views of the one registry: same names, same hints, same refusals."""
-
 from __future__ import annotations
 
 import asyncio
@@ -91,7 +89,7 @@ async def test_api_serves_only_the_api_surface_behind_the_auth_wrapper() -> None
         ok = await client.get("/v1/get", params={"note_id": "1"}, headers={"X-Token": "secret"})
         assert ok.status_code == 200
         gone = await client.post("/v1/drop", json={"note_id": "1"}, headers={"X-Token": "secret"})
-        assert gone.status_code == 404  # drop is mcp+cli only
+        assert gone.status_code == 404
 
 
 async def test_api_refuses_a_registry_with_an_undeclared_tool() -> None:
@@ -112,8 +110,6 @@ async def test_surfaces_agree_on_names() -> None:
 
 
 class _Tsv(Middleware):
-    """Stand-in for a reply-shaping middleware (a2kay's TSV): whatever an app adds to the MCP server."""
-
     @override
     async def on_call_tool(
         self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]

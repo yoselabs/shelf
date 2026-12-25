@@ -1,5 +1,3 @@
-"""The vocabulary: a question, its closed kinds and states, the timeout action, and what this package refuses."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,38 +9,35 @@ NO = "no"
 
 
 class AnyQuestionError(Exception):
-    """Root of the failures this package raises itself."""
+    pass
 
 
 class InvalidAnswerError(AnyQuestionError):
-    """An answer the question's kind does not accept; the question is unchanged."""
+    pass
 
 
 class AlreadyAskedError(AnyQuestionError):
-    """The subject already has a question awaiting an answer; nothing was written."""
+    pass
 
 
 class UnknownQuestionError(AnyQuestionError):
-    """No question has this id."""
+    pass
 
 
 class NotAwaitingError(AnyQuestionError):
-    """The question is already closed (answered, timed out or cancelled), so it cannot be closed again."""
+    pass
 
 
 class NotResumableError(AnyQuestionError):
-    """The question is still awaiting, or its resume was already recorded."""
+    pass
 
 
 class Kind(StrEnum):
-    """The shape of the answer. TEXT: any non-blank text. CHOICE: one of the options. YES_NO: `yes` or `no`."""
-
     TEXT = "text"
     CHOICE = "choice"
     YES_NO = "yes_no"
 
     def check(self, options: tuple[str, ...], answer: str) -> None:
-        """Raise `InvalidAnswerError` unless `answer` is one this kind accepts."""
         match self:
             case Kind.TEXT:
                 if not answer.strip():
@@ -63,8 +58,6 @@ def _one_of(answer: str, allowed: tuple[str, ...]) -> None:
 
 
 class State(StrEnum):
-    """AWAITING: open. ANSWERED: a person answered. TIMED_OUT: the sweeper closed it at its deadline. CANCELLED: withdrawn."""
-
     AWAITING = "awaiting"
     ANSWERED = "answered"
     TIMED_OUT = "timed_out"
@@ -72,8 +65,6 @@ class State(StrEnum):
 
 
 class TimeoutAction(StrEnum):
-    """What the asker registered for the deadline. The consumer carries out ESCALATE and ABANDON; DEFAULT also stores the answer."""
-
     ESCALATE = "escalate"
     DEFAULT = "default"
     ABANDON = "abandon"
@@ -81,11 +72,6 @@ class TimeoutAction(StrEnum):
 
 @dataclass(frozen=True)
 class OnTimeout:
-    """The action registered with a question. Build it with `escalate()`, `abandon(reason)` or `default(answer)`.
-
-    DEFAULT carries the answer, ABANDON carries why it is given up, ESCALATE carries neither.
-    """
-
     action: TimeoutAction
     answer: str | None = None
     reason: str | None = None
@@ -119,8 +105,6 @@ class OnTimeout:
 
 @dataclass(frozen=True)
 class Question:
-    """One question as stored. Times are seconds on the injected clock. `answer` is the person's, or the DEFAULT timeout's."""
-
     id: str
     subject: str
     topic: str

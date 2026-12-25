@@ -1,5 +1,3 @@
-"""The SQLite sidecar plumbing: open, transact, the timestamp codec, damage vs busy."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -69,9 +67,6 @@ def test_a_read_only_open_reads_the_last_commit_and_refuses_a_write(tmp_path: Pa
         writer.close()
 
 
-# --- transactions -------------------------------------------------------------------
-
-
 def test_a_transaction_commits_or_rolls_back_whole(tmp_path: Path) -> None:
     conn = sc.connect(tmp_path / "s.sqlite")
     conn.execute("CREATE TABLE t(x)")
@@ -118,11 +113,8 @@ def test_a_transaction_holds_the_lock_it_is_given(tmp_path: Path) -> None:
     conn.close()
 
 
-# --- the timestamp codec ----------------------------------------------------------
-
-
 def _naive(year: int, month: int, day: int, clock: tuple[int, int, int, int] = (0, 0, 0, 0)) -> datetime:
-    return datetime(year, month, day, *clock)  # noqa: DTZ001 — a naive value is UTC by contract
+    return datetime(year, month, day, *clock)  # noqa: DTZ001
 
 
 def test_text_is_fixed_width_utc() -> None:
@@ -143,9 +135,6 @@ def test_text_reads_back_naive_or_utc_aware() -> None:
 def test_text_order_is_time_order() -> None:
     times = [_naive(2026, 7, 1, (0, 0, 0, 1)), _naive(999, 12, 31), _naive(2026, 7, 1), _naive(9999, 1, 1)]
     assert sorted(times, key=sc.to_text) == sorted(times)
-
-
-# --- damage -----------------------------------------------------------------------
 
 
 def test_not_a_database_is_corruption_and_busy_is_not(tmp_path: Path) -> None:
@@ -212,7 +201,6 @@ def test_set_aside_moves_the_file_with_its_wal_and_shm(tmp_path: Path) -> None:
 
 
 def test_another_process_reads_the_last_commit_while_a_write_is_open(tmp_path: Path) -> None:
-    """WAL: a read-only open in a second process sees the last commit, never waits."""
     path = tmp_path / "s.sqlite"
     writer = sc.connect(path)
     writer.execute("CREATE TABLE t(x)")

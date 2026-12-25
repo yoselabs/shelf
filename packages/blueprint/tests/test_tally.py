@@ -1,5 +1,3 @@
-"""The one-line summary names what did not run and why, in the bare report and in the gate's brief line."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -99,10 +97,10 @@ def _machine_row(row_id: str, fixed_by: FixedBy, verdict: Verdict = Verdict.FAIL
 @pytest.mark.parametrize(
     ("row_id", "fixed_by", "code"),
     [
-        ("gate.clean-clone", FixedBy.OWNER, 0),  # over budget: the box's load, no repo change fixes it
-        ("gate.clean-clone", FixedBy.AGENT, 1),  # a fresh clone that fails the gate: a repo change fixes it
-        ("stack.pytest-temp-base", FixedBy.AGENT, 0),  # this machine's temp dir
-        ("stack.tools-installed", FixedBy.AGENT, 1),  # a missing tool: `blueprint apply` fixes it
+        ("gate.clean-clone", FixedBy.OWNER, 0),
+        ("gate.clean-clone", FixedBy.AGENT, 1),
+        ("stack.pytest-temp-base", FixedBy.AGENT, 0),
+        ("stack.tools-installed", FixedBy.AGENT, 1),
     ],
 )
 def test_a_machine_row_fails_the_exit_code_only_when_a_repo_change_or_apply_fixes_it(row_id: str, fixed_by: FixedBy, code: int) -> None:

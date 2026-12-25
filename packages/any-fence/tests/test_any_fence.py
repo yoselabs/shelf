@@ -1,5 +1,3 @@
-"""The fence on a real SQLite file: who may write after whom."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -53,7 +51,7 @@ def test_two_connections_to_one_file_agree_on_who_is_newest(tmp_path: Path) -> N
 
 def test_concurrent_takes_never_share_a_generation(tmp_path: Path) -> None:
     path = str(tmp_path / "fence.db")
-    any_fence.connect(path)  # create the table once
+    any_fence.connect(path)
     seen: list[int] = []
     lock = threading.Lock()
 

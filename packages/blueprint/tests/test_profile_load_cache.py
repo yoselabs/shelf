@@ -1,5 +1,3 @@
-"""`load_profiles` parses a folder once while its files stand, and sees a file that changes (an audit asks for the profiles ~5 times)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -34,7 +32,7 @@ def test_a_second_load_does_not_parse_again(tmp_path: Path, monkeypatch: pytest.
 def test_an_edited_profile_is_read_again_and_a_caller_cannot_poison_the_cache(tmp_path: Path) -> None:
     path = tmp_path / "demo.toml"
     path.write_text(_PROFILE.format(status="evidenced"))
-    profile_data.load_profiles(tmp_path).clear()  # a caller emptying its dict leaves the next caller's whole
+    profile_data.load_profiles(tmp_path).clear()
     assert profile_data.load_profiles(tmp_path)["demo"].status == "evidenced"
     path.write_text(_PROFILE.format(status="provisional-now"))
     assert profile_data.load_profiles(tmp_path)["demo"].status == "provisional-now"

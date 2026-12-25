@@ -1,5 +1,3 @@
-"""Consumer release consequences remain explicit when evidence is incomplete."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -114,7 +112,6 @@ dependencies=["new-shelf-package"]
 @pytest.mark.parametrize("old_digest, expected", [(None, "revision unknown"), ("different", "content changed"), ("same", None)])
 def test_equal_versions_compare_content(lock: str, old_digest: str | None, expected: str | None) -> None:
     target = build_inventory({"packages/child/pyproject.toml": '[project]\nname="child"\nversion="1"'}, {})
-    # Digests of the held snapshot are supplied separately: uv.lock does not record source-content hashes.
     result = assess_impact(lock, ["child"], target, locked_digests={"child": old_digest} if old_digest else {})
     assert result.changes[0].reason == "revision unknown"
     with_digest = build_inventory(

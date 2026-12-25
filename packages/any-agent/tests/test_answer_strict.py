@@ -1,5 +1,3 @@
-"""exact_keys, the rule a decoder names, the repair prompt, and the strict schema made from a pydantic model."""
-
 import pytest
 from pydantic import BaseModel
 
@@ -29,7 +27,7 @@ def test_a_decoder_that_names_its_rule_has_it_kept() -> None:
 
     got = decode_answer('{"x": 1}', decode)
     assert got == InvalidAnswer(kind="schema", reason="paths must be unique", rule="paths")
-    assert decode_answer('{"x": 1}', lambda v: exact_keys(v, ("y",))) == InvalidAnswer(  # a plain ValueError has no rule
+    assert decode_answer('{"x": 1}', lambda v: exact_keys(v, ("y",))) == InvalidAnswer(
         kind="schema", reason="answer must be an object with exactly these keys: y"
     )
 

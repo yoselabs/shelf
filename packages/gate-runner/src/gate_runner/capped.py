@@ -1,10 +1,3 @@
-"""`gate-runner capped --max-rss-mb N -- CMD...`: run CMD, stop its whole process tree when its resident set passes the cap.
-
-The limit is stream-proc's `max_rss` (the child and everything under it, read from the process table), so a step that balloons
-(a type checker, a bundler) fails with a named reason instead of taking the box down. Exit: CMD's own code, 1 over the cap or stopped
-by a signal, 2 usage or no process table to measure with.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -30,14 +23,12 @@ def _err(text: str) -> None:
 
 
 def capped_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `capped` verb's flags."""
     cp = sub.add_parser("capped", help="run a command, stopping its process tree when its resident set passes a cap")
     cp.add_argument("--max-rss-mb", type=int, required=True, help="megabytes of resident memory the command and its children may hold")
     cp.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- CMD")
 
 
 def run_capped(args: argparse.Namespace) -> int:
-    """Run the command under the cap; the exit code."""
     cmd: Sequence[str] = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
     if not cmd or args.max_rss_mb < 1:
         sys.stderr.write("capped: want --max-rss-mb N (1 or more) and a command after `--`\n")

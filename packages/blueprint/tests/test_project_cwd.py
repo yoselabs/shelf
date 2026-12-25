@@ -1,5 +1,3 @@
-"""ADR 0036: run from a project folder, bare `blueprint` judges only that project; from the repo root, every project."""
-
 from __future__ import annotations
 
 import json

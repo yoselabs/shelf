@@ -1,5 +1,3 @@
-"""The plan's release-impact lines: what the packaged release inventory says a pin bump moves in a project's lock."""
-
 from __future__ import annotations
 
 import tomllib
@@ -62,13 +60,10 @@ def _impact_for_project(repo: Path, project: str, inventory: Inventory) -> tuple
         )
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         return (_impact_note(project, f"release impact unknown: {project}: {error}"),)
-    # Withheld certainty is information for the owner, never a reason to refuse the migration. No file: the lock is read, never
-    # patched, and the digest already changes with its content because the apply rebuilds this plan.
     rows = tuple(replace(row, status="informational", file="") for row in found.to_entries(project))
     return rows or (_impact_note(project, "release impact: no shelf package changes in the lock"),)
 
 
 def entries(repo: Path, projects: Sequence[str]) -> tuple[Entry, ...]:
-    """Impact lines for each project in scope, read from the inventory packaged with this blueprint."""
     inventory = Inventory.from_json(INVENTORY.read_text(encoding="utf-8"))
     return tuple(row for project in projects for row in _impact_for_project(repo, project, inventory))

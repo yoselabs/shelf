@@ -1,5 +1,3 @@
-"""The imports of a module a renamed shelf package moved: which sites the engine moves exactly, which it only names (shelf-nbmm.196)."""
-
 from __future__ import annotations
 
 import pytest

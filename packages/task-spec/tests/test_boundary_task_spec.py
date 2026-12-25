@@ -1,5 +1,3 @@
-"""The task model can be imported without depending on a consumer app."""
-
 from __future__ import annotations
 
 import ast

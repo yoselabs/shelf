@@ -1,5 +1,3 @@
-"""gate_runner.changed: a per-file linter sees the files changed against the base, or everything when it cannot tell."""
-
 from __future__ import annotations
 
 import subprocess
@@ -29,7 +27,6 @@ def _write(repo: Path, name: str, text: str = "x\n") -> None:
 
 @pytest.fixture
 def clone(tmp_path: Path) -> Path:
-    """A clone whose branch tracks origin/main, with three committed files and an ignore rule."""
     origin, work = tmp_path / "origin.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     work.mkdir()

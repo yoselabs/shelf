@@ -1,5 +1,3 @@
-"""The typed codex settings that replaced a subclass's raw `-c` flags: None omits, () is an explicit empty list, False is `false`."""
-
 import os
 import shutil
 from pathlib import Path
@@ -104,7 +102,7 @@ def test_the_script_names_what_it_found(tmp_path: Path) -> None:
     tools = os.pathsep.join(str(Path(shutil.which(tool) or tool).parent) for tool in ("mktemp", "rmdir"))
     env = {"PATH": tools, "TMPDIR": str(tmp_path), "UV_OFFLINE": "1"}
     ok = run_script(env, [str(tmp_path)], {"TMPDIR": str(tmp_path), "UV_OFFLINE": "1"})
-    assert ok in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)  # the shared temp folder of the host decides which
+    assert ok in (ProbeExit.OK, ProbeExit.TMP_WRITABLE)
     assert run_script(env, [str(tmp_path)], {"UV_OFFLINE": "0"}) == ProbeExit.ENV_MISSING
     assert run_script(env, [str(tmp_path / "missing")], {}) == ProbeExit.ROOT_NOT_WRITABLE
     assert "does not enforce" in probe.verdict(ProbeExit.TMP_WRITABLE) and "instead of a verdict" in probe.verdict(77)

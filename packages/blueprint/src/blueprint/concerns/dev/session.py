@@ -1,11 +1,3 @@
-"""`dev.session-declared`: a repo with a Python module and a Vite module declares one dev session for them.
-
-`.config/dev.toml` holds one `[[service]]` per module, and the Python module has `any-dev` in its `dev` dependency group, sourced from the
-shelf git tag like every shelf dependency (`stack.shelf-sources` judges the spelling). Without it each developer starts the two servers by
-hand on numbers of their own, and every worktree collides with every other. The remediation is the file drafted from the detected
-modules: the Vite command is proposed, the backend's entry command is the owner's to write.
-"""
-
 from __future__ import annotations
 
 import re
@@ -44,7 +36,6 @@ _DEPENDENCY = (
 
 
 def _in_module_folder(cwd: str, folder: str) -> bool:
-    """Whether a service started in `cwd` runs in `folder` (a module folder, or `.` for the repo root)."""
     here = PurePosixPath(cwd or ".").as_posix().removeprefix("./")
     return here == folder or (folder == "." and here == ".") or (folder != "." and here.startswith(f"{folder}/"))
 
@@ -70,7 +61,6 @@ def has_dependency(ctx: Context, pyproject: str) -> bool:
     fix="blueprint.fixes.dev_session:add_any_dev",
 )
 def judge(ctx: Context) -> Finding:
-    """Judge the spec against the modules the profile detected; a repo without both modules is not concerned."""
     vite = sorted({root for name, root in ctx.profile.frameworks if name == "vite"})
     if not vite or not _PYTHON_STACKS & set(ctx.profile.stacks):
         return not_applicable("no Python module together with a Vite module")

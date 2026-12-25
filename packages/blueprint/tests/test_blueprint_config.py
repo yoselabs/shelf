@@ -1,5 +1,3 @@
-"""Blueprint's config is typed: a key no parse function of `blueprint.config` takes fails the audit, never is ignored (shelf-m9xf.3)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -98,7 +96,7 @@ def test_an_agents_value_no_template_uses_is_named(tmp_path: Path) -> None:
 
 
 def test_the_audit_fails_on_an_unknown_key(tmp_path: Path) -> None:
-    from blueprint.runner import run  # noqa: PLC0415 -- the whole audit, only here
+    from blueprint.runner import run  # noqa: PLC0415
 
     root = _repo(tmp_path, "totally_unknown = 1\n" + STATE)
     assert [p for p in run(root).problems if "`totally_unknown`" in p]
@@ -128,8 +126,7 @@ def test_tool_blueprint_is_read_from_the_python_folder(tmp_path: Path) -> None:
 
 
 def test_an_override_expires_given_as_a_quoted_iso_date_counts_as_a_date(tmp_path: Path) -> None:
-    """2026-12-15: `expires = "2027-01-31"` (quoted) was reported as 'needs an expires date', which says nothing about the quotes."""
-    from datetime import date  # noqa: PLC0415 -- only here
+    from datetime import date  # noqa: PLC0415
 
     from blueprint.profile import load_state  # noqa: PLC0415
 

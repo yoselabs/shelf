@@ -1,5 +1,3 @@
-"""The workspace init: a fresh clone or worktree gets ready for `just check` with no manual step, or says why not (shelf-nbmm.104, .3)."""
-
 from __future__ import annotations
 
 import json
@@ -21,7 +19,6 @@ _STUB = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$STUB_LOG"
 {body}
 """
-# What each tool does in a repo where the real ones are shims that refuse until mise trusts the config.
 _TOOLS = {
     "mise": """case "$1" in
     trust) if [ -f "$STUB_TRUSTED" ]; then echo "$PWD: trusted"; else echo "$PWD: untrusted"; fi ;;
@@ -43,7 +40,6 @@ esac""",
 }
 
 
-# The bytes bd 1.3.4's `bootstrap` appends to a config that has no `sync.remote`.
 _APPENDS = """printf '\\nsync:\\n    remote: "https://example.invalid/o/r.git"\\n' >> .beads/config.yaml"""
 
 
@@ -126,7 +122,7 @@ def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspa
     ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
     assert ws.init().returncode == 0
     assert ws.init("--force").returncode == 0
-    assert ws.calls().count("pnpm install --frozen-lockfile") == 2  # --force installs again
+    assert ws.calls().count("pnpm install --frozen-lockfile") == 2
     lock = ws.repo.root / "ui" / ".node-install.lock"
     lock.mkdir()
     (lock / "pid").write_text(str(os.getpid()))

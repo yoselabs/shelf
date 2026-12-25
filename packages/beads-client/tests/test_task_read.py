@@ -1,5 +1,3 @@
-"""The owning single-task read contract, shared by the semantic fake and Bd's real decoder."""
-
 from __future__ import annotations
 
 import json

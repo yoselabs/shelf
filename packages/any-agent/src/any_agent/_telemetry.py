@@ -1,5 +1,3 @@
-"""Complete vendor JSONL records and timestamps; malformed records are absent evidence."""
-
 from __future__ import annotations
 
 import json
@@ -43,7 +41,6 @@ def timestamp(value: Json) -> float | None:
         return None
     try:
         when = datetime.fromisoformat(value)
-        # A vendor timestamp without an offset must not depend on the reader's local timezone.
         return finite(when.timestamp()) if when.tzinfo is not None else None
     except (ValueError, OverflowError, OSError):
         return None

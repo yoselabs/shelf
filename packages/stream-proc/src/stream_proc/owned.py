@@ -1,5 +1,3 @@
-"""Boot-aware process identity, read through the process table (`stream_proc.proctable`), which owns the OS."""
-
 from __future__ import annotations
 
 import os
@@ -12,8 +10,6 @@ from stream_proc.errors import StreamProcError
 
 @dataclass(frozen=True, slots=True)
 class OwnedProcess:
-    """PID/start/boot identify a process; pgid is observed mutable metadata."""
-
     pid: int
     pgid: int
     start: str
@@ -21,7 +17,6 @@ class OwnedProcess:
 
     @classmethod
     def leader(cls, pid: int, start: str, boot: str) -> OwnedProcess:
-        """The identity of a session leader, which `popen_registered` makes of every child: its group id is its pid."""
         return cls(pid, pid, start, boot)
 
 
@@ -32,11 +27,10 @@ class ProcessObservation:
 
 
 class IdentityUnavailableError(StreamProcError):
-    """The native identity could not be established; execution is not permitted."""
+    pass
 
 
 def inspect_process(pid: int) -> ProcessObservation:
-    """Read a complete identity; an unreadable record is never known absence."""
     boot = proctable.boot_id()
     if boot is None:
         return ProcessObservation("unknown")
@@ -51,7 +45,6 @@ def inspect_process(pid: int) -> ProcessObservation:
 
 
 def observe_owned(identity: OwnedProcess) -> ProcessObservation:
-    """Match immutable identity, retaining current group metadata, not group ownership proof."""
     boot = proctable.boot_id()
     if boot is None:
         return ProcessObservation("unknown")
@@ -69,23 +62,14 @@ def observe_owned(identity: OwnedProcess) -> ProcessObservation:
 
 
 def current_boot() -> str | None:
-    """This machine's boot id; None when it cannot be read."""
     return proctable.boot_id()
 
 
 def this_process() -> OwnedProcess | None:
-    """The calling process's own identity; None when it cannot be read."""
     return inspect_process(os.getpid()).identity
 
 
 def observe_tree(process: OwnedProcess) -> Literal["alive", "group_left", "gone", "unknown"]:
-    """Is a registered process, with its process group, alive, gone or unknown. Never signals, never matches by name.
-
-    `alive`: the identity matches. `group_left`: the process is gone but a process is left in its group (the caller
-    decides: its own agent's group is alive, a foreign caller's is unknown). `gone`: a boot other than the current one
-    (its group id names nothing now), or the process is gone and no process is left in its group. `unknown`: the boot
-    or the process table cannot be read, or the pid now names another process. Unknown is never read as gone.
-    """
     seen = observe_owned(process).kind
     if seen == "matching":
         return "alive"

@@ -1,11 +1,3 @@
-"""`python -m verbs.lint <dir>...`: no tool is registered except through `verbs.read` and `verbs.write`.
-
-Bans `<x>.tool(...)`, `@<x>.tool`, `add_tool(...)` and `FunctionTool.from_function(...)`, a bare `tool(...)` call, and any
-`<x>.registry` access (the door to the registry: a verb is added with `App.add` or `App.include`), in any file under the
-given directories. A raw registration skips the four hints and the run-time check refuses a tool the app did not declare; this
-catches it at lint. A line that must do it says why: `# verbs: raw <reason>`.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -14,7 +6,6 @@ import sys
 from pathlib import Path
 
 _BANNED = {"tool", "add_tool", "from_function"}
-#: A line that registers by hand on purpose says so, and why: `# verbs: raw <reason>`. A marker with no reason does not count.
 _MARK = re.compile(r"#\s*verbs:\s*raw\s+\S")
 
 
@@ -27,7 +18,6 @@ def _hit(node: ast.AST) -> bool:
 
 
 def scan(root: Path) -> list[tuple[Path, int]]:
-    """Every (file, line) under `root` that registers a tool by hand and does not say why (`# verbs: raw <reason>`)."""
     found: list[tuple[Path, int]] = []
     for path in sorted(root.rglob("*.py")):
         text = path.read_text(encoding="utf-8")
@@ -43,7 +33,6 @@ def scan(root: Path) -> list[tuple[Path, int]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Exit 1 when any directory holds a raw registration."""
     roots = [Path(a) for a in (sys.argv[1:] if argv is None else argv)]
     hits = [h for root in roots for h in scan(root)]
     for path, line in hits:

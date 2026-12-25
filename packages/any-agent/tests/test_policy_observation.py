@@ -1,5 +1,3 @@
-"""Policy reads typed observations without vendor argument decoding."""
-
 import json
 
 import pytest

@@ -1,5 +1,3 @@
-"""`dev.session-declared` names a fix for the `any-dev` dependency: apply adds it from the shelf snapshot tag, `uv` writes the lock."""
-
 from __future__ import annotations
 
 import subprocess
@@ -23,7 +21,7 @@ _URL = "https://github.com/yoselabs/shelf"
 _REFERENCE = f"any-dev @ git+{_URL}@blueprint-v9#subdirectory=packages/any-dev"
 _ADD = ["uv", "add", "--directory", "backend", "--group", "dev", _REFERENCE]
 _LOCK = ["uv", "lock", "--directory", "backend"]
-_PINNED_UV = "0.13.0"  # a2kay's .config/mise.toml pin: the oldest uv the fix must serve (its `uv add` has no `--git`)
+_PINNED_UV = "0.13.0"
 
 
 class _Runner:
@@ -77,7 +75,6 @@ _A2KAY_SPEC = _SPEC.replace('cwd = "ui"', 'cwd = "frontend"')
 
 
 def _a2kay_shaped(repo: Repo, *, dev_group: str, extra_sources: str = "") -> None:
-    """a2kay layout: declared `mcp`, python in `backend`, vite in `frontend`, shelf sources on one tag."""
     sources = "\n".join(f"{name} = {_TAG_SOURCE % name}" for name in ("blueprint", "any-lease"))
     repo.write(
         "backend/pyproject.toml",
@@ -115,7 +112,6 @@ def _git(where: Path, *argv: str) -> None:
 
 
 def _pinned_uv(argv: list[str], cwd: Path) -> int:
-    """Run the fix's `uv ...` command with the uv a2kay pins, not the one on this machine."""
     return subprocess.run(["uvx", f"uv@{_PINNED_UV}", *argv[1:]], cwd=cwd, check=False, capture_output=True).returncode
 
 

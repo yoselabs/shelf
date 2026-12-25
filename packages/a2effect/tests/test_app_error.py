@@ -1,5 +1,3 @@
-"""BDD scenarios for typed-error-contract / AppError sealed hierarchy."""
-
 import pytest
 from a2effect import AppError, register_error_kind
 
@@ -54,7 +52,7 @@ def test_kind_is_not_per_instance_overridable() -> None:
 
     err = NotFoundError("x")
     with pytest.raises(TypeError, match="kind"):
-        NotFoundError("x", kind="infra")  # pyrefly: ignore[unexpected-keyword] — deliberately passing an unknown kwarg to assert TypeError
+        NotFoundError("x", kind="infra")  # pyrefly: ignore[unexpected-keyword]
     assert err.kind == "input"
 
 

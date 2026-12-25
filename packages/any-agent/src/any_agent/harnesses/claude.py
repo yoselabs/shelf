@@ -1,6 +1,3 @@
-"""ClaudeHarness: `claude -p --output-format stream-json`. Its argv, its event parser (each line parsed once, into HarnessEvents and
-Evidence), the usage arithmetic of its result, its transcript file and its login status."""
-
 import json
 import re
 import uuid
@@ -33,18 +30,16 @@ ARG_KEYS = (
     "query",
     "description",
     "command",
-)  # a tool's main argument, first one present
+)
 STREAM_USAGE = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
 CLAUDE_ERROR_RE = re.compile(
     r"^(API Error|Credit balance|Invalid API key|Not logged in|Please run /login|Claude (AI )?usage limit|OAuth|Failed to authenticate"
     r"|Request timed out|Error:)",
     re.IGNORECASE,
-)  # how `claude -p` words its own failures; anything else in a result is the model talking
-BAD_REQUEST_PATTERNS = (r"No conversation found with session ID",)  # a --resume session claude does not know
-# The launch rules, in one place. `--bare` makes claude skip OAuth and the keychain and read an API key only, so a subscription lane would
-# bill the API; and an ANTHROPIC_API_KEY left in the child's environment does the same without it.
+)
+BAD_REQUEST_PATTERNS = (r"No conversation found with session ID",)
 FORBIDDEN_FLAGS = ("--bare",)
-SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_SIMPLE")  # CLAUDE_CODE_SIMPLE is what --bare sets: an API key only, never the login
+SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_SIMPLE")
 LANE_ENV = (
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
@@ -54,10 +49,10 @@ LANE_ENV = (
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_USE_GATEWAY",
-)  # each moves the run off the login
-LOGIN_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR")  # a container login: the subscription lane keeps them
+)
+LOGIN_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR")
 OFF = ("", "0", "false")
-SUBSCRIPTION_TTL_S = 3600  # prompt-cache life: a -p main conversation on a subscription gets 1 h
+SUBSCRIPTION_TTL_S = 3600
 
 
 def main_arg(inp: dict[str, Json]) -> str:
@@ -65,14 +60,12 @@ def main_arg(inp: dict[str, Json]) -> str:
 
 
 def text_of(c: object) -> str:
-    """A tool result's content (str, or a list of {"type": "text", "text"}) as one string."""
     if isinstance(c, list):
         return "\n".join(text(b.get("text")) if isinstance(b, dict) else text(b) for b in c)
     return text(c)
 
 
 def input_of(u: dict[str, Json]) -> int:
-    """Claude's input_tokens leaves out cache reads and cache writes; `in` counts all input, as codex's does."""
     return int(num(u.get("input_tokens")) + num(u.get("cache_read_input_tokens")) + num(u.get("cache_creation_input_tokens")))
 
 
@@ -83,14 +76,10 @@ def tokens_of(u: dict[str, Json] | None) -> dict[str, Json] | None:
 
 
 def stream_usage(requests: list[dict[str, Json]]) -> dict[str, Json]:
-    """The usage of each model request of a stream (newest wins per message id) -> one usage dict in the result event's shape. For a stream
-    that ended without its `result` event (we stopped the worker): the requests already made were still paid for."""
     return {k: sum(num(r.get(k)) for r in requests) for k in STREAM_USAGE} if requests else {}
 
 
 def acct_of(u: dict[str, Json] | None, cost: Json) -> dict[str, Json] | None:
-    """`result` usage + total_cost_usd -> the call's accounting record. The cost is the harness's own figure on every lane; None when
-    absent."""
     paid = float(cost) if isinstance(cost, int | float) else None
     if not u and paid is None:
         return None
@@ -107,14 +96,12 @@ def acct_of(u: dict[str, Json] | None, cost: Json) -> dict[str, Json] | None:
         "ttl_s": SUBSCRIPTION_TTL_S,
         "ttl_source": "vendor_default",
     }
-    if by_ttl:  # an unexpected downgrade to 5 m shows here
+    if by_ttl:
         a["cache_write_by_ttl"] = {"5m": num(by_ttl.get("ephemeral_5m_input_tokens")), "1h": num(by_ttl.get("ephemeral_1h_input_tokens"))}
     return a
 
 
 def vendor_error(j: dict[str, Json]) -> str:
-    """The CLI's own error text of a result, else "". A failed result also carries the model's last words in the same field; only text
-    worded like the CLI's errors (or an api_error_status beside it) counts as the vendor's."""
     result = j.get("result")
     res = result if isinstance(result, str) else ""
     if j.get("is_error") and res and (j.get("api_error_status") or CLAUDE_ERROR_RE.match(res.strip())):
@@ -126,10 +113,6 @@ AUTH_MODES = ("subscription", "api_key")
 
 
 def launch_env(env: Mapping[str, str], auth: str = "subscription", api_key_env: str = "ANTHROPIC_API_KEY") -> dict[str, str]:
-    """One credential source: subscription drops the key; api_key maps the named source to ANTHROPIC_API_KEY.
-
-    Competing tokens and routing are refused on both lanes. Errors contain variable names only.
-    """
     if auth not in AUTH_MODES:
         msg = f"claude auth is one of {', '.join(AUTH_MODES)}"
         raise ValueError(msg)
@@ -157,8 +140,7 @@ def launch_env(env: Mapping[str, str], auth: str = "subscription", api_key_env: 
 
 
 def launch_argv(i: LaunchInputs) -> list[str]:
-    """The argv of one run. Raises ValueError for a flag the harness never passes (the caller's `exe` is never inspected)."""
-    tools = ["Read", "Glob", "Grep"] + (["Edit", "Write"] if i.write else []) + ["Bash"]  # read-only steps: Bash limited by the guard
+    tools = ["Read", "Glob", "Grep"] + (["Edit", "Write"] if i.write else []) + ["Bash"]
     access = i.access_policy if i.access_policy is not None else ClaudeAccess()
     if not isinstance(access, ClaudeAccess):
         refuse("claude", access)
@@ -190,9 +172,6 @@ def launch_argv(i: LaunchInputs) -> list[str]:
 
 
 def sealed_argv(i: LaunchInputs) -> list[str]:
-    """The argv of a pure completion: one JSON result from one turn. `--system-prompt` always replaces the default coding prompt, even
-    with empty text; `--safe-mode` drops personal customizations while the login stays; the rest close tools, MCP, settings, slash commands
-    and the session file. Never `--bare`: it would move the run from the subscription to an API key."""
     argv = [i.exe, "-p", "--output-format", "json", "--safe-mode", "--setting-sources", "", "--tools", "", "--strict-mcp-config"]
     argv += ["--disable-slash-commands", "--no-session-persistence", "--max-turns", "1", "--system-prompt", i.system]
     argv += ["--model", i.model] if i.model else []
@@ -204,19 +183,19 @@ def sealed_argv(i: LaunchInputs) -> list[str]:
     return argv
 
 
-CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # `claude --help`: --effort <level>; the CLI states no per-model list
+CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 class ClaudeHarness(Quiet):
     kind = "claude"
     limits = Limits.for_harness("claude")
-    secret_event: type | None = None  # its PreToolUse hook blocks the call
+    secret_event: type | None = None
     EXE = "claude"
 
     def __init__(self, *, env: Mapping[str, str]) -> None:
-        self.env = env  # where the program is looked for (PATH) and the folders of the claude CLI are found; never the process's
+        self.env = env
         self.evidence = Evidence()
-        self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}  # id -> (shell, name, arg, paths), until tool_result
+        self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}
         self.seen_usage: set[str | None] = set()
         self.seen_compactions: set[str] = set()
         self.context_model = ""
@@ -232,7 +211,6 @@ class ClaudeHarness(Quiet):
             self.sealed_dir.cleanup()
             self.sealed_dir = None
 
-    # -- launch ----------------------------------------------------------------------------------------------------------------------------
     def launch_spec(self, i: LaunchInputs) -> LaunchSpec:
         env = launch_env(i.env, i.auth, i.api_key_env)
         if i.sealed:
@@ -244,7 +222,6 @@ class ClaudeHarness(Quiet):
         self.evidence.ref = i.resume or (str(uuid.UUID(i.session)) if i.session else None)
         return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
-    # -- the event stream, parsed once -----------------------------------------------------------------------------------------------------
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
         try:
             raw = json.loads(line)
@@ -256,7 +233,7 @@ class ClaudeHarness(Quiet):
         msg = obj(raw.get("message"))
         blocks = objs(msg.get("content"))
         if kind in ("assistant", "user", "result"):
-            e.work = True  # the session exists on disk from its first message
+            e.work = True
         if kind == "assistant":
             return self._assistant(raw, msg, blocks)
         if kind == "user":
@@ -286,7 +263,7 @@ class ClaudeHarness(Quiet):
     def _assistant(self, raw: dict[str, Json], msg: dict[str, Json], blocks: list[dict[str, Json]]) -> list[ev.HarnessEvent]:
         out: list[ev.HarnessEvent] = []
         tools = any(b.get("type") == "tool_use" for b in blocks)
-        done = msg.get("stop_reason") == "end_turn" and not tools  # the final assistant message; a later event resets the grace
+        done = msg.get("stop_reason") == "end_turn" and not tools
         for b in blocks:
             kind = b.get("type")
             if kind == "text" and b.get("text"):
@@ -298,9 +275,9 @@ class ClaudeHarness(Quiet):
                 out.append(self._tool_call(b, raw.get("cwd")))
         answered = text(msg.get("model"))
         if answered and not answered.startswith("<") and not self.evidence.model:
-            self.evidence.model = answered  # no init event: the first real reply names the model ("<synthetic>" is the CLI's own)
+            self.evidence.model = answered
         u = msg.get("usage")
-        if isinstance(u, dict):  # one model request: its whole input is the context size
+        if isinstance(u, dict):
             if not answered.startswith("<"):
                 self.context_model = answered or self.context_model
                 self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
@@ -346,7 +323,6 @@ class ClaudeHarness(Quiet):
         return out
 
     def _result(self, raw: dict[str, Json]) -> list[ev.HarnessEvent]:
-        """The first result is the answer: claude -p then waits for background tasks and takes another turn on their exit."""
         e = self.evidence
         if e.final is not None:
             return []
@@ -364,7 +340,7 @@ class ClaudeHarness(Quiet):
         out: list[ev.HarnessEvent] = [ev.TurnDone(usage=None)]
         if e.context is not None and e.context != previous_context:
             out.append(e.context)
-        for x in objs(raw.get("permission_denials")):  # a call the CLI's own classifier or our guard refused
+        for x in objs(raw.get("permission_denials")):
             d = ev.Denied(
                 tool=text(x.get("tool_name")), input=obj(x.get("tool_input")), reason="the CLI's permission check refused the call"
             )
@@ -372,20 +348,18 @@ class ClaudeHarness(Quiet):
             out.append(d)
         return out
 
-    # -- the finished stream ---------------------------------------------------------------------------------------------------------------
     def summary(self, rc: int | None, out: str, err: str, stop: str | None, timed_out: bool) -> Summary:
         e = self.evidence
         j = e.final or {}
-        by_message = not e.final and stop == "answer" and bool(e.last)  # the final assistant message came, the result event never did
+        by_message = not e.final and stop == "answer" and bool(e.last)
         if (e.final and not j.get("is_error")) or by_message:
-            rc = 0  # stopped by us after answering
+            rc = 0
         result = j.get("result")
-        # Raw rate-limit records may contain private vendor fields; only the parsed assistant text is an answer.
         text = result if isinstance(result, str) else e.last if by_message or e.rate_limits else out.strip()[-2000:]
         reported_cost = j.get("total_cost_usd")
         cost = float(reported_cost) if isinstance(reported_cost, int | float) else None
         usage = j.get("usage")
-        u = usage if isinstance(usage, dict) else stream_usage(e.steps)  # no result event: what the stream's requests reported
+        u = usage if isinstance(usage, dict) else stream_usage(e.steps)
         failed = rc != 0 or bool(j.get("is_error"))
         res: dict[str, Json] = {
             "text": text,
@@ -395,11 +369,10 @@ class ClaudeHarness(Quiet):
             "acct": acct_of(u, j.get("total_cost_usd")),
             "turns": j.get("num_turns"),
             "requests": e.requests or None,
-            "usage_incomplete": not e.final,  # no result event: the request in flight when the run ended is not in the usage
+            "usage_incomplete": not e.final,
             "started": e.work,
             "partial": e.work,
         }
-        # ae6v: the answer was in first
         warn = ["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else []
         return Summary(
             context=e.context,
@@ -425,9 +398,7 @@ class ClaudeHarness(Quiet):
     def vendor_error(self, rc: int | None) -> str:
         return vendor_error(self.evidence.final or {})
 
-    # -- the world -------------------------------------------------------------------------------------------------------------------------
     def transcript(self, ref: str | None) -> str | None:
-        """The session file of `ref`, or None."""
         if not ref:
             return None
         hits = sorted((tool_home("claude", "CLAUDE_CONFIG_DIR", env=self.env) / "projects").glob("*/" + ref + ".jsonl"))
@@ -441,7 +412,6 @@ class ClaudeHarness(Quiet):
         auth: str = "subscription",
         api_key_env: str = "ANTHROPIC_API_KEY",
     ) -> tuple[bool | None, str]:
-        """Probe the launch's credential source without a model call; diagnostics never contain CLI output."""
         try:
             child = launch_env(self.env if env is None else env, auth, api_key_env)
         except ValueError as exc:

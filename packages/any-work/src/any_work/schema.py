@@ -1,5 +1,3 @@
-"""The table's DDL and its one upgrade. A DDL statement has no ';' inside (sqlite-store splits on it)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,7 +26,6 @@ _INDEX = "CREATE INDEX work_due ON work (status, priority, next_try_at)"
 
 
 def _v1_to_v2(con: sqlite3.Connection) -> None:
-    """The status CHECK grows ``cancelled``, which SQLite can only do by rebuilding the table; every row is kept."""
     con.execute("DROP INDEX work_due")
     con.execute("ALTER TABLE work RENAME TO work_v1")
     con.execute(_TABLE)

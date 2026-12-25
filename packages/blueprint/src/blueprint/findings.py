@@ -1,11 +1,3 @@
-"""ruff's and pyrefly's findings under the floor, held per (rule, file) by `.config/rule-floor.json`, which only shrinks.
-
-A repo that takes the floor records what it already had (`blueprint gate baseline --lock`); the gate's `lint` and `typecheck` steps
-and the commit hook judge the files they read against that record. One more finding fails, a fixed one must be locked lower, and the
-record never exceeds its copy at the base commit: the ledger of `escape_ledger`. A rule the floor gains later (the base files differ
-from the base commit's, and the record there never held it) may be locked once. Anything a tool prints as a warning fails the step.
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,22 +19,18 @@ if TYPE_CHECKING:
 RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = "ruff", "pyrefly"
-# ruff prints `warning: ...`, pyrefly ` WARN ...`, on stderr.
 _WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
 _TIMEOUT = 3600.0
 _SHOWN = 40
-# `invalid-syntax` and an unreadable file are never frozen.
 _NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error"})
 
 
 @dataclass(frozen=True)
 class Found:
-    """What one tool said about the files it read."""
-
     tool: str
-    lines: Mapping[Key, tuple[str, ...]]  # (tool:rule, repo path) -> `path:line: rule message`
+    lines: Mapping[Key, tuple[str, ...]]
     warnings: tuple[str, ...] = ()
-    failed: str = ""  # the tool could not run or could not be read
+    failed: str = ""
 
 
 def _repo_path(repo: Path, folder: Path, name: str) -> str:
@@ -68,7 +56,6 @@ def _collect(tool: str, repo: Path, folder: Path, done: subprocess.CompletedProc
 
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
-    """`ruff check` over `targets` (paths from the Python folder `folder`)."""
     argv = [*toolchain.for_stack("python").argv("ruff", folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
     return _collect(
         RUFF,
@@ -80,7 +67,6 @@ def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
 
 
 def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
-    """`pyrefly check` under the stack's own pyproject.toml; `args` are the search paths and the files."""
     argv = [*toolchain.for_stack("python").argv("pyrefly", folder), "check", "--config", "pyproject.toml", "--output-format", "json"]
     return _collect(
         PYREFLY,
@@ -103,7 +89,6 @@ def text_of(repo: Path, rel: str) -> str | None:
 
 
 def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
-    """The ledger of the findings in `counts`. A base with no record is the repo taking the floor: what there is now is its start."""
     return escape_ledger.Ledger(
         RECORD,
         LOCK_COMMAND,
@@ -119,7 +104,6 @@ def _counts(found: Found) -> Counter[Key]:
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:
-    """The exit code of a step that read `read` (repo paths; None: every file) and got `found`; it prints what fails."""
     for line in found.warnings:
         sys.stderr.write(f"{found.tool}: a warning fails the run: {line}\n")
     if found.failed:
@@ -150,7 +134,6 @@ def judge(repo: Path, found: Found, read: list[str] | None) -> int:
 
 
 def _over(repo: Path, found: Found) -> list[str]:
-    """The lines of every finding in a (rule, file) that holds more than the record and the owner's approvals allow."""
     record = escape_ledger.recorded_counts(RECORD, text_of(repo, RECORD))
     granted = approvals.granted(repo, approvals.local_today())
     base = escape_scan.base_of(repo)
@@ -164,7 +147,7 @@ def _over(repo: Path, found: Found) -> list[str]:
 
 
 def _everything(repo: Path, folder: Path) -> tuple[Found, Found] | None:
-    from blueprint import gate_types  # noqa: PLC0415 -- gate_types judges through this module
+    from blueprint import gate_types  # noqa: PLC0415
 
     files = gate_py.code(folder, code_files.PYTHON)
     if files is None:
@@ -175,7 +158,6 @@ def _everything(repo: Path, folder: Path) -> tuple[Found, Found] | None:
 
 
 def baseline(repo: Path, *, lock_it: bool) -> int:
-    """`blueprint gate baseline`: judge every file; with `--lock`, write the record down to what there is now."""
     folder = gate_py.manifest(repo).parent
     found = _everything(repo, folder)
     if found is None:

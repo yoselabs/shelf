@@ -1,5 +1,3 @@
-"""A Makefile-only repo's gate rows say the gate is unreadable; they never claim `not applicable` (the 0.17 corpus diff: 27 repos)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

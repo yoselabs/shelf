@@ -1,5 +1,3 @@
-"""gate-runner: remember what already passed under a key of what it ran on; run a stack's tests on the rest under a lease and limits."""
-
 from __future__ import annotations
 
 from gate_runner.done import CheckResult, Claim, Command, DoneCheck, DoneDoor, DoneGate, Outcome, Verdict, run_suite

@@ -1,5 +1,3 @@
-"""The real target cannot run until its process registration is durable."""
-
 from __future__ import annotations
 
 import os
@@ -91,4 +89,4 @@ def test_postpermit_uncertainty_keeps_the_registered_worker(tmp_path: Path, monk
         workers[0].start,
         workers[0].boot,
     )
-    assert hooks.stops == []  # No whole-workload stop proof was produced.
+    assert hooks.stops == []

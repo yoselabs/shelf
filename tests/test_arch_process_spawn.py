@@ -1,16 +1,3 @@
-"""One owner for spawning, killing and liveness (constitution Article III, bead shelf-tyld.1).
-
-The target rule, checked statically over every ``packages/*/src`` and ``tools`` file (tests excluded; ruff TID251 covers
-those):
-
-- ``os.killpg(...)``, ``start_new_session=True`` and ``os.kill(x, 0)`` appear only in stream-proc;
-- a ``subprocess`` run or spawn (``run``, ``Popen``, ``call``, ``check_call``, ``check_output``) carries a ``timeout=``,
-  except in stream-proc, any-proc and git-porcelain.
-
-Each rule's rows are the files that break it TODAY. A file leaves them when the consumer wave moves it onto
-stream-proc; a new file can never join, and a listed file that no longer breaks the rule fails the test (shrink the list).
-"""
-
 from __future__ import annotations
 
 import ast
@@ -33,7 +20,6 @@ _SPAWNERS = ("packages/stream-proc/", "packages/any-proc/", "packages/git-porcel
 _SPAWN_CALLS = {"run", "Popen", "call", "check_call", "check_output"}
 _SCOPE = ("packages/*/src/**/*.py", "tools/**/*.py")
 
-# to be emptied by the consumer wave: files that kill, signal-0 probe or session-spawn themselves today
 _KILL_ALLOWED = {
     **rows(
         "debt: the child leads a group of its own and a watcher SIGKILLs the group by pgid after the owner is SIGKILLed; "
@@ -47,7 +33,6 @@ _KILL_ALLOWED = {
     ),
 }
 
-# to be emptied by the consumer wave: files outside the spawners that run a subprocess with no timeout=
 _UNBOUNDED_ALLOWED = {
     **rows(
         "kept: Popen runs up to four audits at once, each read through communicate(timeout=RUN_TIMEOUT) and killed on expiry; "
@@ -67,7 +52,6 @@ def _is(node: ast.expr, module: str, names: set[str]) -> bool:
 
 
 def _from_imports(tree: ast.AST, module: str) -> set[str]:
-    """Names this file binds with ``from <module> import ...``, as the file spells them (so ``from os import killpg as k`` is seen)."""
     return {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == module for a in n.names}
 
 

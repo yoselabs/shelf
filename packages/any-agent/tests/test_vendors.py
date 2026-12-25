@@ -1,5 +1,3 @@
-"""Each vendor owns its words; `common` and the CLIs' own words join them; a vendor narrows the ladder when the caller names it."""
-
 import pytest
 
 from any_agent import classify, vendors
@@ -19,7 +17,7 @@ def test_every_vendor_is_registered_by_name():
 def test_a_vendor_adds_words_to_the_common_ones():
     assert reason("Credit balance is too low") == "credit_exhausted"
     assert reason("Credit balance is too low", only=("anthropic",)) == "credit_exhausted"
-    assert reason("Credit balance is too low", only=("openai",)) == "vendor_blip"  # not an OpenAI phrase: only the exit speaks
+    assert reason("Credit balance is too low", only=("openai",)) == "vendor_blip"
     assert reason("personal-team-blocked", only=("xai",)) == "credit_exhausted"
     assert reason("Please run /login", only=("anthropic",)) == "logged_out"
     assert reason("Invalid schema for response_format", only=("openai",)) == "bad_request"

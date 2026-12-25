@@ -1,5 +1,3 @@
-"""Model requests per invocation: one usage record each, counted apart from the turn/completion tracking, tool events never inflate it."""
-
 import json
 
 from any_agent.harnesses.claude import ClaudeHarness
@@ -37,7 +35,7 @@ def test_claude_counts_one_per_model_request_not_per_content_block_or_tool_resul
         ],
     )
     assert h.evidence.requests == 3
-    assert h.summary(None, "", "", "answer", False).res["requests"] == 3  # no result event: the killed-run summary still carries it
+    assert h.summary(None, "", "", "answer", False).res["requests"] == 3
 
 
 def test_codex_counts_token_count_records_once_each_and_a_single_completion_does_not_add():

@@ -1,5 +1,3 @@
-"""Reading a frontmatter value never raises — a malformed one is a miss."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -12,15 +10,15 @@ from any_frontmatter import opt_str, str_seq, written_nothing
     ("value", "expected"),
     [
         ("Robin Vale", "Robin Vale"),
-        (" padded ", " padded "),  # not stripped: the author's spacing is theirs
+        (" padded ", " padded "),
         (None, None),
         ("", None),
         ([], None),
         ({}, None),
-        (0, "0"),  # falsy and present
+        (0, "0"),
         (False, "False"),
         (dt.date(2026, 9, 12), "2026-09-12"),
-        ([1, 2], "[1, 2]"),  # nonsense in, a string out
+        ([1, 2], "[1, 2]"),
     ],
 )
 def test_opt_str(value: object, expected: str | None) -> None:
@@ -34,7 +32,7 @@ def test_opt_str(value: object, expected: str | None) -> None:
         (("a", "b"), ("a", "b")),
         ([], ()),
         (None, ()),
-        ("solo", ()),  # a bare scalar is not a one-item sequence
+        ("solo", ()),
         (["a", "", None, "b"], ("a", "b")),
         ([1, 2], ("1", "2")),
         ({"a": 1}, ()),

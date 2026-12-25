@@ -1,14 +1,3 @@
-"""Held logs: one open :class:`JsonlLog` per path per process, so an append skips the open and close (tl-64i: 14 ms vs 0.04 ms on a Mac).
-
-- A log belongs to the process that opened it: after a fork the child closes its copy of the inherited ones and opens its own.
-- At most ``MAX_OPEN`` are kept; the least recently used one is evicted: its descriptor closes, but the log stays
-  usable, so a thread still holding it reopens the descriptor for its next append and closes it again
-  right after (:meth:`JsonlLog.release_fd`). Eviction never raises ``LogClosedError`` in another thread.
-- The key is the resolved path. Options apply on first sight; a later ``held`` of the same path with other
-  options raises ``ValueError`` rather than silently ignoring them.
-- A path whose file was removed or replaced is reopened by the log itself (one stat per append).
-"""
-
 from __future__ import annotations
 
 import os
@@ -29,14 +18,14 @@ MAX_OPEN = 16
 class HeldLogs:
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._logs: dict[str, tuple[int, JsonlLog, dict[str, object]]] = {}  # least recently used first
+        self._logs: dict[str, tuple[int, JsonlLog, dict[str, object]]] = {}
 
     def get(self, path: Path | str, options: dict[str, object]) -> JsonlLog:
         key, pid = path_key(path), os.getpid()
         with self._lock:
             entry = self._logs.pop(key, None)
             if entry is not None and (entry[0] != pid or entry[1].closed):
-                entry[1].close()  # an inherited descriptor closes only this process's copy
+                entry[1].close()
                 entry = None
             elif entry is not None and entry[2] != options:
                 self._logs[key] = entry

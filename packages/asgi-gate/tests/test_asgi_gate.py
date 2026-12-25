@@ -1,6 +1,3 @@
-"""One token gate, two ways to know a token (moved from a2kay tests/core/test_leases.py,
-tests/test_spoke_auth.py and tests/test_server_token.py)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,8 +18,6 @@ _HEADER = "X-Test-Token"
 
 
 class _Recorder:
-    """A trivial ASGI app that records whether it was reached."""
-
     def __init__(self) -> None:
         self.reached = False
 
@@ -43,7 +38,6 @@ def _request(app: ASGIApp, headers: dict[str, str]) -> httpx.Response:
 
 
 async def _drive(app: ASGIApp, scope: Scope) -> tuple[int, bytes]:
-    """One raw ASGI call: the response status and body."""
     status = {"code": 0}
     bodies: list[bytes] = []
 
@@ -60,9 +54,6 @@ async def _drive(app: ASGIApp, scope: Scope) -> tuple[int, bytes]:
 
     await app(scope, receive, send)
     return status["code"], b"".join(bodies)
-
-
-# --- the lease set ---------------------------------------------------------------------
 
 
 def test_a_minted_lease_resolves_to_its_holder() -> None:
@@ -119,9 +110,6 @@ def test_the_right_lease_among_several() -> None:
     assert leases.resolve(first) == "job:first", "revoking one lease must not disturb another"
 
 
-# --- the lease gate --------------------------------------------------------------------
-
-
 def test_lease_gate_refuses_a_missing_token() -> None:
     inner = _Recorder()
     assert _request(LeaseTokenGate(inner, LeaseSet[str](), header=_HEADER), {}).status_code == 401
@@ -146,9 +134,6 @@ def test_lease_gate_refuses_a_revoked_lease() -> None:
 def test_lease_gate_refuses_an_unknown_token() -> None:
     response = _request(LeaseTokenGate(_Recorder(), LeaseSet[str](), header=_HEADER), {_HEADER: "not-a-real-token"})
     assert response.status_code == 401
-
-
-# --- the static gate -------------------------------------------------------------------
 
 
 def test_static_gate_passes_the_token_and_refuses_otherwise() -> None:
@@ -180,9 +165,6 @@ def test_the_deny_body_is_json_with_the_message() -> None:
     status, body = asyncio.run(_drive(gate, {"type": "http", "headers": []}))
     assert status == 401
     assert json.loads(body) == {"error": "go away"}
-
-
-# --- the stable token ------------------------------------------------------------------
 
 
 def test_the_token_is_minted_once_and_stable(tmp_path: Path) -> None:

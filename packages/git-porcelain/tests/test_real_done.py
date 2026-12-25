@@ -1,5 +1,3 @@
-"""Captured diagnostics replace invalid bytes and hide URL credentials without losing raw data."""
-
 from __future__ import annotations
 
 import os

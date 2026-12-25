@@ -1,5 +1,3 @@
-"""Gate shellcheck: bash recipe bodies are shellchecked; the `scripts` step reads `*.sh` files only (shelf-zc4m.9)."""
-
 from __future__ import annotations
 
 import re
@@ -10,19 +8,14 @@ from blueprint import gate_graph
 from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, not_checked, passing
 
-# What just interpolates at run time (`{{ scope }}`, `{{invocation_directory()}}`) is one safe word to shellcheck.
 _INTERPOLATION = re.compile(r"\{\{[^}]*\}\}")
 _PLACEHOLDER = "placeholder"
 _SHELLS = frozenset({"bash", "sh", "dash", "ksh"})
-# `[ "{{ scope }}" = all ]` becomes `[ "placeholder" = all ]`: a constant to shellcheck (SC2050), the placeholder's doing, not the body's;
-# `for w in {{ names }}` becomes `for w in placeholder`, a loop that runs once (SC2043), a variadic parameter's list read as one word.
 _IGNORED = "SC2050,SC2043"
-# shellcheck -f gcc: `<file>:<line>:<col>: <severity>: <message> [SC2086]`
 _FINDING = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\d+: \w+: .*\[(?P<code>SC\d+)\]$")
 
 
 def _shell_body(recipe: gate_graph.Recipe) -> str | None:
-    """The recipe's body as a shell script with every interpolation replaced, or None when it is not a shell body."""
     script = recipe.script
     first = recipe.body.lstrip().split("\n", 1)[0]
     if recipe.is_shebang:
@@ -32,7 +25,7 @@ def _shell_body(recipe: gate_graph.Recipe) -> str | None:
     elif script is False:
         return None
     else:
-        command = script.get("command") if isinstance(script, dict) else "bash"  # a bare `[script]` runs the declared bash
+        command = script.get("command") if isinstance(script, dict) else "bash"
         if command not in _SHELLS:
             return None
         text = f"#!/usr/bin/env {command}\n{recipe.body}"
@@ -40,7 +33,6 @@ def _shell_body(recipe: gate_graph.Recipe) -> str | None:
 
 
 def _findings(ctx: Context, bodies: dict[str, str]) -> list[str] | None:
-    """`recipe:line SCxxxx` of each shellcheck finding in the bodies; None when shellcheck did not run."""
     with tempfile.TemporaryDirectory(prefix="blueprint-recipes-") as tmp:
         files = {}
         for index, (name, body) in enumerate(bodies.items()):
@@ -56,7 +48,6 @@ def _findings(ctx: Context, bodies: dict[str, str]) -> list[str] | None:
 
 
 def shellcheck(ctx: Context) -> Finding:
-    """A shebang-bash or `[script]` recipe body has a shellcheck finding."""
     if (blind := gate_unreadable.unreadable(ctx, "its recipe bodies")) is not None:
         return blind
     gate = gate_graph.load(ctx)

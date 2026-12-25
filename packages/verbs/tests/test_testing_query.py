@@ -1,5 +1,3 @@
-"""The query round-trip guard: every GET operation's arguments survive the query string, in any order."""
-
 from __future__ import annotations
 
 from typing import Literal, overload
@@ -17,7 +15,6 @@ def _server() -> FastMCP:
     app = FastMCP("demo")
 
     def find(text: str, limit: int = 10, ratio: float = 1.0, kind: Literal["a", "b"] | None = None, exact: bool = False) -> dict[str, str]:
-        """Find."""
         return {}
 
     @overload
@@ -25,15 +22,12 @@ def _server() -> FastMCP:
     @overload
     def read(*, slug: str, depth: int) -> dict[str, str]: ...
     def read(*, ref: str | None = None, slug: str | None = None, depth: int | None = None) -> dict[str, str]:
-        """Read."""
         return {}
 
-    def query(where: dict[str, object]) -> dict[str, str]:  # an object input, so a POST
-        """An object input: never a GET."""
+    def query(where: dict[str, object]) -> dict[str, str]:
         return {}
 
     def write(note: str) -> dict[str, str]:
-        """A write: never a GET."""
         return {}
 
     for fn in (find, read, query):
@@ -77,4 +71,4 @@ async def test_an_example_the_route_would_refuse_as_too_long_is_refused() -> Non
 
 async def test_an_example_is_checked_with_the_generated_ones() -> None:
     with pytest.raises(AssertionError, match="decode"):
-        await assert_query_round_trip(_server(), examples={"read": [{"ref": 5}]})  # not a string: cannot come back as one
+        await assert_query_round_trip(_server(), examples={"read": [{"ref": 5}]})

@@ -1,5 +1,3 @@
-"""jsonl_log.cursor — the byte-cursor reader and tail, beside the task-loop Jsonl it replaces."""
-
 from __future__ import annotations
 
 import json
@@ -39,7 +37,7 @@ def test_limit_stops_the_cursor_after_the_last_entry_returned(tmp_path: Path) ->
 def test_limit_reads_across_chunks(tmp_path: Path) -> None:
     log = Jsonl(tmp_path / "a.jsonl")
     for n in range(40):
-        _ = log.append({"n": n, "pad": "x" * 5000})  # 200 KB: several chunks
+        _ = log.append({"n": n, "pad": "x" * 5000})
     entries, _ = log.read_from(limit=30)
     assert [e.data["n"] for e in entries] == list(range(30))
 
@@ -59,7 +57,7 @@ def test_a_missing_file_keeps_the_cursor(tmp_path: Path) -> None:
 def test_tail_returns_the_last_complete_entries_oldest_first(tmp_path: Path) -> None:
     log = Jsonl(tmp_path / "a.jsonl")
     for n in range(300):
-        _ = log.append({"n": n, "pad": "y" * 400})  # well past one chunk
+        _ = log.append({"n": n, "pad": "y" * 400})
     assert [e.data["n"] for e in log.tail(3)] == [297, 298, 299]
     assert [e.data["n"] for e in log.tail(1000)][:2] == [0, 1]
     assert log.tail(0) == []

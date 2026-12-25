@@ -1,8 +1,3 @@
-"""The gate read from a justfile (ADR 0023): the graph comes from `just --dump --dump-format json`.
-
-A Makefile is never read as a gate; a repo with one and no justfile fails `gate.runner`.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -19,7 +14,7 @@ if TYPE_CHECKING:
 
 
 def _row(repo: Repo, check_id: str, *, audit: bool = True) -> tuple[Verdict, str]:
-    if audit:  # the row's own function: an audit of every other row is what made these tests slow
+    if audit:
         found = judge_row(
             check_id, Context(repo.root, Profile("library", (), (), (), None), env=repo.env, settings=load_state(repo.root).settings)
         ).finding
@@ -104,7 +99,6 @@ def test_a_makefile_only_repo_fails_the_runner_row_and_the_remediation_names_the
 
 
 def test_a_makefile_is_not_read_as_a_gate(repo: Repo) -> None:
-    # shelf-rofp: ADR 0023 and 0028, no backward compatibility; the runner row says why.
     repo.write("Makefile", "check: lint\nlint:\n\ttrue\n")
     assert _row(repo, "gate.one-command")[0] is Verdict.NOT_SET_UP
 
@@ -128,7 +122,6 @@ blueprint:
 
 
 def test_runs_blueprint_follows_an_argument_edge(repo: Repo) -> None:
-    # `check` reaches `blueprint` only through gate("check-host"): the argument names a recipe.
     repo.write("justfile", _JUSTFILE_BLUEPRINT)
     assert _row(repo, "gate.runs-blueprint")[0] is Verdict.PASSING
 
@@ -178,7 +171,7 @@ def test_clean_clone_runs_just_check(repo: Repo) -> None:
 
 def test_a_justfile_without_just_installed_is_not_checked_not_failed(repo: Repo) -> None:
     repo.write("justfile", "check:\n    true\n")
-    repo.env["PATH"] = str(repo.bin_dir)  # just (and everything else) off PATH
+    repo.env["PATH"] = str(repo.bin_dir)
     rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
     assert rows["gate.one-command"].verdict is Verdict.NOT_CHECKED
 
@@ -220,7 +213,6 @@ def test_the_runner_fix_in_a_python_repo_is_uv_add_rust_just(repo: Repo) -> None
 
 
 def test_the_runner_fix_without_a_pyproject_pins_just_in_mise(repo: Repo) -> None:
-    # a Unity/.NET repo: no pyproject, so `uv add` has nothing to add to.
     repo.write("Makefile", "check:\n\ttrue\n")
     fix = _runner_fix(repo)
     assert "uv add" not in fix
@@ -231,7 +223,6 @@ def test_the_runner_fix_without_a_pyproject_pins_just_in_mise(repo: Repo) -> Non
 
 
 def test_gate_rows_keep_their_order_metadata_and_audit_selection(repo: Repo) -> None:
-    # shelf-50w.1: domain ownership must not change the checkpoint contract.
     expected = (
         ("gate.one-command", 1, False),
         ("gate.check-managed", 1, False),
@@ -442,12 +433,11 @@ def test_a_stale_wide_entry_names_the_file_read(repo: Repo) -> None:
 
 
 def test_gate_graph_reads_the_recipes_of_a_just_module(repo: Repo) -> None:
-    """shelf-zc4m.1: `mod ui` recipes are in the dump's `modules`, not `recipes`; the graph names them folder::recipe."""
     repo.write("justfile", "mod ui\ncheck: ui::lint\n")
     repo.write("ui/mod.just", "lint: prepare\n    uv run blueprint gate lint\nprepare:\n    true\n")
     gate = gate_graph.load(Context(repo.root, Profile("library", (), (), (), None), env=repo.env))
     assert gate is not None
     assert {"check", "ui::lint", "ui::prepare"} <= gate.recipes.keys()
-    assert gate.recipes["ui::lint"].names == ("ui::prepare",)  # a dependency written inside a module is relative to it
-    assert "blueprint gate lint" in gate.gate_recipes()  # reached from check through ui::lint
+    assert gate.recipes["ui::lint"].names == ("ui::prepare",)
+    assert "blueprint gate lint" in gate.gate_recipes()
     assert gate.has_recipe("ui::lint")

@@ -1,18 +1,3 @@
-"""Per-function shape metrics over Python source, one AST pass.
-
-- cc        cyclomatic complexity, radon-style: boolean operators, comprehensions and asserts
-            count, which ruff's mccabe (C901) does not.
-- branches  if / loop / ternary / except / match-case nodes.
-- stmts     statements in the body.
-- fanout    distinct collaborators called: `self._x.*`, an imported or local name, a module.
-            Builtins do not count.
-- io        kinds of side effect, by callee name: fs, proc, net, db, clock, env. Blind to IO
-            behind an injected collaborator or a library, so it is reported, never gated.
-
-Nested defs and lambdas count toward the enclosing function or method. Rows are keyed by the
-qualified name (`Class.method`, `Outer.Inner.method`), which survives a line shift.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -75,7 +60,7 @@ def _dotted(node: ast.expr) -> list[str]:
     return list(reversed(parts))
 
 
-def _io_kind(call: ast.Call) -> str | None:  # noqa: PLR0911 — one return per kind, read top to bottom
+def _io_kind(call: ast.Call) -> str | None:  # noqa: PLR0911
     d = _dotted(call.func)
     if not d:
         return None
@@ -156,7 +141,6 @@ def _shape(fn: ast.FunctionDef | ast.AsyncFunctionDef, qual: str) -> Shape:
 
 
 def functions(text: str | None) -> dict[str, Shape]:
-    """Every module-level function and method (nested classes too) in `text`, by qualified name."""
     out: dict[str, Shape] = {}
     if text is None:
         return out

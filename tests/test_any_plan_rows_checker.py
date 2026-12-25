@@ -1,9 +1,3 @@
-"""The checker rejects an undeclared effect, a wrong response type and an un-timed process (any-plan's planted `rows.py`).
-
-A root test, not any-plan's own: it judges a copy by the repo's `pyproject.toml`, which no package is mapped for (every suite runs when it
-changes). Its scratch copy lives under `tmp_path`: a file made inside the tree is seen by every scan running beside it.
-"""
-
 from __future__ import annotations
 
 import re

@@ -1,5 +1,3 @@
-"""Rank functions by the tests aimed at them; report each changed function's shape and its tests."""
-
 from __future__ import annotations
 
 from .attribution import Body, Call, act_target, bodies_of_tests

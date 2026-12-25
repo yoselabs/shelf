@@ -1,8 +1,3 @@
-"""docs/agents/ is blueprint's: `blueprint gate render` writes every file the AGENTS.md block links, `render --check` fails on drift.
-
-Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy is never overwritten (shelf-m9xf.2).
-"""
-
 from __future__ import annotations
 
 from hashlib import sha256
@@ -37,7 +32,6 @@ def test_legacy_headers_are_adopted_only_when_the_body_matches(tmp_path: Path) -
 @pytest.mark.parametrize("damage", ["short", "uppercase", "missing-suffix", "header-only"])
 @pytest.mark.parametrize("linked", [False, True])
 def test_damaged_hash_headers_are_reported_and_preserved(tmp_path: Path, damage: str, *, linked: bool) -> None:
-    """shelf-nbmm.28: damaged provenance cannot authorize overwriting or deleting a doc."""
     root = _repo(tmp_path)
     render.write(root)
     gate = root / "docs/agents/gate.md"
@@ -81,7 +75,6 @@ def test_render_recognizes_body_edits_without_reading_mtime(tmp_path: Path, monk
     render.write(root)
     gate = root / "docs/agents/gate.md"
     before = gate.read_text()
-    # A stat result fixed at its pre-edit value also preserves is_file/is_dir behaviour.
     original_stat = type(gate).stat
     fixed = gate.stat()
     gate.write_text(before + "owner's rule\n")
@@ -148,7 +141,6 @@ def test_ambiguous_legacy_doc_refuses_every_write(
 
 
 def test_the_refusal_names_every_blocked_doc_not_only_the_first(tmp_path: Path) -> None:
-    """ogy proof 2026-12-18: eleven legacy docs blocked, the error named one."""
     root = tmp_path
     (root / "AGENTS.md").write_text("<!-- blueprint:begin -->\n<!-- blueprint:end -->\n")
     (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')

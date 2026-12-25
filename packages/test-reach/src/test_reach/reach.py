@@ -1,10 +1,3 @@
-"""Run named tests in one in-process pytest session and record the repository functions each one executes.
-
-pytest runs every requested test (its fixtures and the repository's conftest work), and coverage.py measures each
-test's call alone, so collection-time imports never count as behaviour. Executed lines map to the innermost enclosing
-function with py-symbols.
-"""
-
 import contextlib
 import importlib
 import io
@@ -23,24 +16,19 @@ _PYTEST_ARGS = ("-q", "-p", "no:cacheprovider", "-o", "addopts=", "--import-mode
 
 @dataclass(frozen=True)
 class Reach:
-    """Repository files and `(file, qualified function)` pairs that tests executed, and whether every test passed."""
-
     files: frozenset[str]
     functions: frozenset[tuple[str, str]]
     passed: bool
 
 
-@dataclass(eq=False)  # pytest registers the plugin in a set: it must hash by identity
+@dataclass(eq=False)
 class _PerTest:
-    """A pytest plugin: measure each test's call with its own coverage run."""
-
     root: Path
     wanted: frozenset[str]
-    lines: dict[str, dict[str, set[int]]] = field(default_factory=dict)  # test id -> file -> executed lines
+    lines: dict[str, dict[str, set[int]]] = field(default_factory=dict)
     passed: dict[str, bool] = field(default_factory=dict)
 
     def pytest_collection_modifyitems(self, items: list[pytest.Item], config: pytest.Config) -> None:
-        """Run only the requested tests; asking pytest for a missing one by id would stop the whole session."""
         chosen = [item for item in items if item.nodeid in self.wanted]
         config.hook.pytest_deselected(items=[item for item in items if item.nodeid not in self.wanted])
         items[:] = chosen
@@ -68,7 +56,6 @@ def _hit(path: Path, lines: set[int]) -> set[str]:
 
 @contextlib.contextmanager
 def _importable(root: Path, folders: Iterable[str]) -> Generator[None]:
-    """Put the repository's import roots first and forget its modules before and after, so edits are seen."""
     added = [str(root / folder) for folder in folders]
     sys.path[:0] = added
 
@@ -95,10 +82,6 @@ def run(
     import_roots: Iterable[str] = ("src",),
     exclude: Iterable[str] = ("tests/",),
 ) -> dict[str, Reach]:
-    """Run `path::name` tests in `root` once each; what each executed, outside the `exclude` prefixes.
-
-    A test that does not exist, or whose file is missing, comes back not passed with nothing reached.
-    """
     root = root.resolve()
     wanted = sorted(set(node_ids))
     if not wanted:
@@ -106,8 +89,6 @@ def run(
     plugin = _PerTest(root, frozenset(wanted))
     files = sorted({test.split("::")[0] for test in wanted if (root / test.split("::")[0]).is_file()})
     if files:
-        # The measured repository owns its warning policy: the outer session's filters (an "error" among them) must not
-        # turn a warning raised while the inner session configures into a failed run of the tests it was asked for.
         with _importable(root, import_roots), contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
             warnings.resetwarnings()
             pytest.main([*_PYTEST_ARGS, "--rootdir", str(root), *(str(root / name) for name in files)], plugins=[plugin])
@@ -125,7 +106,6 @@ def run(
 
 
 def union(reaches: Iterable[Reach]) -> Reach:
-    """One entry's reach: the union over its tests; it passes when every test passed (and there is at least one)."""
     items = list(reaches)
     return Reach(
         frozenset().union(*(item.files for item in items)),

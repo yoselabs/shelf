@@ -1,6 +1,3 @@
-"""Limit prose to a reset time: when a vendor message states when a limit ends, and the guess when it does not. Regex over vendor text,
-so it lives with the harnesses (adapters). Pure: the caller passes `t` (now)."""
-
 import contextlib
 import datetime as dt
 import re
@@ -9,7 +6,7 @@ from collections.abc import Callable, Mapping
 
 from any_agent._json import Json
 
-RESET_LADDER_MIN = (15, 30, 60)  # a limit whose end nobody states: refusal time + this, one rung further for each consecutive guess
+RESET_LADDER_MIN = (15, 30, 60)
 RESET_AT_RE = re.compile(
     r"(?:reset(?:s)?|resume(?:s)?|available|renews?|until|try again|retry)\s*(?:at|on|after|:)?\s*"
     r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?\s*(Z\b|UTC\b|GMT\b|[+-]\d\d:?\d\d\b)?",
@@ -29,15 +26,10 @@ UNIT_S = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
 
 def _ok(at: float | None, t: float) -> float | None:
-    """`at` when it is a plausible reset time: after now and within 40 days."""
     return at if at and t < at <= t + 40 * 86400 else None
 
 
 def parse_reset(msg: str | None, t: float) -> tuple[float | None, str | None]:
-    """-> (epoch, zone) when a vendor message states when a limit ends, else (None, None). Forms, in order: `Retry-After: 120` or an HTTP
-    date; `will reset at 2026-10-25 14:49:00` / ISO after reset|until|try again (a stated offset or Z/UTC is kept; none = this machine's
-    zone, since the vendor shows its user local time); `try again at 5:50 AM` (local, the next such time); `in 5 hours` / `in 2h 30m`. A
-    time already past, or more than 40 days off, is not a reset time."""
     msg = msg or ""
     m = RETRY_AFTER_RE.search(msg)
     if m:
@@ -54,7 +46,7 @@ def parse_reset(msg: str | None, t: float) -> tuple[float | None, str | None]:
         with contextlib.suppress(ValueError):
             naive = dt.datetime.fromisoformat(f"{day}T{clock if clock.count(':') == 2 else clock + ':00'}")
             if not z:
-                at = _ok(naive.timestamp(), t)  # naive = this machine's local zone
+                at = _ok(naive.timestamp(), t)
                 if at:
                     return at, "local " + (time.tzname[time.localtime(at).tm_isdst > 0] or "")
             else:
@@ -69,7 +61,7 @@ def parse_reset(msg: str | None, t: float) -> tuple[float | None, str | None]:
         wall = dt.datetime.fromtimestamp(t).astimezone().replace(tzinfo=None, hour=h % 24, minute=mi, second=0, microsecond=0)
         if wall.astimezone().timestamp() <= t:
             wall += dt.timedelta(days=1)
-        at = wall.astimezone().timestamp()  # after the replace, so a day the clocks change keeps the offset of the time named
+        at = wall.astimezone().timestamp()
         return at, "local " + (time.tzname[time.localtime(at).tm_isdst > 0] or "")
     m = IN_RE.search(msg)
     if m:
@@ -83,8 +75,6 @@ def parse_reset(msg: str | None, t: float) -> tuple[float | None, str | None]:
 def limit_until(
     msg: str | None, t: float, d: Mapping[str, Json], reset: Callable[[], float | None] | None = None, guess_n: int = 0
 ) -> tuple[float, str, str | None]:
-    """-> (until, source, zone) for a limit refusal. source: `vendor` = the message (or the vendor's own usage reading, `reset()`) states
-    the end; `guess` = the lane's soonest window reset, else the refusal time + 15/30/60 min by how many guesses in a row (guess_n)."""
     at, zone = parse_reset(msg, t)
     if at:
         return at, "vendor", zone

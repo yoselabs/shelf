@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The fixture repo, copied into the empty workspace and committed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cp -R "$here/fixture/." .

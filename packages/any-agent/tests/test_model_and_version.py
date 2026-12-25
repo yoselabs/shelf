@@ -1,5 +1,3 @@
-"""Every harness reports, on the Summary, the model that actually answered and the CLI's own version ("" when unknown)."""
-
 import dataclasses
 import json
 from collections.abc import Callable
@@ -39,7 +37,7 @@ def test_claude_killed_after_init_still_reports_both():
 
 def test_claude_without_init_takes_the_model_of_the_first_reply_and_leaves_the_version_empty():
     h = ClaudeHarness(env={})
-    feed(h, "claude_session.jsonl")  # the older recording: no init model
+    feed(h, "claude_session.jsonl")
     got = h.summary(0, "", "", None, False)
     assert (got.model, got.harness_version) == ("", "")
     h.parse_line(json.dumps({"type": "assistant", "message": {"id": "m9", "model": "<synthetic>", "content": []}}))
@@ -116,10 +114,10 @@ def test_opencode_effort_is_the_variant_the_launch_asked_for(tmp_path):
 
 
 def test_codex_effort_is_the_rollouts_and_falls_back_to_the_launch_request(tmp_path):
-    h = codex_with_rollout(tmp_path, "rollout_codex_meta.jsonl")  # the rollout says "high"
+    h = codex_with_rollout(tmp_path, "rollout_codex_meta.jsonl")
     launched(h, effort="low")
-    h.sessions = tmp_path / "sessions"  # a launch points the harness at CODEX_HOME's sessions
+    h.sessions = tmp_path / "sessions"
     assert h.summary(0, "", "", None, False).effort == "high"
-    h = codex_with_rollout(tmp_path / "none", None)  # no rollout: what we asked for
+    h = codex_with_rollout(tmp_path / "none", None)
     launched(h, effort="low")
     assert h.summary(0, "", "", None, False).effort == "low"

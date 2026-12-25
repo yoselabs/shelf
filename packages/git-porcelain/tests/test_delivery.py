@@ -1,5 +1,3 @@
-"""The delivery rule where one contract scenario cannot reach: a race between the read and the push, and a refusing remote."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -36,8 +34,6 @@ def _world(tmp_path: Path) -> World:
 
 
 class Racing(FakeWorktree):
-    """The remote's branch moves under the first ``races`` pushes: someone else landed between the read and the push."""
-
     races = 0
     pushes = 0
     rival: FakeRemote | None = None
@@ -56,7 +52,7 @@ def test_a_lost_race_is_read_again_and_reported_as_moved_without_forcing(tmp_pat
     racing = Racing(world.wt.repo, world.wt.path)
     racing.races, racing.rival = 1, world.remote
     outcome = deliver(racing, world.work, "main", world.base)
-    assert isinstance(outcome, Moved)  # the branch left the base: the caller decides, nothing more is pushed
+    assert isinstance(outcome, Moved)
     assert racing.pushes == 1
     assert world.remote.branches()["main"] == outcome.tip
 
@@ -79,7 +75,7 @@ def test_a_remote_rejected_push_while_the_branch_moved_is_the_race_not_a_policy_
     world = _world(tmp_path)
     racing = Racing(world.wt.repo, world.wt.path)
     racing.races, racing.rival = 1, world.remote
-    world.remote.refuses_updates = True  # the rival's push moved the branch, then the receive hook answered the lost update
+    world.remote.refuses_updates = True
     outcome = deliver(racing, world.work, "main", world.base)
     assert isinstance(outcome, Moved)
     assert outcome.tip == world.remote.branches()["main"]
@@ -91,7 +87,7 @@ def test_a_branch_that_keeps_changing_ends_the_rounds_with_the_branch_as_found(t
     racing.races, racing.rival = 9, world.remote
     outcome = deliver(racing, world.work, "main", world.base)
     assert isinstance(outcome, Moved)
-    assert racing.pushes == 1  # the first lost race already moved the branch off the base: nothing is pushed over it
+    assert racing.pushes == 1
 
 
 def test_a_transport_failure_and_a_hook_are_told_apart_from_a_refusal(tmp_path: Path) -> None:
@@ -101,12 +97,12 @@ def test_a_transport_failure_and_a_hook_are_told_apart_from_a_refusal(tmp_path: 
     world.wt.repo.hooks.push_transport_failure = None
     world.wt.repo.hooks.refuse_push = True
     assert isinstance(world.wt.deliver(world.work, "main", world.base), HookRefused)
-    assert world.remote.branches()["main"] == world.base  # nothing was pushed either time
+    assert world.remote.branches()["main"] == world.base
 
 
 def test_a_commit_the_repository_never_had_is_delivered_when_the_remote_holds_it_and_gone_otherwise(tmp_path: Path) -> None:
     world = _world(tmp_path)
-    theirs = world.remote.advance("main", {"g.txt": "g"})  # a commit this repository has not fetched
+    theirs = world.remote.advance("main", {"g.txt": "g"})
     assert world.wt.repo.observe_delivery(theirs, "main", world.base) == Delivered(DeliveryHow.ALREADY, Sha(theirs))
     assert isinstance(world.wt.repo.observe_delivery("2" * 40, "main", theirs), AtBase)
     assert isinstance(world.wt.deliver("2" * 40, "main", theirs), Gone)

@@ -1,5 +1,3 @@
-"""The state move's loose ends: the approval line, a non-UTF-8 state file, a failed rename, the layout row (shelf-nbmm.42)."""
-
 from __future__ import annotations
 
 import errno
@@ -80,7 +78,7 @@ def test_a_failed_rename_keeps_an_existing_config_folder_and_its_own_error(
     def rename(path: Path, target: Path) -> Path:
         if path == source:
             if not config_exists:
-                (target.parent / "stray").write_text("")  # a folder that cannot be removed empty
+                (target.parent / "stray").write_text("")
             raise OSError(errno.EXDEV, "cross-device link")
         return original(path, target)
 

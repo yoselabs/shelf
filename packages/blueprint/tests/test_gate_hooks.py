@@ -1,5 +1,3 @@
-"""The hook rows: `gate.hooks-recipe`, `gate.hooks-installed` and bd's hook rows (`backlog.hooks-*`)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -18,7 +16,6 @@ from packages.blueprint.tests.gate_support import prek_hook, verdict_of
 
 
 def _owner_hooks_shaped(repo: Repo) -> None:
-    """A repo with a settled decision: a gate, no hook config."""
     repo.write("justfile", "check:\n\ttrue\n")
 
 
@@ -118,7 +115,6 @@ def test_a_settled_decision_is_an_adr_backed_override_that_never_expires(repo: R
 
 
 def test_the_hooks_fix_merges_into_an_existing_config_and_never_overwrites_it(repo: Repo) -> None:
-    # a repo (shelf-3gl) with ~20 hooks of its own, where the fix said `blueprint recipe hooks > .pre-commit-config.yaml`.
     repo.write(".beads/config.yaml", "")
     repo.write(".pre-commit-config.yaml", "repos:\n- repo: local\n  hooks:\n  - id: doctor\n    entry: uv run tools/doctor.py\n")
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")
@@ -126,11 +122,9 @@ def test_the_hooks_fix_merges_into_an_existing_config_and_never_overwrites_it(re
     assert row.verdict is Verdict.FAILING
     assert "> .pre-commit-config.yaml" not in row.remediation
     assert "keep every hook" in row.remediation
-    # the recipe's gate hook is pre-push only: a gate that runs `pre-commit run` does not recurse through it
     assert "leave out" not in row.remediation
 
 
-# 2026-10-12: the shelf's own hook config ran no gate on pre-push, so a red typecheck reached main.
 def test_a_config_whose_pre_push_runs_no_gate_fails(repo: Repo) -> None:
     gate_hook = _recipe()[_recipe().index("  - id: gate") :]
     repo.write(".pre-commit-config.yaml", _recipe().replace(gate_hook, ""))
@@ -140,7 +134,6 @@ def test_a_config_whose_pre_push_runs_no_gate_fails(repo: Repo) -> None:
 
 
 def test_a_config_that_never_installs_pre_push_fails_both_recipe_rows(repo: Repo) -> None:
-    # The gate hook is staged on pre-push, but `prek install` installs only the listed types: a push runs no gate, no bd sync.
     repo.write(".beads/config.yaml", "")
     repo.write(".pre-commit-config.yaml", _recipe_installing_pre_commit_only())
     verdict, evidence = verdict_of(repo, "gate.hooks-recipe")
@@ -168,7 +161,6 @@ def test_a_hand_written_pre_push_hook_is_not_prek(repo: Repo) -> None:
 
 
 def test_a_hooks_path_names_the_scope_that_holds_it_so_the_fix_never_touches_the_shared_config(repo: Repo, tmp_path: Path) -> None:
-    """2026-12-15: the fix `git config --unset core.hooksPath` hit the shared config; the value also sat in the worktree's own."""
     prek_hook(repo)
     repo.write("a", "x")
     repo.commit()

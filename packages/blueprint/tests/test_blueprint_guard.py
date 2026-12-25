@@ -1,16 +1,3 @@
-"""The commit guard, tested — it had no automated coverage until now.
-
-`blueprint gate guard` is the one thing standing between a co-development
-override and a poisoned consumer checkout, and it was verified exactly once, by
-hand, against scratch repos that were deleted afterwards (ledger 0038). This
-suite is that verification made repeatable.
-
-The tests build real git repositories rather than mocking `git`, because every
-bug this session found in guard tooling was a wrong belief about what git does
-(`core.hooksPath` resolution, index vs HEAD vs working tree). A mock would have
-confirmed the wrong belief.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -61,7 +48,6 @@ def _git(repo: Path, *args: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A real git repo with identity configured, no commits yet."""
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "config", "user.email", "t@example.invalid")
     _git(tmp_path, "config", "user.name", "Test")
@@ -79,7 +65,6 @@ def _commit(repo: Path, content: str) -> None:
 
 
 def test_staged_local_shelf_source_is_refused(repo: Path) -> None:
-    """The hook's question: this is about to be committed."""
     (repo / "pyproject.toml").write_text(_LOCAL_SOURCE)
     _git(repo, "add", "pyproject.toml")
 
@@ -97,7 +82,6 @@ def test_staged_git_tag_pin_passes(repo: Path) -> None:
 
 
 def test_committed_local_shelf_source_is_caught_by_the_gate(repo: Path) -> None:
-    """The gate's question: this already landed, and every clone carries it."""
     _commit(repo, _LOCAL_SOURCE)
 
     result = _run(repo, "--committed")
@@ -113,21 +97,13 @@ def test_committed_git_tag_pin_passes_the_gate(repo: Path) -> None:
 
 
 def test_uncommitted_override_does_not_fail_the_gate(repo: Path) -> None:
-    """The co-development workflow the docs prescribe must keep working.
-
-    `docs/consuming-the-shelf.md` §1 tells you to use an *uncommitted* local
-    override for co-developing shelf and a consumer. A gate that read the working
-    tree would fail on exactly that, breaking the supported workflow — so the gate
-    reads HEAD, and this is the test that pins the distinction.
-    """
     _commit(repo, _PINNED_SOURCE)
-    (repo / "pyproject.toml").write_text(_LOCAL_SOURCE)  # dirty working tree, nothing staged
+    (repo / "pyproject.toml").write_text(_LOCAL_SOURCE)
 
     assert _run(repo, "--committed").returncode == 0
 
 
 def test_staged_override_still_blocked_even_though_the_gate_allows_it_uncommitted(repo: Path) -> None:
-    """The two modes disagree on purpose: staging it is the moment it becomes an offense."""
     _commit(repo, _PINNED_SOURCE)
     (repo / "pyproject.toml").write_text(_LOCAL_SOURCE)
     _git(repo, "add", "pyproject.toml")
@@ -137,14 +113,12 @@ def test_staged_override_still_blocked_even_though_the_gate_allows_it_uncommitte
 
 
 def test_unrelated_local_sibling_dependency_is_left_alone(repo: Path) -> None:
-    """Only shelf-referencing local sources are the guard's business."""
     _commit(repo, _UNRELATED_LOCAL)
 
     assert _run(repo, "--committed").returncode == 0
 
 
 def test_repo_with_no_commits_is_clean(repo: Path) -> None:
-    """Nothing committed cannot have poisoned anything."""
     assert _run(repo, "--committed").returncode == 0
 
 
@@ -157,10 +131,6 @@ def test_head_without_a_pyproject_is_clean(repo: Path) -> None:
 
 
 def test_outside_a_git_repo_reports_could_not_check_not_success(tmp_path: Path) -> None:
-    """The lesson of this whole session: "couldn't check" must never look like "checked".
-
-    A guard that exits 0 when it could not run is how a dead guard reported green.
-    """
     result = _run(tmp_path, "--committed")
 
     assert result.returncode == 2
@@ -168,14 +138,6 @@ def test_outside_a_git_repo_reports_could_not_check_not_success(tmp_path: Path) 
 
 
 def test_malformed_toml_reports_could_not_check_not_a_crash(repo: Path) -> None:
-    """Found for real (shelf-jmm): a duplicate [tool.uv.sources] table is invalid TOML.
-
-    `tomllib.loads` raised uncaught, so this printed a raw Python traceback instead
-    of the guard's own message -- accidentally fail-closed (an uncaught exception
-    exits 1, same as "offenders found"), not fail-open, but unintentional and
-    untested. Malformed content is "could not check", same family as "not a git
-    repository" above -- never a silent pass, and never a crash either.
-    """
     _commit(repo, '[tool.uv.sources]\nany-llm = { git = "x" }\n\n[tool.uv.sources]\nother = { git = "y" }\n')
 
     result = _run(repo, "--committed")

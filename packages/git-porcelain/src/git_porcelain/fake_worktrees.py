@@ -1,5 +1,3 @@
-"""Deterministic porcelain v2 state for the fake's virtual checkouts."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -45,5 +43,4 @@ def worktree_state(repo: RepoState, path: Path) -> bytes | None:
 
 
 def _unmerged(path: str, wmode: str, hsha: str, isha: str) -> str:
-    # The fake keeps an unmerged path set, not git's three index stages.
     return f"u UU N... 100644 100644 100644 {wmode} {hsha} {isha} {isha} {path}"

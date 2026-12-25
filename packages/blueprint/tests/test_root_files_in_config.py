@@ -1,5 +1,3 @@
-"""`layout.root-files-in-config` (ADR 0035): tool config files and caches live in `.config/` and `.cache/`, not at the repo root."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -122,8 +120,8 @@ def test_a_cache_setting_left_at_the_tool_default_fails_with_the_exact_setting(r
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert 'cache-dir = ".cache/ruff"' in row.remediation
-    assert "cache_dir" not in row.remediation  # pytest: `-p no:cacheprovider` makes the option unknown (ADR 0035)
-    assert "[tool.coverage.run]" not in row.remediation  # the repo does not use coverage config: nothing to move
+    assert "cache_dir" not in row.remediation
+    assert "[tool.coverage.run]" not in row.remediation
 
 
 def test_a_cache_in_another_config_file_is_not_judged(repo: Repo) -> None:
@@ -179,9 +177,6 @@ def test_a_json_dclintrc_is_still_a_plain_git_mv(repo: Repo) -> None:
     _python(repo)
     repo.write(".dclintrc", '{"rules": {}}\n')
     assert "git mv .dclintrc .config/dclintrc.json" in _row(repo).remediation
-
-
-# --- shelf-nbmm.94: the Python stack in backend/ keeps its caches in the repo's `.cache/` -------------
 
 
 def _backend(repo: Repo, ruff: str, coverage: str) -> None:

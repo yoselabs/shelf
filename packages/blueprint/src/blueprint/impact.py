@@ -1,5 +1,3 @@
-"""Conservative release consequences, without resolving or editing a consumer."""
-
 from __future__ import annotations
 
 import re
@@ -28,8 +26,6 @@ _EXTRAS = re.compile(r"\[([^]]*)\]")
 
 @dataclass(frozen=True)
 class Change:
-    """A scoped dependency consequence or reviewed tool delta."""
-
     package: str
     scope: str
     direct: bool
@@ -42,8 +38,6 @@ class Change:
 
 @dataclass(frozen=True)
 class Impact:
-    """Complete known consequences and explicit reasons certainty was withheld."""
-
     changes: tuple[Change, ...]
     reasons: tuple[str, ...]
 
@@ -79,11 +73,6 @@ class _Edge:
 
     @classmethod
     def from_requirement(cls, requirement: str) -> _Edge:
-        """Extract name, extras and marker presence, not validate PEP 508 versions or URLs.
-
-        Resolution belongs to uv; impact traces the held lock conservatively even
-        when a constraint is invalid or unsatisfiable.
-        """
         match = _NAME.match(requirement.strip())
         if match is None:
             msg = f"unparsable requirement: {requirement}"
@@ -189,7 +178,6 @@ class _Traversal:
     compared: set[tuple[str, str]] = field(default_factory=set)
     noted: set[tuple[str, str, str]] = field(default_factory=set)
 
-    # Metadata diagnostics belong to a scope; reuse each (name, extras) closure within it.
     closures: dict[str, dict[tuple[str, tuple[str, ...]], _Closure]] = field(default_factory=dict)
 
     def block(self, name: str, scope: str, reason: str, *, direct: bool, before: str | None = None) -> None:
@@ -390,21 +378,6 @@ def assess_impact(
     locked_tools: Mapping[str, str] | None = None,
     reviewed_tools: Mapping[str, str] | None = None,
 ) -> Impact:
-    """Trace held and target edges, keeping optional/dev paths in separate scopes.
-
-    Registry packages are traversed but only shelf packages are compared. Tools
-    include caller-supplied locked linter versions and mise pins. Held content
-    digests must come from a trusted previous inventory, not a Git revision hash.
-    Consumer optional/dev groups arrive explicitly through optional/groups. A
-    dependency's groups are never installed; selected extras inherit the selecting
-    edge's scope. Missing selected-extra metadata blocks only for packages whose
-    held closure reaches shelf or the selecting edge comes from the caller or
-    target inventory; lock-recorded external-only omissions are informational. Only
-    markers make edges conditional. Conditional edges block
-    certainty when their lock closure reaches shelf or contains missing metadata;
-    complete external conditional branches are ignored. External resolution forks
-    are traversed together, blocking only if their closure reaches shelf.
-    """
     traversal = _Traversal(
         {},
         {package.name: package for package in target.packages},

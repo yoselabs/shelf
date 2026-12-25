@@ -1,10 +1,3 @@
-"""Projects (ADR 0036): a folder with its own manifest, found by the manifest and never by a blueprint file.
-
-A project is a single project, a workspace member, `backend/` or `frontend/`: the unit a waiver, an override or an edge is scoped to
-(`project = "<folder>"`), and the unit the gate tags its output with. A stack names a language toolchain; a uv or pnpm workspace has
-many projects in one stack, so a stack cannot be the scope. Stdlib only, as the whole engine is.
-"""
-
 from __future__ import annotations
 
 import json
@@ -21,26 +14,20 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-# The manifest that makes a folder a project, per language.
 MANIFESTS = (("python", "pyproject.toml"), ("node", "package.json"), ("rust", "Cargo.toml"), ("go", "go.mod"))
-# A path with one of these folders in it holds samples, vendored code or docs: never the repo's own project.
 _NOT_PROJECT = frozenset({"tests", "test", "fixtures", "examples", "example", "docs", "vendor", "third_party", "testdata"})
-# Manifests two folders down count (`packages/lib`, `apps/web`).
 _DEPTH = 3
 _YAML_ITEM = re.compile(r"""^\s+-\s+['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$""")
 
 
 @dataclass(frozen=True)
 class Project:
-    """A folder ("." for the root) with its manifests' languages; `workspace` is the folder of the workspace it is a member of, or ''."""
-
     folder: str
     languages: tuple[str, ...]
     workspace: str = ""
 
 
 def _members(folder: Path) -> tuple[list[str], list[str]]:
-    """The member globs and the excluded globs a workspace root at `folder` declares: uv, npm/yarn, pnpm and cargo."""
     include: list[str] = []
     exclude: list[str] = []
     data: dict[str, object]
@@ -58,7 +45,7 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
         cargo = {}
     include += [str(m) for m in as_list(cargo.get("members"))]
     exclude += [str(m) for m in as_list(cargo.get("exclude"))]
-    package: object  # parsed JSON
+    package: object
     try:
         package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -72,10 +59,9 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
 
 
 def _pnpm_packages(path: Path) -> list[str]:
-    """The `packages:` list of a pnpm-workspace.yaml, read line by line (no YAML parser in the engine); `!glob` entries are left out."""
     if not path.is_file():
         return []
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse: matched line by line, never stored
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse
     found: list[str] = []
     inside = False
     for line in lines:
@@ -93,11 +79,6 @@ def _matches(folder: str, globs: list[str]) -> bool:
 
 
 def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
-    """Every project of `repo`, sorted by folder: a manifest within two folders of the root, a workspace's members included.
-
-    A folder under `packages/` (or any other) counts when it holds a manifest and is not a sample, fixture or dependency; `packages/*`
-    folders that no workspace names are libraries of another repo layout and were never judged, so they stay out as before.
-    """
     languages: dict[str, list[str]] = {}
     for language, manifest in MANIFESTS:
         for path in walk(repo, manifest, _DEPTH, skip):
@@ -122,11 +103,6 @@ def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
 
 
 def locate(path: Path, env: Mapping[str, str]) -> tuple[Path, str]:
-    """`(repo root, project folder)` for a folder inside a repo: the git top level, and the deepest project folder holding `path`.
-
-    The folder is "." at the root, for a path no project holds, and in a repo with a single project: only a repo with several
-    projects judges less than the whole of it when run from inside one. Outside a git repo the path itself is the root.
-    """
     here = path.resolve()
     try:
         top = subprocess.run(
@@ -137,7 +113,7 @@ def locate(path: Path, env: Mapping[str, str]) -> tuple[Path, str]:
             check=True,
             timeout=30,
             env=without_git_location(env),
-        ).stdout.rstrip("\n")  # a folder name may end in whitespace: only git's own newline goes
+        ).stdout.rstrip("\n")
     except (OSError, subprocess.SubprocessError):
         return here, "."
     root = type(here)(top).resolve()

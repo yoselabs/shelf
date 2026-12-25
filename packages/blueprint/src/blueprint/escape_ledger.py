@@ -1,16 +1,3 @@
-"""The shrink-only record of the silencers a repo already had (`.config/escapes.json`), and its judgement.
-
-    {"noqa:PLC0415 src/app/cli.py": 2, "shellcheck:SC2086 bin/run.sh": 1}
-
-A file may hold a rule's silencer as often as this record says, plus what an owner's `[[approval]]` grants. The record holds what
-no approval covers, exactly: growth fails, and so does a count left above what the file holds (it would let a new one in).
-`blueprint gate escapes --lock` writes it and only ever lowers it.
-
-The record never exceeds its copy at the base commit (the merge-base with the default branch). Where the base has no record yet
-(adoption), it never exceeds what the base's own files held: so a silencer added on a branch is never baselined, and deleting the
-record wins nothing. A renamed file takes its count with it. With no base to compare with, a record fails.
-"""
-
 from __future__ import annotations
 
 import json
@@ -34,8 +21,8 @@ RECORD = ".config/escapes.json"
 CONSTRUCTS = constructs.RECORD
 LOCK_COMMAND = "blueprint gate escapes --lock"
 _UNBOUNDED = sys.maxsize
-_ADOPTED = sys.maxsize - 1  # no record at the base and no way to count it: the first one written is the start
-_MORE = 8  # problems named before "and N more"
+_ADOPTED = sys.maxsize - 1
+_MORE = 8
 
 
 def _key(text: str) -> Key:
@@ -48,7 +35,6 @@ def _pair_text(key: Key) -> str:
 
 
 def recorded_counts(record: str, text: str | None) -> dict[Key, int]:
-    """The counts of a record file's content (None: no file)."""
     found = ratchet.read_record(text)
     if isinstance(found, dict):
         return {_key(k): v for k, v in found.items() if isinstance(v, int)}
@@ -56,20 +42,16 @@ def recorded_counts(record: str, text: str | None) -> dict[Key, int]:
     raise ValueError(message)
 
 
-# The `[[approval]]` rules that grant no silencer and no construct.
 _SWITCHES = ("ban:", "plugin-off:", "floor:", "ignore:", "ruff:", "pyrefly:")
 
 
 @dataclass(frozen=True)
 class Ledger:
-    """One shrink-only record: its file, how the tree and a commit are counted, and which approval rules are its own."""
-
     record: str
     lock_command: str
     measure: Callable[[Path, FileListing | None], Counter[Key]]
-    at_commit: Callable[[Path, str, Iterable[str]], Counter[Key]] | None  # None: the base cannot be counted
+    at_commit: Callable[[Path, str, Iterable[str]], Counter[Key]] | None
     owns: Callable[[str], bool]
-    # keys this ledger lets start above the base's record (given what the base recorded): none, but for rules a new floor brought
     unbounded: Callable[[Path, str, Mapping[Key, int]], Callable[[Key], bool]] = field(default=lambda _r, _b, _h: lambda _k: False)
 
 
@@ -90,8 +72,6 @@ CONSTRUCT_LEDGER = Ledger(
 
 
 class History:
-    """The base commit and its renames, asked of git once however many ledgers are judged."""
-
     def __init__(self, repo: Path) -> None:
         self.repo = repo
 
@@ -106,15 +86,13 @@ class History:
 
 @dataclass(frozen=True)
 class Judged:
-    """`added` and `grown` need a fix; `stale` and `unlocked` only need the lock."""
-
-    debt: dict[Key, int]  # silencers no approval covers
-    added: tuple[str, ...] = ()  # more than the record allows
-    grown: tuple[str, ...] = ()  # more than the base allows
-    stale: tuple[str, ...] = ()  # the record allows more than there is
-    new_rules: tuple[str, ...] = ()  # of `added`, the ones a lock may still record
+    debt: dict[Key, int]
+    added: tuple[str, ...] = ()
+    grown: tuple[str, ...] = ()
+    stale: tuple[str, ...] = ()
+    new_rules: tuple[str, ...] = ()
     total: int = 0
-    recorded: bool = False  # whether the working tree holds a record
+    recorded: bool = False
 
     @property
     def problems(self) -> tuple[str, ...]:
@@ -122,8 +100,6 @@ class Judged:
 
 
 def _ceiling(ledger: Ledger, repo: Path, base: str, moved: Mapping[str, str], keys: set[Key]) -> dict[Key, int]:
-    """The most the base lets each key hold, under the path the file has now."""
-    # A new file under a name a rename left behind starts from nothing: the count went with the renamed file.
     left = set(moved.values()) - set(moved)
     old = {key: (key[0], moved.get(key[1], "" if key[1] in left else key[1])) for key in keys}
     text = escape_scan.file_at(repo, base, ledger.record)
@@ -144,7 +120,6 @@ def judge(
     scope: Callable[[Key], bool] | None = None,
     history: History | None = None,
 ) -> Judged:
-    """Set the counts of the working tree against the record, the record against the base. Raises ValueError when it cannot."""
     found = ledger.measure(repo, files)
     granted = approvals.granted(repo, today)
     debt = {key: n - granted.get(key, 0) for key, n in sorted(found.items()) if n > granted.get(key, 0)}
@@ -187,7 +162,6 @@ def summary(lines: tuple[str, ...]) -> str:
 
 
 def lock(repo: Path, judged: Judged, ledger: Ledger = SILENCERS) -> bool:
-    """Write the record as what there is now; False, writing nothing, when anything is above what the base or the record allows."""
     if judged.grown or (judged.recorded and set(judged.added) - set(judged.new_rules)):
         return False
     path = repo / ledger.record
@@ -200,7 +174,6 @@ def lock(repo: Path, judged: Judged, ledger: Ledger = SILENCERS) -> bool:
 
 
 def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
-    """`(exit code, lines)` of `blueprint gate escapes`: the silencers, then the counted constructs."""
     code, lines = 0, list[str]()
     for ledger, what in ((SILENCERS, "silencers"), (CONSTRUCT_LEDGER, "counted constructs")):
         try:

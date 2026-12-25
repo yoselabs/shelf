@@ -1,5 +1,3 @@
-"""The transcript format: words with times, speakers and the provenance of how they were made."""
-
 from __future__ import annotations
 
 import json
@@ -55,8 +53,6 @@ class _ProvenanceRow(TypedDict):
 
 
 class _StoredTranscript(TypedDict):
-    """The stored document at the current version, as `to_json` writes it."""
-
     words: list[_WordRow]
     segments: list[_SegmentRow]
     speakers: dict[str, _SpeakerRow]
@@ -74,15 +70,12 @@ class Word:
 
 @dataclass(frozen=True, slots=True)
 class Speaker:
-    """One voice: its name, the seconds it spoke (its words' durations summed, pauses excluded) and its word count."""
-
     name: str
     seconds: float
     words: int
 
 
 def _talk(v: Speaker) -> str:
-    """`72.2 min, 12786 words`: a label holding most of a long file is the sign of several people under one label."""
     spoken = f"{v.seconds / 60:.1f} min" if v.seconds >= 60 else f"{v.seconds:.0f} s"
     return f"{spoken}, {v.words} words"
 
@@ -126,7 +119,6 @@ class Segment:
 
 
 def job_key(audio_sha256: str, engine: str, model: str, settings: Mapping[str, object]) -> str:
-    """What makes two runs the same work: the audio, the engine, the model and its settings."""
     return digest({"audio": audio_sha256, "engine": engine, "model": model, "settings": dict(settings)}, length=16)
 
 
@@ -161,7 +153,6 @@ class Transcript:
         return " ".join(w.text for w in self.words)
 
     def to_text(self) -> str:
-        """One line per segment, `[MM:SS] S1: text` (`[HH:MM:SS]` past an hour; no label when the speaker is unknown)."""
         lines = []
         for seg in self.segments:
             seconds = int(seg.start)
@@ -175,11 +166,6 @@ class Transcript:
         return "".join(lines)
 
     def to_agent_text(self, *, minute: float = 60.0) -> str:
-        """The compact view for a language model: a four-key header, then `[MM:SS] S1: text` lines.
-
-        A speaker's consecutive words join into one line; a line is cut where the speaker changes or the `minute`-second
-        clock turns, so every line starts with a time at most a minute from the next. Words only (no diarization): no label.
-        """
         p = self.provenance
         diarized = p.diarizer.get("status") == "ok"
         head = [
@@ -192,12 +178,6 @@ class Transcript:
         return "\n".join([*head, *(_agent_line(block) for block in _blocks(self.words, minute))]) + "\n"
 
     def to_markdown(self) -> Document:
-        """The readable view as a Markdown document: a front-matter mapping, then one `[MM:SS] S1: text` turn per paragraph.
-
-        `str(doc)` is the file text; a consumer adds its own header keys to `doc.frontmatter` and saves it where it likes.
-        `diarizer` is the model that labelled the voices, or `not_run` / `failed` when no word has a speaker (the stored
-        JSON keeps the model and the reason).
-        """
         p, d = self.provenance, self.provenance.diarizer
         header: dict[str, object] = {
             "audio_seconds": round(p.audio_seconds, 1),
@@ -211,7 +191,6 @@ class Transcript:
         return Document(frontmatter=header, body="\n".join(f"{line}\n" for line in self.to_text().splitlines()))
 
     def to_json(self) -> dict[str, object]:
-        """The one complete value. Word and segment times are rounded to milliseconds (`round(t, 3)`); nothing else is lossy."""
         body = asdict(self)
         for item in (*body["words"], *body["segments"]):
             item["start"], item["end"] = round(item["start"], 3), round(item["end"], 3)
@@ -220,7 +199,7 @@ class Transcript:
 
     @classmethod
     def from_json(cls, raw: Mapping[str, object]) -> Transcript:
-        stored = cast("_StoredTranscript", _STORED.read(raw))  # the stored document, read field by field below
+        stored = cast("_StoredTranscript", _STORED.read(raw))
         p = stored["provenance"]
         if p["source"] not in _SOURCES:
             message = f"source {p['source']!r} is not one of {_SOURCES}"
@@ -237,7 +216,7 @@ class Transcript:
             diarizer=dict(p["diarizer"]),
             made_at=p["made_at"],
             source=p["source"],
-        )  # the file's own "key" is ignored: it is derived
+        )
         words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in stored["words"])
         return cls(
             words=words,
@@ -255,7 +234,6 @@ class Transcript:
 
 
 def _v1_to_v2(body: dict[str, object]) -> dict[str, object]:
-    """v1 had `speakers` as label to name only; its talk time is worked out from the words."""
     rows = cast("list[_WordRow]", body["words"])
     words = tuple(Word(w["text"], w["start"], w["end"], w["probability"], w["speaker"]) for w in rows)
     names = cast("dict[str, str]", body["speakers"])

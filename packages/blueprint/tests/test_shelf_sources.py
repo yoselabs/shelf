@@ -1,5 +1,3 @@
-"""One snapshot, one spelling: audit diagnoses pin drift; apply preserves held pins."""
-
 from __future__ import annotations
 
 import tomllib
@@ -142,7 +140,6 @@ def test_the_map_has_no_name_that_is_both_renamed_and_removed() -> None:
 
 
 def test_the_snapshot_tag_comes_from_the_checkouts_pyproject_when_blueprint_is_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`PYTHONPATH=<engine>/packages/blueprint/src python3 -m blueprint plan` (skill section 1) has no distribution metadata: it died."""
 
     def missing(_name: str) -> str:
         raise metadata.PackageNotFoundError

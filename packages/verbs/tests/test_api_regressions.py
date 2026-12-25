@@ -1,5 +1,3 @@
-"""Regressions found by the a2kay adoption (verbs 0.1.2): wire-aliased overload params, and an empty list reply."""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,6 @@ def server() -> FastMCP:
     @overload
     def query(*, text: str) -> list[str]: ...
     def query(*, type_: Annotated[str | None, Field(alias="type")] = None, text: str | None = None) -> list[str]:
-        """List matching names."""
         return []
 
     app.tool(

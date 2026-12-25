@@ -1,11 +1,3 @@
-"""No private code that nothing calls: a `_name` function, method, class or attribute in `packages/*/src` or `tools` with no reader.
-
-A public name of a library is its API and is read from outside; a private one is read only from inside its own package, so vulture sees
-every reader and a finding is dead code (a `_done` helper and an `_is_inside_handler_that_translates` function sat unused until 2026-11-26).
-Vulture reads names, not dynamic access, so an allowance row names the file, the symbol and why a reader exists that it cannot see. Public
-names and the tests are not judged here: the first need a consumer view, the second are registered by decorators (steps, fixtures).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +6,6 @@ import vulture
 
 _KINDS = {"function", "method", "class", "attribute", "variable", "property"}
 
-# "path:name" -> why it has a reader vulture cannot see
 _ALLOWED = {
     "packages/a2effect/src/a2effect/errors.py:_abstract": "kept: read by string key, cls.__dict__.get('_abstract'), not inherited",
     "packages/any-net/src/any_net/probe.py:_StoredProbe": "kept: named in a quoted cast(), which vulture does not read",
@@ -37,7 +28,6 @@ def _dead_private_names(root: Path) -> dict[str, int]:
 
 
 def scan(root: Path) -> list[str]:
-    """Problems of the whole-repo scan (run by `tools/scan_rules`): dead private code, a stale row, a row that does not say `kept:`."""
     found = _dead_private_names(root)
     problems = [
         f"{key} (line {line}): dead private code: delete it, or add a reasoned row for a reader vulture cannot see"

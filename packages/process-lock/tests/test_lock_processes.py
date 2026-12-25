@@ -1,5 +1,3 @@
-"""Real processes: a race for one lock, and a crash that leaves the descriptor behind."""
-
 from __future__ import annotations
 
 import os
@@ -30,7 +28,6 @@ _RACER = textwrap.dedent(
     """
 )
 
-# Takes the lock, optionally forks a child (no exec) that keeps the descriptor, prints the child's pid.
 _HOLDER = textwrap.dedent(
     """
     import os, sys, time
@@ -79,7 +76,7 @@ def test_a_sigkilled_holder_whose_forked_child_keeps_the_descriptor_stays_locked
         assert str(caught.value).endswith(f"held by an inherited descriptor; recorded holder pid {proc.pid} is gone")
         assert caught.value.pid == proc.pid
         assert caught.value.holder is not None
-        assert holder(path) == caught.value.holder  # nothing was broken or rewritten
+        assert holder(path) == caught.value.holder
     finally:
         os.kill(child, signal.SIGKILL)
         _close_stdout(proc)

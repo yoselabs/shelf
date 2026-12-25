@@ -1,10 +1,3 @@
-"""Registry of the error closures for functions a2effect can't annotate directly.
-
-Holds a bundled stub of well-known callables' `may-raise` sets, plus per-project
-extensions (via `[tool.a2effect.raises_registry]` or inline `# a2effect: may-raise`
-comments), so the lint can reason about closures it doesn't own.
-"""
-
 from __future__ import annotations
 
 import inspect
@@ -33,14 +26,13 @@ def _load_builtins() -> dict[str, frozenset[str]]:
 
 
 def _get_cache() -> dict[str, frozenset[str]]:
-    global _cached  # noqa: PLW0603 — module-level lazy cache, intentional
+    global _cached  # noqa: PLW0603
     if _cached is None:
         _cached = _load_builtins()
     return _cached
 
 
 def get(fq_func_name: str) -> frozenset[str]:
-    """The registered may-raise set for `fq_func_name` (extensions win over builtins)."""
     cache = _get_cache()
     if fq_func_name in _extensions:
         return _extensions[fq_func_name]
@@ -48,13 +40,11 @@ def get(fq_func_name: str) -> frozenset[str]:
 
 
 def extend(extra: dict[str, list[str] | tuple[str, ...]]) -> None:
-    """Register additional `fq-name → may-raise names` entries (project extensions)."""
     for key, value in extra.items():
         _extensions[key] = frozenset(value)
 
 
 def load_pyproject_extension(project_root: Path) -> None:
-    """Load `[tool.a2effect.raises_registry]` entries from a project's pyproject.toml."""
     pyproject = project_root / "pyproject.toml"
     if not pyproject.exists():
         return
@@ -66,14 +56,12 @@ def load_pyproject_extension(project_root: Path) -> None:
 
 
 def reset_for_testing() -> None:
-    """Clear the lazy builtins cache and all registered extensions (test isolation)."""
-    global _cached  # noqa: PLW0603 — module-level lazy cache, intentional
+    global _cached  # noqa: PLW0603
     _cached = None
     _extensions.clear()
 
 
 def read_inline_annotation(fn: Callable[..., object]) -> frozenset[str]:
-    """Parse `fn`'s source for inline `# a2effect: may-raise A, B` comment closures."""
     try:
         source = inspect.getsource(fn)
     except (OSError, TypeError):

@@ -1,10 +1,3 @@
-"""`gate.just-comment-paths`: a backticked path in a justfile comment must exist (shelf-zc4m.10).
-
-Comment drift, a consumer, 2026-12: a `ui-test` comment named `ui/vite.config.ts` while the thresholds lived in `ui/vitest.config.ts`.
-Strict on purpose: only a backticked token with a `/` and a known extension or trailing `/` counts; a glob, a URL, a flag, a placeholder,
-a command, a bare file name, a gitignored (generated) path and a bare word never do.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -24,7 +17,6 @@ needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 
 
 def _finding(repo: Repo) -> Finding:
-    """The row's own function over the repo: no audit of the other rows, which is what made these files slow."""
     return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=repo.env)).finding
 
 
@@ -126,7 +118,6 @@ def test_a_part_a_module_imports_from_another_folder_keeps_the_module_folder(rep
 
 
 def test_a_comment_above_a_recipe_with_a_working_directory_names_paths_inside_it(repo: Repo) -> None:
-    """a consumer's justfile (2026-12-04): `evals/` above a recipe that runs in `backend` is `backend/evals/`, a false finding before."""
     repo.write("backend/evals/README.md", "x\n")
     repo.write("backend/tests/conftest.py", "x\n")
     repo.write(

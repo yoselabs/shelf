@@ -1,5 +1,3 @@
-"""any_proc.testing: a child a test starts does not outlive the test process (ported from a2kay's tests/test_children.py)."""
-
 from __future__ import annotations
 
 import os
@@ -13,7 +11,6 @@ from typing import TYPE_CHECKING
 from any_proc.testing import kill_group, start_child
 from stream_proc import group_alive
 
-# A child that itself starts a child, as a server does.
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -45,7 +42,6 @@ def _runner(*flags: str) -> tuple[subprocess.Popen[str], int]:
     runner = subprocess.Popen([sys.executable, *flags, "-c", _STAND_IN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     assert runner.stdout is not None
     child = int(runner.stdout.readline())
-    # The grandchild starts: waited for, not slept on, so a loaded box only makes it slower.
     _wait_for(lambda: len(_group_pids(child)) >= 2, 30)
     assert len(_group_pids(child)) >= 2
     return runner, child
@@ -60,7 +56,7 @@ def _close(runner: subprocess.Popen[str]) -> None:
 
 def test_a_sigkilled_test_process_leaves_no_child_or_grandchild() -> None:
     runner, child = _runner()
-    runner.send_signal(signal.SIGKILL)  # no finalizer runs
+    runner.send_signal(signal.SIGKILL)
     _close(runner)
     _wait_for(lambda: not _group_pids(child), 6)
     assert _group_pids(child) == []
@@ -72,7 +68,7 @@ def test_a_test_process_that_exits_normally_leaves_nothing_and_no_resource_warni
     runner.stdin.write("\n")
     runner.stdin.flush()
     _close(runner)
-    assert runner.returncode == 0  # a ResourceWarning under -W error would fail the exit
+    assert runner.returncode == 0
     _wait_for(lambda: not _group_pids(child), 6)
     assert _group_pids(child) == []
 
@@ -84,4 +80,4 @@ def test_kill_group_stops_the_child_its_grandchild_and_its_watcher() -> None:
     kill_group(child, grace=2.0)
     assert child.poll() is not None
     assert not group_alive(child.pid)
-    assert os.getpgid(os.getpid()) != child.pid  # the test's own group was never touched
+    assert os.getpgid(os.getpid()) != child.pid

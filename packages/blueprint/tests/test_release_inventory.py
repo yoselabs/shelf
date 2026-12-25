@@ -1,5 +1,3 @@
-"""Release manifests preserve dependency scopes and source identity."""
-
 from __future__ import annotations
 
 import json

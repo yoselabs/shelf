@@ -1,6 +1,3 @@
-"""CodexHarness: golden event streams (real `codex exec --json` lines) -> HarnessEvents + Evidence.
-Regenerate a golden with `uv run python packages/any-agent/tests/test_codex_events.py --regen` after reading the diff."""
-
 import dataclasses
 import json
 import stat
@@ -59,7 +56,6 @@ def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp
 def test_device_login_prompt_ignores_terminal_sequences(escapes):
     before, after = escapes
     prompt = f"{before}https://auth.example/device{after}\nABCD-1234"
-    # An unterminated OSC consumes the rest of the prompt, including any apparent code.
     assert CodexHarness.device_login_prompt(prompt) == (
         "https://auth.example/device",
         None if after == "\x1b]0;unfinished" else "ABCD-1234",
@@ -256,7 +252,7 @@ def test_nonsealed_codex_requires_executable_and_directory(inputs: LaunchInputs,
 
 @pytest.mark.parametrize("resume", [None, "session"])
 def test_codex_effort_is_one_literal_toml_string(resume: str | None) -> None:
-    effort = 'high"other="value'  # one printable word (LaunchInputs refuses whitespace): still a single literal TOML string
+    effort = 'high"other="value'
     inputs = dataclasses.replace(INPUTS, effort=effort, resume=resume)
     spec = CodexHarness(env={}).launch_spec(inputs)
     assert "model_reasoning_effort=" + json.dumps(effort) in spec.argv

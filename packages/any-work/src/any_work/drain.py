@@ -1,5 +1,3 @@
-"""The loop: claim, run the handler under watch, finish by what it did, stop when told or after a quiet spell."""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,22 +26,6 @@ async def drain(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> None:
-    """Run ``handler`` over claimable items with ``concurrency`` workers.
-
-    The handler returns for ok, raises :class:`ClassifiedError` for a classified failure, and any other exception ends the item as an
-    unknown failure. The handler commits its result before it returns.
-
-    Waiting: with nothing claimable a worker sleeps ``poll_s`` (``wake.notify()`` ends the sleep at once), and returns after
-    ``idle_exit_s`` of that; ``idle_exit_s=None`` never returns on its own, which is a server's drain. An item whose retry lies
-    further ahead than ``idle_exit_s`` is left for the next drain.
-
-    Cancellation: while a handler runs, the drain checks the key's cancel request every ``poll_s`` (and at each ``wake.notify()``);
-    on a request, from this process or any other, it cancels the handler task, waits for it to unwind (a handler that runs a
-    subprocess stops it on ``CancelledError``), and ends the key ``cancelled``. A handler that completes first ends it as it would.
-
-    Stop: setting ``stop`` (or cancelling the drain task) claims nothing more and cancels in-flight handlers; their keys are released
-    still pending with no attempt recorded, as after a crash. ``drain`` returns once every handler has unwound.
-    """
 
     async def worker() -> None:
         idle_since = clock()
@@ -72,7 +54,6 @@ async def _nap(
     stop: asyncio.Event | None,
     *also: asyncio.Future[object],
 ) -> None:
-    """Wait for the first of: ``seconds`` slept, a notify after generation ``seen``, ``stop``, or any of ``also``."""
     waits: list[asyncio.Future[object]] = [asyncio.ensure_future(sleep(seconds)), *also]
     if wake is not None:
         waits.append(wake.next(seen))  # type: ignore[arg-type]
@@ -111,7 +92,7 @@ async def _run(
     if task.cancelled():
         if claimed.cancel_requested():
             claimed.finish_cancelled()
-        return  # stopped from outside: the key stays pending, released by the caller's ``with``
+        return
     claimed.finish(_outcome(task))
 
 
@@ -123,4 +104,4 @@ def _outcome(task: asyncio.Future[None]) -> Failure | None:
         return error.failure
     if isinstance(error, Exception):
         return Failure(Kind.UNKNOWN, f"{type(error).__name__}: {error}")
-    raise error  # KeyboardInterrupt, SystemExit: not a handler failure
+    raise error

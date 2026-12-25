@@ -1,5 +1,3 @@
-"""Layered config over a small model: precedence, provenance per key, the closed refusal reasons, `~` against the given home."""
-
 from __future__ import annotations
 
 from enum import StrEnum

@@ -1,28 +1,3 @@
-"""Injection (constitution Article II): no module-level I/O and no global mutable state in `packages/*/src`.
-
-Collaborators arrive as instances passed in at the edge. A hit is
-
-- I/O or an environment read that runs at import time: a call to `open`, a file read or write, a directory probe, a
-  subprocess, a socket, a database connect, `shutil.which`, `os.environ`, `os.getenv`, `Path.home()`, and the process hooks
-  `atexit.register`, `os.register_at_fork`, `signal.signal`; found in the
-  statements of a module or of a class body, never inside a function (a function body runs when called, not at import),
-- a `global` statement, anywhere (the function rebinds module state), or
-- a module-level `dict`/`list`/`set`/`deque`/`defaultdict`/`Counter`/`OrderedDict`/`WeakSet`/`count` bound to a name that some
-  function of the same module mutates in place (`NAME[k] = v`, `NAME.append(...)`, `del NAME[k]`, `NAME += ...`) or hands to a
-  function of the same module or to `next` (`_open(path, NAME)`, `next(NAME)`).
-
-Not judged: a module-level instance of a stateful class (`_CACHE = _Cache()`); only the container kinds above are clear cases.
-
-Not hits: constants and frozen data (a literal nothing mutates, a `MappingProxyType`, a tuple, a `frozenset`); a literal
-filled by module-level code only (built once at import, then read); `functools.cache` / `lru_cache` (a separate question,
-not judged here).
-
-Each file with hits is a row with an exact count. Reason prefixes:
-
-- `outcome:` the module-level state is the documented design of the module (a registry filled by decorators at import)
-- `debt:` real module-level I/O or global state still owed a conversion to an injected collaborator
-"""
-
 from __future__ import annotations
 
 import ast
@@ -125,12 +100,11 @@ _MUTATORS = frozenset(
 
 
 def _import_time(statements: list[ast.stmt]) -> Iterator[ast.AST]:
-    """Every node that runs at import: the statements, class bodies included, function bodies and lambdas excluded."""
     stack: list[ast.AST] = list(statements)
     while stack:
         node = stack.pop()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
-            continue  # runs when called; its decorators and defaults are registration, not I/O
+            continue
         yield node
         stack.extend(ast.iter_child_nodes(node))
 
@@ -153,7 +127,6 @@ def _is_container(value: ast.expr | None) -> bool:
 
 
 def _module_containers(tree: ast.Module) -> dict[str, int]:
-    """name -> line of each module-level mutable container binding."""
     found: dict[str, int] = {}
     for node in _import_time(tree.body):
         if isinstance(node, ast.Assign) and _is_container(node.value):
@@ -177,7 +150,7 @@ def _mutated_in(function: ast.FunctionDef | ast.AsyncFunctionDef, containers: di
         target: ast.expr | None = None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _MUTATORS:
             target = node.func.value
-        elif isinstance(node, ast.Call) and ast.unparse(node.func) in callees:  # handed to a callee that may mutate it
+        elif isinstance(node, ast.Call) and ast.unparse(node.func) in callees:
             mutated.update(a.id for a in node.args if isinstance(a, ast.Name) and a.id in containers and a.id not in shadowed)
         elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store | ast.Del):
             target = node.value
@@ -189,7 +162,6 @@ def _mutated_in(function: ast.FunctionDef | ast.AsyncFunctionDef, containers: di
 
 
 def _mutated_attributes(tree: ast.Module) -> set[str]:
-    """Attribute names some code outside an `__init__` mutates in place (`x.attr.append(..)`, `x.attr[k] = ..`)."""
     found: set[str] = set()
     building = {id(n) for init in ast.walk(tree) if isinstance(init, ast.FunctionDef) and init.name == "__init__" for n in ast.walk(init)}
     for node in ast.walk(tree):
@@ -207,8 +179,6 @@ def _mutated_attributes(tree: ast.Module) -> set[str]:
 
 
 def _stateful_classes(tree: ast.Module) -> set[str]:
-    """Classes of this module that hold mutable state: a method rebinds a `self` attribute, or `__init__` binds a container
-    to `self.<attr>` that some code in the module mutates in place (a built-once value object such as a fold table is not state)."""
     mutated = _mutated_attributes(tree)
     found: set[str] = set()
     for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
@@ -230,7 +200,6 @@ def _stateful_classes(tree: ast.Module) -> set[str]:
 
 
 def _global_state(source: Source) -> Iterator[Hit]:
-    """The line of each import-time I/O call, `global` statement and function-mutated module container."""
     tree = source.tree
     for node in _import_time(tree.body):
         if isinstance(node, ast.expr) and _is_io(node):
@@ -266,7 +235,6 @@ _ALLOWED = {
         "process by nature, and the atexit finalizer must find them when no fixture finalizer ran",
         ("any-proc/src/any_proc/testing.py", 3),
     ),
-    # --- debt: global state still owed a conversion to an injected collaborator ---
     **_rows(
         "debt: a lazy builtins cache rebound by `global` and an extension dict, both reset by `reset_for_testing`; an injected "
         "registry object the caller builds and passes (the reset hook is the smell)",
@@ -307,7 +275,6 @@ _ALLOWED = {
         "debt: a process-wide table of held logs (`HELD`) that callers cannot replace; the caller owns a `HeldLogs` and passes it",
         ("jsonl-log/src/jsonl_log/_held.py", 1),
     ),
-    # --- outcome: module-level state that is the module's documented design ---
     **_rows(
         "outcome: a registry the module's public register call fills (`register_error_kind`); one table per process is its contract",
         ("a2effect/src/a2effect/errors.py", 1),

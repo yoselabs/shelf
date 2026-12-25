@@ -1,5 +1,3 @@
-"""A consumer's old rendered gate (shebang recipes, no script setting) migrates by one `gate render` (shelf-geh3)."""
-
 from __future__ import annotations
 
 import shutil
@@ -50,7 +48,6 @@ def test_rendering_an_old_shebang_base_replaces_it_with_script_recipes(repo: Rep
 def test_an_edited_headerless_shebang_base_refuses_every_write(
     repo: Repo, historic: dict[str, str], edit: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # shelf-nbmm.29: a shebang alone does not establish blueprint provenance.
     _old_consumer(repo)
     body = historic["body"]
     edited = {

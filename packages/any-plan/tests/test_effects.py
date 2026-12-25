@@ -1,5 +1,3 @@
-"""The effect constructors: a process has a timeout, always."""
-
 from __future__ import annotations
 
 import math

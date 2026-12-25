@@ -1,12 +1,3 @@
-"""Article IX check: no public function takes a flag that selects its RETURN SHAPE.
-
-A parameter named like mode/format/compact/raw/verbose/full/pretty/as_* (any annotation) is a hit when it
-changes what the function returns: the function is `@overload`ed on it, its return annotation is a union
-of shapes and the parameter is tested, or two returns guarded by that parameter build visibly different
-values. The cure is one lossless value plus separate pure view functions. Known hits are listed in
-`_KNOWN` with the reason each stands; a new hit fails the gate, a vanished one must leave the list.
-"""
-
 import ast
 import re
 from pathlib import Path
@@ -18,8 +9,7 @@ def _names(node: ast.AST) -> set[str]:
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
 
-def _shape(expr: ast.expr | None) -> str | None:  # noqa: PLR0911 -- one return per recognised syntax kind
-    """A coarse, certain kind of the built value, or None when it cannot be told from the syntax."""
+def _shape(expr: ast.expr | None) -> str | None:  # noqa: PLR0911
     match expr:
         case ast.Constant(value=None):
             return None
@@ -42,7 +32,6 @@ def _shape(expr: ast.expr | None) -> str | None:  # noqa: PLR0911 -- one return 
 
 
 def _guarded_returns(body: list[ast.stmt], flag: str, *, guarded: bool = False) -> list[tuple[bool, str | None]]:
-    """(guarded by the flag, shape) for every returned value in `body`, nested defs excluded."""
     found: list[tuple[bool, str | None]] = []
     for stmt in body:
         if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -93,7 +82,6 @@ def _why(func: ast.FunctionDef | ast.AsyncFunctionDef, arg: ast.arg, overloaded:
 
 
 def shape_flags(root: Path) -> dict[str, str]:
-    """`package:function:flag` -> why, for every public function in `root/packages/*/src` with a hit."""
     hits: dict[str, str] = {}
     for path in sorted((root / "packages").glob("*/src/**/*.py")):
         package = path.relative_to(root / "packages").parts[0]
@@ -120,7 +108,6 @@ def _plant(tmp_path: Path, source: str) -> dict[str, str]:
 
 
 def scan(root: Path) -> list[str]:
-    """Problems of the whole-repo scan (run by `tools/scan_rules`): a new flag that selects a return shape, a listed hit that is gone."""
     found = set(shape_flags(root))
     problems = [
         f"{key}: a parameter selects the return shape (Article IX: one lossless value, views as pure functions)"

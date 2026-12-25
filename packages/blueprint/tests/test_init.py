@@ -1,5 +1,3 @@
-"""The write path of `blueprint apply`: write only what is missing; no shelf clone; never overwrite; the rows left stay audit rows."""
-
 from __future__ import annotations
 
 import shutil
@@ -39,7 +37,6 @@ def _written(repo: Repo, *, hooks: bool = False, beads: bool = False, root: Path
 
 
 def _left(repo: Repo) -> set[str]:
-    """The ids of the rows still failing after the write."""
     return {r.id for r in runner.run(repo.root, env=dict(repo.env)).rows if r.verdict.is_bad}
 
 
@@ -148,7 +145,7 @@ def test_an_existing_hook_config_in_config_is_kept(repo: Repo) -> None:
 def test_the_output_ends_with_the_rows_it_could_not_set_up(repo: Repo) -> None:
     _python_repo(repo)
     assert _init(repo) == 0
-    assert "stack.python-uv.python-pin" in _left(repo)  # no .python-version: the owner picks the version
+    assert "stack.python-uv.python-pin" in _left(repo)
 
 
 def test_a_detected_stack_with_no_profile_is_an_error(
@@ -200,7 +197,6 @@ def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: R
 
 
 def test_beads_opt_in_in_a_linked_worktree_never_runs_bd_init_it_would_write_into_the_main_checkout(repo: Repo, tmp_path: Path) -> None:
-    """2026-12-15: bd init from a worktree created .beads in the main checkout and auto-committed editor files there."""
     _python_repo(repo)
     repo.commit()
     linked = tmp_path / "linked"
@@ -271,14 +267,12 @@ def test_a_tool_whose_version_cannot_be_read_stays_a_left_row(repo: Repo) -> Non
 
 
 def test_init_writes_no_compose_policy_for_a_repo_that_is_not_deployed(repo: Repo) -> None:
-    # shelf-rabg: nothing runs policy/compose.rego in a repo that deploys nothing, and its rows are not applicable there.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     _init(repo)
     assert not (repo.root / "policy/compose.rego").exists()
 
 
 def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
-    # The deployed repo's architecture and tests rows read policy/*.rego, so it is the one repo init still writes it for.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
     _init(repo)
@@ -286,7 +280,6 @@ def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
 
 
 def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: Repo) -> None:
-    """shelf-z1j: the old onboarding copied the shelf's dev group, its package paths and `source = [packages, tools]` into a consumer."""
     repo.write("pyproject.toml", _PYPROJECT + '\n[build-system]\nrequires = ["uv_build>=0.13.0,<0.14.0"]\nbuild-backend = "uv_build"\n')
     repo.write("uv.lock", "")
     _init(repo)
@@ -301,7 +294,6 @@ def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: 
 
 
 def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anything_is_written(repo: Repo) -> None:
-    """2026-12-15: a node-only repo got a gate whose first run died with `No module named gate_runner`; init said nothing."""
     repo.write("package.json", '{"name": "x", "version": "1.0.0", "private": true}\n')
     notes = "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
     assert "needs:" in notes
@@ -312,7 +304,6 @@ def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anyth
 
 
 def test_the_needs_line_checks_the_project_folder_the_gate_names(repo: Repo) -> None:
-    """2026-12-18 (shelf-nbmm.142): backend/pyproject.toml existed and the gate runs `uv run --project backend`; the line still fired."""
     repo.write("backend/pyproject.toml", _PYPROJECT)
     repo.write("backend/uv.lock", "")
     assert "needs:" not in "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))

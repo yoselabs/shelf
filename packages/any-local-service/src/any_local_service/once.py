@@ -1,5 +1,3 @@
-"""An HTTP transport may answer once, even when its session closes after replying."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,8 +9,6 @@ if TYPE_CHECKING:
 
 
 class ResponseOnceMiddleware:
-    """Drop a second response and a closed-stream error only after a completed reply."""
-
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
 

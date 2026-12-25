@@ -1,12 +1,3 @@
-"""The durable record of one stop: the intent before any signal, the report after, then the observation that the tree is gone.
-
-A caller keeps a `StopRecord` in its own store (one row, `model_dump_json`) and moves it with `RunHooks.before_stop` / `after_stop`:
-`StopRecord.requested(intent, now)` before the signals, `.reported(report, now)` after, `.gone(now)` once `reconcile` has observed the
-worker and every survivor gone. The record validates itself (a delivered signal was attempted; a phase carries exactly its facts), so a
-store cannot hold a state the machine cannot reach. Recovery only reads these facts: neither an intent nor a missing report authorizes
-another stop.
-"""
-
 from __future__ import annotations
 
 import enum
@@ -119,7 +110,6 @@ class StopRecord(BaseModel):
 
     @classmethod
     def requested(cls, intent: StopIntent, now: float) -> StopRecord:
-        """The record to commit in `RunHooks.before_stop`, before any signal."""
         return cls(
             worker=Identity.of(intent.worker),
             reason=StopReason(intent.reason),
@@ -129,7 +119,6 @@ class StopRecord(BaseModel):
         )
 
     def matches(self, intent: StopIntent) -> bool:
-        """Whether `intent` is the one this record committed (the check `after_stop` makes before recording its report)."""
         return self == type(self).requested(intent, self.requested_at)
 
     def reported(self, report: StopReport, now: float) -> StopRecord:
@@ -144,14 +133,11 @@ class StopRecord(BaseModel):
         return self.model_copy(update={"phase": Phase.OBSERVED_GONE, "observed_gone_at": now})
 
     def describe(self, rc: int | None = None) -> str:
-        """The plain sentence for this stop (`stop.describe_stop`'s, from what was kept)."""
         facts = stop.StopFacts(cause=self.cause, requested_signal=self.requested_signal, trigger_signal=self.trigger_signal)
         return stop.sentence(facts, self.proof, rc, gone=self.observed_gone_at is not None)
 
 
 def reconcile(record: StopRecord, gone: Callable[[Worker], bool], now: float) -> StopRecord:
-    """Observe only. The record moves to `observed_gone` when the worker and every survivor of its report are gone (a survivor with no
-    start token cannot be told from a reused pid, so it is not); a live or unknown one leaves the record as it was."""
     if not gone(record.worker.worker()):
         return record
     if record.proof is not None:

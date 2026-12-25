@@ -1,5 +1,3 @@
-"""The pure plan: wanted items and held tasks in, steps out. No I/O, no clock, no live client; the same input gives the same plan."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -11,17 +9,14 @@ if TYPE_CHECKING:
     from any_tracker.model import Held, Item
 
 WarnKind = Literal["duplicate_key", "closed_owed", "unkeyed"]
-GONE = "closed by sync: its work item is gone"  # bd lints close reasons (20 characters minimum); these say who closed and why
+GONE = "closed by sync: its work item is gone"
 DONE = "closed by sync: its work is done"
-OWN_CLOSE_REASONS = (GONE, DONE, "work item gone", "work done")  # the last two are what 0.1.0 wrote; its closes still count as ours
+OWN_CLOSE_REASONS = (GONE, DONE, "work item gone", "work done")
 GONE_NOTE = "Closed by the sync: its work item is gone. The task was claimed or touched, so this says why."
 
 
 @dataclass(frozen=True)
 class Policy:
-    """``create`` False never makes a task (one a person opens). ``absent`` says what a held key no item names does: ``close`` it
-    or ``leave`` it. ``closed_owed``: a closed task whose work is owed is a ``warn``, or ``reopen``ed (one closed holder only)."""
-
     create: bool = True
     absent: Literal["close", "leave"] = "close"
     closed_owed: Literal["warn", "reopen"] = "warn"
@@ -40,8 +35,6 @@ class Rewrite:
 
 @dataclass(frozen=True)
 class Close:
-    """``refresh`` is the text to write first; ``comment`` is posted before closing, when not empty."""
-
     held: Held
     reason: str
     refresh: Item | None = None
@@ -56,8 +49,6 @@ class Reopen:
 
 @dataclass(frozen=True)
 class Warn:
-    """A disagreement no write can settle; a person decides. Nothing is written for it."""
-
     kind: WarnKind
     key: str
     ids: tuple[str, ...]
@@ -72,7 +63,6 @@ def key_of(step: Step) -> str:
 
 
 def line(step: Step, task_id: str = "") -> str:
-    """One log line: the verb, the task's id (``-`` before it exists) and the work item's key."""
     if isinstance(step, Warn):
         return f"warn {','.join(step.ids) or '-'} {step.key} {step.kind}: {step.text}"
     verb = type(step).__name__.lower()
@@ -96,8 +86,6 @@ class Plan:
 
 
 def plan(wanted: Sequence[Item], held: Sequence[Held], policy: Policy | None = None) -> Plan:
-    """One task per key, its text current. A duplicate key (in ``wanted``) raises ValueError; a key held twice open is a warning,
-    never a guess. Steps come in key order."""
     policy = policy or Policy()
     items: dict[str, Item] = {}
     for item in wanted:
@@ -145,11 +133,9 @@ def _done(item: Item, mine: Held | None) -> list[Step]:
 
 
 def _absent(item: Item, shut: list[Held], policy: Policy) -> list[Step]:
-    """No open task holds an owed item's key. A task this plan's own close shut is set back to work; one closed any other way is a
-    warning (or a reopen, when the policy says so)."""
     if not shut:
         return [Create(item)] if policy.create else []
-    own_close = len(shut) == 1 and shut[0].close_reason in OWN_CLOSE_REASONS  # the sync closed it; its work came back
+    own_close = len(shut) == 1 and shut[0].close_reason in OWN_CLOSE_REASONS
     if own_close or (policy.closed_owed == "reopen" and len(shut) == 1):
         return [Reopen(shut[0], item)]
     return [Warn("closed_owed", item.key, tuple(h.id for h in shut), "a closed task holds this key but its work is still owed")]

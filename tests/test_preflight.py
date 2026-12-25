@@ -1,9 +1,3 @@
-"""`just preflight`: the quick steps and whole-repo rule scans an agent runs before it reports a branch (shelf-81y4.1).
-
-The rules that cost five gate rounds on 2026-12-20 lived in the long `test` step and failed last. They are checks of the arch-scans
-step now, and `preflight` runs that step and the other quick ones through the same `gate-runner steps`: no copy of any check.
-"""
-
 import re
 from pathlib import Path
 
@@ -37,7 +31,6 @@ def test_the_gate_runs_the_scans_beside_the_test_step_not_inside_it() -> None:
 
 
 def test_a_seeded_private_name_collision_fails_the_scan_step_both_ways(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # `just preflight` and the gate's arch-scans step run this same entry point.
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_arch_rules.py").write_text("")
     package = tmp_path / "packages" / "pa"

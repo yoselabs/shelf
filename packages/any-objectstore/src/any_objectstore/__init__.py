@@ -1,11 +1,3 @@
-"""any-objectstore: an immutable-object store on a local directory or an S3-compatible bucket.
-
-One type, ``ObjectStore``, with two backends (``LocalStore``, ``S3Store``) that answer every call the same way.
-An object is written once: ``put`` is put-if-absent, and the bytes' sha256 is recorded beside them so ``stat``,
-``read``, ``download`` and ``verify`` can say whether what comes back is what went in. There is no delete and no
-overwrite: a different body under an existing key is an error, never a silent replacement.
-"""
-
 from __future__ import annotations
 
 from any_objectstore._base import (

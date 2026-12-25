@@ -1,9 +1,3 @@
-"""`blueprint relay --row ID`: a failed row as ready-to-file shelf bead text (docs/missions/blueprint-next/feedback-loop.md).
-
-Prints text only. It never creates a bead: filing is the owner's or the shelf session's act, and the id of the filed bead is
-then written back into the repo's exception for the row (`[[override]]` or `[[waivers]]`).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,7 +12,6 @@ if TYPE_CHECKING:
 
 
 def bead_text(repo: Path, run: Run, row_id: str, today: date) -> str | None:
-    """Title, description and acceptance criteria for the row's bead, or None when the run has no such row."""
     rows = [r for r in run.rows if r.id == row_id]
     if not rows:
         return None

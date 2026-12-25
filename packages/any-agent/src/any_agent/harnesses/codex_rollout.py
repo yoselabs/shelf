@@ -1,7 +1,3 @@
-"""What Codex's rollout file knows that `codex exec --json` does not say: one `token_count` record per model request, with the thread's
-running total. `exec --json` only reports the whole turn at its end, so a killed or timed-out run loses its usage there and a run's
-request count cannot be read from the stream. The rollout (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl`) has both."""
-
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,8 +12,6 @@ KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_outpu
 
 
 class CodexContext:
-    """Fold native Codex context records once, shared by the live stream and rollout recovery."""
-
     def __init__(self) -> None:
         self.value: ContextUsage | None = None
         self.pending: str = ""
@@ -39,7 +33,6 @@ class CodexContext:
             if last:
                 self.pending = ""
         elif kind in ("compacted", "context_compacted"):
-            # A completed compaction may produce both the stored replacement and its notification, in either order.
             if self.pending and self.pending != kind:
                 self.pending = ""
             else:
@@ -48,7 +41,6 @@ class CodexContext:
 
 
 def request_usage(raw: dict[str, Json], previous: list[int], context: ContextUsage | None) -> tuple[ev.Tokens | None, list[int]]:
-    """One native token_count request, unless its running total repeats the previous report."""
     rec = obj(raw.get("payload")) if raw.get("type") == "event_msg" else raw
     if rec.get("type") != "token_count":
         return None, previous
@@ -68,17 +60,12 @@ def request_usage(raw: dict[str, Json], previous: list[int], context: ContextUsa
 
 @dataclass(frozen=True)
 class RolloutUsage:
-    """`requests`: model requests in this invocation (records of a new running total at or after `since`); `total`: the thread's running
-    total after the last of them (the whole thread's, resumed history included); `before`: the total when the invocation began."""
-
     requests: int
     total: dict[str, int | None]
     before: dict[str, int | None]
     context: ContextUsage | None = None
 
     def tokens(self) -> dict[str, Json]:
-        """The thread's running total in the shape of `Summary.res["tokens"]` (input, cached, output, reasoning).
-        `reasoning` is the reasoning share of `out`, present only when the rollout reports it."""
         t: dict[str, Json] = {
             "in": self.total["input_tokens"],
             "cached": self.total["cached_input_tokens"],
@@ -91,12 +78,9 @@ class RolloutUsage:
 
 @dataclass(frozen=True)
 class Meta:
-    """What the rollout says of the run itself: the model that answered (the last `turn_context`) and the CLI's own version
-    (`session_meta.cli_version`); "" for either the file does not say."""
-
     model: str = ""
     cli_version: str = ""
-    effort: str = ""  # the last `turn_context.effort`
+    effort: str = ""
 
 
 def meta(sessions: Path, ref: str) -> Meta:
@@ -105,7 +89,7 @@ def meta(sessions: Path, ref: str) -> Meta:
         return Meta()
     model = version = effort = ""
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse: two strings from JSON lines, bad lines skipped
+        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = obj(json.loads(line))
@@ -136,7 +120,6 @@ def _when(raw: Json) -> float:
 
 
 def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
-    """The usage of thread `ref` from `since` (epoch seconds; 0 = the thread's start), or None when there is no readable rollout."""
     path = find(sessions, ref)
     if path is None:
         return None
@@ -145,7 +128,7 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
     requests = 0
     context = CodexContext()
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse: token counts from JSON lines, bad lines skipped
+        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = json.loads(line)
@@ -158,10 +141,10 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
                     continue
                 running = obj(obj(rec.get("info")).get("total_token_usage"))
                 if not running:
-                    continue  # a rate-limit update carries no usage
+                    continue
                 now = {k: count(running.get(k)) for k in KEYS}
                 if now == total:
-                    continue  # the same running total again: the same request
+                    continue
                 if _when(obj(raw).get("timestamp")) < since:
                     before = now
                 else:

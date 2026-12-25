@@ -1,5 +1,3 @@
-"""The ObjectStore contract: key rules, hashing and put-if-absent live here, once; a backend only moves bytes."""
-
 from __future__ import annotations
 
 import io
@@ -15,31 +13,28 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 Source: TypeAlias = bytes | Path | IO[bytes]
-"""What ``put`` accepts: the bytes, a file path, or a seekable binary stream (read from its current position)."""
 
 _CHUNK = 1024 * 1024
 
 
 class ObjectStoreError(Exception):
-    """Base of every error this package raises."""
+    pass
 
 
 class ObjectMissingError(ObjectStoreError):
-    """The key holds no object."""
+    pass
 
 
 class HashMismatchError(ObjectStoreError):
-    """Bytes do not hash to the sha256 expected of them (given by the caller, or recorded when the object was put)."""
+    pass
 
 
 class KeyExistsDifferentError(ObjectStoreError):
-    """The key already holds an object with another sha256; objects are never replaced."""
+    pass
 
 
 @dataclass(frozen=True)
 class ObjectInfo:
-    """What a store knows about one object. ``sha256`` is None only in a listing, which does not read metadata."""
-
     key: str
     size: int
     sha256: str | None = None
@@ -47,8 +42,6 @@ class ObjectInfo:
 
 @dataclass(frozen=True)
 class Stored:
-    """The result of ``put``: ``created`` is False when the very same object was already there."""
-
     key: str
     size: int
     sha256: str
@@ -56,7 +49,6 @@ class Stored:
 
 
 def check_key(key: str) -> str:
-    """Return ``key`` if it is a safe relative path of non-empty segments; raise ``ValueError`` otherwise."""
     parts = key.split("/")
     if (
         not key
@@ -80,9 +72,6 @@ def _hash_stream(stream: IO[bytes]) -> tuple[str, int]:
 
 
 class ObjectStore(ABC):
-    """An immutable-object store. Subclasses implement the four ``_`` primitives; callers use the public methods."""
-
-    # --- what a backend provides -------------------------------------------------------------------------------
     @abstractmethod
     def backend_stat(self, key: str) -> ObjectInfo | None: ...
 
@@ -91,18 +80,12 @@ class ObjectStore(ABC):
 
     @abstractmethod
     def backend_open(self, key: str) -> IO[bytes]:
-        """A readable binary stream of the object; ``ObjectMissingError`` when absent. The caller closes it."""
+        pass
 
     @abstractmethod
     def backend_list(self, prefix: str) -> Iterator[ObjectInfo]: ...
 
-    # --- the contract -------------------------------------------------------------------------------------------
     def put(self, key: str, source: Source, *, sha256: str | None = None) -> Stored:
-        """Store ``source`` under ``key`` unless that very object is already there. Never replaces.
-
-        Raises ``HashMismatchError`` when ``sha256`` is given and the bytes differ, ``KeyExistsDifferentError`` when the key
-        holds another object.
-        """
         check_key(key)
         match source:
             case bytes():
@@ -133,25 +116,21 @@ class ObjectStore(ABC):
                 stream.close()
 
     def stat(self, key: str) -> ObjectInfo | None:
-        """Size and recorded sha256 of ``key``, or None when absent."""
         return self.backend_stat(check_key(key))
 
     def exists(self, key: str) -> bool:
         return self.stat(key) is not None
 
     def list(self, prefix: str = "") -> Iterator[ObjectInfo]:
-        """Objects whose key starts with ``prefix``, in key order; ``sha256`` is None (use ``stat`` for it)."""
         return self.backend_list(prefix)
 
     def read(self, key: str) -> bytes:
-        """The object's bytes, checked against the recorded sha256; the whole object is in memory (``download`` for big ones)."""
         with self.backend_open(check_key(key)) as f:
             data = f.read()
         self._check(key, digest_bytes(data, length=64))
         return data
 
     def download(self, key: str, dest: Path) -> Path:
-        """Stream the object to ``dest`` (written atomically), checked against the recorded sha256 before it replaces anything."""
         check_key(key)
 
         def check(tmp: Path) -> None:
@@ -162,7 +141,6 @@ class ObjectStore(ABC):
         return dest
 
     def verify(self, key: str) -> bool:
-        """True when the stored bytes still hash to the recorded sha256; False when they do not; ``ObjectMissingError`` when absent."""
         check_key(key)
         with self.backend_open(key) as src:
             actual = digest_stream(src, length=64)

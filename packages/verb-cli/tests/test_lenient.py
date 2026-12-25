@@ -1,5 +1,3 @@
-"""The spellings an agent takes from a tool call become the flags they stand for."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,7 +14,6 @@ from verb_cli.lenient import Lenient, forgive, lenient_kwargs_of, rewrite
 def find(
     *, ref: str | None = None, text: str | None = None, tag: list[str] | None = None, fresh: bool = False, kind: str | int | None = None
 ) -> dict[str, object]:
-    """Find."""
     return {"ref": ref, "text": text, "tag": tag, "fresh": fresh, "kind": kind}
 
 
@@ -63,7 +60,7 @@ def test_a_grouped_cli_parses_with_the_forgiving_reader() -> None:
 
 def test_a_bare_word_for_a_dict_flag_is_still_an_error() -> None:
     def tagged(*, meta: dict[str, str] | None = None) -> None:
-        """Tagged."""
+        pass
 
     cli = VerbCli({"tagged": tagged})
     ns = cli.parser().parse_args(["tagged", "--meta", "hello"])
@@ -76,7 +73,7 @@ def test_the_app_names_its_own_refusal_for_a_word_that_is_not_json_for_a_dict_fl
         pass
 
     def tagged(*, meta: dict[str, str] | None = None) -> None:
-        """Tagged."""
+        pass
 
     def refuse(spec: vc.FlagSpec, text: str) -> Exception | None:
         return WordRefusedError(f"{spec.flag} takes an object, not {text!r}")
@@ -94,7 +91,7 @@ def test_the_app_names_its_own_refusal_for_a_word_that_is_not_json_for_a_dict_fl
 
 def test_a_number_for_a_str_or_list_flag_stays_the_word() -> None:
     def pick(*, version: str | list[str] | None = None) -> None:
-        """Pick."""
+        pass
 
     cli = VerbCli({"pick": pick})
     for word in ("2024", "true"):
@@ -104,7 +101,7 @@ def test_a_number_for_a_str_or_list_flag_stays_the_word() -> None:
 
 def test_a_repeatable_item_that_starts_with_a_bracket_is_the_item_and_json_items_are_converted() -> None:
     def put(*, tag: list[str] | None = None, size: list[int] | None = None) -> None:
-        """Put."""
+        pass
 
     cli = VerbCli({"put": put})
     ns = cli.parser().parse_args(["put", "--tag", "[wip] x", "--size", "[1, 2]"])
@@ -118,7 +115,7 @@ def test_a_flag_followed_by_a_flag_gets_no_value_so_argparse_says_so() -> None:
 
 def test_a_positional_is_not_spelled_as_a_flag() -> None:
     def read(ref: Annotated[str, POSITIONAL]) -> None:
-        """Read."""
+        pass
 
     specs = flags_of(read)
     assert forgive(["ref=abc"], specs, first="--ref") == ["ref=abc"]
@@ -130,7 +127,7 @@ def test_shared_flags_are_hoisted_before_a_double_dash() -> None:
         repo: str = "."
 
     def show(*words: str) -> None:
-        """Show."""
+        pass
 
     cli = GroupedCli({"show": (None, show)}, shared=Shared)
     assert cli._hoisted(["--repo", "/r", "show", "--", "-x"]) == ["show", "--repo", "/r", "--", "-x"]

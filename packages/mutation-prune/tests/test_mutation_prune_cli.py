@@ -1,5 +1,3 @@
-"""The CLI maps its flags onto the config, answers --help, refuses a bad flag and an unknown domain before any work."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

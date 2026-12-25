@@ -1,8 +1,3 @@
-"""The `blueprint` command line: its parser, and the flags each command accepts (read by `gate.recipe-calls`).
-
-Split out of `__main__` (shelf-caap.2): a row must not import the entry point, which imports every check.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -35,7 +30,6 @@ def _friction(value: str) -> str:
 
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `apply` and `relay` verbs."""
     app = sub.add_parser("apply", help="write the plan `blueprint` printed: --approve DIGEST (it stops if the plan changed since)")
     app.add_argument("--approve", metavar="DIGEST", required=True, help="the digest `blueprint` printed")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
@@ -59,7 +53,6 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
 
 def _bare_args(parser: argparse.ArgumentParser) -> None:
-    """The flags of bare `blueprint` (state, detected, plan), which names no verb."""
     parser.add_argument("--repo", default=".", type=Path, dest="bare_repo", help="bare `blueprint`: the repository (default: cwd)")
     parser.add_argument(
         "--audit",
@@ -85,7 +78,6 @@ def _bare_args(parser: argparse.ArgumentParser) -> None:
 def _file_steps(
     steps: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
-    """The steps that name every code file of one language to its tool."""
     for name, text in (
         ("typecheck", "the type checker over every code file it reads (`just typecheck`)"),
         ("shellcheck", "shellcheck over every shell file (`just scripts`)"),
@@ -99,7 +91,6 @@ def _file_steps(
 
 
 def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The steps that judge or lower a record."""
     ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
     ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
     ban.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
@@ -114,7 +105,6 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 
 
 def build_parser(description: str) -> argparse.ArgumentParser:
-    """The `blueprint` command line, `description` its top help."""
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
     sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,gate}")
@@ -175,11 +165,10 @@ def build_parser(description: str) -> argparse.ArgumentParser:
 
 
 def known_flags(argv: list[str]) -> tuple[str, set[str]]:
-    """`(command path, flags that command accepts)` for the words of a `blueprint` call (`check --brief`, `gate test --repo .`)."""
     parser = build_parser("")
     path: list[str] = []
     for word in argv:
-        subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]  # noqa: SLF001 -- argparse lists no public subparsers
+        subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]  # noqa: SLF001
         if word.startswith("-") or not subs or word not in subs[0].choices:
             break
         parser = subs[0].choices[word]

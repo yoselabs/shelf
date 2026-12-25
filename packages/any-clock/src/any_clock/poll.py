@@ -1,5 +1,3 @@
-"""`Deadline` and `poll`: re-read a state until it settles, never past a deadline or a step limit."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Deadline:
-    """A point on a monotonic (or any single) clock. `at` is a plain float, so a host may store it."""
-
     at: float
     clock: Clock
 
@@ -23,7 +19,6 @@ class Deadline:
         return cls(clock() + seconds, clock)
 
     def remaining(self) -> float:
-        """Seconds left, never negative."""
         return max(0.0, self.at - self.clock())
 
     def expired(self) -> bool:
@@ -48,12 +43,6 @@ async def poll[T](
     limit: int | None = None,
     stopped: Callable[[], bool] = lambda: False,
 ) -> Polled[T]:
-    """`read()` once; while not `settled`, wait `delay`, then `value = step(value)`; at most `limit` steps.
-
-    Ends with the last value and whether it settled (`steps` counts the step calls). A deadline or a stop that arrives during
-    a wait ends it before the step runs: no step starts after the deadline or a stop. `delay` is a fixed wait (a backoff
-    belongs to the caller's `wait`). Errors from `read`, `step` or `settled` propagate; nothing is retried on an exception.
-    """
     if delay < 0 or (limit is not None and limit < 0):
         message = "delay and limit must not be negative"
         raise ValueError(message)

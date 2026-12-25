@@ -1,5 +1,3 @@
-"""A refusal returned as a value, and the every-error-is-explained test helper."""
-
 import pytest
 from a2effect import AppError, Refused, exit_code, refusal_of, refusal_of_async
 from a2effect.testing import assert_explained

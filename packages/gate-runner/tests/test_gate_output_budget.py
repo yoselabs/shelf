@@ -1,5 +1,3 @@
-"""What the gate prints is bounded: a green gate in a line or two, a red one in the head of each failed log, not all of it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -57,7 +55,7 @@ def test_every_step_has_one_line_with_its_reason_and_its_note() -> None:
     shown = render(Report(steps, 27), step_budget=60.0, gate_budget=180.0, why=why)
     assert "ok   test 24s | 3 changed (*.py) | 2/41 suites" in shown
     assert "ok   lint 3s | no gate passed this tree" in shown
-    assert "skipped typecheck: none of *.py changed" in shown  # the prefix other tools scan for
+    assert "skipped typecheck: none of *.py changed" in shown
     assert shown[-1] == "gate ok | 2 ok 1 skipped | 27s"
 
 

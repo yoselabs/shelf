@@ -68,8 +68,8 @@ def test_store_transaction_rolls_back_a_failed_commit_and_evicts_the_writer(tmp_
     assert con is not None
     con.execute("CREATE TABLE child(p TEXT REFERENCES item(id) DEFERRABLE INITIALLY DEFERRED)")
     with pytest.raises(sqlite3.IntegrityError), store.begin_immediate(con):
-        con.execute("INSERT INTO child VALUES ('missing')")  # refused only at COMMIT
-    with pytest.raises(sqlite3.ProgrammingError):  # a DatabaseError evicts and closes the cached writer
+        con.execute("INSERT INTO child VALUES ('missing')")
+    with pytest.raises(sqlite3.ProgrammingError):
         con.execute("SELECT 1")
     fresh = store.open_rw(tmp_path / "journal.db")
     assert fresh is not None

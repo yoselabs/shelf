@@ -1,10 +1,3 @@
-"""`tools.<family>`: the banned tools of `banned_tools.toml`, one audit row per family (owner decision 2026-11-28).
-
-The table is the data: a tool is a bit of TOML (files, tables, dependency names, `packageManager`, recipe patterns), never code. Each
-row says per tool what was found, what replaces it and how to move. A tool that cannot be avoided waits through a waiver (ADR 0018).
-Not audit-only: it reads files only, so bare `blueprint` (the audit after a pin bump) and the gate step both run it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -24,7 +17,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 TABLE = Path(__file__).with_name("banned_tools.toml")
-# `pre-commit-config.yaml` matches the hook config in `.config/` (ADR 0035), `.pre-commit-config.yaml` the root one.
 _RECIPE_FILES = (
     "justfile",
     "Justfile",
@@ -39,14 +31,11 @@ _RECIPE_FILES = (
 )
 _MANAGER = re.compile(r'"packageManager"\s*:\s*"([^"]+)"')
 _SHOWN = 6
-# A comment, or a line that only prints a hint (`echo "pip install x"`), runs no tool.
 _NOT_A_COMMAND = ("#", "echo ", "printf ", "@echo ")
 
 
 @dataclass(frozen=True)
 class Tool:
-    """One banned tool: where its evidence is looked for, and the fix."""
-
     name: str
     fix: str
     files: tuple[str, ...] = ()
@@ -59,19 +48,16 @@ class Tool:
 
 @dataclass(frozen=True)
 class Family:
-    """The tools one required tool replaces, and the stacks that must obey."""
-
     id: str
     statement: str
     required: str
     stacks: tuple[str, ...]
     tools: tuple[Tool, ...]
-    fix_ref: str = ""  # `module:function` of the fix `apply` runs, imported only then (rows never import the write side)
-    replace_with: tuple[str, ...] = ()  # the command that installs `required` once the banned tools are removed (`blueprint apply`)
+    fix_ref: str = ""
+    replace_with: tuple[str, ...] = ()
 
 
 def families() -> list[Family]:
-    """The families of the data table."""
     raw = tomllib.loads(TABLE.read_text(encoding="utf-8"))
     return [
         Family(
@@ -104,8 +90,6 @@ def _rel(ctx: Context, path: Path) -> str:
 
 
 def _visible(ctx: Context, paths: Iterable[Path]) -> list[Path]:
-    """`paths` minus what git ignores: a client workspace in .gitignore is not part of the repo (2026-12-15: `tools.uv-only` failed on one
-    in the main checkout only, and its waiver then read as unused). Outside a git repo, every path stays."""
     listed = ctx.listing()
     if listed is None:
         return list(paths)
@@ -118,7 +102,6 @@ def _walk(ctx: Context, pattern: str, depth: int) -> list[Path]:
 
 
 def _named_files(ctx: Context, tool: Tool) -> list[str]:
-    """Repo-relative files matching the tool's names; a requirements file beside a `uv.lock` is an export and does not count."""
     found: list[str] = []
     for pattern in tool.files:
         name = pattern.rsplit("/", 1)[-1]
@@ -142,8 +125,6 @@ def _toml_tables(ctx: Context, tool: Tool) -> list[str]:
 
 
 def _dependency_specs(data: dict[str, object]) -> list[tuple[tuple[str, ...], str]]:
-    """`(uv flags that name the place, canonical name)` for every dependency string in a pyproject: project (no flags),
-    optional-dependencies (`--optional extra`), dependency-groups (`--group name`)."""
     found: list[tuple[tuple[str, ...], str]] = []
 
     def add(flags: tuple[str, ...], specs: object) -> None:
@@ -163,7 +144,6 @@ def _dependency_specs(data: dict[str, object]) -> list[tuple[tuple[str, ...], st
 
 
 def python_dep_hits(ctx: Context, tool: Tool) -> list[tuple[str, tuple[str, ...], str]]:
-    """`(pyproject, uv flags, name)` for each of the tool's `deps` found in a pyproject."""
     wanted = {canonical_name(d) for d in tool.deps}
     found: list[tuple[str, tuple[str, ...], str]] = []
     for path in _walk(ctx, "pyproject.toml", 3):
@@ -179,7 +159,6 @@ def _deps(ctx: Context, tool: Tool) -> list[str]:
 
 
 def node_dep_hits(ctx: Context, tool: Tool) -> list[tuple[str, str]]:
-    """`(package.json, name)` for a dependency or devDependency matching a `node-deps` glob (`@radix-ui/*`)."""
     if not tool.node_deps:
         return []
     found: list[tuple[str, str]] = []
@@ -196,12 +175,10 @@ def _node_deps(ctx: Context, tool: Tool) -> list[str]:
 
 
 def named_files(ctx: Context, tool: Tool) -> list[str]:
-    """The repo-relative files that name `tool` (its config files)."""
     return _named_files(ctx, tool)
 
 
 def _managers(ctx: Context) -> list[tuple[str, str]]:
-    """`(manager name, "<package.json>: packageManager <value>")` for every package.json that names a manager."""
     found: list[tuple[str, str]] = []
     for path in _walk(ctx, "package.json", 4):
         named = _MANAGER.search(ctx.read(_rel(ctx, path)) or "")
@@ -234,7 +211,6 @@ def _capped(items: list[str]) -> str:
 
 
 def evidence(ctx: Context, family: Family) -> dict[str, list[str]]:
-    """Per tool name, what the repo shows of it. A `packageManager` naming no listed tool counts under its own name."""
     paths = _recipe_files(ctx)
     found = {
         t.name: [
@@ -256,7 +232,6 @@ def evidence(ctx: Context, family: Family) -> dict[str, list[str]]:
 
 
 def judge(ctx: Context, family: Family) -> Finding:
-    """Passing when no banned tool shows; else failing, each tool named with its evidence and the way to `family.required`."""
     found = evidence(ctx, family)
     if not found:
         banned = ", ".join(t.name for t in family.tools)

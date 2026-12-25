@@ -1,5 +1,3 @@
-"""The tasks board picks its own port: a stable preferred one per worktree, the next free one when taken, and says which."""
-
 from __future__ import annotations
 
 import contextlib
@@ -37,7 +35,6 @@ def _hold(port: int) -> socket.socket:
 
 @pytest.fixture
 def fake_bd(tmp_path: Path) -> dict[str, str]:
-    """A `bd` that lists no beads, so the board answers 200."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "bd"
@@ -53,7 +50,6 @@ def _board(root: Path, env: dict[str, str], *flags: str) -> Generator[str]:
         [sys.executable, "-I", "-m", "blueprint.tasks_board", *flags], cwd=root, env=env, stdout=subprocess.PIPE, text=True
     )
     try:
-        # The board prints its url once it is bound and the url file is written; EOF without it means it died.
         assert proc.stdout is not None
         line = proc.stdout.readline()
         assert line.startswith("tasks board: "), "the board never printed its url"
@@ -72,7 +68,7 @@ def _port(url: str) -> int:
 
 
 def _answers(url: str) -> bool:
-    with urllib.request.urlopen(url, timeout=30) as reply:  # noqa: S310 - the loopback url the board printed
+    with urllib.request.urlopen(url, timeout=30) as reply:  # noqa: S310
         return bool(reply.status == 200)
 
 
@@ -116,7 +112,7 @@ def test_when_the_dashboard_port_and_the_preferred_port_are_held_the_board_binds
     root.mkdir()
     preferred = listen.preferred_port(root.resolve())
     held = [_hold(preferred)]
-    with contextlib.suppress(pytest.skip.Exception):  # the dashboard itself may be up here: 3100 is held all the same
+    with contextlib.suppress(pytest.skip.Exception):
         held.append(_hold(_TASK_LOOP_DASH))
     with closing(held[0]), _board(root, fake_bd) as url:
         assert _port(url) not in {preferred, _TASK_LOOP_DASH}

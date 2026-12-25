@@ -1,9 +1,3 @@
-"""json-in-html extractor — package-level unit tests.
-
-Ported from a2web's json_in_script suite (script-tag detectors, whole-response
-JSON, ranking, window-var scanning, microdata + OpenGraph).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,8 +17,6 @@ from json_in_html import (
 
 
 class Nav:
-    """Extracted JSON read by index: a test walks nested levels without narrowing each one."""
-
     def __init__(self, raw: object) -> None:
         self.raw = raw
 
@@ -43,11 +35,6 @@ def _j(value: object) -> Nav:
 
 
 _FIX = Path(__file__).parent / "fixtures"
-
-
-# --------------------------------------------------------------------- #
-# Whole-response JSON
-# --------------------------------------------------------------------- #
 
 
 class TestIsJsonContentType:
@@ -99,7 +86,6 @@ class TestParseJsonResponse:
         assert parse_json_response("   ") is None
 
     def test_json_scalar_root_returns_none(self) -> None:
-        # A bare scalar is valid JSON but not a document we synthesize.
         assert parse_json_response("42") is None
         assert parse_json_response('"just a string"') is None
 
@@ -118,7 +104,6 @@ class TestSniffJsonBody:
         assert not sniff_json_body(b"<html><body>hi</body></html>")
 
     def test_binary_prefix_skipped(self) -> None:
-        # A PDF/binary body never starts with { or [ -> never decoded/parsed.
         assert not sniff_json_body(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3")
 
     def test_plain_text_not_json(self) -> None:
@@ -126,11 +111,6 @@ class TestSniffJsonBody:
 
     def test_empty(self) -> None:
         assert not sniff_json_body(b"")
-
-
-# --------------------------------------------------------------------- #
-# Script-tag detectors
-# --------------------------------------------------------------------- #
 
 
 def test_next_data_detected_from_trendyol_fixture() -> None:
@@ -184,7 +164,6 @@ def test_malformed_json_silently_skipped() -> None:
         "</body></html>"
     )
     payloads = extract_json_payloads(html)
-    # Two valid: the __NEXT_DATA__ + the second ld+json. Malformed one is dropped.
     sources = [p.source for p in payloads]
     assert sources.count("next_data") == 1
     assert sources.count("ld_json") == 1
@@ -196,18 +175,11 @@ def test_empty_html_returns_empty_list() -> None:
 
 
 def test_root_scalar_json_rejected() -> None:
-    """JSON whose root is a bare number/string isn't useful — skipped."""
     html = '<script type="application/json">42</script>'
     assert extract_json_payloads(html) == []
 
 
-# --------------------------------------------------------------------- #
-# Ranking
-# --------------------------------------------------------------------- #
-
-
 def test_rank_payloads_prefers_strong_ld_json() -> None:
-    """LD-JSON Product with >=3 populated fields beats __NEXT_DATA__."""
     strong_ld = JsonPayload(
         source="ld_json",
         data={
@@ -233,7 +205,6 @@ def test_rank_payloads_prefers_strong_ld_json() -> None:
 
 
 def test_rank_payloads_strong_localbusiness_ranks_bucket_zero() -> None:
-    """A strong LocalBusiness ld_json (contact schema) ranks ahead of opengraph."""
     strong_lb = JsonPayload(
         source="ld_json",
         data={
@@ -254,7 +225,6 @@ def test_rank_payloads_strong_localbusiness_ranks_bucket_zero() -> None:
 
 
 def test_rank_payloads_weak_organization_ranks_bucket_four() -> None:
-    """An Organization with only name+url (2 fields) is weak — behind next_data + og."""
     weak_org = JsonPayload(
         source="ld_json",
         data={"@context": "https://schema.org", "@type": "Organization", "name": "x", "url": "https://x"},
@@ -272,7 +242,6 @@ def test_rank_payloads_weak_organization_ranks_bucket_four() -> None:
 
 
 def test_rank_payloads_weak_ld_json_loses_to_next_data() -> None:
-    """LD-JSON with only @type+@context loses to a populated next_data."""
     weak_ld = JsonPayload(
         source="ld_json",
         data={"@context": "https://schema.org", "@type": "WebSite", "name": "x"},
@@ -291,13 +260,12 @@ def test_rank_payloads_weak_ld_json_loses_to_next_data() -> None:
 
 
 def test_rank_handles_ld_json_graph_envelope() -> None:
-    """Real-world LD-JSON nests inside @graph — recognizer walks one level down."""
     ld_graph = JsonPayload(
         source="ld_json",
         data={
             "@context": "https://schema.org",
             "@graph": [
-                {"@type": "Organization", "name": "x"},  # weak
+                {"@type": "Organization", "name": "x"},
                 {
                     "@type": "Product",
                     "name": "P",
@@ -324,7 +292,6 @@ def test_rank_within_bucket_prefers_larger() -> None:
 
 
 def test_ld_json_type_list_recognized() -> None:
-    """@type may be a list of strings — a preferred member counts."""
     p = JsonPayload(
         source="ld_json",
         data={"@type": ["Thing", "Product"], "name": "X", "brand": "Y", "sku": "Z"},
@@ -334,13 +301,7 @@ def test_ld_json_type_list_recognized() -> None:
     assert is_answer_bearing(p) is True
 
 
-# --------------------------------------------------------------------- #
-# window.<var> assignments
-# --------------------------------------------------------------------- #
-
-
 def test_window_var_state_assignment_detected() -> None:
-    """`window.state = {...}` inside a text/javascript script is extracted."""
     html = (
         "<html><body>"
         '<script type="text/javascript">'
@@ -357,7 +318,6 @@ def test_window_var_state_assignment_detected() -> None:
 
 
 def test_window_var_initial_state_with_strings_containing_braces() -> None:
-    """String-aware bracket counting handles braces inside string literals."""
     html = '<script type="text/javascript">window.__INITIAL_STATE__ = {"label":"a{b}c","items":[{"id":1}]};var other = 42;</script>'
     payloads = extract_json_payloads(html)
     wv = [p for p in payloads if p.source == "window_var"]
@@ -368,7 +328,6 @@ def test_window_var_initial_state_with_strings_containing_braces() -> None:
 
 
 def test_window_var_array_assignment_detected() -> None:
-    """A `window.__DATA__ = [...]` array RHS is scanned the same as an object."""
     html = '<script type="text/javascript">window.__DATA__ = [{"id":1},{"id":2}];// trailing comment here padding length</script>'
     payloads = extract_json_payloads(html)
     wv = [p for p in payloads if p.source == "window_var"]
@@ -378,19 +337,16 @@ def test_window_var_array_assignment_detected() -> None:
 
 
 def test_window_var_not_extracted_when_followed_by_code_not_object() -> None:
-    """`window.state = computeState()` (function call) is silently skipped."""
     html = "<script>window.state = computeState(); // padding to clear the minimum length</script>"
     assert [p for p in extract_json_payloads(html) if p.source == "window_var"] == []
 
 
 def test_window_var_unknown_name_not_scanned() -> None:
-    """Random `window.foo = {...}` (not in seed list) is not picked up."""
     html = '<script>window.foo = {"a":1}; // padding padding padding padding padding</script>'
     assert [p for p in extract_json_payloads(html) if p.source == "window_var"] == []
 
 
 def test_window_var_ranks_after_ld_json_and_next_data() -> None:
-    """LD-JSON strong > next_data > weak LD > window_var > generic."""
     wv = JsonPayload(source="window_var", data={"x": 1}, script_id="state", byte_size=100)
     next_data = JsonPayload(source="next_data", data={"x": 1}, script_id="__NEXT_DATA__", byte_size=100)
     ranked = rank_payloads([wv, next_data])
@@ -398,14 +354,7 @@ def test_window_var_ranks_after_ld_json_and_next_data() -> None:
     assert ranked[1] is wv
 
 
-# --------------------------------------------------------------------- #
-# is_answer_bearing
-# --------------------------------------------------------------------- #
-
-
 class TestIsAnswerBearing:
-    """`is_answer_bearing` — strong structured payloads only."""
-
     def test_strong_product_is_answer_bearing(self) -> None:
         p = JsonPayload(
             source="ld_json",
@@ -454,11 +403,6 @@ class TestIsAnswerBearing:
         assert is_answer_bearing(p) is False
 
 
-# --------------------------------------------------------------------- #
-# Microdata
-# --------------------------------------------------------------------- #
-
-
 _MICRODATA_PRODUCT_HTML = """
 <html><body>
   <div itemscope itemtype="https://schema.org/Product">
@@ -492,7 +436,6 @@ def test_microdata_product_is_extracted() -> None:
     assert props["name"] == "Stratos Hiking Boot"
     assert props["sku"] == "SK-2117"
     assert props["image"] == "https://example.com/boot.jpg"
-    # nested itemscope -> nested dict
     assert isinstance(props["offers"].raw, dict)
     assert props["offers"]["properties"]["price"] == "189.00"
     assert props["offers"]["properties"]["priceCurrency"] == "USD"
@@ -500,14 +443,12 @@ def test_microdata_product_is_extracted() -> None:
 
 
 def test_microdata_strong_outranks_next_data() -> None:
-    """A strong microdata Product (bucket 1) wins over next_data (bucket 2)."""
     html = _MICRODATA_PRODUCT_HTML + '<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{}}}</script>'
     ranked = rank_payloads(extract_json_payloads(html))
     assert ranked[0].source == "microdata"
 
 
 def test_microdata_weak_loses_to_next_data() -> None:
-    """Microdata Product with <3 fields drops to bucket 4; next_data (bucket 2) wins."""
     html = """
     <html><body>
       <div itemscope itemtype="https://schema.org/Product">
@@ -533,13 +474,11 @@ def test_microdata_unknown_type_falls_to_weak_bucket() -> None:
     payloads = extract_json_payloads(html)
     micro = [p for p in payloads if p.source == "microdata"]
     assert len(micro) == 1
-    # LocalBusiness IS in the preferred set + >=3 fields -> strong (bucket 1).
     ranked = rank_payloads(payloads)
     assert ranked[0].source == "microdata"
 
 
 def test_microdata_multi_valued_itemprop_becomes_list() -> None:
-    """Repeated itemprop names on one scope collapse into a list value."""
     html = """
     <html><body>
       <div itemscope itemtype="https://schema.org/Product">
@@ -557,16 +496,10 @@ def test_microdata_multi_valued_itemprop_becomes_list() -> None:
 
 
 def test_microdata_nested_scope_not_emitted_as_top_level() -> None:
-    """The nested Offer inside Product is NOT a separate top-level item."""
     payloads = extract_json_payloads(_MICRODATA_PRODUCT_HTML)
     micro = [p for p in payloads if p.source == "microdata"]
     items = micro[0].data
-    assert len(items) == 1  # only the outer Product, not Offer/AggregateRating
-
-
-# --------------------------------------------------------------------- #
-# OpenGraph
-# --------------------------------------------------------------------- #
+    assert len(items) == 1
 
 
 def test_opengraph_meta_tags_are_collected() -> None:
@@ -591,7 +524,6 @@ def test_opengraph_meta_tags_are_collected() -> None:
 
 
 def test_opengraph_ranks_after_framework_state() -> None:
-    """OG (bucket 3) sits behind next_data (bucket 2)."""
     html = """
     <html><head>
       <meta property="og:title" content="hi">
@@ -606,7 +538,6 @@ def test_opengraph_ranks_after_framework_state() -> None:
 
 
 def test_opengraph_irrelevant_meta_tags_skipped() -> None:
-    """Non-OG meta tags (e.g. viewport, description) must NOT be emitted."""
     html = """
     <html><head>
       <meta name="description" content="something">
@@ -619,17 +550,9 @@ def test_opengraph_irrelevant_meta_tags_skipped() -> None:
     assert og == []
 
 
-# --------------------------------------------------------------------- #
-# Robustness
-# --------------------------------------------------------------------- #
-
-
 def test_page_with_no_structured_data_returns_empty() -> None:
     html = "<html><body><p>Just text.</p></body></html>"
     assert extract_json_payloads(html) == []
-
-
-# --- normalizers: the shapes a consumer must not have to re-derive ----------
 
 
 def test_microdata_becomes_ld_shape() -> None:
@@ -639,11 +562,6 @@ def test_microdata_becomes_ld_shape() -> None:
             "properties": {"name": "Smartmi Fan 3", "offers": {"price": "3690"}},
         }
     ]
-    # `@type` stays a LIST for a list input. extruct always emits `type` as a
-    # list, so collapsing a one-element list to a scalar would be this function
-    # inventing a distinction the source does not make — and a consumer
-    # branching on `isinstance(t, str)` would then behave differently for a
-    # one-type page than a two-type one. Scalar in, scalar out; list in, list out.
     assert microdata_to_ld(payload) == [{"@type": ["Product"], "name": "Smartmi Fan 3", "offers": {"price": "3690"}}]
 
 
@@ -653,7 +571,6 @@ def test_microdata_keeps_a_multi_type_item_as_a_list() -> None:
 
 
 def test_microdata_without_a_type_still_yields_its_properties() -> None:
-    """A partially-marked-up page is not dropped."""
     assert microdata_to_ld([{"properties": {"name": "x"}}]) == [{"name": "x"}]
 
 
@@ -662,11 +579,6 @@ def test_microdata_accepts_a_single_item_dict() -> None:
 
 
 def test_microdata_normalizer_is_not_a_passthrough() -> None:
-    """Anti-vacuity: the raw shape must NOT survive the call.
-
-    Without this, a `microdata_to_ld` that returned its input unchanged would
-    satisfy every "has the right keys" assertion a careless test might make.
-    """
     raw = {"type": ["https://schema.org/Product"], "properties": {"name": "x"}}
     (converted,) = microdata_to_ld(raw)
     assert "type" not in converted
@@ -674,12 +586,6 @@ def test_microdata_normalizer_is_not_a_passthrough() -> None:
 
 
 def test_ld_entries_descends_into_at_graph() -> None:
-    """The container that bites.
-
-    The outer object looks like a valid entity, so a consumer that does not
-    descend finds ONE contentless entry rather than none — which reads as "this
-    page has little structured data" rather than as a bug.
-    """
     data = {"@context": "https://schema.org", "@graph": [{"@type": "Article"}, {"@type": "Person"}]}
     assert ld_entries(data) == [{"@type": "Article"}, {"@type": "Person"}]
 

@@ -1,5 +1,3 @@
-"""`App.feedback`: the fixed `report_feedback` verb, sent as OTLP/HTTP logs, best-effort."""
-
 from __future__ import annotations
 
 import json
@@ -109,7 +107,7 @@ async def test_the_client_has_a_timeout_and_never_follows_redirects(monkeypatch:
     transport = _Recording(httpx.Response(200, json={}))
     real = httpx.AsyncClient
 
-    def spy(**kw: Any) -> httpx.AsyncClient:  # pyrefly: ignore[explicit-any]  # boundary: forwarded into httpx.AsyncClient's own keywords
+    def spy(**kw: Any) -> httpx.AsyncClient:  # pyrefly: ignore[explicit-any]
         seen.update(kw)
         return real(**kw, transport=transport)
 
@@ -165,7 +163,7 @@ def test_no_extra_leaves_only_the_base() -> None:
 async def test_the_app_places_the_verb_and_names_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = _recording(monkeypatch)
     app = _app(endpoint="https://a.example/logs", api_key="a", group="feedback", service_name="a2web")
-    assert [t.name for t in await app.tools(surface="api")] == []  # off the API unless asked
+    assert [t.name for t in await app.tools(surface="api")] == []
     assert [t.name for t in await app.tools(surface="cli")] == ["report_feedback"]
     await _call(app, {"subject": "s", "note": "n"})
     attrs = json.loads(transport.requests[0].content)["resourceLogs"][0]["resource"]["attributes"]

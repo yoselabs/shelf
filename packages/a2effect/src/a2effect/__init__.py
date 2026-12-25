@@ -1,11 +1,3 @@
-"""a2effect — a standalone, pydantic-only typed-error foundation.
-
-Public API: :class:`AppError` (+ its `kind` taxonomy, its `code`, the wire
-:class:`ErrorEnvelope` and :func:`codes`, which lists a hierarchy's codes),
-:class:`UnexpectedDefect` for quarantining untyped exceptions, the :class:`Raises`
-return marker, :class:`Refused` (a refusal returned as a value), and the `raises_as`/`translate_to` boundary translators.
-"""
-
 from a2effect.defect import UnexpectedDefect
 from a2effect.envelope import ErrorEnvelope
 from a2effect.errors import AppError, ErrorKind, codes, register_error_kind

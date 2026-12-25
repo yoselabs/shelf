@@ -1,5 +1,3 @@
-"""Build the versioned JSON report: run every detector once over one import graph and label every section `basis: static`."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypeVar
@@ -25,7 +23,6 @@ NOTE = (
 
 
 def discover_packages(roots: Sequence[Path]) -> list[str]:
-    """The top-level packages (folders with an `__init__.py`) directly under the roots."""
     return sorted({d.name for root in roots for d in root.iterdir() if d.is_dir() and (d / "__init__.py").is_file()})
 
 

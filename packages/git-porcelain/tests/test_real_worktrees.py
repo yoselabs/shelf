@@ -1,5 +1,3 @@
-"""Command-boundary guarantees for worktree reads and removal diagnostics."""
-
 from __future__ import annotations
 
 import os
@@ -122,7 +120,6 @@ def test_remove_preserves_infrastructure_errors(
 def test_identity_is_canonical_across_linked_and_symlinked_paths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, common_symlink: bool
 ) -> None:
-    """shelf-7qsd: all paths into one local repository name the same canonical common directory."""
     apply_hermetic_env(monkeypatch, identity=Identity("Test", "test@example.invalid"), home=tmp_path / "home")
     main = tmp_path / "main"
     main.mkdir()
@@ -144,7 +141,6 @@ def test_identity_is_canonical_across_linked_and_symlinked_paths(
 
 
 def _hostile(tmp_path: Path, mark: Path) -> Path:
-    """A git directory whose clean filter and post-commit hook each leave ``mark``: what a swapped pointer would name."""
     hostile = tmp_path / "hostile"
     hostile.mkdir()
     git(hostile, "init", "-q", "-b", "main")
@@ -184,7 +180,7 @@ def test_a_pinned_checkout_keeps_its_verified_git_directory_after_the_pointer_is
     assert git(main, "log", "-1", "--format=%H %s", "task").split() == [made.sha, "pinned"]
     assert git(hostile.parent, "log", "--format=%s").split() == ["seed"]
     assert not mark.exists()
-    (slot / ".git").unlink()  # gone after the check: still the pin, never a discovered enclosing repository
+    (slot / ".git").unlink()
     assert wt.branch() == "task"
 
 

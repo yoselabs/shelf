@@ -1,10 +1,3 @@
-"""`gate.test-reads-match`: every `reads` glob of a test unit matches a file, read from the module folder (shelf-nbmm.197).
-
-A unit's key hashes the files its `reads` globs match, relative to the folder of the `pyproject.toml` that declares the unit. A glob
-written from the repo root (`contract/**` in `backend/pyproject.toml`) matches nothing there: the key then ignores a file the tests read,
-and a change to it skips the unit. `blueprint gate test` already names it when it runs; this row names it in the audit.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -26,7 +19,6 @@ def _matches_tracked(root: Path, folder: str, glob: str, visible: set[str]) -> b
 
 
 def _dead_glob_fix(ctx: Context, folder: str, glob: str, visible: set[str]) -> str:
-    """The glob written from the module folder when the repo root's own reading of it matches a file, else the instruction to delete it."""
     from_here = posixpath.join(posixpath.relpath(".", folder), glob)
     if folder != "." and _matches_tracked(ctx.path(folder), folder, from_here, visible):
         return f"`{glob}` -> `{from_here}`"
@@ -34,7 +26,6 @@ def _dead_glob_fix(ctx: Context, folder: str, glob: str, visible: set[str]) -> s
 
 
 def reads_match(ctx: Context) -> Finding:
-    """Name each `reads` glob of a test unit that matches no tracked file below its module folder, with the glob that would."""
     listing = ctx.listing()
     if listing is None:
         return ctx.not_a_repository()

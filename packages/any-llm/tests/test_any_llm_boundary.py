@@ -1,5 +1,3 @@
-"""Boundary guard: any-llm must not import a2kay (kept reusable)."""
-
 from __future__ import annotations
 
 import ast

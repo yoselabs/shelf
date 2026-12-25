@@ -1,5 +1,3 @@
-"""SqliteResource lifecycle: lazy open, idempotent close, on_open hook, CM."""
-
 from __future__ import annotations
 
 import asyncio
@@ -19,7 +17,6 @@ async def _schema(conn) -> None:
 
 
 def test_no_io_until_ensure(tmp_path: Path) -> None:
-    # Constructing the resource must not create the database file.
     db = tmp_path / "sub" / "data.sqlite"
     SqliteResource(db)
     assert not db.exists()
@@ -55,7 +52,7 @@ async def test_close_is_idempotent(tmp_path: Path) -> None:
     res = SqliteResource(tmp_path / "d.sqlite")
     await res.ensure()
     await res.close()
-    await res.close()  # second close is a no-op
+    await res.close()
     with pytest.raises(RuntimeError):
         _ = res.conn
 

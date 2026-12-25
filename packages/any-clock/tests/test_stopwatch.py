@@ -34,7 +34,7 @@ def test_samples_count_elapsed_command_offset_and_seal() -> None:
     host.now += 3
     watch.seal()
     host.now += 9
-    watch.sample()  # after a seal nothing more is written
+    watch.sample()
     assert host.samples == [Sample(0, 0.0, None, False), Sample(1, 4.0, 4.0, False), Sample(2, 7.0, 4.0, True)]
     assert not watch.running
 

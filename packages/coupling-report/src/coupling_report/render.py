@@ -1,5 +1,3 @@
-"""The short Markdown summary of a report: the static caveat first, then the biggest items of each section."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""`layout.no-stray-tool-config` (ADR 0042): a tool's config for a stack the repo does not have is deprecated."""
-
 from __future__ import annotations
 
 from datetime import date

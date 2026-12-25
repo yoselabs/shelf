@@ -1,5 +1,3 @@
-"""Intent, action and result as three separate steps; the entry is durable before the action runs."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,7 +17,7 @@ if TYPE_CHECKING:
 def test_the_intent_is_committed_before_the_action_runs(outbox: Outbox, store: Store, path: Path) -> None:
     seen: list[Entry | None] = []
     with outbox.action("k1", "push", "me", {"ref": "main"}) as call:
-        seen.append(Outbox(store.connection(path), "action").get("k1"))  # a second reader sees the intent already
+        seen.append(Outbox(store.connection(path), "action").get("k1"))
         call.finish({"sha": "abc"})
     assert seen[0] is not None
     assert seen[0].state is State.PENDING

@@ -1,5 +1,3 @@
-"""A function counts as tested only by a test that Hypothesis's `given` decorates; pytest-bdd's `given` shares the name and does not."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -49,19 +47,14 @@ def test_a_hypothesis_given_in_the_package_tests_covers_the_function(tmp_path: P
 @pytest.mark.parametrize(
     "test",
     [
-        # pytest-bdd's given: the word, not the library
         "from pytest_bdd import given\nfrom pkg.mod import span\n\n\n@given('a span')\ndef _a():\n    span(1, 2)\n",
         "import pytest_bdd as bdd\nfrom pkg.mod import span\n\n\n@bdd.given('a span')\ndef _a():\n    span(1, 2)\n",
-        # the later import wins: given is pytest-bdd's by the time it decorates
         (
             "from hypothesis import given\nfrom pytest_bdd import given\nfrom pkg.mod import span\n\n\n"
             "@given('a')\ndef _a():\n    span(1, 2)\n"
         ),
-        # a given name that was never imported
         "from pkg.mod import span\n\n\n@given('a')\ndef _a():\n    span(1, 2)\n",
-        # hypothesis imported, but the function is called by an example test
         "from hypothesis import given\nfrom pkg.mod import span\n\n\ndef test_a():\n    assert span(1, 2) == 1\n",
-        # a property test that tests something else
         "from hypothesis import given\nfrom pkg.mod import other\n\n\n@given(1)\ndef test_a(x):\n    other(x)\n",
     ],
 )

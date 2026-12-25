@@ -1,5 +1,3 @@
-"""Read a workflow file: every key known, every reference resolved, or a :class:`WorkflowError` naming the key."""
-
 from __future__ import annotations
 
 from types import MappingProxyType
@@ -38,7 +36,6 @@ _FEEDBACK = frozenset({"capped", "full", "none"})
 
 
 def load(text: str) -> Workflow:
-    """Parse and validate ``text``; the digest is of the text exactly as given."""
     try:
         raw = any_yaml.load_plain(text)
     except any_yaml.YAMLError as exc:

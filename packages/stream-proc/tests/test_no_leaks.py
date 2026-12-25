@@ -1,5 +1,3 @@
-"""Every exit path of ``run`` closes the child's pipes: no ResourceWarning for an unclosed pipe or file."""
-
 from __future__ import annotations
 
 import gc
@@ -22,7 +20,6 @@ LOUD = "import sys, time\nprint('up', flush=True)\nprint('err', file=sys.stderr,
 
 @pytest.fixture
 def leaks() -> Iterator[list[warnings.WarningMessage]]:
-    """The ResourceWarnings raised while the test ran (a warning in ``__del__`` cannot be raised, so it is recorded)."""
     gc.collect()
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter("always", ResourceWarning)
@@ -68,7 +65,6 @@ def test_an_interrupt_closes_the_pipes(leaks: list[warnings.WarningMessage]) -> 
 
 
 def test_a_held_pipe_does_not_keep_the_reader_or_the_pipe(leaks: list[warnings.WarningMessage]) -> None:
-    """A grandchild that outlives the child and keeps the pipe open: run still returns, readers end, pipes close."""
     code = (
         "import subprocess, sys\n"
         "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3)'], start_new_session=True)\n"

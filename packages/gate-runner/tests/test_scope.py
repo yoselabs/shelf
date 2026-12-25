@@ -1,5 +1,3 @@
-"""A gate run from inside a project folder judges that project's steps only, and records no pass."""
-
 from __future__ import annotations
 
 import os

@@ -1,5 +1,3 @@
-"""Pinned worktree pool operations and raw status state."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

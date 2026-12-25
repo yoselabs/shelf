@@ -1,5 +1,3 @@
-"""The first plan lists the rows the second plan will (shelf-nbmm.141): it judges the repo as the plan would leave it."""
-
 from __future__ import annotations
 
 import hashlib

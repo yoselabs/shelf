@@ -1,22 +1,3 @@
-"""The gate's steps at once: each into its own log, a failure shown the moment it lands, one line per step at the end.
-
-A step is a recipe the runner (`just`) is asked to run by name; each name is a recipe, so the gate graph still reads its edges. Each runs
-in a session of its own (`stream_proc.run`), so a step that hangs past `step_limit` has its whole process tree stopped, and a Ctrl-C stops
-every tree instead of orphaning it. A step's output goes to its log. A notice it must show now (a test slot's "waiting") goes to the
-terminal through the descriptor named in `GATE_NOTICE_FD`, which the runner passes on. A step that fails prints the head and the tail of
-its log at once (10 + 10 lines, each cut at 200 characters) and the path of its log in the run's folder (`gate_runner.runlog`), while the
-others keep running (the default: a fix-one-rerun-find-the-next loop costs more than the seconds saved); with a `halt` event
-(`--fail-fast`) the first failure stops the others' trees, and those steps are reported "not judged", never as passed.
-
-While the steps run, one line each as it starts, is skipped, passes or fails, and a heartbeat line for a step silent for `heartbeat`
-seconds (`gate NAME: running | skipped (why) | pass Ns | FAIL (exit N) Ns | still running Ns, last output Ns ago | log PATH`).
-
-Log-driven output, terse: a header `gate base=<ref> files=N: <steps>`, then after the steps one line per step, `ok|WARN|FAIL|stop NAME Ns |
-<why it ran> | <the step's own note>`, a skipped step as `skipped NAME: <why>` (the prefix other tools scan for), and a footer
-`gate FAIL a b | 4 ok 1 skipped | 41s`. A step reports what it did with `note("2/41 suites")` (one `gate-note: ` line in its log; the last
-one counts); a step the gate said to run whose note starts `0 ` did nothing and is a WARN. A step over its budget is marked `⚠ over Ns`.
-"""
-
 from __future__ import annotations
 
 import os
@@ -43,39 +24,31 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
 STEP_BUDGET = 60.0
-STEP_LIMIT = 3600.0  # seconds before a step's tree is stopped: a hang guard (no repository has CI to kill it), not a budget
+STEP_LIMIT = 3600.0
 SKIPPED = "skipped "
 NOTE = "gate-note: "
 SHOWN_HEAD = 10
 SHOWN_TAIL = 10
-TIMED_OUT = 124  # a step stopped at its limit
-INFRASTRUCTURE = 70  # the exit code of a gate whose own machinery failed, not a check (BSD EX_SOFTWARE)
-INTERNAL = 70  # the gate itself failed while running a step (an unreadable log, a callback that raised): never a pass
+TIMED_OUT = 124
+INFRASTRUCTURE = 70
+INTERNAL = 70
 
 
 @dataclass(frozen=True)
 class Step:
-    """How one step ended: exit code (127 when the runner could not start), whole seconds taken, and its log.
-
-    `stopped` says the gate stopped it because another step failed under --fail-fast: it judged nothing. A flag, not an exit code: a
-    recipe may itself exit with any number (docker and xargs exit 125).
-    """
-
     name: str
     returncode: int
     seconds: int
     log: str
     stopped: bool = False
-    log_path: str = ""  # a failed step's log, kept past the run (`<git-dir>/gate-logs/<step>.log`)
+    log_path: str = ""
 
 
 @dataclass(frozen=True)
 class Report:
-    """All steps, and the whole gate's whole seconds."""
-
     steps: tuple[Step, ...]
     total: int
-    queued: int = 0  # seconds spent waiting for the machine-wide gate slot before the steps began: other sessions' time, not work
+    queued: int = 0
 
     @property
     def failed(self) -> tuple[Step, ...]:
@@ -87,12 +60,10 @@ class Report:
 
 
 def seconds_line(report: Report) -> str:
-    """`142s`, or `142s work, queued 95s` when the gate waited behind other sessions' gates: the total never hides the queue."""
     return f"{report.total}s work, queued {report.queued}s" if report.queued else f"{report.total}s"
 
 
 def note(text: str) -> None:
-    """Say, in one line, what this step did (`note("2/41 suites")`): the gate prints it on the step's line; `0 ...` raises a WARN."""
     sys.stdout.write(f"{NOTE}{text}\n")
     sys.stdout.flush()
 
@@ -114,14 +85,13 @@ def _run_step(
     stop: threading.Event,
     heard: Callable[[], None],
 ) -> tuple[int, bool]:
-    """Run `runner name` in a session of its own into `log`; its exit code (see `_code`) and whether the gate stopped it."""
-    writing = threading.Lock()  # stdout and stderr arrive from two reader threads
-    with log.open("w", encoding="utf-8", errors="replace") as sink:  # lossy-ok: display: a step's log is shown, never stored or hashed
+    writing = threading.Lock()
+    with log.open("w", encoding="utf-8", errors="replace") as sink:  # lossy-ok: display
 
         def write(line: str) -> None:
             with writing:
                 sink.write(line)
-                sink.flush()  # a reader of the log (tail -f, an agent) sees the step's output while it runs
+                sink.flush()
             heard()
 
         try:
@@ -140,8 +110,6 @@ def _run_step(
 
 @dataclass
 class _Hooks:
-    """What the gate hears and says while its steps run; each part optional."""
-
     progress: Callable[[str], None] | None = None
     started: Callable[[str], None] | None = None
     ended: Callable[[Step], None] | None = None
@@ -156,7 +124,6 @@ class _Hooks:
                 self.progress(cut(line))
 
     def skipped(self, name: str, shown: str, line: str) -> Step:
-        """A step that is never started: a pass whose log is the reason; says so and tells `ended`."""
         step = Step(name, 0, 0, line + "\n")
         self.say(f"gate {shown}: skipped ({line.removeprefix(SKIPPED).removeprefix(f'{name}: ')})")
         if self.ended is not None:
@@ -164,7 +131,6 @@ class _Hooks:
         return step
 
     def finish(self, step: Step, shown: str, halt: threading.Event | None) -> None:
-        """A step ended (any way): say so, tell `ended`, and for a failure stop the others (fail-fast) and tell `on_done`."""
         verdict = "stop" if step.stopped else ("pass" if step.returncode == 0 else f"FAIL (exit {step.returncode})")
         self.say(f"gate {shown}: {verdict} {step.seconds}s")
         if self.ended is not None:
@@ -199,26 +165,13 @@ def run_steps(
     heavy: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
 ) -> Report:
-    """Run `runner NAME` for every name at once in `env`; `terminal` is the descriptor notices go to (default: a copy of stderr).
-
-    A name in `skip` is never started: its step is a pass whose log is the reason (a `skipped ...` line). `on_done` hears each step
-    that failed, the moment it ends (under a lock: one call at a time). A step over `step_limit` seconds has its tree stopped (exit 124).
-    With `opens` (a folder) every step runs with the open counter of `gate_runner.opens` and writes its counts there.
-    With a `halt` event the first failure sets it and every running step's tree is stopped (fail-fast); without one the others finish.
-
-    Each step's log is `<logs>/<name>.log`, written as the step runs and kept (default: a scratch folder, gone after the run).
-    `progress` hears one line per step as it starts, is skipped, passes or fails, and, every `heartbeat` seconds (0: never), one for
-    a step that has been silent that long. `started` and `ended` hear each step (a skipped one too) as it begins and ends.
-    A step named in `heavy` runs inside `slot(name, stop)` (a context manager yielding extra environment; see `gate_lease.heavy_slot`):
-    it waits there for a free slot, and a gate stopped meanwhile ends it as "not judged" without starting it.
-    """
     own = terminal is None
     tty = os.dup(2) if own else terminal
     child_env = announce(env, tty)
     results: dict[str, Step] = {}
     skipped = dict(skip or {})
     began = time.monotonic()
-    stopper = halt if halt is not None else threading.Event()  # a Ctrl-C sets it too, so every gate stops its trees
+    stopper = halt if halt is not None else threading.Event()
     hooks = _Hooks(progress, started, ended, on_done, labels)
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
@@ -252,9 +205,9 @@ def run_steps(
                     )
                 text = log.read_text(errors="replace")  # lossy-ok: display
                 step = Step(name, code, int(time.monotonic() - began_step), text, stopped, str(log) if logs is not None else "")
-            except StoppedError:  # stopped while queued for a heavy slot: it never ran, so it judged nothing
+            except StoppedError:
                 step = Step(name, 143, int(time.monotonic() - began_step), "gate: stopped while waiting for a heavy slot\n", stopped=True)
-            except Exception as err:  # noqa: BLE001 -- the gate's own failure becomes a failed step: a lost step must never read as a pass
+            except Exception as err:  # noqa: BLE001
                 step = Step(name, INTERNAL, int(time.monotonic() - began_step), f"gate: internal error running {name}: {err!r}\n")
             if beat is not None:
                 beat.stop(shown)
@@ -274,8 +227,6 @@ def run_steps(
 
 
 def _run_threads(names: Sequence[str], one: Callable[[str], None], stopper: threading.Event) -> None:
-    """Run `one(name)` in a thread per name and wait for all; on Ctrl-C, SIGTERM or a failed start set `stopper`, wait for every
-    step that started to end, re-raise."""
     ended: list[threading.Event] = []
 
     def worker(name: str, flag: threading.Event) -> None:
@@ -289,21 +240,20 @@ def _run_threads(names: Sequence[str], one: Callable[[str], None], stopper: thre
         for name in names:
             flag = threading.Event()
             thread = threading.Thread(target=worker, args=(name, flag))
-            thread.start()  # only a started thread gets waited for: its flag is registered after
+            thread.start()
             threads.append(thread)
             ended.append(flag)
         for thread in threads:
             thread.join()
     except BaseException:
-        stopper.set()  # each step runs in a session of its own: the terminal's Ctrl-C does not reach them, so stop their trees
-        for flag in ended:  # not join()/is_alive(): a join the signal interrupted reports its thread over while it still runs
+        stopper.set()
+        for flag in ended:
             while not flag.wait(0.5):
                 pass
         raise
 
 
 def _code(done: stream_proc.Result) -> int:
-    """The step's exit code: 124 at its limit, 128 + signal for a killed child (a stop by the gate reads as one)."""
     if done.timed_out == "wall":
         return TIMED_OUT
     if done.returncode is None:
@@ -311,16 +261,14 @@ def _code(done: stream_proc.Result) -> int:
     return done.returncode
 
 
-FAILED_LOG_LINES = SHOWN_HEAD + SHOWN_TAIL  # lines of one failed step's log the gate prints: the head and the tail, the rest is in the log
+FAILED_LOG_LINES = SHOWN_HEAD + SHOWN_TAIL
 
 
 def _label(labels: Mapping[str, str] | None, name: str) -> str:
-    """What the gate prints for a step: its label (`backend:lint`) when it has one, else its name. Files and recipes keep the name."""
     return (labels or {}).get(name, name)
 
 
 def _skipped(line: str, name: str, labels: Mapping[str, str] | None) -> str:
-    """A step's own `skipped ...` line, naming the step by its label: `skipped NAME: why` keeps its why, other text follows the label."""
     label = _label(labels, name)
     if label == name:
         return line
@@ -329,7 +277,6 @@ def _skipped(line: str, name: str, labels: Mapping[str, str] | None) -> str:
 
 
 def failure_lines(step: Step, labels: Mapping[str, str] | None = None) -> list[str]:
-    """What a failed step shows: its name and seconds, the first 10 and last 10 lines of its log, and where the whole log is."""
     log = [cut(line) for line in step.log.rstrip("\n").splitlines()]
     lines = [f"--- {_label(labels, step.name)} ✗ {step.seconds}s"]
     if len(log) <= SHOWN_HEAD + SHOWN_TAIL:
@@ -342,7 +289,6 @@ def failure_lines(step: Step, labels: Mapping[str, str] | None = None) -> list[s
 
 
 def _reason(why: str, name: str) -> str:
-    """The text after `run NAME: ` of an inputs reason."""
     return why.removeprefix(f"run {name}: ")
 
 
@@ -352,12 +298,11 @@ def _status(step: Step, why: str) -> str:
     if step.returncode != 0:
         return "FAIL"
     if why.startswith("run ") and _note_of(step).split(" ", 1)[0] == "0":
-        return "WARN"  # the gate said run and the step did nothing: a green that judged nothing
+        return "WARN"
     return "ok"
 
 
 def recordable(step: Step) -> bool:
-    """Whether a step's pass is proof: it ran (not skipped), exited 0, was not stopped, and did not note `0 ...` (it judged something)."""
     if step.returncode != 0 or step.stopped or any(line.startswith(SKIPPED) for line in step.log.splitlines()):
         return False
     return _note_of(step).split(" ", 1)[0] != "0"
@@ -373,8 +318,6 @@ def render(
     labels: Mapping[str, str] | None = None,
     load: str = "",
 ) -> list[str]:
-    """The lines the gate prints after its steps: one per step (a skipped one as its `skipped ...` line), the logs of failures not
-    already `shown`, the budget warnings and the footer."""
     why = why or {}
     lines: list[str] = []
     counts = {"ok": 0, "skipped": 0, "WARN": 0, "FAIL": 0, "stop": 0}
@@ -417,10 +360,6 @@ def render(
 
 
 def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> str:
-    """`gate base=<sha> files=N: a b c`: what the change set was measured against, so a gate that judged nothing shows `base=NONE`.
-
-    Asks git again (4 calls): the reasons in `why` were computed by `inputs.explain`, which does not hand its change set on. `--all`
-    asks nothing."""
     if why and all(text.endswith("--all") for text in why.values()):
         return f"gate base=- files=all: {' '.join(_label(labels, n) for n in names)}"
     start = changed.base(repo)
@@ -456,24 +395,11 @@ def run_and_report(
     outline: Callable[..., list[str]] | None = None,
     queued: float = 0.0,
 ) -> int:
-    """Run the steps, say each step as it starts, passes, fails or is skipped, each failure as it lands and the rest after; the code:
-    0 when every step passed, 70 when the gate itself failed (every failure an internal error), else 1.
-
-    `why` maps a step to the one line saying why it runs (`run test: no receipt for 1a2b3c4d`), shown on the step's line. `finished` hears
-    the report once every step ended (never after a Ctrl-C or a signal): the gate leaves its receipts there.
-    `labels` maps a step to the name the gate prints for it (`backend:lint`, the project and the step); recipes and log files keep the name.
-
-    With `outline` (`gate_runner.compact.outline`) the gate is quiet while it runs (no header, no step lines, no heartbeat, no failure
-    block) and prints only `outline(report, why=, labels=)` at the end; the logs, receipts and exit code are the same.
-
-    With a `hook` folder (made by `opens.prepare`) the hook runs but nothing is printed (`reads` reads it afterwards).
-    With an `opens` folder (made by `opens.prepare`) each step's file opens and process starts are counted and printed last.
-    """
     quiet = outline is not None
     if not quiet:
         say(header(cwd or Path.cwd(), names, why, labels))
     shown: list[str] = []
-    telling = threading.Lock()  # one writer at a time: a failed step's block is never split by another step's line
+    telling = threading.Lock()
 
     def told(line: str) -> None:
         with telling:

@@ -1,5 +1,3 @@
-"""The script rows: `gate.guards-have-red-tests`, `gate.checkers-wired` and `gate.superseded-scripts`."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,7 +12,6 @@ from packages.blueprint.tests.gate_support import verdict_of
 
 
 def _hook_config_shaped(repo: Repo) -> None:
-    """`make check` runs no script itself: it runs pre-commit, whose local hooks run the repo's guards."""
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")
     repo.write(".pre-commit-config.yaml", _HOOK_CONFIG)
     repo.write("tools/doctor.py", "")
@@ -37,7 +34,6 @@ _HOOK_CONFIG = """repos:
 """
 
 
-# a consumer, 2026-10-12: `python3 -I tools/check_dockerfile_pins.py` was not seen as a gate script at all.
 def _pins_recipe() -> str:
     return (RECIPES / "check_dockerfile_pins.py").read_text()
 
@@ -117,7 +113,6 @@ def test_checker_scripts_run_by_the_gate_or_its_hooks_pass(repo: Repo) -> None:
     assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.PASSING
 
 
-# a2kay upgrade (shelf-nbmm.192): the rendered `images` step runs the checker as a package module; a copy sits in tools/
 def test_a_checker_script_run_as_a_package_module_through_an_imported_step_is_wired(repo: Repo) -> None:
     repo.write(
         "justfile",
@@ -145,7 +140,6 @@ def test_no_checker_scripts_means_the_check_does_not_apply(repo: Repo) -> None:
 
 
 def test_the_untested_script_fix_tells_a_guard_from_a_helper(repo: Repo) -> None:
-    # a consumer (shelf-i6k): scripts/container_slot.py is a job queue, and the fix asked it to "plant the violation it guards".
     repo.write("justfile", "check:\n    python3 scripts/container_slot.py\n")
     repo.write("scripts/container_slot.py", "print('slot')\n")
     row = next(r for r in run(repo.root, concern="gate", env=repo.env).rows if r.id == "gate.guards-have-red-tests")

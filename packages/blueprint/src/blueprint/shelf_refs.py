@@ -1,5 +1,3 @@
-"""The manifest references shelf discovery reads, and the entry each one proposes."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field

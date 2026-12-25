@@ -1,5 +1,3 @@
-"""The phrasing every HTTP API, OS and command line shares."""
-
 from any_agent.vendors import Vendor
 
 VENDOR = Vendor(
@@ -20,5 +18,5 @@ VENDOR = Vendor(
         r"cannot connect to api",
         r"unable to connect",
     ),
-    bad_request=(r"unrecognized arguments:", r"error: unknown argument"),  # a flag the CLI no longer takes
+    bad_request=(r"unrecognized arguments:", r"error: unknown argument"),
 )

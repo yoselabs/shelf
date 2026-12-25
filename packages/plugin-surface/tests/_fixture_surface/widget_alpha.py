@@ -1,5 +1,3 @@
-"""Test fixture — minimal plugin module declaring a MANIFEST."""
-
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

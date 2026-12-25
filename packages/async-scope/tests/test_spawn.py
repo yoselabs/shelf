@@ -1,5 +1,3 @@
-"""ResourceScope.spawn — a background task is stopped and waited for, in its LIFO place."""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,7 +37,6 @@ async def test_a_task_is_stopped_before_the_resource_it_was_spawned_after() -> N
 
 
 async def test_aclose_waits_for_the_task_to_finish_its_cleanup() -> None:
-    """A bare `task.cancel()` returns at once; the store would close under the cleanup."""
     log: list[str] = []
     async with ResourceScope() as scope:
         await scope.enter(_Res(log, "store"))
@@ -84,7 +81,6 @@ async def test_a_failed_task_is_raised_after_the_rest_unwinds() -> None:
 
 
 async def test_a_cancel_of_the_closer_still_reaches_it() -> None:
-    """The task's own CancelledError is swallowed; one aimed at the closer is not."""
     started = asyncio.Event()
 
     async def stubborn() -> None:
@@ -110,7 +106,7 @@ async def test_a_closed_scope_refuses_a_task() -> None:
     scope = ResourceScope()
     await scope.aclose()
 
-    async def never() -> None:  # pragma: no cover - refused before it runs
+    async def never() -> None:  # pragma: no cover
         pass
 
     with pytest.raises(RuntimeError, match="closed"):

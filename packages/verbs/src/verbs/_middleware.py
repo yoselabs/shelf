@@ -1,5 +1,3 @@
-"""The middleware every verbs server carries: typed errors rendered, unknown tools named, argument faults explained."""
-
 from __future__ import annotations
 
 import difflib
@@ -20,12 +18,6 @@ if TYPE_CHECKING:
 
 
 class ErrorMiddleware(Middleware):
-    """Render a typed error that a middleware (or FastMCP) raised before the tool ran, through the app's wire.
-
-    FastMCP masks an exception that leaves a middleware as a generic failure; a typed error is the app's own words, so it
-    leaves as :meth:`~verbs._wire.ErrorWire.result`. An untyped one passes through untouched.
-    """
-
     def __init__(self, wire: ErrorWire) -> None:
         self._wire = wire
 
@@ -42,8 +34,6 @@ class ErrorMiddleware(Middleware):
 
 
 class UnknownToolMiddleware(Middleware):
-    """A call to a tool the server does not have is `unknown_tool`, with the names of the tools it has."""
-
     def __init__(self, wire: ErrorWire) -> None:
         self._wire = wire
 

@@ -26,7 +26,7 @@ async def add(p: tuple[int, float]) -> float:
 @pytest.mark.parametrize("bad", [{"calls": 0}, {"calls": -1}, {"seconds": 0.0}, {"tries": 0}])
 def test_a_limit_with_a_zero_or_negative_number_is_refused(bad: dict[str, float]) -> None:
     with pytest.raises(ValueError, match=r"positive|at least"):
-        Limit(**{"calls": 1, "seconds": 1.0, "tries": 1, **bad})  # type: ignore[arg-type]  # the table of bad numbers
+        Limit(**{"calls": 1, "seconds": 1.0, "tries": 1, **bad})  # type: ignore[arg-type]
 
 
 def test_two_stages_with_one_name_cannot_be_composed() -> None:

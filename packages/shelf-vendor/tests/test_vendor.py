@@ -1,5 +1,3 @@
-"""Vendor sync, drift check and newer-tag warning, against a throwaway shelf repository."""
-
 from __future__ import annotations
 
 import json

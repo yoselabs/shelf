@@ -1,5 +1,3 @@
-"""timefmt's span, wait and count formats, stated as Gherkin."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

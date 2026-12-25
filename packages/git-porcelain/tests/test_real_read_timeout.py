@@ -1,5 +1,3 @@
-"""A bounded Git read that blocks (a writerless FIFO where Git opens a file) ends as ``GitTimeout``."""
-
 from __future__ import annotations
 
 import os
@@ -77,13 +75,11 @@ def test_a_write_that_runs_over_its_timeout_is_stopped_with_its_children(tmp_pat
 
 
 def _running(pid: int) -> bool:
-    """Whether `pid` still runs (a zombie, waiting only for its parent to reap it, does not)."""
     state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], check=False, capture_output=True, text=True).stdout.strip()
     return bool(state) and not state.startswith("Z")
 
 
 def test_a_timeout_kills_the_git_child_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`git status` runs the fsmonitor program as a child; one that blocks must not outlive the timeout."""
     apply_hermetic_env(monkeypatch)
     git(tmp_path, "init", "-q")
     pidfile = tmp_path / "pid"

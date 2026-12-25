@@ -1,11 +1,9 @@
-"""No blueprint tag without a green replay record for the commit it cuts (owner ruling 2026-12-22)."""
-
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.test_release_check import nothing, release  # noqa: F401  (the fixture)
+from tests.test_release_check import nothing, release  # noqa: F401
 from tools.consumer_replay import consumer_replay
 from tools.release_blueprint import release_blueprint as rb
 

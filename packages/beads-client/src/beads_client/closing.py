@@ -1,5 +1,3 @@
-"""``Bd.close_owned``: close a bead the caller holds, answering what happened instead of raising for the ordinary refusals."""
-
 from __future__ import annotations
 
 import enum
@@ -15,24 +13,19 @@ if TYPE_CHECKING:
 class CloseOutcome(enum.StrEnum):
     CLOSED = "closed"
     ALREADY_CLOSED = "already_closed"
-    CLAIM_LOST = "claim_lost"  # another or no assignee, or bd's fence refused
-    BLOCKED = "blocked"  # bd refuses the close itself: open children or blockers
-    MISSING = "missing"  # no such bead
+    CLAIM_LOST = "claim_lost"
+    BLOCKED = "blocked"
+    MISSING = "missing"
 
 
 @dataclass(frozen=True)
 class CloseResult:
-    """``assignee``: the holder as read for ``claim_lost`` (None when bd's fence refused and the holder was not read);
-    ``detail``: bd's own words for ``blocked``."""
-
     outcome: CloseOutcome
     assignee: str | None = None
     detail: str = ""
 
 
 def close_owned(bd: Bd, bead: str, reason: str, if_assignee: str) -> CloseResult:
-    """One read, then ``Bd.close`` fenced to ``if_assignee`` (bd refuses a close by a non-assignee, and closing a closed bead as its
-    assignee changes nothing: measured on 1.3.1). Closed already -> ALREADY_CLOSED, never closed twice. Any other failure raises."""
     found = bd.show(bead)
     if found is None:
         return CloseResult(CloseOutcome.MISSING)

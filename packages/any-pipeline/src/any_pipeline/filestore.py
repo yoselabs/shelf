@@ -1,5 +1,3 @@
-"""A directory of files as a `Store[str]`: one file per key, written atomically, the key hashed to a safe filename."""
-
 from __future__ import annotations
 
 import asyncio
@@ -19,13 +17,6 @@ _PREFIX_MAX = 32
 
 
 class FileStore:
-    """Keeps each `put` value in its own file under `directory`; a `get` of a key never put is None.
-
-    The filename is a readable prefix of the key (letters, digits, `_`, `-`) plus the sha256 of the whole key, so any key
-    (slashes, `..`, unicode, thousands of characters) maps to one short name inside `directory` and two keys never share a file.
-    The directory is created on the first `put`. The empty string is a value, not a miss.
-    """
-
     def __init__(self, directory: Path) -> None:
         self.directory = directory
 
@@ -43,6 +34,6 @@ class FileStore:
     @staticmethod
     def _read(path: Path) -> str | None:
         try:
-            return path.read_bytes().decode("utf-8")  # bytes, so a lone \r is not turned into \n
+            return path.read_bytes().decode("utf-8")
         except FileNotFoundError:
             return None

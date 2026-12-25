@@ -1,5 +1,3 @@
-"""A signature becomes flags (moved from a2kay tests/test_cli_verbs.py, the flag machinery)."""
-
 from __future__ import annotations
 
 import argparse
@@ -56,7 +54,7 @@ def test_bool_param_becomes_a_paired_flag() -> None:
 
     assert _parse(sample, ["--dry-run"]) == {"dry_run": True}
     assert _parse(sample, ["--no-dry-run"]) == {"dry_run": False}
-    assert _parse(sample, []) == {"dry_run": False}  # signature default
+    assert _parse(sample, []) == {"dry_run": False}
 
 
 def test_container_param_is_one_json_flag() -> None:
@@ -83,7 +81,6 @@ def test_a_missing_required_flag_is_a_usage_error() -> None:
     async def sample(name: str) -> None: ...
 
     assert flags_of(sample)[0].required
-    # The rejection is the stdlib's: CPython 3.12.3 exits even under exit_on_error=False, later patches raise.
     with pytest.raises((argparse.ArgumentError, SystemExit)):
         _parse(sample, [])
 
@@ -189,6 +186,5 @@ def test_a_spec_survives_a_round_trip_through_json_and_still_makes_the_same_flag
 
 @given(st.sampled_from(choice_flags_of(_every_kind)))
 def test_a_spec_written_read_and_written_again_is_the_same_json(spec: FlagSpec) -> None:
-    """``base`` (the python type) is not kept; what a parser needs is, so the wire form is the fixed point."""
     written = spec_to_json(spec)
     assert spec_to_json(spec_from_json(json.loads(json.dumps(written)))) == written

@@ -1,5 +1,3 @@
-"""`stack.python.package-folders`: every folder of a root package that holds Python has an `__init__.py`."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -36,11 +34,11 @@ def test_a_package_whose_every_folder_has_init_passes(repo: Repo) -> None:
     ("files", "bare"),
     [
         (("src/app/__init__.py", "src/app/samples/s.py"), "src/app/samples"),
-        (("src/app/__init__.py", "src/app/a/b/__init__.py"), "src/app/a"),  # a bare folder between two packages
-        (("src/app/__init__.py", "src/app/a/__init__.pyi", "src/app/a/m.py"), "src/app/a"),  # a stub makes no package
+        (("src/app/__init__.py", "src/app/a/b/__init__.py"), "src/app/a"),
+        (("src/app/__init__.py", "src/app/a/__init__.pyi", "src/app/a/m.py"), "src/app/a"),
         (("src/app/__init__.py", "src/app/.hidden/m.py"), "src/app/.hidden"),
-        (("src/app/m.py",), "src/app"),  # the root package itself
-        (("app/__init__.py", "app/a/m.py"), "app/a"),  # no src/ layout
+        (("src/app/m.py",), "src/app"),
+        (("app/__init__.py", "app/a/m.py"), "app/a"),
     ],
 )
 def test_a_bare_folder_under_a_root_package_fails_and_names_it(repo: Repo, files: tuple[str, ...], bare: str) -> None:
@@ -80,7 +78,6 @@ def test_an_import_linter_root_package_is_judged(repo: Repo, key: str) -> None:
 
 @pytest.mark.parametrize("folder", ["tests/fixtures/tool/", "evals/case/", "testdata/tool/"])
 def test_a_project_is_judged_wherever_it_sits(repo: Repo, folder: str) -> None:
-    """No folder name skips a project: a sample that must stay bare is a recorded override."""
     _project(repo, "src/app/__init__.py")
     _project(repo, "src/lib/m.py", folder=folder)
     row = _row(repo)

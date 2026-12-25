@@ -1,5 +1,3 @@
-"""The shelf's own manifests, discovered at the current tag, hold nothing to migrate: every `any-*` member is a workspace member."""
-
 from __future__ import annotations
 
 import socket

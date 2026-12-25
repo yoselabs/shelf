@@ -1,5 +1,3 @@
-"""Revision file reads inspect immutable entry modes before reading bytes."""
-
 from __future__ import annotations
 
 import os

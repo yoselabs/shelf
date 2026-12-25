@@ -1,5 +1,3 @@
-"""Run items through a pipeline: bounded workers, a semaphore per stage, one item never stops another."""
-
 from __future__ import annotations
 
 import asyncio
@@ -20,14 +18,13 @@ class _Run:
         self._records, self._slots = records, slots
 
     def record(self, record: StageRecord) -> None:
-        self._records.append(record)  # one thread, one loop: no lock
+        self._records.append(record)
 
     def slot(self, stage: str) -> asyncio.Semaphore:
         return self._slots[stage]
 
 
 async def run[I, O](pipeline: Flow[I, O], items: Sequence[I], *, key: Callable[[I], str], workers: int) -> Report[O]:
-    """Every item goes through the pipeline; a failure is recorded in the Report and the next item carries on."""
     if workers < 1:
         message = f"workers must be at least 1, got {workers}"
         raise ValueError(message)
@@ -46,7 +43,7 @@ async def run[I, O](pipeline: Flow[I, O], items: Sequence[I], *, key: Callable[[
     outcomes: list[Outcome[O] | None] = [None] * len(items)
 
     async def worker() -> None:
-        for index, (name, item) in pending:  # one loop, one thread: workers share the iterator safely
+        for index, (name, item) in pending:
             try:
                 outcomes[index] = Ok(name, await pipeline.execute(item, _Run(name, records, slots)))
             except StageFailed as failure:
@@ -59,7 +56,6 @@ async def run[I, O](pipeline: Flow[I, O], items: Sequence[I], *, key: Callable[[
 
 
 async def run_one[I, O](pipeline: Flow[I, O], item: I, *, key: str) -> O:
-    """One item; a failure is raised as the stage's own exception (for a caller that wants a value, not a report)."""
     report = await run(pipeline, [item], key=lambda _i: key, workers=1)
     outcome = report.outcomes[0]
     if isinstance(outcome, Failed):

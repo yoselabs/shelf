@@ -1,9 +1,3 @@
-"""Two test files with one basename in different packages collide under pytest's default import mode ("import file mismatch").
-
-The collision hid on main for a while: a gate runs only the suites a change reaches, and the two packages were never reached together
-until a change to the root pyproject selected every test (2026-11-23: any-frontmatter and any-local-service both had `test_version.py`).
-"""
-
 from __future__ import annotations
 
 from collections import defaultdict

@@ -1,5 +1,3 @@
-"""A folder on disk reads as a Tree of the same shape as a commit's: same listing, same ids, same bytes."""
-
 from __future__ import annotations
 
 import os

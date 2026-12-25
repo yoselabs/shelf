@@ -1,5 +1,3 @@
-"""Cancellation: a pending key is dropped, a claimed key is flagged in the table, the race with finish has one outcome."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -64,7 +62,7 @@ def test_cancel_racing_finish_ok_the_finished_work_wins(work: Work) -> None:
     c = work.claim()
     assert c is not None
     assert work.cancel_key("k") == CancelRequested("k")
-    c.finish()  # the handler completed before it noticed
+    c.finish()
     row = work.state("k")
     assert row is not None
     assert row.state is State.DONE
@@ -84,7 +82,7 @@ def test_a_request_on_a_key_whose_owner_released_it_cancels_at_the_next_claim(wo
     c = work.claim()
     assert c is not None
     assert work.cancel_key("k") == CancelRequested("k")
-    c.release()  # the owner went away without acting on the request
+    c.release()
     nxt = work.claim()
     assert nxt is not None
     assert nxt.key == "other"

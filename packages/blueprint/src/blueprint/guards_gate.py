@@ -1,10 +1,3 @@
-"""The `size` and `protected` gate steps, each rendered only when the repo declares its data (`blueprint gate render`).
-
-`size` runs when the Python stack's pyproject.toml has `[tool.shelf-size]` (`blueprint.size`); `protected` runs when
-`.config/blueprint.toml` has `[[protected]]` (`blueprint.protected`). A repo that declares neither gets no step, no recipe and no part,
-so nothing changes for it. Both run as `python -I -m blueprint.<name>` in the repo's environment.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -33,7 +26,6 @@ _PROTECTED_DOC = (
 
 
 def has_size(repo: Path, *, pyproject_text: str | None = None) -> bool:
-    """Whether the Python stack's pyproject.toml declares `[tool.shelf-size]`."""
     manifest = config.manifest(repo)
     if pyproject_text is None and not manifest.is_file():
         return False
@@ -42,7 +34,6 @@ def has_size(repo: Path, *, pyproject_text: str | None = None) -> bool:
 
 
 def steps(repo: Path, *, pyproject_text: str | None = None) -> tuple[Step, ...]:
-    """The steps this repo's declared data call for, in a fixed order."""
     size_run = (f"{gate_py.ENGINE} blueprint.size --repo {{{{ justfile_directory() }}}}",)
     whole = Step(SIZE_ALL, (f"{size_run[0]} --all",), ("# `size` over every tracked Python file (the release gate's form).",))
     protected = (f"{gate_py.ENGINE} blueprint.protected --repo {{{{ justfile_directory() }}}} {_APPROVED}",)
@@ -53,6 +44,5 @@ def steps(repo: Path, *, pyproject_text: str | None = None) -> tuple[Step, ...]:
 
 
 def part(repo: Path, *, pyproject_text: str | None = None) -> Part | None:
-    """The part with the declared guards' steps, or None when the repo declares neither."""
     wanted = steps(repo, pyproject_text=pyproject_text)
     return Part("guards.just", RENDERED_HEADER, wanted) if wanted else None

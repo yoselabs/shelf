@@ -1,18 +1,16 @@
-"""Biome: what it keeps out (`includes` negations, v1 `ignore` lists, files no positive `includes` reaches, `biome-ignore-all`)."""
-
 from __future__ import annotations
 
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
-NAME = "biome"  # the program
+NAME = "biome"
 JSON = "biome.json"
 JSONC = "biome.jsonc"
 FILES = (JSON, JSONC)
-CI = "biome ci --error-on-warnings"  # what the gate's `lint` step runs (via the package runner), warnings failing too
-WRITE = "biome check --write"  # the safe autofix: formats and applies the fixes biome calls safe, never the unsafe ones
-FORMAT = "biome format --write"  # the repo's own Biome settles the layout of a file blueprint wrote: the layout is never guessed
-SETUP = "pnpm install --frozen-lockfile"  # the packages the tool needs; apply never runs it
+CI = "biome ci --error-on-warnings"
+WRITE = "biome check --write"
+FORMAT = "biome format --write"
+SETUP = "pnpm install --frozen-lockfile"
 _BIOME_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
 
 

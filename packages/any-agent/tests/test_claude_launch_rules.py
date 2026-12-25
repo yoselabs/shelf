@@ -1,5 +1,3 @@
-"""Claude's launch rules, in one place: never --bare, never an API key in the child's environment."""
-
 import dataclasses
 import json
 import shlex
@@ -35,7 +33,7 @@ def test_the_api_key_never_reaches_the_child():
     env = {"ANTHROPIC_API_KEY": "sk-x", "PATH": "/bin", "HOME": "/h"}
     spec = ClaudeHarness(env={}).launch_spec(make(env=env))
     assert spec.env == {"PATH": "/bin", "HOME": "/h"}
-    assert env["ANTHROPIC_API_KEY"] == "sk-x"  # the caller's dict is not touched
+    assert env["ANTHROPIC_API_KEY"] == "sk-x"
     assert launch_env({"ANTHROPIC_API_KEY": "k"}) == {}
 
 
@@ -64,13 +62,12 @@ def test_native_budget_is_optional_on_each_launch(build, budget):
 
 
 def test_the_rule_is_enforced_not_just_followed(monkeypatch):
-    monkeypatch.setattr(claude, "FORBIDDEN_FLAGS", ("--bare", "-p"))  # a flag the argv does carry
+    monkeypatch.setattr(claude, "FORBIDDEN_FLAGS", ("--bare", "-p"))
     with pytest.raises(ValueError, match="never launched with -p"):
         launch_argv(make())
 
 
 def test_an_ambient_bare_marker_never_reaches_a_subscription_child():
-    """CLAUDE_CODE_SIMPLE=1 is what --bare sets: claude then reads an API key only and never the login."""
     env = {"CLAUDE_CODE_SIMPLE": "1", "PATH": "/bin"}
     assert launch_env(env) == {"PATH": "/bin"}
     assert ClaudeHarness(env={}).launch_spec(make(env=env)).env == {"PATH": "/bin"}

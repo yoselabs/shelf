@@ -1,10 +1,3 @@
-"""Rendered body provenance shared by agent docs and just parts.
-
-Legacy just parts are adopted when byte-identical to the current rendered body or an exact known former base render. All other
-headerless parts, including stale ones, require reconciliation before any write. A malformed hash grants no permission to overwrite
-or remove a part.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,13 +19,11 @@ _JUST_HASH = re.compile(rf"{re.escape(_JUST_HEADER)} sha256=([0-9a-f]{{16}}): ne
 
 @cache
 def _former_bodies() -> frozenset[str]:
-    # Exact tracked renders preceding 14581e0c; the data records the producing commits, not template guesses.
     data = tomllib.loads(Path(__file__).with_name("shebang_bases.toml").read_text(encoding="utf-8"))
     return frozenset(entry["body"] for entry in data["base"])
 
 
 def body_digest(body: str) -> str:
-    """SHA-256 of the rendered UTF-8 body, first 16 hex characters."""
     if not isinstance(body, str):
         message = "rendered body must be a string"
         raise TypeError(message)
@@ -40,7 +31,6 @@ def body_digest(body: str) -> str:
 
 
 def just_parts(rendered: dict[str, str]) -> dict[str, str]:
-    """Stamp final recipe and step-input bodies, leaving other outputs as given."""
     return {
         name: f"{_JUST_HEADER} sha256={body_digest(body)}: never edit\n{body}" if _protected_part(name) else body
         for name, body in rendered.items()
@@ -79,7 +69,6 @@ def _just_refusal(repo: Path, name: str, expected: str | None) -> str | None:
 
 
 def part_refusals(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> dict[str, str]:
-    """Ambiguous active and stale recipe parts, by path; unreadable parts raise."""
     canonical = {name.casefold(): name for name in rendered}
     refused: dict[str, str] = {}
     for name in rendered:
@@ -102,18 +91,15 @@ def part_refusals(repo: Path, rendered: dict[str, str], present: Iterable[str]) 
 
 
 def legacy_parts(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> list[str]:
-    """The parts with no header and no known former body: provenance unknown, so only the owner's approved plan may replace them."""
     return sorted(name for name, reason in part_refusals(repo, rendered, present).items() if LEGACY_PART in reason)
 
 
 def stale_parts(rendered: dict[str, str], present: Iterable[str]) -> list[str]:
-    """Stale paths excluding case variants of a rendered destination, which must never be unlinked after writing it."""
     names = {name.casefold() for name in rendered}
     return sorted(name for name in set(present) if name.casefold() not in names)
 
 
 def require_parts(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> None:
-    """Refuse an ambiguous part before render or init makes its first write."""
     if refused := part_refusals(repo, rendered, present):
         message = (
             "cannot write rendered parts:\n"
@@ -124,7 +110,6 @@ def require_parts(repo: Path, rendered: dict[str, str], present: Iterable[str]) 
 
 
 def part_drift(repo: Path, rendered: dict[str, str], present: Iterable[str]) -> list[str]:
-    """Missing, outdated, stale and ambiguous parts, with reconciliation advice for custom recipes."""
     present = set(present)
     try:
         refused = part_refusals(repo, rendered, present)

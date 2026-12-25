@@ -1,5 +1,3 @@
-"""Synchronous Claude/Codex PreToolUse transport; normalized calls and wire denials, decisions belong to the caller."""
-
 from __future__ import annotations
 
 import json
@@ -13,11 +11,6 @@ from any_agent.tool_call import file_paths, tool_name
 
 @record
 class PolicyHook:
-    """A vetted pre-execution command argv and bounded wait. Input/refusal protocols are native to each harness.
-
-    Codex CLI 0.177.3 uses onFailure=block; Claude uses its native exit-2 refusal protocol.
-    """
-
     command: tuple[str, ...]
     timeout: int = 10
     on_failure: Literal["block"] = "block"
@@ -34,7 +27,6 @@ class PolicyHook:
             raise ValueError(msg)
 
     def config(self) -> list[str]:
-        """Invocation-local TOML: every tool, synchronous command, failure blocking."""
         command = json.dumps(shlex.join(self.command))
         value = 'hooks.PreToolUse=[{hooks=[{type="command",command=' + command
         value += f',timeout={self.timeout},onFailure="block"' + "}]}]"
@@ -51,10 +43,6 @@ class HookCall:
 
 
 def hook_input(raw_json: str) -> HookCall:
-    """Normalize Claude/Codex PreToolUse input; patch paths are absolute lexical paths, without filesystem reads.
-
-    Unknown tools retain their complete input as JSON. Invalid shapes raise TypeError or ValueError; remote patches raise ValueError.
-    """
     raw: Json = json.loads(raw_json)
     if not isinstance(raw, dict) or raw.get("hook_event_name") != "PreToolUse" or not isinstance(raw.get("tool_name"), str):
         msg = "expected a PreToolUse object with tool_name"
@@ -90,7 +78,6 @@ def hook_input(raw_json: str) -> HookCall:
 
 
 def deny(reason: str) -> str:
-    """The verified PreToolUse denial JSON on stdout; exit zero after writing it."""
     return json.dumps(
         {
             "hookSpecificOutput": {

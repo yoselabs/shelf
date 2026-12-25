@@ -1,16 +1,3 @@
-"""An append-only event log whose current state is a fold over its events.
-
-State is never a field: it is ``reduce`` over the events, in ``(ts, event_id)`` order, with one
-declared reducer per event kind. The kinds are a closed enum, so a line of an undeclared kind, a
-malformed line in the middle of the file, or two lines that share an ``event_id`` but differ, fails the
-read loudly (a reader that skips what it does not understand reports a state that never existed).
-
-Order comes from ``ts`` and ``event_id``, never from position in the file, so a git merge that
-interleaves appended lines (``merge=union``) and an exact duplicate line change nothing.
-A last line without its newline is a write a crash tore: it is not an event, the fold ignores it, and
-the next append removes it. The bytes on disk are :mod:`jsonl_log`'s.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,8 +20,6 @@ _FIELDS = ("event_id", "ts", "actor", "kind", "data")
 
 
 class EventLogError(Exception):
-    """A log that cannot be folded; carries the file and, when one line is at fault, its byte offset."""
-
     def __init__(self, message: str, *, source: Path, offset: int | None = None) -> None:
         where = f"{source}@{offset}" if offset is not None else str(source)
         super().__init__(f"{where}: {message}")
@@ -44,8 +29,6 @@ class EventLogError(Exception):
 
 @dataclass(frozen=True)
 class Event[K: StrEnum]:
-    """One fact. ``ts`` is any string that sorts in time order (an ISO-8601 UTC stamp); ``event_id`` is unique."""
-
     event_id: str
     ts: str
     actor: str
@@ -53,14 +36,11 @@ class Event[K: StrEnum]:
     data: Mapping[str, object]
 
 
-#: A reducer takes the state so far and an event of its kind and returns the next state; it refuses with ``ValueError``.
 type Reducer[K: StrEnum, S] = Callable[[S, Event[K]], S]
 
 
 @dataclass(frozen=True)
 class _Line:
-    """What one complete line decoded to: an event as raw fields, or the reason it is not one."""
-
     fields: Mapping[str, object] | None
     error: str
 
@@ -68,7 +48,7 @@ class _Line:
 def _decode(raw: bytes) -> _Line:
     try:
         loaded = json.loads(raw.decode("utf-8"))
-    except ValueError as exc:  # UnicodeDecodeError and JSONDecodeError are both ValueError
+    except ValueError as exc:
         return _Line(None, f"not valid JSON ({exc})")
     if not isinstance(loaded, dict):
         return _Line(None, f"expected a JSON object, found {type(loaded).__name__}")
@@ -81,12 +61,6 @@ def _decode(raw: bytes) -> _Line:
 
 
 class EventLog[K: StrEnum, S]:
-    """The log in one file, the declared kinds and reducers, and the state they fold to.
-
-    ``reducers`` must name every member of ``kinds`` and nothing else: a kind without a reducer cannot be
-    declared, so there is no event the fold would have to guess about.
-    """
-
     def __init__(
         self,
         path: Path | str,
@@ -105,10 +79,9 @@ class EventLog[K: StrEnum, S]:
         self._initial = initial
 
     def append(self, event: Event[K]) -> None:
-        """Write one event as one line. An ``event`` whose kind is not of this log's enum raises ``ValueError``."""
         if not isinstance(event.kind, self._kinds):
             msg = f"{event.kind!r} is not a kind of {self._kinds.__name__}"
-            raise ValueError(msg)  # noqa: TRY004 -- a refused argument, not a type bug
+            raise ValueError(msg)  # noqa: TRY004
         row: dict[str, object] = {
             "event_id": event.event_id,
             "ts": event.ts,
@@ -120,7 +93,6 @@ class EventLog[K: StrEnum, S]:
         _ = jsonl_log.Jsonl(self.path).append(row)
 
     def events(self) -> tuple[Event[K], ...]:
-        """Every event, in fold order, exact duplicates dropped. Raises :class:`EventLogError` on anything else unreadable."""
         entries, _ = jsonl_log.read_from(self.path, _decode)
         parsed: list[tuple[int, Mapping[str, object]]] = []
         for entry in entries:
@@ -142,7 +114,6 @@ class EventLog[K: StrEnum, S]:
         return tuple(kept)
 
     def state(self) -> S:
-        """The fold of :meth:`events` from the initial state. A reducer's ``ValueError`` becomes an :class:`EventLogError`."""
         return reduce(self._step, self.events(), self._initial)
 
     def _step(self, state: S, event: Event[K]) -> S:
@@ -165,7 +136,6 @@ class EventLog[K: StrEnum, S]:
         return Event(str(fields["event_id"]), str(fields["ts"]), str(fields["actor"]), kind, data)
 
     def _close_torn_tail(self) -> None:
-        """Cut a crash-torn last line off, so the next line is not glued to it."""
         size = jsonl_log.cursor.size(self.path)
         if size == 0:
             return

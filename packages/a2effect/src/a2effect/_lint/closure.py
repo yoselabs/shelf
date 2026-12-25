@@ -15,7 +15,7 @@ def _matches_declared(name: str, declared: set[str]) -> bool:
     return name in declared or tail in {d.rsplit(".", 1)[-1] for d in declared}
 
 
-def raises_closure_rule(tree: ast.Module, *, path: Path, source: str = "") -> Iterator[LintMessage]:  # noqa: ARG001 - uniform rule signature (tree, path, source)
+def raises_closure_rule(tree: ast.Module, *, path: Path, source: str = "") -> Iterator[LintMessage]:  # noqa: ARG001
     for fn in iter_functions(tree):
         if not is_tool_function(fn):
             continue
@@ -26,7 +26,7 @@ def raises_closure_rule(tree: ast.Module, *, path: Path, source: str = "") -> It
             if not isinstance(node, ast.Raise):
                 continue
             if node.exc is None:
-                continue  # bare re-raise is fine
+                continue
             target = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
             name = dotted_name(target)
             if name is None:

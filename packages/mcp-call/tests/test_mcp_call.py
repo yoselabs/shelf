@@ -1,6 +1,3 @@
-"""mcp-call contract tests: a real FastMCP server over a real socket, in each reply mode a server
-may choose (SSE or JSON bodies; a session or none), called as a short-lived process would."""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,8 +14,6 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_headers
 from mcp_call import EndpointRefused, McpCallError, McpEndpoint, ServerInfo, ToolResult
 
-# Every way a FastMCP server may answer: SSE or JSON bodies (`json_response`), with a session
-# or stateless (`stateless_http`).
 MODES = [
     pytest.param(False, False, id="sse-session"),
     pytest.param(True, False, id="json-session"),
@@ -137,7 +132,6 @@ def test_importing_it_loads_neither_the_mcp_sdk_nor_fastmcp() -> None:
 
 
 def test_the_client_states_its_timeout_and_redirect_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A 307 from `/mcp/` to `/mcp` must be followed, but boundedly, and the timeout is the caller's."""
     spy = Mock(wraps=httpx.Client)
     monkeypatch.setattr(httpx, "Client", spy)
     with pytest.raises(EndpointRefused), McpEndpoint(f"http://127.0.0.1:{_free_port()}/mcp/", timeout=7.0):

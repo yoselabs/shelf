@@ -1,5 +1,3 @@
-"""Name Python code by symbol: spans, enclosing functions and source hashes, from the stdlib `ast`."""
-
 import ast
 import re
 import textwrap
@@ -15,9 +13,6 @@ __all__ = ["Span", "find", "functions", "innermost", "symbol_hash"]
 
 @dataclass(frozen=True)
 class Span:
-    """One symbol's place in a source: 1-based inclusive `start`..`end` lines (decorators included), its `text`
-    (dedented when decorated or nested), and `body`, the first line of its body (equal to `start` for an assignment)."""
-
     name: str
     start: int
     end: int
@@ -57,8 +52,6 @@ def _parse(source: str) -> ast.Module | None:
 
 
 def find(source: str, symbol: str) -> Span | None:
-    """The module-level def, class, assignment or type alias `symbol`; `Class.member` (any depth through classes)
-    finds a member. None when absent or the source does not parse."""
     tree = _parse(source)
     if tree is None:
         return None
@@ -77,7 +70,6 @@ def find(source: str, symbol: str) -> Span | None:
 
 
 def functions(source: str) -> list[Span]:
-    """Every function and method, qualified (`Class.method`, `outer.inner`), outer before inner; [] if unparsable."""
     tree = _parse(source)
     found: list[Span] = []
 
@@ -97,12 +89,10 @@ def functions(source: str) -> list[Span]:
 
 
 def innermost(spans: list[Span], line: int) -> str | None:
-    """The name of the deepest span whose body holds `line`; None outside every span."""
     inside = [span for span in spans if span.body <= line <= span.end]
     return max(inside, key=lambda span: (span.body, -span.end)).name if inside else None
 
 
 def symbol_hash(source: str, symbol: str, *, length: int = 12) -> str | None:
-    """sha256 hex prefix of the symbol's source text; None when `find` finds nothing."""
     span = find(source, symbol)
     return None if span is None else digest_text(span.text, length=length)

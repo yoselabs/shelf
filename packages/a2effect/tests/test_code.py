@@ -1,11 +1,3 @@
-"""BDD scenarios for the error `code` and envelope v2 (a2effect 0.2.0).
-
-Every concrete error names what went wrong as a snake_case `code`, declared on the class
-and checked when the class is defined. The wire envelope is `{code, message, hint,
-retryable, details, envelope_version}`: the class name, the kind and the chained cause
-stay on the server.
-"""
-
 import pytest
 from a2effect import AppError, UnexpectedDefect, codes
 from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError

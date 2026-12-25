@@ -1,12 +1,3 @@
-"""One place configures an httpx client: bare `httpx.Client(` / `httpx.AsyncClient(` is built only by
-mcp-call and verbs source (each states timeout, redirect policy and a body policy) plus the test
-files below, which talk to a local server. Anything else (a new package, a script) goes through http-fetch
-(curl_cffi, capped body) or joins the list with a reason, so a client never ships with httpx's defaults:
-no overall timeout budget, redirects unchecked, body unbounded.
-
-The whole-repo scan runs in the arch step (`tools/scan_rules`); only the planted checks live here.
-"""
-
 from pathlib import Path
 
 from tools.scan_rules.http_clients import violations

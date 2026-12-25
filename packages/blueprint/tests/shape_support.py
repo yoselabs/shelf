@@ -1,5 +1,3 @@
-"""Wrong-typed documents generated from a declared TOML shape: one per declared key, container and element, per type it refuses."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -14,7 +12,6 @@ _WRONG_SCALARS: tuple[object, ...] = (1, 1.5, True, "text", date(2026, 1, 1))
 
 
 def _wrong_for(shape: Shape) -> Iterator[object]:
-    """Values of every type the shape refuses, for its own position."""
     pool: tuple[object, ...] = (*_WRONG_SCALARS, [], {})
     for value in pool:
         try:
@@ -24,7 +21,6 @@ def _wrong_for(shape: Shape) -> Iterator[object]:
 
 
 def _cases(shape: Shape, path: str, wrap: Callable[[object], object]) -> Iterator[tuple[str, object]]:
-    """(dotted path, whole document) for every wrong value at every declared position; `wrap(v)` nests v where `path` is."""
     for bad in _wrong_for(shape):
         yield path, wrap(bad)
     match shape:
@@ -41,6 +37,5 @@ def _cases(shape: Shape, path: str, wrap: Callable[[object], object]) -> Iterato
 
 
 def shape_cases(shape: Shape) -> list[tuple[str, object]]:
-    """The distinct (path, document) pairs, sorted; the whole-document position (no path) is not a case of a key."""
     found = {(path, repr(doc)): (path, doc) for path, doc in _cases(shape, "", lambda v: v) if path}
     return sorted(found.values(), key=lambda item: (item[0], repr(item[1])))

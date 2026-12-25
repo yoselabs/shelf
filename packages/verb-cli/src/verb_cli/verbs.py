@@ -1,11 +1,3 @@
-"""A set of verbs (``{name: function}``) becomes one parser with a subparser per verb.
-
-:class:`VerbCli` is built once from the verbs and an optional ``shared`` class (a dataclass or
-any class whose ``__init__`` signature names the parameters). The shared parameters become flags on
-every verb; a verb that declares a parameter annotated with that class receives the built instance.
-``VerbCli.specs(name)`` is the verb's own flags (shared ones excluded), for a surface other than argv.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -25,8 +17,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Invocation:
-    """A parsed command line: which verb, and the exact arguments to call it with."""
-
     name: str
     fn: Callable[..., object]
     args: tuple[object, ...]
@@ -34,25 +24,16 @@ class Invocation:
     shared: object = None
 
     def call(self) -> object:
-        """Call the verb. A coroutine function returns its coroutine, for the caller to await."""
         return self.fn(*self.args, **self.kwargs)
 
     def exit_code(self) -> int:
-        """`call()` for a verb that answers with its process exit code."""
         return cast("int", self.call())
 
 
 class _Parser(argparse.ArgumentParser):
-    """An ArgumentParser where a variadic positional may come after flags (``show --repo /r a b``).
-
-    argparse matches an optional-length positional (``nargs="*"``) before the first flag and leaves the later words over;
-    a verb's own parser (one with no subcommands) reads its arguments intermixed instead.
-    """
-
     _mixing = False
 
     def __init__(self, *args: object, **kwargs: object) -> None:
-        """Abbreviations are refused on every parser of the tree (``--prev`` never runs ``--preview``); subparsers inherit this class."""
         kwargs.setdefault("allow_abbrev", False)
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
 
@@ -85,12 +66,9 @@ def _checked_docs(verbs: Mapping[str, object], docs: Mapping[str, str] | None) -
 
 
 class VerbCli:
-    """One parser from ``{name: fn}``; ``shared`` is folded into every verb."""
-
     def __init__(
         self, verbs: Mapping[str, Callable[..., object]], *, shared: type | None = None, docs: Mapping[str, str] | None = None
     ) -> None:
-        """`docs` is each verb's help (first line: the listing; whole: its `-h`); without it the verb's docstring is."""
         self.verbs = dict(verbs)
         self._docs = _checked_docs(self.verbs, docs)
         self.shared = shared
@@ -105,19 +83,15 @@ class VerbCli:
             self._specs[name] = specs
 
     def doc(self, name: str) -> str | None:
-        """The verb's help text."""
         return inspect.getdoc(self.verbs[name]) if self._docs is None else self._docs[name]
 
     def specs(self, name: str) -> list[vc.FlagSpec]:
-        """The verb's own flags and positionals, shared parameters excluded."""
         return list(self._specs[name])
 
     def _specs_of(self, name: str) -> list[vc.FlagSpec]:
-        """Every flag the verb's parser reads: its own and the shared ones (what a rewrite of its words must know)."""
         return [*self._specs[name], *self._shared_specs]
 
     def parser(self, *, prog: str | None = None, description: str | None = None) -> argparse.ArgumentParser:
-        """The parser: one subparser per verb, its help the first line of the docstring."""
         parser = _Parser(prog=prog, description=description or "Commands.")
         sub = parser.add_subparsers(dest="_verb", metavar="command", required=True)
         for name in self.verbs:
@@ -132,7 +106,6 @@ class VerbCli:
         return parser
 
     def invocation(self, ns: argparse.Namespace, *, lenient: Lenient | bool = False) -> Invocation:
-        """The call a parsed namespace asks for; ``lenient`` takes a bare word for a JSON flag it does not parse as."""
         from verb_cli.lenient import lenient_kwargs_of  # noqa: PLC0415
 
         name: str = ns._verb  # noqa: SLF001
@@ -150,7 +123,6 @@ class VerbCli:
         return Invocation(name, fn, args, kwargs, shared)
 
     def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None) -> Invocation:
-        """Parse ``argv`` (argparse exits with 2 on a refusal, as usual); ``lenient`` forgives an agent's spellings first."""
         words = list(sys.argv[1:] if argv is None else argv)
         if lenient is not None and words and words[0] in self.verbs:
             from verb_cli.lenient import rewrite  # noqa: PLC0415
@@ -160,14 +132,6 @@ class VerbCli:
 
 
 class GroupedCli:
-    """Verbs in groups: a verb in a group is ``<group> <verb>``, one without a group is ``<verb>``.
-
-    Built from ``{name: (group | None, fn)}``; each group is its own :class:`VerbCli`, so ``specs`` and flags are per group.
-    A leading ``<group>_`` is stripped from the verb's name inside its group (``project_delete`` is ``project delete``); two
-    verbs of a group that end up with one name are refused. The help is three levels, each as short as it can be: the root names
-    every group with its verbs, a group lists its verbs with their required flags, a verb gives its flags.
-    """
-
     def __init__(
         self,
         verbs: Mapping[str, tuple[str | None, Callable[..., object]]],
@@ -176,7 +140,6 @@ class GroupedCli:
         descriptions: Mapping[str, str] | None = None,
         docs: Mapping[str, str] | None = None,
     ) -> None:
-        """``shared`` is folded into every verb of every group; ``descriptions`` is a line of help per group."""
         self.descriptions = dict(descriptions or {})
         checked = _checked_docs(verbs, docs)
         flat = {n: fn for n, (g, fn) in verbs.items() if g is None}
@@ -196,16 +159,14 @@ class GroupedCli:
         self.groups = {g: VerbCli(members, shared=shared, docs=None if checked is None else leaf_docs[g]) for g, members in grouped.items()}
 
     def names(self) -> list[str]:
-        """Every verb name as typed, groups flattened."""
         return [*self.flat.verbs, *(n for g in self.groups.values() for n in g.verbs)]
 
     def parser(self, *, prog: str | None = None, description: str | None = None, epilog: str | None = None) -> argparse.ArgumentParser:
-        """The whole tree."""
         parser = _Parser(
             prog=prog,
             description=description or "Commands.",
             epilog=epilog or ("Details of a group or a command: add -h after its name." if self.groups else None),
-            formatter_class=argparse.RawDescriptionHelpFormatter,  # the app's own description and epilog keep their lines
+            formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         head = parser.add_subparsers(
             dest="_head", metavar="command", required=True, help="a group (its verbs are listed under it) or a command"
@@ -243,7 +204,6 @@ class GroupedCli:
         return child
 
     def _hoisted(self, words: list[str]) -> list[str]:
-        """Shared flags written before the command (``--repo /r show``) moved after it, where each verb takes them."""
         specs = {s.flag: s for s in self.flat._shared_specs}  # noqa: SLF001
         lead: list[str] = []
         rest = list(words)
@@ -256,11 +216,9 @@ class GroupedCli:
         return [*rest[:stop], *lead, *rest[stop:]]
 
     def invocation(self, ns: argparse.Namespace, *, lenient: Lenient | bool = False) -> Invocation:
-        """The call a parsed namespace asks for."""
         return (self.groups[ns._group] if ns._group else self.flat).invocation(ns, lenient=lenient)  # noqa: SLF001
 
     def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None) -> Invocation:
-        """Parse ``argv`` (argparse exits with 2 on a refusal); ``lenient`` forgives an agent's spellings first."""
         words = self._hoisted(list(sys.argv[1:] if argv is None else argv))
         if lenient is not None:
             from verb_cli.lenient import rewrite  # noqa: PLC0415
@@ -274,7 +232,6 @@ class GroupedCli:
 
 
 def _positional_args(fn: Callable[..., object], kwargs: dict[str, object]) -> tuple[object, ...]:
-    """Move arguments into positions when the verb takes ``*args`` or positional-only ones; else all stay keywords."""
     params = inspect.signature(fn).parameters
     var = next((n for n, p in params.items() if p.kind is p.VAR_POSITIONAL), None)
     if var is None and not any(p.kind is p.POSITIONAL_ONLY for p in params.values()):

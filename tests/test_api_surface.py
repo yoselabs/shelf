@@ -1,5 +1,3 @@
-"""The API-surface tool: planted before/after packages in a tmp repo with two tags, the breaking-change list and the learning cost."""
-
 import subprocess
 import textwrap
 from pathlib import Path
@@ -16,7 +14,6 @@ def run(cwd: Path, *args: str) -> None:
 
 
 def release(repo: Path, tag: str, files: dict[str, str]) -> None:
-    """Replace `packages/demo` by `files` (paths relative to it), commit and tag."""
     root = repo / "packages" / "demo"
     for old in sorted(root.rglob("*"), reverse=True) if root.exists() else []:
         old.unlink() if old.is_file() else old.rmdir()
@@ -150,11 +147,11 @@ def test_learning_cost_counts_readme_signatures_and_docstring_first_lines(tmp_pa
     assert api_surface.main(["--repo", str(repo), "learning-cost", "--rev", "demo-v0"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0].split() == ["package", "tokens", "readme", "api", "names"]
-    assert out[1].split() == ["demo", "9", "7", "2", "1"]  # ceil(5 * 1.3) + ceil(1 * 1.3)
+    assert out[1].split() == ["demo", "9", "7", "2", "1"]
     assert "words * 1.3" in out[-1]
     assert api_surface.main(["--repo", str(repo), "learning-cost", "--rev", "demo-v1"]) == 0
     row = capsys.readouterr().out.splitlines()[1].split()
-    assert row[0:2] == ["demo", "137"]  # ceil(100 * 1.3) + ceil((2 + 3) * 1.3): README, `f(a, b)`, "Does a thing."
+    assert row[0:2] == ["demo", "137"]
 
 
 def test_learning_cost_table_is_sorted_largest_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

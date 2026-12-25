@@ -1,5 +1,3 @@
-"""The verbs: status, up, roll, down, logs. Every signal goes through an identity check (pid AND process start time)."""
-
 from __future__ import annotations
 
 import contextlib
@@ -44,15 +42,12 @@ _TAIL_BYTES = 262_144
 
 @dataclasses.dataclass(frozen=True)
 class Host:
-    """What the library takes from outside: the launcher's environment (workers get only what the spec passes on), a clock, a sleep."""
-
     environ: Mapping[str, str]
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
 
 
 def current_version(spec: Spec, host: Host) -> str:
-    """The code version now: `version_cmd`'s stdout, stripped. Raises `VersionProbeError`."""
     got = capture(spec.version_cmd, cwd=spec.version_cwd, env=build_env(host.environ), timeout=VERSION_TIMEOUT_S)
     version = got.text.strip()
     if got.exit != 0 or not version:
@@ -62,7 +57,6 @@ def current_version(spec: Spec, host: Host) -> str:
 
 
 def status(spec: Spec, host: Host) -> tuple[ReplicaStatus, ...]:
-    """One row per replica of the spec, then one per state file outside it. Reads only: no lock, no signal."""
     current = current_version(spec, host)
     in_spec = {r.name for r in spec.replicas}
     rows = [_status(spec, r.name, current, listed=True) for r in spec.replicas]
@@ -84,7 +78,6 @@ def _status(spec: Spec, name: str, current: str, *, listed: bool) -> ReplicaStat
 
 
 def up(spec: Spec, host: Host) -> tuple[Started, ...]:
-    """Start every replica that is missing or dead, detached; one that runs is left alone (stale or not). Idempotent."""
     with _locked(spec):
         version = current_version(spec, host)
         started = [_start(spec, r, version, host) for r in spec.replicas if not _running(spec, r.name)]
@@ -92,13 +85,6 @@ def up(spec: Spec, host: Host) -> tuple[Started, ...]:
 
 
 def roll(spec: Spec, host: Host, *, parallel: int = 1, names: Sequence[str] = (), settle_s: float = 3.0) -> tuple[Rolled, ...]:
-    """Replace stale replicas (or those `names` select: workers or replicas, stale or not) with ones on the current version.
-
-    Per replica: SIGTERM to the process group after the identity check, SIGKILL after the worker's `stop_timeout_s`, start the
-    replacement, and require it alive for `settle_s` before the replica counts as done. At most `parallel` replicas are in
-    flight, and never every replica of one worker while it has more than one. The first failure stops the roll: replicas not
-    yet started on are left untouched.
-    """
     if parallel < 1:
         msg = "parallel must be >= 1"
         raise ValueError(msg)
@@ -110,7 +96,7 @@ def roll(spec: Spec, host: Host, *, parallel: int = 1, names: Sequence[str] = ()
         else:
             targets = [r for r in spec.replicas if _status(spec, r.name, version, listed=True).state is State.STALE]
         chosen = {r.name for r in targets}
-        for r in spec.replicas:  # a lane never goes to zero: its dead or missing replicas come back before any live one is stopped
+        for r in spec.replicas:
             if r.worker.name in {t.worker.name for t in targets} and r.name not in chosen and not _running(spec, r.name):
                 _start(spec, r, version, host)
         return _roll_all(spec, host, targets, version, parallel=parallel, settle_s=settle_s)
@@ -152,11 +138,6 @@ def _replace(spec: Spec, host: Host, replica: Replica, version: str, settle_s: f
 
 
 def down(spec: Spec, name: str | None = None) -> tuple[Stopped, ...]:
-    """Stop what is ours, gracefully (SIGTERM, then SIGKILL after `stop_timeout_s`), and remove its state file.
-
-    `name` is a worker, a replica, or a state file outside the spec (an orphan); without it every state file. A state file whose
-    process is gone is just removed. Every target is attempted; failures are raised together afterwards.
-    """
     with _locked(spec):
         timeouts = {r.name: r.worker.stop_timeout_s for r in spec.replicas}
         stopped: list[Stopped] = []
@@ -195,7 +176,6 @@ def _down_one(spec: Spec, name: str, timeout: float) -> Stopped:
 
 
 def logs(spec: Spec, name: str, lines: int = 50) -> tuple[str, ...]:
-    """The last `lines` lines of one replica's log. A worker name is refused when it has several replicas."""
     replicas = spec.select(name)
     if len(replicas) != 1:
         msg = f"{name!r} names several replicas: {[r.name for r in replicas]}"
@@ -203,7 +183,7 @@ def logs(spec: Spec, name: str, lines: int = 50) -> tuple[str, ...]:
     with replicas[0].log.open("rb") as f:
         f.seek(0, 2)
         f.seek(max(0, f.tell() - _TAIL_BYTES))
-        text = f.read().decode("utf-8", errors="replace")  # lossy-ok: display: a log tail shown to a person
+        text = f.read().decode("utf-8", errors="replace")  # lossy-ok: display
     return tuple(text.splitlines()[-lines:]) if lines > 0 else ()
 
 
@@ -213,7 +193,6 @@ def _running(spec: Spec, name: str) -> bool:
 
 
 def _stop(spec: Spec, name: str, timeout: float) -> int | None:
-    """Stop `name` if its state file's (pid, start) is still a live process; returns the pid stopped, else None."""
     rec = store.read(spec, name)
     if rec is None or not alive(rec.pid, rec.start):
         return None
@@ -237,7 +216,6 @@ def _start(spec: Spec, replica: Replica, version: str, host: Host) -> Record:
     try:
         store.write(spec, record)
     except BaseException:
-        # a worker we cannot record is a worker we could never stop later: do not leave it running
         stop_pid(child.pid, child.start, grace=replica.worker.stop_timeout_s)
         raise
     return record
@@ -245,7 +223,6 @@ def _start(spec: Spec, replica: Replica, version: str, host: Host) -> Record:
 
 @contextlib.contextmanager
 def _locked(spec: Spec) -> Generator[None]:
-    """One mutating verb at a time per state folder; a second one raises `BusyError` at once."""
     try:
         lock = ProcessLock.acquire_exclusive(spec.state / ".lock", label="any-supervise")
     except LockHeldError as exc:

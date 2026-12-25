@@ -1,13 +1,3 @@
-"""The constructs that excuse code instead of fixing it, counted per (construct, file) from the Python syntax tree (shelf-qoh5.10).
-
-`stack.inline-escapes` holds them with the silencers' ledger, in `.config/constructs.json`: what the base commit held is frozen, the
-number only falls, and one more needs the owner's `[[approval]]`. The construct is judged, never the wording around it.
-
-A patch counts when its target is the repo's own code, in a test file: `monkeypatch.setattr/delattr`, `patch`, `patch.object`,
-`patch.dict`, `patch.multiple`. Patching a third party, the environment or the standard library is faking a boundary and is free.
-A file Python cannot parse counts nothing: ruff refuses it first.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -53,8 +43,6 @@ def _is_test(path: str) -> bool:
 
 
 class _Names:
-    """What each local name stands for, from the file's own imports (function-level ones included)."""
-
     def __init__(self, tree: ast.Module) -> None:
         self.bound: dict[str, str] = {}
         for node in ast.walk(tree):
@@ -67,7 +55,6 @@ class _Names:
                     self.bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
 
     def dotted(self, node: ast.expr) -> str:
-        """`node` as the dotted name it refers to (`t.cast` -> `typing.cast`), or "" when it is no name."""
         parts: list[str] = []
         while isinstance(node, ast.Attribute):
             parts.append(node.attr)
@@ -78,7 +65,6 @@ class _Names:
 
 
 def _annotations(tree: ast.Module) -> Iterator[ast.expr]:
-    """The expressions written as strings where an annotation goes, parsed."""
     for node in ast.walk(tree):
         found: list[ast.expr | None] = []
         if isinstance(node, ast.arg):
@@ -105,7 +91,7 @@ def _broad(names: _Names, node: ast.expr | None) -> bool:
 def _own_target(names: _Names, node: ast.expr, own: frozenset[str]) -> bool:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value.partition(".")[0] in own
-    while isinstance(node, ast.Call):  # `setattr(mine.client(), ...)` patches what our own call returned
+    while isinstance(node, ast.Call):
         node = node.func
     return names.dotted(node).partition(".")[0] in own
 
@@ -128,10 +114,9 @@ def _marks(called: str) -> Iterator[str]:
 
 
 def rules(path: str, text: str, own: frozenset[str]) -> list[str]:
-    """One entry per counted construct of a Python file; `own` are the top-level names of the repo's own packages."""
     try:
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", SyntaxWarning)  # the file's own escapes are ruff's to report
+            warnings.simplefilter("ignore", SyntaxWarning)
             tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return []
@@ -151,14 +136,13 @@ def rules(path: str, text: str, own: frozenset[str]) -> list[str]:
 
 
 def own_packages(paths: Iterable[str]) -> frozenset[str]:
-    """The top-level import names of the repo's own code: each package at the top of its `__init__.py` chain, tests aside."""
     folders = {PurePosixPath(p).parent for p in paths if PurePosixPath(p).name == "__init__.py"}
     tops = {f.name for f in folders if f.parent not in folders}
     return frozenset(tops - {"tests", "test", ""})
 
 
 def _counted(path: str, data: bytes, own: frozenset[str]) -> Counter[Key]:
-    text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect: only the syntax tree is read
+    text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
     return Counter((rule, path) for rule in rules(path, text, own))
 
 
@@ -171,7 +155,6 @@ def _python(repo: Path) -> list[str]:
 
 
 def measure(repo: Path) -> Counter[Key]:
-    """Every counted construct in the working tree."""
     files = _python(repo)
     own = own_packages(files)
     out: Counter[Key] = Counter()
@@ -181,7 +164,6 @@ def measure(repo: Path) -> Counter[Key]:
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
-    """The counted constructs those paths held at `commit`."""
     own = own_packages(_python(repo))
     out: Counter[Key] = Counter()
     for path, data in escape_scan.blobs(repo, commit, paths):

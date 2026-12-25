@@ -1,9 +1,3 @@
-"""The secret scanner: gitleaks is pinned (mise) and run from the hooks or the gate (git-hooks), over the changed code only.
-
-Its own plugin (`secret-scan`) because it reads two others' files: it requires mise and git-hooks, so switching either off switches it off
-(mission blueprint-plugins, step 4). The sops rows stay with `secrets`.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -27,7 +21,6 @@ _MANUAL_ONLY = re.compile(r"^\s*stages:\s*\[\s*['\"]?manual['\"]?\s*\]", re.MULT
 
 
 def _live(text: str) -> str:
-    """`text` without what never runs: comment lines, and hooks staged only `manual` (run by hand, never by git)."""
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
     starts = [0, *(m.start() for m in _HOOK_START.finditer(text)), len(text)]
     blocks = (text[a:b] for a, b in itertools.pairwise(starts))
@@ -35,7 +28,6 @@ def _live(text: str) -> str:
 
 
 def _gate_scan(ctx: Context) -> str | None:
-    """The recipe `check` reaches (a dependency or a step it hands to `steps`) that runs the scan, through imported parts too."""
     gate = gate_graph.load(ctx)
     if gate is None:
         return None
@@ -48,7 +40,6 @@ def _gate_scan(ctx: Context) -> str | None:
 
 @check("secrets.scanner", "gitleaks is pinned in mise.toml and the hooks or the gate run it over the changed code, not the whole history")
 def scanner(ctx: Context) -> Finding:
-    """Sops seals what is meant to be secret; the scanner catches what was never meant to be committed (a key in code, a `.env`)."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     if not _SCANNER_PIN.search(ctx.read(mise_tool.CONFIG) or ""):
@@ -65,7 +56,6 @@ def scanner(ctx: Context) -> Finding:
             f"gitleaks is pinned but neither the justfile nor {hooks} runs it",
             "add the pre-commit hook `uv run blueprint gate hook` (it runs the staged scan), and `... range` to the gate",
         )
-    # Only the hook config: a justfile may keep a `full` recipe for the release gate (`check-all`).
     slow = [name for name, text in wired.items() if name == hooks and _FULL_SCAN.search(text)]
     if slow:
         return failing(

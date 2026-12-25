@@ -1,5 +1,3 @@
-"""The manifest scanner bounds filesystem work to declared patterns."""
-
 from __future__ import annotations
 
 import os

@@ -1,5 +1,3 @@
-"""`blueprint --list`: every checkpoint, what it checks, and the fact that turns it on."""
-
 from __future__ import annotations
 
 import json

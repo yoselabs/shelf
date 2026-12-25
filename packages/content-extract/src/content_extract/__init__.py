@@ -1,15 +1,3 @@
-"""HTML → Markdown extraction + metadata parsing — reusable microsofware.
-
-The body Markdown is composed from :func:`convert_md.convert_html` (trafilatura-first,
-url-aware, never-raises); this package layers on top of it structured metadata
-(title / byline / date via ``trafilatura.extract_metadata``), a heading outline, and
-role-classified links (both via ``selectolax``). Zero consumer-domain imports.
-
-Boundary types (:class:`ExtractedHeading`, :class:`ExtractedLink`,
-:class:`ExtractedContent`) are package-owned frozen dataclasses. A consumer maps
-them to whatever its own response envelope uses.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,34 +10,15 @@ import trafilatura
 from convert_md import convert_html
 from selectolax.parser import HTMLParser, Node
 
-# --------------------------------------------------------------------- #
-# Boundary types
-# --------------------------------------------------------------------- #
-
 
 @dataclass(slots=True, frozen=True)
 class ExtractedHeading:
-    """One heading in the page outline: its level (1..6) and text."""
-
-    level: int  # 1..6
+    level: int
     text: str
 
 
 @dataclass(slots=True, frozen=True)
 class ExtractedLink:
-    """One extracted anchor: its text, href, and DOM-derived role.
-
-    ``role`` ∈ ``{"primary", "nav", "meta", "footer"}``:
-
-    - ``"primary"`` — parent ∈ ``<article>`` / ``<main>`` / ``.content`` (the body)
-    - ``"nav"`` — parent ∈ ``<nav>`` or ``role="navigation"``
-    - ``"footer"`` — parent ∈ ``<footer>``
-    - ``"meta"`` — parent ∈ ``<header>`` / ``<aside>``
-
-    The defensive default is ``"primary"`` — unclassified links keep flowing to
-    callers; filtering is a caller-side concern.
-    """
-
     anchor: str
     href: str
     role: str = "primary"
@@ -57,8 +26,6 @@ class ExtractedLink:
 
 @dataclass(slots=True, frozen=True)
 class ExtractedContent:
-    """The full extraction result: body Markdown plus structured metadata."""
-
     content_md: str
     title: str | None = None
     byline: str | None = None
@@ -68,13 +35,6 @@ class ExtractedContent:
     score: float | None = None
 
 
-# --------------------------------------------------------------------- #
-# Extraction (sync, async-chokepointed)
-# --------------------------------------------------------------------- #
-
-
-# Tags / role attributes that flag each link role. Walked toward the
-# DOM root from the anchor; first match wins.
 _ROLE_TAG_MAP: dict[str, str] = {
     "nav": "nav",
     "footer": "footer",
@@ -86,17 +46,6 @@ _ROLE_TAG_MAP: dict[str, str] = {
 
 
 def _classify_link_role(node: Node) -> str:
-    """Walk ancestors; return the first matching role, else ``"primary"``.
-
-    Cheap O(depth) traversal — a typical anchor sits 3-8 levels deep. Falls back to
-    ``"primary"`` so unclassified links keep flowing to callers.
-
-    Args:
-        node: The selectolax anchor node to classify.
-
-    Returns:
-        The classified role string.
-    """
     parent = node.parent
     while parent is not None:
         tag = (parent.tag or "").lower()
@@ -118,11 +67,6 @@ def _classify_link_role(node: Node) -> str:
 
 
 def _contact_label(href: str) -> str | None:
-    """Derive a label for a label-less contact anchor, or ``None`` if not one.
-
-    ``mailto:support@x.com`` → ``support@x.com``; ``tel:+900000`` → ``+900000``.
-    Any other scheme returns ``None`` (the anchor stays dropped).
-    """
     lowered = href.lower()
     for scheme in ("mailto:", "tel:"):
         if lowered.startswith(scheme):
@@ -132,18 +76,10 @@ def _contact_label(href: str) -> str | None:
 
 
 def _parse_date(value: str | None) -> date | None:
-    """Parse trafilatura's date field (``YYYY-MM-DD`` or ISO timestamp) → ``date``.
-
-    Args:
-        value: The raw date string, or ``None``.
-
-    Returns:
-        The parsed date, or ``None`` when absent or invalid.
-    """
     if not value:
         return None
     try:
-        return datetime.strptime(value[:10], "%Y-%m-%d").date()  # noqa: DTZ007 — date-only, no tz
+        return datetime.strptime(value[:10], "%Y-%m-%d").date()  # noqa: DTZ007
     except ValueError:
         return None
 
@@ -156,19 +92,6 @@ def _extract_sync(
     include_comments: bool = False,
     include_tables: bool = True,
 ) -> ExtractedContent:
-    """Blocking extraction — never call from async paths directly.
-
-    Args:
-        html: The raw HTML document text.
-        url: The page's source URL (for relative-link resolution).
-        include_links: pass through to :func:`convert_md.convert_html` so
-            in-body anchors survive as ``[label](url)`` in ``content_md``.
-        include_comments: pass through — keep the comment/discussion region.
-        include_tables: pass through — keep ``<table>`` content.
-
-    Returns:
-        The assembled :class:`ExtractedContent`.
-    """
     result = convert_html(
         html,
         url=url,
@@ -201,10 +124,6 @@ def _extract_sync(
         if not href:
             continue
         if not anchor:
-            # A label-less anchor is normally chrome (an icon link) and is
-            # dropped. The exception is a contact link (``mailto:`` /
-            # ``tel:``) whose href IS the datum the caller wants — keep it,
-            # deriving a label from the scheme's value so it is not empty.
             derived = _contact_label(href)
             if derived is None:
                 continue
@@ -231,30 +150,6 @@ async def extract_markdown(
     include_comments: bool = False,
     include_tables: bool = True,
 ) -> ExtractedContent:
-    """Extract page content + metadata, off-thread.
-
-    The only public async entry point. Punts the blocking extraction to a worker
-    thread so async callers never stall on trafilatura / selectolax.
-
-    Args:
-        html: The raw HTML document text.
-        url: The page's source URL (for relative-link resolution).
-        include_links: keep in-body anchors as ``[label](url)`` in ``content_md``
-            (passed through to :func:`convert_md.convert_html`). Off by default.
-        include_comments: keep the page's comment/discussion region rather than
-            stripping it as boilerplate. Off by default, which is right for an
-            article and **wrong for a page whose comments ARE the content** — a
-            forum thread, a discussion aggregator, a Q&A answer list. The
-            default there returns the original post alone and silently drops
-            the substance, so a caller reading discussion pages must opt in.
-        include_tables: keep ``<table>`` content. On by default (a data table is
-            usually the answer); a caller that renders its own rows from
-            structured data, or reads pages whose tables are layout, turns it
-            off.
-
-    Returns:
-        The assembled :class:`ExtractedContent`.
-    """
     return await asyncio.to_thread(
         partial(
             _extract_sync,
@@ -267,22 +162,7 @@ async def extract_markdown(
     )
 
 
-# --------------------------------------------------------------------- #
-# Metadata — OG, Twitter, JSON-LD
-# --------------------------------------------------------------------- #
-
-
 def _flatten_jsonld(obj: object, prefix: str, out: dict[str, str]) -> None:
-    """Best-effort flatten of one JSON-LD object into dot-keyed strings.
-
-    Only top-level scalar fields end up in ``out``. Nested objects/arrays are
-    skipped — agents and renderers rarely need deep traversal.
-
-    Args:
-        obj: The candidate JSON-LD object (ignored unless a dict).
-        prefix: The dotted key prefix for emitted fields.
-        out: The accumulator dict, mutated in place.
-    """
     if not isinstance(obj, dict):
         return
     for key, value in obj.items():
@@ -291,17 +171,6 @@ def _flatten_jsonld(obj: object, prefix: str, out: dict[str, str]) -> None:
 
 
 def parse_metadata(html: str) -> dict[str, str]:
-    """Return a flat dot-keyed dict of OG, Twitter, and JSON-LD metadata.
-
-    Missing fields are simply omitted (no ``None`` values). Only the first JSON-LD
-    block is parsed (``jsonld[0].*``). Pure function.
-
-    Args:
-        html: The raw HTML document text.
-
-    Returns:
-        A flat mapping of dotted metadata keys to string values.
-    """
     out: dict[str, str] = {}
     tree = HTMLParser(html)
 

@@ -1,9 +1,3 @@
-"""FakeGit's three-way merge and rebase: the line-level merge git's default strategy gives on small edits.
-
-Edits that touch or overlap conflict unless both sides made the same edit; edits apart merge. difflib aligns
-the lines, so a pathological history can merge differently from git's Myers diff.
-"""
-
 from __future__ import annotations
 
 import difflib
@@ -18,7 +12,7 @@ if TYPE_CHECKING:
 
 __all__ = ["merge_text", "merge_trees", "replay_list"]
 
-_Change = tuple[int, int, list[str]]  # base[i1:i2] becomes the list
+_Change = tuple[int, int, list[str]]
 
 
 def _changes(base: list[str], side: list[str]) -> list[_Change]:
@@ -36,7 +30,6 @@ def _apply(base: list[str], lo: int, hi: int, changes: list[_Change]) -> list[st
 
 
 def merge_text(base: list[str], ours: list[str], theirs: list[str]) -> tuple[list[str], bool]:
-    """Merge two edits of ``base``; the bool is True when a region conflicted (markers are in the text)."""
     tagged = sorted([(c, 0) for c in _changes(base, ours)] + [(c, 1) for c in _changes(base, theirs)], key=lambda t: (t[0][0], t[0][1]))
     out: list[str] = []
     pos = 0
@@ -65,14 +58,13 @@ def merge_text(base: list[str], ours: list[str], theirs: list[str]) -> tuple[lis
 
 
 def _split(data: bytes) -> list[str]:
-    # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+    # lossy-ok: input
     return data.decode("utf-8", "replace").splitlines()
 
 
 def merge_trees(
     repo: RepoState, base: Mapping[str, str], ours: Mapping[str, str], theirs: Mapping[str, str]
 ) -> tuple[dict[str, str], dict[str, bytes]]:
-    """Merge flat trees. Returns the merged blobs per path and the conflicted paths' text (markers in it)."""
     merged: dict[str, str] = {}
     conflicts: dict[str, bytes] = {}
     for path in sorted(set(base) | set(ours) | set(theirs)):
@@ -93,7 +85,6 @@ def merge_trees(
 
 
 def replay_list(repo: RepoState, head: str, onto: str) -> list[CommitObj]:
-    """The commits of ``onto..head`` oldest first, following first parents."""
     stop = ancestors(repo.store, onto)
     chain: list[CommitObj] = []
     sha: str | None = head

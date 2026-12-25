@@ -1,5 +1,3 @@
-"""A plan judges once; after writing the row fixes only the checks that read a written file are judged again (shelf-nbmm.151)."""
-
 from __future__ import annotations
 
 from collections import Counter

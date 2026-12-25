@@ -1,12 +1,3 @@
-"""Publish approved patches in place, verifying touched files are clean against git HEAD first.
-
-Writes never truncate a file to empty: a kill mid-write can leave one file partly new.
-Recover with `git checkout -- <file>`; this verb never commits. Rerun bare `blueprint`
-to see the remaining plan. In-process failures roll back; failed restores name unknown
-files and exit 3. `--no-git-check` is unsafe: original bytes may have no recovery copy.
-Lock/sync/render failures restore originals in reverse write order.
-"""
-
 from __future__ import annotations
 
 import errno
@@ -41,8 +32,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Upgraded:
-    """Published files and the approval that authorized them."""
-
     wrote: tuple[str, ...]
     target: str
     digest: str
@@ -54,14 +43,12 @@ class Upgraded:
 
 @dataclass(frozen=True)
 class UpgradeRefused:
-    """A failure reported by the command boundary."""
-
     error: str
     code: int = 2
 
 
 class UpgradeRecoveryError(ExceptionGroup, BlueprintError):
-    """Publication failed and at least one original could not be restored."""
+    pass
 
 
 @dataclass
@@ -91,7 +78,6 @@ class _UpgradeDestination:
 
     def write(self, data: bytes) -> None:
         self.verify_identity()
-        # The first pwrite can partially mutate: rollback must include even a failed first call.
         self.written = True
         _upgrade_write(self.descriptor, data)
 
@@ -215,11 +201,6 @@ def apply(
     process: upgrade_steps.Process | None = None,
     verify: Verify = upgrade_steps.verify_upgrade,
 ) -> Upgraded:
-    """Publish approved manifests, capture render targets, and roll back in-process failures.
-
-    `verify` judges the repo after the render: the full audit by default; a caller that verifies once after its own last write
-    passes `verification.skipped`.
-    """
     started = time.monotonic()
     if approved_digest != proposal.digest:
         message = "stale migration digest: regenerate and approve the plan"
@@ -241,7 +222,6 @@ def apply(
                 destination.verify(repo)
                 destination.write(patches[destination.filename].encode("utf-8"))
             steps.timings["patch"] = time.monotonic() - patch_started
-            # Refuse unsafe destinations with the same checks as capture before invoking lock/sync; the final set is recaptured after sync.
             steps.capture(upgrade_steps.render_targets(repo))
             steps.execute(process if process is not None else upgrade_steps.run_process, env)
             verify_started = time.monotonic()
@@ -283,7 +263,6 @@ def _upgrade_command(
     try:
         env = _upgrade_environment(env)
         repo, project = locate(repository.expanduser(), env)
-        # Audit findings do not enter the migration digest; only run the migration's read-only discovery.
         audit = Run(Profile("library", (), (), (), None), "", (), ())
         proposal = plan.build(audit, repo=repo, projects=(project,))
         if approved_digest is not None:
@@ -311,7 +290,6 @@ def _upgrade_command(
 
 
 def pending(repository: Path, env: Mapping[str, str]) -> tuple[str, str] | str | None:
-    """The shelf-pin migration the repo still needs: (digest, target tag), why it cannot be read, or None when none is needed."""
     outcome = _upgrade_command(repository, None, no_git_check=False, env=env)
     if isinstance(outcome, UpgradeRefused):
         return outcome.error
@@ -327,7 +305,6 @@ def command(
     env: Mapping[str, str],
     verify: Verify = upgrade_steps.verify_upgrade,
 ) -> int:
-    """CLI edge: print typed success or refusal, preserving the failure cause."""
     outcome = _upgrade_command(repository, approved_digest, no_git_check=no_git_check, env=env, verify=verify)
     if isinstance(outcome, UpgradeRefused):
         sys.stderr.write(f"upgrade: {outcome.error}\n")
@@ -363,13 +340,11 @@ def _upgrade_output(outcome: Upgraded, *, as_json: bool) -> None:
         sys.stdout.write((json.dumps(data) if as_json else message) + "\n")
         sys.stdout.flush()
     except (OSError, ValueError) as error:
-        # Success is already durable: a broken pipe, EIO or closed stdout/stderr never turns it into a failure.
         _upgrade_silence_stdout()
         _upgrade_report_unavailable(error)
 
 
 def _upgrade_silence_stdout() -> None:
-    # Replace the descriptor too: buffered bytes are retried during interpreter shutdown.
     try:
         with Path(os.devnull).open("wb") as sink:
             os.dup2(sink.fileno(), sys.stdout.fileno())

@@ -1,5 +1,3 @@
-"""Workspace membership, source provenance, and decision isolation in discovery."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

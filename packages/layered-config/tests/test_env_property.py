@@ -1,11 +1,3 @@
-"""Property-based tests, additive on top of test_env.py.
-
-See docs/runbooks/property-based-testing.md for the convention this follows and why.
-Covers the two invariant-bearing functions: ${VAR} interpolation (including a
-security-relevant property no example test names — no recursive re-expansion) and
-the secret-stripping YAML source's core guarantee (an excluded field never leaks).
-"""
-
 from __future__ import annotations
 
 import string
@@ -23,13 +15,9 @@ _VAR_NAME = st.text(alphabet=string.ascii_uppercase + "_", min_size=1, max_size=
 _PLAIN_TEXT = st.text(alphabet=string.printable, max_size=40)
 
 
-# ── resolve_env_refs ────────────────────────────────────────────────────────
-
-
 @given(name=_VAR_NAME, value=_PLAIN_TEXT)
 @settings(max_examples=200)
 def test_property_set_var_never_survives_literally(name: str, value: str) -> None:
-    """Invariant: a ${VAR} reference for a var that IS set is always fully expanded."""
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv(name, value)
         out = resolve_env_refs(f"prefix-${{{name}}}-suffix")
@@ -40,7 +28,6 @@ def test_property_set_var_never_survives_literally(name: str, value: str) -> Non
 @given(name=_VAR_NAME)
 @settings(max_examples=200)
 def test_property_unset_var_left_literal(name: str) -> None:
-    """Invariant: a ${VAR} reference for a var that is NOT set is left verbatim."""
     with pytest.MonkeyPatch.context() as mp:
         mp.delenv(name, raising=False)
         template = f"prefix-${{{name}}}-suffix"
@@ -50,7 +37,6 @@ def test_property_unset_var_left_literal(name: str) -> None:
 @given(text=_PLAIN_TEXT)
 @settings(max_examples=200)
 def test_property_no_refs_is_identity(text: str) -> None:
-    """Invariant: a string with no ${...} pattern passes through unchanged."""
     from layered_config.env import _ENV_REF_RE  # noqa: PLC0415
 
     if not _ENV_REF_RE.search(text):
@@ -60,11 +46,6 @@ def test_property_no_refs_is_identity(text: str) -> None:
 @given(name=_VAR_NAME, inner=_VAR_NAME)
 @settings(max_examples=200)
 def test_property_no_recursive_expansion(name: str, inner: str) -> None:
-    """Security-relevant invariant, undocumented in the docstring: if VAR's own value
-    contains another ${OTHER} reference, that inner reference is NOT recursively
-    expanded — resolve_env_refs is single-pass. An attacker-influenced env value
-    should not be able to chain-expand a second variable.
-    """
     if name == inner:
         return
     with pytest.MonkeyPatch.context() as mp:
@@ -73,9 +54,6 @@ def test_property_no_recursive_expansion(name: str, inner: str) -> None:
         out = resolve_env_refs(f"${{{name}}}")
     assert out == f"${{{inner}}}"
     assert "leaked" not in out
-
-
-# ── SecretStrippingYamlSource ───────────────────────────────────────────────
 
 
 _FIELD_NAME = st.text(alphabet=string.ascii_lowercase, min_size=1, max_size=8)
@@ -88,10 +66,6 @@ _FIELD_VALUE = st.text(alphabet=string.ascii_letters + string.digits, min_size=0
 )
 @settings(max_examples=100, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_property_excluded_fields_never_leak(fields: dict[str, str], exclude_fraction: float) -> None:
-    """The core security invariant: no excluded (secret) field name ever appears
-    in the dict SecretStrippingYamlSource returns, regardless of which subset of
-    fields is excluded — and every kept field survives with its original value.
-    """
     keys = list(fields)
     cut = int(len(keys) * exclude_fraction)
     excluded = set(keys[:cut])

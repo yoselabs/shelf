@@ -1,5 +1,3 @@
-"""Public behaviour of Allowlist against git-porcelain's in-memory repository."""
-
 from __future__ import annotations
 
 import json
@@ -82,19 +80,18 @@ def test_a_list_edited_on_a_branch_or_in_the_working_tree_is_ignored(tmp_path: P
     world.wt.checkout_new("feature", "origin/main")
     world.wt.write_file(PATH, _doc("denis", "stranger"))
     world.wt.record("add myself", paths="all")
-    world.wt.write_file(PATH, _doc("denis", "stranger", "other"))  # uncommitted too
+    world.wt.write_file(PATH, _doc("denis", "stranger", "other"))
     assert isinstance(world.allowlist().check("stranger"), Refused)
-    # the same file at the branch ref does list them: only the ref the caller names decides
     assert isinstance(Allowlist(world.repo, "feature", PATH).check("stranger"), Allowed)
 
 
 def test_each_check_reads_the_tip_again(tmp_path: Path) -> None:
     world = World(tmp_path, {PATH: _doc("denis")})
     gate = world.allowlist()
-    assert isinstance(gate.check("newcomer"), Refused)  # at intake
+    assert isinstance(gate.check("newcomer"), Refused)
     world.remote.advance("main", {PATH: _doc("denis", "newcomer")})
     world.repo.sync()
-    assert gate.check("newcomer") == Allowed("newcomer")  # at start: the tip moved, the answer moved with it
+    assert gate.check("newcomer") == Allowed("newcomer")
     world.remote.advance("main", {PATH: _doc("denis")})
     world.repo.sync()
-    assert isinstance(gate.check("newcomer"), Refused)  # removal also takes effect
+    assert isinstance(gate.check("newcomer"), Refused)

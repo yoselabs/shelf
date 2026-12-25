@@ -1,5 +1,3 @@
-"""``python -m any_lease run NAME LIMIT LABEL -- command...``: hold one unit of NAME for the lifetime of a command."""
-
 from __future__ import annotations
 
 import argparse
@@ -12,7 +10,7 @@ from pathlib import Path
 
 from any_lease.leases import Leases, Waiting
 
-_HELD_ENV = "ANY_LEASE_HELD"  # names held by an ancestor wrapper, colon-separated: a nested run of the same name just runs
+_HELD_ENV = "ANY_LEASE_HELD"
 _ROOT_ENV = "ANY_LEASE_ROOT"
 _FORWARDED = (signal.SIGINT, signal.SIGTERM)
 
@@ -58,7 +56,6 @@ def _say(text: str) -> None:
 
 
 def _run(command: list[str], held: list[str]) -> int:
-    """Run ``command``, handing it SIGINT and SIGTERM, and return its exit code (128+n when a signal ended it)."""
     child: subprocess.Popen[bytes] | None = None
     pending: list[int] = []
 
@@ -70,15 +67,14 @@ def _run(command: list[str], held: list[str]) -> int:
 
     previous = {sig: signal.signal(sig, forward) for sig in _FORWARDED}
     try:
-        # exec keeps the signal mask: a wrapper started with SIGINT/SIGTERM blocked would hand its child a command that ignores both.
         child = subprocess.Popen(
             command,
-            env={**os.environ, _HELD_ENV: ":".join(held)},  # a lock is transparent: the command sees all the caller set
+            env={**os.environ, _HELD_ENV: ":".join(held)},
             preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_SETMASK, []),  # noqa: PLW1509
         )
         for signum in pending:
             child.send_signal(signum)
-        while True:  # short slices, so a Python signal handler always gets to run
+        while True:
             try:
                 code = child.wait(timeout=0.1)
             except subprocess.TimeoutExpired:

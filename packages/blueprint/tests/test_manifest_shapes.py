@@ -1,5 +1,3 @@
-"""The plugin manifests and stack profiles blueprint ships each hold one declared shape; a wrong type at any declared key is refused."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

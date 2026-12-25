@@ -1,15 +1,3 @@
-"""A test names no host layout: no executable at a fixed system path, no PATH made only of system directories.
-
-`/usr/bin/bash`, `/bin/true` and `PATH=/usr/bin:/bin` hold on a Mac and fail on a host that keeps its tools elsewhere (NixOS, a Nix
-profile, Homebrew on another prefix); the failure showed only on the second host (2026-12-04: three tests red on Linux, three more
-passing by luck). Resolve a tool with `shutil.which`, link the ones a child needs into a folder of the test's own, or run
-`sys.executable`. `/bin/sh` and `/usr/bin/env` are the two paths POSIX and every host here guarantee, so they are not seen.
-Every string is matched: an executable anywhere in an argv or a call, a `#!` line naming a shell other than sh, a `PATH` value naming a
-system directory, and a PATH joined from system directories only, a command line whose program is one.
-Each row is a file that still names one, with the reason it is safe: a path that is only a name in an assertion or fake, never run.
-A new one never joins; a file that names fewer shrinks its row; a file that names none loses it.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -39,13 +27,12 @@ def _strings(node: ast.AST) -> Iterator[str]:
 
 
 def _is_path_pair(key: ast.AST | None, value: ast.AST) -> bool:
-    """`"PATH": <value>` (a dict, a subscript store, a setenv call) whose value names a system directory."""
     return isinstance(key, ast.Constant) and key.value == "PATH" and any(_SYSTEM_PATH.search(text) for text in _strings(value))
 
 
 def _host_paths(source: Source) -> Iterator[Hit]:
     seen: set[int] = set()
-    docstrings = {id(n.value) for n in ast.walk(source.tree) if isinstance(n, ast.Expr)}  # a bare string statement is prose, never run
+    docstrings = {id(n.value) for n in ast.walk(source.tree) if isinstance(n, ast.Expr)}
     for walked in ast.walk(source.tree):
         node, found = walked, False
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
@@ -58,20 +45,18 @@ def _host_paths(source: Source) -> Iterator[Hit]:
             )
         elif isinstance(node, ast.Dict):
             bad = [v for k, v in zip(node.keys, node.values, strict=True) if _is_path_pair(k, v)]
-            found, node = bool(bad), (bad[0] if bad else node)  # the line of the value, where the constant is
+            found, node = bool(bad), (bad[0] if bad else node)
         elif isinstance(node, ast.Assign):
             found = any(isinstance(t, ast.Subscript) and _is_path_pair(t.slice, node.value) for t in node.targets)
         elif isinstance(node, ast.Call):
             joined = isinstance(node.func, ast.Attribute) and node.func.attr == "join" and node.args
             parts = node.args[0] if joined else None
-            found = (  # os.pathsep.join(["/usr/bin", "/bin"]): a PATH built only of system directories
+            found = (
                 isinstance(parts, ast.List | ast.Tuple)
                 and bool(parts.elts)
                 and all(isinstance(e, ast.Constant) and isinstance(e.value, str) and _SYSTEM_DIR.match(e.value) for e in parts.elts)
             ) or (len(node.args) >= 2 and _is_path_pair(node.args[0], node.args[1]))
-        if (
-            found and isinstance(node, ast.expr | ast.stmt) and (line := node.lineno) not in seen
-        ):  # one hit per line, whichever probe saw it
+        if found and isinstance(node, ast.expr | ast.stmt) and (line := node.lineno) not in seen:
             seen.add(line)
             yield source.rel, line
 

@@ -1,16 +1,3 @@
-"""The three edits a renamed shelf package needs in a manifest, and what makes each one the map's own (shelf-nbmm.196).
-
-`shelf_sources.toml` `[renamed]` derives every byte of them, so a proposal is approvable exactly when it is that derivation:
-
-| edit | selector | before -> after |
-|---|---|---|
-| source key | `tool.uv.sources.<old>` | `<old>` -> `<new>` |
-| dependency string | `project.dependencies[3]` (any requirement array) | `<old>[extra]>=1` -> `<new>[extra]>=1`: the name alone |
-| source subdirectory | `tool.uv.sources.<old>.subdirectory` | `packages/<old>` -> `packages/<new>` |
-
-Anything else (another name, another folder, another byte of a requirement) is not the map's and stays refused.
-"""
-
 from __future__ import annotations
 
 import re
@@ -32,7 +19,6 @@ def _new_name(old: str) -> str | None:
 
 
 def kind(entry: Entry) -> str | None:
-    """`key`, `requirement` or `subdirectory` when `entry` is exactly that rename edit of the map; None otherwise."""
     if entry.kind != "dependency" or entry.before is None or entry.after is None:
         return None
     selector = entry.selector
@@ -49,7 +35,6 @@ def kind(entry: Entry) -> str | None:
 
 
 def old_package(entry: Entry) -> str | None:
-    """The canonical name of the package a rename edit moves off, or None when `entry` is not one."""
     found = kind(entry)
     if found is None:
         return None

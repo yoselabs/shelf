@@ -1,5 +1,3 @@
-"""lint_path reports a directory's files in sorted order, whatever order the file system lists them."""
-
 from pathlib import Path
 
 import pytest

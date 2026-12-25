@@ -1,9 +1,3 @@
-"""Read-only shelf migration preflight using the running target release's policy maps.
-
-Only pyproject.toml [tool.uv.sources] and its dependency declarations are read.
-Traversal includes tests/testdata fixtures; hidden, generated and environment directories are skipped, with a depth cap of 32.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -51,7 +45,6 @@ def _unusable_manifest(repo: Path, path: Path, ref: Reference, owner: str, known
                 reason = f"{reason}; {ref.file} too large: cannot rule out shelf use (limit {shelf_manifest_scan.MAX_MANIFEST_BYTES} bytes)"
                 entry = ref.entry(None, reason, blocked=True, decision=True)
                 return Manifest(ref.project, owner, (), (entry,), frozenset())
-        # A dangling symlink has no bytes and therefore no shelf signal to block on.
     except (OSError, RuntimeError) as exc:
         reason = f"{reason}; cannot inspect raw manifest bytes: {exc}"
         entry = ref.entry(None, f"{reason}; shelf use cannot be ruled out", blocked=True, decision=True)
@@ -265,19 +258,11 @@ def _block_decisions(entries: list[Entry]) -> tuple[Entry, ...]:
 
 @dataclass(frozen=True)
 class Discovery:
-    """Proposals plus the exact file bytes and identities parsed to produce them."""
-
     entries: tuple[Entry, ...]
     snapshots: tuple[migration_snapshot.Snapshot, ...]
 
 
 def discover_snapshot(repo_root: Path, target_tag: str, versions: dict[str, str] | None = None) -> Discovery:
-    """Discover shelf edits and blockers without writes, processes or network access.
-
-    Run this from the reviewed target engine: its bundled rename/removal maps are authoritative.
-    `target_tag` labels the proposed snapshot; this function never fetches policy from another release.
-    `versions` is what that snapshot carries (package -> version); None reads this engine's own release inventory.
-    """
     carried = shelf_snapshot.packaged_versions() if versions is None else versions
     removed = {canonical_name(name) for name in shelf_sources.removed()}
     policy_names = {canonical_name(name) for pair in shelf_sources.renamed().items() for name in pair} | removed
@@ -288,8 +273,6 @@ def discover_snapshot(repo_root: Path, target_tag: str, versions: dict[str, str]
         {"."} | {manifest.owner for manifest in manifests} | {manifest.project for manifest in manifests if manifest.workspace_root}
     )
     manifests = _scope_manifests(manifests, boundaries, policy_names)
-    # Walk errors still use raw lock boundaries: a member's leftover uv.lock can retain its own decision ID.
-    # Assigning these to the workspace requires scoping cutoff subtrees, including exclusions and nonmembers.
     entries = [replace(entry, decision_id=f"{_owner(entry.project, boundaries)}/shelf-snapshot") for entry in enumeration_errors]
     tags: dict[str, set[str | None]] = {}
     source_names: dict[str, set[str]] = {}
@@ -312,5 +295,4 @@ def discover_snapshot(repo_root: Path, target_tag: str, versions: dict[str, str]
 
 
 def discover(repo_root: Path, target_tag: str, versions: dict[str, str] | None = None) -> tuple[Entry, ...]:
-    """Discover proposals; callers needing approval identity use discover_snapshot."""
     return discover_snapshot(repo_root, target_tag, versions).entries

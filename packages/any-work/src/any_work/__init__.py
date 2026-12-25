@@ -1,5 +1,3 @@
-"""A work table for a long job over many keys; see the README for the contract."""
-
 from any_work.drain import drain
 from any_work.model import (
     AlreadyFinal,

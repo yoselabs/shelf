@@ -1,5 +1,3 @@
-"""Gate command: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 from blueprint import gate_graph
@@ -17,13 +15,11 @@ from blueprint.model import (
 
 
 def _stack_profiles(ctx: Context) -> list[StackProfile]:
-    """The profile of each detected stack, in detection order (a stack without one is left out)."""
     profiles = load_profiles()
     return [p for s in ctx.profile.stacks if (p := profile_for(s, profiles))]
 
 
 def one_command(ctx: Context) -> Finding:
-    """The justfile has a `check` recipe and `just --dry-run check` resolves."""
     onboard = next((p.onboard for p in _stack_profiles(ctx) if p.onboard), "")
     generic = "add a justfile whose `check` recipe runs every linter and the tests"
     if not ctx.profile.stacks:
@@ -47,7 +43,6 @@ def one_command(ctx: Context) -> Finding:
         return not_checked("`just` is not installed or timed out")
     if dry.returncode != 0:
         lines = (dry.stderr.strip() or dry.stdout.strip()).splitlines() or ["no output"]
-        # just prints "error: <what>" first and a source excerpt after it.
         complaint = next((line for line in lines if line.startswith("error")), lines[-1])
         return failing(f"`{shown}` fails: {complaint}", "add or fix the recipe the gate names")
     return passing(f"`{shown}` resolves")
@@ -58,7 +53,6 @@ _PORT = "port each target to a recipe (same names; loops go in shebang recipes; 
 
 
 def _migration(ctx: Context) -> str:
-    """Pin just where the repo already pins things: the pyproject's dev group for Python, mise.toml for every other stack."""
     runner = next(((p.runner_pin, p.runner_run) for p in _stack_profiles(ctx) if p.runner_pin), None)
     if runner:
         pin, run_it = runner
@@ -71,7 +65,6 @@ def _migration(ctx: Context) -> str:
 
 
 def runner(ctx: Context) -> Finding:
-    """One runner for every repo, so blueprint reads the gate graph from one JSON dump (ADR 0023)."""
     if gate_graph.has_makefile_only(ctx):
         return failing("the gate is a Makefile; the shelf's runner is just (a justfile)", _migration(ctx))
     if gate_graph.load(ctx) is None:

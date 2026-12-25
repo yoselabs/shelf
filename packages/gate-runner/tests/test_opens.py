@@ -1,5 +1,3 @@
-"""`gate-runner steps --opens`: each step's Python file opens and process starts, counted by an audit hook, the busiest step first."""
-
 from __future__ import annotations
 
 import os
@@ -42,9 +40,9 @@ def test_the_report_names_the_busiest_step_first_with_its_opens_and_spawns(fake:
     assert report[0].startswith("gate opens: busy ")
     busy = int(report[0].split()[3])
     quiet = int(report[1].split()[3])
-    assert busy >= quiet + 20  # twenty opens of its own, on top of the interpreter's imports
-    assert "1 spawns" in report[0]  # the one child it started
-    assert "2 python procs" in report[0]  # itself and the child
+    assert busy >= quiet + 20
+    assert "1 spawns" in report[0]
+    assert "2 python procs" in report[0]
     assert "not counted" in done.stderr
 
 

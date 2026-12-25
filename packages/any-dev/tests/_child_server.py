@@ -1,8 +1,3 @@
-"""A stdlib child that is handed a listening socket: `_child_server.py MODE FD`.
-
-`serve` answers every GET with `holder-ok` on that descriptor; `fds` prints the open descriptors from 3 up and exits.
-"""
-
 import http.server
 import os
 import socket

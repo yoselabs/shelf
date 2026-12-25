@@ -1,5 +1,3 @@
-"""Parakeet TDT on MLX (the parakeet-mlx package), in this process, chunked and cache-capped."""
-
 from __future__ import annotations
 
 import threading
@@ -32,26 +30,16 @@ class ParakeetResult(Protocol):
 
 
 class ParakeetModel(Protocol):
-    """The slice of a parakeet_mlx model used here."""
-
     def transcribe(self, path: str, *, chunk_duration: float, overlap_duration: float) -> ParakeetResult: ...
 
 
 def _load(model: str) -> ParakeetModel:
-    from parakeet_mlx import from_pretrained  # noqa: PLC0415  the engine is optional
+    from parakeet_mlx import from_pretrained  # noqa: PLC0415
 
     return from_pretrained(model)
 
 
 class ParakeetMlx:
-    """Unchunked, an 8.7 minute file peaked at 14.5 GB; chunking at 120 s with 15 s overlap holds about 3.3 GB.
-
-    One model, one call at a time: MLX thread safety is unverified and the peak counter is process-wide, so concurrent
-    calls would cross their figures. Its memory guard is after the fact (the peak is read when the call returns) and
-    reads MLX's figure, which at 57 minutes was 3.44 GB while the process footprint was 4.09 GB. For a live guard run
-    the FluidAudio engine, which is a child process.
-    """
-
     def __init__(
         self,
         model: str = MODEL,
@@ -78,7 +66,7 @@ class ParakeetMlx:
             self._memory = self._memory_factory()
             self._memory.cap(CACHE_MB)
             self._model = self._loader(self._model_id)
-        assert self._memory is not None  # noqa: S101  set with the model
+        assert self._memory is not None  # noqa: S101
         self._memory.reset_peak()
         started = time.monotonic()
         result = self._model.transcribe(str(audio), chunk_duration=self._chunk, overlap_duration=self._overlap)

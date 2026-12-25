@@ -1,5 +1,3 @@
-"""The outcome ladder, replayed on 488 rows of evidence taken from real runs (fixtures/), then its order."""
-
 import json
 from pathlib import Path
 

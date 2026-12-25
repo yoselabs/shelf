@@ -1,5 +1,3 @@
-"""Detection reports facts and evidence with where they were read (ADR 0026); it does not yet act on them."""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +30,6 @@ def test_console_scripts_are_a_cli_fact(repo: Repo) -> None:
 
 
 def test_a_workflow_is_never_read_for_facts(repo: Repo) -> None:
-    # No repository has CI (ADR 0027): a leftover workflow is gate.no-ci's finding, not a source of traits.
     repo.write(
         ".github/workflows/img.yml",
         "on:\n  schedule:\n    - cron: '0 7 * * 3'\njobs:\n  b:\n    steps:\n"

@@ -1,5 +1,3 @@
-"""`layout.exceptions-confirmed` (ADR 0042): a waiver or override counts as the owner's only when it records their yes."""
-
 from __future__ import annotations
 
 from datetime import date

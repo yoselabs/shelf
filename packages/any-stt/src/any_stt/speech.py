@@ -1,5 +1,3 @@
-"""The front door: give a path, get a Transcript. Concurrency is a counted pool of slots shared by the whole machine."""
-
 from __future__ import annotations
 
 import asyncio
@@ -19,24 +17,19 @@ if TYPE_CHECKING:
     from any_stt.pipeline import Pipeline
 
 
-_GB_PER_CALL = 12  # one model call per 12 GB of memory leaves room for the apps the machine also runs
-MAX_SLOTS = 4  # no pool is sized above this, whatever the memory
-TOTAL_POOL = "any-stt-total"  # the pool every model call takes one unit of, any-tts included
+_GB_PER_CALL = 12
+MAX_SLOTS = 4
+TOTAL_POOL = "any-stt-total"
 
 
 @dataclass(frozen=True, slots=True)
 class Slots:
-    """How many model calls of each kind run at once on this machine, across every process."""
-
     transcribe: int
     diarize: int
     total: int
-    """The shared bottleneck: every model call, of any kind, also takes one of these. Set it below
-    transcribe + diarize when the machine cannot carry all of them at once."""
 
     @classmethod
     def auto(cls, *, ram_bytes: int | None = None) -> Slots:
-        """Sized from the machine: one call per 12 GB of memory, at most 4 together, half as many diarizations."""
         ram = ram_bytes if ram_bytes is not None else os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
         total = min(MAX_SLOTS, max(1, ram // (_GB_PER_CALL * 2**30)))
         return cls(transcribe=total, diarize=max(1, total // 2), total=total)
@@ -47,7 +40,6 @@ def default_out(audio: Path) -> Path:
 
 
 async def _acquire_claim(target: Path) -> ProcessLock:
-    """Take the claim on `target`. A waiter cancelled mid-wait still gets the thread's lock released once it lands."""
     acquiring = asyncio.ensure_future(asyncio.to_thread(ProcessLock.acquire_exclusive, claim_path(target), timeout=None))
     try:
         return await asyncio.shield(acquiring)
@@ -60,7 +52,7 @@ def claim_path(out: Path) -> Path:
     return out.with_name(out.name + ".claim")
 
 
-MAX_DIARIZER_TRIES = 3  # a transient diarizer failure is retried; a permanent one stops here and leaves speaker None
+MAX_DIARIZER_TRIES = 3
 
 
 async def is_current(out: Path, pipeline: Pipeline, audio: Path) -> bool:
@@ -83,8 +75,6 @@ def _tries_left(transcript: Transcript) -> bool:
 
 
 class Speech:
-    """`Speech(pipeline, leases_root).transcribe(path)`: waits for a free slot, runs, optionally stores."""
-
     def __init__(self, pipeline: Pipeline, leases_root: Path, slots: Slots) -> None:
         self._leases = Leases(leases_root)
         self.slots = slots
@@ -106,14 +96,9 @@ class Speech:
         return self._leases.acquire_all(wants, label=f"any-stt {kind}")
 
     async def run(self, audio: Path) -> Transcript:
-        """The transcript of `audio` as a value, nothing stored."""
         return await self.pipeline.run(audio)
 
     async def transcribe(self, audio: Path, out: Path | None = None) -> Transcript:
-        """The transcript of `audio`, stored in one file (default: beside the audio, `<stem>.stt.json`).
-
-        A current file there is returned as is. Two callers for the same file run it once: the second waits, then finds it done.
-        """
         target = out if out is not None else default_out(audio)
         lock = await _acquire_claim(target)
         try:
@@ -122,7 +107,6 @@ class Speech:
             lock.release()
 
     async def fulfil(self, audio: Path, out: Path) -> Transcript:
-        """As `transcribe(audio, out)` for a caller that already holds the claim on `out`."""
         if await is_current(out, self.pipeline, audio):
             return await asyncio.to_thread(Transcript.load, out)
         transcript = self._counted(await self.pipeline.run(audio), await self._tries_so_far(out, audio))

@@ -1,5 +1,3 @@
-"""The package imports no consumer app and needs only the standard library plus atomic_io, content_digest and process_lock."""
-
 from __future__ import annotations
 
 import ast

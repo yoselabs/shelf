@@ -1,5 +1,3 @@
-"""OpenAI: `codex exec` and the API behind it."""
-
 from any_agent.vendors import Vendor
 
 VENDOR = Vendor(

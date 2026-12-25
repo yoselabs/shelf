@@ -1,19 +1,3 @@
-"""The commit hook, one process: `blueprint gate hook`.
-
-Five hooks each started `uv run` (secret scan, guard, preset drift, ruff check, ruff format): five interpreter starts a commit, on a
-machine where every file open is slow. One entry runs the same checks over the staged files, in order, and returns the worst exit code.
-Every check still runs after one fails, so a commit shows everything to fix at once.
-
-| check | judges | when |
-|---|---|---|
-| secret scan | the index | always |
-| guard | the staged pyproject.toml | always (a clean pass when none is staged) |
-| preset drift | the repo's lint config | only when pyproject.toml is staged |
-| ruff check, ruff format --check | the staged Python files of `blueprint.code_files` | when one is staged |
-
-A git failure reading the index fails the hook (exit 2): a hook that cannot see the staged files must not pass.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -31,7 +15,6 @@ _RUFF_TIMEOUT = 600
 
 
 def _staged(repo: Path) -> list[str]:
-    """Paths added, copied, modified or renamed in the index (never a deleted one); raises `_GitFailedError`."""
     done = subprocess.run(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
         cwd=repo,
@@ -76,7 +59,6 @@ def _run_ruff(folder: Path, files: list[str]) -> int:
 
 
 def run(repo: Path) -> int:
-    """The worst exit code of the checks the staged files call for."""
     try:
         staged = _staged(repo)
     except (secret_scan.ScanError, OSError, subprocess.SubprocessError) as error:
@@ -87,7 +69,6 @@ def run(repo: Path) -> int:
     base = folder.relative_to(repo).as_posix()
     if ("pyproject.toml" if base == "." else f"{base}/pyproject.toml") in staged:
         codes.append(preset.check(repo))
-    # The staged files among those the lint step reads, run where it runs, so both read the same config.
     every = set(gate_py.code(folder, code_files.PYTHON) or [])
     if python := [p for p in (posixpath.relpath(s, base) for s in staged) if p in every]:
         codes.append(_run_ruff(folder, python))

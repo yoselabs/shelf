@@ -1,5 +1,3 @@
-"""ADR 0018: the pin decides the checkpoints; a dated waiver in the repo is the only way to wait."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -81,7 +79,7 @@ def test_a_waiver_without_a_reason_fails(repo: Repo, red_check: None, reason: st
 
 
 def test_a_waiver_more_than_ninety_days_out_fails(repo: Repo, red_check: None) -> None:
-    _waive(repo, 'reason = "r"\nuntil = "2027-03-02"')  # 91 days
+    _waive(repo, 'reason = "r"\nuntil = "2027-03-02"')
     result = _scratch(repo)
     assert result.rows[0].verdict is Verdict.FAILING
     assert any("90 days" in p for p in result.problems)
@@ -143,7 +141,7 @@ def test_a_waiver_without_since_fails(repo: Repo, red_check: None) -> None:
 
 
 def test_a_renewal_cannot_stretch_past_ninety_days_from_since(repo: Repo, red_check: None) -> None:
-    _waive(repo, 'reason = "r"\nsince = "2026-10-01"\nuntil = "2027-01-15"')  # 106 days from since, 45 from today
+    _waive(repo, 'reason = "r"\nsince = "2026-10-01"\nuntil = "2027-01-15"')
     result = _scratch(repo)
     assert result.rows[0].verdict is Verdict.FAILING
     assert any("since" in p and "90" in p for p in result.problems)

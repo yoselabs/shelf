@@ -1,5 +1,3 @@
-"""The git rows: default branch, remote, branches ahead, git config, and the same read from a linked worktree."""
-
 from __future__ import annotations
 
 import subprocess
@@ -18,7 +16,6 @@ from packages.blueprint.tests.gate_support import verdict_of
 
 
 def _remote_branch(repo: Repo, name: str, files: dict[str, str]) -> None:
-    """A remote-tracking `origin/<name>` one commit ahead of main holding `files`; main keeps `origin/main` at its tip."""
     repo.write("README", name)
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "main")
@@ -117,7 +114,6 @@ def test_a_clean_git_config_passes(repo: Repo) -> None:
 
 
 def test_a_stray_core_worktree_in_the_clone_config_fails_with_the_unset_command(repo: Repo, tmp_path: Path) -> None:
-    # A leaked GIT_WORK_TREE once wrote core.worktree: git then ran against another tree (seen on consumers).
     repo.git("config", "--local", "core.worktree", str(tmp_path))
     verdict, evidence, fix = _git_config_row(repo)
     assert verdict is Verdict.FAILING
@@ -137,7 +133,6 @@ def test_core_bare_true_in_a_non_bare_clone_fails_with_the_fix(repo: Repo) -> No
 def test_git_timeout_reports_command_and_checkpoint(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, configured: str | None, expected: float
 ) -> None:
-    """A loaded machine is not a missing repository."""
     repo.env.pop("BLUEPRINT_TIMEOUT", None)
     if configured is not None:
         repo.env["BLUEPRINT_TIMEOUT"] = configured
@@ -145,7 +140,6 @@ def test_git_timeout_reports_command_and_checkpoint(
     cmd = "git"
 
     def slow_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
-        # Detection runs its own git calls before the caller's env is attached; the row under test is `git remote`.
         argv = cast("list[str]", args[0]) if args else []
         if argv and argv[-1] == "remote":
             assert kwargs["timeout"] == expected
@@ -171,7 +165,6 @@ def test_non_repository_reports_missing_repository(tmp_path: Path) -> None:
 
 
 def test_a_linked_worktree_on_a_feature_branch_reads_the_default_branch_from_the_main_checkout(repo: Repo, tmp_path: Path) -> None:
-    """2026-12-15: the audit said `the default branch is blueprint-adopt` and proposed renaming the feature branch."""
     repo.write("a", "x")
     repo.commit()
     repo.git("branch", "-m", "main", "master")

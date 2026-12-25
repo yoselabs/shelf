@@ -1,10 +1,3 @@
-"""git_porcelain — git LFS: configure a repo, find the paths LFS owns, move objects before
-the refs that need them.
-
-Real temp repos and a real bare remote (git-lfs speaks to a local path remote through its
-standalone transfer agent); no subprocess mocking.
-"""
-
 from __future__ import annotations
 
 import os
@@ -29,7 +22,6 @@ PNG = bytes(range(256)) * 40
 
 
 def _isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No global or system config: a filter can only come from the repo's own config."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -66,7 +58,6 @@ def _with_remote(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _clone(tmp_path: Path, remote: Path, name: str) -> Path:
-    """A clone made with LFS configured (as the server configures it on start)."""
     target = tmp_path / name
     _git(tmp_path, "clone", "-q", "--no-checkout", str(remote), str(target))
     git.lfs_setup(target, ambient=dict(os.environ))
@@ -128,10 +119,10 @@ def test_checkout_after_fetch_replaces_pointer_files_with_their_bytes(tmp_path: 
     _isolate(tmp_path, monkeypatch)
     _, remote = _with_remote(tmp_path)
     plain = tmp_path / "plain"
-    _git(tmp_path, "clone", "-q", str(remote), str(plain))  # no filter: pointers on disk
+    _git(tmp_path, "clone", "-q", str(remote), str(plain))
     assert (plain / "scan.png").read_bytes().startswith(b"version https://git-lfs")
 
-    git.lfs_setup(plain, ambient=dict(os.environ))  # touches no working-tree file
+    git.lfs_setup(plain, ambient=dict(os.environ))
     assert (plain / "scan.png").read_bytes().startswith(b"version https://git-lfs")
     git.lfs_fetch(plain, "origin", "main", ambient=dict(os.environ))
     git.lfs_checkout(plain, ambient=dict(os.environ))
@@ -195,7 +186,6 @@ def test_lfs_fetch_of_a_missing_object_raises_remote_error(tmp_path: Path, monke
 
 
 def test_lfs_calls_pass_config_to_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``config`` reaches git-lfs through ``-c``: an ``lfs.url`` pointing nowhere breaks both calls."""
     _isolate(tmp_path, monkeypatch)
     repo, remote = _with_remote(tmp_path)
     other = _clone(tmp_path, remote, "other")
@@ -204,7 +194,7 @@ def test_lfs_calls_pass_config_to_git(tmp_path: Path, monkeypatch: pytest.Monkey
 
     with pytest.raises(RemoteError):
         git.lfs_push(other, "origin", "main", config=nowhere, ambient=dict(os.environ))
-    git.lfs_push(other, "origin", "main", ambient=dict(os.environ))  # without config, the same call works
+    git.lfs_push(other, "origin", "main", ambient=dict(os.environ))
     _git(other, "push", "-q", "origin", "main")
     git.fetch(repo, "origin", ambient=dict(os.environ))
     with pytest.raises(RemoteError):

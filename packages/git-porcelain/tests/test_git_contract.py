@@ -1,11 +1,3 @@
-"""The Repo/Worktree contract, stated once and run against RealRepo (temp repos) and FakeRepo (memory).
-
-Every scenario in ``features/git_contract.feature`` runs twice: the same steps, the same expected values. A
-behaviour FakeRepo has is one the git binary showed, so the fake cannot drift. A scenario tagged ``real_only`` names
-a fidelity gap of the fake (conftest.py leaves it out of the fake run). This suite and ``git_real_cache.feature`` are
-the only tests that touch real git for this API.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -50,7 +42,6 @@ _FILE = re.compile(r'("[^"]+"|\S+?)="((?:[^"\\]|\\.)*)"')
 _PATH_ARGS = {"add_worktree", "discard_worktree", "drop_worktree", "release_branch", "worktree_state"}
 
 
-# -- the two ways to arrange a repository -----------------------------------------------------------------
 class Rig(Protocol):
     root: Path
     identity: Identity | None
@@ -76,8 +67,6 @@ class Rig(Protocol):
 
 
 class RealRig:
-    """Real git, in folders under ``root``; the hermetic env is the caller's."""
-
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.root = root.resolve()
         self.monkeypatch = monkeypatch
@@ -88,7 +77,6 @@ class RealRig:
         self._advances = 0
 
     def sleep(self, seconds: float) -> None:
-        """RealRepo's sleep between fetch tries: the competing process 'finishes' and lets go of its lock."""
         self.rests.append(seconds)
         for lock in self.locks:
             lock.unlink(missing_ok=True)
@@ -99,7 +87,6 @@ class RealRig:
         return repo.worktree(path)
 
     def env_changed(self) -> None:
-        """The test changed the process environment after the repos were made: hand them the new one, as their caller's edge would."""
         for repo in self.repos:
             repo._ambient = real_env.base(dict(os.environ))
             repo._git = _find_git(repo._ambient)
@@ -134,7 +121,7 @@ class RealRig:
     def make_origin(self, name: str) -> str:
         path = self.root / f"{name}.git"
         run(self.root, "init", "-q", "--bare", "-b", "main", str(path))
-        run(path, "config", "receive.denyDeleteCurrent", "ignore")  # the contract deletes main on a bare origin; the fake allows it
+        run(path, "config", "receive.denyDeleteCurrent", "ignore")
         return str(path)
 
     def add_remote(self, wt: Worktree, name: str, url: str) -> None:
@@ -176,7 +163,6 @@ class RealRig:
         return path
 
     def hook(self, wt: Worktree, kind: str, mode: str) -> None:
-        # the hermetic env runs with core.hooksPath=/dev/null at command-line scope: hooks only run without it
         config = {k: v for k, v in QUIET.items() if k != "core.hooksPath"}
         apply_hermetic_env(self.monkeypatch, identity=_ME, config=config, home=self.root / "home")
         self.env_changed()
@@ -197,8 +183,6 @@ class RealRig:
 
 
 class FakeRig:
-    """FakeRepo in memory; ``root`` is only a name space for paths."""
-
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.identity: Identity | None = None
@@ -297,7 +281,6 @@ class World:
 
 @pytest.fixture(params=["real", "fake"], autouse=True)
 def implementation(request: pytest.FixtureRequest) -> str:
-    """Every scenario of this module runs once per implementation (conftest.py drops real_only ones from the fake run)."""
     return str(request.param)
 
 
@@ -313,7 +296,6 @@ def _text(raw: str) -> str:
 
 
 def _files(spec: str) -> list[tuple[str, str]]:
-    """``a.txt="x", "my file.txt"="y"`` as (path, text) pairs."""
     return [(rel.strip('"'), _text(text)) for rel, text in _FILE.findall(spec)]
 
 
@@ -347,7 +329,6 @@ def _call(world: World, name: str, call: str) -> object:
     return getattr(target, node.func.id)(*args, **kwargs)
 
 
-# -- arranging -----------------------------------------------------------------------------------------
 @given(parsers.parse('a repository "{name}"'))
 def _repository(world: World, name: str) -> None:
     world.wts[name] = world.rig.init(name)
@@ -692,7 +673,7 @@ def _worktree(world: World, name: str, rel: str, rev: str, label: str) -> None:
 def _tries(world: World, name: str, call: str) -> None:
     try:
         world.result = _call(world, name, call)
-    except Exception as exc:  # noqa: BLE001 - the scenario names the type it expects
+    except Exception as exc:  # noqa: BLE001
         world.error = exc
 
 
@@ -769,7 +750,6 @@ def _fetch_races(world: World, name: str, count: int) -> None:
     world.git_process(process)
 
 
-# -- checking ------------------------------------------------------------------------------------------
 @given(parsers.parse('the observations of "{name}" will fail'))
 def _observations_fail(world: World, name: str) -> None:
     wt = world.wts[name]
@@ -847,7 +827,6 @@ def _remote_refuses(world: World, name: str) -> None:
     if isinstance(world.rig, FakeRig):
         world.rig._origins[url].refuses_updates = True
         return
-    # a pre-receive hook only runs when the hermetic env stops disabling hooks (as the commit hooks do)
     config = {k: v for k, v in QUIET.items() if k != "core.hooksPath"}
     apply_hermetic_env(world.monkeypatch, identity=_ME, config=config, home=world.rig.root / "home")
     assert isinstance(world.rig, RealRig)
@@ -959,8 +938,6 @@ def _status_records(world: World, expected: str) -> None:
     records = world.result.split(b"\0")
     assert records[0].startswith(b"# branch.oid ")
     assert records[1].startswith(b"# branch.head ")
-    # Preserve every field and NUL separator; only object identities are outside
-    # this structural contract because the fake does not retain conflict stages.
     normalized = re.sub(rb"\b[0-9a-f]{40}\b", b"<oid>", b"\0".join(records[2:]))
     assert normalized == ast.literal_eval(expected)
 

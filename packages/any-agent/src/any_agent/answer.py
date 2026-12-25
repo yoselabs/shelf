@@ -1,5 +1,3 @@
-"""Strict answer decoding, independent of execution outcome or workflow acceptance."""
-
 from __future__ import annotations
 
 import json
@@ -15,28 +13,22 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class DecodedAnswer[T]:
-    """One answer accepted by the caller's typed decoder."""
-
     value: T
 
 
 @dataclass(frozen=True, slots=True)
 class MissingAnswer:
-    """No nonwhitespace answer was returned."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class InvalidAnswer:
-    """Malformed JSON or a caller-declared schema validation failure; `rule` names its rule if the decoder raised `RuleBrokenError`."""
-
     kind: Literal["json", "schema"]
     reason: str
     rule: str | None = None
 
 
 class RuleBrokenError(AnyAgentError, ValueError):
-    """A decoder's rejection that names the rule broken (the caller's closed vocabulary, as text) and why; `decode_answer` keeps both."""
-
     def __init__(self, rule: str, explanation: str) -> None:
         super().__init__(explanation)
         self.rule, self.explanation = rule, explanation
@@ -64,11 +56,6 @@ def _finite(text: str) -> float:
 
 
 def decode_answer[T](text: str, decode: Callable[[object], T]) -> Answer[T]:
-    """Decode one complete strict JSON answer; ValueError from decode is schema rejection.
-
-    No extraction, repair or execution occurs. Unexpected decoder faults propagate.
-    A valid answer does not imply execution or workflow success.
-    """
     if not text.strip():
         return MissingAnswer()
     try:
@@ -84,7 +71,6 @@ def decode_answer[T](text: str, decode: Callable[[object], T]) -> Answer[T]:
 
 
 def exact_keys(value: object, keys: tuple[str, ...]) -> tuple[object, ...]:
-    """The values of `keys`, in order, when `value` is an object with exactly those keys; else ValueError (a decoder's schema rejection)."""
     if not isinstance(value, dict) or set(value) != set(keys):
         msg = "answer must be an object with exactly these keys: " + ", ".join(keys)
         raise ValueError(msg)
@@ -92,8 +78,6 @@ def exact_keys(value: object, keys: tuple[str, ...]) -> tuple[object, ...]:
 
 
 def repair_prompt(answer: InvalidAnswer | MissingAnswer) -> str:
-    """The message that asks the same session for a corrected answer (resume the session with this as the prompt): what the previous
-    answer broke, then the instruction. Retaining the work already done and the deadline is the caller's to add."""
     broke = "it was empty" if isinstance(answer, MissingAnswer) else f"{answer.rule or answer.kind}: {answer.reason}"
     return (
         f"Your previous answer broke this rule: {broke}\n"

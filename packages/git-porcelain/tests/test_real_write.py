@@ -1,5 +1,3 @@
-"""Commit diagnostics distinguish hook refusals from git's own failures."""
-
 from __future__ import annotations
 
 import os
@@ -54,7 +52,6 @@ def _park_listing(
 def test_park_refuses_ignored_file_directory_collisions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, subdirectory: bool, ignored_directory: bool
 ) -> None:
-    """shelf-ek4t: refuse both replacement shapes before exclusions or checkout."""
     apply_hermetic_env(monkeypatch, identity=Identity("Parker", "parker@example.invalid"))
     _git(tmp_path, "init", "-q")
     repo = RealRepo(tmp_path, ambient=dict(os.environ))
@@ -93,7 +90,6 @@ def test_park_refuses_ignored_file_directory_collisions(
 def test_park_compares_collisions_using_filesystem_case_sensitivity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: str, tracked: str, *, ignore_case: bool
 ) -> None:
-    """shelf-ek4t: filesystem aliases collide, preserving the ignored spelling."""
     listing = b"100644 blob " + b"a" * 40 + b"\t" + tracked.encode() + b"\0"
     wt, calls, exclusions = _park_listing(tmp_path, monkeypatch, listing, ignored.encode() + b"\0")
     exists = Path.exists
@@ -121,7 +117,6 @@ def test_park_compares_collisions_using_filesystem_case_sensitivity(
 
 
 def test_park_probes_worktree_filesystem_through_symlink_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-ek4t: a symlink followed by '..' must not move the probe outside the checkout."""
     project = tmp_path / "repo" / "project"
     child = project / "child"
     child.mkdir(parents=True)
@@ -145,7 +140,6 @@ def test_park_probes_worktree_filesystem_through_symlink_parent(tmp_path: Path, 
 
 
 def test_park_checks_and_checks_out_the_same_resolved_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-ek4t: a moving ref cannot change the destination after the collision check."""
     wt, calls, _ = _park_listing(tmp_path, monkeypatch, b"", b"cache\0")
     assert wt.park("moving-ref") == "a" * 40
     listing = next(call for call in calls if "ls-tree" in call)

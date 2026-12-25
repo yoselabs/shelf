@@ -1,5 +1,3 @@
-"""BDD scenarios for typed-error-contract / UnexpectedDefect quarantine."""
-
 import asyncio
 
 import pytest
@@ -19,7 +17,6 @@ def test_unexpected_defect_envelope_does_not_leak_original_type_at_top_level() -
     env = defect.to_envelope()
     assert env.code == "internal_error"
     assert env.retryable is False
-    # The original type stays on the chained cause, server-side; it is not on the wire.
     assert "KeyError" not in env.model_dump_json()
     assert isinstance(defect.__cause__, KeyError)
 

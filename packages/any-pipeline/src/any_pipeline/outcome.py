@@ -1,11 +1,9 @@
-"""What a run leaves behind: a value or a Failed per item, and a record per stage run."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 
-class StageFailed(Exception):  # noqa: N818  carries a recorded failure up to the runner; never reaches the caller
+class StageFailed(Exception):  # noqa: N818
     def __init__(self, stage: str, why: str, cause: Exception) -> None:
         super().__init__(f"{stage}: {why}")
         self.stage, self.why, self.cause = stage, why, cause
@@ -22,7 +20,7 @@ class Failed:
     key: str
     stage: str
     why: str
-    cause: Exception | None = field(default=None, compare=False, repr=False)  # the original, for a caller that needs its type
+    cause: Exception | None = field(default=None, compare=False, repr=False)
 
 
 type Outcome[T] = Ok[T] | Failed

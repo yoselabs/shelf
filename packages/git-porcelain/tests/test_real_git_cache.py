@@ -1,10 +1,3 @@
-"""RealRepo's memo and snapshot skip, counted by the processes it starts (``observer``).
-
-Real git, real temp repositories: what a memo may skip is only known against the binary. The rule behind every
-test: a skipped process must never turn into a stale answer, so each "remembered" test is paired with the change
-that must make it ask git again.
-"""
-
 from __future__ import annotations
 
 import json
@@ -58,7 +51,6 @@ class Rig:
         self.calls.clear()
 
     def env_changed(self) -> None:
-        """The test changed the process environment after the rig was made: hand the repo the new one."""
         self.repo._ambient = real_env.base(dict(os.environ))
         self.repo._git = _find_git(self.repo._ambient)
 
@@ -66,7 +58,6 @@ class Rig:
         return sum(all(w in call for w in words) for call in self.calls)
 
     def age(self, rel: str) -> None:
-        """Make the file look old, as one a worker wrote minutes ago does."""
         target = self.path / rel
         then = time.time() - 600
         os.utime(target, (then, then))
@@ -432,7 +423,7 @@ def test_an_unchanged_tree_is_not_written_again(rig: Rig) -> None:
     again = rig.wt.snapshot("origin/main")
     assert again == first
     assert rig.count("write-tree") == 1
-    assert rig.count("status") == 2  # the check that the work is the same is one status, never nothing
+    assert rig.count("status") == 2
 
 
 def test_an_edited_tree_is_written_again(rig: Rig) -> None:
@@ -550,7 +541,7 @@ def test_a_tree_reads_many_files_as_exact_bytes_in_one_batch(rig: Rig) -> None:
     assert found.read_many(names) == {n: raw[f"kb/{n}"] for n in names}
     assert found.read("crlf.md") == raw["kb/crlf.md"]
     assert rig.count("cat-file", "--batch") == 1
-    assert rig.count("cat-file") == 3  # and a --batch-check resolving HEAD:kb, a blob for the name the batch cannot carry
+    assert rig.count("cat-file") == 3
 
 
 def test_a_repository_on_the_reftable_backend_is_never_memoized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -571,4 +562,4 @@ def test_a_repository_on_the_reftable_backend_is_never_memoized(tmp_path: Path, 
 def test_a_lost_ref_lock_is_retried_and_a_dead_origin_is_offline(rig: Rig) -> None:
     (rig.root / "o.git").rename(rig.root / "gone.git")
     assert rig.repo.sync().__class__.__name__ == "Offline"
-    assert rig.count("fetch") == 1  # an unreachable origin is not a lock race: no retry
+    assert rig.count("fetch") == 1

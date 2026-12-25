@@ -1,5 +1,3 @@
-"""Keep a fleet of detached worker processes honest; see the README for the contract."""
-
 from any_supervise.fleet import Host, current_version, down, logs, roll, status, up
 from any_supervise.model import (
     BusyError,

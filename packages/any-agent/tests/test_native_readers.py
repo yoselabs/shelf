@@ -1,5 +1,3 @@
-"""Harness-owned native metadata, with all homes injected and no live CLI."""
-
 import json
 import os
 from datetime import UTC, datetime

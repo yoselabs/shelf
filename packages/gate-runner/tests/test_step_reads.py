@@ -1,7 +1,3 @@
-"""gate_runner.reads: the soundness check of step inputs. A step that reads a file its globs omit is skipped when that file changes:
-the check compares what a step read (python audit hook) with what it declares, and says "cannot judge" rather than green when it ran
-something it cannot see."""
-
 from __future__ import annotations
 
 import os
@@ -111,20 +107,17 @@ def test_static_scan_accepts_plain_python_and_names_everything_else() -> None:
     assert reads.opaque_commands(dump, "d") == ("ruff",)
     assert reads.opaque_commands(dump, "e") == ("bash",)
     assert reads.opaque_commands(dump, "f") == ("shellcheck",)
-    assert reads.opaque_commands(dump, "g") == ("uv",)  # a dependency's commands count
+    assert reads.opaque_commands(dump, "g") == ("uv",)
 
 
 def test_an_unreadable_recipe_is_opaque() -> None:
     assert reads.opaque_commands({}, "lint") == ("recipe unreadable",)
 
 
-# --- the whole thing, on fixture repos: a justfile whose step runs a python script that reads two files ---
-
 needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 
 
 def _fixture(root: Path, inputs: str) -> None:
-    """A repo whose step `lint` runs tools/lint.py, which reads src/a.py and config/rules.toml; `inputs` is its step-inputs.toml."""
     files = {
         "justfile": f"lint:\n    {sys.executable} tools/lint.py\n",
         "tools/lint.py": "from pathlib import Path\nPath('src/a.py').read_text()\nPath('config/rules.toml').read_text()\n",
@@ -160,7 +153,7 @@ def test_the_under_declared_fixture_is_caught_naming_step_and_file(tmp_path: Pat
     assert done.returncode == 1, done.stderr
     assert "UNDER lint" in done.stderr
     assert "config/rules.toml" in done.stderr
-    assert "tools/lint.py" in done.stderr  # the script itself is an input too
+    assert "tools/lint.py" in done.stderr
 
 
 @needs_just
@@ -169,7 +162,7 @@ def test_the_correct_fixture_passes_and_says_what_it_cannot_see(tmp_path: Path) 
     done = _soundness(tmp_path)
     assert done.returncode == 0, done.stderr
     assert "SOUND lint" in done.stderr
-    assert "wide lint: docs/*" in done.stderr  # information only: the exit code stays 0
+    assert "wide lint: docs/*" in done.stderr
     assert "not seen:" in done.stderr
 
 
@@ -215,7 +208,7 @@ def test_the_import_systems_folder_listings_are_not_reads_of_the_folder(tmp_path
     subprocess.run([sys.executable, "-c", code], check=True, env=env, cwd=repo)
     trace = reads.load(folder, "s", repo)
     assert trace.dirs == frozenset()
-    assert "pkg/mod.py" in trace.reads  # the module's file is a read: it is an input
+    assert "pkg/mod.py" in trace.reads
 
 
 def test_a_long_list_of_files_is_shown_as_the_folders_they_sit_in() -> None:
@@ -226,7 +219,6 @@ def test_a_long_list_of_files_is_shown_as_the_folders_they_sit_in() -> None:
 
 
 def _contract_repo(root: Path, inputs: str) -> None:
-    """The a2kay-cydc shape: backend `test` validates contract/schema.json, but the default gives it only backend/*."""
     files = {
         "justfile": f"test:\n    {sys.executable} backend/tests/check_contract.py\n",
         "backend/tests/check_contract.py": (

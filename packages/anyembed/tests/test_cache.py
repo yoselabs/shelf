@@ -1,5 +1,3 @@
-"""EmbeddingCache — keyed by model and exact text, LRU-capped, pruned of what a pass left unused."""
-
 from __future__ import annotations
 
 import hashlib
@@ -66,7 +64,7 @@ def test_the_cap_evicts_the_least_recently_used() -> None:
     clock.now += 1
     cache.embed("m", ["b"], compute)
     clock.now += 1
-    cache.get("m", ["a"])  # `a` is now the more recent
+    cache.get("m", ["a"])
     clock.now += 1
     cache.embed("m", ["c"], compute)
     assert len(cache) == 2
@@ -103,7 +101,6 @@ _FIXTURE = Path(__file__).parent / "fixtures" / "old_cache.sqlite"
 
 
 def test_a_database_made_by_the_old_code_reads_back_and_keeps_its_layout(tmp_path: Path) -> None:
-    # old_cache.sqlite was written by the pre-sidecar cache: raw sha256 digests as keys, this schema.
     path = tmp_path / "old.sqlite"
     shutil.copy(_FIXTURE, path)
     cache = EmbeddingCache(path)

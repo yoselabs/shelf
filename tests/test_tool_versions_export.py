@@ -1,5 +1,3 @@
-"""The advertised tool versions blueprint ships are the shelf's own lock, exported: the committed file equals a fresh export."""
-
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Load a workflow file strictly and compile it to an ordered plan; see the README."""
-
 from __future__ import annotations
 
 from any_workflow.compile import Plan, Step, compile_plan

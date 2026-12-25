@@ -1,8 +1,3 @@
-"""The machine's load average over a run: at the start, at the end, and the highest sample between (shelf-wofp).
-
-A time-budget failure at load 7-13 reads very differently from one on a quiet box; the start sample alone cannot tell them apart.
-"""
-
 from __future__ import annotations
 
 import os
@@ -10,11 +5,10 @@ import threading
 
 __all__ = ["LoadWatch", "one_minute"]
 
-EVERY = 5.0  # seconds between samples while a run goes
+EVERY = 5.0
 
 
 def one_minute() -> float | None:
-    """The 1-minute load average; None where the platform has none."""
     try:
         return round(os.getloadavg()[0], 2)
     except OSError:
@@ -22,8 +16,6 @@ def one_minute() -> float | None:
 
 
 class LoadWatch:
-    """Samples the load every `EVERY` seconds from `begin` to `end`; `start`, `end` and `top` read back."""
-
     def __init__(self) -> None:
         self.start = self.end = self.top = one_minute() or 0.0
         self._done = threading.Event()

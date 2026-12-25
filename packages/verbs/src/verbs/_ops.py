@@ -1,5 +1,3 @@
-"""The operations of a built server: one per tool, or per `typing.get_overloads` overload of its function."""
-
 from __future__ import annotations
 
 import copy
@@ -26,15 +24,14 @@ class Operation:
     id: str
     tool: str
     args: JsonObject
-    returns: object  # a type annotation, whatever the author wrote
+    returns: object
     description: str
-    get: bool  # a read-only tool whose every parameter is a flat scalar: a cacheable GET
-    group: str | None = None  # the tool's `group:` tag: the OpenAPI tag that groups it in the docs and in generated clients
-    cache: bool = True  # false: its reply changes without a write, so no ETag and no 304
+    get: bool
+    group: str | None = None
+    cache: bool = True
 
 
 def operations(tools: list[FunctionTool]) -> list[Operation]:
-    """Every operation, tools in name order, overloads in declaration order (`name`, `name_2`, `name_3`)."""
     found: list[Operation] = []
     for tool in sorted(tools, key=lambda t: t.name):
         fn: Callable[..., object] = getattr(tool.fn, "__func__", tool.fn)
@@ -58,20 +55,17 @@ def operations(tools: list[FunctionTool]) -> list[Operation]:
 
 
 def _returns(hint: object) -> object:
-    """The type a surface without exit codes replies with: `Reply[T]` is `T`."""
     from verbs._reply import Reply  # noqa: PLC0415
 
     return typing.get_args(hint)[0] if typing.get_origin(hint) is Reply else hint
 
 
 def _narrow(schema: JsonObject, overload: Callable[..., object]) -> JsonObject:
-    """The tool's argument schema cut to what one overload takes: its parameters, required when it gives no default."""
-    # The wire name of a parameter drops the trailing underscore a Python keyword forces (`type_` is `type` on the wire).
     params = {p.name.removesuffix("_"): p for p in inspect.signature(overload).parameters.values() if p.name != "self"}
     narrowed = copy.deepcopy(schema)
     props = {k: v for k, v in obj(narrowed.get("properties")).items() if k in params and params[k].annotation not in (None, "None")}
     required = sorted(k for k in props if params[k].default is inspect.Parameter.empty)
-    for name in required:  # the overload takes a value there, never None
+    for name in required:
         branches = [b for b in seq(obj(props[name]).get("anyOf")) if b != {"type": "null"}]
         if len(branches) == 1:
             props[name] = {k: v for k, v in obj(props[name]).items() if k not in ("anyOf", "default")} | obj(branches[0])
@@ -81,7 +75,6 @@ def _narrow(schema: JsonObject, overload: Callable[..., object]) -> JsonObject:
 
 
 def _flat(args: JsonObject) -> bool:
-    """Flat scalars only: JSON in a query string loses its TypeScript type (design note, section 3)."""
     return all(_scalar(p) for p in obj(args.get("properties")).values())
 
 

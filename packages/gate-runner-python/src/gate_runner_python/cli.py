@@ -61,7 +61,6 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _lock(repo: Path) -> set[str] | None:
-    """The packages the lock files changed for; None (every package) when there is no base to read them against."""
     start = merge_base(repo)
     return None if start is None else lock_touched(repo, start)
 
@@ -70,7 +69,6 @@ EXPLAIN_FILES = 5
 
 
 def explain_line(changed: list[str] | None) -> str:
-    """`affected: N changed file(s): a b c d e (+M more)`: the count and the first few, never a 20 KB line; None: the base is unknown."""
     if changed is None:
         return "affected: base unknown: every suite"
     shown = " ".join(changed[:EXPLAIN_FILES]) or "-"
@@ -120,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         median, top = (sizes[len(sizes) // 2], sizes[-1]) if sizes else (0, 0)
         sys.stdout.write(f"commits={len(rows)} median={median} max={top} of {len(workspace(repo)[0])} packages\n")
         return 0
-    changed = [] if args.all else changed_files(repo)  # None: the base is unknown, every suite
+    changed = [] if args.all else changed_files(repo)
     paths = everything(repo) if args.all else affected(repo, changed, lambda: _lock(repo))
     if args.explain:
         sys.stderr.write(explain_line(changed) + "\n")

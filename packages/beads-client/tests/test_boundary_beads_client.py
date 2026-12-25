@@ -1,5 +1,3 @@
-"""The client imports only the stdlib, child-env (binary lookup), task-spec (the adapter module alone) and itself, no consumer app."""
-
 from __future__ import annotations
 
 import ast

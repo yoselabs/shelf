@@ -1,5 +1,3 @@
-"""`python -m any_arch <test file>...`: print the debt report of every Rule a test module defines at its top level."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -20,7 +18,7 @@ def main(paths: list[str]) -> int:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         rules.extend(value for value in vars(module).values() if isinstance(value, Rule))
-    print(debt_text(*rules))  # noqa: T201 -- this command's whole output
+    print(debt_text(*rules))  # noqa: T201
     return 0
 
 

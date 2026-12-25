@@ -1,5 +1,3 @@
-"""pin_problems keeps comparing the file's full sha256 hex with the pin, and reports it unchanged."""
-
 from __future__ import annotations
 
 import hashlib

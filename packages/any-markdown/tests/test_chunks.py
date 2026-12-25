@@ -1,8 +1,3 @@
-"""Retrieval windows that know their line, their headings and the section that opens them.
-
-Moved from a2kay's search chunker tests with the code they cover.
-"""
-
 from __future__ import annotations
 
 import json
@@ -71,8 +66,8 @@ def test_a_chunk_names_the_section_that_opens_it_and_the_headings_above_it() -> 
     assert holding("Lead text.").section == "lines:1-1"
     assert holding("Merge with CRDTs.").section == "sync"
     assert holding("Merge with CRDTs.").headings == ("Harbor", "Sync")
-    assert holding("not a heading").section == "sync"  # a fenced `#` line opens no section
-    assert holding("Again.").section == "sync-2"  # deduped as `.sections` dedupes it
+    assert holding("not a heading").section == "sync"
+    assert holding("Again.").section == "sync-2"
 
 
 def test_a_chunk_inside_a_long_line_names_the_characters_it_holds() -> None:

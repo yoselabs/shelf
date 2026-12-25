@@ -1,5 +1,3 @@
-"""The hook config lives in `.config/pre-commit-config.yaml` (ADR 0035): read there first, at the root second; hooks installed with `-c`."""
-
 from __future__ import annotations
 
 import json
@@ -191,8 +189,6 @@ def _push(repo: Repo, env: dict[str, str]) -> None:
 @pytest.mark.skipif(runnable_tool("prek") is None, reason="prek does not start in a plain folder here")
 @pytest.mark.parametrize(("types", "runs"), [("[pre-commit]", False), ("[pre-commit, pre-push]", True)])
 def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, tmp_path: Path, types: str, runs: bool) -> None:
-    # Contract with real prek and git: the rows read the config and the installed shims; this proves what they read is what a
-    # push does. `[pre-commit]` alone passed every row until 0.37.0, and no push ever ran the gate (yosefactory, 2026-12-07).
     marker = tmp_path / "gate-ran"
     gate = _GATE_HOOK.split("\n", 1)[1].replace("name: gate", "name: just check").replace("uv run just check", f"touch {marker}")
     repo.write(MOVED, f"default_install_hook_types: {types}\n{gate}")
@@ -204,7 +200,7 @@ def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, t
     assert marker.exists() is runs
     rows = {r: _row(repo, "gate", r, audit=True) for r in ("gate.hooks-recipe", "gate.hooks-installed")}
     assert {r: row.verdict is Verdict.PASSING for r, row in rows.items()} == dict.fromkeys(rows, runs)
-    if not runs:  # the remediation the row hands out makes the next push run the gate
+    if not runs:
         fix = rows["gate.hooks-installed"].remediation
         subprocess.run(fix.split(), cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
         _push(repo, env)
@@ -212,8 +208,6 @@ def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, t
 
 
 def test_config_based_hooks_count_as_installed(repo: Repo) -> None:
-    # prek 0.6 on git 2.54 registers `hook.<name>.event`/`.command` in .git/config and writes no script: the row read only
-    # .git/hooks and said "no pre-commit hook installed" on a repo whose every commit and push ran prek.
     repo.write(MOVED, _GATE_HOOK)
     for event in ("pre-commit", "pre-push"):
         repo.git("config", f"hook.prek-managed-{event}.event", event)

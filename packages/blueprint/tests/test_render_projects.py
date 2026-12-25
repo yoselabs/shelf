@@ -1,5 +1,3 @@
-"""ADR 0036: a repo with several project folders renders its gate steps tagged `project:step`; a one-project repo renders as before."""
-
 from __future__ import annotations
 
 import json
@@ -80,7 +78,6 @@ def _module_body(repo: Repo, folder: str = "frontend") -> str:
 
 
 def test_a_node_module_names_the_python_project_from_its_own_folder(repo: Repo) -> None:
-    """A module recipe runs in the node folder, so a sibling python folder is `../backend`, never the repo-root `backend`."""
     _python(repo, "backend")
     _node(repo, "frontend")
     body = _module_body(repo)
@@ -90,7 +87,6 @@ def test_a_node_module_names_the_python_project_from_its_own_folder(repo: Repo) 
 
 
 def test_a_node_module_beside_a_root_python_project_names_no_project(repo: Repo) -> None:
-    """With python at the repo root, `uv run` finds the project in a parent folder by itself."""
     _python(repo, "")
     _node(repo, "ui")
     body = _module_body(repo, "ui")

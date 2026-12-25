@@ -1,5 +1,3 @@
-"""run(): the supervisor against fake CLIs (shell one-liners that print a recorded stream), no model, no network."""
-
 import json
 import os
 import signal
@@ -51,7 +49,7 @@ def printing(*lines, then="true"):
     return "".join(f"echo '{ln}'; " for ln in lines) + then
 
 
-FAST = Limits(first_event_s=30, silence_s=30, grace_s=30)  # nothing here is stopped by the grace unless a test shortens it
+FAST = Limits(first_event_s=30, silence_s=30, grace_s=30)
 SHORT_GRACE = Limits(first_event_s=30, silence_s=30, grace_s=0.4)
 
 
@@ -65,7 +63,7 @@ def test_reasoning_activity_gets_the_full_silence_limit(harness, limit):
         now[0] = float(second)
         assert not sup.poll()
     if harness is CodexHarness:
-        sup.dog.touch()  # another stream delta resets the deadline
+        sup.dog.touch()
         sup.feed([ev.Think(text="more")])
         for second in range(limit, 2 * limit - 1):
             now[0] = float(second)
@@ -130,13 +128,13 @@ def test_a_failed_intent_record_does_not_forbid_the_stop_and_the_error_names_bot
             limits=Limits(first_event_s=60, silence_s=60),
         )
     err = info.value
-    assert isinstance(err.__cause__, RuntimeError) and str(err.__cause__) == "store is busy"  # the write failure
-    assert len(hooks.stops) == 1 and err.report is hooks.stops[0]  # the stop report
+    assert isinstance(err.__cause__, RuntimeError) and str(err.__cause__) == "store is busy"
+    assert len(hooks.stops) == 1 and err.report is hooks.stops[0]
     assert err.report.term_sent and err.intent.reason == "timeout"
     assert "store is busy" in str(err) and "timeout" in str(err)
-    assert heard == ["timeout"]  # the other half of the record is still offered
+    assert heard == ["timeout"]
     with pytest.raises(ProcessLookupError):
-        os.kill(int(pidfile.read_text()), 0)  # the worker is gone: the stop always happens
+        os.kill(int(pidfile.read_text()), 0)
 
 
 def test_an_entry_sigterm_is_told_apart_from_the_signal_sent_to_the_agent(tmp_path):
@@ -159,7 +157,7 @@ def test_an_entry_sigterm_during_registration_cleans_the_child_up_and_restores_t
 
     def slow_registration(worker: Worker) -> None:
         seen.append(worker)
-        time.sleep(3)  # the entry is registering the child: it has not been permitted to exec yet
+        time.sleep(3)
 
     before = (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP))
     timer = threading.Timer(0.5, lambda: os.kill(os.getpid(), signal.SIGTERM))
@@ -178,7 +176,7 @@ def test_an_entry_sigterm_during_registration_cleans_the_child_up_and_restores_t
     assert info.value.code == 128 + signal.SIGTERM
     assert len(seen) == 1
     deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:  # the child is gone: it never got to exec the target
+    while time.monotonic() < deadline:
         try:
             os.kill(seen[0].pid, 0)
         except ProcessLookupError:
@@ -215,7 +213,7 @@ def test_a_stop_asked_for_twice_is_made_once(tmp_path):
 
 def test_the_call_timeout_is_measured_on_the_injected_clock_not_the_wall_clock(tmp_path):
     frozen = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 1.2"), 1, limits=Limits(first_event_s=60, silence_s=60), clock=lambda: 0.0)
-    assert not frozen.timed_out and frozen.rc == 0  # the budget never ran out: only the injected clock counts
+    assert not frozen.timed_out and frozen.rc == 0
     fast = run(
         ClaudeHarness(env={}),
         spec(tmp_path, "sleep 30"),
@@ -260,7 +258,7 @@ def test_a_secret_path_in_a_command_stops_the_worker_before_it_goes_on(tmp_path)
 
 def test_a_policy_is_not_asked_of_a_harness_that_blocks_it_itself(tmp_path):
     asked = []
-    run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_RESULT)), 30, policy=asked.append, limits=FAST)  # secret_event is None
+    run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_RESULT)), 30, policy=asked.append, limits=FAST)
     assert asked == []
 
 
@@ -282,7 +280,7 @@ def test_a_started_hook_that_raises_aborts_before_exec_and_reraises(tmp_path):
     hooks = RunHooks(started=boom)
     with pytest.raises(ZeroDivisionError):
         run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 30, hooks, limits=FAST)
-    assert hooks.stops == []  # No harness tree existed to stop: registration failed at the gate.
+    assert hooks.stops == []
 
 
 def test_a_limit_line_in_the_harness_log_stops_the_worker_unless_it_echoes_the_workers_input(tmp_path):

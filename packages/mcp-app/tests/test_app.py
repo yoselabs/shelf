@@ -1,5 +1,3 @@
-"""An app can deliver a snapshot without a panel-to-server channel."""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +27,7 @@ def test_resource_requires_ui_authority(uri):
 
 def test_context_budget_is_honest_about_tokenization():
     guard_context("abc", tokens=16000)
-    guard_context("a" * 16000)  # UTF-8 bytes are a conservative fallback, not len/4.
+    guard_context("a" * 16000)
     with pytest.raises(ValueError, match="16000"):
         guard_context("x", tokens=16001)
     with pytest.raises(ValueError, match="16000"):

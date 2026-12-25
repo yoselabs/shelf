@@ -1,10 +1,3 @@
-"""The seven finders: each takes one public module-level function and says why it calls for a property test, or nothing.
-
-A finder is a small function `(fn, ctx) -> reason | None`; its code (`P1`..`P7`), the words for what matched and the hint
-for the AI live next to it in `CODES`. A function with I/O, `await`, time, sleeping or randomness is never a candidate:
-it gets example tests, not properties.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -37,17 +30,13 @@ _BRANCHES = ast.If | ast.Match | ast.IfExp | ast.For | ast.While | ast.Try
 
 @dataclass(frozen=True)
 class Context:
-    """What a finder knows beyond the function: the module's function names, the helpers it reaches, and whether any is impure."""
-
     names: tuple[str, ...]
-    loops: frozenset[str]  # functions of the module that hold a `while`, reached from this one (itself included)
+    loops: frozenset[str]
     impure: bool
 
 
 @dataclass(frozen=True)
 class Spec:
-    """One rule: `title` says what matched, `hint` is what the AI should do about it, `find` decides."""
-
     title: str
     hint: str
     find: Callable[[ast.FunctionDef, Context], str | None]
@@ -70,7 +59,6 @@ def _returns(fn: ast.FunctionDef) -> str:
 
 
 def is_impure(fn: ast.AST) -> bool:
-    """Whether `fn` awaits, reads or writes outside itself, or reads the clock or a random source."""
     for node in ast.walk(fn):
         if isinstance(node, ast.Await | ast.AsyncFor | ast.AsyncWith):
             return True
@@ -207,7 +195,6 @@ CODES: dict[str, Spec] = {
 
 
 def context(fn: ast.FunctionDef, functions: dict[str, ast.FunctionDef]) -> Context:
-    """The function's reach through the module's own functions: the loops it hits and whether any step is impure."""
     seen: set[str] = set()
     pending = [fn.name]
     while pending:
@@ -221,12 +208,10 @@ def context(fn: ast.FunctionDef, functions: dict[str, ast.FunctionDef]) -> Conte
 
 
 def _stub(fn: ast.FunctionDef) -> bool:
-    """A body of only a docstring, `...` or `pass`: an overload or a protocol method, nothing to test."""
     return all(isinstance(s, ast.Pass) or (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)) for s in fn.body)
 
 
 def candidates(tree: ast.Module) -> list[ast.FunctionDef]:
-    """The public module-level synchronous functions of a file."""
     return [
         node
         for node in tree.body
@@ -238,7 +223,6 @@ def candidates(tree: ast.Module) -> list[ast.FunctionDef]:
 
 
 def hits(tree: ast.Module, codes: tuple[str, ...]) -> list[tuple[ast.FunctionDef, str]]:
-    """Each (function, code) the finders of `codes` report in `tree`."""
     functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     found: list[tuple[ast.FunctionDef, str]] = []
     for fn in candidates(tree):

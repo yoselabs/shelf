@@ -1,5 +1,3 @@
-"""The `any-dev` console script: `any-dev --help` exits 0 and names every verb."""
-
 from __future__ import annotations
 
 import shutil

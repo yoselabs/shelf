@@ -1,8 +1,3 @@
-"""`layout.blueprint-parts-in-config`: the blueprint's rendered justfile parts live in `.config/blueprint/`, not `.blueprint/` (ADR 0035).
-
-The engine renders only the new folder and reads the old one second, so a repo on an older pin keeps working until it moves.
-"""
-
 from __future__ import annotations
 
 import re
@@ -16,7 +11,6 @@ _LEGACY_IMPORT = re.compile(rf"(?m)^import\??\s+['\"]{re.escape(parts_folder.LEG
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when no rendered part is left in `.blueprint/` and no justfile imports one from there."""
     legacy = ctx.path(parts_folder.LEGACY)
     parts: list[str] = []
     if legacy.is_dir():

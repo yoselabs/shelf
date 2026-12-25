@@ -1,5 +1,3 @@
-"""The Codex rollout file: one token_count record per model request, the usage a killed run would otherwise lose."""
-
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,9 +29,9 @@ def rollout(tmp_path: Path, rows: list[dict]) -> Path:
 def test_three_requests_are_three_and_a_repeated_total_or_an_empty_info_is_not_a_request(tmp_path):
     rows = [
         count("2026-11-14T10:00:01.000Z", 100),
-        count("2026-11-14T10:00:02.000Z", 100),  # the same running total again
-        count("2026-11-14T10:00:03.000Z", None),  # a rate-limit update
-        {"timestamp": "2026-11-14T10:00:04.000Z", "type": "response_item", "payload": {"type": "function_call"}},  # a tool event
+        count("2026-11-14T10:00:02.000Z", 100),
+        count("2026-11-14T10:00:03.000Z", None),
+        {"timestamp": "2026-11-14T10:00:04.000Z", "type": "response_item", "payload": {"type": "function_call"}},
         count("2026-11-14T10:00:05.000Z", 250),
         count("2026-11-14T10:00:06.000Z", 400),
     ]
@@ -57,7 +55,7 @@ def test_a_killed_codex_run_reports_the_rollouts_requests_and_tokens_and_says_th
     h = CodexHarness(env={})
     h.sessions = rollout(tmp_path, [count("2026-11-14T10:00:01.000Z", 100), count("2026-11-14T10:00:02.000Z", 300)])
     h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
-    res = h.summary(-15, "", "", None, True).res  # no turn.completed ever came
+    res = h.summary(-15, "", "", None, True).res
     assert (res["requests"], res["tokens"], res["usage_incomplete"], res["turns"]) == (
         2,
         {"in": 300, "cached": 150, "out": 30, "reasoning": 0},
@@ -197,7 +195,7 @@ def test_context_recovery_is_invocation_scoped_and_compaction_pairs_count_once(t
     path = codex_rollout.find(h.sessions, REF)
     assert path is not None
     with path.open("a") as output:
-        output.write('{"type":')  # a killed writer's torn final record
+        output.write('{"type":')
     assert h.summary(-15, "", "", None, True).context == ContextUsage(
         tokens=42000,
         peak_tokens=249000,

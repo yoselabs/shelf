@@ -1,15 +1,3 @@
-"""The process table on macOS, from ``libproc`` through ``ctypes``: the same rows as ``procfs``.
-
-No ``ps``, no shell, no external tool: ``proc_listpids`` and ``proc_listchildpids`` name the processes,
-``proc_pidinfo`` with ``PROC_PIDTBSDINFO`` gives ppid, pgid, status, command and the START TIME
-(``pbi_start_tvsec``/``pbi_start_tvusec``), which is the start token (a reused pid cannot share it), and
-with ``PROC_PIDTASKINFO`` the CPU time (user + system, mach ticks converted by ``mach_timebase_info``).
-
-The structs are written as ``ctypes.Structure`` and are importable anywhere (tests pin their size and
-field offsets on every OS); only :func:`_lib` touches the dylib, lazily, and only on macOS. Where it
-cannot load, :func:`has_table` is False and everything here answers "unavailable", never raises.
-"""
-
 from __future__ import annotations
 
 import ctypes
@@ -24,13 +12,11 @@ from stream_proc.procfs import Proc, signal0
 PROC_ALL_PIDS = 1
 PROC_PIDTBSDINFO = 3
 PROC_PIDTASKINFO = 4
-SZOMB = 5  # pbi_status of a zombie (<sys/proc.h>)
+SZOMB = 5
 MAXCOMLEN = 16
 
 
 class ProcBsdInfo(ctypes.Structure):
-    """``struct proc_bsdinfo`` of ``<sys/proc_info.h>``: 136 bytes."""
-
     _fields_ = (
         ("pbi_flags", ctypes.c_uint32),
         ("pbi_status", ctypes.c_uint32),
@@ -58,8 +44,6 @@ class ProcBsdInfo(ctypes.Structure):
 
 
 class ProcTaskInfo(ctypes.Structure):
-    """``struct proc_taskinfo`` of ``<sys/proc_info.h>``: 96 bytes."""
-
     _fields_ = (
         ("pti_virtual_size", ctypes.c_uint64),
         ("pti_resident_size", ctypes.c_uint64),
@@ -83,14 +67,11 @@ class ProcTaskInfo(ctypes.Structure):
 
 
 class TimebaseInfo(ctypes.Structure):
-    """``mach_timebase_info_data_t``: ``ns = ticks * mul / div``."""
-
     _fields_ = (("mul", ctypes.c_uint32), ("div", ctypes.c_uint32))
 
 
 @functools.cache
 def _lib() -> ctypes.CDLL | None:
-    """libproc (re-exported by libSystem), or None off macOS or when it will not load. Touched only here."""
     if sys.platform != "darwin":
         return None
     return _load_libs(("libproc.dylib", "/usr/lib/libSystem.B.dylib"))
@@ -117,7 +98,6 @@ def _load_libs(names: tuple[str, ...]) -> ctypes.CDLL | None:
 
 @functools.cache
 def _timebase() -> tuple[int, int]:
-    """(mul, div) converting mach ticks to nanoseconds; (1, 1) where unknown."""
     lib = _lib()
     info = TimebaseInfo()
     if lib is not None and lib.mach_timebase_info(ctypes.byref(info)) == 0 and info.mul and info.div:
@@ -147,7 +127,6 @@ def _bsdinfo(pid: int) -> ProcBsdInfo | None:
 
 
 def _task(pid: int) -> tuple[float, int]:
-    """(user + system CPU seconds so far, resident bytes); zeros where macOS refuses the task info (another user's process)."""
     lib = _lib()
     if lib is None:
         return 0.0, 0
@@ -164,18 +143,16 @@ def _token(info: ProcBsdInfo) -> str:
 
 
 def inspect(pid: int) -> Proc | Literal["gone", "unknown"]:
-    """One libproc read, preserving absence versus failed observation."""
     info = _inspect_bsdinfo(pid)
     if isinstance(info, str):
         return info
     state = "Z" if info.pbi_status == SZOMB else "R"
-    cmd = (info.pbi_comm or info.pbi_name).decode("utf-8", errors="replace")  # lossy-ok: display: a process name for a row
+    cmd = (info.pbi_comm or info.pbi_name).decode("utf-8", errors="replace")  # lossy-ok: display
     cpu_s, rss = _task(pid)
     return Proc(pid, info.pbi_ppid, info.pbi_pgid, 0, _token(info), state, cpu_s, cmd, info.pbi_uid, rss)
 
 
 def boot_id() -> str | None:
-    """The boot session UUID (``kern.bootsessionuuid``), or None off macOS or when the sysctl fails."""
     if _lib() is None:
         return None
     try:
@@ -187,12 +164,11 @@ def boot_id() -> str | None:
         if query(b"kern.bootsessionuuid", buf, ctypes.byref(size), None, 0) != 0 or size.value != len(buf):
             return None
         return str(UUID(buf.value.decode("ascii")))
-    except (OSError, ValueError, AttributeError):  # UnicodeError is a ValueError
+    except (OSError, ValueError, AttributeError):
         return None
 
 
 def read(pid: int) -> Proc | None:
-    """One row, or None for absent/unavailable table consumers."""
     row = inspect(pid)
     return row if isinstance(row, Proc) else None
 
@@ -201,7 +177,7 @@ def all_pids() -> list[int]:
     lib = _lib()
     if lib is None:
         return []
-    for _ in range(4):  # the table can grow between the size query and the read
+    for _ in range(4):
         size = lib.proc_listpids(PROC_ALL_PIDS, 0, None, 0)
         if size <= 0:
             return []
@@ -213,11 +189,6 @@ def all_pids() -> list[int]:
 
 
 def child_pids(pid: int) -> list[int]:
-    """Direct children of ``pid`` by ``proc_listchildpids``.
-
-    Its return value is a count on some releases and a byte count on others, so the buffer is zeroed and read to the
-    first 0; a full buffer is retried bigger.
-    """
     lib = _lib()
     if lib is None or pid <= 0:
         return []
@@ -234,7 +205,6 @@ def child_pids(pid: int) -> list[int]:
 
 
 def table() -> dict[int, Proc]:
-    """Every process now, by pid. Empty where libproc is unavailable."""
     rows: dict[int, Proc] = {}
     for pid in all_pids():
         if (row := read(pid)) is not None:
@@ -243,7 +213,6 @@ def table() -> dict[int, Proc]:
 
 
 def descendants(root: int) -> list[Proc]:
-    """Every process under ``root`` by ``proc_listchildpids``, children before grandchildren."""
     found: list[Proc] = []
     seen = {root}
     todo = [root]
@@ -258,16 +227,11 @@ def descendants(root: int) -> list[Proc]:
 
 
 def proc_start(pid: int | None) -> str | None:
-    """The start token (``<sec>.<usec>``) of a live (non-zombie) process; None when gone, a zombie or libproc is unavailable."""
     info = _bsdinfo(pid) if pid else None
     return None if info is None or info.pbi_status == SZOMB else _token(info)
 
 
 def alive(pid: int | None, start: str | None = None) -> bool:
-    """True while ``pid`` is a live process, and, given ``start``, still the one that began at that token.
-
-    If libproc cannot load, signal 0 answers and the token cannot be checked.
-    """
     if not pid:
         return False
     if has_table():

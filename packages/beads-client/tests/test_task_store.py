@@ -1,5 +1,3 @@
-"""BdTaskStore: the task-spec TaskStore port over the bd verbs, run through the shared contract and its own cases."""
-
 from __future__ import annotations
 
 import pytest

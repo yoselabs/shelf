@@ -1,16 +1,3 @@
-"""A branch on a closed set (Enum, Literal alias, tagged union) is exhaustive, or it is a reasoned row (shelf-86fo).
-
-pyrefly forces a branch to cover every member only when it is written as a chain or `match` the return type or `assert_never`
-needs. A dispatch table, a subset literal, an `else: raise` and a chain that only has side effects compile clean: a member added to the
-set is silently ignored there. The finders are `any-predictable`'s; this file is the shelf's rows. A hit is keyed `path:function:Set`
-(a count when one function has several). A new site fails the gate with a hint naming the site, the set and its members.
-
-Reason prefixes:
-
-- `debt:` the branch should be total: give the member a property, or end the chain in `assert_never`; due by the rule's date
-- `outcome:` the subset or order is the point, and the reason says why a new member does not belong in it
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -61,7 +48,7 @@ _ROWS = {
     ),
 }
 
-_RULE = exhaustive_rule(_ROOT, _ROWS, ("debt", "outcome"), DEBT_UNTIL)  # the debt report (`python -m any_arch`) reads this
+_RULE = exhaustive_rule(_ROOT, _ROWS, ("debt", "outcome"), DEBT_UNTIL)
 
 
 def test_a_new_unforced_site_fails_the_gate_with_its_hint(tmp_path: Path) -> None:

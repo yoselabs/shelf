@@ -1,5 +1,3 @@
-"""Native identity observations preserve uncertainty, boot changes and PID reuse."""
-
 from __future__ import annotations
 
 import ctypes
@@ -32,10 +30,6 @@ if TYPE_CHECKING:
 
 
 def _fake_proc_root(root: Path) -> None:
-    """A fake /proc root that still has the boot UUID: `inspect_process` reads it through the same `procfs.PROC`.
-
-    A root without it is `unknown` for a reason the test is not about.
-    """
     boot = root / "sys" / "kernel" / "random" / "boot_id"
     boot.parent.mkdir(parents=True)
     boot.write_text("11111111-1111-1111-1111-111111111111\n", encoding="ascii")

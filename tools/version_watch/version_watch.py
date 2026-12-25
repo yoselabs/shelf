@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Protocol, cast
 
 ROOT = Path(__file__).resolve().parents[2]
-# mise tools without a PyPI page: where their releases are published.
 GITHUB = {
     "uv": "astral-sh/uv",
     "prek": "j178/prek",
@@ -39,7 +38,7 @@ class Fetcher(Protocol):
 
 class Web:
     def get_json(self, url: str) -> object:
-        request = urllib.request.Request(url, headers={"User-Agent": "version-watch"})  # noqa: S310  # fixed https URLs
+        request = urllib.request.Request(url, headers={"User-Agent": "version-watch"})  # noqa: S310
         with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
             return json.load(response)
 
@@ -71,14 +70,12 @@ def _split(versions: list[str]) -> tuple[str | None, str | None]:
 
 
 def pypi_latest(payload: dict[str, object]) -> tuple[str | None, str | None]:
-    """The newest stable and the newest pre-release newer than it; yanked releases do not count."""
     releases = cast("dict[str, list[dict[str, object]]]", payload["releases"])
     live = [v for v, files in releases.items() if files and not all(f.get("yanked") for f in files)]
     return _split(live)
 
 
 def github_latest(releases: list[dict[str, object]]) -> tuple[str | None, str | None, str]:
-    """The newest stable, the newest pre-release newer than it, and the stable's release page; drafts do not count."""
     live = [r for r in releases if not r.get("draft")]
     tags = {str(r["tag_name"]).removeprefix("v"): r for r in live}
     stable, pre = _split(list(tags))
@@ -96,7 +93,6 @@ def changelog_link(payload: dict[str, object]) -> str:
 
 
 def python_pins(root: Path) -> dict[str, str]:
-    """name -> locked version, for each registry package of the root dev dependency group."""
     groups = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]
     names = {m[0].lower().replace("_", "-") for spec in groups["dev"] if (m := _NAME.match(spec.strip()))}
     locked = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))["package"]

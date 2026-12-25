@@ -1,5 +1,3 @@
-"""The advertised MCP schema says only what its absence would not: a smaller tool list, the same behaviour."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast

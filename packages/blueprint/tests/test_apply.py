@@ -1,11 +1,9 @@
-"""`blueprint apply`: a failing role row's install fix, shown as a diff first, applied only on the owner's yes (ADR 0042)."""
-
 from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
 
-import pytest  # noqa: TC002 -- the monkeypatch fixture type
+import pytest  # noqa: TC002
 from blueprint import apply, status
 from blueprint.model import Verdict
 from blueprint.runner import run
@@ -26,7 +24,6 @@ _PACKAGE = {
 
 
 def _node_script_project(repo: Repo) -> None:
-    """A node project whose tests are `node --test` and which has no coverage tool."""
     repo.write("package.json", json.dumps(_PACKAGE))
     repo.write("pnpm-lock.yaml", "lockfileVersion: 9\n")
     repo.write("justfile", "check:\n\tpnpm test\n")
@@ -37,8 +34,6 @@ def _row(repo: Repo) -> Verdict:
 
 
 class _FakePnpm:
-    """Stands in for `pnpm add -D -E c8`: records the call and writes the dependency the way pnpm would."""
-
     def __init__(self, root: Path) -> None:
         self.root = root
         self.calls: list[list[str]] = []
@@ -139,8 +134,6 @@ def _eslint_prettier_project(repo: Repo) -> None:
 
 
 class _FakePnpmBiome:
-    """Stands in for pnpm: `remove` drops the named dependencies, `add` writes @biomejs/biome."""
-
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
 

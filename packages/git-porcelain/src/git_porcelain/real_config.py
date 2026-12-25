@@ -1,5 +1,3 @@
-"""Config reads preserve embedded newlines and distinguish absence from a failed read."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -13,13 +11,11 @@ if TYPE_CHECKING:
 
 
 def config_get(repo: Path, key: str, default: str | None = None, *, ambient: Mapping[str, str]) -> str | None:
-    """The last configured value for ``key``, or ``default`` when absent."""
     out = read_config(RealRepo(repo, ambient=ambient), "--get", key)
     return default if out is None else out.removesuffix("\0")
 
 
 def config_entries(repo: Path, pattern: str, *, ambient: Mapping[str, str]) -> list[tuple[str, str]]:
-    """All matching config entries in git's order, including repeated keys and multiline values."""
     out = read_config(RealRepo(repo, ambient=ambient), "--get-regexp", pattern)
     if out is None:
         return []

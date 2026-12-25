@@ -1,5 +1,3 @@
-"""Small task-loop operations over the fake's shared objects and checkout index."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -47,7 +45,6 @@ def count(repo: RepoState, wt: CheckoutState, include: Sequence[str], exclude: S
 
 
 def revision_sets(repo: RepoState, wt: CheckoutState, rev: str) -> tuple[set[str], set[str]]:
-    """Reachability selection for revision names, negations and two/three-dot ranges."""
     if rev.startswith("^"):
         positive, negative = revision_sets(repo, wt, rev[1:])
         return negative, positive
@@ -66,7 +63,6 @@ def revision_sets(repo: RepoState, wt: CheckoutState, rev: str) -> tuple[set[str
 
 
 def refs(repo: RepoState, prefixes: Sequence[str]) -> tuple[RefEntry, ...]:
-    """List sorted full ref names; empty prefixes intentionally select every ref."""
     names = {**repo.refs, **{name: repo.refs[target] for name, target in repo.symbolic_refs.items() if target in repo.refs}}
     return tuple(
         RefEntry(name, Sha(oid))
@@ -76,7 +72,6 @@ def refs(repo: RepoState, prefixes: Sequence[str]) -> tuple[RefEntry, ...]:
 
 
 def ref_matches(name: str, prefix: str) -> bool:
-    """Match a for-each-ref prefix or glob at a ref component boundary."""
     return name == prefix or name.startswith(prefix.rstrip("/") + "/") or fnmatch.fnmatchcase(name, prefix)
 
 
@@ -95,7 +90,6 @@ def ls_remote(repo: RepoState, remote: str, patterns: Sequence[str]) -> RemoteRe
 
 
 def tail_match(name: str, pattern: str) -> bool:
-    """Git's ls-remote globs match at the start or immediately after a slash."""
     return any(fnmatch.fnmatchcase(name[start:], pattern) for start in (0, *(i + 1 for i, c in enumerate(name) if c == "/")))
 
 

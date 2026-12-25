@@ -1,5 +1,3 @@
-"""Activity: recorded Codex and Claude Code streams folded into display records with durations and waits, and the line codec."""
-
 import json
 from pathlib import Path
 
@@ -56,7 +54,6 @@ def test_heredoc_keeps_both_ends_and_module_evidence_through_codec():
 
 
 def replay(harness, name, step=2.0):
-    """Every line of a golden stream arrives `step` seconds after the previous one."""
     timeline, found, now = Timeline(), [], 100.0
     for line in (GOLDEN / name).read_text().splitlines():
         now += step
@@ -72,7 +69,7 @@ class TestCodex:
         running, finished = found
         assert running.waited_ms is None
         assert finished.at == running.at
-        assert finished.duration_ms == 4000  # the item.updated line sits between its start and its completion
+        assert finished.duration_ms == 4000
         assert finished.exit_code == 0
 
     def test_a_message_follows_the_end_of_the_previous_action(self):
@@ -110,7 +107,7 @@ class TestTimeline:
         (done,) = timeline.add(ev.CmdEnd(id="a", text="make", exit=1, out=output), 12.5)
         assert done.output == output[-cap:]
         assert done.output_truncated is True
-        assert done.reason == "denied"  # the diagnostic was outside the retained tail
+        assert done.reason == "denied"
         assert (done.duration_ms, done.exit_code) == (2500, 1)
         assert decode(encode(done)) == done
 
@@ -152,7 +149,7 @@ class TestTimeline:
         timeline = Timeline()
         (found,) = timeline.add(ev.Think(text="check the schema first"), 5.0)
         assert (found.kind, found.state, found.text) == ("think", "finished", "check the schema first")
-        assert timeline.add(ev.Think(text="  "), 6.0) == []  # a redacted or empty block invents no line
+        assert timeline.add(ev.Think(text="  "), 6.0) == []
 
     def test_text_is_cut_to_its_cap(self):
         (found,) = Timeline().add(ev.Msg(text="x" * 5000), 1.0)

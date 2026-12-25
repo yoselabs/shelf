@@ -1,9 +1,3 @@
-"""The load-bearing invariant: the package imports no host app.
-
-If this fails, a consumer's types or policy tables leaked into the mechanism —
-the funnel has stopped being reusable. Keep it green.
-"""
-
 from __future__ import annotations
 
 import ast

@@ -1,10 +1,3 @@
-"""The "generated file is current" step: a generator writes into a temp folder, and what it wrote must equal the committed files.
-
-A repo declares each generated output in `[[tool.blueprint.gate.generated]]` (name, command with `{out}`, outputs, reads); blueprint renders
-one `generated-<name>` step per entry and runs it as `python -m blueprint.generated <name>`. a consumer's `contract-check` and
-`ui-css-check` are two entries.
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,7 +26,6 @@ WRITE = "python3 gen.py {out}"
 
 
 def _repo(tmp_path: Path, *, command: str = WRITE, outputs: str = '["gen"]', extra: str = "") -> Path:
-    """A repo whose generator (`gen.py`) writes `gen/a.txt` and `gen/sub/b.txt` under the output root, as the repo has them."""
     (tmp_path / "gen.py").write_text(GENERATOR)
     (tmp_path / "pyproject.toml").write_text(
         f'[project]\nname = "x"\n[[tool.blueprint.gate.generated]]\nname = "gen"\ncommand = "{command}"\noutputs = {outputs}\n{extra}'
@@ -118,9 +110,6 @@ def test_the_module_runs_from_the_package(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-# --- rendering ---
-
-
 def _declare(repo: Repo, reads: str = "") -> None:
     root = repo.root
     (root / "pyproject.toml").write_text(
@@ -161,7 +150,7 @@ def test_the_default_inputs_are_the_outputs_and_the_declared_reads(repo: Repo) -
     _declare(repo, reads='reads = ["ui/*", "tailwind.css"]\n')
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     assert table["generated-css"] == ["ui/style.css", "ui/*", "tailwind.css", "*pyproject.toml"]
-    assert table["generated-contract"] == ["*"]  # no `reads`: it may read anything, so it runs on any change
+    assert table["generated-contract"] == ["*"]
 
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")

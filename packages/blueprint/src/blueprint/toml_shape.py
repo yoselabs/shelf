@@ -1,12 +1,3 @@
-"""One declared shape for the TOML blueprint reads: descriptors, and the walker that holds a parsed document to them.
-
-A shape is data: a `Scalar` (one exact type), `Array`, `Map` (any key, one value shape), `Table` (named keys), `Union`, or `Anything`. The
-walker never coerces: a key that is absent passes (absence is the reader's default to choose), a key that is present with the wrong type
-is refused, and a key the shape does not name passes through untouched (newer than this blueprint, or another tool's). A bool never
-satisfies an int, and an int never satisfies a string. The refusal is one typed error naming the file, the dotted path (an array
-element by its index), what was expected and what was found.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -22,8 +13,6 @@ _Document = TypeVar("_Document")
 
 
 class TomlShapeError(BlueprintError, ValueError):
-    """A parsed TOML document holds a value of the wrong type at `path`; ValueError so `init`'s refusal path reports it."""
-
     def __init__(self, file: str, path: str, expected: str, found: str) -> None:
         self.file, self.path, self.expected, self.found = file, path, expected, found
         super().__init__(f"{file}: {path or 'the document'} must be {expected}, found {found}")
@@ -31,8 +20,6 @@ class TomlShapeError(BlueprintError, ValueError):
 
 @dataclass(frozen=True)
 class Scalar:
-    """One exact TOML type; `bool` is its own type and never passes as `int`."""
-
     kind: type
     label: str
 
@@ -44,15 +31,11 @@ class Array:
 
 @dataclass(frozen=True)
 class Map:
-    """A table whose keys are data (extras, scripts, groups): every value holds `value`."""
-
     value: Shape
 
 
 @dataclass(frozen=True)
 class Table:
-    """A table with named keys; a key not named passes through."""
-
     fields: Mapping[str, Shape] = field(default_factory=dict)
 
 
@@ -63,7 +46,7 @@ class Union:
 
 @dataclass(frozen=True)
 class Anything:
-    """Present, any type: a value another reader judges."""
+    pass
 
 
 Shape = Scalar | Array | Map | Table | Union | Anything
@@ -90,7 +73,6 @@ _NAMES: dict[type, str] = {
 
 
 def found_as(value: object) -> str:
-    """What a parsed value is, in the error's words; `datetime` is checked before `date`, which it subclasses."""
     for kind in (bool, datetime, date, time, str, int, float, list, dict):
         if isinstance(value, kind):
             return _NAMES[kind]
@@ -151,7 +133,6 @@ def _walk_table(shape: Map | Table, value: object, file: str, path: str) -> None
 
 
 def walk(shape: Shape, value: object, file: str, path: str) -> None:
-    """Raise `TomlShapeError` at the first place `value` is not `shape`; return when it is."""
     match shape:
         case Scalar() if not _accepts(shape, value):
             raise TomlShapeError(file, path, shape.label, found_as(value))
@@ -164,6 +145,5 @@ def walk(shape: Shape, value: object, file: str, path: str) -> None:
 
 
 def check(shape: Shape, document: _Document, file: str) -> _Document:
-    """`document` itself when it holds `shape` (a parsed TOML document is a table), else the refusal."""
     walk(shape, document, file, "")
     return document

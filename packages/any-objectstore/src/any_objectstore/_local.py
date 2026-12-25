@@ -1,5 +1,3 @@
-"""LocalStore: objects as files under a root directory, each with its sha256 in a ``<key>.sha256`` sidecar."""
-
 from __future__ import annotations
 
 import os
@@ -17,9 +15,6 @@ _SIDECAR = ".sha256"
 
 
 class LocalStore(ObjectStore):
-    """A directory as an object store. The data file is moved into place before its sidecar, so an object whose
-    sidecar is missing was never fully put: it reads as absent and a later ``put`` finishes it."""
-
     def __init__(self, root: Path) -> None:
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
@@ -47,11 +42,10 @@ class LocalStore(ObjectStore):
             raise ObjectMissingError(key) from None
 
     def backend_list(self, prefix: str) -> Iterator[ObjectInfo]:
-        # A prefix is a string, not a directory: walk from the deepest directory it fully names, then filter by startswith.
         head = prefix.rpartition("/")[0]
         parts = head.split("/") if head else []
         if any(part in {"", ".", ".."} for part in parts):
-            return  # no stored key has such a component, and `..` or `/` must not leave the root
+            return
         found: list[ObjectInfo] = []
         self._collect(self.root.joinpath(*parts), prefix, found)
         found.sort(key=lambda info: info.key)
@@ -63,7 +57,7 @@ class LocalStore(ObjectStore):
         for entry in sorted(os.scandir(directory), key=lambda e: e.name):
             if entry.is_dir(follow_symlinks=False):
                 below = Path(entry.path).relative_to(self.root).as_posix() + "/"
-                if below.startswith(prefix) or prefix.startswith(below):  # else no key under it can match
+                if below.startswith(prefix) or prefix.startswith(below):
                     self._collect(Path(entry.path), prefix, found)
             elif entry.is_file() and not entry.name.endswith(_SIDECAR) and not entry.name.startswith("."):
                 key = Path(entry.path).relative_to(self.root).as_posix()

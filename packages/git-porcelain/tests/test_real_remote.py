@@ -1,5 +1,3 @@
-"""Fetch retries only ref races, with one process per attempt and bounded waiting."""
-
 from __future__ import annotations
 
 import os
@@ -69,7 +67,6 @@ def test_fetch_does_not_retry_other_failures(tmp_path: Path, git_process: Callab
 def test_identity_does_not_turn_origin_read_failure_into_absence(
     tmp_path: Path, git_process: Callable[..., None], rc: int, stdout: bytes, stderr: bytes
 ) -> None:
-    """shelf-7qsd: an observer must distinguish unknown origin from a missing origin."""
 
     def process(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         if "rev-parse" in args:
@@ -83,7 +80,6 @@ def test_identity_does_not_turn_origin_read_failure_into_absence(
 
 @pytest.mark.parametrize("implementation", ["real", "fake"])
 def test_origin_changes_do_not_change_local_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, implementation: str) -> None:
-    """shelf-7qsd: origin is optional display metadata, independent of local identity."""
     apply_hermetic_env(monkeypatch, home=tmp_path / "home")
     if implementation == "real":
         git(tmp_path, "init", "-q", "-b", "main")

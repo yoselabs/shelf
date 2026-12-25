@@ -1,15 +1,3 @@
-"""Text hygiene: lossy decoding is marked, and a directory listing feeding output is sorted (bead shelf-tyld.12).
-
-1. `errors="ignore"` silently deletes data. It is banned except the rows in `_IGNORE_OK`, each with its reason.
-2. `errors="replace"` writes U+FFFD in place of bad bytes. Fine for text that is only shown, parsed for a yes/no or
-   measured; wrong for text that feeds a hash or a stored file. The call carries `# lossy-ok: <class>: <why>`
-   (on one of its lines or the line above) and the class says which kind it is: display, parse, detect, measure, input.
-3. A listing call (`glob`, `rglob`, `iterdir`, `os.walk`, `os.listdir`, `os.scandir`) not wrapped in `sorted(...)`
-   returns the file system's order, which differs between machines. This is a HEURISTIC: it sees only a listing that
-   is not inside a `sorted()` call, not where the result ends up. A hit is fixed when its result feeds a stored file,
-   a hash or a printed list, and given a row (with the reason it is order-free) when it does not.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -54,7 +42,6 @@ _WRAPPERS = (
     ast.Attribute,
 )
 
-# "path::function" -> why the unsorted order cannot reach a stored file, a hash or a printed list.
 _UNSORTED_OK = {
     key: Row(reason)
     for key, reason in {
@@ -84,7 +71,6 @@ def _errors_calls(tree: ast.Module, mode: str) -> list[ast.Call]:
 
 
 def _errors_args(tree: ast.Module, mode: str) -> list[ast.Call]:
-    """`.decode("utf-8", "replace")` with the mode given positionally is the same lossy call."""
     return [
         node
         for node in ast.walk(tree)
@@ -103,7 +89,6 @@ def _errors_ignore(source: Source) -> Iterator[Hit]:
 
 
 def _statement_lines(tree: ast.Module, call: ast.Call, lines: list[str]) -> list[str]:
-    """The lines of the statement holding `call` (a compound statement: its header only), and the line above."""
     holder: ast.stmt | None = None
     for node in ast.walk(tree):
         if (
@@ -119,7 +104,6 @@ def _statement_lines(tree: ast.Module, call: ast.Call, lines: list[str]) -> list
 
 
 def _unmarked_replace(source: Source) -> Iterator[Hit]:
-    """`errors="replace"` calls, keyword or positional (`.decode("utf-8", "replace")`), without a `# lossy-ok: ` marker."""
     lines = source.text.splitlines()
     calls = [*_errors_calls(source.tree, "replace"), *_errors_args(source.tree, "replace")]
     for line in sorted(

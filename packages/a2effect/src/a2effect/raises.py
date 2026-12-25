@@ -1,5 +1,3 @@
-"""`Raises(...)` — the `Annotated`-return marker declaring a function's error closure."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,12 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Raises:
-    """A marker declaring a function's error closure.
-
-    Placed in an `Annotated[...]` return type, it lists the `AppError` subclasses a
-    function may raise — readable by lint and by :meth:`flatten_from_annotation`.
-    """
-
     types: tuple[type, ...] = field(default=())
 
     def __init__(self, *types: type) -> None:
@@ -26,9 +18,6 @@ class Raises:
 
     @staticmethod
     def flatten_from_annotation(fn: Callable[..., object]) -> tuple[type[AppError], ...]:
-        """Collect the `AppError` types declared in `fn`'s `Annotated` return `Raises`."""
-        # Forward refs, unresolved typing, or NameError in annotations all
-        # mean "no readable raises closure"; lint reports separately.
         try:
             hints = get_type_hints(fn, include_extras=True)
         except Exception:  # noqa: BLE001

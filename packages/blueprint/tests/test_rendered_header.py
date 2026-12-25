@@ -1,5 +1,3 @@
-"""Historic base provenance is immutable package data, parsed once per process."""
-
 from __future__ import annotations
 
 import tomllib

@@ -1,5 +1,3 @@
-"""Real harmless children exercise registration, interruption and bootstrap isolation."""
-
 from __future__ import annotations
 
 import errno

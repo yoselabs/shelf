@@ -1,8 +1,3 @@
-"""The term tables of a glossary: a check (every term defined once, tables well formed) and a partial extract within a byte budget.
-
-A term table has the header `Term | Meaning ...`. A glossary with no term table is not judged by `problems`; `extract` of one raises.
-"""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -22,15 +17,12 @@ DEFAULT_BUDGET = 2000
 
 @dataclass(frozen=True)
 class Term:
-    """One defined term and the heading of the table it sits in."""
-
     name: str
     meaning: str
     heading: str
 
 
 def terms(text: str) -> list[Term]:
-    """Every term of every term table; raises `term_table.TableError` for a malformed table or a blank meaning."""
     found: list[Term] = []
     for table in term_table.tables(text, HEADER):
         for row in table.rows:
@@ -42,12 +34,10 @@ def terms(text: str) -> list[Term]:
 
 
 def path(repo: Path) -> Path | None:
-    """The glossary file the repo keeps: CONTEXT.md first, else docs/glossary.md; None when it keeps neither."""
     return next((p for p in (repo / name for name in PATHS) if p.is_file()), None)
 
 
 def problems(repo: Path) -> list[str]:
-    """Malformed term tables and terms defined twice (compared without case); none when the repo has no glossary or no term table."""
     file = path(repo)
     if file is None:
         return []
@@ -73,9 +63,6 @@ def _first_of_each(found: list[Term], counts: Counter[str]) -> list[Term]:
 
 
 def extract(text: str, *, budget: int = DEFAULT_BUDGET, priority: tuple[str, ...] = (), last_heading: str = "", note: str = "") -> str:
-    """`term: meaning` lines that fit `budget` bytes with `note` after them. Order: the `priority` terms (in that order), then the other
-    terms in file order, then those under the heading `last_heading`. A row that does not fit is skipped, a smaller later one may still fit.
-    Raises ValueError when no term table exists or no complete definition fits."""
     found = terms(text)
     if not found:
         message = "No glossary term tables"

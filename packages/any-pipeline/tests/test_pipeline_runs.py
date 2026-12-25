@@ -144,7 +144,7 @@ async def test_workers_bound_how_many_items_are_in_flight() -> None:
 
 
 async def test_a_blocking_function_runs_off_the_loop() -> None:
-    import threading  # noqa: PLC0415  only to name the thread
+    import threading  # noqa: PLC0415
 
     main = threading.get_ident()
 

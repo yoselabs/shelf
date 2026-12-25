@@ -1,5 +1,3 @@
-"""The simulation interpreter: seeded interleavings on a virtual clock, async really run."""
-
 from __future__ import annotations
 
 import time

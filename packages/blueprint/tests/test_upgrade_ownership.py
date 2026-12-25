@@ -1,5 +1,3 @@
-"""Only uv workspaces and ancestor locks own Python upgrades."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

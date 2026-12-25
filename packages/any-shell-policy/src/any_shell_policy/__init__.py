@@ -1,8 +1,3 @@
-"""Quote-aware shell command parsing and a first-block-wins rule runner, for guards over tool calls.
-
-Not a security boundary: see CONTRACT.md for what `parse` does not see.
-"""
-
 from any_shell_policy.command import Command
 from any_shell_policy.excluded import strip_excluded
 from any_shell_policy.git import git_write

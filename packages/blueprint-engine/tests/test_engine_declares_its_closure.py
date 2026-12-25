@@ -1,10 +1,3 @@
-"""`blueprint-engine` declares every workspace package the engine runs, so a consumer's engine project pins one rev.
-
-The engine is `blueprint`, `gate-runner`, `gate-runner-python` and `any-knowledge` (the agent-doc templates `blueprint` finds with
-`find_spec`, so no import shows it). The meta-package declares the whole closure, so it reads as the engine's inventory and a package
-the engine starts to run cannot arrive only by accident of another package's dependencies.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -14,7 +7,7 @@ from pathlib import Path
 
 import blueprint
 
-_PACKAGES = Path(blueprint.__file__).resolve().parents[2].parent  # packages/, beside the engine package: no root file is read
+_PACKAGES = Path(blueprint.__file__).resolve().parents[2].parent
 _ENGINE = ("blueprint", "gate-runner", "gate-runner-python", "any-knowledge")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _MODULE_NAMED = re.compile(r"""(?:"-m",\s*"|python3? -m |find_spec\(")([a-z_][a-z0-9_]*)""")
@@ -53,7 +46,6 @@ def _module_owners() -> dict[str, str]:
 
 
 def _runtime_references(package: str) -> set[str]:
-    """Every workspace package the engine package's source imports, runs with `-m`, or locates with `find_spec`."""
     owners = _module_owners()
     names: set[str] = set()
     for source in sorted((_PACKAGES / package / "src").rglob("*.py")):

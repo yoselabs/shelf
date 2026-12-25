@@ -1,5 +1,3 @@
-"""`blueprint relay` (the block a run sends back to the shelf), shelf-fkx.9."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

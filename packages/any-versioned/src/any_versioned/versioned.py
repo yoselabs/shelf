@@ -1,26 +1,17 @@
-"""A stored format's version: which versions this reader knows, how an old body becomes the current one, and the stamp."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 Migration = Callable[[dict[str, object]], dict[str, object]]
-"""One step: the body at version N -> the body at version N + 1. It returns a new dict and must not change its argument's nested values."""
 
 
 class UnknownVersionError(ValueError):
-    """The stored version is missing, not a whole number, or not one this reader can read; the message lists the readable ones."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class Versioned:
-    """`current` is the version written; `migrations[n]` turns a version-n body into a version n+1 body.
-
-    The readable set is every migration source plus `current`. The version sits under `key` at the top of the stored object,
-    first: `stamp` puts it there, `read` takes it off.
-    """
-
     current: int
     migrations: Mapping[int, Migration] = field(default_factory=dict)
     key: str = "version"
@@ -39,14 +30,9 @@ class Versioned:
         return (*sorted(self.migrations), self.current)
 
     def stamp(self, body: Mapping[str, object]) -> dict[str, object]:
-        """`body` with the current version first."""
         return {self.key: self.current, **body}
 
     def read(self, raw: Mapping[str, object]) -> dict[str, object]:
-        """The body of `raw` at the current version, the version key removed. `raw` is not changed.
-
-        Raises UnknownVersionError when the key is absent or its value is not a readable version.
-        """
         found = raw.get(self.key) if isinstance(raw, Mapping) else None
         if type(found) is not int or found not in self.readable:
             raise UnknownVersionError(self._refusal(found, present=isinstance(raw, Mapping) and self.key in raw))

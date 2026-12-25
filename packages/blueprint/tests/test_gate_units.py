@@ -1,5 +1,3 @@
-"""Test units for a non-workspace repo: keys that follow what a unit reaches, cached coverage, the shadowed-recipe checkpoint."""
-
 from __future__ import annotations
 
 import json
@@ -189,7 +187,7 @@ def test_a_change_to_shared_code_reruns_every_unit_that_reaches_it(repo: Repo) -
     repo.write("src/app/core.py", "def add(a, b):\n    return b + a\n")
     after = _keys(repo)
     assert after["core"] != before["core"]
-    assert after["ui"] != before["ui"]  # ui imports core through view
+    assert after["ui"] != before["ui"]
 
 
 def test_a_ui_only_change_reruns_only_the_ui_unit(repo: Repo) -> None:
@@ -262,9 +260,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     cache = tmp_path / "cache"
     assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
-    assert (
-        unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
-    )  # core is skipped: its data comes from the cache
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
     out = subprocess.run(
         [sys.executable, "-m", "coverage", "report", "--data-file", str(next(cache.glob("core-*.cov")))],
         cwd=repo.root,
@@ -306,9 +302,6 @@ def test_combine_refuses_when_a_unit_has_no_data(repo: Repo, tmp_path: Path) -> 
     config = gate_units.load(repo.root)
     assert config is not None
     assert unit_runner.combine(repo.root, tmp_path / "empty", config) == 1
-
-
-# --- gate.recipe-shadowing ---------------------------------------------------------------------
 
 
 def _gate(repo: Repo, justfile: str) -> tuple[Verdict, str]:
@@ -360,15 +353,12 @@ def test_a_repo_without_rendered_parts_has_nothing_to_shadow(repo: Repo) -> None
     assert rows["gate.recipe-shadowing"].verdict is Verdict.NOT_APPLICABLE
 
 
-# --- fail closed, parallel data, and the second run ---------------------------------------------
-
-
 def test_a_file_beside_reached_code_changes_the_key(repo: Repo) -> None:
     _app(repo)
     repo.write("src/app/query.sql", "select 1\n")
     before = _keys(repo)
     repo.write("src/app/query.sql", "select 2\n")
-    assert _keys(repo)["core"] != before["core"]  # core.py sits in src/app beside it
+    assert _keys(repo)["core"] != before["core"]
 
 
 @pytest.mark.parametrize("junk", [".DS_Store", "core.cpython-312.pyc", "notes.swp"])
@@ -432,21 +422,19 @@ def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None
     assert go() == 0
     assert count.read_text() == "xy"
     assert go() == 0
-    assert count.read_text() == "xy"  # nothing ran: the cached data is the receipt
+    assert count.read_text() == "xy"
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
     assert go() == 0
-    assert count.read_text() == "xyy"  # only the ui unit
+    assert count.read_text() == "xyy"
 
 
 def test_a_pytest_cov_unit_never_fails_alone_on_the_whole_repo_floor(tmp_path: Path) -> None:
-    # `fail_under` in [tool.coverage.report] is the whole repo's floor, applied once by `combine`, not per unit.
     command = unit_runner._command(tmp_path, "pytest-cov", [], ("tests/a",))
     assert "--cov-fail-under=0" in command
     assert command.index("--cov-fail-under=0") < command.index("tests/a")
 
 
 def _golden_app(repo: Repo) -> None:
-    """`_app` plus every way the key reaches a file: a relative import, a data file beside code, a computed import, `reads`, a lock."""
     _app(repo)
     repo.write("src/app/ui/rel.py", "from . import view\nfrom .. import core\n")
     repo.write("src/app/ui/page.html", "<p>x</p>\n")
@@ -457,8 +445,6 @@ def _golden_app(repo: Repo) -> None:
     repo.write("uv.lock", "version = 1\n")
 
 
-# Frozen from the keys the code produced before they were computed once per run (shelf-8r18): a faster key must be the same key, or
-# every receipt and every cached coverage file in every consumer is orphaned.
 _GOLDEN_KEYS = {"core": "978a12d6328662c03aedd39746ecf0f1", "ui": "0785155ef09e26e4c14748ce64fbed46"}
 
 
@@ -467,11 +453,7 @@ def test_a_unit_key_is_the_one_it_has_always_been(repo: Repo) -> None:
     assert _keys(repo) == _GOLDEN_KEYS
 
 
-# ── keys are computed once per run, each file read once (shelf-8r18) ─────────────────────────────────────────────────────────────────
-
-
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
-    """Every file `Path.read_bytes` / `read_text` opens, by name, counted."""
     from pathlib import Path as RealPath  # noqa: PLC0415
 
     seen: dict[str, int] = {}
@@ -498,14 +480,14 @@ def test_every_unit_key_of_a_run_is_computed_with_each_file_read_once(repo: Repo
     keys = gate_units.keys(repo.root, config)
     assert keys == _GOLDEN_KEYS
     assert seen, "the keys read files"
-    assert {name: n for name, n in seen.items() if n > 1} == {}  # a file two units share, or a parse and a hash, is still one read
+    assert {name: n for name, n in seen.items() if n > 1} == {}
 
 
 def test_a_no_op_run_reads_each_file_once_and_hands_the_runner_the_keys(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _golden_app(repo)
-    repo.write("pyproject.toml", _PYPROJECT.replace("floor = 50\n", ""))  # no floor: nothing to combine
+    repo.write("pyproject.toml", _PYPROJECT.replace("floor = 50\n", ""))
     cache = tmp_path / "cache"
     config = gate_units.load(repo.root)
     assert config is not None
@@ -538,13 +520,10 @@ def test_a_repo_with_no_floor_skips_combine(repo: Repo, tmp_path: Path, monkeypa
     assert called == []
 
 
-# ── globs in `paths` and the `rest` unit ─────────────────────────────────────────────────────────────────────────────────────────────
-
 _ROOT_FILES = ("tests/test_a.py", "tests/test_b.py", "tests/b_test.py")
 
 
 def _loose(repo: Repo, units: str) -> gate_units.Config:
-    """`_app` plus loose test files under `tests/`, with `units` as the repo's unit table."""
     _app(repo)
     for path in _ROOT_FILES:
         repo.write(path, "from app.core import add\n\ndef test_x():\n    assert add(1, 1) == 2\n")
@@ -584,7 +563,7 @@ def test_the_rest_unit_is_every_test_file_no_other_unit_claims(repo: Repo) -> No
     )
     assert config.problems == ()
     rest = next(u for u in config.units if u.name == "rest")
-    assert rest.paths == ("tests/b_test.py", "tests/test_a.py")  # the folders and the file other units name are not in it
+    assert rest.paths == ("tests/b_test.py", "tests/test_a.py")
     assert gate_units.uncovered_test_folders(repo.root, config) == []
 
 
@@ -615,7 +594,6 @@ def test_only_one_rest_unit_is_allowed(repo: Repo) -> None:
 
 
 def test_a_reads_glob_ending_in_double_star_keys_every_file_below_it(repo: Repo) -> None:
-    """The module doc's own example: on Python 3.12 `glob("dir/**")` yields folders only, so such a glob keyed nothing."""
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT.replace('reads = ["src/app/ui/*.js"]', 'reads = ["fixtures/**"]'))
     repo.write("fixtures/deep/sample.json", "{}\n")
@@ -625,11 +603,7 @@ def test_a_reads_glob_ending_in_double_star_keys_every_file_below_it(repo: Repo)
     assert _keys(repo)["core"] == before["core"]
 
 
-# --- gate.recipe-shadowing in a node module (shelf-zc4m.2) ---------------------------------------
-
-
 def _module_repo(repo: Repo, own: str) -> tuple[Verdict, str]:
-    """A repo whose `ui` module body is rendered and whose own `ui/mod.just` imports it, then adds `own`."""
     repo.write(".config/blueprint/base.just", "check: ui::lint\n\n[private]\ncheck-extra:\n    @:\n")
     repo.write(".config/blueprint/node.just", "mod ui '../../ui/mod.just'\n")
     repo.write(".config/blueprint/modules/ui.just", "[group('gate')]\nlint:\n    true\n\n[private]\ninstall:\n    true\n")

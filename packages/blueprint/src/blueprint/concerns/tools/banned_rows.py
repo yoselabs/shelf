@@ -1,5 +1,3 @@
-"""`tools.<family>`: registers one audit row per family of `banned_tools.toml`, with the fix of the families that have one."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""A reach map per test file (test file -> source files executed): recorded, loaded, and diffed to flag a widening."""
-
 import contextlib
 import io
 import json
@@ -17,8 +15,6 @@ FileMap = Mapping[str, frozenset[str]]
 
 @dataclass(frozen=True)
 class Growth:
-    """A test file whose reach grew past the threshold: counts before and after, and the source files added."""
-
     test_file: str
     before: int
     after: int
@@ -26,7 +22,6 @@ class Growth:
 
 
 def to_file_map(reaches: Mapping[str, Reach]) -> dict[str, frozenset[str]]:
-    """Union per-test reaches (`path::name`) into one entry per test file."""
     grouped: dict[str, frozenset[str]] = {}
     for node_id, item in reaches.items():
         name = node_id.split("::")[0]
@@ -52,10 +47,6 @@ def _collect(root: Path, test_files: list[str], import_roots: Iterable[str]) -> 
 
 
 def record(root: Path, test_files: Iterable[str], *, import_roots: Iterable[str] = ("src",)) -> dict[str, frozenset[str]]:
-    """Measure every test of `test_files` (repo-relative paths) and return test file -> source files executed.
-
-    A file that collects no tests, or does not exist, maps to the empty set, so it still shows up in the record.
-    """
     names = sorted(set(test_files))
     root = root.resolve()
     ids = _collect(root, [name for name in names if (root / name).is_file()], import_roots)
@@ -64,7 +55,6 @@ def record(root: Path, test_files: Iterable[str], *, import_roots: Iterable[str]
 
 
 def drift(old: FileMap, new: FileMap, *, threshold: int) -> list[Growth]:
-    """Test files whose reach grew by more than `threshold` source files; a test file new to `old` starts from zero."""
     flagged = []
     for name in sorted(new):
         before = old.get(name, frozenset())
@@ -75,7 +65,6 @@ def drift(old: FileMap, new: FileMap, *, threshold: int) -> list[Growth]:
 
 
 def save(path: Path, data: FileMap) -> None:
-    """Write the map as sorted, indented JSON so a diff of two records is a diff of reach."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({name: sorted(data[name]) for name in sorted(data)}, indent=2) + "\n", encoding="utf-8")
 

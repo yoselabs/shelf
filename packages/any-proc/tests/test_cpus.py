@@ -1,5 +1,3 @@
-"""The CPUs a process may use: affinity or core count, capped by a cgroup quota (moved from a2kay tests/services/search/test_embed.py)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -51,7 +49,6 @@ def test_the_host_cpus_are_the_affinity_when_there_is_one(monkeypatch: pytest.Mo
 
 
 def test_the_host_cpus_are_the_core_count_where_the_os_has_no_affinity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """macOS and Windows have no `os.sched_getaffinity`."""
     monkeypatch.delattr("os.sched_getaffinity", raising=False)
     monkeypatch.setattr("os.cpu_count", lambda: 6)
     assert ac.host_cpus() == 6

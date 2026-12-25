@@ -1,5 +1,3 @@
-"""Init validates setup destinations before its first write (shelf-nbmm.34)."""
-
 from __future__ import annotations
 
 import os
@@ -118,7 +116,6 @@ def test_hooks_lookup_ignores_inherited_git_location(setup_repo: Repo) -> None:
     repo = setup_repo
     repo.env.update(GIT_DIR=str(repo.root / "absent"), GIT_WORK_TREE=str(repo.root / "elsewhere"))
     _installer(repo)
-    # The setup tool gets the same isolated location environment as the preflight query.
     assert apply_plan(repo.root, repo.env, hooks=True, beads=False) == 0
     assert (repo.root / ".git/hooks/pre-commit").read_text() == "installed\n"
 

@@ -1,5 +1,3 @@
-"""The typed access policy: defaults equal the old launches; a choice reaches the argv; a wrong one is refused."""
-
 import dataclasses
 from collections.abc import Callable
 
@@ -114,7 +112,7 @@ def test_codex_policy_covers_the_factorys_restrictive_access_and_its_sandbox_pro
     probe = policy.sandbox_argv("/bin/codex", ["/bin/sh", "-c", "true"])
     assert probe[:4] == ["/bin/codex", "sandbox", "-c", 'sandbox_mode="workspace-write"']
     assert probe[-4:] == ["--", "/bin/sh", "-c", "true"]
-    assert not {"--ignore-user-config", "--ignore-rules"} & set(probe)  # `codex sandbox` takes neither
+    assert not {"--ignore-user-config", "--ignore-rules"} & set(probe)
 
 
 def test_codex_refuses_a_temp_exclusion_outside_workspace_write_and_a_bad_limit():

@@ -1,5 +1,3 @@
-"""Bounded public update checks and a disposable per-harness cache; never executes an updater."""
-
 from __future__ import annotations
 
 import json
@@ -19,14 +17,12 @@ SOURCES = {
     "codex": "https://registry.npmjs.org/@openai/codex/latest",
     "opencode": "https://registry.npmjs.org/opencode-ai/latest",
     "pi": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest",
-    # The native installer's read-only update check; `claude update` itself also installs.
     "claude": "https://downloads.claude.ai/claude-code-releases/latest",
 }
 type FetchVersion = Callable[[str, Mapping[str, str], float], str | None]
 
 
 def fetch_latest(kind: str, env: Mapping[str, str], timeout: float) -> str | None:
-    """Public release metadata, or None offline. curl's total deadline includes DNS and redirects."""
     source = SOURCES.get(kind)
     if source is None:
         return None
@@ -73,7 +69,6 @@ def check_version(
     ttl: float = 3600.0,
     timeout: float = 1.0,
 ) -> HarnessVersion:
-    """One-hour cache, including offline misses. Cache failures never affect readiness; unexpected fetcher failures propagate."""
     if kind not in SOURCES:
         return harness_version(kind, installed, None)
     path = cache_dir("any-agent", env=env, home=Path(env["HOME"]) if env.get("HOME") else None) / f"{kind}-version.json"

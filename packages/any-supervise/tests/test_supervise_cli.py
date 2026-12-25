@@ -1,5 +1,3 @@
-"""The console script: --help answers and changes nothing, an unknown flag exits 2, a library failure is exit 2 and a message."""
-
 from __future__ import annotations
 
 import subprocess

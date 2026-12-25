@@ -1,5 +1,3 @@
-"""`JumpWatch`: best-effort wall-clock discontinuity evidence. Never an input to scheduling or limits."""
-
 from __future__ import annotations
 
 from contextlib import suppress
@@ -24,16 +22,10 @@ class Jump:
     wall_before: float
     wall_after: float
     monotonic_elapsed: float
-    difference: float  # wall delta minus monotonic delta, seconds; positive is a forward jump
+    difference: float
 
 
 class JumpWatch:
-    """Compares wall and monotonic deltas between `sample()` calls; a drift over `tolerance` seconds calls `on_jump(Jump)`.
-
-    Owns no thread: the host samples (before and after work, once per tick). A stable offset is reported once, at the step
-    where it appeared. An error from `on_jump` is swallowed (the evidence is lost, the observed work is not affected).
-    """
-
     def __init__(self, wall: Clock, monotonic: Clock, on_jump: Callable[[Jump], None], *, tolerance: float = 1.0) -> None:
         if not tolerance >= 0:
             message = f"tolerance must not be negative, got {tolerance!r}"
@@ -42,7 +34,6 @@ class JumpWatch:
         self._last_wall, self._last_monotonic = wall(), monotonic()
 
     def sample(self) -> Jump | None:
-        """Read both clocks; the `Jump` since the previous sample if the drift is over the tolerance (also passed to `on_jump`)."""
         wall, monotonic = self._wall(), self._monotonic()
         before, elapsed = self._last_wall, monotonic - self._last_monotonic
         self._last_wall, self._last_monotonic = wall, monotonic

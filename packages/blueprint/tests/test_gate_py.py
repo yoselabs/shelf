@@ -1,5 +1,3 @@
-"""The python stack's steps as engine commands: paths and extra steps are data in pyproject.toml, so a repo defines no recipe of its own."""
-
 from __future__ import annotations
 
 import subprocess
@@ -47,14 +45,14 @@ def test_the_repos_extra_steps_join_check_and_their_whole_form_joins_check_all(r
     assert '"test" "stdlib-shadow" "dep-audit" "scripts" "arch" "tag-check")' in base
     assert '"test-all" "stdlib-shadow" "dep-audit" "scripts-all" "arch" "tag-check")' in base
     assert '"lint-changed"' in base
-    assert '"lint" "typecheck-all" "deps-all"' in base  # the release gate runs the whole form of the changed-only steps
+    assert '"lint" "typecheck-all" "deps-all"' in base
 
 
 def test_deps_checks_the_packages_the_change_reaches_and_deps_all_every_package(repo: Repo) -> None:
     _repo(repo)
     python = render.parts(repo.root)[".config/blueprint/python.just"]
     assert "deps scope=" in python
-    assert "gate_runner_python packages" in python  # the reached packages; the adapter absent -> every package
+    assert "gate_runner_python packages" in python
     assert "pkgs=$every" in python
     assert 'deps-all: (deps "all")' in python
 
@@ -102,7 +100,7 @@ def test_lint_runs_all_tools_and_preserves_first_failure(
     monkeypatch.setattr(gate_py, "_call", lint_process)
     monkeypatch.setattr(gate_py, "judged_ruff", lambda folder, _targets, **_kw: lint_process(["ruff", "check"], folder))
     assert gate_py.lint(repo.root) == expected
-    assert len(calls) == 3  # ruff check, ruff format, codespell: all run, the first failure is the answer
+    assert len(calls) == 3
 
 
 def test_the_changed_form_skips_when_nothing_changed(
@@ -117,7 +115,7 @@ def test_the_changed_form_skips_when_nothing_changed(
 def test_the_changed_form_checks_everything_when_no_base_can_be_told(repo: Repo) -> None:
     _repo(repo)
     repo.write("src/bad.py", "import os\n")
-    assert gate_py.lint_changed(repo.root) == 1  # no upstream: run too much rather than too little
+    assert gate_py.lint_changed(repo.root) == 1
 
 
 _OUT = """\
@@ -130,7 +128,6 @@ spell-paths = [".."]
 
 
 def _based_backend(repo: Repo, tmp_path: Path) -> Path:
-    """The stack in `backend/`, pushed, so the changed form has a base; its paths reach above the folder."""
     repo.write("backend/pyproject.toml", _OUT)
     repo.write("backend/uv.lock", "")
     repo.write("backend/src/a.py", "x = 1\n")
@@ -201,7 +198,6 @@ def test_the_cli_exposes_the_steps(repo: Repo) -> None:
 
 @pytest.mark.parametrize("spelling", [".", "./", "./src", "src/", "src//", "./src/"])
 def test_a_lint_path_spelled_any_way_matches_the_files_it_names(repo: Repo, spelling: str) -> None:
-    """`.`, `./x` and `x/` once built globs that matched nothing: lint-changed skipped, forever."""
     import fnmatch  # noqa: PLC0415
 
     (repo.root / "src").mkdir(exist_ok=True)
@@ -224,7 +220,7 @@ def test_fix_touches_only_changed_files_and_names_each(
 ) -> None:
     _repo(repo)
     repo.write("src/messy.py", "import os\nx=1\n")
-    repo.write("src/other.py", "y=2\n")  # unformatted, but not changed
+    repo.write("src/other.py", "y=2\n")
     monkeypatch.setattr(gate_py, "changed", lambda *_a, **_k: ["src/messy.py"])
     monkeypatch.setattr(gate_fix, "_has_base", lambda _repo: True)
     assert gate_fix.fix(repo.root) == 0

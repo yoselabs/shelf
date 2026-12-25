@@ -1,10 +1,3 @@
-"""Why a worker's tree was stopped, as closed vocabularies, and one plain sentence that says it.
-
-`StopReason` is the supervisor's own word for the initiating condition (what `StopIntent.reason` carries); `StopCause` is what it means
-to a person (a deadline, inactivity, a lost parent). `StopReason.cause` is the one map between them, so no caller keeps a table of
-magic strings. `describe_stop` turns an intent and its report into the sentence; `stoplog` keeps the same facts durably.
-"""
-
 from __future__ import annotations
 
 import enum
@@ -21,8 +14,6 @@ if TYPE_CHECKING:
 
 
 class Delivery(Protocol):
-    """What the signal calls of one stop did: a `procs.StopReport` as it happened, a `stoplog.StopProof` as it was kept."""
-
     @property
     def term_delivered(self) -> bool: ...
     @property
@@ -34,8 +25,6 @@ class Delivery(Protocol):
 
 
 class StopCause(enum.StrEnum):
-    """What a stop means: the closed vocabulary a person or a hold reads."""
-
     DEADLINE = "deadline"
     FIRST_OUTPUT = "first_output"
     INACTIVITY = "inactivity"
@@ -53,8 +42,7 @@ class StopCause(enum.StrEnum):
     CALLER_EXIT = "caller_exit"
 
     @property
-    def why(self) -> str:  # noqa: C901, PLR0911, PLR0912 - one arm per member, total through assert_never
-        """The clause that says why a stop of this cause was made."""
+    def why(self) -> str:  # noqa: C901, PLR0911, PLR0912
         match self:
             case StopCause.DEADLINE:
                 return "its attempt deadline expired"
@@ -91,9 +79,6 @@ class StopCause(enum.StrEnum):
 
 
 class StopReason(enum.StrEnum):
-    """The supervisor's initiating condition, the value of `StopIntent.reason`: watchers and rules first, then the supervising process
-    itself leaving. `cause` is what it means."""
-
     TIMEOUT = "timeout"
     DENIED_PATH = "secret"
     ANSWER = "answer"
@@ -112,7 +97,7 @@ class StopReason(enum.StrEnum):
     CALLER = "caller"
 
     @property
-    def cause(self) -> StopCause:  # noqa: C901, PLR0911, PLR0912 - one arm per member, total through assert_never
+    def cause(self) -> StopCause:  # noqa: C901, PLR0911, PLR0912
         match self:
             case StopReason.TIMEOUT:
                 return StopCause.DEADLINE
@@ -156,7 +141,6 @@ def signal_name(number: int) -> str:
 
 
 def describe_exit(rc: int | None) -> str | None:
-    """The sentence for a worker that ended by a signal with no stop of ours on record; None when it did not."""
     if rc is None or rc >= 0:
         return None
     return f"The agent ended with {signal_name(-rc)}; no sender or stop cause is recorded."
@@ -164,15 +148,12 @@ def describe_exit(rc: int | None) -> str | None:
 
 @record
 class StopFacts:
-    """What was asked: why (`cause`), the first signal requested, and the signal the supervising process itself took, if that is why."""
-
     cause: StopCause
     requested_signal: int
     trigger_signal: int | None = None
 
 
 def sentence(facts: StopFacts, report: Delivery | None, rc: int | None, *, gone: bool) -> str:
-    """The one explanation of a stop: who asked, why, what the signal calls did, whether the tree is proven gone."""
     cause, requested_signal, trigger_signal = facts.cause, facts.requested_signal, facts.trigger_signal
     delivered = report is not None and (report.term_delivered or report.kill_delivered)
     text = ""
@@ -197,7 +178,5 @@ def sentence(facts: StopFacts, report: Delivery | None, rc: int | None, *, gone:
 
 
 def describe_stop(intent: StopIntent, report: StopReport | None = None, rc: int | None = None) -> str:
-    """One plain sentence for a stop: the initiating condition, the signals sent and whether they landed, survivors, the exit signal.
-    `report` None = the stop was requested and its report is not in yet."""
     facts = StopFacts(cause=intent.reason.cause, requested_signal=intent.first_signal, trigger_signal=intent.trigger_signal)
     return sentence(facts, report, rc, gone=False)

@@ -1,5 +1,3 @@
-"""symbol_hash keeps returning the sha256 hex prefix of the span text: stored evidence hashes must not change."""
-
 from __future__ import annotations
 
 import hashlib

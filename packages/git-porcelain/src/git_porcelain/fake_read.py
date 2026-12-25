@@ -1,5 +1,3 @@
-"""FakeGit's reads, one function per protocol operation. Each takes the repository state (and the checkout)."""
-
 from __future__ import annotations
 
 import hashlib
@@ -154,7 +152,7 @@ def dirty(repo: RepoState, wt: CheckoutState, *, base: str | None, ignored_under
 
 def _ignore_files(repo: RepoState, commit: str) -> dict[str, str]:
     files = repo.store.commits[commit].files
-    # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+    # lossy-ok: input
     return {p: repo.store.blobs[s].decode("utf-8", "replace") for p, s in files.items() if ignore_rules.is_ignore_file(p)}
 
 
@@ -238,7 +236,7 @@ def tree(repo: RepoState, wt: CheckoutState, rev: str) -> Tree | None:
     if files is None:
         return None
     named = Sha(sha or rev)
-    if colon:  # ``rev:folder``: the tree below that folder, its paths relative to it
+    if colon:
         prefix = f"{folder.strip('/')}/" if folder.strip("/") else ""
         files = {p.removeprefix(prefix): b for p, b in files.items() if p.startswith(prefix)}
         if not files:

@@ -1,6 +1,3 @@
-"""One green gate per tree: no hook but the pre-push one runs the whole gate (2026-12-19: a post-merge `just check` ran on every merge, and
-the push ran it again). A merge lands a tree no receipt names; the push is where an unreceipted tree gets its full gate."""
-
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""The API is a view of the registry with the app's policy: guarded failures, per-verb cache, shaping, mounts."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
@@ -126,7 +124,7 @@ async def test_the_api_has_its_own_shape_and_its_own_server_middleware() -> None
         got = await http.get("/v1/get", params={"key": "a", "secret": "x"}, headers=H)
         gone = await http.get("/v1/health", headers=H)
     assert got.status_code == 200
-    assert got.json()["secret"] == "x"  # the API shape is its own: the MCP shape did not reach it
+    assert got.json()["secret"] == "x"
     assert gone.status_code == 404
     assert seen == ["get"]
 

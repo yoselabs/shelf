@@ -1,11 +1,3 @@
-"""Two edits of one YAML document merge by structure, not by line.
-
-Git conflicts when both branches append to one list or touch neighbouring keys,
-though they changed different things. `merge3` takes every change only one side
-made, raises `MergeConflictError` naming the path where both changed one value
-differently, and writes the result into `ours`' document so its comments stay.
-"""
-
 from __future__ import annotations
 
 import io

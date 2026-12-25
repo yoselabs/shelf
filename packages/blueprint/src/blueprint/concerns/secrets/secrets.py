@@ -1,9 +1,3 @@
-"""Secrets: a sealed file really is sealed, and a sops rule covers it.
-
-A `.sops` name proves nothing: a plaintext file renamed in passes every reader, so the files are read for
-sops's own markers, which needs no key. Research: docs/research/blueprint-skill/research/shell-and-secrets.md.
-"""
-
 from __future__ import annotations
 
 import re
@@ -17,10 +11,8 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _NO_SOPS = "no sops files and no .sops.yaml: this repo seals no secrets"
-# dotenv: the trailer holds `sops_mac=ENC[`; yaml/json: a top-level `sops:` key. Both carry ENC[AES256_GCM, values.
 _DOTENV_MAC = re.compile(r"^sops_mac=ENC\[", re.MULTILINE)
 _TREE_KEY = re.compile(r'^sops:|"sops"\s*:', re.MULTILINE)
-# The keys sops itself writes into a dotenv trailer; any other `sops_` key is the owner's and must be ENC[...].
 _DOTENV_META = re.compile(
     r"^sops_(version|mac|lastmodified|mac_only_encrypted|shamir_threshold"
     r"|(un)?encrypted_(suffix|regex|comment_regex)|\w+__list_\d+__map_\w+)="
@@ -30,9 +22,8 @@ _PATH_REGEX = re.compile(r"^\s*-?\s*path_regex:\s*['\"]?(.+?)['\"]?\s*$", re.MUL
 
 
 def _plain(text: str) -> list[str]:
-    """dotenv: the keys whose value is not ENC[...]; comments and sops's own trailer keys hold no secret."""
     lines = (ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#") and not _DOTENV_META.match(ln))
-    return [ln.split("=", 1)[0] for ln in lines if not re.match(r"[^=]+=(ENC\[|$)", ln)]  # sops leaves `KEY=` empty
+    return [ln.split("=", 1)[0] for ln in lines if not re.match(r"[^=]+=(ENC\[|$)", ln)]
 
 
 def _sealed(text: str) -> bool:
@@ -40,13 +31,11 @@ def _sealed(text: str) -> bool:
         return not _plain(text)
     if not (_TREE_KEY.search(text) and _ENC.search(text)):
         return False
-    # sops writes yaml in block style and json as an object: a `{` first is json.
     return not (plain_json(text) if text.lstrip().startswith("{") else plain_yaml(text))
 
 
 @check("secrets.encrypted", "every sops file in git is encrypted: sops markers on every value, no plaintext line")
 def encrypted(ctx: Context) -> Finding:
-    """Read without a key: dotenv values are all `ENC[...]` with a `sops_mac`; yaml/json carry a `sops:` block."""
     files = sops_files(ctx)
     if files is None:
         return ctx.not_a_repository()
@@ -63,7 +52,6 @@ def encrypted(ctx: Context) -> Finding:
 
 @check("secrets.rule-coverage", "every sops file matches a creation_rules path_regex in .sops.yaml")
 def rule_coverage(ctx: Context) -> Finding:
-    """sops picks recipients by the first matching rule; a file no rule matches cannot be re-keyed (`sops updatekeys`)."""
     files = sops_files(ctx)
     if files is None:
         return ctx.not_a_repository()

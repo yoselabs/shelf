@@ -1,5 +1,3 @@
-"""Plugin manifests (mission blueprint-plugins, step 1): every row has exactly one owner and the requires graph is sound."""
-
 from __future__ import annotations
 
 from fnmatch import fnmatchcase

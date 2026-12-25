@@ -1,23 +1,3 @@
-"""Test helpers for the typed-error contract.
-
-- ``contract_tests(app)``: a pytest-collectible test generator for the contract (below).
-- ``envelope_of(x)`` / ``assert_refused(x, code)``: read the error envelope out of what a
-  caller received (an MCP tool result, an HTTP body, its JSON text) and assert on its code.
-- ``a2effect.testing.steps``: the Gherkin step ``the call is refused with "{code}"``
-  (needs the ``testing`` extra's pytest-bdd).
-- ``assert_explained(root, explanations)``: every concrete error under ``root`` has an explanation.
-
-
-The contract checks operate against a minimal `App`-shaped protocol:
-
-  - app.tools: iterable of objects exposing `.name: str` and `.raises: tuple[type[AppError], ...]`.
-  - app.enrichers: iterable of callables annotated with a return type
-    (`AppError | None` or subclass union).
-
-Surface-parity checking additionally requires `app.render_envelope_for(surface, exc) -> dict`
-to be available on the app; if missing, surface-parity tests are skipped, never failed.
-"""
-
 from __future__ import annotations
 
 import json
@@ -41,8 +21,6 @@ class _ToolLike(Protocol):
 
 @runtime_checkable
 class _AppLike(Protocol):
-    # Read-only members: `contract_tests` only reads these, so covariant matching lets
-    # a concrete `list[Tool]` satisfy `Iterable[_ToolLike]` (a mutable attr would not).
     @property
     def tools(self) -> Iterable[_ToolLike]: ...
     @property
@@ -62,20 +40,13 @@ def _enricher_output_types(enricher: Callable[..., AppError | None]) -> set[type
     return {c for c in candidates if isinstance(c, type) and issubclass(c, AppError)}
 
 
-def contract_tests(  # noqa: C901 — three independent check categories share one builder
+def contract_tests(  # noqa: C901
     app: _AppLike,
     *,
     envelope_round_trip: bool = True,
     dead_enricher: bool = True,
     surface_parity: bool = True,
 ) -> dict[str, Callable[..., None]]:
-    """Generate contract-test callables for an app; call at module scope.
-
-    from a2effect.testing import contract_tests
-    from myapp import app
-
-    globals().update(contract_tests(app))
-    """
     tools = list(app.tools)
     enrichers = list(getattr(app, "enrichers", ()))
     tests: dict[str, Callable[..., None]] = {}
@@ -128,7 +99,7 @@ def contract_tests(  # noqa: C901 — three independent check categories share o
             tests["test_dead_enricher"] = test_dead_enricher
 
     if surface_parity and hasattr(app, "render_envelope_for"):
-        renderer: Callable[[str, AppError], dict[str, object]] = getattr(app, "render_envelope_for")  # noqa: B009 - dynamic optional protocol member
+        renderer: Callable[[str, AppError], dict[str, object]] = getattr(app, "render_envelope_for")  # noqa: B009
         cases = [(tool.name, exc_type) for tool in tools for exc_type in tool.raises]
         if cases:
 
@@ -153,15 +124,13 @@ def contract_tests(  # noqa: C901 — three independent check categories share o
 
 
 def _body(received: object) -> dict[str, object]:
-    """The JSON body a caller received: an MCP result's structured content or first text block,
-    a mapping as is, or JSON text parsed."""
     if isinstance(received, dict):
         return received
     if isinstance(received, str | bytes):
         parsed: object = json.loads(received)
         if not isinstance(parsed, dict):
             msg = f"the body is not a JSON object: {received!r}"
-            raise AssertionError(msg)  # noqa: TRY004 — a test helper fails as an assertion, whatever the cause
+            raise AssertionError(msg)  # noqa: TRY004
         return parsed
     structured = getattr(received, "structured_content", None) or getattr(received, "structuredContent", None)
     if isinstance(structured, dict):
@@ -175,12 +144,6 @@ def _body(received: object) -> dict[str, object]:
 
 
 def envelope_of(received: object) -> dict[str, object]:
-    """The error envelope (``code``, ``message``, ``hint``, ``details``…) in what a caller received.
-
-    ``received`` is an MCP tool result (``structured_content`` or its first text block holds
-    ``{"error": …}``), an HTTP body, its JSON text, or the envelope itself. Returned as a plain
-    mapping, so a test reads ``details`` without knowing the envelope version.
-    """
     body = _body(received)
     error = body.get("error", body)
     if not isinstance(error, dict) or "code" not in error:
@@ -190,9 +153,6 @@ def envelope_of(received: object) -> dict[str, object]:
 
 
 def assert_refused(received: object, code: str) -> dict[str, object]:
-    """Assert ``received`` carries an envelope with ``code``; return the envelope.
-
-    ``None`` means the call succeeded, which fails with that said."""
     if received is None:
         msg = f"expected a refusal with {code!r}, the call succeeded"
         raise AssertionError(msg)
@@ -204,12 +164,6 @@ def assert_refused(received: object, code: str) -> dict[str, object]:
 
 
 def assert_explained(root: type[AppError], explanations: Mapping[str, str] | None = None) -> None:
-    """Fail unless every concrete error under ``root`` has an explanation, naming the ones that lack it.
-
-    An error is explained by its own ``hint`` or an ``explanations`` entry keyed by its code (the
-    text a backend adapter supplies). An entry for a code no error under ``root`` declares fails
-    too, so a deleted error cannot leave stale text behind.
-    """
     known = codes(root)
     given = dict(explanations or {})
     missing = sorted(code for code, cls in known.items() if not (cls.hint or "").strip() and not given.get(code, "").strip())

@@ -1,5 +1,3 @@
-"""describe_directory — list plugin files without importing them."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -27,8 +25,6 @@ def test_reads_the_literal_and_the_top_level_functions(tmp_path: Path) -> None:
 
 
 def test_an_annotated_declaration_is_read_too(tmp_path: Path) -> None:
-    # `NAME: dict = {...}` is an AnnAssign; reading only Assign made annotating the
-    # declaration silently un-discover the plugin.
     path = _write(tmp_path, "a.py", 'from typing import Any\n__plugin__: dict[str, Any] = {"name": "a"}\n')
     assert describe_file(path, declaration=_NAME).declaration == {"name": "a"}
 
@@ -75,7 +71,6 @@ def test_one_bad_file_does_not_hide_the_others(tmp_path: Path) -> None:
 
 
 def test_functions_are_known_even_without_a_declaration(tmp_path: Path) -> None:
-    # A consumer reporting "missing declaration" vs "missing entrypoint" needs both.
     path = _write(tmp_path, "a.py", "def run(ctx): ...\n")
     got = describe_file(path, declaration=_NAME)
     assert got.problem == "missing"

@@ -1,5 +1,3 @@
-"""One process: units, queuing, cancel, timeout, ordered multi-acquire, holders."""
-
 from __future__ import annotations
 
 import os
@@ -69,8 +67,8 @@ def test_a_waiter_gets_a_unit_when_one_is_released_and_reports_the_wait(leases: 
 
     def on_wait(w: Waiting) -> None:
         seen.append(w)
-        time.sleep(0.1)  # a wait that is measurable
-        held.release()  # the holder lets go during the wait, not on a timer that load can reorder
+        time.sleep(0.1)
+        held.release()
 
     got = leases.acquire("unity", 1, timeout=10, poll=POLL, on_wait=on_wait)
     got.release()
@@ -98,7 +96,7 @@ def test_cancel_while_queued_raises_and_holds_nothing(leases: Leases) -> None:
     threading.Timer(0.1, cancel.set).start()
     began = time.monotonic()
     with pytest.raises(LeaseCancelledError):
-        leases.acquire("unity", 1, cancel=cancel, poll=5)  # cancel wakes the wait, not the poll
+        leases.acquire("unity", 1, cancel=cancel, poll=5)
     assert time.monotonic() - began < 2
     held.release()
     assert _held_here(leases) == []
@@ -239,7 +237,6 @@ def test_a_different_limit_than_the_declared_one_is_refused(leases: Leases) -> N
 
 
 def test_an_own_limit_shares_the_units_and_never_touches_the_declared_one(leases: Leases) -> None:
-    """Callers on an older declared limit keep it; a caller with its own larger limit also uses the units past it."""
     old = leases.acquire("unity", 1)
     with leases.acquire("unity", OwnLimit(2), timeout=0) as mine:
         assert (old.slot, mine.slot) == (0, 1)

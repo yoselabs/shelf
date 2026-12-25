@@ -1,5 +1,3 @@
-"""BDD scenarios for raises-registry."""
-
 import subprocess
 import sys
 import textwrap
@@ -58,7 +56,6 @@ def test_load_pyproject_extension_reads_tool_a2effect_table(tmp_path: Path) -> N
     raises_registry.load_pyproject_extension(tmp_path)
     assert raises_registry.get("mymodule.MyClient.fetch") == frozenset({"mymodule.FetchError", "httpx.TimeoutException"})
     assert raises_registry.get("mymodule.MyClient.create") == frozenset({"mymodule.ConflictError"})
-    # Built-ins still resolvable
     assert "httpx.RequestError" in raises_registry.get("httpx.AsyncClient.get")
 
 
@@ -74,7 +71,6 @@ def test_load_pyproject_extension_no_op_when_table_missing(tmp_path: Path) -> No
 
 
 def test_importing_registry_does_not_pull_third_party_libs() -> None:
-    # Run in a fresh subprocess so we measure cold import.
     code = textwrap.dedent(
         """
         import sys
@@ -126,9 +122,7 @@ def test_read_inline_annotation_handles_multiple_comments() -> None:
 
 def test_read_inline_annotation_ignores_non_matching_comments() -> None:
     async def fetch(url: str) -> dict:
-        # ordinary comment
         # a2effect: may-raise X
-        # TODO: unrelated comment
         return {"url": url}
 
     assert raises_registry.read_inline_annotation(fetch) == frozenset({"X"})

@@ -1,5 +1,3 @@
-"""A folder on disk read the way a commit's tree is: ``Tree`` for the files of a checkout, uncommitted edits included."""
-
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
@@ -14,17 +12,10 @@ _REGULAR, _EXECUTABLE = "100644", "100755"
 
 
 def blob_sha(data: bytes) -> Sha:
-    """The id Git gives a file holding ``data`` (``sha1("blob <n>\\0" + data)``), so a file on disk compares with a tree's."""
     return Sha(_blob_sha(data))
 
 
 def worktree_tree(root: Path, folder: str = "") -> Tree | None:
-    """The regular files below ``root/folder`` as a ``Tree``: ``files`` is path (relative to the folder) to
-    ``(mode, blob sha)``, ``read`` and ``read_many`` give exact bytes (None when absent or not a regular file), and ``sha``
-    is the id Git gives that tree for these files. None when the folder is absent or a file.
-
-    Everything on disk counts, ignored files too; a ``.git`` entry, symlinks and empty folders do not. The listing is a
-    snapshot taken here; file contents are read when asked, so an edit after this call is seen by ``read``."""
     base = root / folder if folder.strip("/") else root
     if not base.is_dir():
         return None

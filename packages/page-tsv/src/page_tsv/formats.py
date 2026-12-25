@@ -1,5 +1,3 @@
-"""Wire-format vocabulary — the leaf type home shared by the package."""
-
 from __future__ import annotations
 
 from typing import Literal

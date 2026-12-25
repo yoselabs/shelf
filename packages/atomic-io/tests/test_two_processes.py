@@ -1,5 +1,3 @@
-"""Two processes writing one path never collide on a temp name (the FileNotFoundError a fixed `.json.tmp` name gave)."""
-
 from __future__ import annotations
 
 import json

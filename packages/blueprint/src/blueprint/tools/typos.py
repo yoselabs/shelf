@@ -1,5 +1,3 @@
-"""typos: its config files."""
-
 from __future__ import annotations
 
 PLAIN = "typos.toml"

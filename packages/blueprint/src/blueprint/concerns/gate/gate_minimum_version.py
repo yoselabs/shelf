@@ -1,5 +1,3 @@
-"""Gate minimum-version: the just text declares the oldest just it runs on (shelf-zc4m.3)."""
-
 from __future__ import annotations
 
 from blueprint import gate_graph
@@ -7,7 +5,6 @@ from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, 
 
 
 def minimum_version(ctx: Context) -> Finding:
-    """`set minimum-version` is declared in the justfile or a part it imports, so an older just says which version it needs."""
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no gate: gate.one-command reports the missing one")

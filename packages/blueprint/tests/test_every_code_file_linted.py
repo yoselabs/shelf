@@ -1,8 +1,3 @@
-"""shelf-qoh5.2: every linter reads every code file, wherever it sits and whatever it is called.
-
-The planted cases of the mission's probe table: each violation must turn a step red.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -51,7 +46,6 @@ def _repo(repo: Repo, folder: str = "") -> Path:
 
 
 def _push(repo: Repo, tmp_path: Path) -> None:
-    """A base for the changed forms."""
     remote = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True, timeout=60)
     repo.commit()
@@ -85,7 +79,7 @@ def test_spelling_reads_every_code_file(repo: Repo, capfd: pytest.CaptureFixture
     stack = _repo(repo, "backend/")
     repo.write(path, "# a " + "re" + "cie" + "ve typo\n")
     assert gate_py.spell(stack) != 0
-    assert capfd.readouterr().out.count("==>") == 1  # read once
+    assert capfd.readouterr().out.count("==>") == 1
 
 
 def test_format_writes_every_python_file(repo: Repo) -> None:

@@ -1,5 +1,3 @@
-"""PI's documented JSONL lifecycle and the locally captured 1.8.0 missing-login header."""
-
 import json
 from dataclasses import replace
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""The breaker can be imported without depending on a consumer app, and needs nothing outside the standard library."""
-
 from __future__ import annotations
 
 import ast

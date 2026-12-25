@@ -1,5 +1,3 @@
-"""Recognize Git's reading and changing command forms without running Git."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -50,7 +48,6 @@ _LISTING = (
 
 
 def git_args(words: Sequence[str]) -> tuple[str, ...]:
-    """Arguments after Git's working-directory, pager and repository options."""
     args = tuple(words[1:])
     while args:
         if args[0] in {"-C", "--git-dir", "--work-tree"}:
@@ -76,11 +73,6 @@ def _changes(args: tuple[str, ...]) -> bool:
 
 
 def git_write(text: str) -> str | None:
-    """First recognized ref/index/worktree-changing Git command; None is not proof of read-only safety.
-
-    Unknown Git commands and malformed shell are outside this narrow detector. Use read_only_check
-    for authorization; callers deciding which actors may change Git keep that policy themselves.
-    """
     commands = parse(text)
     if commands is None:
         return None

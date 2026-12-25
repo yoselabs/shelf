@@ -1,9 +1,3 @@
-"""`dev.proxy-from-env`: a Vite config that proxies takes each target from the session (`process.env.DEV_<NAME>_URL`).
-
-The session hands a frontend the url of the backend it started (`needs` in `.config/dev.toml`); a literal target points every worktree's
-frontend at one backend.
-"""
-
 from __future__ import annotations
 
 import re
@@ -23,7 +17,6 @@ _FROM_SESSION = re.compile(r"process\.env\.DEV_[A-Z0-9_]+_URL")
 
 @check(ID, "a Vite config that has `server.proxy` takes every target from `process.env.DEV_<NAME>_URL`", layer="stack")
 def judge(ctx: Context) -> Finding:
-    """Read each Vite config with a `proxy` key; a `target` line without the session variable, or a proxy with no target line, is red."""
     configs = surfaces.vite_configs(ctx)
     hits: list[surfaces.Hit] = []
     proxied = 0

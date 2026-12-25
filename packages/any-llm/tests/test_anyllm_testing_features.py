@@ -1,5 +1,3 @@
-"""any_llm.testing, stated as Gherkin."""
-
 from __future__ import annotations
 
 import os

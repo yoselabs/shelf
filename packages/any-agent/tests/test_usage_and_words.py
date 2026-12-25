@@ -1,5 +1,3 @@
-"""Summary.usage() reads `res` once (unknown is not zero); LaunchInputs refuses a model, effort or resume that is not one word."""
-
 import dataclasses
 from collections.abc import Callable
 

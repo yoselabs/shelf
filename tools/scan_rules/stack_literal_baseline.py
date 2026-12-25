@@ -1,9 +1,3 @@
-"""The exact count of stack and tool name literals each generic blueprint module holds today (2026-12-22): shrink-only.
-
-Keys are paths inside `packages/blueprint/src/blueprint/`. Lower a count when a refactor removes a literal; delete the row at zero.
-Measured by `tools.scan_rules.stack_literals`, never guessed.
-"""
-
 BASELINE: dict[str, int] = {
     "adr_index.py": 1,
     "agents_block.py": 1,

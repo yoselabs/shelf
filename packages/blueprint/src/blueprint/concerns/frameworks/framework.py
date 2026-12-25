@@ -1,9 +1,3 @@
-"""Framework: each framework on top of a stack (a game engine, a web framework) set up to its profile.
-
-Same mechanism as the stack concern: profiles are data, `profiles/frameworks/<name>.toml`, each with
-its own roles. Config paths may start with `{root}`, the folder the framework lives in.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -31,14 +25,11 @@ FRAMEWORK_DIR = PROFILE_DIR / "frameworks"
     "framework.roles", "each framework's tool for each role, from its profile, is set up and run by `just check`", layer="framework"
 )
 def roles(ctx: Context) -> list[Sub]:
-    """Per detected framework: one profile row, then one row per role its profile names."""
     profiles = load_profiles(FRAMEWORK_DIR)
     reached = gate_text(ctx)
     subs: list[Sub] = []
     names = [name for name, _ in ctx.profile.frameworks]
     for name, root in ctx.profile.frameworks:
-        # Two projects of one framework (a game and a prototype spike) get one table each, told apart by folder;
-        # `[profile.frameworks]` in blueprint.toml names the real one.
         key = f"{name}@{root}" if names.count(name) > 1 else name
         concern, statement = f"framework/{key}", f"the shelf has a profile for {name}: the tool for every role"
         prof = profiles.get(name)
@@ -79,7 +70,6 @@ _RSP_FIX = (
 
 
 def _with_rsp_problems(ctx: Context, root: str, judged: _Judged, finding: Finding) -> Finding:
-    """Unity's strict compile is per assembly: every project asmdef needs its own csc.rsp, and Assets/csc.rsp hits packages too."""
     base = "" if root in {"", "."} else f"{root}/"
     assets = ctx.repo / base / "Assets"
     problems: list[str] = []

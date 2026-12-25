@@ -1,5 +1,3 @@
-"""Which reasoning-effort levels a harness says a model accepts: local files only, None when it cannot tell."""
-
 import json
 from pathlib import Path
 

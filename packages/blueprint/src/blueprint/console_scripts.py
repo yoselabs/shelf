@@ -1,5 +1,3 @@
-"""The console scripts a repo declares: read by the cli-help row and by fact detection (the kernel never imports a row)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,7 +9,6 @@ if TYPE_CHECKING:
 
 
 def console_scripts(ctx: Context) -> dict[str, str]:
-    """`[project.scripts]` of the root and each uv workspace member: each console script and the module it runs."""
     root = ctx.toml(ctx.py("pyproject.toml"))
     members = toml_table(root, "tool", "uv", "workspace").get("members", [])
     dirs = [

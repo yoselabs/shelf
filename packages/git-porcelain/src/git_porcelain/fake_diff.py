@@ -1,10 +1,3 @@
-"""FakeGit's reads over trees: status, unified diff, numstat, and whole-word grep.
-
-The diff is git's format for the common case (headers, ``index`` abbreviations, hunks with three lines of
-context and the function-name suffix on the ``@@`` line). It does no rename detection and uses difflib's
-alignment, so unusual edits can pair lines differently from git's.
-"""
-
 from __future__ import annotations
 
 import difflib
@@ -35,7 +28,6 @@ _NO_EOL = "\n\\ No newline at end of file"
 
 
 def status_entries(head: Mapping[str, str], wt: CheckoutState, ignore: Ignore) -> list[StatusEntry]:
-    """``git status --porcelain=v1 -uall``: tracked changes by path, then untracked files by path."""
     staged = {p: _x(head.get(p), wt.index.get(p)) for p in sorted(set(head) | set(wt.index))}
     renames = _renames(head, wt.index, staged)
     entries: list[StatusEntry] = []
@@ -66,7 +58,6 @@ def _x(old: str | None, new: str | None) -> str:
 
 
 def _renames(head: Mapping[str, str], index: Mapping[str, str], staged: Mapping[str, str]) -> dict[str, str]:
-    """New path to old path for each staged addition whose content equals a staged deletion."""
     gone = {head[p]: p for p, x in sorted(staged.items()) if x == "D"}
     found: dict[str, str] = {}
     for path, x in sorted(staged.items()):
@@ -76,7 +67,7 @@ def _renames(head: Mapping[str, str], index: Mapping[str, str], staged: Mapping[
 
 
 def _text_lines(data: bytes) -> list[str]:
-    # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+    # lossy-ok: input
     text = data.decode("utf-8", "replace")
     if not text:
         return []
@@ -167,12 +158,11 @@ def diff_stat(
 
 
 def grep_files(wt: CheckoutState, term: str) -> list[str]:
-    """Tracked, non-binary files holding ``term`` as a whole word."""
     word = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])")
     found: list[str] = []
     for path in sorted(wt.index):
         data = wt.files.get(path)
-        # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+        # lossy-ok: input
         if data is not None and b"\0" not in data and word.search(data.decode("utf-8", "replace")):
             found.append(path)
     return found

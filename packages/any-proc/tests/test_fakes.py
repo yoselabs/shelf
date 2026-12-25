@@ -1,5 +1,3 @@
-"""The fakes answer in memory, report limits without sleeping and refuse a real spawn."""
-
 from __future__ import annotations
 
 import subprocess
@@ -55,7 +53,7 @@ def test_a_command_with_arguments_matches_by_prefix_and_an_env_prefix_is_read() 
 
     def fn(cwd: Path, env: object) -> tuple[int, str]:
         seen.append(procs.argv)
-        return 0, str(env.get("K"))  # type: ignore[call-overload]  # reason: env is the Mapping the fake is given
+        return 0, str(env.get("K"))  # type: ignore[call-overload]
 
     with fakes.install() as procs:
         procs.fake_args("git log", fn)

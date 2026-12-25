@@ -1,5 +1,3 @@
-"""`coupling-report report <package-root> --package NAME` writes the JSON report and the Markdown summary."""
-
 from __future__ import annotations
 
 import json

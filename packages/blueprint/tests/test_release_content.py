@@ -1,5 +1,3 @@
-"""The `release.content` row: an artifact the repo ships holds no dev tooling and nothing it denies (shelf-nbmm.67)."""
-
 from __future__ import annotations
 
 import zipfile
@@ -37,7 +35,6 @@ def test_a_repo_with_no_release_is_not_asked(repo: Repo) -> None:
 
 
 def test_a_zip_that_ships_tests_and_the_build_script_fails_naming_them(repo: Repo) -> None:
-    """2026-12-15: `build_zip.py` and the whole `tests/` folder shipped to a client with every gate green."""
     _declare(repo)
     _zip(repo, "app/main.py", "build_zip.py", "tests/test_a.py", "README.md")
     row = _row(repo)

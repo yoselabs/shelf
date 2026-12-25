@@ -1,9 +1,3 @@
-"""The opt-in ADR index: `[tool.blueprint.gate] adr-index = true` makes `blueprint gate render` write docs/adr/INDEX.md.
-
-Off by default (no row, no step, no file). On: render writes it, `render --check` fails on a stale or missing one, and the header names
-the one command that regenerates it.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

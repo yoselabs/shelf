@@ -1,5 +1,3 @@
-"""Backends under test: a directory, an in-memory fake S3 client, and a real boto3 client against a moto HTTP server."""
-
 from __future__ import annotations
 
 import io
@@ -24,12 +22,10 @@ class _ClientError(Exception):
 
 
 class _Body(io.BytesIO):
-    """Stands in for botocore's StreamingBody (read, close, context manager)."""
+    pass
 
 
 class FakeS3Client:
-    """Just enough of a boto3 S3 client: head, upload, get and a paged list."""
-
     page_size = 2
 
     def __init__(self) -> None:

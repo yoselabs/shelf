@@ -1,5 +1,3 @@
-"""The done-gate: `done` is written only by checks run outside the agent; an exit code is never the verdict."""
-
 from __future__ import annotations
 
 import sys
@@ -94,7 +92,6 @@ def test_a_command_check_passes_on_exit_zero_and_fails_otherwise(tmp_path: Path)
 
 
 def test_a_command_that_prints_its_failure_but_exits_zero_is_the_commands_business_not_the_gates(tmp_path: Path) -> None:
-    # the gate judges what the check says (its exit); a consumer wraps an executor so its failure becomes a non-zero exit
     assert Command("x", _py("print('auth missing')"), cwd=tmp_path).run().passed
 
 

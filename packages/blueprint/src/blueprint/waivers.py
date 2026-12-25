@@ -1,10 +1,3 @@
-"""Waivers (ADR 0018): the only way a repo waits on a checkpoint the pinned engine judges.
-
-A waiver is `[[tool.blueprint.waivers]]` with `id`, `reason`, `since` and `until` (at most 90 days after `since`, so a
-renewal cannot run forever: the first `since` stays in git history), read from
-`.config/blueprint.toml` (or the two older places) and from `pyproject.toml`. This module loads and judges them; the runner applies them.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -27,16 +20,12 @@ MAX_DAYS = 90
 
 @dataclass(frozen=True)
 class Waiver:
-    """One dated, reasoned wait on one checkpoint. `problem` is set when it does not count."""
-
     id: str
     reason: str
     until: date | None
     problem: str | None = None
     since: date | None = None
-    # ADR 0036: the project (folder) this waiver is for; empty means every row of the checkpoint.
     project: str = ""
-    # ADR 0042: who decided, and the day they said yes; the `layout.exceptions-confirmed` row judges them.
     decided_by: str = ""
     confirmed_on: date | None = None
 
@@ -54,7 +43,6 @@ class Waiver:
         )
 
     def days_left(self, today: date) -> int:
-        """Days from `today` to `until`; 0 on the last day."""
         return ((self.until or today) - today).days
 
 
@@ -83,12 +71,10 @@ def _one(raw: WaiverEntry, today: date) -> Waiver:
 
 
 def load(repo: Path, in_state: tuple[WaiverEntry, ...], today: date) -> tuple[Waiver, ...]:
-    """Every waiver the repo declares, in `blueprint.toml` and the Python stack's `pyproject.toml` (a broken one declares none)."""
     return tuple(_one(r, today) for r in (*in_state, *config.waivers(repo)))
 
 
 def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:
-    """One problem per waiver naming a checkpoint the pinned engine does not have."""
     return tuple(
         f"waiver {w.id!r} is not a checkpoint of this blueprint version (renamed or removed?); delete it"
         for w in waivers
@@ -97,12 +83,10 @@ def unknown(waivers: Iterable[Waiver], known: set[str]) -> tuple[str, ...]:
 
 
 def read_files(repo: Path) -> tuple[str, ...]:
-    """The files waivers are read from, repo-relative."""
     return (*config.STATE_FILES, config.manifest(repo).relative_to(repo).as_posix())
 
 
 def stray(repo: Path) -> tuple[str, ...]:
-    """One notice per other TOML file that declares waivers: the audit reads only these files, so they count for nothing."""
     try:
         out = subprocess.run(
             ["git", "grep", "--untracked", "-l", "-E", r"^\[\[?tool\.blueprint\.waivers|^waivers *=", "--", "*.toml"],

@@ -1,8 +1,3 @@
-"""any-work's Status machine, written in any-machine and held to any-work's real behaviour.
-
-CLAIMED is derived from the key's flock and never stored (any_work.State), so it is not a state of this table.
-"""
-
 from __future__ import annotations
 
 from enum import StrEnum
@@ -57,7 +52,6 @@ def _finish(work: Work, failure: Failure | None) -> None:
 
 
 def _drive(work: Work, clock: ManualClock, outcome: Outcome) -> None:
-    """Make any-work do what ``outcome`` names to the pending key 'k'; the fixture's policy quarantines the third transient failure."""
     transient = Failure(Kind.TRANSIENT, "flaky")
     match outcome:
         case Outcome.SUCCEEDED:

@@ -1,5 +1,3 @@
-"""Arguments that keep a path out of a search, so a word naming a path is not read as touching it."""
-
 from __future__ import annotations
 
 import re
@@ -16,10 +14,6 @@ _PATHSPEC_RE = re.compile(r":(?:!|\(exclude\))")
 
 
 def strip_excluded(argv: Iterable[str]) -> tuple[str, ...]:
-    """`argv` without the arguments that only exclude: rg `--glob '!x'`, grep `--exclude x`, find `-not -path x`, git `':!x'`.
-
-    Quote splicing is already collapsed in `argv`, so `'"'!'"\\.env*'` is one word here.
-    """
     out: list[str] = []
     prev = prev2 = ""
     for word in argv:

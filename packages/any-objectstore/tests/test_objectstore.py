@@ -1,5 +1,3 @@
-"""One contract, every backend: the same calls give the same answers on a directory, a fake S3 and a real S3 protocol."""
-
 from __future__ import annotations
 
 import hashlib

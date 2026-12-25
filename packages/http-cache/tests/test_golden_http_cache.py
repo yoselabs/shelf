@@ -1,11 +1,3 @@
-"""Golden: a database written by http-cache 0.1.0 (before the TTL table moved to any-ttl-cache).
-
-`fixtures/old_http_cache.sqlite` was generated with the OLD code and the clock pinned to
-1_700_000_000: two fresh rows (ttl 900, one body of 500 bytes) and one born expired
-(ttl -1). The new code must read it and, writing the same rows, must produce the same schema
-and the same table contents (bodies compared decompressed).
-"""
-
 from __future__ import annotations
 
 import gzip
@@ -63,8 +55,6 @@ def _dump(path: Path) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]
     with sqlite3.connect(path) as conn:
         schema = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name").fetchall()
         rows = conn.execute("SELECT * FROM cache ORDER BY url, variant").fetchall()
-    # The gzip header carries the wall-clock second of compression, which no clock here controls;
-    # the compressed payload is compared through what it decompresses to.
     return schema, [(*r[:9], gzip.decompress(r[9])) for r in rows]
 
 

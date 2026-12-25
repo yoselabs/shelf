@@ -1,6 +1,3 @@
-"""Parsers for the formats RealGit reads: ``status v2 -z``, ``worktree list --porcelain -z``, a ``\\x1f/\\x1e`` log,
-``diff --raw --numstat -z``, ``ls-tree -z``, ``push --porcelain`` and ``config --show-origin``. Pure functions on text."""
-
 from __future__ import annotations
 
 import re
@@ -44,7 +41,6 @@ class StatusV2:
 
 
 def parse_status(text: str) -> StatusV2:
-    """``status --porcelain=v2 --branch -z --untracked-files=all``: header lines, changed entries, untracked paths."""
     head: str | None = None
     branch: str | None = None
     tracked: list[str] = []
@@ -75,7 +71,6 @@ def parse_status(text: str) -> StatusV2:
 
 
 def parse_worktrees(text: str) -> list[tuple[Path, str | None, str | None]]:
-    """Complete ``worktree list --porcelain -z`` records; paths are literal, never quoted."""
     if not text or not text.endswith("\0\0"):
         msg = "git worktree list: incomplete record"
         raise GitUnavailable(msg)
@@ -101,7 +96,6 @@ def parse_worktrees(text: str) -> list[tuple[Path, str | None, str | None]]:
 
 
 def parse_log(text: str) -> list[tuple[Sha, int, str, str]]:
-    """``log --format=%H%x1f%ct%x1f%s%x1f%b%x1e`` as ``(sha, ts, subject, body)``."""
     rows: list[tuple[Sha, int, str, str]] = []
     for chunk in text.split("\x1e"):
         record = chunk.lstrip("\n")
@@ -113,7 +107,6 @@ def parse_log(text: str) -> list[tuple[Sha, int, str, str]]:
 
 
 def parse_diff(text: str) -> tuple[Change, ...]:
-    """``diff --raw --numstat -z --no-renames``: the raw records give the kind, the numstat records the counts."""
     kinds: dict[str, str] = {}
     counts: dict[str, tuple[int, int]] = {}
     tokens = text.split("\0")
@@ -136,7 +129,6 @@ def parse_diff(text: str) -> tuple[Change, ...]:
 
 
 def parse_ls_tree(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
-    """Require valid recursive ``ls-tree -r -z`` entries in emitted order, preserving full relative paths."""
     paths = _EntryPaths()
     entries: dict[str, tuple[str, Sha]] = {}
     for meta, path in _ls_tree_records(text, oid):
@@ -147,7 +139,6 @@ def parse_ls_tree(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
 
 
 def parse_ls_tree_root(text: str, oid: str) -> dict[str, tuple[str, Sha]]:
-    """Require complete, unique immediate entries from ``ls-tree -z`` at the object's hash width."""
     entries: dict[str, tuple[str, Sha]] = {}
     for meta, name in _ls_tree_records(text, oid):
         entries[name] = _ls_tree_entry(entries, oid, meta, name)
@@ -254,7 +245,6 @@ class LsFile:
 
 
 def parse_ls_files(text: str, allowed_sources: Collection[str], oid: str | None = None, *, directory: bool = False) -> list[LsFile]:
-    """Validate requested tagged listings; with ``--directory``, trailing-slash markers may contain other entries."""
     rows: list[LsFile] = []
     worktree = _EntryPaths()
     index_paths: set[str] = set()
@@ -307,7 +297,6 @@ def parse_ls_files(text: str, allowed_sources: Collection[str], oid: str | None 
 
 
 def parse_cat_file_check(raw: bytes, name: str) -> tuple[Sha, str] | None:
-    """Require one complete ``cat-file --batch-check`` reply; only an exact missing reply is absent."""
     if raw == f"{name} missing\n".encode("utf-8", "surrogateescape"):
         return None
     match = re.fullmatch(rb"([0-9a-f]{40}|[0-9a-f]{64}) (blob|tree|commit|tag) [0-9]+\n", raw)
@@ -318,17 +307,14 @@ def parse_cat_file_check(raw: bytes, name: str) -> tuple[Sha, str] | None:
 
 
 def parse_cat_file_batch(raw: bytes, count: int) -> list[bytes | None]:
-    """``cat-file --batch``: per name ``<oid> <type> <size>\\n<content>\\n`` or ``<name> missing\\n``; only blobs are kept."""
     return [content for _, content in _cat_file_records(raw, count)]
 
 
 def parse_cat_file_blobs(raw: bytes, names: Sequence[str]) -> dict[str, bytes]:
-    """Require exactly one blob reply for every distinct requested object id, in any order."""
     return _cat_file_objects(raw, names, b"blob")
 
 
 def parse_cat_file_trees(raw: bytes, names: Sequence[str]) -> dict[str, dict[str, tuple[str, Sha]]]:
-    """Require one tree per requested id; decode literal names without losing bytes."""
     trees: dict[str, dict[str, tuple[str, Sha]]] = {}
     for oid, outcome in parse_cat_file_tree_outcomes(raw, names).items():
         if isinstance(outcome, GitUnavailable):
@@ -338,7 +324,6 @@ def parse_cat_file_trees(raw: bytes, names: Sequence[str]) -> dict[str, dict[str
 
 
 def parse_cat_file_tree_outcomes(raw: bytes, names: Sequence[str]) -> dict[str, dict[str, tuple[str, Sha]] | GitUnavailable]:
-    """Account for every tree reply, retaining object failures for ordered path resolution."""
     trees: dict[str, dict[str, tuple[str, Sha]] | GitUnavailable] = {}
     for oid, content in parse_cat_file_object_outcomes(raw, names, b"tree").items():
         if isinstance(content, GitUnavailable):
@@ -379,7 +364,6 @@ def _cat_file_objects(raw: bytes, names: Sequence[str], kind: bytes) -> dict[str
 
 
 def parse_cat_file_object_outcomes(raw: bytes, names: Sequence[str], kind: bytes) -> dict[str, bytes | GitUnavailable]:
-    """Require exactly one reply per object, retaining missing or wrong-kind object failures."""
     pending = set(names)
     found: dict[str, bytes | GitUnavailable] = {}
     for name, content in _cat_file_records(raw, len(pending), kind):
@@ -402,7 +386,7 @@ def _cat_file_records(raw: bytes, count: int, kind: bytes = b"blob") -> list[tup
         line = raw[at:end]
         header = line.rsplit(b" ", 2)
         at = end + 1
-        if len(header) != 3 or not header[2].isdigit():  # "<name> missing" or "<name> ambiguous"
+        if len(header) != 3 or not header[2].isdigit():
             name = line.rsplit(b" ", 1)[0]
             found.append((name.decode("utf-8", "surrogateescape"), None))
             continue
@@ -426,12 +410,10 @@ class PushLine:
 
 
 def parse_push(text: str) -> list[PushLine]:
-    """The per-ref lines of ``push --porcelain`` (flag, ``from:to``, summary)."""
     return [PushLine(m["flag"], m["ref"], m["summary"]) for line in text.splitlines() if (m := _REF_LINE.match(line))]
 
 
 def parse_config_origin(text: str, relative_to: Path) -> dict[str, tuple[str, str]]:
-    """``config --show-origin --get-regexp``: lowercased key to ``(value, file)``; a relative file is made absolute."""
     found: dict[str, tuple[str, str]] = {}
     for line in text.splitlines():
         origin, tab, rest = line.partition("\t")

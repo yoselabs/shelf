@@ -1,5 +1,3 @@
-"""A local browser exchanges its token, while foreign browser authorities are refused."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,5 +1,3 @@
-"""Config keys the schema dropped (`config_removed.toml`): which a repo still holds, and the edit that deletes each (shelf-nbmm.206)."""
-
 from __future__ import annotations
 
 import re
@@ -18,12 +16,10 @@ _ANY_HEADER = re.compile(r"(?m)^[ \t]*\[")
 
 
 def removed() -> dict[str, str]:
-    """Dotted key path -> what replaced it."""
     return {str(k): str(v) for k, v in tomllib.loads(TABLE.read_text(encoding="utf-8"))["removed"].items()}
 
 
 def held(data: dict[str, object]) -> dict[str, str]:
-    """The removed keys the parsed blueprint.toml still holds, each with what replaced it."""
     found: dict[str, str] = {}
     for path, why in removed().items():
         table, _, key = path.rpartition(".")
@@ -36,7 +32,6 @@ def held(data: dict[str, object]) -> dict[str, str]:
 
 
 def _value_end(text: str, start: int) -> int:
-    """The end of the value that starts at `start`: a quoted string, a bracketed list, or the rest of the line."""
     if text[start] in "\"'":
         return string_end(text, start)
     if text[start] != "[":
@@ -75,7 +70,6 @@ def _without(text: str, path: str) -> str:
 
 
 def edits(data: dict[str, object], name: str | None) -> dict[str, Callable[[str], str]]:
-    """blueprint.toml `name` -> the rewrite that deletes every removed key it holds; each deletion must leave the file valid TOML."""
     keys = held(data)
     if name is None or not keys:
         return {}

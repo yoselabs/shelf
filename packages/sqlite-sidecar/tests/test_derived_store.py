@@ -1,5 +1,3 @@
-"""A derived store is set aside and rebuilt, never repaired."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -59,7 +57,7 @@ def test_prepare_sets_aside_a_file_that_is_not_a_database(tmp_path: Path) -> Non
     path = tmp_path / "index.sqlite"
     path.write_bytes(b"not a database at all, just bytes" * 200)
     assert len(prepare(path)) == 1
-    conn = connect(path)  # the open after it starts empty
+    conn = connect(path)
     assert conn.execute("SELECT count(*) FROM sqlite_master").fetchone() == (0,)
     conn.close()
 
@@ -85,7 +83,7 @@ def test_ensure_schema_empties_a_file_from_another_version(tmp_path: Path) -> No
     conn = connect(tmp_path / "g.sqlite")
     ensure_schema(conn, version=1, script=_V1)
     conn.execute("INSERT INTO node VALUES ('a')")
-    conn.execute("CREATE TABLE extra (y)")  # a table the new script does not know is dropped too
+    conn.execute("CREATE TABLE extra (y)")
     assert ensure_schema(conn, version=2, script=_V2) is True
     assert conn.execute("SELECT count(*) FROM node").fetchone() == (0,)
     assert [c[1] for c in conn.execute("PRAGMA table_info(node)")] == ["id", "title"]

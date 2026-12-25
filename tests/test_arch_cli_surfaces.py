@@ -1,11 +1,3 @@
-"""``argparse`` has one home: verb-cli (constitution Article III, bead shelf-tyld.15).
-
-Checked statically over every ``packages/*/src`` and ``tools`` file (tests and ``bench`` excluded). ``import argparse`` is
-allowed in verb-cli (the owner) and any ``__main__.py`` (a module's own
-entry point); anything else is a CLI to build on verb-cli. The rows below hold today's other users, each with its reason;
-a new file never joins them, and a listed file that no longer imports argparse fails the test (shrink the list).
-"""
-
 from __future__ import annotations
 
 import ast

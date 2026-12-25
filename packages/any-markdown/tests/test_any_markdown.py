@@ -1,5 +1,3 @@
-"""What the document says, and what it only appears to say."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,9 +13,6 @@ def _anchors(text: str) -> list[str]:
     return [link.anchor for link in Markdown(text).wikilinks]
 
 
-# --- what counts as a link -------------------------------------------------
-
-
 def test_prose_links_are_read_in_document_order() -> None:
     assert _anchors("See [[research/152]] then [[Robin Vale]].") == ["research/152", "Robin Vale"]
 
@@ -31,18 +26,14 @@ def test_a_link_inside_a_fenced_block_is_an_example() -> None:
 
 
 def test_a_link_inside_an_indented_code_block_is_an_example() -> None:
-    # Four-space indent is CommonMark code. A marker-line regex misses this entirely.
     assert _anchors("text:\n\n    [[indented]]\n\nafter [[real]]") == ["real"]
 
 
 def test_an_indented_continuation_inside_a_list_is_prose() -> None:
-    # The naive repair for the case above — "four spaces means code" — breaks this,
-    # which is ordinary wrapped list text and commonly carries real links.
     assert _anchors("- an item that wraps\n    and continues to [[Robin Vale]]\n") == ["Robin Vale"]
 
 
 def test_a_short_closing_fence_does_not_close_a_longer_one() -> None:
-    # ``` cannot close ````, so everything between the outer pair stays code.
     assert _anchors("````\n[[one]]\n```\n[[two]]\n````\n") == []
 
 
@@ -62,9 +53,6 @@ def test_an_unclosed_fence_runs_to_the_end() -> None:
     assert _anchors("before [[one]]\n\n```\n[[two]]\n[[three]]\n") == ["one"]
 
 
-# --- what a link carries ---------------------------------------------------
-
-
 def test_a_link_reports_its_display_name_and_position() -> None:
     (link,) = Markdown("x [[a2kay/136|a2kay]] y").wikilinks
     assert (link.anchor, link.name, link.display) == ("a2kay/136", "a2kay", "a2kay")
@@ -76,7 +64,7 @@ def test_a_missing_display_name_is_none_and_an_empty_one_is_empty() -> None:
     absent, empty = Markdown("[[a]] [[b|]]").wikilinks
     assert absent.name is None
     assert empty.name == ""
-    assert absent.display == "a"  # falls back to the anchor
+    assert absent.display == "a"
     assert empty.display == "b"
 
 
@@ -90,13 +78,10 @@ def test_a_link_is_hashable_so_callers_can_deduplicate() -> None:
     assert len({WikiLink("a", None, (0, 5), "[[a]]"), WikiLink("a", None, (0, 5), "[[a]]")}) == 1
 
 
-# --- rewriting -------------------------------------------------------------
-
-
 def test_rewriting_touches_prose_links_only() -> None:
     body = "Write `[[a|old]]` to link.\n\n```\n[[a|old]]\n```\n\nLive: [[a|old]]\n"
     out = Markdown(body).replace_wikilinks(lambda link: f"[[{link.anchor}|new]]")
-    assert out.text.count("[[a|old]]") == 2  # both examples verbatim
+    assert out.text.count("[[a|old]]") == 2
     assert "Live: [[a|new]]" in out.text
 
 
@@ -122,14 +107,11 @@ def test_a_document_with_no_links_is_returned_unchanged() -> None:
     assert Markdown(body).replace_wikilinks(lambda _: "[[x]]").text == body
 
 
-# --- the document itself ---------------------------------------------------
-
-
 def test_from_path_defers_the_read_until_something_is_asked(tmp_path: Path) -> None:
     note = tmp_path / "n.md"
     note.write_text("[[a]]", encoding="utf-8")
     doc = Markdown.from_path(note)
-    note.write_text("[[b]]", encoding="utf-8")  # still unread
+    note.write_text("[[b]]", encoding="utf-8")
     assert [link.anchor for link in doc.wikilinks] == ["b"]
     assert doc.path == note
 
@@ -154,9 +136,6 @@ def test_repr_names_the_path_when_there_is_one(tmp_path: Path) -> None:
     note = tmp_path / "n.md"
     note.write_text("[[a]]", encoding="utf-8")
     assert str(note) in repr(Markdown.from_path(note))
-
-
-# --- one authored value, not a document ------------------------------------
 
 
 @pytest.mark.parametrize(

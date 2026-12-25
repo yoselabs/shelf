@@ -1,5 +1,3 @@
-"""An oversize python folder's `layout.service-structure` finding proposes how to group its modules: advice, never judged."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -24,7 +22,6 @@ _HEADER = "proposed grouping of src/app/"
 
 
 def _folder(*, back: bool = False) -> dict[str, str]:
-    """26 modules and `__init__`: two chains of 6 (`a*`, `b*`), a `base` every one of them imports, 13 modules importing nothing."""
     files = {"__init__": "", "base": "", **{f"lone{i:02}": "" for i in range(13)}}
     for side in "ab":
         for i in range(6):
@@ -62,7 +59,7 @@ def test_the_finding_proposes_groups_and_names_the_shared_modules(repo: Repo) ->
     assert "group 1 (6): a0, a1, a2, a3, a4, a5\n" in out
     assert "group 2 (6): b0, b1, b2, b3, b4, b5\n" in out
     assert "ungrouped: lone00, lone01," in out
-    assert "cross both ways" not in out  # a -> b only: acyclic as it stands
+    assert "cross both ways" not in out
 
 
 def test_imports_crossing_in_both_directions_are_listed(repo: Repo) -> None:

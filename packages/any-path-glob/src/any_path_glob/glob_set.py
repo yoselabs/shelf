@@ -1,5 +1,3 @@
-"""Ordered any-of matching over a consumer's collection of globs."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, init=False)
 class GlobSet:
-    """Deduplicate by pattern, keeping the first Glob and declaration order."""
-
     _globs: tuple[Glob, ...]
 
     def __init__(self, globs: Iterable[str | Glob]) -> None:

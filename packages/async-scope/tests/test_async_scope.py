@@ -1,5 +1,3 @@
-"""async-scope — the four behaviours, each with the failure it prevents."""
-
 from __future__ import annotations
 
 import asyncio
@@ -30,9 +28,6 @@ class _Res:
         self.log.append(f"exit:{self.name}")
 
 
-# --- ResourceScope ---
-
-
 async def test_teardown_is_lifo() -> None:
     log: list[str] = []
     scope = ResourceScope()
@@ -45,12 +40,6 @@ async def test_teardown_is_lifo() -> None:
 
 
 async def test_a_failing_close_does_not_strand_the_rest() -> None:
-    """The reason this is not `contextlib.AsyncExitStack`.
-
-    Three handles closed in sequence, the first raising: the other two must
-    still close. This is the shape of a real defect — three bare `.close()`
-    statements in a lifespan, where one raising silently leaks the others.
-    """
     log: list[str] = []
     scope = ResourceScope()
     await scope.enter(_Res(log, "outer"))
@@ -65,7 +54,6 @@ async def test_a_failing_close_does_not_strand_the_rest() -> None:
 
 
 async def test_the_failure_is_still_raised() -> None:
-    """The anti-vacuity half. "Keep unwinding" must not become "swallow"."""
     log: list[str] = []
     scope = ResourceScope()
     await scope.enter(_Res(log, "only", fail_exit=True))
@@ -82,13 +70,10 @@ async def test_two_failures_are_raised_together_in_close_order() -> None:
 
     with pytest.RaisesGroup(RuntimeError, RuntimeError) as caught:
         await scope.aclose()
-    # LIFO, so `closed-first` exits first.
     assert [str(e) for e in caught.value.exceptions] == ["closed-first refused to close", "closed-last refused to close"]
 
 
 async def test_a_resource_that_failed_to_open_is_not_torn_down() -> None:
-    """record-after-enter. Exiting a half-built object is how a cleanup path
-    becomes the thing that crashes."""
     log: list[str] = []
     scope = ResourceScope()
     await scope.enter(_Res(log, "good"))
@@ -102,7 +87,6 @@ async def test_a_resource_that_failed_to_open_is_not_torn_down() -> None:
 
 
 async def test_aclose_is_idempotent() -> None:
-    """A lifespan exit and an explicit teardown can both fire."""
     log: list[str] = []
     scope = ResourceScope()
     await scope.enter(_Res(log, "a"))
@@ -114,7 +98,6 @@ async def test_aclose_is_idempotent() -> None:
 
 
 async def test_a_non_context_manager_passes_through() -> None:
-    """So a caller can hand everything it owns to one scope without sorting by type."""
     scope = ResourceScope()
     plain = object()
     assert await scope.enter(plain) is plain
@@ -128,16 +111,7 @@ async def test_scope_works_as_an_async_context_manager() -> None:
     assert log == ["enter:a", "exit:a"]
 
 
-# --- memoized / lazy ---
-
-
 async def test_memoized_builds_once_under_concurrency() -> None:
-    """The reason this is not a bare `async def`.
-
-    Without the lock, N concurrent first-callers each run the factory — N
-    browsers, N connections, N model clients. The sleep is what makes the race
-    real: an unlocked implementation passes a sequential test.
-    """
     builds = 0
 
     async def _factory() -> object:
@@ -154,7 +128,6 @@ async def test_memoized_builds_once_under_concurrency() -> None:
 
 
 async def test_memoized_does_not_build_until_awaited() -> None:
-    """The whole point at a cold start: constructing costs nothing until used."""
     built = False
 
     async def _factory() -> object:
@@ -163,8 +136,7 @@ async def test_memoized_does_not_build_until_awaited() -> None:
         return object()
 
     memoized(_factory)
-    # pyrefly: ignore[unnecessary-comparison] — `built` reads as Literal[False] only
-    # because the factory is never called, which IS the assertion: memoized is lazy.
+    # pyrefly: ignore[unnecessary-comparison]
     assert built is False
 
 

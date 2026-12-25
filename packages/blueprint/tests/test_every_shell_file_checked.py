@@ -1,5 +1,3 @@
-"""shelf-qoh5.2: shellcheck reads every shell file, whatever its ending, and the step exists wherever one is tracked."""
-
 from __future__ import annotations
 
 import shutil

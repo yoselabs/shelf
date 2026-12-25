@@ -1,22 +1,3 @@
-"""The verification lane: real captured pages, not hand-written approximations.
-
-This lane is the package's reason to be trusted. Both parsers `dom-schema` was
-built from had green suites over hand-written fixtures at the moment they were
-returning zero rows on the live site — a fixture authored from the same mental
-model as the parser cannot fail when that model is wrong about the site, it can
-only confirm the parser agrees with itself.
-
-So every schema here runs against bytes fetched from the real site and committed
-verbatim. Re-capture with:
-
-    curl -A 'Mozilla/5.0' 'https://arxiv.org/list/cs.CL/recent' \
-      > tests/fixtures/arxiv_list_cs_CL_recent.html
-
-A failure here after a re-capture is the signal the package exists to produce:
-the site changed, and the schema must follow. It is NOT a reason to relax the
-assertion.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,10 +6,6 @@ from dom_schema import Field, Schema, Yield, extract
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 
-#: Captured 2026-07-28. The floor is deliberately well under the ~47 entries the
-#: capture holds: this asserts the schema MATCHES, and pinning an exact count
-#: would break on re-capture for a reason that is not a defect. "> 0" would pass
-#: on one stray row, which is the vacuity this floor exists to prevent.
 _ARXIV_MIN_ENTRIES = 20
 
 _ARXIV = Schema(
@@ -42,9 +19,6 @@ _ARXIV = Schema(
     },
 )
 
-#: Parsoid marks internal article links with `rel="mw:WikiLink"` and a RELATIVE
-#: `./Target` href. The dead regex wanted `href="/wiki/X"` — the format Parsoid
-#: had stopped serving.
 _WIKILINKS = Schema(
     container="body",
     row="a[rel='mw:WikiLink']",
@@ -63,7 +37,6 @@ def _fixture(name: str) -> str:
 
 
 def test_arxiv_listing_extracts_its_entries() -> None:
-    """The exact page that returned 0 entries in production on 2026-07-28."""
     got = extract(_fixture("arxiv_list_cs_CL_recent.html"), _ARXIV)
 
     assert got.verdict is Yield.OK, (
@@ -78,7 +51,6 @@ def test_arxiv_listing_extracts_its_entries() -> None:
 
 
 def test_arxiv_listing_authors_are_present() -> None:
-    """`authors` is the field the old regex lost entirely (0 of 3 patterns matched)."""
     got = extract(_fixture("arxiv_list_cs_CL_recent.html"), _ARXIV)
 
     with_authors = [r for r in got.rows if r.get("authors")]
@@ -87,7 +59,6 @@ def test_arxiv_listing_authors_are_present() -> None:
 
 
 def test_wikipedia_parsoid_wikilinks_are_found() -> None:
-    """The relative-href shape a `href="/wiki/X"` regex returned 0 for."""
     got = extract(_fixture("wikipedia_parsoid_octopus_disambig.html"), _WIKILINKS)
 
     assert got.verdict is Yield.OK
@@ -98,12 +69,6 @@ def test_wikipedia_parsoid_wikilinks_are_found() -> None:
 
 
 def test_a_stale_schema_over_a_real_page_reports_rot() -> None:
-    """The whole point, against real bytes rather than a synthetic.
-
-    This is the pre-fix arXiv selector: it assumes a container that the live
-    page does not have. Against a real capture it must say ROT — the schema is
-    wrong — and never EMPTY, which would blame the page.
-    """
     stale = Schema(container="div#entries", row="div.entry", fields={"id": Field(css="a", attr="href")})
     got = extract(_fixture("arxiv_list_cs_CL_recent.html"), stale)
 
@@ -112,12 +77,6 @@ def test_a_stale_schema_over_a_real_page_reports_rot() -> None:
 
 
 def test_a_real_page_with_an_empty_container_is_empty_not_rot() -> None:
-    """Emptiness must survive contact with a real document.
-
-    Built by taking the captured page and emptying its container, so the
-    surrounding document is genuine — only the rows are gone, which is what a
-    quiet day on a listing site actually looks like.
-    """
     html = _fixture("arxiv_list_cs_CL_recent.html")
     start = html.index("<dl id='articles'>") if "<dl id='articles'>" in html else html.index('<dl id="articles"')
     end = html.index("</dl>", start)

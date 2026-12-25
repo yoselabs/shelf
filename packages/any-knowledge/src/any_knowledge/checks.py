@@ -1,5 +1,3 @@
-"""The knowledge checks: the glossary, living ADRs with frontmatter, and the generated decision index. Each is a list of problems."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,25 +17,20 @@ FORMAT = (
 
 
 def glossary(repo: Path) -> list[str]:
-    """CONTEXT.md, CONTEXT-MAP.md or docs/glossary.md, when the repo keeps one at all: none is a problem only for a repo that asks.
-    A glossary that is there must have well-formed term tables, each term defined once."""
     if not any((repo / name).is_file() for name in (*glossary_tables.PATHS, "CONTEXT-MAP.md")):
         return ["no CONTEXT.md"]
     return glossary_tables.problems(repo)
 
 
 def docs_inventory(repo: Path, folder: str) -> list[str]:
-    """Every file under `folder` has one row in `folder`/INDEX.md with an authority class; none when the folder does not exist."""
     return docs_index.problems(repo, folder)
 
 
 def adr_format(repo: Path) -> list[str]:
-    """One line per malformed ADR; none when there are no ADRs (a repo without docs/adr/ runs nothing)."""
     return [f"{p.name}: {'; '.join(issues)}" for p in adr.files(repo) if (issues := adr.problems(p))]
 
 
 def adr_index(repo: Path) -> list[str]:
-    """The index is missing or differs from what the ADRs generate; none when there are no ADRs."""
     if not adr.files(repo):
         return []
     path = repo / INDEX_PATH

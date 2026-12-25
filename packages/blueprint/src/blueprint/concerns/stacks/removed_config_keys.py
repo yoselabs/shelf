@@ -1,5 +1,3 @@
-"""`stack.removed-config-keys`: the repo's blueprint.toml holds no key the schema dropped (shelf-nbmm.206)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -13,7 +11,6 @@ if TYPE_CHECKING:
 
 
 def _drop_removed_config_keys(ctx: Context) -> Fix | None:
-    """The config keys the schema dropped are deleted from blueprint.toml (shelf-nbmm.206)."""
     name = next(iter(config.state_files(ctx.repo)), None)
     found = config_removed.edits(ctx.toml(name) if name else {}, name)
     return Fix(edits=found) if found else None
@@ -26,7 +23,6 @@ def _drop_removed_config_keys(ctx: Context) -> Fix | None:
     fix=_drop_removed_config_keys,
 )
 def removed_config_keys(ctx: Context) -> Finding:
-    """Name each dropped key the repo still holds, with its replacement; `blueprint apply` deletes them."""
     name = next(iter(config.state_files(ctx.repo)), None)
     if name is None:
         return not_applicable("no blueprint.toml")

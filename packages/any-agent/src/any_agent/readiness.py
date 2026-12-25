@@ -1,5 +1,3 @@
-"""Executable, version, login and vendor evidence before a harness launch."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -25,16 +23,12 @@ if TYPE_CHECKING:
 
 @record
 class LoginState:
-    """Unknown login is evidence in its own right, never encoded in diagnostic words."""
-
     state: Literal["ok", "unverified", "not_ready"]
     reason: str
 
 
 @record
 class Readiness:
-    """Prelaunch evidence. Unverified is not an admission decision or an authenticated canary."""
-
     state: Literal["ready", "unverified", "not_ready"]
     reason: str = ""
     stage: Literal["executable", "version", "sandbox", "preflight", "login", "vendor"] | None = None
@@ -86,14 +80,6 @@ def readiness(
     timeout: float = 5.0,
     fetch: FetchVersion = fetch_latest,
 ) -> Readiness:
-    """Probe without a model request. PI requires its bundled pin; other exact pins are caller supplied.
-
-    No pin means the reported version is evidence, not a compatibility claim. OpenCode requires its command sandbox,
-    vendor preflight and (for a free profile) the exact zero-price model. Login None remains unverified for every harness;
-    the caller owns whether that evidence is sufficient. Unexpected programming failures propagate.
-    `harness_version` is advisory: a cached public release check (injected `fetch`) never changes admission.
-    Claude's `auth` and `api_key_env` must match LaunchInputs; the supplied env is used for both credential lanes.
-    """
     if pin is not None and pin.kind != harness.kind:
         msg = "pin kind must match harness kind"
         raise ValueError(msg)

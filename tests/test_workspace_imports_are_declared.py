@@ -1,11 +1,3 @@
-"""Affected-only tests are exact only if every workspace import is a declared dependency (shelf-wctp).
-
-`gate_runner_python` walks each package's declared dependencies, optional dependencies and dependency groups. A package whose
-source or tests
-import another workspace package without declaring it is never re-tested when that package changes. A mutation of `atomic-io` on
-2026-11-19 showed the class of miss; `mcp-bridge` and `mcp-call` imported `async-scope` in their tests undeclared.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -18,7 +10,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _module_owners(repo: Path) -> dict[str, str]:
-    """Top-level import name -> the workspace package directory that provides it."""
     owners: dict[str, str] = {}
     for src in sorted(repo.glob("packages/*/src")):
         for entry in src.iterdir():
@@ -42,7 +33,6 @@ def _imported(path: Path) -> set[str]:
 
 
 def undeclared(repo: Path) -> list[str]:
-    """One line per `package imports other` pair the package does not declare."""
     graph, _plugins = workspace(repo)
     owners = _module_owners(repo)
     found: set[str] = set()

@@ -1,22 +1,3 @@
-"""No silent failures (constitution Article III): a handler that does nothing, and `contextlib.suppress`, are named rows.
-
-Checked statically over every `packages/*/src` file (tests excluded). A hit is
-
-- an `except` handler whose whole body is `pass`, `...`, `continue`, a bare `return` or a docstring-like constant,
-  with no raise and no log call, for any exception type (ruff BLE and TRY cover only part of `except Exception`), or
-- a `with contextlib.suppress(...)` / `with suppress(...)`.
-
-A handler that returns a value (`return None`, `return False`, `return []`) is NOT a hit: the value is the typed
-answer the caller acts on (probing: file absent is a normal answer). Only silence is a hit.
-
-Each file with hits is a row: `file -> (hit count, reason)`. The count is exact, so one more swallow in a listed file
-fails the test, and a file whose hits are gone must be deleted from the list. Reason prefixes:
-
-- `outcome:` the failure is the expected, named answer of this operation (absence, a torn or foreign line, a lost race,
-  a probe that finds nothing); the function continues correctly and nothing is hidden from a caller
-- `debt:` a real swallow still owed a conversion (let it raise, or report it); the reason names the fix
-"""
-
 from __future__ import annotations
 
 import ast
@@ -53,7 +34,6 @@ def _suppresses(item: ast.withitem) -> bool:
 
 
 def _swallowed(source: Source) -> Iterator[Hit]:
-    """The file and line of each silent `except` handler and each `suppress(...)` in it."""
     for node in ast.walk(source.tree):
         if isinstance(node, ast.ExceptHandler) and all(_silent(statement) for statement in node.body):
             yield source.rel, node.lineno
@@ -76,7 +56,6 @@ _ALLOWED = {
         ("any-plan/src/any_plan/model.py", 1),
         ("any-plan/src/any_plan/real.py", 1),
     ),
-    # --- outcome: the failure is the expected answer ---
     **_rows(
         "outcome: an event wait that times out is the normal answer (the delay elapsed); the caller reads the clock and the stop predicate",
         ("any-clock/src/any_clock/wait.py", 1),
@@ -135,7 +114,6 @@ _ALLOWED = {
         "idle reaper on, the child already exited and the stdin pipe is broken, a non-blocking write would block, the "
         "process to kill is already gone, or an optional second snapshot of a page fails and the first paint stands",
         ("any-browser/src/any_browser/playwright.py", 2),
-        # the process already gone; the scroll-and-retry second snapshot (the first paint is the answer)
         ("any-browser/src/any_browser/zendriver.py", 2),
         ("stream-proc/src/stream_proc/pump.py", 2),
     ),

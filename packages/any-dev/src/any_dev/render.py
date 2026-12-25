@@ -1,5 +1,3 @@
-"""What the verbs print: a small table for a session, the last lines of the log of whatever failed."""
-
 from __future__ import annotations
 
 import time
@@ -16,7 +14,6 @@ LOG_LINES = 15
 
 
 def render(status: Status, *, now: float | None = None) -> str:
-    """The block ``up`` and ``status`` print; for a session that is not running, one line saying why."""
     record = status.record
     layout = status.layout
     if record is None or not status.live:
@@ -30,12 +27,10 @@ def render(status: Status, *, now: float | None = None) -> str:
 
 
 def session_age(record: Record, *, now: float | None = None) -> float:
-    """Seconds since the supervisor recorded its start (epoch time, so it holds across processes)."""
     return max((time.time() if now is None else now) - record.started, 0.0)
 
 
 def failure_logs(status: Status) -> str:
-    """The last lines of the log of each service that is down, or of the one a failed start names."""
     record = status.record
     if record is None:
         return ""
@@ -70,7 +65,6 @@ def _row(row: Row, width: int) -> str:
 
 
 def age_text(seconds: float) -> str:
-    """``12 s``, ``3 min``, ``2 h 5 min``."""
     if seconds < 60:
         return f"{seconds:.0f} s"
     if seconds < 3600:

@@ -1,5 +1,3 @@
-"""One gate at a time: a second gate waits for the slot, says who holds it, never waits forever, and never waits on its own parent."""
-
 from __future__ import annotations
 
 import os
@@ -20,7 +18,6 @@ if TYPE_CHECKING:
 
 
 def _later(seconds: float, lease: Held) -> Callable[[], None]:
-    """Release `lease` `seconds` after the waiter's first line, never before it waits (a loaded box starts it late)."""
     return lambda: threading.Timer(seconds, lease.release).start()
 
 
@@ -34,7 +31,6 @@ def _hold(
     holder: str = "",
     once_said: Callable[[], None] | None = None,
 ) -> tuple[dict[str, str], list[str]]:
-    """Run `hold` and collect what it says. `once_said` runs on the first line it says."""
     said: list[str] = []
 
     def say(line: str) -> None:
@@ -59,7 +55,7 @@ def _hold(
 def test_a_free_box_runs_at_once_and_says_nothing(tmp_path: Path) -> None:
     child, said = _hold(tmp_path)
     assert said == []
-    assert child[LEASED_ENV] == str(os.getpid())  # the steps' own gates take no second slot while this gate lives
+    assert child[LEASED_ENV] == str(os.getpid())
 
 
 def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path) -> None:
@@ -73,7 +69,7 @@ def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path
 def test_a_long_wait_says_nothing_between_the_notices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /other (branch b): blueprint secrets lint-changed")
     _, said = _hold(tmp_path, once_said=_later(0.6, first))
-    assert [line.split(",")[0].split(":")[0] for line in said] == ["gate", "gate"]  # the notice, then "got the gate slot"
+    assert [line.split(",")[0].split(":")[0] for line in said] == ["gate", "gate"]
     assert not any("still waiting" in line for line in said)
 
 
@@ -134,7 +130,6 @@ def test_gate_slots_overrides_the_default(tmp_path: Path) -> None:
 
 
 def test_a_gate_asking_for_two_runs_beside_an_older_gate_on_one(tmp_path: Path) -> None:
-    """Gates on older code declare limit 1 in gate.limit and use unit 0; a newer gate uses unit 1 and leaves the file alone."""
     older = Leases(tmp_path).acquire(GATE_LEASE, 1, label="gate in /old")
     child, said = _hold(tmp_path, slots=2, limit=0.2)
     older.release()
@@ -177,12 +172,12 @@ def test_a_waiter_in_the_holders_own_repo_is_told_so_at_once(tmp_path: Path) -> 
 
 
 def test_a_flag_left_by_a_dead_gate_waives_nothing(tmp_path: Path) -> None:
-    child, said = _hold(tmp_path, {LEASED_ENV: "1"})  # a bare flag from an older gate
+    child, said = _hold(tmp_path, {LEASED_ENV: "1"})
     assert child[LEASED_ENV] == str(os.getpid())
     assert said == []
     with Leases(tmp_path).acquire(GATE_LEASE, 1, label="other"):
         _, said = _hold(tmp_path, {LEASED_ENV: "999999999"}, limit=0.1, stale=0.0)
-    assert any("running anyway" in line for line in said)  # it queued: the stale flag did not skip the lease
+    assert any("running anyway" in line for line in said)
 
 
 def test_the_lease_root_does_not_follow_a_rewritten_home(tmp_path: Path) -> None:

@@ -1,10 +1,3 @@
-"""The suite is deaf to the hook that runs it: a pre-push hook's environment must not change what a throwaway repo's gate decides.
-
-2026-11-28: under the pre-push hook `PRE_COMMIT_TO_REF` (the sha being pushed) reached the `gate_runner steps` these tests spawn in a
-throwaway clone; `GateState.green` then saw a push of some other commit, answered "no gate passed this tree", and 13 tests in
-test_inputs.py failed (`assert ['tag-check'] == []`). Run alone, without the hook's variables, they passed.
-"""
-
 from __future__ import annotations
 
 import os
@@ -25,8 +18,6 @@ HOOK = {
 
 
 def test_a_test_starts_outside_the_checkout_that_runs_the_suite() -> None:
-    """A `gate_runner steps` spawned with no `--repo` reads the folder it starts in. Started in the checkout, a clean tree that had passed
-    `check` answered "tree already passed", ran no step, and 28 tests failed (2026-12-23): only after a green gate, so never during one."""
     assert subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, check=False).returncode != 0
 
 

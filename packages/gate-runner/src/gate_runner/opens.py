@@ -1,17 +1,3 @@
-"""Count the file opens and process starts of each gate step (`gate-runner steps --opens`).
-
-Why: on a machine with a file scanner (Microsoft Defender adds about 20 ms to each open) a gate's cost is its file opens and process
-starts, not its CPU. This says which step spends them.
-
-How: every step runs with a `sitecustomize` first on `PYTHONPATH`; each Python process it starts installs a `sys.addaudithook` that
-counts the `open` event (a path, never a file descriptor; imports count, they go through `io.open_code`) and the events that start a
-process (`subprocess.Popen`, `os.posix_spawn`, `os.fork`, `os.exec*`, `os.system`), and appends one line to the step's file at exit.
-No root, no tracing tool: it works on macOS as it is.
-
-What it does not see: opens by a process that is not Python (ruff, just, git, uv), and a Python started with `-I` (isolated mode ignores
-`PYTHONPATH`) or killed by a signal before it exits. The numbers are a floor, comparable between runs of one gate, not a total.
-"""
-
 from __future__ import annotations
 
 import os
@@ -108,8 +94,6 @@ if _log:
 
 @dataclass(frozen=True)
 class Opens:
-    """One step's counts: file opens and process starts seen from Python, and how many Python processes reported."""
-
     step: str
     opens: int
     spawns: int
@@ -117,14 +101,12 @@ class Opens:
 
 
 def prepare(folder: Path) -> Path:
-    """Write the hook into `folder`; the path to put first on `PYTHONPATH`."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "sitecustomize.py").write_text(_HOOK, encoding="utf-8")
     return folder
 
 
 def env_for(step: str, folder: Path, env: Mapping[str, str]) -> dict[str, str]:
-    """`env` for `step`: the hook on `PYTHONPATH`, the step's own file in `GATE_OPENS_LOG`."""
     existing = env.get("PYTHONPATH", "")
     return {
         **env,
@@ -135,7 +117,6 @@ def env_for(step: str, folder: Path, env: Mapping[str, str]) -> dict[str, str]:
 
 
 def collect(folder: Path, steps: Sequence[str]) -> list[Opens]:
-    """Each step's counts, most opens first; a step no Python process reported for is listed with zeros."""
     found = []
     for step in steps:
         log = folder / f"{step}.opens"
@@ -146,6 +127,5 @@ def collect(folder: Path, steps: Sequence[str]) -> list[Opens]:
 
 
 def lines(counts: Sequence[Opens], *, top: int = 5) -> list[str]:
-    """The report lines: the `top` steps by opens, then what the numbers do not cover."""
     shown = [f"gate opens: {c.step} {c.opens} opens · {c.spawns} spawns · {c.pythons} python procs" for c in counts[:top]]
     return [*shown, "gate opens: python processes only (no `-I`, none killed by a signal); ruff, git, uv and just are not counted"]

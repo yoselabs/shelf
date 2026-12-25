@@ -1,11 +1,3 @@
-"""`layout.stacks-in-own-folders`: the repo is one service at its root or many services in folders (ADR 0034, 0043).
-
-One code base stays at the root: in a folder it fails (the root is the service). Two code bases each live in a folder named
-`backend/` or `frontend/`: a Python, .NET, Go or Rust code base is the backend, a node one the frontend.
-Several code bases of one stack (a root app and an `e2e/` package) are one stack: the root is the service, not a split to judge.
-A node folder that only runs build tools (`node-tooling`) is a tool, not a code base.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -30,7 +22,6 @@ _STATEMENT = (
 )
 _NODE = frozenset({"node"})
 _TOOLS = frozenset({"node-tooling"})
-# Root folders that are never a code base's own: they belong to the repo (docs, deploy, per-repo tooling folders).
 _REPO_LEVEL = frozenset({"docs", "deploy", "packaging", "contract", "scripts", "tools", "backend", "frontend", "packages"})
 _PYTHON_FILES = ("pyproject.toml", uv_tool.LOCK, ".python-version", PYREFLY_FILE, ruff_tool.PLAIN)
 _NODE_FILES = (
@@ -47,13 +38,11 @@ _CODE_SUFFIX = {"backend": (".py", ".cs", ".go", ".rs"), "frontend": (".js", ".m
 
 
 def _nested(folder: str) -> bool:
-    """A folder two levels down or hidden (`labs/juice-shop`, `.opencode`): a lab, a vendored app or a tool's own, no code base."""
     parts = Path(folder).parts if folder != "." else ()
     return len(parts) > 1 or any(p.startswith(".") for p in parts)
 
 
 def code_bases(profile: Profile) -> list[tuple[str, str]]:
-    """`(stack, folder)` per code base: a language stack, or one with no profile yet, at the root or one folder down; no node tool."""
     profiles = load_profiles()
     folders = [(s, f) for s, f in profile.stack_folders if s in profile.stacks]
     folders += [(s, ".") for s in profile.stacks if s not in {stack for stack, _ in folders}]
@@ -72,7 +61,6 @@ def _wanted(stack: str) -> str:
 
 
 def _has_source(folder: Path, suffixes: tuple[str, ...], depth: int) -> bool:
-    """Whether `folder` holds a file with one of `suffixes`, looking at most `depth` folders down (never into SKIP_DIRS)."""
     entries = sorted(folder.iterdir())
     if any(e.is_file() and e.name.endswith(suffixes) for e in entries):
         return True
@@ -80,7 +68,6 @@ def _has_source(folder: Path, suffixes: tuple[str, ...], depth: int) -> bool:
 
 
 def _source_folders(repo: Path, suffixes: tuple[str, ...], skip: set[str]) -> list[str]:
-    """Root folders (not hidden, not skipped, not repo-level) holding a file with one of `suffixes`, within three levels."""
     return [
         entry.name
         for entry in sorted(repo.iterdir())
@@ -92,7 +79,6 @@ def _source_folders(repo: Path, suffixes: tuple[str, ...], skip: set[str]) -> li
 
 
 def _root_move(ctx: Context, stack: str, taken: set[str]) -> str:
-    """The `git mv` that takes a root-level code base into its folder: its manifests and the root folders and files holding its code."""
     target = _wanted(stack)
     files = _NODE_FILES if target == "frontend" else _PYTHON_FILES
     names = [f for f in files if (ctx.repo / f).is_file()]
@@ -103,14 +89,12 @@ def _root_move(ctx: Context, stack: str, taken: set[str]) -> str:
 
 
 def _fix_for(ctx: Context, stack: str, folder: str, taken: set[str], bases: list[tuple[str, str]]) -> str:
-    """The fix for one misplaced code base: its `git mv`, or a workspace package when its stack's folder is already a code base."""
     if (stack, _wanted(stack)) in bases:
         return f"make {folder}/ a package of the {_wanted(stack)}/ workspace (a stack has one folder, ADR 0034)"
     return f"git mv {folder} {_wanted(stack)}" if folder != "." else _root_move(ctx, stack, taken)
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass with one code base; with two or more, each must sit in the folder its kind is named for."""
     bases = code_bases(ctx.profile)
     if not bases:
         return not_applicable("no code base detected: there is no layout to judge")

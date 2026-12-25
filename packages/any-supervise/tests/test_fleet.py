@@ -1,5 +1,3 @@
-"""The verbs against real short-lived child processes."""
-
 from __future__ import annotations
 
 import contextlib
@@ -163,7 +161,7 @@ def test_version_drift_shows_stale_without_the_worker_cooperating(make_fleet: Ma
     rows = status(fleet.spec, fleet.host)
     assert {r.state for r in rows} == {State.STALE}
     assert {(r.version, r.current) for r in rows} == {("v1", "v2")}
-    assert up(fleet.spec, fleet.host) == ()  # up never restarts a live replica; roll does
+    assert up(fleet.spec, fleet.host) == ()
 
 
 def test_a_dead_replica_is_dead_and_up_restarts_only_it(make_fleet: Make) -> None:
@@ -173,7 +171,7 @@ def test_a_dead_replica_is_dead_and_up_restarts_only_it(make_fleet: Make) -> Non
     rec = read(fleet.spec, "w-2")
     assert rec is not None
     down(fleet.spec, "w-2")
-    write(fleet.spec, rec)  # the file of a replica whose process is gone
+    write(fleet.spec, rec)
     assert states(fleet) == {"w-1": State.RUNNING, "w-2": State.DEAD}
     assert [s.name for s in up(fleet.spec, fleet.host)] == ["w-2"]
     assert fleet.pid("w-1") == keep
@@ -199,10 +197,10 @@ def test_a_recycled_pid_is_not_ours_and_is_never_signalled(make_fleet: Make) -> 
         )
         assert states(fleet) == {"w-1": State.DEAD}
         fleet.set_version("v2")
-        roll(fleet.spec, fleet.host, names=["w-1"], settle_s=0.1)  # the old record is not a live process of ours: only a start
+        roll(fleet.spec, fleet.host, names=["w-1"], settle_s=0.1)
         started = read(fleet.spec, "w-1")
         assert started is not None
-        assert stop_pid(started.pid, started.start, grace=2) == ()  # the replacement is ours; stop it before the file is overwritten
+        assert stop_pid(started.pid, started.start, grace=2) == ()
         assert stranger.poll() is None
         assert alive(stranger.pid, real)
         path_of(fleet.spec, "w-1").write_text(
@@ -239,7 +237,7 @@ def test_a_corrupt_state_file_raises_and_signals_nothing(make_fleet: Make) -> No
         down(fleet.spec)
     assert alive(pid, None)
     path_of(fleet.spec, "w-1").unlink()
-    down(fleet.spec)  # nothing on disk is ours: nothing signalled
+    down(fleet.spec)
     assert alive(pid, None)
     assert stop_pid(pid, proc_start(pid), grace=2) == ()
 
@@ -252,15 +250,14 @@ def test_roll_never_leaves_a_lane_without_a_live_replica(make_fleet: Make, paral
     fleet.set_version("v2")
     snapshots: list[tuple[bool, bool, int, int]] = []
 
-    def sleep(seconds: float) -> None:  # called on every settle poll, with both replicas in whatever state the roll left them
+    def sleep(seconds: float) -> None:
         snapshots.append((fleet.alive("w-1"), fleet.alive("w-2"), fleet.pid("w-1"), fleet.pid("w-2")))
         fleet.clock.sleep(seconds)
 
     rolled = roll(fleet.spec, Host(environ=fleet.host.environ, clock=fleet.clock, sleep=sleep), parallel=parallel)
     assert [r.name for r in rolled] == ["w-1", "w-2"]
     assert snapshots
-    assert all(a or b for a, b, _, _ in snapshots)  # at every poll at least one replica of the lane lives
-    # one at a time even when parallel allows more: while w-1 settles, w-2 is still the old process, and the reverse after
+    assert all(a or b for a, b, _, _ in snapshots)
     assert any(p1 != old["w-1"] and p2 == old["w-2"] for _, _, p1, p2 in snapshots)
     assert not any(p1 == old["w-1"] and p2 != old["w-2"] for _, _, p1, p2 in snapshots)
     assert {fleet.pid(n) for n in old}.isdisjoint(old.values())
@@ -305,7 +302,7 @@ def test_roll_first_restores_a_dead_replica_of_a_lane_it_rolls(make_fleet: Make)
     up(fleet.spec, fleet.host)
     dead = read(fleet.spec, "w-2")
     assert dead is not None
-    assert stop_pid(dead.pid, dead.start, grace=2) == ()  # w-2 dies by itself; its state file stays
+    assert stop_pid(dead.pid, dead.start, grace=2) == ()
     fleet.set_version("v2")
     seen: list[bool] = []
 
@@ -315,10 +312,10 @@ def test_roll_first_restores_a_dead_replica_of_a_lane_it_rolls(make_fleet: Make)
 
     rolled = roll(fleet.spec, Host(environ=fleet.host.environ, clock=fleet.clock, sleep=sleep))
     assert [r.name for r in rolled] == ["w-1"]
-    assert fleet.alive("w-2")  # started before w-1 was stopped, so the lane never held zero
+    assert fleet.alive("w-2")
     assert seen
     assert all(seen)
-    assert set(states(fleet).values()) == {State.RUNNING}  # w-2 came back on the current version, w-1 was rolled
+    assert set(states(fleet).values()) == {State.RUNNING}
 
 
 def test_roll_names_restarts_even_a_current_replica(make_fleet: Make) -> None:
@@ -376,7 +373,7 @@ def test_workers_get_index_count_env_and_argument_placeholders(make_fleet: Make)
     fleet.wait_ready("w-2")
     text = "\n".join(logs(fleet.spec, "w-2"))
     assert "index 2 count 2 argv ['--shard', '2/2']" in text
-    assert "extra x1 leak None passed p1" in text  # only the allowlist and the spec's own env reach the worker
+    assert "extra x1 leak None passed p1" in text
 
 
 def test_logs_tail_and_ambiguous_name(make_fleet: Make) -> None:
@@ -402,7 +399,7 @@ def run_cli(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 def test_the_launch_call_returns_promptly_even_if_the_child_holds_stdout(make_fleet: Make) -> None:
     fleet = make_fleet(mode="chatty", count=2)
     t0 = time.monotonic()
-    done = run_cli("up", str(fleet.root / "fleet.toml"), cwd=fleet.root)  # capture_output reads to EOF: it would hang on a held pipe
+    done = run_cli("up", str(fleet.root / "fleet.toml"), cwd=fleet.root)
     assert done.returncode == 0, done.stderr
     assert time.monotonic() - t0 < 20
     assert "2 started" in done.stdout
@@ -413,7 +410,7 @@ def test_the_launch_call_returns_promptly_even_if_the_child_holds_stdout(make_fl
 def test_the_cli_status_exit_code_and_json(make_fleet: Make) -> None:
     fleet = make_fleet(count=2)
     spec = str(fleet.root / "fleet.toml")
-    assert run_cli("status", spec, cwd=fleet.root).returncode == 1  # missing
+    assert run_cli("status", spec, cwd=fleet.root).returncode == 1
     assert run_cli("up", spec, cwd=fleet.root).returncode == 0
     ok = run_cli("status", spec, "--json", cwd=fleet.root)
     assert ok.returncode == 0

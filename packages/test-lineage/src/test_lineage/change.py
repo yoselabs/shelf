@@ -1,13 +1,3 @@
-"""The per-change report: each function whose body or signature differs from a base, its shape before and after, its tests.
-
-A row is flagged when the change grows a function past a cap. Growth only: functions already over a cap pass
-until they are touched in the wrong direction.
-
-    cc      rises and ends above 10
-    fan-out rises and ends above 12
-    io      gains a kind and ends with two or more (a note, never a gate: blind behind collaborators)
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -27,7 +17,7 @@ IO_CAP = 1
 
 @dataclass(frozen=True)
 class Row:
-    key: str  # `file::qual`
+    key: str
     old: Shape | None
     new: Shape
     gate: list[str]
@@ -51,7 +41,6 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _read_at(root: Path, ref: str | None, path: str) -> str | None:
-    """`path` at `ref`, or in the working tree when `ref` is None; None when it does not exist."""
     if ref is None:
         p = root / path
         return p.read_text(encoding="utf-8") if p.exists() else None
@@ -60,7 +49,6 @@ def _read_at(root: Path, ref: str | None, path: str) -> str | None:
 
 
 def flags(old: Shape | None, new: Shape) -> tuple[list[str], list[str]]:
-    """Gate flags (cc, fan-out) and report-only flags (io) for one changed function."""
     o_cc, o_fo, o_io = (old.cc, old.fanout, set(old.io)) if old else (0, 0, set())
     gate: list[str] = []
     note: list[str] = []
@@ -83,10 +71,6 @@ def change_report(
     tests: str = "tests",
     packages: list[str] | None = None,
 ) -> Report:
-    """Compare `head` (default: the working tree) with `base` (default: merge-base of main and HEAD).
-
-    No base given and no merge-base with main: an empty report (base `none`), nothing to compare.
-    """
     if base is None:
         mb = _git(root, "merge-base", "main", "HEAD")
         if mb.returncode != 0:

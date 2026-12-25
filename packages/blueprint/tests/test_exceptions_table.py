@@ -1,6 +1,3 @@
-"""Bare `blueprint` prints the exceptions table (ADR 0042, shelf-nbmm.221.4): each override and waiver with who decided, until
-when, and whether it is live or dead; a declared fact and a ratchet baseline sit in the same list under their own kind."""
-
 from __future__ import annotations
 
 from datetime import date

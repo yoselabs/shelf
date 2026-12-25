@@ -1,5 +1,3 @@
-"""The rendered `install` recipe, run for real: two concurrent callers install once, the lock never outlives a run (shelf-txwh)."""
-
 from __future__ import annotations
 
 import os
@@ -20,7 +18,6 @@ mkdir -p node_modules
 
 
 def _recipe(repo: Repo, folder: str = "ui") -> Path:
-    """The body of the folder module's rendered `install` recipe, written as the script just would run: in the module's folder."""
     prefix = "" if folder == "." else f"{folder}/"
     repo.write(f"{prefix}package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write(f"{prefix}pnpm-lock.yaml", "")
@@ -31,8 +28,8 @@ def _recipe(repo: Repo, folder: str = "ui") -> Path:
     name = "install" if folder != "." else "ui-install"
     body = node.split(f"\n{name}:\n", 1)[1].split("\n\n", 1)[0]
     lines = [line.removeprefix("    ") for line in body.splitlines()]
-    shebang, rest = "#!/usr/bin/env bash\nset -euo pipefail", lines  # the recipe is `[script]`: just supplies the interpreter
-    cwd = f'cd "{repo.root / folder}"' if folder != "." else "true"  # a module recipe starts in its folder
+    shebang, rest = "#!/usr/bin/env bash\nset -euo pipefail", lines
+    cwd = f'cd "{repo.root / folder}"' if folder != "." else "true"
     return repo.write_executable("install.sh", "\n".join([shebang, cwd, *rest]) + "\n")
 
 
@@ -55,7 +52,7 @@ def test_two_concurrent_callers_install_once_in_the_folder_and_leave_no_lock(rep
     assert _finish(second) == (0, "")
     runs = log.read_text().splitlines()
     assert len(runs) == 1
-    assert runs[0].split(" ", 1)[0].endswith("/ui")  # the install ran in the folder, not the repo root
+    assert runs[0].split(" ", 1)[0].endswith("/ui")
     assert runs[0].endswith("install --frozen-lockfile")
     assert not (repo.root / "ui" / ".node-install.lock").exists()
     assert (repo.root / "ui" / "node_modules").is_dir()
@@ -95,10 +92,10 @@ def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(rep
     run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="2")
     code, err = _finish(run)
     assert code != 0
-    assert "waited 2s for" in err  # the limit asked for, not the default 600; `_finish` bounds the run
+    assert "waited 2s for" in err
     assert str(lock) in err
     assert str(os.getpid()) in err
-    assert lock.exists()  # a live holder's lock is not ours to delete
+    assert lock.exists()
     assert not (repo.root / "ui" / "node_modules").exists()
 
 

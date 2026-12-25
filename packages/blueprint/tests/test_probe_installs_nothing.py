@@ -1,5 +1,3 @@
-"""Asking a tool its version installs nothing: a mise shim over an uninstalled pin would download it and rewrite every shim."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -12,7 +10,6 @@ from blueprint.tools.mise import NO_AUTO_INSTALL
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-# Says where it was asked from and what mise would be allowed to do.
 _SAYS = '#!/bin/sh\necho "$PWD|$MISE_AUTO_INSTALL|$MISE_EXEC_AUTO_INSTALL|$MISE_NOT_FOUND_AUTO_INSTALL"\n'
 _OFF = "|false|false|false"
 

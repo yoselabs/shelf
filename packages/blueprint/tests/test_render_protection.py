@@ -1,5 +1,3 @@
-"""Rendered recipes retain provenance; ambiguous parts refuse the whole render or init."""
-
 from __future__ import annotations
 
 import shutil
@@ -145,7 +143,6 @@ def test_case_variant_part_refuses_before_writing_or_unlinking(
     root = _part_repo(tmp_path)
     render.write(root)
     target = root / ".config/blueprint/base.just"
-    # Simulate a case-preserving, case-insensitive directory enumeration on every filesystem.
     present = render._present(root)
     monkeypatch.setattr(render, "_present", lambda _repo: [n.replace("/base.just", "/Base.just") for n in present])
     before = _part_snapshot(root)
@@ -189,7 +186,6 @@ def test_init_refuses_a_legacy_part_removed_by_the_plan_before_moving_state(
     target = root / ".config/blueprint/guards.just"
     target.write_text(target.read_text().partition("\n")[2])
     (root / "blueprint.toml").write_text('phase = "early"\n')
-    # A planned manifest can remove a rendered part as well as add/change one.
     planned = original.partition("\n[tool.shelf-size]")[0]
     monkeypatch.setattr(init, "_planned_preset", lambda _repo: (planned, ["tool.shelf-size"]))
     before = _part_snapshot(root)

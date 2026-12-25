@@ -1,5 +1,3 @@
-"""The exception ceiling, carried over from task-loop's ratchet test."""
-
 from __future__ import annotations
 
 import pytest

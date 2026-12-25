@@ -1,5 +1,3 @@
-"""The one registration check: every tool on a server declares all four hints, whoever registered it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,31 +12,30 @@ HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
 
 class DeclarationError(Exception):
-    """The root of what the app's own declarations get wrong, raised at build time before any request."""
+    pass
 
 
 class UndeclaredToolError(DeclarationError):
-    """A registered tool leaves a hint unset; MCP would default it silently."""
+    pass
 
 
 class ForeignToolError(DeclarationError):
-    """The registry holds a tool that was not declared through `App.add` or `App.include`: there is one way to add a verb."""
+    pass
 
 
 class UnknownSurfaceError(DeclarationError):
-    """A verb names a surface the app has not declared."""
+    pass
 
 
 class UngroupedToolError(DeclarationError):
-    """A flat tool is named like a verb of an existing group: it belongs in that group."""
+    pass
 
 
 class DuplicateToolError(DeclarationError):
-    """Two verbs end up with one name on a surface (after `shape` renamed them): one would shadow the other."""
+    pass
 
 
 def require_unique(seen: set[str], name: str, surface: str) -> None:
-    """Add ``name`` to ``seen``; raise `DuplicateToolError` when it is already there."""
     if name in seen:
         msg = f"two verbs are named {name!r} on the {surface} surface; rename one in `shape` or its declaration"
         raise DuplicateToolError(msg)
@@ -46,7 +43,6 @@ def require_unique(seen: set[str], name: str, surface: str) -> None:
 
 
 def require_grouped(tools: Sequence[Tool]) -> None:
-    """Raise `UngroupedToolError` for a tool with no group whose name starts with `<group>_` of a group that exists."""
     groups = {t.removeprefix("group:") for tool in tools for t in tool.tags if t.startswith("group:")}
     problems = [
         f"{tool.name} (group {group!r})"
@@ -61,7 +57,6 @@ def require_grouped(tools: Sequence[Tool]) -> None:
 
 
 async def require_declared(server: FastMCP) -> None:
-    """Raise `UndeclaredToolError` naming every tool that lacks a hint and the hints it lacks."""
     problems: list[str] = []
     for tool in await server.list_tools():
         annotations = tool.annotations
@@ -74,7 +69,6 @@ async def require_declared(server: FastMCP) -> None:
 
 
 def require_known_surfaces(tools: Sequence[Tool], extra: Sequence[str] = ()) -> None:
-    """Raise `UnknownSurfaceError` for a `surface:` tag that is neither built in nor declared by the app."""
     from verbs._declare import SURFACES, TAG  # noqa: PLC0415
 
     known = {*SURFACES, *extra}

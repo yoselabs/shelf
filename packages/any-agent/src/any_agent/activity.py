@@ -1,8 +1,3 @@
-"""Activity: what an agent run did, in the words a person reads, one record per action. `Timeline` folds the harness's typed events
-(`any_agent.events`, parsed once from Codex, Claude Code or OpenCode lines) plus the caller's wall-clock time into `Activity` records;
-`encode` and `decode` carry one as one JSON line. Display only: nothing here decides whether a run is healthy, stuck or done. A
-command or tool is written twice, `running` then `finished` with the same `id`, so a reader keeps the latest of each id."""
-
 import json
 import math
 import shlex
@@ -19,8 +14,8 @@ Kind = Literal["command", "tool", "message", "think", "error", "waiting"]
 State = Literal["running", "finished"]
 KINDS: tuple[Kind, ...] = ("command", "tool", "message", "think", "error", "waiting")
 STATES: tuple[State, ...] = ("running", "finished")
-ID_CAP = 200  # characters of an `id` or a tool `name`
-MS_MAX = 10**12  # a duration or wait bigger than this (31 years) is not one
+ID_CAP = 200
+MS_MAX = 10**12
 CAPS: dict[str, int] = {"command": 600, "tool": 300, "message": 2000, "think": 2000, "error": 500, "waiting": 200}
 
 
@@ -28,30 +23,24 @@ CAPS: dict[str, int] = {"command": 600, "tool": 300, "message": 2000, "think": 2
 class Activity:
     kind: Kind
     state: State
-    at: float  # wall-clock seconds: when the action began (a finished record keeps its running record's `at`)
-    text: str  # the command, the tool's main argument, the message or the error
-    id: str | None = None  # set for a command or tool: its finished record replaces its running one
-    name: str = ""  # the tool's name
-    waited_ms: int | None = None  # the agent's gap: the previous action's end to this one's start
-    duration_ms: int | None = None  # only when finished
-    exit_code: int | None = None  # a finished command's, when the harness reported one
-    output: str | None = None  # a finished command's output tail; None = unreported, "" = reported empty
+    at: float
+    text: str
+    id: str | None = None
+    name: str = ""
+    waited_ms: int | None = None
+    duration_ms: int | None = None
+    exit_code: int | None = None
+    output: str | None = None
     output_truncated: bool = False
     reason: CommandReason | None = None
     module: str | None = None
 
     @property
     def exit_meaning(self) -> ExitMeaning | None:
-        """Recorded command meaning, without reinterpreting a truncated command or output tail."""
         return None if self.reason is None else ExitMeaning(reason=self.reason, module=self.module)
 
 
 def fold_commands(activities: Iterable[Activity]) -> tuple[Activity, ...]:
-    """Latest finished command per id, in first-seen order; id-less records stay distinct.
-
-    Running-only commands and noncommands are omitted. Scoped timeline ids keep resumed attempts
-    separate. Tail, truncation, duration and precomputed meaning remain on each complete Activity.
-    """
     commands: dict[str | int, Activity] = {}
     for index, item in enumerate(activities):
         if item.kind == "command":
@@ -67,7 +56,6 @@ def _cut(kind: str, text: str) -> str:
 
 
 def shown(command: str) -> str:
-    """The command a person typed: Codex reports `/bin/bash -lc 'ls -la'`, which reads as `ls -la`."""
     try:
         words = shlex.split(command)
     except ValueError:
@@ -80,12 +68,7 @@ def _ms(seconds: float) -> int:
 
 
 class Timeline:
-    """One run's folding state: the open commands and tools by id and the end of the last action. Feed events in order with the time
-    each arrived; the result of `add` is the records to append."""
-
     def __init__(self, scope: str = "", *, output_cap: int = 1500) -> None:
-        """`scope` prefixes every id: two runs that append to one file (a resumed session) give it different scopes, since a vendor
-        restarts its ids (`item_1`) with each process. `output_cap` is a positive character count for command output tails."""
         if output_cap <= 0:
             msg = "output_cap must be positive"
             raise ValueError(msg)
@@ -149,7 +132,7 @@ class Timeline:
                 found = self._finish("tool", event.id, now, event.arg, event.secs, event.name)
             case ev.Msg() if event.text.strip():
                 found = self._once("message", now, event.text)
-            case ev.Think() if event.text.strip():  # only the words the harness gave; an empty or redacted block is no line
+            case ev.Think() if event.text.strip():
                 found = self._once("think", now, event.text)
             case ev.HarnessError():
                 found = self._once("error", now, event.text)
@@ -161,7 +144,6 @@ class Timeline:
 
 
 def encode(a: Activity) -> str:
-    """One JSON line, no newline."""
     optional: tuple[tuple[str, Json], ...] = (
         ("id", a.id and a.id[:ID_CAP]),
         ("n", a.name[:ID_CAP]),
@@ -182,14 +164,12 @@ def encode(a: Activity) -> str:
 
 
 def _count(x: Json) -> int | None:
-    """A millisecond count from a decoded value: a finite number, whole, from 0 to MS_MAX; anything else is unknown."""
     if isinstance(x, bool) or not isinstance(x, int | float) or not math.isfinite(x):
         return None
     return min(max(round(x), 0), MS_MAX)
 
 
 def decode(line: str) -> Activity | None:
-    """The record `line` holds, or None for anything that is not one of ours (a truncation marker, a cut line, other JSON)."""
     try:
         raw = json.loads(line)
     except ValueError:

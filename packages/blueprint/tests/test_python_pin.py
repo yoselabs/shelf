@@ -1,5 +1,3 @@
-"""Python and uv version pins for python-uv repos: one pin, an honest range, a uv floor, images that read them."""
-
 from __future__ import annotations
 
 import json
@@ -88,7 +86,6 @@ def test_a_workspace_member_requiring_a_newer_python_than_the_pin_fails(repo: Re
 def test_the_member_manifests_are_not_found_by_a_glob_over_every_folder_including_the_venv(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A `**` glob walked the whole checkout, the environment folder included, uncached, in every audit (gate-time.md)."""
     _sound(repo)
     globbed: list[str] = []
     real = Path.glob
@@ -123,7 +120,6 @@ _TOOL_ROW = "stack.python-uv.uv-tool"
 
 
 def _installed_tool(repo: Repo, versions: dict[str, str], *, installed: bool = True) -> None:
-    """A uv whose `tool dir` holds an environment for mytool listing `versions` (name -> version)."""
     tools = repo.sysroot / "uv-tools"
     if installed:
         (tools / "mytool").mkdir(parents=True)
@@ -144,13 +140,12 @@ def _application(repo: Repo, makefile: str = "check:\n\ttrue\n") -> None:
 
 
 def test_a_tool_env_older_than_the_lock_fails_and_names_the_repos_reinstall_step(repo: Repo) -> None:
-    # src imported sqlite_sidecar.prepare (0.2.0) while the tool env kept 0.1.0; the daemon died on start.
     _application(repo, "check:\n\ttrue\ninstall:\n\tuv tool install --reinstall --editable .\n")
     _installed_tool(repo, {"sqlite-sidecar": "0.1.0", "mytool": "0.1.0"})
     verdict, evidence, remediation = _tool_row(repo)
     assert verdict is Verdict.FAILING
     assert "sqlite-sidecar 0.1.0 (lock 0.2.0)" in evidence
-    assert "mytool 0.1.0" not in evidence  # the project itself is the lock's editable entry, not a dependency
+    assert "mytool 0.1.0" not in evidence
     assert "just install" in remediation
 
 

@@ -1,5 +1,3 @@
-"""Scripted engines for a consumer's own tests; no model, no process."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,8 +13,6 @@ if TYPE_CHECKING:
 
 
 class FakeTranscriber:
-    """Returns the scripted words; raises `error`, or when the audio holds `fail_on`."""
-
     def __init__(
         self,
         words: Sequence[Word],
@@ -47,15 +43,13 @@ class FakeDiarizer:
         self._turns = tuple(turns)
         self._error = error
 
-    def diarize(self, audio: Path) -> Diarized:  # noqa: ARG002  scripted, ignores the audio
+    def diarize(self, audio: Path) -> Diarized:  # noqa: ARG002
         if self._error is not None:
             raise self._error
         return Diarized(self._turns)
 
 
 class FakeEmbedder:
-    """Embeds to the scripted vector for each audio file name."""
-
     def __init__(self, vectors: dict[str, tuple[float, ...]]) -> None:
         self.identity = Identity("fake", "fake-embedder", "fake-runtime")
         self._vectors = vectors

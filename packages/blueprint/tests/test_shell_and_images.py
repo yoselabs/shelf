@@ -1,5 +1,3 @@
-"""The shell and dockerfile stacks: detected from their files, judged by their profiles, scripts in strict mode."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -43,7 +41,6 @@ def test_scripts_deeper_than_three_folders_make_a_shell_stack(repo: Repo) -> Non
 
 
 def test_scripts_under_a_tests_evals_or_bench_folder_are_fixtures_not_a_shell_stack(repo: Repo) -> None:
-    """A script a test, an eval or a benchmark runs is data of that suite: it does not switch the shell standard on."""
     repo.write_executable("backend/tests/smoke.sh", _LONG)
     repo.write_executable("evals/naming/v2/a.sh", _LONG)
     repo.write_executable("packages/x/bench/run.sh", _LONG)
@@ -220,7 +217,7 @@ def test_bats_tests_run_by_the_gate_pass_the_shell_tests_row(repo: Repo) -> None
     repo.write("justfile", "check: shell-test\nshell-test:\n    bats tests/shell\n")
     rows = _rows(repo)
     assert rows["stack.shell.tests"][0] is Verdict.PASSING
-    assert "stack.shell.coverage" not in rows  # na for the stack: not a checkpoint
+    assert "stack.shell.coverage" not in rows
 
 
 def test_the_compose_policy_in_the_gate_passes_architecture_and_tests(repo: Repo) -> None:
@@ -240,7 +237,6 @@ def test_nix_eval_tests_in_the_gate_pass_the_nix_tests_row(repo: Repo) -> None:
     assert _rows(repo)["stack.nix.tests"][0] is Verdict.PASSING
 
 
-# ADR 0026: a technology in use turns on all of its checkpoints, whatever the count of files.
 def _python(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")
@@ -265,15 +261,12 @@ def test_one_compose_file_in_a_python_repo_is_the_full_compose_stack(repo: Repo)
 
 
 def test_an_ignored_script_is_not_a_shell_stack(repo: Repo) -> None:
-    # a consumer, 2026-10-12: two macOS-only, hand-run scripts; an ignore naming a file (not a folder) must hold.
     repo.write_executable("packaging/macos/build_app.sh", _LONG)
     reason = 'reason = "macOS-only tool the owner runs by hand"\nexpires = 2099-01-01\n'
     repo.write(".config/blueprint.toml", f'[[profile.ignore]]\npath = "packaging/macos/build_app.sh"\n{reason}')
     assert "stack.shell.profile" not in _rows(repo)
 
 
-# ADR 0026: what the repo does adds checkpoints. A repo classified as shipping an image needs a base-image updater;
-# a deployed stack needs the compose healthcheck and architecture policy. No repository has CI, so no workflow shows either.
 _SHIPS = '[profile]\nkind = "application"\ntraits = ["ships-image"]\n'
 
 
@@ -389,7 +382,6 @@ _IMAGES_LOOP = (
 
 
 def test_the_rendered_images_loop_builds_a_dockerfile_wherever_it_sits(repo: Repo) -> None:
-    # blueprint 0.25.0 on a consumer: deploy/Dockerfile read as "nothing builds" because only a glob accident covered a root Dockerfile.
     repo.write("deploy/Dockerfile", "FROM python:3.12-slim\n")
     repo.write("justfile", _IMAGES_LOOP)
     assert _rows(repo)["stack.dockerfile.tests"][0] is Verdict.PASSING

@@ -1,5 +1,3 @@
-"""Opt-in narrowing of YAML to plain values, with structural refusal paths."""
-
 from __future__ import annotations
 
 from typing import TypeAlias
@@ -12,8 +10,6 @@ PlainValue: TypeAlias = dict[str, "PlainValue"] | list["PlainValue"] | str | int
 
 
 class PlainValueError(YAMLError):
-    """A parsed YAML value cannot be plain; `path` identifies the offending key, value or recursive alias."""
-
     def __init__(self, path: str, reason: str) -> None:
         self.path = path
         super().__init__(f"{path}: {reason}")
@@ -49,9 +45,4 @@ def _plain(value: object, path: str, ancestors: set[int]) -> PlainValue:
 
 
 def load_plain(text: str) -> PlainValue:
-    """Fresh YAML 1.2 plain values: text-keyed dicts, lists, str, int, float, bool and None.
-
-    Raises PlainValueError (a YAMLError) with a structural path for non-text keys, recursive aliases and unsupported
-    values, including timestamps and binary. Shared nonrecursive aliases are copied. Malformed YAML raises YAMLError.
-    """
     return _plain(load(text), "", set())

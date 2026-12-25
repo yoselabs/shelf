@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Python SLOC measurement matching task-loop's gate_rules counter."""
 
 from __future__ import annotations
 

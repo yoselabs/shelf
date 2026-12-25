@@ -1,5 +1,3 @@
-"""Gate arg: a parameter its body compares against fixed words carries an `[arg(pattern=...)]` (shelf-zc4m.5)."""
-
 from __future__ import annotations
 
 import re
@@ -10,19 +8,16 @@ from blueprint.model import Context, Finding, failing, not_applicable, passing
 
 
 def _compared(name: str, body: str) -> bool:
-    """The body tests `name` against a fixed word: `[ "{{ name }}" = all ]`, `[[ all == {{ name }} ]]`, `=~`, `case "{{ name }}" in`."""
     ref = rf"\{{\{{\s*{re.escape(name)}\s*\}}\}}"
     op = r"(?:==|!=|=~|=)"
     return bool(re.search(rf"{ref}[\"']?\s*{op}\s*\S|{op}\s*[\"']?{ref}|\bcase\s+[\"']?{ref}", body))
 
 
 def _documented_enum(name: str, doc: str) -> bool:
-    """The recipe's comment lists the parameter's words: `scope=changed|all`, `scope: changed|all`, `scope (changed|all)`."""
     return bool(re.search(rf"\b{re.escape(name)}\b\s*[=:(]\s*\w[\w-]*(?:\|\w[\w-]*)+", doc))
 
 
 def arg(ctx: Context) -> Finding:
-    """A recipe parameter that its body compares against fixed words has no `[arg]` pattern."""
     if (blind := gate_unreadable.unreadable(ctx, "its recipe parameters")) is not None:
         return blind
     gate = gate_graph.load(ctx)

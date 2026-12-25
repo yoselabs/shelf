@@ -1,8 +1,3 @@
-"""A Codex thread's name: `<codex home>/session_index.jsonl` holds one `{"id", "thread_name"}` line per rename, the last one current.
-
-A thread nobody named (every `codex exec` run) has no line, so it is known by its id.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path

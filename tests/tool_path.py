@@ -1,10 +1,3 @@
-"""A hermetic PATH for tests that run real tools (bd, just, prek, git) under a scratch HOME.
-
-A tool found through a mise shim cannot run once HOME points at a scratch dir: the shim reads the
-version from the user's mise config there. So each tool resolves to its real binary first (`mise
-which`), and only those folders go on PATH, ahead of the system ones.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -27,7 +20,6 @@ def _real(tool: str) -> Path | None:
 
 
 def hermetic_path() -> str:
-    """This interpreter's folder, each real tool's folder, then the system folders."""
     dirs = [str(Path(sys.executable).parent)]
     dirs += [str(p.parent) for t in _TOOLS if (p := _real(t)) is not None]
     dirs += list(_SYSTEM)
@@ -35,5 +27,4 @@ def hermetic_path() -> str:
 
 
 def has(tool: str) -> bool:
-    """Whether `tool` resolves to a runnable binary (a dangling mise shim does not)."""
     return _real(tool) is not None

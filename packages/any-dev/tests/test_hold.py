@@ -1,5 +1,3 @@
-"""hold: the kernel refuses every foreign claim on the address, and the walk goes past a number somebody listens on."""
-
 from __future__ import annotations
 
 import errno
@@ -17,7 +15,6 @@ if TYPE_CHECKING:
 
 
 def _own_number(name: str) -> int:
-    """A number for this test only (its own preferred port), so parallel tests start their walk apart."""
     return preferred_port("any-dev-tests", name, "hold")
 
 
@@ -33,7 +30,6 @@ def test_a_foreign_bind_on_the_held_address_is_refused(yard: Yard, option: str) 
 
 
 def test_a_foreign_wildcard_listener_beside_the_hold_never_gets_a_loopback_client(yard: Yard) -> None:
-    """Measured on macOS 27.2: 0.0.0.0:P with SO_REUSEADDR binds beside the hold, and 127.0.0.1:P still goes to the holder."""
     sock = yard.keep(hold(_own_number("wildcard-after")))
     port = sock.getsockname()[1]
     _serve(yard, sock)
@@ -42,7 +38,6 @@ def test_a_foreign_wildcard_listener_beside_the_hold_never_gets_a_loopback_clien
 
 
 def test_a_wildcard_listener_that_was_there_first_keeps_its_loopback_clients(yard: Yard) -> None:
-    """A wildcard listener first: the kernel would let the hold sit beside it and take its loopback clients, so hold walks on."""
     taken = yard.foreign_listener("0.0.0.0")
     sock = yard.keep(hold(taken))
     assert sock.getsockname()[1] > taken
@@ -56,7 +51,6 @@ def test_a_preferred_port_a_foreign_process_listens_on_gives_the_next_number(yar
 
 
 def test_a_preferred_port_bound_but_not_yet_listening_gives_the_next_number(yard: Yard) -> None:
-    """A number bound by another socket that never listens is not ours to take: the probe or the bind refuses it and the walk goes on."""
     first = yard.keep(socket.socket())
     first.bind(("127.0.0.1", 0))
     taken = first.getsockname()[1]
@@ -95,7 +89,6 @@ def test_the_port_stays_held_while_its_child_dies_and_is_replaced(yard: Yard) ->
 
 
 def test_ipv6_loopback_is_a_separate_address_the_hold_does_not_cover(yard: Yard) -> None:
-    """A foreign process can bind [::1]:P beside the hold (macOS 27.2) and `localhost` tries ::1 first: why every url spells 127.0.0.1."""
     sock = yard.keep(hold(_own_number("ipv6-open")))
     outcome = yard.foreign_bind("::1", sock.getsockname()[1], "plain")
     assert outcome in {"bound", f"refused {errno.errorcode[errno.EADDRNOTAVAIL]}"}, outcome
@@ -104,11 +97,6 @@ def test_ipv6_loopback_is_a_separate_address_the_hold_does_not_cover(yard: Yard)
 
 
 def test_an_ipv6_guard_is_not_installed_because_it_stalls_clients_instead_of_refusing_them(yard: Yard) -> None:
-    """Scenario 3, measured on macOS 27.2: a bound, non-listening [::1]:P refuses foreign binds but black-holes a ::1 client.
-
-    Without the guard a ::1 client is refused at once and falls back to IPv4. With it the client waits out its whole connect
-    timeout first (7.8 s of an 8 s timeout, against 0.02 s without), so `hold` installs none.
-    """
     sock = yard.keep(hold(_own_number("ipv6-guard")))
     port = sock.getsockname()[1]
     client = yard.keep(socket.socket(socket.AF_INET6))
@@ -117,7 +105,7 @@ def test_an_ipv6_guard_is_not_installed_because_it_stalls_clients_instead_of_ref
         client.connect(("::1", port))
     except ConnectionRefusedError:
         pass
-    except OSError as exc:  # no IPv6 loopback here
+    except OSError as exc:
         pytest.skip(f"this host has no IPv6 loopback: {exc}")
     guard = yard.keep(socket.socket(socket.AF_INET6))
     guard.bind(("::1", port))

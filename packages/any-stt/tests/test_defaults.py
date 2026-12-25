@@ -68,7 +68,7 @@ def test_a_missing_binary_says_how_to_build_it_and_names_the_explicit_alternativ
     text = str(caught.value)
     assert "any-stt setup fluidaudio" in text
     assert "ANY_STT_FLUIDAUDIO_BIN" in text
-    assert "ParakeetMlx" in text  # named, never used on its own
+    assert "ParakeetMlx" in text
 
 
 async def test_transcribe_is_words_only_and_stores_one_file_beside_the_audio(tmp_path: Path) -> None:

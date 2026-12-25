@@ -1,9 +1,3 @@
-"""An owner row in the plan is a card: the finding, 2 to 4 options each with its consequence and exact edit, where the answer is recorded.
-
-Run 6 (fda-docs-agent): the three owner rows printed one generic fix line each, so the owner had to ask an agent what was wrong.
-One renderer draws every card (`blueprint.owner_card`); each row only supplies its facts.
-"""
-
 from __future__ import annotations
 
 import json
@@ -19,14 +13,14 @@ from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-_BUDGET = 1800  # bytes a card may take: the three generic lines took ~600 together, a card is read once and answered once
+_BUDGET = 1800
 _OPTION = re.compile(r"^  [A-D]\. ", re.MULTILINE)
 _PACKAGE = json.dumps({"name": "ui", "devDependencies": {"vitest": "1"}})
 
 
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
+    fake_the_cli_tools(repo, monkeypatch)
 
 
 def _plan(repo: Repo) -> str:
@@ -35,7 +29,6 @@ def _plan(repo: Repo) -> str:
 
 
 def _card(plan: str, row: str) -> str:
-    """The card of `row` as the plan prints it (indented 4), dedented: its header line and the deeper lines under it."""
     lines = plan.splitlines()
     first = next(n for n, line in enumerate(lines) if line.startswith(f"    {row}: "))
     out = [lines[first][4:]]
@@ -49,7 +42,7 @@ def _card(plan: str, row: str) -> str:
 def _misplaced_package(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
     repo.write("uv.lock", "version = 1\n")
-    repo.write("app/__init__.py", "")  # the package sits beside pyproject.toml, not under src/
+    repo.write("app/__init__.py", "")
     repo.commit()
 
 
@@ -66,7 +59,7 @@ def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Re
     _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
     assert "app/" in card
-    assert "git mv" not in card  # ADR 0043: no stack has a stray-file move any more
+    assert "git mv" not in card
     assert "[[tool.blueprint.waivers]]" in card
     assert 'id = "layout.service-structure"' in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
@@ -77,9 +70,9 @@ def test_hidden_files_prints_the_hidden_path_and_the_allow_line_to_paste(repo: R
     _hiding_fixtures(repo)
     card = _card(_plan(repo), "stack.hidden-files")
     assert "ui/tests/fixtures" in card
-    assert '"ui/tests/fixtures" = ' in card  # the entry itself, ready to paste
+    assert '"ui/tests/fixtures" = ' in card
     assert ".config/hidden-files/allow.toml" in card
-    assert "!tests/fixtures" in card  # the other option: remove the negation, in this file
+    assert "!tests/fixtures" in card
     assert "ui/biome.jsonc" in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
     assert len(card.encode()) <= _BUDGET

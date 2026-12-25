@@ -1,8 +1,3 @@
-"""The deterministic linter: a pure function from a Task to findings.
-
-It cannot judge that a quote is genuine, a criterion meaningful or a number right; those stay with a reviewer.
-"""
-
 from __future__ import annotations
 
 import re
@@ -108,7 +103,6 @@ _REMEDY = {
 
 
 def lint(task: Task, repo: str, exists: Callable[[str], bool]) -> list[Finding]:
-    """Findings for one task. ``exists`` answers whether a repo-relative path is on disk."""
     rules = (_sections(task), _touches(task, exists), _machine_local(task), _decisions(task), _acceptance(task), _parked(task), _size(task))
     return [
         Finding(task=task.id, repo=repo, rule=rule, remedy=_REMEDY.get(rule, Remedy.AGENT), why=why, fix=fix)

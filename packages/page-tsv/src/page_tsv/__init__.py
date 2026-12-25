@@ -1,22 +1,3 @@
-"""page-tsv — type-driven, consumer-aware rendering of tool results.
-
-The whole wire format in one owner, so it can't drift:
-
-- ``Page[T]`` / ``Response`` — the paginated-result contract + encoded envelope.
-- ``render_llm(value, *, plan)`` / ``render_json(value)`` — one rendering view per
-  consumer, picked by the caller and never sniffed; ``render_llm`` compresses
-  scalar tables to lean-wire TSV, ``render_json`` (code / machine) stays plain JSON.
-- ``infer_format_hint`` / ``build_encoding_plan`` / ``EncodingPlan`` — the static
-  type→format routing (``tsv`` / ``page-tsv`` / ``envelope`` / ``json``).
-- ``encode_page_tsv`` + the ``render_plain`` / ``encode_*_dict`` family — the
-  after-the-fact (already-plain-payload) encoders a result middleware uses.
-- ``choose_format`` / ``OutputFormat`` — the CLI policy picking human text, TSV or JSON from the flag,
-  the environment, the terminal and the result's shape (``encode_document`` / ``encode_fields`` render two views).
-- ``format_response`` — the legacy ``format_hint``-vocabulary adapter.
-
-Composes ``lean-wire`` for the TSV codec + empty-field pruning.
-"""
-
 from __future__ import annotations
 
 from page_tsv.choose import OutputFormat, choose_format, encode_document, parse_format

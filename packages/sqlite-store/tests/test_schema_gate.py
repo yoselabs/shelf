@@ -41,7 +41,7 @@ def test_required_tables_refuse_a_same_version_file_missing_one(tmp_path: Path, 
     for opener in (Store(gated).open_rw, Store(gated).open_ro):
         with pytest.raises(SchemaError, match="missing required tables: detail"):
             opener(path)
-    assert open_ro(path, schema) is not None  # opt-in: the default schema does not look
+    assert open_ro(path, schema) is not None
 
 
 def test_required_tables_accept_a_complete_file(tmp_path: Path, schema: Schema) -> None:

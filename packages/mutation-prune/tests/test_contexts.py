@@ -1,5 +1,3 @@
-"""The contexts run measures a project it knows nothing about, from the parameters alone."""
-
 from __future__ import annotations
 
 import json
@@ -49,7 +47,7 @@ def test_each_test_gets_the_lines_it_ran_under_the_source_parameter(project: Pat
     assert set(passed) == {"tests/test_orders.py::test_total"}
     reached = by["tests/test_orders.py::test_total"]
     assert ("lib/shop/orders.py", 2) in reached
-    assert ("lib/shop/orders.py", 6) not in reached  # `unused` never ran
+    assert ("lib/shop/orders.py", 6) not in reached
 
 
 def test_a_repeat_is_served_from_the_cache_until_the_tests_change(project: Path, tmp_path: Path) -> None:

@@ -1,5 +1,3 @@
-"""The kernel (the modules every row reads through) imports no row: the arrow points from `concerns` into the kernel (shelf-caap.2)."""
-
 from __future__ import annotations
 
 import ast
@@ -23,7 +21,6 @@ KERNEL = (
 
 
 def _imports(module: str) -> set[str]:
-    """Every dotted name the module imports, in function bodies too."""
     found: set[str] = set()
     for node in ast.walk(ast.parse((SRC / f"{module}.py").read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:

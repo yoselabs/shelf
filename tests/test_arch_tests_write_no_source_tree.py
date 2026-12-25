@@ -1,11 +1,3 @@
-"""A test writes nothing into the repo's tree: its scratch goes under `tmp_path` or a temp directory.
-
-A file a test makes beside the code is seen by every scan and every other suite running at the same moment (2026-12-04: any-plan's
-scratch `rows_open_<pid>.py` was deleted between an arch scan's glob and its read and failed an unrelated test, now one run in several).
-The check is static: a name built from `__file__` (directly or through other names in the same file) that a call writes, creates,
-renames or deletes through. Each row is a file that does it on purpose, with the reason; a new one never joins.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -22,13 +14,12 @@ if TYPE_CHECKING:
 _ROOT = Path(__file__).resolve().parent.parent
 _METHODS = {"write_text", "write_bytes", "mkdir", "touch", "unlink", "rename", "replace", "rmdir", "symlink_to", "hardlink_to", "chmod"}
 _OS = {"remove", "unlink", "rename", "replace", "rmdir", "removedirs", "makedirs", "mkdir", "symlink", "link", "truncate", "chmod"}
-_SHUTIL_DEST = {"copy", "copy2", "copyfile", "copyfileobj", "copymode", "copystat", "copytree"}  # the destination (2nd argument) is written
-_SHUTIL_ANY = {"move", "rmtree"}  # the source goes away too
-_ROOT_NAMES = {"root", "repo_root", "repo", "here", "src", "tests_dir", "pkg_dir", "package_dir"}  # what an imported tree root is called
+_SHUTIL_DEST = {"copy", "copy2", "copyfile", "copyfileobj", "copymode", "copystat", "copytree"}
+_SHUTIL_ANY = {"move", "rmtree"}
+_ROOT_NAMES = {"root", "repo_root", "repo", "here", "src", "tests_dir", "pkg_dir", "package_dir"}
 
 
 def _relative(node: ast.AST) -> bool:
-    """A string literal naming a relative path: it lands in the working directory, which is the package's own folder."""
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(node.value) and not node.value.startswith(("/", "~"))
 
 
@@ -42,7 +33,6 @@ def _call_from_tree(node: ast.Call, names: set[str]) -> bool:
 
 
 def _from_tree(node: ast.AST, names: set[str]) -> bool:
-    """True when the path expression starts in the tree: `__file__`, the working directory, a relative `Path("x")` or a name bound there."""
     if isinstance(node, ast.Name):
         answer = node.id == "__file__" or node.id in names
     elif isinstance(node, ast.Attribute):
@@ -59,11 +49,10 @@ def _from_tree(node: ast.AST, names: set[str]) -> bool:
 
 
 def _target(node: ast.AST, names: set[str]) -> bool:
-    return _relative(node) or _from_tree(node, names)  # a bare relative literal as the argument of a sink is the working directory
+    return _relative(node) or _from_tree(node, names)
 
 
 def _bindings(node: ast.AST) -> list[tuple[ast.AST, ast.AST]]:
-    """(target, value) pairs a statement binds: assignment, loop variable, `with ... as`, walrus."""
     if isinstance(node, ast.Assign):
         return [(t, node.value) for t in node.targets]
     if isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -78,7 +67,6 @@ def _bindings(node: ast.AST) -> list[tuple[ast.AST, ast.AST]]:
 
 
 def _scope_nodes(scope: ast.AST) -> Iterator[ast.AST]:
-    """The nodes of one scope: a function's own, or the module's outside every function."""
     todo = list(ast.iter_child_nodes(scope))
     while todo:
         node = todo.pop()
@@ -88,7 +76,6 @@ def _scope_nodes(scope: ast.AST) -> Iterator[ast.AST]:
 
 
 def _tree_names(scope: ast.AST, inherited: set[str]) -> set[str]:
-    """Names this scope binds from the tree (or imports as a tree root), on top of the enclosing scope's, to a fixed point."""
     nodes = list(_scope_nodes(scope))
     names = set(inherited) | {
         a.asname or a.name
@@ -112,7 +99,6 @@ def _arg(call: ast.Call, position: int, name: str) -> ast.AST | None:
 
 
 def _writing_mode(call: ast.Call, position: int) -> bool:
-    """True unless the `mode` of an `open` is a constant that only reads (absent: reads)."""
     mode = _arg(call, position, "mode")
     if mode is None:
         return False
@@ -129,7 +115,7 @@ def _method_writes(fn: ast.Attribute, call: ast.Call, names: set[str]) -> bool:
         answer = any(t is not None and _target(t, names) for t in targets)
     elif owner == "os" and fn.attr in _OS:
         answer = any(_target(a, names) for a in call.args[:2])
-    elif fn.attr == "open" and _from_tree(fn.value, names):  # Path.open(mode)
+    elif fn.attr == "open" and _from_tree(fn.value, names):
         answer = _writing_mode(call, 0)
     else:
         answer = fn.attr in _METHODS and _from_tree(fn.value, names)
@@ -139,7 +125,7 @@ def _method_writes(fn: ast.Attribute, call: ast.Call, names: set[str]) -> bool:
 def _writes_tree(call: ast.Call, names: set[str]) -> bool:
     fn = call.func
     spawn = fn.attr if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) and fn.value.id == "subprocess" else ""
-    if spawn in _SPAWN or (isinstance(fn, ast.Name) and fn.id == "Popen"):  # a child run with the tree as its cwd may write there
+    if spawn in _SPAWN or (isinstance(fn, ast.Name) and fn.id == "Popen"):
         answer = any(k.arg == "cwd" and _from_tree(k.value, names) for k in call.keywords)
     elif isinstance(fn, ast.Attribute):
         answer = _method_writes(fn, call, names)
@@ -186,7 +172,6 @@ WRITES_TREE = Rule(
 )
 
 
-# (snippet, the line of it the sink is on)
 _PLANTED = [
     ("ROWS.with_name('x').write_text('y')", 1),
     ("open(HERE / 'q', 'w')", 1),

@@ -1,5 +1,3 @@
-"""Read-only classification: real commands and executable shell regions."""
-
 from __future__ import annotations
 
 import json

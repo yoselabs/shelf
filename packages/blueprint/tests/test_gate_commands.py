@@ -1,5 +1,3 @@
-"""The command rows: `gate.one-command`, `gate.no-ci` and `gate.ci`."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -80,7 +78,7 @@ def test_no_ci_remediation_deletes_and_never_silently_keeps_a_non_ci_duty(repo: 
 
 
 def test_the_brief_form_clips_long_evidence_and_points_to_the_full_report(repo: Repo) -> None:
-    for n in range(6):  # the evidence lists every file: six long names pass 200 characters
+    for n in range(6):
         repo.write(f".github/workflows/{'x' * 60}{n}.yml", "on: [push]\n")
     result = run(repo.root, concern="gate", env=repo.env)
     brief = gate_report(result)
@@ -102,7 +100,7 @@ def test_a_copied_gate_script_the_shelf_now_ships_as_a_package_is_flagged(repo: 
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write("tools/gate_state.py", "# app's copy\n")
     repo.write("scripts/changed.py", "")
-    repo.write("tools/check_images.py", "")  # the repo's own, not a retired shelf script
+    repo.write("tools/check_images.py", "")
     verdict, evidence = verdict_of(repo, "gate.superseded-scripts")
     assert verdict is Verdict.FAILING
     assert "tools/gate_state.py" in evidence

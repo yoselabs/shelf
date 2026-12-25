@@ -1,5 +1,3 @@
-"""tools/test_budget/test_budget.py: a test over its CPU budget fails; its own `slow` mark raises it; waiting costs nothing."""
-
 from __future__ import annotations
 
 import getpass
@@ -32,7 +30,6 @@ def test_a_wait_costs_no_cpu():
 
 @pytest.fixture
 def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Nested sessions exercise the explicitly loaded budget plugin, without unrelated plugins' session-start work.
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     pytester.makeini("[pytest]\ntest_budget_s = 0.1\n")
 

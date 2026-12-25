@@ -1,7 +1,3 @@
-"""A red fresh-clone gate names what failed: the step, its failing tests, its log's tail and a log path that outlives the clone.
-
-The gate's output is printed by gate-runner's own `outline`, so a change of its format turns these red instead of silencing the row."""
-
 from __future__ import annotations
 
 import re
@@ -19,7 +15,6 @@ _MARK = "@LOG@"
 
 
 def _red_gate(repo: Repo, step: str, log: str) -> None:
-    """A `just check` that keeps `step`'s log under $GATE_LOG_ROOT and prints what gate-runner prints for it, red."""
     compact = pytest.importorskip("gate_runner.compact")
     steps = pytest.importorskip("gate_runner.steps")
     failed = steps.Step(step, 1, 3, log, log_path=_MARK)
@@ -50,7 +45,7 @@ def test_the_first_line_names_the_step_the_failing_tests_and_a_log_that_still_ex
     log = "".join(f"noise {n}\n" for n in range(1, 41)) + "FAILED tests/test_a.py::test_one - boom\n1 failed in 2s\n"
     _red_gate(repo, "test", log)
     evidence = _evidence(repo)
-    headline = evidence.splitlines()[0]  # apply's closing line and the consumer replay keep this one line only
+    headline = evidence.splitlines()[0]
     assert "step test fails" in headline
     assert "tests/test_a.py::test_one" in headline
     assert _named_log(headline).read_text() == log
@@ -78,7 +73,6 @@ def test_a_gate_that_names_no_step_keeps_its_whole_output_and_shows_the_tail(rep
 
 
 def test_the_log_outlives_a_removed_linked_worktree(repo: Repo, tmp_path: Path) -> None:
-    # The consumer replay audits a throwaway worktree and removes it: the path it printed must still open.
     _red_gate(repo, "test", "FAILED tests/test_a.py::test_one\n")
     linked = tmp_path / "linked"
     repo.git("worktree", "add", "-q", "--detach", str(linked))
@@ -93,7 +87,6 @@ def test_the_log_outlives_a_removed_linked_worktree(repo: Repo, tmp_path: Path) 
 
 
 def test_a_recipe_after_the_green_steps_is_named_with_its_failing_tests(repo: Repo) -> None:
-    # A repo's own `check-extra`: the steps' `gate ok` goes to stderr, the failing suite to stdout, above twenty passing lines.
     suite = "1..30\nnot ok 1 scratch prints its folder\n" + "".join(f"ok {n} fine\n" for n in range(2, 31))
     repo.write("suite.tap", suite)
     repo.write(

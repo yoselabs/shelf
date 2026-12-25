@@ -1,5 +1,3 @@
-"""atomic-io's write contract, stated as Gherkin."""
-
 from __future__ import annotations
 
 import json

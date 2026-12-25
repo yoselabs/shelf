@@ -1,5 +1,3 @@
-"""The per-folder contract generator, carried over from task-loop's slice-contract test."""
-
 from __future__ import annotations
 
 from configparser import ConfigParser

@@ -1,5 +1,3 @@
-"""Pump: the readers, the feeder and the pipes' lifetime of one held child. No close under a reader, no hang on a held pipe."""
-
 from __future__ import annotations
 
 import subprocess
@@ -52,7 +50,7 @@ def test_each_stream_goes_to_its_callback_and_release_closes_the_pipes() -> None
     pump.start()
     assert pump.drain(10)
     p.wait()
-    assert not closed(p)  # draining ends the readers, it does not close
+    assert not closed(p)
     pump.release()
     assert (out, err) == ([b"o1\n", b"torn"], [b"e1\n"])
     assert closed(p)
@@ -78,9 +76,9 @@ def test_a_grandchild_holding_the_pipe_neither_hangs_the_owner_nor_gets_it_close
     p.wait()
     assert inside.wait(5)
     t0 = time.monotonic()
-    assert not pump.drain(0.3)  # the grandchild keeps EOF away: not drained, and it says so
+    assert not pump.drain(0.3)
     pump.release()
-    assert time.monotonic() - t0 < 2.0  # the reader polls: it ends without EOF, so the owner is never pinned by the stranger
+    assert time.monotonic() - t0 < 2.0
     assert closed(p)
     assert seen == [b"x\n"]
 
@@ -98,7 +96,7 @@ def test_release_waits_for_a_reader_still_inside_its_callback() -> None:
     assert entered.wait(5)
     releasing = threading.Thread(target=pump.release)
     releasing.start()
-    time.sleep(0.4)  # long past a reader's poll: a release that closed after a timeout would be done by now
+    time.sleep(0.4)
     assert releasing.is_alive()
     assert not p.stdout.closed  # type: ignore[union-attr]
     gate.set()
@@ -132,7 +130,7 @@ def test_a_child_that_exits_without_reading_its_input_is_not_an_error() -> None:
 
 def test_a_child_that_never_reads_does_not_pin_the_owner() -> None:
     p = spawn("import time; time.sleep(30)", stdin=True)
-    pump = Pump(p, stdin=b"x" * 4_000_000)  # the pipe fills: the feeder waits for a reader that never comes
+    pump = Pump(p, stdin=b"x" * 4_000_000)
     pump.start()
     t0 = time.monotonic()
     pump.release()
@@ -176,13 +174,13 @@ def test_a_failing_callback_is_called_once_and_its_error_is_raised_by_release_af
 
     pump = Pump(p, on_stdout=boom)
     pump.start()
-    assert pump.drain(10)  # the reading went on to EOF
+    assert pump.drain(10)
     with pytest.raises(RuntimeError) as caught:
         pump.release()
     assert caught.value is failure
-    assert seen == [b"1\n"]  # a callback that raised is not invoked again
-    assert closed(p)  # the teardown finished before the raise
-    pump.release()  # the error is raised once
+    assert seen == [b"1\n"]
+    assert closed(p)
+    pump.release()
     p.wait()
 
 
@@ -216,7 +214,7 @@ def test_a_child_writing_a_lot_after_the_callback_failed_is_still_drained() -> N
 
     pump = Pump(p, on_stdout=boom, on_stderr=boom)
     pump.start()
-    assert pump.drain(30)  # 20 MB past two failed callbacks: a full pipe would block the child for good
+    assert pump.drain(30)
     with pytest.raises(RuntimeError):
         pump.release()
     assert p.wait(10) == 0
@@ -259,9 +257,9 @@ def test_a_callback_that_never_returns_makes_release_raise_pump_stuck_and_leaves
         pump.release()
     assert time.monotonic() - t0 < 3.0
     assert caught.value.running == ("on_stdout",)
-    assert not p.stdout.closed  # type: ignore[union-attr]  # a close under the reader is the race: nothing was closed
+    assert not p.stdout.closed  # type: ignore[union-attr]
     gate.set()
-    pump.release()  # the callback returned: the teardown completes
+    pump.release()
     assert closed(p)
     p.kill()
     p.wait()

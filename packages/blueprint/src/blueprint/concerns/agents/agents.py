@@ -1,5 +1,3 @@
-"""Agents: the agent harness a repo carries: instructions, session settings, session hooks."""
-
 from __future__ import annotations
 
 import json
@@ -21,7 +19,6 @@ if TYPE_CHECKING:
 
 
 def _only_in(a: str, b: str) -> int:
-    """How many distinct non-blank lines of `a` are missing from `b`."""
     theirs = {line.strip() for line in b.splitlines()}
     return len({line.strip() for line in a.splitlines() if line.strip()} - theirs)
 
@@ -46,12 +43,10 @@ def _no_agents_md(claude_text: str | None) -> Finding:
     return not_set_up("no AGENTS.md", "write AGENTS.md (the map and the working agreement)")
 
 
-# Additional shared instruction homes would bypass AGENTS.md as the single source.
 _HIDERS = (".claude/CLAUDE.md", "CLAUDE.local.md")
 
 
 def _hiders(ctx: Context) -> list[str]:
-    """Additional shared instructions; a git-ignored CLAUDE.local.md is a personal file."""
     found = [rel for rel in _HIDERS if ctx.path(rel).exists() or ctx.path(rel).is_symlink()]
     if "CLAUDE.local.md" in found:
         listed = ctx.listing()
@@ -67,7 +62,6 @@ def _hiders(ctx: Context) -> list[str]:
     version=5,
 )
 def instructions(ctx: Context) -> Finding:
-    """AGENTS.md owns instructions; an optional regular CLAUDE.md contains only its import, then blank lines."""
     agents = ctx.read("AGENTS.md")
     claude = ctx.path("CLAUDE.md")
     if claude.is_symlink():
@@ -106,12 +100,10 @@ def _second_instructions(agents: str, claude_text: str | None) -> Finding:
 
 
 def _repo_gitignores(ctx: Context) -> list[str] | None:
-    """Every .gitignore the repo tracks or would track (present and not ignored), or None outside a git repository."""
     listed = ctx.listing()
     return None if listed is None else sorted(p for p in listed.visible if p == ".gitignore" or p.endswith("/.gitignore"))
 
 
-# Where agent worktrees go: Claude Code's own folder, and the one blueprint prescribes for any harness.
 _WORKTREE_DIRS = (".claude/worktrees/", ".worktrees/")
 
 
@@ -122,11 +114,6 @@ _WORKTREE_DIRS = (".claude/worktrees/", ".worktrees/")
     version=2,
 )
 def worktrees(ctx: Context) -> Finding:
-    """Ignored, so no linter, test run or `git add -A` in the main checkout reaches into an agent's tree.
-
-    Why worktrees at all: a commit hook hides uncommitted edits while it runs, so a second agent writing
-    in the same checkout loses its write (reproduced with prek 0.3.6, 2026-10-11).
-    """
     shared = _repo_gitignores(ctx)
     if shared is None:
         return ctx.not_a_repository()
@@ -136,16 +123,12 @@ def worktrees(ctx: Context) -> Finding:
         try:
             for rel in shared:
                 source = ctx.path(rel)
-                # Git reads only a regular file as a rule list: a symlinked .gitignore (dangling, to a folder, or to a
-                # file) is ignored by git, and a listed file this tree lacks (git answering for another worktree) is no rule.
                 if source.is_symlink() or not source.is_file():
                     continue
                 (sandbox / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, sandbox / rel)
         except OSError as err:
             return not_checked(f"could not read the repo's .gitignore files: {type(err).__name__}: {err}")
-        # A scratch repo holding only the repo's own .gitignore files: .git/info/exclude and the global
-        # excludes file are clone-local, so a rule only they carry fails in the next clone.
         if ctx.run("git", "init", "-q", cwd=sandbox) is None:
             return failing("git did not run", "install git")
         for folder in _WORKTREE_DIRS:
@@ -164,27 +147,22 @@ def worktrees(ctx: Context) -> Finding:
     return passing(f"ignored: {', '.join(_WORKTREE_DIRS)}; the rule is in docs/agents/working-with-agents.md")
 
 
-# A day: past it, a worktree's branch and main have moved apart far enough that merging is a
-# second job. Overridable per repo (`worktree-sync-hours` in .config/blueprint.toml settings).
 _SYNC_HOURS = 24
 
 
 def _branches(ctx: Context) -> list[str]:
-    """The branches checked out in linked worktrees (the main checkout is not one)."""
     text = ctx.git("worktree", "list", "--porcelain") or ""
     blocks = [b for b in text.split("\n\n") if b.strip()][1:]
     return [line.removeprefix("branch refs/heads/") for b in blocks for line in b.splitlines() if line.startswith("branch ")]
 
 
 def _oldest(ctx: Context, span: str) -> int | None:
-    """Commit time of the oldest commit in `span` (`a..b`), or None when the span is empty."""
     out = ctx.git("log", "--format=%ct", span) or ""
     stamps = [int(s) for s in out.split()]
     return min(stamps) if stamps else None
 
 
 def _current_branch(ctx: Context) -> str | None:
-    """The branch of the worktree this run is in, when it is a linked worktree (not the main checkout); None otherwise."""
     git_dir = (ctx.git("rev-parse", "--path-format=absolute", "--git-dir") or "").strip()
     common = (ctx.git("rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip()
     if not git_dir or git_dir == common:
@@ -194,12 +172,10 @@ def _current_branch(ctx: Context) -> str | None:
 
 
 def _merge_base_ref(ctx: Context) -> str:
-    """What worktrees merge into: `origin/main` when it exists (a clone's local `main` goes stale beside worktrees), else `main`."""
     return "origin/main" if ctx.git("rev-parse", "--verify", "-q", "refs/remotes/origin/main") else "main"
 
 
 def _aged(ctx: Context, branches: list[str], span: str, what: str) -> list[str]:
-    """Each branch whose oldest commit in `span` (`{b}` is the branch, `{base}` main) is past the limit, as a line saying how long."""
     limit = time.time() - (ctx.settings.worktree_sync_hours or _SYNC_HOURS) * 3600
     base = _merge_base_ref(ctx)
     lines = []
@@ -219,12 +195,10 @@ def _behind(ctx: Context, branches: list[str]) -> list[str]:
 
 
 def _merging_main(ctx: Context) -> bool:
-    """Whether this worktree is in the middle of a merge (MERGE_HEAD exists): it is taking main's commits right now."""
     return bool((ctx.git("rev-parse", "-q", "--verify", "MERGE_HEAD") or "").strip())
 
 
 def _stale(ctx: Context, branches: list[str]) -> list[str]:
-    """Each branch with work unmerged, or main commits missing, past the limit, as a line saying how long."""
     return [*_unmerged(ctx, branches), *_behind(ctx, branches)]
 
 
@@ -235,17 +209,10 @@ def _stale(ctx: Context, branches: list[str]) -> list[str]:
     layer="agent",
 )
 def worktrees_in_sync(ctx: Context) -> Finding:
-    """The run is inside a linked worktree: its own branch is within a day of main, both ways.
-
-    Why: a worktree that drifts for days turns its merge into conflict resolution and lets the agent build on a main that no
-    longer exists (owner, 2026-10-11). Only this worktree: the agent cannot act on another session's.
-    """
     branch = _current_branch(ctx)
     if branch is None:
         return not_applicable("this is not a linked worktree (other sessions' worktrees: agents.other-worktrees, in the audit)")
-    # While prek runs the pre-push hooks the work is being pushed: that is the step that lands it, so its age is not held against it.
     pushing = "PRE_COMMIT_TO_REF" in ctx.env
-    # A merge of main in progress is the fix for being behind: the missing commits are arriving, so they are not held against it.
     merging = _merging_main(ctx)
     unmerged = [] if pushing else [f"{line} -> land it into main" for line in _unmerged(ctx, [branch])]
     behind = [] if merging else [f"{line} -> merge main: `git merge {_merge_base_ref(ctx)}`" for line in _behind(ctx, [branch])]
@@ -266,17 +233,11 @@ def worktrees_in_sync(ctx: Context) -> Finding:
     layer="agent",
 )
 def other_worktrees(ctx: Context) -> Finding:
-    """Audit-only: this clone's linked worktrees but this run's own. Fails on unmerged work or missing main commits older than a day.
-
-    The list is the owner's to act on: an agent cannot, and must not reach into a session that is not its own.
-    """
     own = _current_branch(ctx)
     branches = [b for b in _branches(ctx) if b != own]
     if not branches:
         return not_applicable("no other linked worktrees")
     if stale := _stale(ctx, branches):
-        # Another session works in each of these worktrees: whoever audits must not reach into them
-        # (live run #7: the audit told an agent to rebase another session's worktree).
         return failing(
             "; ".join(stale),
             "each named worktree belongs to a session; ask the one working there to land its work into main or take "
@@ -291,16 +252,14 @@ def _ago(stamp: int) -> str:
 
 
 def _session_start_hook(ctx: Context) -> Fix | None:
-    """The SessionStart hook that runs the workspace init: added to the settings the repo has, never replacing what is there; a settings
-    file of another shape is left to its owner."""
     entry = {"hooks": [{"type": "command", "command": workspace_init.HOOK_COMMAND}]}
     target = ctx.repo / settings_json.SETTINGS
     if not target.is_file():
         fresh = json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"
-        stacks = ctx.profile.stacks  # a new file is born whole
+        stacks = ctx.profile.stacks
         allow = readonly_allowlist.render_allow(stacks, ctx.settings.allow)
         return Fix(creates={settings_json.SETTINGS: settings_json.merge(fresh, allow)})
-    loaded = json.loads(target.read_text(encoding="utf-8"))  # invalid JSON raises: the owner fixes the file, a guess would hide it
+    loaded = json.loads(target.read_text(encoding="utf-8"))
     if (
         not isinstance(loaded, dict)
         or not isinstance(loaded.get("hooks", {}), dict)
@@ -323,7 +282,6 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     fix=_session_start_hook,
 )
 def workspace_init_hook(ctx: Context) -> Finding:
-    """The init script is rendered where the repo has a mise config or a beads database; the hook is what runs it each session."""
     if not workspace_init.wanted(ctx.repo, python_stack_folder(ctx.repo)):
         return not_applicable("nothing to initialise: no mise config, no beads database")
     raw = ctx.read(".claude/settings.json") or ""

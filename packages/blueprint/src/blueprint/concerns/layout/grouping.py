@@ -1,10 +1,3 @@
-"""A proposal for grouping an oversize folder's modules, from the imports among them: advice for a person or an agent, never a rule.
-
-The widely imported modules are set aside first as a shared group; the rest are clustered by greedy modularity (Clauset, Newman,
-Moore). The result moves with the shared threshold, which is why nothing judges it. Every step runs in name order on integers, so the
-same imports give the same text. No language is named here: a stack reads the imports (`stack_seam.Stack.imports`).
-"""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -13,14 +6,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-_SHARED_FLOOR = 4  # shared: imported by at least this many siblings, or by a tenth of the folder when that is more
+_SHARED_FLOOR = 4
 _EDGES_SHOWN = 12
 _MIN_GROUPS = 2
 _SHARED = "shared"
 
 
 def _clusters(imports: Mapping[str, Sequence[str]], modules: Sequence[str]) -> list[list[str]]:
-    """Communities of `modules` by greedy modularity over their imports, each direction one unit of weight."""
     kept = set(modules)
     links: dict[tuple[str, str], int] = {}
     degree = dict.fromkeys(modules, 0)
@@ -34,7 +26,6 @@ def _clusters(imports: Mapping[str, Sequence[str]], modules: Sequence[str]) -> l
     total = sum(links.values())
     members = {m: [m] for m in modules}
     while links:
-        # 2m*e_ij - d_i*d_j is the modularity gain scaled to an integer; ties go to the first pair by name.
         gain, pair = min((degree[a] * degree[b] - 2 * total * weight, (a, b)) for (a, b), weight in links.items())
         if gain >= 0:
             break
@@ -50,7 +41,6 @@ def _clusters(imports: Mapping[str, Sequence[str]], modules: Sequence[str]) -> l
 
 
 def _cycle(graph: Mapping[str, set[str]]) -> list[str]:
-    """One cycle of `graph` as a path that ends where it starts, or []."""
     done: set[str] = set()
 
     def walk(node: str, path: list[str]) -> list[str]:
@@ -68,11 +58,9 @@ def _cycle(graph: Mapping[str, set[str]]) -> list[str]:
 
 
 def _cross(imports: Mapping[str, Sequence[str]], groups: Mapping[str, Sequence[str]]) -> list[str]:
-    """The imports that stop the groups being acyclic folders: those between two groups that import each other, then a longer cycle."""
     home = {module: name for name, members in groups.items() for module in members}
     edges = [(home[s], home[t], s, t) for s in sorted(home) for t in imports[s] if t in home and home[t] != home[s]]
     between = Counter((a, b) for a, b, _, _ in edges)
-    # Pair by pair, the lighter direction first: the cheaper one to break, and both directions show before the cut.
     both = sorted((e for e in edges if (e[1], e[0]) in between), key=lambda e: (sorted(e[:2]), between[e[:2]], e))
     lines = ["  imports that cross both ways (break these before the folders can be acyclic):"] if both else []
     lines += [f"    {a} -> {b}: {s} -> {t}" for a, b, s, t in both[:_EDGES_SHOWN]]
@@ -88,7 +76,6 @@ def _cross(imports: Mapping[str, Sequence[str]], groups: Mapping[str, Sequence[s
 
 
 def proposal(folder: str, imports: Mapping[str, Sequence[str]]) -> str:
-    """The advice for `folder`, or "" when its imports show fewer than two groups. `imports`: module -> the siblings it imports."""
     modules = sorted(imports)
     fan_in = dict.fromkeys(modules, 0)
     for source in modules:

@@ -1,5 +1,3 @@
-"""Recorded JSON exchanges and text goldens, grouped into named cases."""
-
 from __future__ import annotations
 
 import json
@@ -26,8 +24,6 @@ __all__ = [
 
 @dataclass
 class Case:
-    """A recorded case and its metadata."""
-
     group: str
     case: str
     dir: Path
@@ -35,17 +31,14 @@ class Case:
 
 
 def read_json(path: Path) -> object:
-    """Read a UTF-8 JSON file."""
     return cast("object", json.loads(path.read_text(encoding="utf-8")))
 
 
 def write_json(path: Path, obj: object) -> None:
-    """Write JSON with one-space indentation and a trailing newline."""
     path.write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8")
 
 
 def cases(root: Path) -> list[Case]:
-    """List group/case directories with meta.json, sorted by group then case."""
     if not root.exists():
         return []
     result: list[Case] = []
@@ -71,7 +64,6 @@ def record(
     *,
     text: Mapping[str, str] | None = None,
 ) -> Path:
-    """Write named JSON and text files, followed by the case metadata."""
     directory = root / group / case
     directory.mkdir(parents=True, exist_ok=True)
     for name, obj in files.items():
@@ -83,11 +75,10 @@ def record(
 
 
 class GoldenMismatchError(AssertionError):
-    """A golden is missing or differs from actual text."""
+    pass
 
 
 def golden(path: Path, actual: str, *, update: bool) -> None:
-    """Update a golden explicitly, or compare it and report a unified diff."""
     if update:
         path.write_text(actual, encoding="utf-8")
         return
@@ -112,12 +103,10 @@ def golden(path: Path, actual: str, *, update: bool) -> None:
 
 
 def update_requested(env: Mapping[str, str], name: str = "UPDATE_GOLDEN") -> bool:
-    """Request an update when the named variable is set and neither empty nor zero."""
     return env.get(name, "") not in ("", "0")
 
 
 def scrub(text: str, **placeholders: str) -> str:
-    """Replace nonempty placeholder values, longest first, with uppercase key tokens."""
     for key, value in sorted(placeholders.items(), key=lambda item: len(item[1]), reverse=True):
         if value:
             text = text.replace(value, f"<{key.upper()}>")

@@ -1,5 +1,3 @@
-"""Safe quota and exhaustion evidence reported by agent CLIs, without account discovery or display policy."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,8 +15,6 @@ TAIL_BYTES = 262144
 
 @record
 class RateLimit:
-    """Safe vendor evidence; unknown windows/statuses are absent, never copied as vendor text."""
-
     window: str | None
     exhausted: bool
     resets_at: float | None = None
@@ -26,7 +22,6 @@ class RateLimit:
 
 
 def rate_limit(info: dict[str, Json]) -> RateLimit:
-    """Project Claude's rate_limit_info without retaining arbitrary vendor fields or strings."""
     window = info.get("rateLimitType")
     status = info.get("status")
     return RateLimit(
@@ -39,8 +34,6 @@ def rate_limit(info: dict[str, Json]) -> RateLimit:
 
 @record
 class QuotaWindow:
-    """A validated quota window; percent is finite and nonnegative, minutes a positive integer, reset epoch optional."""
-
     name: str
     used_percent: float
     window_minutes: int
@@ -54,15 +47,12 @@ class QuotaWindow:
 
 @record
 class QuotaReading:
-    """One timestamped vendor quota report, in file order; reached is the vendor's rate_limit_reached_type."""
-
     at: float
     windows: tuple[QuotaWindow, ...]
     reached: str | None = None
     source: str = "codex"
 
     def rate_limit(self) -> RateLimit:
-        """Only the vendor's reached marker proves exhaustion; utilization alone does not."""
         window = next((w for w in self.windows if w.name == self.reached), None)
         return RateLimit(
             window=window.name if window and window.name in ("primary", "secondary") else None,
@@ -82,7 +72,6 @@ def _tail(path: Path) -> Iterable[dict[str, Json]]:
 
 
 def quota_windows(source: Path | Iterable[Json]) -> tuple[QuotaReading, ...]:
-    """Read Codex quota reports from a bounded file tail or decoded events. Invalid windows/times and torn tails are ignored; I/O raises."""
     events = _tail(source) if isinstance(source, Path) else source
     readings: list[QuotaReading] = []
     for raw in events:

@@ -1,5 +1,3 @@
-"""The runner and the report: verdicts, overrides, refused results, exit codes, the set hash."""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +22,6 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def scratch_concern() -> Iterator[None]:
-    """Checks registered by the test live only for the test."""
     before = list(REGISTRY)
     yield
     REGISTRY[:] = before
@@ -64,7 +61,6 @@ def test_a_crashing_check_and_an_evidence_free_pass_are_both_not_checked(repo: R
 @pytest.mark.parametrize("scope", ["", "src/x.py"], ids=["unscoped", "scoped"])
 @pytest.mark.parametrize("outcome", ["unchecked", "crash", "no-evidence"])
 def test_an_override_preserves_not_checked_and_exit_code(repo: Repo, scratch_concern: None, scope: str, outcome: str) -> None:
-    # shelf-nbmm.13: an exception cannot supply a judgment the check never made.
     @check("scratch.unchecked", "cannot judge")
     def _unchecked(_ctx: object) -> Finding:
         if outcome == "crash":
@@ -192,7 +188,6 @@ def test_the_cli_prints_json_and_exits_with_the_runs_code(repo: Repo, capsys: py
 
 
 def test_red_rows_from_a_provisional_profile_reach_the_reports_as_owner_rows(repo: Repo) -> None:
-    # shelf-fkx: the owner attribution and the unproven-standard prefix must survive every public surface.
     repo.write("global.json", '{"sdk": {"version": "10.0.301", "rollForward": "latestPatch"}}')
     repo.write(
         "Directory.Build.props",
@@ -200,7 +195,6 @@ def test_red_rows_from_a_provisional_profile_reach_the_reports_as_owner_rows(rep
     )
     repo.write("src/App/App.csproj", "<Project/>")
     result = run(repo.root, concern="stack", env=repo.env)
-    # stack.tool-pins is every code repo's own row (rg and ast-grep, ADR 0024), not the provisional profile's.
     red = [r for r in result.rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP} and r.id != "stack.tool-pins"]
     assert red
     assert all(r.fixed_by is FixedBy.OWNER and r.evidence.startswith("unproven-standard: ") for r in red)
@@ -463,7 +457,6 @@ def test_a_written_report_names_the_engine_and_the_scope(repo: Repo) -> None:
 
 
 def test_the_summary_cuts_a_long_first_to_fix_at_a_word_and_marks_the_cut() -> None:
-    # a consumer (shelf-3oe): cells ended mid-word ("validation.on-", "the Nix that r").
     text = "flake.lock committed beside every flake.nix (pins nixpkgs and every input); the Nix that runs the gate is pinned"
     cut = clip(text, 90)
     assert len(cut) <= 90
@@ -474,8 +467,6 @@ def test_the_summary_cuts_a_long_first_to_fix_at_a_word_and_marks_the_cut() -> N
 
 
 def test_a_hooks_git_variables_never_reach_the_repo_they_name(repo: Repo, tmp_path: Path) -> None:
-    # 2026-10-12: under a pre-push hook in a worktree, the sandbox `git init` behind a gate row ran against the
-    # hook's GIT_DIR and set core.bare on the shelf itself.
     victim = tmp_path / "victim"
     git = ["git", "-c", "user.email=t@invalid", "-c", "user.name=t"]
     subprocess.run(["git", "init", "-q", str(victim)], check=True)
@@ -484,14 +475,12 @@ def test_a_hooks_git_variables_never_reach_the_repo_they_name(repo: Repo, tmp_pa
     before = (victim / ".git/config").read_text()
     repo.write(".gitignore", ".worktrees/\n")
     repo.commit()
-    # a consumer saw the other symptom: with the work tree inherited too, the init wrote core.worktree instead.
     leaked = {**repo.env, "GIT_DIR": str(victim / ".git/worktrees/wt"), "GIT_WORK_TREE": str(tmp_path / "wt")}
     run(repo.root, env=leaked)
     assert (victim / ".git/config").read_text() == before
 
 
 def test_write_leaves_git_status_clean(repo: Repo) -> None:
-    # shelf-rabg, ADR 0018: the narrative reports go to an ignored folder; the audit writes nothing tracked.
     repo.write("README.md", "x\n")
     repo.commit()
     report.write(run(repo.root, env=repo.env), repo.root, date(2026, 10, 10))

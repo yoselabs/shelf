@@ -1,5 +1,3 @@
-"""Bounded head and tail reads (moved from task-loop's evidence-file readers)."""
-
 from __future__ import annotations
 
 import os
@@ -53,7 +51,7 @@ def test_tail_of_a_short_file_is_whole(tmp_path: Path) -> None:
 
 def test_tail_drops_the_cut_first_line(tmp_path: Path) -> None:
     (tmp_path / "a.log").write_text("alpha\nbeta\ngamma\n")
-    assert read_tail(tmp_path / "a.log", 13) == Tail("beta\ngamma\n", cut=True)  # "ha\nbeta\ngamma\n" minus "ha\n"
+    assert read_tail(tmp_path / "a.log", 13) == Tail("beta\ngamma\n", cut=True)
     assert read_tail(tmp_path / "a.log", 11) == Tail("beta\ngamma\n", cut=True)
 
 

@@ -1,5 +1,3 @@
-"""missing_engines — packaging drift is caught before a file converts to `failed`."""
-
 from __future__ import annotations
 
 import ast
@@ -60,7 +58,6 @@ def test_nothing_is_imported_to_check(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("engine", _ENGINES, ids=lambda e: e.__name__)
 def test_declared_modules_match_what_convert_imports(engine: type) -> None:
-    """`modules` is a declaration next to the code it describes; this keeps them equal."""
     tree = ast.parse(inspect.getsource(engine))
     imported = set()
     for node in ast.walk(tree):

@@ -1,8 +1,3 @@
-"""git_porcelain stays host-agnostic: no module imports a host package.
-
-Stricter than the shelf-wide boundary test, which does not forbid a2effect.
-"""
-
 from __future__ import annotations
 
 import ast

@@ -1,5 +1,3 @@
-"""Run a child process and measure what it cost: wall seconds and its own peak resident memory."""
-
 from __future__ import annotations
 
 import os
@@ -20,8 +18,8 @@ if TYPE_CHECKING:
 
 _GB = 1e9
 _TAIL = 400
-_WATCH_EVERY = 0.5  # seconds between reads of the group's memory
-_GRACE = 1.0  # seconds a stopped engine gets after SIGTERM before SIGKILL
+_WATCH_EVERY = 0.5
+_GRACE = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,17 +35,6 @@ class Runner(Protocol):
 
 
 def run_child(args: Sequence[str | Path], *, timeout: float | None, budget_gb: float | None = None) -> ChildResult:
-    """Wait on this one child with wait4, so the memory figure is its own, not the largest of every child so far.
-
-    The child runs in its own process group. With a budget, the group's resident memory is read every half second
-    (stream-proc's process table) and the tree is stopped the moment it is over, so a runaway engine is stopped, not
-    just reported afterwards.
-
-    This is the one spawn that stays outside `stream_proc.capture`: only `os.wait4` returns the child's own peak
-    (`ru_maxrss`), and `capture` reaps the child itself and discards it. So the spawn (own session, output to temp
-    files), the wait4 loop and the mid-run budget check live here; the stop is stream-proc's `stop_tree`.
-    Runs on a worker thread (`any_pipeline.blocking`), so its short `time.sleep` poll never blocks an event loop.
-    """
     started = time.monotonic()
     with tempfile.TemporaryFile() as err, tempfile.TemporaryFile() as out:
         process, hold = popen_held([str(a) for a in args], stdout=out, stderr=err, start_new_session=True)
@@ -58,7 +45,7 @@ def run_child(args: Sequence[str | Path], *, timeout: float | None, budget_gb: f
             stop_tree(process, grace=_GRACE)
             raise
         err.seek(0)
-        # lossy-ok: display: a child's stderr tail goes into an error message
+        # lossy-ok: display
         tail = err.read()[-_TAIL:].decode("utf-8", "replace")
     return ChildResult(os.waitstatus_to_exitcode(status), time.monotonic() - started, peak_bytes(usage) / _GB, tail)
 
@@ -69,7 +56,7 @@ def _wait4(process: subprocess.Popen[bytes], timeout: float | None, budget_gb: f
     while True:
         pid, status, usage = os.wait4(process.pid, os.WNOHANG)
         if pid:
-            process.returncode = 0  # reaped here; Popen must not wait again
+            process.returncode = 0
             return pid, status, usage
         if deadline is not None and time.monotonic() > deadline:
             raise subprocess.TimeoutExpired(str(process.args), timeout or 0.0)
@@ -83,5 +70,4 @@ def _wait4(process: subprocess.Popen[bytes], timeout: float | None, budget_gb: f
 
 
 def _group_gb(pgid: int) -> float:
-    """Resident memory of every process in the group, from stream-proc's process table (the same on macOS and Linux)."""
     return group_rss(pgid) / _GB

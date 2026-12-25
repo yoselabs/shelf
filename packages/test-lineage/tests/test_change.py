@@ -1,5 +1,3 @@
-"""`change_report` lists the changed functions against a base: shape before and after, tests aimed."""
-
 from __future__ import annotations
 
 import subprocess

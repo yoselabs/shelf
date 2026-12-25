@@ -1,5 +1,3 @@
-"""Fixtures over the scripted bd."""
-
 from __future__ import annotations
 
 import pytest

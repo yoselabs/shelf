@@ -1,5 +1,3 @@
-"""The index of the user's sessions and ``status --all`` (scenario 15), ``open`` and ``logs``: real supervisors, real services."""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +22,6 @@ if TYPE_CHECKING:
 
 
 def _pair(dev: Callable[[str], Dev], *names: str) -> list[Dev]:
-    """Worktrees that each run an api and a primary web, both up."""
     made = []
     for name in names:
         wt = dev(name)

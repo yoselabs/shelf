@@ -1,5 +1,3 @@
-"""The `task-spec` command: lint one, lint scan, template, queue."""
-
 from __future__ import annotations
 
 import json
@@ -30,8 +28,6 @@ OWNED: dict[str, object] = {
 
 
 class FakeBd:
-    """Stands in for the tracker command: answers `show ID` and `list` per working directory."""
-
     def __init__(self, by_dir: dict[Path, list[dict[str, object]]]) -> None:
         self.by_dir = by_dir
         self.calls: list[tuple[Sequence[str], Path]] = []

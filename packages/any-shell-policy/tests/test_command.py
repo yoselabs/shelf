@@ -1,5 +1,3 @@
-"""Command words, wrappers, write syntax, heredoc and exclusion stripping."""
-
 from __future__ import annotations
 
 import pytest

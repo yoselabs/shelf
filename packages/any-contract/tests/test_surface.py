@@ -1,5 +1,3 @@
-"""A declared public surface against the live one."""
-
 from __future__ import annotations
 
 import types
@@ -12,7 +10,7 @@ from any_contract import Drift, check_surface, surface_of
 
 def _module(source: str) -> types.ModuleType:
     module = types.ModuleType("fake")
-    exec(source, module.__dict__)  # noqa: S102 - a fixture module, built in the test
+    exec(source, module.__dict__)  # noqa: S102
     return module
 
 

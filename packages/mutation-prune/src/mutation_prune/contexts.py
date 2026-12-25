@@ -1,5 +1,3 @@
-"""The whole suite once with per-test coverage contexts: which lines each test reaches, cached while tests and source are unchanged."""
-
 from __future__ import annotations
 
 import collections
@@ -29,7 +27,6 @@ def tree_hash(root: Path, folders: tuple[str, ...]) -> str:
 
 
 def cached_key(d: Path) -> str | None:
-    """The key the cached contexts were made under, or None when there are none to reuse."""
     try:
         if not (d / "ctx.json").is_file():
             return None
@@ -47,7 +44,6 @@ def coverage_config(cfg: PruneConfig, ws: Workspace) -> Path:
 
 
 def contexts(cfg: PruneConfig, ws: Workspace) -> tuple[dict[str, Lines], dict[str, float]]:
-    """Per-test covered lines over the whole suite, and the duration of every test that passed."""
     d = ws.ctx
     d.mkdir(parents=True, exist_ok=True)
     marks = cfg.domains.marks_expr()
@@ -66,13 +62,11 @@ def contexts(cfg: PruneConfig, ws: Workspace) -> tuple[dict[str, Lines], dict[st
         cmd += [f"--cov={cfg.package}", f"--cov-config={cov_cfg}", "--cov-context=test", "--cov-report=", f"--junitxml={d / 'junit.xml'}"]
         rc = run_logged(cmd, cfg.root, {**cfg.env, "COVERAGE_FILE": str(d / ".coverage")}, d / "pytest.log", cfg.suite_timeout)
         log(f"contexts: pytest exit {rc}")
-        from coverage import CoverageData  # noqa: PLC0415 — the measuring half is only needed on a cold run
+        from coverage import CoverageData  # noqa: PLC0415
         from coverage.data import combine_parallel_data  # noqa: PLC0415
 
         data = CoverageData(str(d / ".coverage"))
         data.read()
-        # A child that outlived pytest-cov's own combine (a grandchild a daemon spawned) saved a
-        # file of its own; its lines carry its test's context all the same.
         stragglers = sorted(d.glob(".coverage.*"))
         if stragglers:
             log(f"contexts: combining {len(stragglers)} late child data files")

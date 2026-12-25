@@ -5,7 +5,7 @@ message: "A tool registered by a call takes its text from `description=`, never 
 rule:
   kind: call
   all:
-    - has: {field: function, regex: '\.tool$'}
+    - has: {field: function, regex: '(^|\.)(app|server|mcp|registry)\.tool$'}
     - has: {field: arguments, has: {kind: identifier, nthChild: {position: 1, ofRule: {not: {kind: comment}}}}}
     - not:
         has:

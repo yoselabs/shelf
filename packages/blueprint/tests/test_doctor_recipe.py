@@ -1,5 +1,3 @@
-"""`just doctor` (shelf-49i): the pinned tools' versions, one line per missing piece, exit 1 when any is missing."""
-
 from __future__ import annotations
 
 import os
@@ -18,7 +16,6 @@ pytestmark = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 
 
 def _doctor(tmp_path: Path, *, missing: str) -> subprocess.CompletedProcess[str]:
-    """Run the rendered `doctor` recipe with a stand-in `mise` that lists one tool and `missing` as not installed."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     mise = bin_dir / "mise"

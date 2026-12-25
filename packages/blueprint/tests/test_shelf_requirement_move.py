@@ -1,5 +1,3 @@
-"""A direct shelf Git requirement moves with the shared snapshot, in the same transaction as the sources."""
-
 from __future__ import annotations
 
 import tomllib
@@ -101,7 +99,6 @@ PER_PACKAGE = {"a2effect": "a2effect-v0.6.0", "verb-cli": "verb-cli-v0.10.0", "v
 
 
 def _ogy(**tags: str) -> str:
-    """ogy's shape on blueprint-v0.44.4: three packages under their own tags, each also re-pinned by an override."""
     held = {**PER_PACKAGE, **tags}
     sources = "\n".join(f'{name} = {{ git = "{URL}", tag = "{tag}", subdirectory = "packages/{name}" }}' for name, tag in held.items())
     sources += f'\nchild-env = {{ git = "{URL}", tag = "{OLD}", subdirectory = "packages/child-env" }}'
@@ -114,7 +111,6 @@ def _ogy(**tags: str) -> str:
 
 
 def test_every_source_on_a_per_package_tag_moves_onto_the_snapshot_and_the_second_plan_is_empty(tmp_path: Path) -> None:
-    """shelf-nbmm.204: the real ogy upgrade was blocked by `mixed tags among shelf sources` with no way forward."""
     _write(tmp_path, _ogy())
     first = _plan(tmp_path)
     assert [e for e in first.entries if e.status == "blocked"] == []

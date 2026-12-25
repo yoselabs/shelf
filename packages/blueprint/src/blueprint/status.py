@@ -1,9 +1,3 @@
-"""Bare `blueprint`: what the repo is, what `apply` would write, what is left, and the next command. It writes nothing.
-
-State is read from the repo, never chosen (docs/missions/blueprint-next/cli-design.md): `new` has no blueprint config, `current` has
-one and nothing to write, `stale` has one and the render differs from disk. The digest names the plan, so a write can be bound to it.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -46,13 +40,11 @@ if TYPE_CHECKING:
     from blueprint.runner import Row, Run
 
 _DIGEST_LENGTH = 12
-_WRITES = ("new", "stale")  # the states `blueprint apply` has something to write for
+_WRITES = ("new", "stale")
 
 
 @dataclass(frozen=True)
 class Status:
-    """What one read of the repo found."""
-
     state: str
     detected: tuple[str, ...]
     writes: tuple[str, ...]
@@ -62,14 +54,12 @@ class Status:
     skipped_audit: int
     diffs: tuple[tuple[str, str], ...] = ()
     reconciles: tuple[tuple[str, str], ...] = ()
-    cards: tuple[tuple[str, str], ...] = ()  # owner row id -> its card (`owner_rows`): the finding, the options, where the yes is kept
-    exceptions: tuple[exceptions_table.Entry, ...] = ()  # overrides, waivers, declared facts, ratchet baselines: live or dead
-    fallback: str = ""  # why the pinned engine did not judge the render ("" when it did): the verdict is then not the gate's
+    cards: tuple[tuple[str, str], ...] = ()
+    exceptions: tuple[exceptions_table.Entry, ...] = ()
+    fallback: str = ""
 
 
 def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], failing: Sequence[str] = ()) -> str:
-    """`new` without a blueprint config; with one, `stale` when anything would be written or differs, `failing` when nothing would
-    be written but a row still fails (an auto, agent or owner item is open), else `current`."""
     if not has_state:
         return "new"
     if writes or drift:
@@ -78,7 +68,6 @@ def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], fa
 
 
 def _digest(state: str, writes: Sequence[str], drift: Sequence[str]) -> str:
-    """Blocked lines are not in it: apply cannot perform them, so approving the plan never approves them."""
     plan_text = json.dumps([state, sorted(writes), sorted(line for line in drift if not _blocked(line)), template.identity()])
     return hashlib.sha256(plan_text.encode("utf-8")).hexdigest()[:_DIGEST_LENGTH]
 
@@ -97,16 +86,12 @@ def _reconciled(line: str, names: Sequence[str]) -> bool:
 
 @dataclass(frozen=True)
 class Verdict:
-    """The two facts the plan is built on, read once per plan: the shelf-pin migration still needed, and what differs from the render."""
-
     pins: tuple[str, str] | str | None
     drift: tuple[str, ...]
     fallback: str = ""
 
 
 def render_verdict(repo: Path, env: Mapping[str, str]) -> Verdict:
-    """The engine that renders is the engine that judges (shelf-nbmm.164): a repo whose pin is current is rendered, by apply, with the
-    pinned blueprint, so the pinned one says what differs. A repo whose pin apply will move is rendered by the engine that runs."""
     pins = upgrade.pending(repo, env)
     if isinstance(pins, tuple):
         return Verdict(pins, tuple(render.drift(repo)))
@@ -117,7 +102,6 @@ def render_verdict(repo: Path, env: Mapping[str, str]) -> Verdict:
 def _facts(
     repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row], verdict: Verdict
 ) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:
-    """The profile, what would be written, what differs from the render, the state and the diffs: the plan the digest names."""
     loaded = load_state(repo)
     profile = detect(repo, loaded)
     setup = loaded.settings
@@ -126,7 +110,7 @@ def _facts(
         if profile.stacks
         else []
     )
-    legacy = reconcile.candidates(repo)  # a plan item with a diff, not drift: apply deletes the part, then renders it
+    legacy = reconcile.candidates(repo)
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = verdict.pins
     drift = [line for line in verdict.drift if not _reconciled(line, list(legacy))]
@@ -142,8 +126,6 @@ def _facts(
 
 
 def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None, verdict: Verdict | None = None) -> Status:
-    """Read the repo: detect, take the judged rows `result`, list what the render would change. `fixable`: the rows whose fixes
-    apply runs (default: all of `result`); `verdict`: the pins and the render drift, read here when the caller has not."""
     repo = repo.resolve()
     verdict = verdict or render_verdict(repo, env)
     profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, result.rows if fixable is None else fixable, verdict)
@@ -154,7 +136,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
     detected.append(f"services: {folders or 'none'}")
     detected.append(f"git: {_git(repo)}")
     loaded = load_state(repo)
-    table = exceptions_table.build(repo, loaded, result, date.today())  # noqa: DTZ011 -- a calendar date in the owner's zone
+    table = exceptions_table.build(repo, loaded, result, date.today())  # noqa: DTZ011
     detected.append(f"exceptions in effect: {exceptions_table.count(table)}")
     setup = loaded.settings
     detected += init.setup_notes(repo, env, hooks=not setup.no_hooks, beads=setup.beads)
@@ -175,7 +157,6 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
 
 
 def text(found: Status) -> str:
-    """The report: State, Detected, Plan, Not run, Next, in that order."""
     engine = f" (the render was judged by the running engine, not the pinned one: {found.fallback})" if found.fallback else ""
     out = [f"State: {found.state}{engine}", "", "Detected:"]
     out += [f"  {line}" for line in found.detected]
@@ -206,12 +187,10 @@ def text(found: Status) -> str:
 
 
 def _blocked(line: str) -> bool:
-    """A drift line apply cannot perform: a part with no provenance and no git copy, an edited one, a shelf pin that cannot move."""
     return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
 
 
 def _pin_blocked(line: str) -> bool:
-    """A shelf-pin move that is blocked: apply refuses as a whole, since a write with the engine of a pin that did not move is false."""
     return line.lstrip().startswith("shelf pins: cannot be read: blocked ")
 
 
@@ -219,12 +198,11 @@ def _next(found: Status) -> str:
     if stuck := [line.strip() for line in found.drift if _blocked(line)]:
         if any(_pin_blocked(line) for line in found.drift):
             return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again (apply is refused until then)"
-        # The digest excludes the blocked lines, so approving it writes the rest and never the blocked ones.
         rest = bool(found.writes) or len(stuck) < len(found.drift)
         meanwhile = f"; `blueprint apply --approve {found.digest}` writes the rest meanwhile" if rest else ""
         return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again{meanwhile}"
     if found.state in _WRITES:
-        return f"Next: blueprint apply --approve {found.digest}"  # == _next_command
+        return f"Next: blueprint apply --approve {found.digest}"
     if found.state == "failing":
         open_rows = [row for row in found.run.rows if tally.fails_exit(row)]
         return f"Next: nothing to write; {len(open_rows)} failing row(s) are listed under Plan, each for its fixer"
@@ -232,14 +210,12 @@ def _next(found: Status) -> str:
 
 
 def _next_command(found: Status) -> str | None:
-    """The exact command the Next line names, or None when the state has none to run."""
     if any(_blocked(line) for line in found.drift):
         return "blueprint"
     return f"blueprint apply --approve {found.digest}" if found.state in _WRITES else None
 
 
 def as_json(found: Status) -> str:
-    """The same report for agents."""
     return json.dumps(
         {
             "state": found.state,
@@ -268,7 +244,6 @@ def as_json(found: Status) -> str:
 
 
 def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: Verdict | None = None) -> predicted.Planned:
-    """The rows of the plan: judged on the repo as `apply` would leave it, so the plan after the apply lists the same rows."""
     judge_at = run_audit if audit else audit_run
     drift = (verdict or render_verdict(repo, env)).drift
     return predicted.judge(repo, env, _taken(drift), drift, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
@@ -284,7 +259,6 @@ def command(
     write: bool,
     ledger: dict[str, float] | None = None,
 ) -> int:
-    """Print the report; 0 when current and nothing fails, else 1. `ledger` takes the seconds of its stages."""
     return _reported(repo, env, audit=audit, as_json_=as_json_, concern=concern, write=write, ledger=ledger)[0]
 
 
@@ -298,9 +272,8 @@ def _reported(
     write: bool,
     ledger: dict[str, float] | None = None,
 ) -> tuple[int, int]:
-    """`command`, and how many rows are left: the failing rows, the writes and the drift the report lists."""
     root = repo.resolve()
-    if line := mise_trust.diagnosis(root, env):  # before any shim call: the audit runs uv, just and bd, which refuse with raw mise errors
+    if line := mise_trust.diagnosis(root, env):
         sys.stderr.write(f"blueprint: {line}\n")
         return mise_trust.EXIT, 0
     sink = None if as_json_ else sys.stderr
@@ -312,10 +285,10 @@ def _reported(
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
         saved = report.write_concern if concern else report.write
-        for path in saved(found.run, root, date.today()):  # noqa: DTZ011 -- a report date, the owner's calendar
+        for path in saved(found.run, root, date.today()):  # noqa: DTZ011
             sys.stderr.write(f"wrote {path}\n")
     bad = sum(tally.fails_exit(r) for r in found.run.rows)
-    unjudged = bool(found.fallback)  # the verdict is not the gate's: never a clean exit (shelf-nbmm.221.7)
+    unjudged = bool(found.fallback)
     return (1 if found.state != "current" or bad or unjudged else 0), bad + len(found.writes) + len(found.drift)
 
 
@@ -328,9 +301,6 @@ def _drift_names(drift: Sequence[str], name: str) -> bool:
 
 
 def _uncommitted(repo: Path, drift: Sequence[str]) -> list[str]:
-    """Tracked files `apply` may overwrite wholesale that hold uncommitted changes: the owner's work, not blueprint's. A changed file
-    the render no longer differs from (an earlier apply wrote it) is not the owner's: `drift` is the plan's, judged by the engine
-    that renders."""
     done = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED],
         cwd=repo,
@@ -346,7 +316,6 @@ def _uncommitted(repo: Path, drift: Sequence[str]) -> list[str]:
 
 
 def _taken(drift: Sequence[str]) -> frozenset[str]:
-    """The agent docs the plan shows as edited by hand: the digest was read with them, so `apply` may overwrite them."""
     lines = [line.strip() for line in drift]
     return frozenset(
         line.split(":", 1)[0] for line in lines if line.startswith("docs/agents/") and any(mark in line for mark in _EDITED_MARKS)
@@ -354,7 +323,6 @@ def _taken(drift: Sequence[str]) -> frozenset[str]:
 
 
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
-    """Write exactly the plan `digest` names; 2 when the plan changed since it was read or uncommitted work is in the way."""
     repo = repo.resolve()
     if line := mise_trust.diagnosis(repo, env):
         sys.stderr.write(f"apply: {line}\napply: nothing written\n")
@@ -390,7 +358,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     failed, left = applied.code, 0
     if applied.written:
         sys.stdout.write("\n")
-        again, left = _reported(repo, env, audit=False, as_json_=False, concern=None, write=False, ledger=ledger)  # judges again
+        again, left = _reported(repo, env, audit=False, as_json_=False, concern=None, write=False, ledger=ledger)
         failed = failed or again
     sys.stdout.write(f"apply: time per stage: {progress.spent(ledger)}\n{apply_write.closing(applied, left)}\n")
     return failed

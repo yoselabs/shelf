@@ -1,5 +1,3 @@
-"""A worktree is read only through the layout git writes: every way an author can redirect the pointer is refused."""
-
 from __future__ import annotations
 
 import os

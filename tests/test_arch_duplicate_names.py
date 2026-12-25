@@ -1,16 +1,3 @@
-"""One name, one contract: a Protocol's name is not reused by another package (bead shelf-tyld.9).
-
-Two packages that each define `Embedder` or `Run` make `from x import Run` a guess and an
-IDE jump a coin toss, and invite a merge of two different contracts. Found by AST scan on
-2026-11-20: any-stt `Embedder` (a voice) beside anyembed `Embedder` (text), and any-stt
-`Run` (a command runner) beside any-pipeline `Run` (a stage's run); both renamed in any-stt.
-
-What it checks: a public (no leading underscore) class in `packages/*/src` that is a Protocol
-must not share its name with a class of any kind in another package. What it does not check:
-duplicates between two non-Protocol classes (dataclasses such as `Verdict` or `Finding`),
-which carry no cross-package contract. Nested classes are scanned like top-level ones.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -20,7 +7,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Protocol name -> why the clash with another package's class stays.
 _ALLOWED: dict[str, str] = {
     "Outcome": (
         "a2effect's Outcome is the effect result protocol; any-agent and any-proc `Outcome` are their own result records, "
@@ -42,7 +28,6 @@ _ALLOWED: dict[str, str] = {
 
 
 def _classes(source: str) -> list[tuple[str, bool]]:
-    """(name, is_protocol) for each top-level-or-nested public class in ``source``."""
     found: list[tuple[str, bool]] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
@@ -52,7 +37,6 @@ def _classes(source: str) -> list[tuple[str, bool]]:
 
 
 def _clashes(sources: dict[str, str]) -> dict[str, list[str]]:
-    """Protocol names that another package's class also carries -> the packages involved."""
     owners: dict[str, set[str]] = defaultdict(set)
     protocols: set[str] = set()
     for package, source in sources.items():
@@ -71,7 +55,6 @@ def _shelf_sources(root: Path) -> dict[str, str]:
 
 
 def scan(root: Path) -> list[str]:
-    """Problems of the whole-repo scan (run by `tools/scan_rules`): a Protocol name reused across packages, a stale allowance."""
     sources = _shelf_sources(root)
     if not sources:
         return ["no package sources found; the walk is vacuous"]

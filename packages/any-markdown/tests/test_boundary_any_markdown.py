@@ -1,9 +1,3 @@
-"""The load-bearing invariant: the package imports no host app.
-
-If this fails, the package has stopped being reusable — a consumer's types or
-policy leaked into the mechanism. Keep it green.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -28,7 +22,5 @@ def test_imports_no_consumer() -> None:
 
 
 def test_knows_nothing_about_a_consumers_identity_rules() -> None:
-    # ADR 0010, generic-first: resolving an anchor to a target, and any id rule
-    # underneath it, is the app's business. This package reports what was written.
     assert not hasattr(any_markdown, "canonical_id")
     assert not any("kay://" in py.read_text(encoding="utf-8") for py in Path(any_markdown.__file__).parent.rglob("*.py"))

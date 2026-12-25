@@ -1,5 +1,3 @@
-"""A finished command's measured status and diagnostic text explain its failure without a model."""
-
 import signal
 
 import pytest
@@ -63,7 +61,6 @@ def test_finished_command_reason(code, output, sig, reason):
     assert classify_command(code, output, signal=sig) is reason
 
 
-# Ported from delegate tests/rebuild/evidence_cases.py; no shell is executed.
 @pytest.mark.parametrize(
     ("tool", "reason"),
     [

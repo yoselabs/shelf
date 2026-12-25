@@ -1,6 +1,3 @@
-"""ClaudeHarness: golden `claude -p --output-format stream-json` streams -> HarnessEvents + Evidence + Summary,
-its argv and its login probe."""
-
 import dataclasses
 import json
 import stat
@@ -128,7 +125,7 @@ class TestStream:
             2,
             "Bash",
         )
-        assert obj(e.final)["result"] == "all done"  # the second result is another turn after background tasks: the first one is the answer
+        assert obj(e.final)["result"] == "all done"
 
     def test_the_summary_of_a_done_run(self):
         h, _ = stream("session")

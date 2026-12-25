@@ -1,5 +1,3 @@
-"""verbs.lint: a tool registered outside `verbs` is a build failure, so no surface can hold an undeclared verb."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

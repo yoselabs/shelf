@@ -1,5 +1,3 @@
-"""A verified backup of a SQLite file, and restore of the newest backup that verifies."""
-
 from __future__ import annotations
 
 import re
@@ -17,7 +15,6 @@ import sqlite_sidecar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-#: Smaller than any database holding a table: a shorter file is a failed copy.
 MIN_BYTES = 4096
 
 _LOCK_NAME = ".sqlite-backup.lock"
@@ -25,7 +22,7 @@ _LOCK_WAIT = 60.0
 
 
 class BackupError(Exception):
-    """A backup was made and failed its check; nothing was replaced."""
+    pass
 
 
 def _utc_now() -> datetime:
@@ -37,16 +34,11 @@ def _name(db: Path, day: str) -> str:
 
 
 def _backups(db: Path, directory: Path) -> list[Path]:
-    """This database's backups, newest first (the day is in the name)."""
     pattern = re.compile(re.escape(db.name) + r"\.\d{8}\.bak")
     return sorted((p for p in directory.glob("*.bak") if pattern.fullmatch(p.name)), key=lambda p: p.name, reverse=True)
 
 
 def verify(path: Path, *, min_bytes: int = MIN_BYTES) -> str:
-    """Why ``path`` is not a sound database, or ``""`` when it is.
-
-    A size floor, then ``PRAGMA quick_check`` on a fresh read-only connection.
-    """
     try:
         size = path.stat().st_size
     except OSError as exc:
@@ -76,13 +68,6 @@ def backup(
     clock: Callable[[], datetime] = _utc_now,
     min_bytes: int = MIN_BYTES,
 ) -> Path | None:
-    """Write today's verified copy of ``db`` into ``directory``; return its path.
-
-    ``None`` when today's backup (UTC, by file name) already exists: a second call that day is a no-op.
-    The copy is ``VACUUM INTO`` a temp file beside its target and only a copy that verifies is swapped
-    in (:class:`BackupError` otherwise, the temp file removed, nothing replaced). The ``keep`` newest
-    backups of this file are kept. Raises ``FileNotFoundError`` when ``db`` does not exist.
-    """
     if keep < 1:
         message = "keep must be at least 1"
         raise ValueError(message)
@@ -114,12 +99,6 @@ def backup(
 
 
 def restore(db: Path, directory: Path, *, min_bytes: int = MIN_BYTES) -> Path | None:
-    """Put the newest backup that verifies in place of ``db``; return the backup used.
-
-    ``None`` when no backup verifies: ``db`` is then left as it is. Otherwise a present ``db`` is first set aside
-    with its ``-wal`` and ``-shm`` (:func:`sqlite_sidecar.set_aside`), the backup is copied beside it and swapped in,
-    and the file is opened once so it is back in WAL mode. Nothing may have ``db`` open meanwhile.
-    """
     with process_lock.ProcessLock.acquire(directory / _LOCK_NAME, timeout=_LOCK_WAIT):
         chosen = next((b for b in _backups(db, directory) if not verify(b, min_bytes=min_bytes)), None)
         if chosen is None:
@@ -137,10 +116,6 @@ def restore(db: Path, directory: Path, *, min_bytes: int = MIN_BYTES) -> Path | 
 
 
 def drill(db: Path, directory: Path, *, min_bytes: int = MIN_BYTES) -> str:
-    """Prove the newest backup restores: copy it to a temp file and check it; ``""`` when it does, else why not.
-
-    Only the newest is judged: a drill that fell back to an older backup would hide that the latest is bad.
-    """
     with process_lock.ProcessLock.acquire(directory / _LOCK_NAME, timeout=_LOCK_WAIT):
         found = _backups(db, directory)
         if not found:

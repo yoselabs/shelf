@@ -1,5 +1,3 @@
-"""`blueprint --audit` judges its audit-only rows in a throwaway copy of the working tree and leaves the live checkout alone."""
-
 from __future__ import annotations
 
 import subprocess
@@ -42,7 +40,6 @@ def probes() -> Iterator[None]:
 
 
 def _git_state(repo: Repo) -> dict[str, str]:
-    """Everything the issue names: HEAD, index, status, refs, untracked files, stash, and the bytes of .git itself."""
     env = {**repo.env, "GIT_OPTIONAL_LOCKS": "0"}
 
     def git(*args: str) -> str:
@@ -123,12 +120,10 @@ def test_the_clone_holds_the_working_tree_as_it_is_uncommitted_work_included(rep
 
 
 def _tree_bytes(repo: Repo) -> dict[str, bytes]:
-    """Every file of the checkout, .git included: the audit must leave all of it as it was."""
     return {p.relative_to(repo.root).as_posix(): p.read_bytes() for p in sorted(repo.root.rglob("*")) if p.is_file()}
 
 
 def test_the_real_rows_leave_the_whole_checkout_byte_identical(repo: Repo) -> None:
-    """The rows that stay live (LIVE_ROWS) read only: no probes, the whole registry, a repo every concern applies to."""
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "issue-prefix: t\n")
     repo.write(".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")

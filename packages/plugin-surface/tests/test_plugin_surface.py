@@ -1,5 +1,3 @@
-"""Unit tests for plugin_surface.load_surface / load_surface_sorted."""
-
 from __future__ import annotations
 
 import logging
@@ -32,7 +30,6 @@ def test_load_surface_skips_utility_modules() -> None:
 
 def test_load_surface_sorted_orders_by_priority() -> None:
     pairs = load_surface_sorted(_SURFACE, Widget, _CTX)
-    # beta has priority=1, alpha the default 0 → beta first.
     assert [name for name, _ in pairs] == ["beta", "alpha"]
 
 
@@ -42,8 +39,7 @@ def test_injected_logger_receives_unavailable_debug(caplog: pytest.LogCaptureFix
         load_surface(_SURFACE, Widget, _CTX, logger=log)
     rec = next((r for r in caplog.records if r.getMessage() == "plugin_unavailable"), None)
     assert rec is not None, "expected a plugin_unavailable debug record on the injected logger"
-    # Fields ride on record.fields, never splatted onto the record.
-    assert rec.fields["name"] == "gamma"  # pyrefly: ignore[missing-attribute] — fields set via logging `extra`
+    assert rec.fields["name"] == "gamma"  # pyrefly: ignore[missing-attribute]
     assert "capability missing" in rec.fields["reason"]  # pyrefly: ignore[missing-attribute]
 
 
@@ -61,7 +57,7 @@ def test_plugin_manifest_is_frozen() -> None:
 
     m = PluginManifest(name="x", protocol=object, factory=factory)
     with pytest.raises((AttributeError, TypeError)):
-        m.name = "y"  # pyrefly: ignore[read-only] — asserting the frozen dataclass rejects the write
+        m.name = "y"  # pyrefly: ignore[read-only]
 
 
 def test_unavailable_is_named_tuple() -> None:

@@ -1,5 +1,3 @@
-"""The stdlib-shadow gate step: a file or package named like a stdlib module, where a script run puts it on sys.path first, fails."""
-
 import subprocess
 from pathlib import Path
 
@@ -37,7 +35,7 @@ def test_the_same_name_inside_an_installed_package_passes(repo):
     put(repo, "src/mypkg/__init__.py")
     put(repo, "src/mypkg/queue.py")
     put(repo, "src/mypkg/profile/__init__.py")
-    put(repo, "src/mypkg/tool.py", "def run():\n    pass\n")  # an ordinary module, never run directly
+    put(repo, "src/mypkg/tool.py", "def run():\n    pass\n")
     assert check(repo) == 0
 
 
@@ -59,14 +57,14 @@ def test_a_package_folder_with_a_pep723_script_fails(repo):
 def test_a_package_folder_with_only_a_dunder_main_passes(repo):
     put(repo, "src/mypkg/__init__.py")
     put(repo, "src/mypkg/queue.py")
-    put(repo, "src/mypkg/__main__.py", 'if __name__ == "__main__":\n    pass\n')  # run as `python -m mypkg`, cwd leads sys.path
+    put(repo, "src/mypkg/__main__.py", 'if __name__ == "__main__":\n    pass\n')
     assert check(repo) == 0
 
 
 def test_the_runnable_script_in_a_package_folder_may_itself_be_stdlib_named(repo, capsys):
     put(repo, "src/mypkg/__init__.py")
     put(repo, "src/mypkg/queue.py", 'if __name__ == "__main__":\n    pass\n')
-    assert check(repo) == 1  # run directly it leads sys.path and shadows for what it imports
+    assert check(repo) == 1
     assert "src/mypkg/queue.py" in capsys.readouterr().err
 
 
@@ -74,7 +72,7 @@ def test_a_script_in_another_package_folder_does_not_count(repo):
     put(repo, "src/mypkg/__init__.py")
     put(repo, "src/mypkg/queue.py")
     put(repo, "src/mypkg/sub/__init__.py")
-    put(repo, "src/mypkg/sub/cli.py", 'if __name__ == "__main__":\n    pass\n')  # its folder is first on sys.path, not mypkg/
+    put(repo, "src/mypkg/sub/cli.py", 'if __name__ == "__main__":\n    pass\n')
     assert check(repo) == 0
 
 
@@ -96,7 +94,7 @@ def test_the_repo_root_is_a_script_directory(repo):
 
 def test_a_directory_is_a_script_directory_by_a_main_guard(repo):
     put(repo, "jobs/random.py")
-    assert check(repo) == 0  # nothing there is run as a script
+    assert check(repo) == 0
     put(repo, "jobs/run.py", 'if __name__ == "__main__":\n    pass\n')
     assert check(repo) == 1
 

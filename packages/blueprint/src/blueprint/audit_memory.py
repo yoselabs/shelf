@@ -1,9 +1,3 @@
-"""What a run learned about each check, so the next run on the same tree plus a few written files judges only what those files touch.
-
-The plan judges a copy of the repo with the plan's writes in, then writes the fixes of the failing rows and judges again. Most
-checks read none of the files that last step wrote: their rows, notices and used overrides carry over (shelf-nbmm.151).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -22,8 +16,6 @@ STATE_FILE = ".config/blueprint.toml"
 
 @dataclass(frozen=True)
 class Learned:
-    """One check's answer, and what it looked at to give it."""
-
     version: int
     subs: list[Sub]
     seen: reads.Seen
@@ -33,8 +25,6 @@ class Learned:
 
 @dataclass
 class Answers:
-    """The answers of one run, kept for the next. `rewind` says which files were written in between."""
-
     learned: dict[str, Learned] = field(default_factory=dict)
     profile: Profile | None = None
     written: frozenset[str] | None = None
@@ -42,12 +32,10 @@ class Answers:
     judged: int = 0
 
     def rewind(self, written: Collection[str]) -> None:
-        """The next run judges the same tree with `written` (repo-relative paths) changed: keep what it cannot change."""
         self.written = frozenset(written)
         self.reused = self.judged = 0
 
     def begin(self, profile: Profile) -> None:
-        """The profile of the run starting: a changed profile (another stack found) or state file voids every answer."""
         if self.written is not None and (profile != self.profile or STATE_FILE in self.written):
             self.learned.clear()
         self.profile = profile
@@ -59,7 +47,6 @@ class Answers:
         return known
 
     def judging(self, judge: Callable[[Check, Context], list[Sub]]) -> Callable[[Check, Context], list[Sub]]:
-        """`judge`, answering from memory a check this run's written files do not touch, and remembering every answer."""
 
         def remembered(chk: Check, ctx: Context) -> list[Sub]:
             if (known := self._reusable(chk)) is not None:

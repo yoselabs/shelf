@@ -1,5 +1,3 @@
-"""What is already stored on disk must keep its bytes: the audio digest and the runtime string, against plain hashlib."""
-
 from __future__ import annotations
 
 import hashlib
@@ -18,7 +16,7 @@ if TYPE_CHECKING:
 
 def test_audio_sha256_is_the_plain_sha256_hex_of_the_file(tmp_path: Path) -> None:
     audio = tmp_path / "a.wav"
-    audio.write_bytes(bytes(range(256)) * 10_000 + b"tail")  # larger than one read chunk would be at 1 KiB, odd length
+    audio.write_bytes(bytes(range(256)) * 10_000 + b"tail")
     assert audio_sha256(audio) == hashlib.sha256(audio.read_bytes()).hexdigest()
     assert len(audio_sha256(audio)) == 64
 

@@ -1,5 +1,3 @@
-"""A Python wrapper between the supervisor and the server, the shape of a project's launcher: it re-passes the descriptor."""
-
 import subprocess
 import sys
 from pathlib import Path

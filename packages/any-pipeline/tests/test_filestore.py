@@ -1,5 +1,3 @@
-"""FileStore: the Store contract on a directory, kept across instances, safe for any key."""
-
 from __future__ import annotations
 
 import hashlib
@@ -95,7 +93,6 @@ async def test_a_persistent_stage_is_skipped_by_a_second_run_over_a_new_store_in
 
 
 def test_file_name_is_the_old_sha256_name(tmp_path: Path) -> None:
-    """Stored files must not move when the hash moved to content-digest, surrogate keys included."""
     for key in ("a/b", "", "café", "\ud800x"):
         digest = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
         name = FileStore(tmp_path).path_for(key).name

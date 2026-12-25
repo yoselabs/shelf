@@ -1,5 +1,3 @@
-"""gate_runner.notice: a notice is written only to the descriptor the gate announced, never to a number some other tree reused."""
-
 from __future__ import annotations
 
 import contextlib
@@ -26,14 +24,14 @@ def pipe() -> Iterator[tuple[int, int]]:
 def test_the_announced_descriptor_is_the_one_the_gate_named(pipe: tuple[int, int]) -> None:
     env = notice.announce({}, pipe[1])
     assert notice.descriptor(env) == pipe[1]
-    assert env[notice.FD_ENV] == str(pipe[1])  # a shell recipe writes `>&"$GATE_NOTICE_FD"`: the number stays a bare number
+    assert env[notice.FD_ENV] == str(pipe[1])
 
 
 def test_a_number_reused_for_another_pipe_is_refused(pipe: tuple[int, int]) -> None:
     env = notice.announce({}, pipe[1])
     other_read, other_write = os.pipe()
     try:
-        os.dup2(other_write, pipe[1])  # the number now names a different pipe (an xdist worker's link, say)
+        os.dup2(other_write, pipe[1])
         assert os.fstat(pipe[1]).st_ino != int(env[notice.ID_ENV].split(":")[1])
         assert notice.descriptor(env) is None
     finally:

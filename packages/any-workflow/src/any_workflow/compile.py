@@ -1,5 +1,3 @@
-"""Compile a validated workflow to a plan: the order nodes run in and the edges a retry may take back."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,8 +13,6 @@ __all__ = ["Plan", "Step", "compile_plan"]
 
 @dataclass(frozen=True, slots=True)
 class Step:
-    """A node in run order. ``back_to`` is the earlier node a failure returns to, ``max_tries`` how often this node may run."""
-
     node: Node
     back_to: str
     max_tries: int
@@ -24,15 +20,12 @@ class Step:
 
 @dataclass(frozen=True, slots=True)
 class Plan:
-    """The workflow's steps in run order, ``final`` nodes last, pinned to the workflow's digest."""
-
     name: str
     version: int
     digest: str
     steps: tuple[Step, ...]
 
     def render(self) -> str:
-        """The plan as text, one step per line: what a dry run prints."""
         lines = [f"{self.name} v{self.version} {self.digest}"]
         for number, step in enumerate(self.steps, start=1):
             node = step.node
@@ -51,7 +44,6 @@ class Plan:
 
 
 def compile_plan(workflow: Workflow) -> Plan:
-    """Order the nodes (dependencies first, declaration order otherwise, ``final`` last) and check every retry goes back."""
     by_id = {n.id: n for n in workflow.nodes}
     ordered = _order(workflow.nodes)
     steps: list[Step] = []

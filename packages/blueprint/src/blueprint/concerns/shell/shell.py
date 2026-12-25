@@ -1,10 +1,3 @@
-"""Shell scripts run in strict mode: an unset variable or a failed pipe stops the script, not the next step.
-
-A shell has no type checker; `set -u` and `pipefail` are the nearest thing, and `-e` stops at the first failure.
-Only executable scripts are judged: a non-executable .sh is a library its caller sets the modes for.
-Research: docs/research/blueprint-skill/research/shell-and-secrets.md.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,15 +11,12 @@ if TYPE_CHECKING:
 _STACKS = ("shell",)
 _SET = re.compile(r"^\s*set\s+(.+)$", re.MULTILINE)
 _LONG = {"errexit": "e", "nounset": "u", "pipefail": "pipefail"}
-# The old marker of a script meant to collect failures (a probe, a report): still honoured, with a notice. Such a script
-# is excused by an [[override]] id = "stack.shell.strict-mode" scoped to its path, in .config/blueprint.toml.
 _MARKER = re.compile(r"#\s*strict:\s*no -e\b[\s,:;-]*(.*)")
 _ID = "stack.shell.strict-mode"
 _SHEBANG = re.compile(r"^#!\s*(?:/usr/bin/env\s+)?\S*?(bash|sh|dash)\b")
 
 
 def _modes(text: str) -> set[str]:
-    """Every mode the script's `set` lines turn on: `e`, `u`, `pipefail`."""
     modes: set[str] = set()
     for args in _SET.findall(text):
         words = args.split("#", 1)[0].split()
@@ -34,7 +24,6 @@ def _modes(text: str) -> set[str]:
             if not re.fullmatch(r"-[a-zA-Z]+", word):
                 continue
             modes.update(word[1:].replace("o", ""))
-            # `-o pipefail`, and `-euo pipefail`: an `o` among the flags takes the next word as an option name.
             if "o" in word and at + 1 < len(words):
                 modes.add(_LONG.get(words[at + 1], words[at + 1]))
     return modes
@@ -90,6 +79,5 @@ def _strict_mode(ctx: Context) -> Finding:
 
 @check_each("stack.shell-strict", "executable shell scripts run in strict mode (-e, -u, pipefail)", layer="stack")
 def shell_strict(ctx: Context) -> list[Sub]:
-    """One row under whichever shell stack the repo has."""
     statement = "every executable script sets -e, -u and (bash) pipefail, or says why it drops -e"
     return [Sub(f"stack/{s}", f"stack.{s}.strict-mode", statement, _strict_mode(ctx)) for s in _STACKS if s in ctx.profile.stacks]

@@ -1,5 +1,3 @@
-"""The macOS libproc path: struct layouts on every OS, the libproc calls on darwin only."""
-
 from __future__ import annotations
 
 import ctypes
@@ -85,7 +83,7 @@ def test_off_macos_the_dylib_is_never_loaded() -> None:
     assert not procmac.has_table()
     assert procmac.table() == {}
     assert procmac.proc_start(os.getpid()) is None
-    assert procmac.alive(os.getpid())  # signal 0 fallback
+    assert procmac.alive(os.getpid())
 
 
 def spawn(code: str) -> subprocess.Popen[str]:
@@ -164,7 +162,7 @@ def test_a_zombie_is_not_alive() -> None:
     p = subprocess.Popen([PY, "-c", "pass"])
     deadline = time.monotonic() + 10
     while procmac.proc_start(p.pid) is not None and time.monotonic() < deadline:
-        time.sleep(0.05)  # exited, not yet reaped: a zombie
+        time.sleep(0.05)
     try:
         assert procmac.proc_start(p.pid) is None
         assert not procmac.alive(p.pid)

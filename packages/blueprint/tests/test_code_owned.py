@@ -1,9 +1,3 @@
-"""shelf-qoh5.2: every code file belongs to a module, hidden folders included.
-
-Code is a tracked file with a code ending, or no ending and a shebang line. A file in no `[[module]]` fails on every run; the
-answers are a module (no project file needed), the owner's dated override, or deletion.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

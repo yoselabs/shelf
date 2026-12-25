@@ -1,13 +1,9 @@
-"""The causes a repo path is refused for (an enum kept apart from the error that carries one)."""
-
 from __future__ import annotations
 
 import enum
 
 
 class RepoPathCause(enum.Enum):
-    """Why a repo path is refused."""
-
     TOO_LONG = "path segment over the UTF-8 byte limit"
     FORBIDDEN_CHARACTER = "holds a NUL, newline or backslash"
     OUTSIDE_ROOT = "is not under the root"

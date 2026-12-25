@@ -1,5 +1,3 @@
-"""The spec loader refuses, before anything starts, every command that could listen beyond the held 127.0.0.1 address."""
-
 from __future__ import annotations
 
 import textwrap

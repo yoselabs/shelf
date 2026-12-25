@@ -1,5 +1,3 @@
-"""``spawn_detached``: a child that outlives its caller and never holds the caller's pipes."""
-
 from __future__ import annotations
 
 import subprocess

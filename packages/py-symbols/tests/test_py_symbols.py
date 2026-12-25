@@ -1,5 +1,3 @@
-"""Finding a symbol's span, the functions of a module, the function around a line, and the symbol hash."""
-
 from py_symbols import Span, find, functions, innermost, symbol_hash
 
 CODE = """FEE = 3
@@ -46,7 +44,7 @@ def test_find_reaches_a_member_and_includes_its_decorators() -> None:
 def test_find_is_none_for_what_is_not_there() -> None:
     assert find(CODE, "nope") is None
     assert find(CODE, "Loan.nope") is None
-    assert find(CODE, "late_fee.inner") is None  # only classes are entered
+    assert find(CODE, "late_fee.inner") is None
     assert find("def broken(:", "broken") is None
 
 
@@ -61,7 +59,7 @@ def test_innermost_names_the_deepest_function_holding_the_line() -> None:
     assert innermost(spans, 16) == "Loan.renew.inner"
     assert innermost(spans, 17) == "Loan.renew"
     assert innermost(spans, 1) is None
-    assert innermost(spans, 14) is None  # the decorator and the def line run when the class body does
+    assert innermost(spans, 14) is None
 
 
 def test_symbol_hash_follows_the_symbol_alone() -> None:

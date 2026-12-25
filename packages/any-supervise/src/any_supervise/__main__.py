@@ -1,5 +1,3 @@
-"""`any-supervise up|status|roll|down|logs SPEC`: a thin layer over the library. Exit 0 ok, 1 not all running, 2 a failure."""
-
 from __future__ import annotations
 
 import argparse

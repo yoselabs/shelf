@@ -1,9 +1,3 @@
-"""`blueprint.config` is the one reader of blueprint's config, and its schema holds no key nobody reads (shelf-m9xf.3, .5).
-
-A module reading `[tool.blueprint]` or a state file raw fails here with the way to read it; so does a config field no module
-reads (delete it, and the audit names the key unknown). The field check is by attribute name, so it is a floor.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -26,7 +20,6 @@ def _modules() -> dict[str, ast.Module]:
 
 
 def _reads_raw(tree: ast.Module) -> bool:
-    """A `"blueprint"` key taken from parsed TOML, or the state-file names used to open it."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id == "STATE_FILES":
             return True

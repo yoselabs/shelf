@@ -1,22 +1,3 @@
-"""No error erasure (constitution Article III, "Two kinds of failure").
-
-A function that turns "it broke" into `None`, `False`, `[]`, `{}`, `0` or `''` makes a failure look like an empty answer:
-the caller cannot tell "nothing there" from "could not look". A hit is
-
-- an `except` handler that returns such a constant (any path of the handler, nested functions excluded) and does not raise,
-  unless every type it catches is an absence type: `FileNotFoundError`, `NotADirectoryError`, `KeyError`,
-  `ProcessLookupError`, `StopIteration`, or a `LookupError` subclass named `*NotFound*` / `*Missing*`; or
-- a `return` anywhere inside a `finally` block, whatever it returns: it replaces the exception in flight.
-
-This extends `tests/test_arch_swallowed_exceptions.py` and stays disjoint from it: that rule owns silent handlers (`pass`,
-`...`, `continue`, a bare `return`, a lone constant, `suppress`), this one owns a handler that does something and then
-answers with a constant, plus `return` in `finally`. A handler is never a hit of both (a bare `return` has no value here).
-
-Checked over `packages/*/src` (tests excluded). Rows: file -> (hit count, reason). `debt:` an erased failure still owed a fix
-(raise, or return a typed outcome such as `Missing()` / `Failed(reason)`); `outcome:` the constant is the true answer of a
-probe (`is_alive`, `looks_like`) and a failure to ask means "no" by definition.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -39,8 +20,6 @@ _EMPTY_CALLS = {"list", "dict", "set", "tuple", "frozenset"}
 
 
 def _absence(name: str) -> bool:
-    # ModuleNotFoundError is a missing package, not a missing file or key: a handler that answers it with a constant hides a broken
-    # environment as an empty answer (shelf-nbmm.184: a plan showed a false "legacy part blocked").
     return name != "ModuleNotFoundError" and (name in _ABSENCE or "NotFound" in name or "Missing" in name)
 
 
@@ -55,7 +34,6 @@ def _erasing(value: ast.expr | None) -> bool:
 
 
 def _own(nodes: list[ast.stmt]) -> Iterator[ast.AST]:
-    """Every node under `nodes` without entering a nested function or class."""
     stack: list[ast.AST] = list(nodes)
     while stack:
         node = stack.pop()
@@ -72,7 +50,6 @@ def _catches_only_absence(handler: ast.ExceptHandler) -> bool:
 
 
 def _erased(source: Source) -> Iterator[Hit]:
-    """Key `file:Class.function` so a file with an outcome and a debt gets two rows."""
     names = qualnames(source.tree)
     for node in ast.walk(source.tree):
         if isinstance(node, ast.ExceptHandler):
@@ -141,7 +118,6 @@ _ALLOWED = {
         "on the winner's record",
         ("packages/any-dev/src/any_dev/daemon.py:serve", 1),
     ),
-    # --- debt-defect: 17 rows, 19 hits ---
     **rows(
         _DEBT_DEFECT,
         ("packages/a2effect/src/a2effect/raises.py:Raises.flatten_from_annotation", 1),
@@ -162,7 +138,6 @@ _ALLOWED = {
         ("packages/sqlite-store/src/sqlite_store/filesystem.py:_unsafe_filesystem", 1),
         ("packages/stream-proc/src/stream_proc/procmac.py:boot_id", 1),
     ),
-    # --- debt-lossy: 13 rows, 13 hits ---
     **rows(
         _DEBT_LOSSY,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:_when", 1),
@@ -179,7 +154,6 @@ _ALLOWED = {
         ("packages/mcp-clients/src/mcp_clients/__init__.py:configured_servers", 1),
         ("packages/sqlite-sidecar/src/sqlite_sidecar/__init__.py:unreadable", 1),
     ),
-    # --- outcome-parse: 25 rows, 26 hits ---
     **rows(
         _OUTCOME_PARSE,
         ("packages/any-agent/src/any_agent/_telemetry.py:decode", 1),
@@ -207,13 +181,11 @@ _ALLOWED = {
         ("packages/timefmt/src/timefmt/__init__.py:parse_until", 1),
         ("packages/timefmt/src/timefmt/__init__.py:to_epoch", 1),
     ),
-    # --- outcome-import: 2 rows, 2 hits ---
     **rows(
         _OUTCOME_IMPORT,
         ("packages/convert-md/src/convert_md/html.py:_extract_html2text", 1),
         ("packages/convert-md/src/convert_md/html.py:_extract_trafilatura", 1),
     ),
-    # --- outcome-typed: 4 rows, 4 hits ---
     **rows(
         _OUTCOME_TYPED,
         ("packages/gate-runner-python/src/gate_runner_python/select.py:_exports", 1),
@@ -221,7 +193,6 @@ _ALLOWED = {
         ("packages/blueprint/src/blueprint/model_types.py:Context.run_fresh", 1),
         ("packages/git-porcelain/src/git_porcelain/history.py:show_at", 1),
     ),
-    # --- outcome-probe: 13 rows, 13 hits ---
     **rows(
         _OUTCOME_ADVERT,
         ("packages/verbs/src/verbs/_arg_errors.py:_takes", 1),
@@ -243,7 +214,6 @@ _ALLOWED = {
         ("packages/stream-proc/src/stream_proc/proctable.py:group_alive", 1),
         ("packages/stream-proc/src/stream_proc/tree.py:_Sent.call", 1),
     ),
-    # --- outcome-absent: 22 rows, 23 hits ---
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),

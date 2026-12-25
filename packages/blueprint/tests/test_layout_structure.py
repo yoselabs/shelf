@@ -1,5 +1,3 @@
-"""`layout.service-structure`: each service (a `[[module]]` path or a detected code base, "." included) has its stack's shape."""
-
 from __future__ import annotations
 
 import json
@@ -61,7 +59,7 @@ def test_a_folder_of_26_code_files_fails_and_25_passes(repo: Repo) -> None:
     _python(repo)
     for i in range(24):
         repo.write(f"src/app/m{i}.py", "")
-    row, _ = _result(repo)  # 24 + __init__ = 25
+    row, _ = _result(repo)
     assert row.verdict is Verdict.PASSING, row.evidence
     repo.write("src/app/m24.py", "")
     row, _ = _result(repo)
@@ -82,7 +80,6 @@ def test_a_file_over_500_lines_warns_and_over_800_fails(repo: Repo) -> None:
 
 
 def test_a_node_service_has_no_src_rule_src_is_pythons_layout(repo: Repo) -> None:
-    """ADR 0043: `src/` is Python's layout only; a node service's code outside `src/` is no finding."""
     _node(repo)
     repo.write("main.ts", "export const y = 2\n")
     repo.write("app.test.ts", "export {}\n")
@@ -128,7 +125,6 @@ def test_a_tooling_manifest_is_named_once_and_never_judged_as_a_service(repo: Re
 
 
 def test_a_tools_dotfile_config_is_not_source(repo: Repo) -> None:
-    """A node standard asks for `.dependency-cruiser.cjs`; the row must not call it code outside `src/`."""
     _node(repo)
     repo.write(".dependency-cruiser.cjs", "module.exports = {}\n")
     repo.write("web/.eslintrc.cjs", "module.exports = {}\n")

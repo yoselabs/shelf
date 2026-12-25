@@ -1,5 +1,3 @@
-"""The project type gate must check editable sources and keep deliberate exclusions."""
-
 from __future__ import annotations
 
 import json
@@ -10,7 +8,6 @@ from pathlib import Path
 
 
 def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> None:
-    """shelf-j4qq: an editable package must not disappear from the type gate."""
     root = Path(__file__).resolve().parents[1]
     project = tmp_path / "workspace"
     project.mkdir()
@@ -25,8 +22,6 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('number: int = "wrong"\n', encoding="utf-8")
 
-    # A real .pth makes interpreter discovery see the source as an editable install.
-    # No installer, dependency download, or modification of the shared environment.
     environment = project / ".venv"
     venv.EnvBuilder(with_pip=False).create(environment)
     site_packages = next(environment.glob("lib/python*/site-packages"))

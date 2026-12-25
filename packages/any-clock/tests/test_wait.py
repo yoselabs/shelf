@@ -13,7 +13,7 @@ async def test_ticks_wait_before_each_tick_and_measure_the_delay_after_the_work(
     seen: list[tuple[int, float]] = []
     async for number in ticks(10, clock=fake.clock, wait=fake.wait, stopped=lambda: len(seen) == 3):
         seen.append((number, fake.now))
-        fake.advance(25)  # slow work: no catch-up burst, the next wait is a full interval again
+        fake.advance(25)
     assert seen == [(0, 1010.0), (1, 1045.0), (2, 1080.0)]
     assert fake.waits == [10, 10, 10]
 
@@ -24,7 +24,7 @@ async def test_ticks_never_yield_work_after_a_stop_even_one_raised_during_the_wa
 
     async def wait(seconds: float) -> None:
         await fake.wait(seconds)
-        stop["now"] = True  # the stop arrives while waiting
+        stop["now"] = True
 
     assert [n async for n in ticks(5, clock=fake.clock, wait=wait, stopped=lambda: stop["now"])] == []
 
@@ -39,7 +39,7 @@ async def test_ticks_first_delay_zero_yields_first_tick_without_waiting() -> Non
     fake = FakeClock()
     out: list[int] = []
     async for n in ticks(5, clock=fake.clock, wait=fake.wait, stopped=lambda: len(out) == 2, first_delay=0):
-        out.append(n)  # noqa: PERF401 (the stop predicate reads `out` while it grows)
+        out.append(n)  # noqa: PERF401
     assert out == [0, 1]
     assert fake.waits == [5]
 
@@ -61,9 +61,9 @@ def test_ticks_refuse_a_non_positive_interval_at_call_time(interval: float) -> N
 async def test_event_wait_wakes_early_on_stop_and_times_out_otherwise() -> None:
     stop = asyncio.Event()
     wait = event_wait(stop)
-    await wait(0.01)  # timeout is not an error
+    await wait(0.01)
     asyncio.get_running_loop().call_later(0.01, stop.set)
-    await asyncio.wait_for(wait(30), 5)  # returns long before 30 s
+    await asyncio.wait_for(wait(30), 5)
     assert stop.is_set()
 
 

@@ -1,6 +1,3 @@
-"""Delegate's incident replays (delegate golden/health_replay.json, taken from the fold this package was promoted from): every row's
-admit/refuse/canary/state must come out the same. `fact_of` is the thin consumer side: a delegate run row becomes a Fact or nothing."""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +20,6 @@ LANE_KINDS = ("rate_limited", "credit_exhausted", "logged_out")
 
 
 class Row(TypedDict, total=False):
-    """One replayed health row; only the keys the replay reads."""
-
     lane: str
     model: str
     ts: float
@@ -42,7 +37,6 @@ def rows_of(g: dict[str, object]) -> list[Row]:
 
 
 def fact_of(r: Row) -> list[Fact]:
-    """The lane is a key of its own and `lane|model` another; a run that worked proves both."""
     lane, pair = r["lane"], f"{r['lane']}|{r['model']}"
     if r.get("done"):
         return [Fact(OK, r["ts"], lane), Fact(OK, r["ts"], pair)]
@@ -74,7 +68,7 @@ def test_incident_replay_admits_and_refuses_exactly_as_before(name: str) -> None
     for r in rows_of(g):
         d = decide(state, r)
         got.append(d)
-        if d[1]:  # a refused launch never ran, so it left no row
+        if d[1]:
             for f in fact_of(r):
                 BREAKER.step(state, f)
     assert got == g["decisions"]

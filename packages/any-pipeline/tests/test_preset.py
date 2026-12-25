@@ -1,5 +1,3 @@
-"""The ruff preset rejects each raw tool the primitive replaces."""
-
 from __future__ import annotations
 
 import subprocess

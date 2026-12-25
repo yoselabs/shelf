@@ -1,9 +1,3 @@
-"""A test run cannot install a tool with the developer's mise, nor rewrite the developer's shims (2026-12-25).
-
-A probe of an uninstalled pin in a throwaway repo made mise download it, then rewrite every shim to the first `mise` on PATH: the
-test's fake. Every command through a shim then exited 0 and did nothing.
-"""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 _SWITCHES = ("MISE_AUTO_INSTALL", "MISE_EXEC_AUTO_INSTALL", "MISE_NOT_FOUND_AUTO_INSTALL")
 
-# Runs the root conftest the way pytest imports it, then reads what a child of a test would inherit.
 _PROBE = """
 import json, os, runpy
 runpy.run_path("conftest.py")

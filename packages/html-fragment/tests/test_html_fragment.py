@@ -1,9 +1,3 @@
-"""html_fragment converter — `to_markdown` + `to_text` capability tests.
-
-Covers the boundary contract: entity decode, link preserve, nbsp fold,
-nested tags, malformed HTML, base_url absolutization, empty input.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -26,7 +20,6 @@ class TestEmptyInput:
 
 class TestEntityDecode:
     def test_rsquo_decoded_in_text(self) -> None:
-        # The discourse bug — must not surface as `&rsquo;`.
         result = to_text("It&rsquo;s a test")
         assert "&" not in result
         assert "rsquo" not in result
@@ -125,7 +118,6 @@ class TestParagraphs:
 
 class TestMalformedHtml:
     def test_unclosed_tag_does_not_raise(self) -> None:
-        # Must not raise.
         assert to_markdown("<p>no closing tag <b>bold").strip() != ""
 
     def test_random_garbage_does_not_raise(self) -> None:
@@ -144,10 +136,7 @@ class TestPlainTextDrops:
 
 
 class TestRealWorldFragments:
-    """Smoke tests against shapes lifted from the handlers."""
-
     def test_discourse_cooked(self) -> None:
-        # A Discourse cooked-style fragment.
         html = '<p>Hello <a href="https://example.com">there</a>.</p>'
         result = to_markdown(html)
         assert result == "Hello [there](https://example.com)."

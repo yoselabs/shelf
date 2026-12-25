@@ -1,5 +1,3 @@
-"""shelf-qoh5.2: JavaScript no node module's own recipes read is linted by Biome, under the engine's settings."""
-
 from __future__ import annotations
 
 import json
@@ -17,7 +15,6 @@ if TYPE_CHECKING:
 
 
 def _ui(repo: Repo) -> None:
-    """A node module with a lockfile and a biome config: its own `lint` recipe reads it."""
     repo.write("ui/package.json", '{"name":"ui"}')
     repo.write("ui/pnpm-lock.yaml", "")
     repo.write("ui/biome.json", "{}")

@@ -1,5 +1,3 @@
-"""The preset check: a repo stands on the rule floor (`test_rule_floor`), at the floor's linter versions and size caps."""
-
 from __future__ import annotations
 
 import tomllib
@@ -96,5 +94,4 @@ def test_a_snapshot_round_trips_through_its_text(tmp_path: Path) -> None:
 
 
 def test_the_packaged_preset_carries_no_rule_list() -> None:
-    """The rules are the floor's base files; the preset holds versions and size caps only."""
     assert set(tomllib.loads(preset.REFERENCE.read_text())) == {"linters", "shelf-size"}

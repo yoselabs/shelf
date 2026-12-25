@@ -1,5 +1,3 @@
-"""The idle watchdog and the turn rules, on a clock the test drives."""
-
 import pytest
 
 from any_agent import events as ev
@@ -15,7 +13,6 @@ class Clock:
 
 
 def walk(c, w, to, step=10.0):
-    """Advance the clock to `to`, polling every `step` seconds (poll() reads a bigger jump as a suspended machine); -> the last poll."""
     got = w.poll()
     while c.t < to:
         c.t = min(to, c.t + step)
@@ -31,7 +28,7 @@ def test_no_line_within_the_first_event_deadline_is_hung():
     assert w.describe() == "no activity for 11 s (limit 10 s)"
     c.t = 12
     w.touch()
-    assert w.poll() == "first_event"  # sticky
+    assert w.poll() == "first_event"
 
 
 def test_silence_after_the_first_line_is_hung():
@@ -49,7 +46,7 @@ def test_a_suspended_machine_is_not_silence():
     w.touch()
     c.t = 5
     w.poll()
-    c.t = 5 + SLEEP_GAP_S + 1000  # the laptop slept
+    c.t = 5 + SLEEP_GAP_S + 1000
     assert w.poll() is None
     assert w.idle_s == 5
     assert walk(c, w, c.t + 94) is None

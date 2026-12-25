@@ -97,7 +97,6 @@ def test_database_error_discards_shared_writer(tmp_path: Path, store: Store, sta
         def broken(target: Path) -> sqlite3.Connection:
             return connect(target, isolation_level=None, check_same_thread=False, factory=Broken)
 
-        # Shared opens deliberately use their own cross-thread-close connection factory.
         def open_broken(_path: str | os.PathLike[str], *, readonly: bool, shared: bool = False) -> sqlite3.Connection:
             return broken(path)
 
@@ -160,7 +159,6 @@ def test_short_lived_threads_release_writers(tmp_path: Path, store: Store) -> No
         except (AssertionError, sqlite3.Error, OSError, RuntimeError) as error:
             errors.append(error)
 
-    # Keep all identities alive initially so OS thread-id reuse cannot mask leaks.
     starts = [Event() for _ in range(200)]
     workers = [(start, Thread(target=write, args=(start,))) for start in starts]
     for _, thread in workers:

@@ -1,5 +1,3 @@
-"""try_claim serves a one-holder lock (slot custody, a single scheduler); probe_claim and aacquire."""
-
 from __future__ import annotations
 
 import asyncio
@@ -30,7 +28,7 @@ def test_a_claim_is_probed_without_being_taken_and_carries_the_holder_record(lea
     assert seen.holder.meta == {"attempt": "a1", "role": "entry", "name": "slot-1", "slot": 0}
     held.release()
     assert leases.probe_claim("slot-1").held is False
-    again = leases.try_claim("slot-1")  # probing took nothing
+    again = leases.try_claim("slot-1")
     assert again is not None
     again.release()
 

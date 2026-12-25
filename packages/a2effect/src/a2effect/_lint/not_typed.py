@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def raises_not_typed_rule(tree: ast.Module, *, path: Path, source: str = "") -> Iterator[LintMessage]:  # noqa: ARG001 - uniform rule signature (tree, path, source)
+def raises_not_typed_rule(tree: ast.Module, *, path: Path, source: str = "") -> Iterator[LintMessage]:  # noqa: ARG001
     for node in ast.walk(tree):
         annotation: ast.expr | None
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

@@ -1,5 +1,3 @@
-"""canonical_json, the ASCII form of digest, and engine_digest through the public interface (carried over from task-loop)."""
-
 from __future__ import annotations
 
 import hashlib

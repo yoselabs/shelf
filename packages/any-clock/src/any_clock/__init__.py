@@ -1,6 +1,3 @@
-"""Time as a held thing: a nested phase stopwatch, the stored UTC stamp, stop-aware waiting, deadlines and polling,
-a validated run stopwatch, clock-jump evidence, and injected ids. Stdlib only."""
-
 from any_clock.clock import PhaseClock
 from any_clock.ids import Ids, NativeIds, SequenceIds
 from any_clock.jumps import Direction, Jump, JumpWatch

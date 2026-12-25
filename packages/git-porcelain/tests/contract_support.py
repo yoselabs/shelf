@@ -1,5 +1,3 @@
-"""Hook scripts, their verbose output, and the value helpers shared by the contract steps."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -12,7 +10,6 @@ from git_porcelain import Change
 
 
 def _filesystem_keeps_raw_names() -> bool:
-    """False where the temp volume refuses a non-UTF-8 file name (macOS 27 answers EILSEQ), so the tests that plant one skip."""
     with tempfile.TemporaryDirectory() as folder:
         try:
             (Path(folder) / b"raw\xff".decode("utf-8", "surrogateescape")).write_bytes(b"x")

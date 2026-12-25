@@ -1,5 +1,3 @@
-"""A test's target is resolved through the test file's imports, not by call name."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""Conservative mount detection with per-process verdict caching."""
-
 from __future__ import annotations
 
 import os
@@ -14,7 +12,6 @@ def _mount_path(value: str) -> Path:
 
 
 def _filesystem_type(resolved: Path) -> str:
-    """Use the deepest Linux mount; other POSIX systems report unknown."""
     fstype = "unknown"
     if sys.platform.startswith("linux"):
         mounts: list[tuple[int, str]] = []
@@ -68,14 +65,8 @@ os.register_at_fork(after_in_child=_CACHE.clear)
 
 
 def clear_filesystem_cache() -> None:
-    """Forget mount verdicts after mount changes or replacement of a probe."""
     _CACHE.clear()
 
 
 def filesystem_allowed(parent: Path) -> bool:
-    """Allow local storage; refuse network/FUSE mounts and detection failures.
-
-    Pass a resolved parent. Unknown types are allowed only without mounted
-    ancestors below root; a network-backed root cannot be detected portably.
-    """
     return _CACHE.allowed(parent)

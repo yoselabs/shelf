@@ -1,5 +1,3 @@
-"""git_porcelain.testing, stated as Gherkin."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

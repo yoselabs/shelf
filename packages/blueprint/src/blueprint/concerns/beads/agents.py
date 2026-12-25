@@ -1,8 +1,3 @@
-"""Beads in the agent harness: sessions run bd with metrics off, SessionStart primes the backlog, Stop flags open work.
-
-Owned by the beads plugin; the agents plugin knows nothing of bd (mission blueprint-plugins, step 5).
-"""
-
 from __future__ import annotations
 
 import json
@@ -38,7 +33,6 @@ def _settings(ctx: Context) -> dict[str, object] | None:
     layer="agent",
 )
 def bd_metrics_off(ctx: Context) -> Finding:
-    """bd reads `metrics.disabled` only from the user config, so the repo turns it off through the session env."""
     settings = _settings(ctx)
     if settings is None:
         return failing(".claude/settings.json is not a JSON object", "fix the JSON")
@@ -55,7 +49,6 @@ def bd_metrics_off(ctx: Context) -> Finding:
     layer="agent",
 )
 def session_hooks(ctx: Context) -> Finding:
-    """The two standard hooks in .claude/settings.json."""
     settings = _settings(ctx)
     if settings is None:
         return failing(".claude/settings.json is not a JSON object", "fix the JSON")

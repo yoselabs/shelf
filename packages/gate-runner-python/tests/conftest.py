@@ -1,5 +1,3 @@
-"""A throwaway pytest project to run the stages against."""
-
 from __future__ import annotations
 
 import textwrap
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Callable[..., Path]:
-    """`project(a="def test_a(): ...", ...)`: `serial` and `quarantine` markers declared, one `test_<name>.py` per keyword."""
 
     def make(**tests: str) -> Path:
         (tmp_path / "pytest.ini").write_text("[pytest]\nmarkers =\n    serial: runs alone\n    quarantine: flaky, cannot block\n")

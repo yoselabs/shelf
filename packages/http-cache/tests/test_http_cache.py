@@ -1,5 +1,3 @@
-"""HttpCache: round-trip, variant keying, TTL expiry, conditional headers."""
-
 from __future__ import annotations
 
 import time
@@ -40,7 +38,7 @@ async def test_put_then_get_round_trip(tmp_path: Path) -> None:
     assert row is not None
     assert row.body == b"<html>hi</html>"
     assert row.etag == '"abc"'
-    assert row.content_hash  # sha256 populated
+    assert row.content_hash
 
 
 async def test_miss_returns_none(tmp_path: Path) -> None:

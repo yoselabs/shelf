@@ -1,5 +1,3 @@
-"""Separate shell operators and executable substitutions from quoted data."""
-
 from __future__ import annotations
 
 import re
@@ -13,19 +11,12 @@ _OUTPUT = re.compile(r"[<>]\(|>|<>")
 
 @dataclass(frozen=True)
 class ShellText:
-    """Shell text, its exposed operators (without heredoc data), and substitution bodies.
-
-    Substitutions in `text` are replaced by empty text; quoted arguments retain their quotes.
-    Bodies are unexpanded source in encounter order, including substitutions inside double quotes.
-    """
-
     text: str
     exposed: str
     substitutions: tuple[str, ...]
 
     @property
     def writes(self) -> bool:
-        """Exposed output redirects or process substitutions, excluding quiet redirects."""
         return _OUTPUT.search(_QUIET.sub(" ", self.exposed)) is not None
 
 
@@ -110,11 +101,6 @@ class _Scanner:
 
 
 def shell_text(text: str) -> ShellText | None:
-    """Separate executable regions; None for malformed quotes or unbalanced substitutions.
-
-    Here-document bodies are data even when the delimiter is unquoted; this is an accident filter,
-    not shell evaluation. Arithmetic expansion is unsupported and fails closed in classification.
-    """
     lexed = lex(text)
     if lexed is None:
         return None

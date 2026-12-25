@@ -1,5 +1,3 @@
-"""Typed model-request telemetry from a Codex rollout."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,8 +12,6 @@ if TYPE_CHECKING:
 
 @record
 class RolloutTurn:
-    """One reported model request (not a user turn); duration is seconds since the previous usage report, not inference latency."""
-
     at: float
     usage: Usage
     model: str = ""
@@ -23,7 +19,6 @@ class RolloutTurn:
 
     @property
     def incomplete(self) -> bool:
-        """Whether any core token count was unreported."""
         return self.usage.incomplete is True
 
 
@@ -40,7 +35,6 @@ def _codex_usage(raw: dict[str, Json]) -> Usage:
 
 
 def rollout_turns(path: Path) -> tuple[RolloutTurn, ...]:
-    """Read complete Codex token_count records, deduplicating repeated running totals. Bad records/torn tails are ignored; I/O raises."""
     turns: list[RolloutTurn] = []
     model = ""
     previous: float | None = None

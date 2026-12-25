@@ -1,10 +1,3 @@
-"""Stack: every detected stack has a profile, and each role in it is set up and run by the gate.
-
-Profiles are data (`blueprint/profiles/<stack>.toml`), so a new stack is a file, not code. A stack
-with no profile is itself a finding: research the tools for each role, write the profile in the
-shelf, then the role rows can judge it.
-"""
-
 from __future__ import annotations
 
 import fnmatch
@@ -36,38 +29,33 @@ from blueprint.model import (
 if TYPE_CHECKING:
     from blueprint.model import Context
 
-# The roles every stack profile answers, and every framework profile on top of it. A profile that
-# leaves a role out is a blueprint gap for that role, so the list is the research brief for a new one.
 ROLES = (
-    "toolchain",  # language/SDK version pinned in a file a script can read; lockfile committed
-    "formatter",  # one opinionated formatter, checked in the gate
-    "linter",  # the strictest current rule set or analyzers, warnings as errors
-    "types",  # the type checker or nullability, strictest mode
-    "dependencies",  # versions pinned centrally; unused/missing dependencies caught
-    "tests",  # the test runner, headless, in the gate
-    "coverage",  # a coverage floor that only rises
-    "spelling",  # typos in code and docs
-    "architecture",  # layer rules enforced by a tool (banned APIs, import rules)
-    "hooks",  # what prek runs per commit for this stack (fast: format and lint on staged files)
+    "toolchain",
+    "formatter",
+    "linter",
+    "types",
+    "dependencies",
+    "tests",
+    "coverage",
+    "spelling",
+    "architecture",
+    "hooks",
 )
-# Names are framework-neutral: a role says what is judged, and each profile maps its own tools onto it
-# (godot: scenes and import settings; mcp: the tool list and its schema).
 FRAMEWORK_ROLES = (
-    "framework-version",  # the framework/engine/library version pinned in a file a script can read, the same everywhere
-    "project-hygiene",  # generated folders ignored, required metadata committed, line endings fixed, protocol streams clean
-    "binary-assets",  # binary assets in LFS or kept out; import settings committed
-    "embedded-script-lint",  # a script language the framework embeds is linted, or `na` with the reason
-    "build",  # the framework's build/import/serve smoke runs headless from `just check`
-    "tests",  # tests run through the framework itself (scene tree, in-memory client), headless
-    "surface-integrity",  # the surface the framework exposes (scene references, tool list) cannot drift unseen
-    "architecture",  # the core stays framework-free; the framework layer is thin
-    "hooks",  # what prek adds per commit for the framework
+    "framework-version",
+    "project-hygiene",
+    "binary-assets",
+    "embedded-script-lint",
+    "build",
+    "tests",
+    "surface-integrity",
+    "architecture",
+    "hooks",
 )
 _NA_NOT_ROWS = frozenset({"coverage", "embedded-script-lint"})
 
 
 def is_checkpoint(profile: StackProfile, role: str) -> bool:
-    """Whether a role of this profile becomes a row: not a cut role, and not a cut role the profile marks `na`."""
     spec = profile.roles.get(role)
     return not (role in _NA_NOT_ROWS and spec is not None and bool(spec.na or spec.untested))
 
@@ -79,14 +67,12 @@ _RESEARCH = (
 
 
 def gate_text(ctx: Context) -> str:
-    """Everything `just check` reaches, the hook config it runs, lefthook's."""
     gate = gate_graph.load(ctx)
     parts = [gate.gate_recipes() if gate else ""]
-    # Hooks the gate runs (`just lint` -> `pre-commit run --all-files`) are the gate's checks too (shelf-0kz).
     if gate_graph.HOOK_RUN.search(parts[0]):
         parts.append(hook_config.read(ctx) or "")
     parts += [ctx.read(f) or "" for f in ("lefthook.yml", "lefthook.yaml")]
-    if _PNPM_TEST.search(parts[0]):  # `pnpm test` runs the package's script: its text is the gate's too (c8 --check-coverage lives there)
+    if _PNPM_TEST.search(parts[0]):
         parts.append(_test_script(ctx))
     return gate_graph.executable("\n".join(parts))
 
@@ -95,19 +81,16 @@ _PNPM_TEST = re.compile(r"\bpnpm(?: run)? test\b")
 
 
 def _test_script(ctx: Context) -> str:
-    """The root package.json's `test` script text; empty when there is none."""
     found = re.search(r'"test"\s*:\s*"((?:[^"\\]|\\.)*)"', ctx.read("package.json") or "")
     return found.group(1) if found else ""
 
 
 def _resolve(ctx: Context, path: str, root: str) -> str:
-    """A profile path with its placeholders filled: `{root}` is the stack's folder, `{py}` the Python stack's folder with its slash."""
     folder = ctx.py_folder()
     return path.replace("{root}", root).replace("{py}", "" if folder == "." else f"{folder}/").removeprefix("./")
 
 
 def _computed_config(ctx: Context, spec: dict[str, object], root: str) -> bool | None:
-    """A config entry judged by code, not by a file's text; None when `spec` is a plain path entry."""
     if spec.get("test-coverage"):
         return bool(gate_units.read_config(ctx.path(ctx.py_folder())).coverage)
     if "ruff-selects" in spec:
@@ -123,7 +106,7 @@ def _config_holds(ctx: Context, spec: dict[str, object], root: str = ".") -> boo
     if (computed := _computed_config(ctx, spec, root)) is not None:
         return computed
     path = _resolve(ctx, str(spec["path"]), root)
-    if path == hook_config.ROOT:  # the hook config is read in .config/ first, at the root second (ADR 0035)
+    if path == hook_config.ROOT:
         path = hook_config.locate(ctx.repo)
     if any(ch in path for ch in "*?["):
         hits = (p.relative_to(ctx.repo) for p in sorted(ctx.repo.glob(path)))
@@ -135,14 +118,9 @@ def _config_holds(ctx: Context, spec: dict[str, object], root: str = ".") -> boo
 
 
 def _codespell_covers(ctx: Context, stack: str, root: str) -> bool:
-    """The Python stack's own codespell config, when its `spell-paths` reach every file of `stack` (ADR 0034: the config sits in backend/).
-
-    The paths are relative to the Python folder, where the rendered recipe runs codespell. No spell-paths means codespell's default:
-    the folder it runs in, which reaches nothing outside the Python stack.
-    """
     folder = ctx.py_folder()
     if folder == "." or "[tool.codespell]" not in (ctx.read(ctx.py("pyproject.toml")) or ""):
-        return False  # at the root the plain pyproject.toml alternative already judges it
+        return False
     reached = [gate_py.norm(posixpath.join(folder, p)) for p in gate_py.spell_paths(ctx.repo)]
     files = profile.stack_file_list(ctx.repo, stack, ctx.profile.ignore)
     if not files and root != ".":
@@ -151,7 +129,6 @@ def _codespell_covers(ctx: Context, stack: str, root: str) -> bool:
 
 
 def _offenders(ctx: Context, spec: dict[str, object], root: str = ".") -> list[str]:
-    """For a `lacks` entry: each file `path` matches that holds the forbidden text (an unpinned `:latest` image)."""
     path = _resolve(ctx, str(spec["path"]), root)
     hits = sorted(ctx.repo.glob(path)) if any(ch in path for ch in "*?[") else [ctx.path(path)]
     rels = [h.relative_to(ctx.repo).as_posix() for h in hits if h.is_file()]
@@ -162,11 +139,6 @@ _DOCKER_BUILD = re.compile(r"\bdocker(?:\s+buildx)?\s+build\b")
 
 
 def builds(gate: str, rel: str) -> bool:
-    """Whether some command in `gate` is a `docker build` (or `docker buildx build`) that names the Dockerfile `rel`.
-
-    `docker build --check` counts: BuildKit parses and lints the file (a syntax or rule error fails), though it runs no layer, so a
-    failing `RUN` is found only by a full build. A path in a comment, an `echo` or another command counts for nothing.
-    """
     logical = gate.replace("\\\n", " ")
     return any(
         _DOCKER_BUILD.search(line) and (_dockerfile_named(line, rel) or _dockerfile_looped(line, rel)) for line in logical.splitlines()
@@ -178,13 +150,11 @@ def _dockerfile_named(line: str, rel: str) -> bool:
 
 
 def _dockerfile_looped(line: str, rel: str) -> bool:
-    """The rendered `images` loop: `git ls-files '*Dockerfile' ...` feeding `docker build -f "$f"` builds every tracked Dockerfile."""
     listed = " ".join(re.findall(r"git ls-files\b[^|<>)]*", line))
     return '-f "$f"' in line and any(fnmatch.fnmatchcase(posixpath.basename(rel), g) for g in re.findall(r"'([^']*)'", listed))
 
 
 def _unbuilt(ctx: Context) -> list[str]:
-    """The Dockerfiles no `docker build` in the gate names."""
     gate = gate_text(ctx)
     return [r for r in _dockerfile_rels(ctx) if not builds(gate, r)]
 
@@ -200,13 +170,11 @@ _PURPOSE_FACT = {
 
 
 def purpose_fact(requires: str) -> str:
-    """The fact that turns a purpose row on, for `blueprint --list` and the not-applicable reason."""
     return _PURPOSE_FACT[requires]
 
 
 def _purpose(ctx: Context, requires: str) -> tuple[bool, str]:
-    """Whether the fact holds, and what it is about: the shipped images, or the classified trait."""
-    from blueprint.facts import is_deployed  # noqa: PLC0415 -- facts imports the concerns
+    from blueprint.facts import is_deployed  # noqa: PLC0415
 
     if requires == "shipped-image":
         images = _dockerfile_rels(ctx) if "ships-image" in ctx.profile.traits else []
@@ -236,7 +204,7 @@ def _alternative_runs(ctx: Context, alt: dict[str, object], gate_text: str, root
 @dataclass(frozen=True)
 class _Judged:
     stack: str
-    verdict: str  # pass | not-set-up | failing | untested | na | no-profile
+    verdict: str
     evidence: str
     remediation: str = ""
 
@@ -276,13 +244,10 @@ def _judge_set_up(ctx: Context, stack: str, spec: Role, role: str, gate_text: st
     return judged
 
 
-# global.json rollForward -> how far from the requested SDK an installed one may be: 0 = same feature band,
-# 1 = any band of the same major.minor, 2 = any minor of the same major, 3 = any major; `disable` is exact.
 _ROLL_REACH = {"patch": 0, "latestpatch": 0, "feature": 1, "latestfeature": 1, "minor": 2, "latestminor": 2, "major": 3, "latestmajor": 3}
 
 
 def _sdk_ok(want: tuple[int, int, int], have: tuple[int, int, int], roll: str) -> bool:
-    """Whether an installed SDK satisfies `global.json`'s version under its rollForward policy (feature band = patch // 100)."""
     if roll.lower() == "disable":
         return have == want
     reach = _ROLL_REACH.get(roll.lower(), 0)
@@ -296,7 +261,6 @@ def _sdk_ok(want: tuple[int, int, int], have: tuple[int, int, int], roll: str) -
 
 
 def _dotnet_executables(ctx: Context, spec: Role) -> list[Path]:
-    """Each distinct dotnet the tools may resolve: on PATH, under DOTNET_ROOT, in a well-known folder."""
     found: list[Path] = []
     for place in spec.installs:
         if place == "$PATH":
@@ -312,7 +276,6 @@ def _dotnet_executables(ctx: Context, spec: Role) -> list[Path]:
 
 
 def _sdk_triple(text: str) -> tuple[int, int, int] | None:
-    """major, minor, patch of an SDK version given in full (`10.0.100`, `10.0.100-preview.1`), else `None`."""
     numbers = versions.release_numbers(text)
     return (numbers[0], numbers[1], numbers[2]) if numbers else None
 
@@ -324,11 +287,6 @@ def _sdk_versions(ctx: Context, exe: Path) -> list[tuple[int, int, int]]:
 
 
 def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Judged:
-    """global.json must be satisfiable by an SDK of every dotnet install the tools may resolve.
-
-    Why: a consumer repo pinned the SDK of the dotnet on PATH, and Godot's .NET editor resolved the other install,
-    whose newer feature band the pin does not accept: `just build` passed, the editor's build exited 155.
-    """
     try:
         sdk = json.loads(ctx.read("global.json") or "{}").get("sdk", {})
     except json.JSONDecodeError:
@@ -357,7 +315,6 @@ def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Jud
 
 
 def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: str) -> _Judged:
-    """Pass when the gate runs the role's command, or one of its alternatives; else failing."""
     if spec.outcome:
         return _outcome_verdict(ctx, stack, spec, gate_text, root)
     if not spec.gate or re.search(re.escape(spec.gate), gate_text):
@@ -367,7 +324,6 @@ def _gate_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: st
         return _Judged(stack, "pass", f"{via['label']}, run by the gate")
     others = "".join(f", or {a['label']}" for a in spec.alternatives)
     if not spec.config:
-        # Nothing to find in the repo's files, so a gate that never runs the tool means nothing sets it up (shelf-8bi).
         return _Judged(
             stack,
             "not-set-up",
@@ -391,7 +347,6 @@ def _floor_holds(ctx: Context, floor: dict[str, object], gate_text: str, root: s
 
 
 def _outcome_verdict(ctx: Context, stack: str, spec: Role, gate_text: str, root: str) -> _Judged:
-    """Judge a role by its outcome: a test runner is reached, or a floor is enforced, by any tool the profile accepts."""
     if spec.outcome == "runs":
         if any(re.search(pattern, gate_text) for pattern in spec.runs):
             return _Judged(stack, "pass", f"{spec.tool}; the gate reaches a test runner")
@@ -417,21 +372,12 @@ def finding_for(judged: _Judged) -> Finding:
     return passing(judged.evidence)
 
 
-# The one rule a profile earns `evidenced` by (D5, 2026-12-20); the profile files carry the same words.
 EVIDENCED_RULE = "a second repo runs the set red and green through its own gate"
 PROVISIONAL_NOTE = f"; provisional: written, not yet evidenced ({EVIDENCED_RULE})"
 _UNPROVEN = "unproven-standard: "
 
 
 def provisional_finding(status: str, finding: Finding) -> Finding:
-    """A red row from a provisional profile is the owner's to fix, its standard named unproven.
-
-    Why: a provisional recipe applied on a blanket yes broke consumer clones (shelf-o5a: a tool pin
-    that broke git clone) and package compiles (shelf-ir7: a csc.rsp that hit packages); until the
-    profile is evidenced (`EVIDENCED_RULE`), each red row needs the owner's own decision, so its
-    evidence and remediation carry the prefix and `fixed_by` is the owner's. Every other verdict —
-    passing, not applicable, not checked, a blueprint gap — passes through unchanged.
-    """
     if status == "evidenced" or not finding.verdict.is_bad:
         return finding
     return replace(
@@ -445,7 +391,6 @@ def provisional_finding(status: str, finding: Finding) -> Finding:
 def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub:
     statement = f"the shelf has a profile for {stack}: the tool for every role"
     if prof is None:
-        # An error, never silence and never a pass (owner, 2026-11-19); a justified override is the only way past.
         finding = failing(
             f"stack {stack} found, no profile: blueprint has no tool per role for it, so the repo's {stack} code is unjudged",
             _RESEARCH.format(roles=", ".join(ROLES), stack=stack)
@@ -467,7 +412,6 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     fix_rows=("stack.node.coverage",),
 )
 def roles(ctx: Context) -> list[Sub]:
-    """Per detected stack: one profile row, then one row per role."""
     if not ctx.profile.stacks:
         finding = not_checked(
             "no stack detected: no manifest the engine knows (pyproject.toml, *.csproj, package.json)",
@@ -498,9 +442,7 @@ def roles(ctx: Context) -> list[Sub]:
 
 
 def _edges_row(ctx: Context) -> Sub | None:
-    """Two code stacks in one repo touch only through a declared `[[edge]]` (from, to, via a contract file that exists)."""
     profiles = load_profiles()
-    # A language stack, or one with no profile yet (python without a lock): code that can call across a language boundary.
     present = [s for s in ctx.profile.stacks if s not in profiles or profiles[s].family == "language"]
     if len(present) < 2:
         return None

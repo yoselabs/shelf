@@ -1,5 +1,3 @@
-"""The closed sets of a tree (Enums, Literal aliases, unions of dataclasses) and how an expression names their members."""
-
 from __future__ import annotations
 
 import ast
@@ -19,15 +17,10 @@ SCOPE = ("packages/*/src/**/*.py",)
 
 @dataclass(frozen=True)
 class ClosedSet:
-    """A closed set found in the tree: `kind` is enum, literal or union; `values` maps an Enum member to its string value."""
-
     name: str
     kind: str
     members: tuple[str, ...]
     values: Mapping[str, str] = field(default_factory=dict)
-
-
-# --- the closed sets of the tree -------------------------------------------------------------------------------------
 
 
 def _is_dataclass(node: ast.ClassDef) -> bool:
@@ -35,7 +28,6 @@ def _is_dataclass(node: ast.ClassDef) -> bool:
 
 
 def _literal_values(annotation: ast.expr) -> tuple[str, ...] | None:
-    """The values of `Literal["a", "b"]` (also `typing.Literal`), else None."""
     if isinstance(annotation, ast.Subscript) and ast.unparse(annotation.value).split(".")[-1] == "Literal":
         inner = annotation.slice
         elements = inner.elts if isinstance(inner, ast.Tuple) else [inner]
@@ -45,7 +37,6 @@ def _literal_values(annotation: ast.expr) -> tuple[str, ...] | None:
 
 
 def _union_names(value: ast.expr) -> list[str]:
-    """The simple names of `A | B | C` and `Union[A, B]`; empty for anything else."""
     if isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr):
         return [*_union_names(value.left), *_union_names(value.right)]
     if isinstance(value, ast.Name):
@@ -89,25 +80,14 @@ def _alias(stmt: ast.stmt) -> tuple[str, ast.expr] | None:
 
 @dataclass(frozen=True)
 class Facts:
-    """The closed sets of the tree by name, which sets each dataclass belongs to, and which Enums have each string value.
-
-    A name defined more than once in the tree (blueprint, gate-runner and any-shell-policy each have a `Verdict`) resolves to the
-    definition in the package of the file being read; `view(package)` is that resolution. A name still ambiguous is dropped.
-    """
-
     sets: Mapping[str, ClosedSet]
-    unions_of: Mapping[str, tuple[str, ...]]  # class name -> the union sets it is a member of
-    enum_values: Mapping[str, tuple[str, ...]]  # an Enum member's string -> the enum names that have it
-    candidates: Mapping[str, list[tuple[str, ClosedSet]]] = field(
-        default_factory=dict, compare=False, repr=False
-    )  # name -> (package, set) definitions
-    walked: dict[int, list[tuple[ast.AST, Scope]]] = field(
-        default_factory=dict, compare=False, repr=False
-    )  # one walk per tree, shared by the finders
+    unions_of: Mapping[str, tuple[str, ...]]
+    enum_values: Mapping[str, tuple[str, ...]]
+    candidates: Mapping[str, list[tuple[str, ClosedSet]]] = field(default_factory=dict, compare=False, repr=False)
+    walked: dict[int, list[tuple[ast.AST, Scope]]] = field(default_factory=dict, compare=False, repr=False)
     views: dict[str, Facts] = field(default_factory=dict, compare=False, repr=False)
 
     def view(self, package: str) -> Facts:
-        """The facts as the files of one package see them."""
         if package not in self.views:
             sets: dict[str, ClosedSet] = {}
             for name, options in self.candidates.items():
@@ -133,7 +113,6 @@ def _derived(
 
 
 def build_facts(root: Path, scope: tuple[str, ...] = SCOPE) -> Facts:
-    """Scan the tree once for its Enums, Literal aliases and dataclass unions."""
     found: dict[str, list[tuple[str, ClosedSet]]] = {}
     classes: set[str] = set()
     pending: list[tuple[str, str, list[str]]] = []
@@ -159,13 +138,8 @@ def build_facts(root: Path, scope: tuple[str, ...] = SCOPE) -> Facts:
     return _derived(unique, found, {})
 
 
-# --- walking a file with the name of the function around each node --------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Scope:
-    """The function (or the module) a node sits in: its dotted name, the node, and the Literal sets its names are annotated with."""
-
     qual: str
     func: Func | None
     typed: Mapping[str, ClosedSet]
@@ -176,7 +150,6 @@ def _has_literals(facts: Facts) -> bool:
 
 
 def _annotated_sets(func: Func, facts: Facts) -> dict[str, ClosedSet]:
-    """name -> the Literal set of its annotation, for the parameters of one function."""
     typed: dict[str, ClosedSet] = {}
     for arg in [*func.args.posonlyargs, *func.args.args, *func.args.kwonlyargs]:
         name, annotation = arg.arg, arg.annotation
@@ -190,7 +163,6 @@ def _annotated_sets(func: Func, facts: Facts) -> dict[str, ClosedSet]:
 
 
 def scoped(tree: ast.Module, facts: Facts) -> list[tuple[ast.AST, Scope]]:
-    """Every node with its scope. Nested functions are scopes of their own. Walked once per tree."""
     if id(tree) not in facts.walked:
         facts.walked[id(tree)] = list(_walk_scoped(tree, facts))
     return facts.walked[id(tree)]
@@ -215,11 +187,7 @@ def _walk_scoped(tree: ast.Module, facts: Facts) -> Iterator[tuple[ast.AST, Scop
     yield from visit(tree, Scope("<module>", None, {}), "")
 
 
-# --- reading a member out of an expression -----------------------------------------------------------------------------
-
-
 def members_of(expr: ast.expr, facts: Facts, scope: Scope | None = None, typed_by: ast.expr | None = None) -> dict[str, set[str]]:
-    """set name -> members the expression names: `Verdict.PASS`, a union class `Circle`, or a Literal string typed by `typed_by`."""
     if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
         closed = facts.sets.get(expr.value.id)
         if closed is not None and closed.kind == "enum" and expr.attr in closed.members:
@@ -239,7 +207,6 @@ def merge(into: dict[str, set[str]], more: Mapping[str, set[str]]) -> None:
 
 
 def elements(expr: ast.expr) -> list[ast.expr] | None:
-    """The elements of a tuple / set / list literal, or of `frozenset({..})`, `set(..)`, `tuple(..)`, `list(..)` around one."""
     if isinstance(expr, ast.Tuple | ast.Set | ast.List):
         return list(expr.elts)
     if isinstance(expr, ast.Call) and len(expr.args) == 1 and ast.unparse(expr.func) in {"frozenset", "set", "tuple", "list"}:

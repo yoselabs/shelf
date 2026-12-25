@@ -1,5 +1,3 @@
-"""Pure harness version evidence and advice that respects the readiness pin."""
-
 from any_agent._json import record
 from any_agent.pin import parse_version
 
@@ -22,11 +20,6 @@ class HarnessVersion:
 
 
 def harness_version(kind: str, installed: str | None, latest: str | None) -> HarnessVersion:
-    """Compare unpinned releases numerically. Pinned harnesses retain latest as evidence, never an upgrade target.
-
-    A pinned harness always reports behind=False; installed != pinned is drift, which readiness rejects.
-    Unknown or prerelease evidence cannot assert behind.
-    """
     pinned = PI_PIN if kind == "pi" else None
     latest = latest if latest and parse_version(latest) == latest else None
     known = installed is not None and parse_version(installed) == installed

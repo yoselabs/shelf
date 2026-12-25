@@ -1,5 +1,3 @@
-"""Gate clone: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 import logging
@@ -35,15 +33,12 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-HEAD_TREE = "HEAD clone"  # pass 1: the committed tree, the one the row passes on
-SNAPSHOT_TREE = "working tree snapshot"  # pass 2, only when HEAD fails and files are uncommitted: the owner's uncommitted result
+HEAD_TREE = "HEAD clone"
+SNAPSHOT_TREE = "working tree snapshot"
 
-# Apply's verification sets this in the env it audits with (shelf-nbmm.167): apply never commits, so a HEAD clone tests the tree from
-# before the apply; the one pass that matters is on the working tree it left.
 TREE_ENV = "BLUEPRINT_CLEAN_CLONE_TREE"
 WORKING_TREE = "working-tree"
 
-# Match gate_runner.heartbeat.HEARTBEAT without adding a runtime dependency to the audit engine.
 _CLONE_HEARTBEAT = 30.0
 
 
@@ -68,8 +63,6 @@ class _CloneStage:
 
 @dataclass
 class _CloneTimings:
-    """The stage seconds of one pass; `tree` names what the pass checks ("" for the HEAD clone, the first pass)."""
-
     tree: str = ""
     stages: list[tuple[str, float]] = field(default_factory=list)
 
@@ -94,34 +87,28 @@ class _CloneTimings:
         return replace(finding, evidence=f"{finding.evidence}; {self.told()}")
 
     def told(self) -> str:
-        """`HEAD clone stages: clone 2s, check 260s`: which tree, and what each stage cost."""
         stages = ", ".join(f"{name} {round(seconds)}s" for name, seconds in self.stages)
         return f"{self.tree or HEAD_TREE} stages: {stages}"
 
 
-# What gate-runner says when it waited behind other sessions' gates on this machine (gate_lease: `got the gate slot after 12.3s`).
 _QUEUE_WAIT = re.compile(r"got (?:the gate|a heavy|a test) slot after (\d+(?:\.\d+)?)s")
 _SKIPPED_STEP = re.compile(r"^gate \S+: skipped \(", re.MULTILINE)
 
 
 def queued_seconds(done: subprocess.CompletedProcess[str]) -> int:
-    """The seconds the clone's gate logged waiting for a machine-wide slot: other sessions' time, not this repo's."""
     return round(sum(float(n) for n in _QUEUE_WAIT.findall(f"{done.stdout}\n{done.stderr}")))
 
 
 def _warm_note(done: subprocess.CompletedProcess[str]) -> str:
-    """Step receipts are shared across worktrees, so a clone can skip steps: such a run is warm, a poor baseline."""
     skipped = len(_SKIPPED_STEP.findall(f"{done.stdout}\n{done.stderr}"))
     return f"; warm: {skipped} step(s) skipped by receipts, not a cold baseline" if skipped else ""
 
 
 def _timed_out_after(ctx: Context, argv: tuple[str, ...]) -> float | None:
-    """The limit `argv` outlived, when its run was killed for time (Context.run records it); None when the program is missing."""
     return next((seconds for found, seconds in reversed(ctx.timeouts) if found == argv), None)
 
 
 def _timed_out(what: str, seconds: float, fix: str, *, queue_note: str) -> Finding:
-    """A run that outlived its limit judged nothing: machine state (load, a stalled network, a queue), not a verdict on the repo."""
     return not_checked(
         f"{what} timed out after {seconds:g}s: the limit stopped the run, it is not a verdict on the repo{queue_note}",
         f"{fix}; rerun on an idle machine, `BLUEPRINT_TIMEOUT=<seconds>` raises every limit of the audit",
@@ -129,7 +116,6 @@ def _timed_out(what: str, seconds: float, fix: str, *, queue_note: str) -> Findi
     )
 
 
-# The killed gate's own output (with its `got the gate slot after Ns` line) is lost with it, so the queue cannot be subtracted.
 _GATE_QUEUE_NOTE = "; time queued behind other sessions' gates counts toward it, run `just check` in the repo to see its queue line"
 
 
@@ -145,7 +131,7 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
             "make the gate pass from a clean checkout (a clone of a worktree also needs MISE_TRUSTED_CONFIG_PATHS set for bd's mise shim)",
         )
     queued = queued_seconds(done)
-    ran = took - queued  # the budget is this repo's own time: the wait behind other sessions' gates is not charged to it
+    ran = took - queued
     shown = f"{took}s, of which queued {queued}s" if queued else f"{took}s"
     warm = _warm_note(done)
     if not isinstance(budget, int):
@@ -155,7 +141,6 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
             FixedBy.AUTO,
         )
     if ran > budget:
-        # The load is context for the owner's call (a busy machine reads as a slow gate), never a threshold.
         return failing(
             f"fresh-clone gate took {shown}, budget {budget}s (queue excluded), this machine's {_load_average(ctx)}{warm}",
             f"speed the gate up, or with the owner raise `clean-clone-seconds` under [settings] in .config/blueprint.toml "
@@ -165,25 +150,18 @@ def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budge
     return passing(f"fresh-clone gate passed in {shown} (budget {budget}s{', queue excluded' if queued else ''}){warm}")
 
 
-# `uptime` on macOS ("load averages: 2.31 2.05 1.90") and Linux ("load average: 0.08, 0.03, 0.05"): the 1-minute first.
 _LOAD_AVERAGE = re.compile(r"load averages?:\s*([\d.]+)")
 
 
 def _load_average(ctx: Context) -> str:
-    """This machine's 1-minute load average, or that it could not be read: context for an over-budget gate."""
     done = ctx.run_fresh("uptime", timeout=30)
     found = _LOAD_AVERAGE.search(done.stdout) if done is not None and done.returncode == 0 else None
     return f"load average {found.group(1)}" if found else "load average unavailable (`uptime` did not answer)"
 
 
-# What a fresh clone needs before its gate can run, in order: until `mise trust` every mise shim refuses (uv
-# included), and a beads repo's database is not in git, it is pulled from refs/dolt/data (shelf-45k, 8q7).
 _FRESH_CLONE_STEPS = (
-    # Not a silent trust of the owner's config (shelf-nbmm.3): it runs with cwd = the temp clone, so it trusts that throwaway
-    # path only, committed content the owner already vouched for by committing it. The owner's checkout is never trusted here.
     (mise_tool.CONFIG, ("mise", "trust", "--yes", ".")),
     (mise_tool.CONFIG, ("mise", "install", "--locked")),
-    # The stack's sync once, before the gate's parallel steps each start building the same environment at once.
     (uv_tool.LOCK, ("uv", "sync", "--locked")),
     (".beads/config.yaml", ("bd", "bootstrap", "--yes")),
 )
@@ -196,7 +174,6 @@ _OTHER_TRANSPORT = tuple(
 
 
 def _step_fix(argv: tuple[str, ...]) -> str:
-    """What to do for the step that failed: the after-clone steps run in order, and each needs the one before it."""
     if argv[0] == "mise":
         return "run `mise trust --yes && mise install --locked` in the clone: until the config is trusted every mise shim (uv, bd) refuses"
     if argv[0] == "bd":
@@ -211,8 +188,6 @@ def _step_fix(argv: tuple[str, ...]) -> str:
 
 
 def _clone_env(ctx: Context) -> dict[str, str]:
-    """The env a clone's steps and gate run in: no BD_*/BEADS_* from the shell (BEADS_DIR sends bd to another checkout's
-    database, backlog.no-local-override's reason), metrics off, the gate's compact output (the one the evidence reads)."""
     kept = {k: v for k, v in ctx.env.items() if not k.startswith(("BD_", "BEADS_")) and k != "GATE_VERBOSE"}
     return {**kept, "BD_DISABLE_METRICS": "1"}
 
@@ -221,17 +196,12 @@ NO_SYSTEM_MISE_CONFIG = "/nonexistent/mise/config.toml"
 
 
 def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Finding | None:
-    """Run each step the clone's files call for; the first that fails is the finding."""
-    # The user's and the machine's mise configs (`/etc/mise/config.toml` on NixOS) pin `latest` tools that `--locked` refuses.
-    # A missing path, not the null device: mise 2026.12 refuses `/dev/null` as "unknown config file type".
     env = {
         **_clone_env(ctx),
         "MISE_IGNORED_CONFIG_PATHS": str(Path(ctx.env["HOME"]) / ".config" / "mise"),
         "MISE_SYSTEM_CONFIG_FILE": NO_SYSTEM_MISE_CONFIG,
     }
     node = tuple(node_gate.INSTALL.split())
-    # The stack's own steps run where its manifest sits: `backend/` for a Python stack below the root (ADR 0034). A node folder's
-    # frozen install comes after the uv sync, in its folder: the same command the workspace init and the gate's install recipe run.
     steps = [(m, a, clone / (python_folder(clone) or ".") if m == uv_tool.LOCK else clone) for m, a in _FRESH_CLONE_STEPS]
     steps += [(node_gate.LOCKFILE, node, clone / f) for f in node_gate.install_folders(clone)]
     for marker, argv, folder in steps:
@@ -240,7 +210,6 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
         with timings.stage(" ".join(argv[:2])) as stage:
             done = ctx.run(*argv, cwd=folder, timeout=600, env=env)
             if argv[0] == "bd" and done is not None and done.returncode != 0:
-                # The committed sync.remote may name the transport this machine lacks (https on an SSH-only box, ssh in CI).
                 for rewrite in _OTHER_TRANSPORT:
                     done = ctx.run(*argv, cwd=folder, timeout=600, env={**env, **rewrite})
                     if done is not None and done.returncode == 0:
@@ -255,11 +224,6 @@ def _fresh_clone_steps(ctx: Context, clone: Path, timings: _CloneTimings) -> Fin
 
 
 def clean_clone(ctx: Context) -> Finding:
-    """Clone HEAD into a temp dir and run `just check` there, timed.
-
-    When HEAD fails and the working tree holds uncommitted changes, the same run on a snapshot of the working tree tells
-    "commit to verify" (mid-remediation, shelf-83g) from a real failure; the row passes only on HEAD.
-    """
     if ctx.git("rev-parse", "HEAD") is None:
         return not_checked("no commit to clone")
     seconds = ctx.settings.clean_clone_seconds
@@ -282,14 +246,12 @@ def clean_clone(ctx: Context) -> Finding:
     uncommitted = [
         line[3:] for line in (ctx.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all") or "").splitlines()
     ]
-    # A second pass tells "commit to verify" from a real failure; over budget is the box's load, not a red gate (FixedBy.OWNER).
     if judged.verdict is not Verdict.FAILING or judged.fixed_by is FixedBy.OWNER or not uncommitted:
         return judged
     return _commit_to_verify(ctx, judged, budget, uncommitted)
 
 
 def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted: list[str]) -> Finding:
-    """The second pass, on the working tree, when HEAD's gate is red and files are uncommitted."""
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
@@ -309,7 +271,6 @@ def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted
 
 
 def _working_tree_pass(ctx: Context, budget: object) -> Finding:
-    """The one pass of apply's verification: `just check` in a fresh copy of the working tree, as apply left it."""
     timings = _CloneTimings(tree=SNAPSHOT_TREE)
     with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
@@ -318,7 +279,6 @@ def _working_tree_pass(ctx: Context, budget: object) -> Finding:
 
 
 def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:
-    """The clone skipped the LFS smudge; fetch the real files so the gate does not run on pointers."""
     version = ctx.run("git", "lfs", "version")
     if version is None or version.returncode != 0:
         return not_checked("the repo uses LFS and git-lfs is not installed: the fresh clone holds pointers, not files", LFS_PACKAGE)
@@ -332,9 +292,8 @@ def _pull_lfs(ctx: Context, clone: Path) -> Finding | None:
 
 
 def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings | None = None) -> Finding:
-    """The after-clone steps, then the gate, in `folder`, timed against the recorded budget."""
     timings = timings or _CloneTimings()
-    start = time.monotonic()  # the budget covers the after-clone steps and the gate, as recorded before stage timings existed
+    start = time.monotonic()
     if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
         return timings.finding(failed)
     with timings.stage("gate") as stage:

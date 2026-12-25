@@ -1,5 +1,3 @@
-"""Register a real child before permitting target execution in that same process."""
-
 from __future__ import annotations
 
 import contextlib
@@ -25,8 +23,6 @@ MAX_FRAME = 8 * 1024 * 1024
 
 
 class RegisteredStartUncertainError(StreamProcError):
-    """Permission transmission began; the registered workload may have executed."""
-
     def __init__(self, identity: OwnedProcess, *, leader_reaped: bool) -> None:
         super().__init__("Registered target may have executed; leader cleanup is not whole-workload stop proof")
         self.identity = identity
@@ -57,7 +53,6 @@ def _bootstrap(
 
 
 def _cleanup(child: subprocess.Popen[bytes]) -> None:
-    """Only a freshly owned Popen; no recovered PID or inferred process group."""
     try:
         child.wait(timeout=0.2)
     except subprocess.TimeoutExpired:
@@ -146,15 +141,6 @@ def popen_registered(
     start_new_session: bool = True,
     registration_timeout: float = 5.0,
 ) -> tuple[subprocess.Popen[bytes], OwnedProcess]:
-    """Spawn with piped stdout (stdin piped unless ``stdin`` says otherwise); callback must durably register before returning.
-
-    The isolated child exits without target exec on lost/invalid permission. Failure
-    cleans up the freshly owned child. Successful return means registered permission,
-    not proof that target code ran or that a later stopped leader has no descendants.
-    The callback must be bounded by its owning persistence operation. Errors after
-    permission transmission begins raise RegisteredStartUncertainError with the
-    registered identity; a reaped leader does not establish whole-workload stop.
-    """
     if not argv or registration_timeout <= 0 or not math.isfinite(registration_timeout):
         msg = "Nonempty argv and a finite positive registration timeout are required"
         raise ValueError(msg)

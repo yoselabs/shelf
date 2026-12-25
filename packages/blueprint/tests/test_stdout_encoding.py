@@ -1,5 +1,3 @@
-"""A non-UTF-8 stdout (Windows cp1252 when redirected) must not crash the report's glyphs."""
-
 from __future__ import annotations
 
 import io

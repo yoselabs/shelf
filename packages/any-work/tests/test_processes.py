@@ -1,5 +1,3 @@
-"""Real processes: no key is claimed twice, a killed claimer frees its key, ten drainers lose and repeat nothing."""
-
 from __future__ import annotations
 
 import signal
@@ -60,13 +58,13 @@ def test_a_claimer_killed_with_sigkill_frees_its_key_at_once(tmp_path: Path) -> 
     work.add([Item("k")])
     child = start_claimer(db, leases)
     assert said(child) == "CLAIMED k"
-    assert work.claim() is None  # alive: held
+    assert work.claim() is None
     child.send_signal(signal.SIGKILL)
-    child.wait(timeout=30)  # the kernel has dropped the flock once the process is reaped
+    child.wait(timeout=30)
     _close_pipes(child)
     again = work.claim()
     assert again is not None
-    assert (again.key, again.attempts) == ("k", 0)  # the dead claimer's attempt was never recorded
+    assert (again.key, again.attempts) == ("k", 0)
     again.release()
     work.close()
 
@@ -84,8 +82,8 @@ def test_ten_processes_drain_two_hundred_items_none_twice_none_lost(tmp_path: Pa
     ]
     assert [p.wait(timeout=120) for p in procs] == [0] * 10
     ran = Counter(log.read_text().split())
-    assert {k: n for k, n in ran.items() if n > 1} == {}  # none run twice
-    assert sorted(ran) == keys  # none lost
+    assert {k: n for k, n in ran.items() if n > 1} == {}
+    assert sorted(ran) == keys
     p = work.progress()
     assert (p.done, p.by_status[Status.PENDING]) == (200, 0)
     work.close()
@@ -108,7 +106,7 @@ def test_a_cancel_from_another_process_stops_the_handler_and_ends_the_key_cancel
     assert said(child) == "STARTED k"
     assert work.cancel_key("k") == CancelRequested("k")
     assert said(child) == "CANCELLED k"
-    work.add([Item("after")])  # the child has one worker: once it starts this, k's row is written
+    work.add([Item("after")])
     assert said(child) == "STARTED after"
     row = work.state("k")
     assert row is not None
@@ -141,7 +139,7 @@ def test_kill_9_of_a_draining_worker_frees_its_key_and_a_pending_request_then_ca
     child.send_signal(signal.SIGKILL)
     child.wait(timeout=30)
     _close_pipes(child)
-    again = work.claim()  # the flock died with the process: the key is claimable, no attempt was recorded
+    again = work.claim()
     assert again is not None
     assert (again.key, again.attempts) == ("kept", 0)
     again.release()
@@ -162,7 +160,7 @@ def test_a_request_then_kill_9_of_the_owner_ends_the_key_cancelled_at_the_next_c
     child.send_signal(signal.SIGKILL)
     child.wait(timeout=30)
     _close_pipes(child)
-    assert work.claim() is None  # the dead owner's key is not handed out again
+    assert work.claim() is None
     row = work.state("k")
     assert row is not None
     assert row.state is State.CANCELLED

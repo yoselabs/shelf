@@ -1,5 +1,3 @@
-"""The table an application includes in its own schema."""
-
 from __future__ import annotations
 
 from any_question.model import Kind, State, TimeoutAction
@@ -10,10 +8,6 @@ def _values(enum: type[Kind | State | TimeoutAction]) -> str:
 
 
 def questions_ddl(table: str) -> str:
-    """CREATE TABLE and a unique index for `table`; list the table in the Schema's `revisioned`.
-
-    The index allows one AWAITING question per subject, so a branch that suspends twice is refused, not duplicated.
-    """
     if not table.isidentifier():
         message = f"question table name {table!r} is not an identifier"
         raise ValueError(message)

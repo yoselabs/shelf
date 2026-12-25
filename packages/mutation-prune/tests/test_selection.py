@@ -1,5 +1,3 @@
-"""The pure decisions: candidates, the tests a mutant needs, the greedy keep set, who a run credits."""
-
 from __future__ import annotations
 
 import pytest
@@ -23,7 +21,7 @@ def test_candidate_is_an_owned_unit_test_whose_lines_others_also_cover() -> None
     by = {
         "tests/test_a.py::test_one": lines("orders.py", 1, 2),
         "tests/test_a.py::test_twin": lines("orders.py", 1, 2),
-        "tests/test_a.py::test_sole": lines("orders.py", 1, 2, 9),  # line 9 is its alone: kept, never a candidate
+        "tests/test_a.py::test_sole": lines("orders.py", 1, 2, 9),
         "tests/scenarios/test_s.py::test_flow": lines("orders.py", 1),
         "tests/test_b.py::test_billing": lines("billing.py", 5),
     }

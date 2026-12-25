@@ -1,5 +1,3 @@
-"""The allow rules computed from the tool manifest and their render into the settings file (shelf-nbmm.107, .154)."""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 _ROW = "agents.read-only-allowlist"
 _SETTINGS = ".claude/settings.json"
 
-# Verbs that change state: none may ever enter the base. A rule is `Bash(<command prefix>:*)`.
 _MUTATING = frozenset(
     {
         "rm", "mv", "cp", "touch", "mkdir", "rmdir", "chmod", "chown", "tee", "dd", "sed", "kill", "curl", "wget", "sh", "bash", "eval",
@@ -37,7 +34,6 @@ def _words(rule: str) -> list[str]:
 
 BASE = tuple(render_allow((), ()))
 
-# What PR 528 / 509 typed by hand: the manifest must reproduce exactly these ten as the read class of git, ls, rg, bd and just.
 _TYPED_BY_HAND = (
     "Bash(git status:*)",
     "Bash(git log:*)",

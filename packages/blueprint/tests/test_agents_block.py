@@ -1,8 +1,3 @@
-"""The AGENTS.md managed block: `blueprint gate render` writes it between its markers; `render --check` fails on drift (shelf-m9xf.1).
-
-On when AGENTS.md has the markers or the repo has docs/agents/; the text comes from the any-knowledge template, one row per stack doc.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

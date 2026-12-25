@@ -1,5 +1,3 @@
-"""Real children (``python -c``, no shell): streaming, limits, the stop flag and the tree stop."""
-
 from __future__ import annotations
 
 import os
@@ -147,7 +145,7 @@ def test_descendants_walks_a_table() -> None:
 
 
 def test_stop_tree_never_signals_a_group_that_is_ours() -> None:
-    p = subprocess.Popen(py("import time; time.sleep(60)"))  # shares our group
+    p = subprocess.Popen(py("import time; time.sleep(60)"))
     try:
         assert stop_tree(p, grace=1) == ()
         assert p.returncode is not None
@@ -173,7 +171,7 @@ def raising_term() -> Iterator[None]:
 
 def test_term_hold_defers_the_signal_until_replay(raising_term: None) -> None:
     with TermHold() as hold:
-        os.kill(os.getpid(), signal.SIGTERM)  # would raise here without the hold
+        os.kill(os.getpid(), signal.SIGTERM)
         assert hold.held
     with pytest.raises(StopSignalError):
         hold.replay()
@@ -186,7 +184,7 @@ def test_sigterm_between_fork_and_assignment_still_stops_the_child(raising_term:
     def popen_then_term(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
         child = real(*args, **kwargs)
         spawned.append(child)
-        os.kill(os.getpid(), signal.SIGTERM)  # lands before the caller holds the Popen
+        os.kill(os.getpid(), signal.SIGTERM)
         return child
 
     monkeypatch.setattr(hold_module, "MeasuredPopen", popen_then_term)
@@ -194,7 +192,7 @@ def test_sigterm_between_fork_and_assignment_still_stops_the_child(raising_term:
         run(py("import time; time.sleep(60)"), grace=1)
     monkeypatch.undo()
     child = spawned[0]
-    assert child.returncode is not None  # stopped and reaped, not left running
+    assert child.returncode is not None
     assert not proctable.alive(child.pid) or not proctable.has_table()
 
 
@@ -205,7 +203,7 @@ def test_ctrl_c_during_the_spawn_still_stops_the_whole_tree(monkeypatch: pytest.
     def popen_then_int(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
         child = real(*args, **kwargs)
         spawned.append(child)
-        os.kill(os.getpid(), signal.SIGINT)  # a Ctrl-C before the caller holds the Popen
+        os.kill(os.getpid(), signal.SIGINT)
         return child
 
     monkeypatch.setattr(hold_module, "MeasuredPopen", popen_then_int)
@@ -216,7 +214,7 @@ def test_ctrl_c_during_the_spawn_still_stops_the_whole_tree(monkeypatch: pytest.
         monkeypatch.undo()
         assert not stream_proc.group_alive(spawned[0].pid)
     finally:
-        if stream_proc.group_alive(spawned[0].pid):  # the orphaned tree of the bug: stop it, it is ours
+        if stream_proc.group_alive(spawned[0].pid):
             os.killpg(spawned[0].pid, signal.SIGKILL)
             spawned[0].wait()
 
@@ -258,8 +256,6 @@ def test_table_rows_carry_cpu_and_command() -> None:
 
 
 class _Child:
-    """A Popen stand-in: time out `polls` waits, recording each timeout it was given."""
-
     def __init__(self, polls: int) -> None:
         self.polls, self.waits = polls, []
 
@@ -276,7 +272,6 @@ class _Child:
 
 
 def test_waiting_for_a_child_starts_short_and_doubles_up_to_20_ms(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fixed 20 ms sleep per poll cost every short child 20 ms of wall: the wait is p.wait(nap), nap 1 ms doubling."""
     monkeypatch.setattr(runner.time, "sleep", lambda _s: pytest.fail("the unbounded sleep is back"))
     child = _Child(polls=8)
     now = time.monotonic()
@@ -285,8 +280,6 @@ def test_waiting_for_a_child_starts_short_and_doubles_up_to_20_ms(monkeypatch: p
 
 
 class _TimedChild:
-    """Exit time belongs to the child; a successful wait may return to its caller later."""
-
     pid = 123
     stdin = stdout = stderr = None
     peak_rss = None
@@ -319,7 +312,6 @@ class _TimedChild:
 def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
     monkeypatch: pytest.MonkeyPatch, limit: str, with_stop: bool, already_exited: bool
 ) -> None:
-    """Wait expires at 10 ms, child exits at 12 ms, a subsequent poll would see it at 13 ms."""
     now = [0.0]
 
     class Child(_TimedChild):
@@ -375,7 +367,6 @@ def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
 def test_exit_before_the_deadline_succeeds_even_when_observed_after_it(
     monkeypatch: pytest.MonkeyPatch, entry: str, limit: str, with_stop: bool, exit_at: float
 ) -> None:
-    """Every entry point waits only to the nearest limit and accepts an exit returned by that wait."""
     now = [0.0]
     child = _TimedChild(now, exit_at)
     process = cast("subprocess.Popen[bytes]", child)

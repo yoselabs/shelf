@@ -1,5 +1,3 @@
-"""Printable text: the check, one line, a block and a title."""
-
 from __future__ import annotations
 
 import pytest

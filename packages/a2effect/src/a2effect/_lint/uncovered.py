@@ -31,18 +31,11 @@ def _is_inside_try(call: ast.Call, fn: ast.FunctionDef | ast.AsyncFunctionDef) -
             continue
         for child in ast.walk(node):
             if child is call:
-                # Don't count the except handlers' bodies as "inside try"
                 return not any(child is grand for handler in node.handlers for grand in ast.walk(handler))
     return False
 
 
 def _resolve_call_fq_name(call: ast.Call, imports: dict[str, str]) -> str | None:
-    """Best-effort resolution of a call's fully-qualified registry key.
-
-    Resolves `client.get` when `from httpx import AsyncClient` and
-    `client = AsyncClient()` so the key is `httpx.AsyncClient.get`. v1 lint takes the
-    trailing dotted attribute chain and falls back to the bare name.
-    """
     name = dotted_name(call.func)
     if name is None:
         return None

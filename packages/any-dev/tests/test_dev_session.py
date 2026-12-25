@@ -1,5 +1,3 @@
-"""A session as an agent drives it: real supervisor, real services, real sockets (scenarios 7, 9, 12, 14 and more)."""
-
 from __future__ import annotations
 
 import json
@@ -25,7 +23,6 @@ Make = "Callable[[str], Dev]"
 
 
 def _hammer(port: int, stop: threading.Event, wins: list[int], tries: list[int]) -> None:
-    """A process that never heard of any_dev, binding the port in a loop: plain, then SO_REUSEADDR."""
     reuse = False
     while not stop.is_set():
         with socket.socket() as foreign:
@@ -56,7 +53,7 @@ def test_restart_keeps_the_port_while_a_foreign_process_tries_to_take_it(dev: Ca
         stop.set()
         thread.join()
     assert restarted.returncode == 0, restarted.stderr
-    assert (wins, len(tries) > 20) == ([], True)  # the foreign bind never succeeded, and it really tried
+    assert (wins, len(tries) > 20) == ([], True)
     assert wt.urls()["api"] == url
     assert wt.pids()["api"] != pid
     assert wt.fetch(url, "/pid") == str(wt.pids()["api"])
@@ -86,7 +83,7 @@ def test_a_service_that_never_becomes_ready_fails_the_up_and_leaves_nothing_runn
     wt.write(wt.service("api", "--never-ready", "--pidfile", str(pidfile), options="start_timeout = 1"))
     result = wt.cli("up")
     assert result.returncode == 1
-    assert "service-banner" in result.stdout  # the last lines of the service's log
+    assert "service-banner" in result.stdout
     assert "startup timed out" in result.stdout
     pid = int(pidfile.read_text())
     wt.wait_until(lambda: not alive(pid) and not probe(wt.root / ".cache" / "dev" / "session.lock").held, 5)
@@ -167,7 +164,6 @@ def test_a_session_over_max_rss_mb_is_stopped_and_status_names_the_breach(dev: C
 
 
 def _age_the_session(wt: Dev, seconds: float) -> None:
-    """Make the idle clock read ``seconds`` of silence: it is the mtime of ``touched``, which every asking moves to now."""
     old = time.time() - seconds
     os.utime(wt.root / ".cache" / "dev" / "touched", (old, old))
 

@@ -1,5 +1,3 @@
-"""Reports: a markdown table per concern (design D18), JSON, and the short gate form."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -22,7 +20,6 @@ if TYPE_CHECKING:
 
 
 def mark(row: Row) -> str:
-    """One status mark: ✅ passing · ❌ failing · ⚠️ needs the owner · 🔒 could not be checked."""
     match row.verdict:
         case Verdict.PASSING:
             return "✅"
@@ -45,7 +42,6 @@ def _cell(text: str) -> str:
 
 
 def clip(text: str, limit: int) -> str:
-    """`text` cut to at most `limit` characters at a word boundary, the cut marked with `…`; whole when it fits."""
     if len(text) <= limit:
         return text
     head = text[: limit - 1]
@@ -54,7 +50,6 @@ def clip(text: str, limit: int) -> str:
 
 
 def fingerprint(row: Row) -> str:
-    """What a report keeps of one checkpoint: its id, version and verdict; never the evidence words or a date."""
     return hashlib.sha256(f"{row.key}={row.verdict}".encode()).hexdigest()[:12]
 
 
@@ -74,15 +69,12 @@ def _unchanged(path: Path, fp: str) -> bool:
 
 @dataclasses.dataclass(frozen=True)
 class Batch:
-    """One converge run's remediation: every failing row once, agent-fixable apart from the owner's, one commit message."""
-
     agent: tuple[Row, ...]
     owner: tuple[Row, ...]
     commit_message: str
 
 
 def converge_batch(rows: list[Row] | tuple[Row, ...]) -> Batch:
-    """All the run's remediation as ONE batch in a stable order (concern, id), never one batch per checkpoint."""
     bad = sorted((r for r in rows if r.verdict.is_bad), key=lambda r: (r.concern, r.id))
     agent = tuple(r for r in bad if r.fixed_by is not FixedBy.OWNER)
     owner = tuple(r for r in bad if r.fixed_by is FixedBy.OWNER)
@@ -90,7 +82,6 @@ def converge_batch(rows: list[Row] | tuple[Row, ...]) -> Batch:
 
 
 def table(rows: list[Row] | tuple[Row, ...]) -> str:
-    """The rows as one markdown table."""
     lines = ["| | checkpoint | set up | working | evidence | remediation | fixed by |", "|---|---|---|---|---|---|---|"]
     for r in rows:
         gap = " (blueprint gap)" if r.blueprint_gap else ""
@@ -104,11 +95,6 @@ def table(rows: list[Row] | tuple[Row, ...]) -> str:
 
 @functools.cache
 def engine() -> str:
-    """Which blueprint produced a report: the shelf commit it runs from, and the package version.
-
-    Why: a report is judged against a checkpoint set that moves with the shelf; without the commit, nobody
-    can tell whether a stale ❌ came from an old engine.
-    """
     here = Path(__file__).resolve().parent
     commit = ""
     try:
@@ -118,7 +104,7 @@ def engine() -> str:
             text=True,
             timeout=10,
             check=False,
-            env=without_git_location(os.environ),  # a consumer's hook GIT_DIR would stamp the consumer's commit
+            env=without_git_location(os.environ),
         )
         commit = done.stdout.strip() if done.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
@@ -132,7 +118,6 @@ def engine() -> str:
 
 
 def _scope(run: Run) -> str:
-    """Which concerns this run judged and which it did not: a report that hides the gap reads as full coverage."""
     checked = list(dict.fromkeys(r.concern.split("/")[0] for r in run.rows))
     missing = [c for c in dict.fromkeys(c.concern for c in active(run.profile)) if c not in checked]
     audit = f"audit-only checkpoints not run ({run.skipped_audit})" if run.skipped_audit else "audit-only checkpoints included"
@@ -151,8 +136,7 @@ def _header(run: Run) -> str:
 
 
 def overrides_section(run: Run, today: date | None = None) -> str:
-    """Every override the repo records, scoped or not: what is excused, by whom, for how long. First in every report."""
-    day = today or date.today()  # noqa: DTZ011 -- override expiry is a calendar date in the owner's zone
+    day = today or date.today()  # noqa: DTZ011
     lines = ["## Overrides", ""]
     if not run.overrides:
         lines.append("none")
@@ -175,13 +159,11 @@ LAYER_TITLES = {"generic": "Generic: any repo", "stack": "Stack-specific", "fram
 
 
 def _concerns(run: Run) -> list[tuple[str, str]]:
-    """`(layer, concern)` in layer order, then first appearance."""
     seen = dict.fromkeys((r.layer, r.concern) for r in run.rows)
     return sorted(seen, key=lambda lc: list(LAYER_TITLES).index(lc[0]) if lc[0] in LAYER_TITLES else len(LAYER_TITLES))
 
 
 def summary(run: Run) -> str:
-    """One row per concern, grouped by layer: the owner's view of a run."""
     lines = ["| layer | concern | ✅ | ❌ | ⚠️ | 🔒 | first to fix |", "|---|---|---|---|---|---|---|"]
     last_layer = ""
     for layer, concern in _concerns(run):
@@ -199,7 +181,6 @@ def summary(run: Run) -> str:
 
 
 def markdown(run: Run) -> str:
-    """The whole run: the summary, then one table per concern under its layer."""
     out = [
         _header(run),
         "",
@@ -221,12 +202,11 @@ def markdown(run: Run) -> str:
     return "\n".join(out)
 
 
-_BRIEF_EVIDENCE = 200  # the one-line form is read every day: the long standard text lives in the full report
+_BRIEF_EVIDENCE = 200
 _BRIEF_FIX = 240
 
 
 def gate(run: Run) -> str:
-    """The `just blueprint` form: one line per checkpoint that is not passing."""
     lines = [f"blueprint: {p}" for p in run.problems]
     lines += [f"blueprint: warning: {n}" for n in run.notices]
     lines += [
@@ -241,7 +221,6 @@ def gate(run: Run) -> str:
 
 
 def as_json(run: Run) -> str:
-    """The run as JSON, for agents and evals."""
     p = run.profile
     return json.dumps(
         {
@@ -274,39 +253,26 @@ def as_json(run: Run) -> str:
     )
 
 
-# Where `check --write` puts the narrative reports: ignored by git (its own `.gitignore`), so they never show in a diff or go stale in a
-# commit. Nothing the audit writes is tracked (ADR 0018).
 REPORTS_DIR = parts_folder.REPORTS
 _STAMP_OPENING = "Written by `blueprint check --write` on "
 
 
 def write(run: Run, repo: Path, today: date) -> list[Path]:
-    """Write `.config/blueprint/reports/README.md` (the summary) and `<concern>.md` per concern; return the paths.
-
-    It removes the reports this command wrote for a concern the run no longer has (a stack that became
-    another, a report left by a stack name that no longer exists).
-    """
     return _write(run, repo, today, prune=True)
 
 
 def write_concern(run: Run, repo: Path, today: date) -> list[Path]:
-    """`write` for a run of one concern: it leaves every other report in place."""
     return _write(run, repo, today, prune=False)
 
 
 def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
     out_dir = repo / REPORTS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / ".gitignore").write_text(
-        "*\n", encoding="utf-8"
-    )  # the folder ignores itself, this file included: no edit of the repo's .gitignore
-    # Not "Generated ...; do not edit": a repo's own generated-file guard fails a tracked file that claims a generator it does
-    # not know (a consumer's generator did).
+    (out_dir / ".gitignore").write_text("*\n", encoding="utf-8")
     stamp = f"{_STAMP_OPENING}{today.isoformat()}; rewritten only when a checkpoint verdict changes."
     written: list[Path] = []
 
     def emit(path: Path, rows: list[Row] | tuple[Row, ...], body: str) -> None:
-        """Write `body` only when the verdicts it reports differ from the file's: no timestamp-only or reorder-only diff."""
         fp = _rows_fingerprint(rows)
         if not _unchanged(path, fp):
             path.write_text(body.replace("{stamp}", f"{stamp}\n\n{_FP_OPENING}{fp}", 1), encoding="utf-8")
@@ -322,9 +288,7 @@ def _write(run: Run, repo: Path, today: date, *, prune: bool) -> list[Path]:
     if prune:
         kept = set(written)
         for stale in sorted(p for p in out_dir.glob("*.md") if p not in kept):
-            text = stale.read_text(
-                encoding="utf-8", errors="replace"
-            )  # lossy-ok: detect: only the stamp near the start decides whether a stale report may be deleted
+            text = stale.read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect
             if text.startswith("# Blueprint: ") and _STAMP_OPENING in text:
                 stale.unlink()
     return written

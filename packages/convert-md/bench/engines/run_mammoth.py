@@ -28,7 +28,7 @@ def main() -> None:
     with Path(src).open("rb") as fh:
         html = mammoth.convert_to_html(fh).value
     converter = html2text.HTML2Text()
-    converter.body_width = 0  # no hard wrapping, match pandoc --wrap=none
+    converter.body_width = 0
     md = converter.handle(html)
     elapsed = time.monotonic() - t0
 

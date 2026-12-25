@@ -1,5 +1,3 @@
-"""Explicit fetch and push forms, preserving checkout environment and hooks."""
-
 from __future__ import annotations
 
 import re
@@ -20,7 +18,6 @@ if TYPE_CHECKING:
 
 
 def fetch_done(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: float | None) -> Done:
-    """Retry only ref races, with at most five single-process attempts."""
     attempt = 0
     while True:
         done = repo.try_run(repo.path, "fetch", "--quiet", "--", remote, *refspecs, timeout=timeout)
@@ -42,7 +39,6 @@ def fetch(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: float |
 
 
 def delete_remote_at(repo: RealRepo, remote: str, ref: str, expected: Sha) -> CommandResult:
-    """Delete with one push; a refusal (a moved ref, an absent one) raises with that invocation's output."""
     validate_remote(remote)
     validate_delete_ref(ref)
     try:
@@ -63,7 +59,6 @@ def _pin(wt: RealWorktree, refspecs: Sequence[str]) -> tuple[str, ...]:
         if source == "HEAD":
             if captured is None:
                 captured = wt.run("rev-parse", "--verify", "HEAD").out.strip()
-            # Bare HEAD still names the current branch's destination after pinning its source.
             source = captured
             if not colon:
                 branch = wt.try_run("symbolic-ref", "--quiet", "HEAD")
@@ -84,14 +79,7 @@ def push_request(
     hook_env: Mapping[str, str] | None,
     timeout: float | None,
 ) -> CommandResult:
-    """One push process with an explicit remote (or no refspecs).
-
-    Git's positional syntax cannot pass refspecs without naming a repository. With remote=None
-    and explicit refspecs, symbolic-ref and one config query select its configured push remote
-    before the push: three processes. Passing the remote avoids both discovery calls.
-    """
     validate_remote(remote)
-    # Command-style pushes need no returned SHA: let git resolve HEAD in its own invocation.
     specs = tuple(refspecs)
     if remote is None and specs:
         branch = wt.branch()
@@ -116,12 +104,6 @@ def push_refspecs(
     hook_env: Mapping[str, str] | None,
     timeout: float | None,
 ) -> PushResult:
-    """Push explicit refs; deletion-only success is Pushed(Sha("")), with nothing pushed.
-
-    Full object ids and deletion-only requests cost one process. A symbolic source needs one
-    resolution process because push porcelain omits the full oid for new/up-to-date refs.
-    Bare HEAD also needs symbolic-ref to preserve its implicit branch destination.
-    """
     validate_remote(remote)
     specs = _pin(wt, refspecs)
     source = next((src for spec in specs if (src := spec.removeprefix("+").partition(":")[0])), None)
@@ -138,7 +120,6 @@ def push_refspecs(
 
 
 def classify_push(done: Done, sha: Sha) -> PushResult:
-    """Classify only porcelain ref status and actual hook execution, retaining all output."""
     output = done.output
     if not done.rc:
         return Pushed(sha, output=output)

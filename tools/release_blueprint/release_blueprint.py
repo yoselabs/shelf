@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.release_inventory import Inventory, build_inventory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_replay"))  # `python3 -I` leaves the sibling's folder off the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_replay"))
 import consumer_replay
 
 if TYPE_CHECKING:
@@ -41,14 +41,13 @@ CHANGELOG = "packages/blueprint/CHANGELOG.md"
 INVENTORY = "packages/blueprint/src/blueprint/data/release_inventory.json"
 TOOL_VERSIONS = "packages/blueprint/src/blueprint/tool_versions.toml"
 POLICY = "packages/blueprint/src/blueprint/shelf_sources.toml"
-# What a version bump touches or derives: all of it must be committed before the tag.
 VERSION_FILES = [PYPROJECT, CATALOG_ENTRY, CHANGELOG, "catalog/README.md", "uv.lock", INVENTORY, TOOL_VERSIONS]
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
-TIMEOUT = 600.0  # seconds one command may take: `uv lock` can resolve over the network
+TIMEOUT = 600.0
 
 
-class ReleaseProblem(Exception):  # noqa: N818 -- a verdict, not an error: `check` lists it, `tag` stops on it
-    """One thing standing between HEAD and the tag, with the command that fixes it in its text."""
+class ReleaseProblem(Exception):  # noqa: N818
+    pass
 
 
 EMIT_CMD = "uv run python -I tools/release_blueprint/release_blueprint.py emit"
@@ -76,7 +75,6 @@ def declared(text: str) -> str:
 
 
 def changelog_heading(text: str, version: str) -> str:
-    """`## Unreleased` renamed, or `## <version>` added above the newest entry."""
     if re.search(r"^## Unreleased[ \t]*$", text, re.MULTILINE):
         return re.sub(r"^## Unreleased[ \t]*$", f"## {version}", text, count=1, flags=re.MULTILINE)
     head, found, rest = text.partition("\n## ")
@@ -84,7 +82,6 @@ def changelog_heading(text: str, version: str) -> str:
 
 
 def emit_inventory(repo: Path) -> None:
-    """Package deterministic manifest facts; content remains unknown without tracked byte enumeration."""
     inventory = build_inventory(
         {path.relative_to(repo).as_posix(): path.read_text(encoding="utf-8") for path in _manifest_paths(repo)},
         {},
@@ -117,7 +114,6 @@ def _manifest_paths(repo: Path) -> list[Path]:
 
 
 def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run) -> None:
-    """Edit version files, then regenerate the lock and the catalog projection, and emit the inventory LAST: nothing runs after it."""
     if not SEMVER.fullmatch(version):
         sys.exit(f"release-blueprint: {version!r} is not X.Y.Z")
     pyproject = repo / PYPROJECT
@@ -231,7 +227,6 @@ def _verify_tag_absent(repo: Path, version: str) -> None:
 
 
 def check(repo: Path, version: str) -> list[str]:
-    """Every problem `tag` would hit or the release needs besides, each with its fix; empty when the release is ready. Changes nothing."""
     commit = git(repo, "rev-parse", "HEAD").strip()
     steps: list[Callable[[], None]] = [
         lambda: _verify_head_declares(repo, commit, version),
@@ -251,7 +246,6 @@ def check(repo: Path, version: str) -> list[str]:
 
 
 def tag(repo: Path, version: str) -> None:
-    """Cut `blueprint-v<version>` on HEAD when the version commit exists; never push."""
     commit = git(repo, "rev-parse", "HEAD").strip()
     try:
         _verify_head_declares(repo, commit, version)

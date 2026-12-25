@@ -1,24 +1,3 @@
-"""``FakeRepo`` and ``FakeWorktree``: the :class:`~git_porcelain.api.Repo` / ``Worktree`` protocols held in memory.
-
-No subprocess, no disk. The domain state is modelled: commits, trees and blobs (hashed the way git hashes them, so
-``Snapshot.tree`` equals the real one), refs (``heads/``, ``remotes/``), per-worktree head, index and files,
-``info/exclude`` and the root ``.gitignore``, remotes as :class:`FakeRemote` repositories, a paused rebase with its
-conflicted files, and config (``core.worktree``, ``core.bare``, ``extensions.worktreeConfig``).
-
-``tests/features/git_contract.feature`` runs the same scenarios against this and against ``RealRepo``. What is not
-modelled (each gap is a scenario tagged ``@real-only``, or an absence the README states): rename detection in a diff
-(``Change.kind`` is never ``R``); a ``.gitignore`` below the root (base rules given to ``dirty(base)`` are the one
-exception) and gitignore beyond globs, ``**``, anchoring, folder-only and negation; conflicts are per file and
-per overlapping hunk, not git's line-level merge; no hook runs (knobs only); no LFS; no author, committer or signing; no
-reflog, no packed refs, no ``index.lock`` race except by knob; paths are virtual, so ``toplevel_mismatch`` is only
-by knob; ``grep_tracked`` is substring-on-word over text blobs; no quotepath, no submodules.
-
-Arranging a test: ``FakeRepo.init`` / ``clone`` make a repository; on the worktree, ``write_file`` / ``remove_file``
-play the editor and ``write_markers`` a worker that left conflict markers; on the repo, ``set_config``,
-``add_remote``, ``hooks`` (``refuse_commit``, ``refuse_push``, ``push_requires_env``) and ``drop_checkout``; on a
-:class:`FakeRemote`, ``advance`` (the base moved) and ``offline``; on a worktree, ``redirect_toplevel`` and ``lock_index``.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path, PurePath
@@ -77,23 +56,18 @@ __all__ = ["FakeRemote", "FakeRepo", "FakeWorktree"]
 
 
 class FakeRepo(DerivedRepo):
-    """An in-memory repository; ``path`` is any of its checkouts."""
-
     def __init__(self, state: RepoState, path: Path) -> None:
         self._state = state
         self.path = path
 
-    # -- arranging a test ------------------------------------------------------------------------------
     @classmethod
     def init(cls, path: Path, *, branch: str = "main", config: dict[str, str] | None = None) -> Self:
-        """``git init -b branch`` at ``path``."""
         state = RepoState(common=path, config={k.lower(): v for k, v in (config or {}).items()})
         state.worktrees[path] = CheckoutState(path, branch_ref(branch), main=True)
         return cls(state, path)
 
     @classmethod
     def clone(cls, remote: FakeRemote, path: Path) -> Self:
-        """``git clone remote path``: objects, ``origin/*``, and the remote's default branch checked out."""
         branch = remote.default_branch
         state = RepoState(common=path, remotes={"origin": remote.url}, remote_repos={"origin": remote.state})
         state.config[f"branch.{branch}.remote"] = "origin"
@@ -114,7 +88,6 @@ class FakeRepo(DerivedRepo):
         self._state.remote_repos[name] = remote.state
 
     def set_remote_url(self, name: str, url: str) -> None:
-        """Point ``name`` at a place that has no repository (``fetch`` and ``push`` then cannot reach it)."""
         self._state.remotes[name] = url
         self._state.remote_repos.pop(name, None)
 
@@ -123,7 +96,6 @@ class FakeRepo(DerivedRepo):
         self._state.more_config.pop(key.lower(), None)
 
     def add_config(self, key: str, value: str) -> None:
-        """``git config --add``: one more value of a multi-valued key (a remote's second ``url`` or ``pushurl``)."""
         name = key.lower()
         first = name in self._state.config or any(name == f"remote.{remote}.url" for remote in self._state.remotes)
         if first:
@@ -132,7 +104,6 @@ class FakeRepo(DerivedRepo):
             self._state.config[name] = value
 
     def plumbing(self) -> FakePlumbing:
-        """The public path-based functions over this repository's state."""
         return FakePlumbing(self._state)
 
     @property
@@ -140,10 +111,8 @@ class FakeRepo(DerivedRepo):
         return self._state.hooks
 
     def drop_checkout(self, path: Path) -> None:
-        """Delete a worktree's folder behind git's back (``drop_worktree`` then only forgets it)."""
         self._state.worktrees[path].missing = True
 
-    # -- Repo ------------------------------------------------------------------------------------------
     def tag(self, name: str, rev: str) -> None:
         fake_operations.tag(self._state, self._anchor(), name, rev)
 
@@ -196,7 +165,7 @@ class FakeRepo(DerivedRepo):
         return fake_capture.update_ref(self._state, self._anchor(), ref, new, expected)
 
     def fetch(self, remote: str = "origin", *, refspecs: Sequence[str] = (), timeout: float | None = None) -> CommandResult:
-        _ = timeout  # In-memory operations have no elapsed process time.
+        _ = timeout
         self._anchor()
         return fake_remote.fetch(self._state, remote, refspecs)
 
@@ -291,16 +260,13 @@ class FakeRepo(DerivedRepo):
 
 
 class FakeWorktree(DerivedWorktree):
-    """One checkout of a :class:`FakeRepo`."""
-
     def __init__(self, repo: FakeRepo, path: Path) -> None:
         self.repo = repo
         self.path = path
 
-    # -- plumbing --------------------------------------------------------------------------------------
     def _find(self) -> CheckoutState | None:
         best: CheckoutState | None = None
-        for wt in self.repo._state.worktrees.values():  # noqa: SLF001 — the fake's own state
+        for wt in self.repo._state.worktrees.values():  # noqa: SLF001
             if PurePath(wt.path) in {self.path, *self.path.parents} and (best is None or len(wt.path.parts) > len(best.path.parts)):
                 best = wt
         return best
@@ -314,9 +280,8 @@ class FakeWorktree(DerivedWorktree):
 
     @property
     def _repo(self) -> RepoState:
-        return self.repo._state  # noqa: SLF001 — the fake's own state
+        return self.repo._state  # noqa: SLF001
 
-    # -- the editor and other things that happen behind git's back --------------------------------------
     def write_file(self, rel: str, text: str | bytes) -> None:
         self.state().files[rel] = text.encode() if isinstance(text, str) else text
 
@@ -328,18 +293,14 @@ class FakeWorktree(DerivedWorktree):
         self.state().files.pop(rel, None)
 
     def write_markers(self, rel: str) -> None:
-        """A worker that left conflict markers in ``rel``."""
         self.write_file(rel, "<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n")
 
     def redirect_toplevel(self, elsewhere: Path) -> None:
-        """Make git's top level for this checkout ``elsewhere`` (what a stray ``core.worktree`` does)."""
         self.state().toplevel = elsewhere
 
     def lock_index(self) -> None:
-        """A held ``index.lock``: every write that touches the index fails with a retryable ``GitUnavailable``."""
         self.state().index_locked = True
 
-    # -- Worktree --------------------------------------------------------------------------------------
     def health(self) -> Health:
         return read.health(self._repo, self._find(), self.path)
 
@@ -496,7 +457,7 @@ class FakeWorktree(DerivedWorktree):
         hook_env: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> CommandResult:
-        _ = timeout  # In-memory operations have no elapsed process time.
+        _ = timeout
         validate_push(remote, refspecs, options)
         return fake_remote.push_request(self._repo, self.state(), remote, refspecs, options=options, hook_env=hook_env)
 
@@ -508,7 +469,7 @@ class FakeWorktree(DerivedWorktree):
         hook_env: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> PushResult:
-        _ = timeout  # In-memory operations have no elapsed process time.
+        _ = timeout
         validate_push(remote, refspecs)
         return fake_remote.push_refspecs(self._repo, self.state(), remote, refspecs, hook_env=hook_env)
 
@@ -517,7 +478,7 @@ class FakeWorktree(DerivedWorktree):
         return fake_remote.push_request(self._repo, self.state(), remote, [refspec], options=["--force-with-lease"], hook_env=None)
 
     def lfs_push(self, remote: str, refs: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT) -> CommandResult:
-        _ = remote, refs, timeout  # LFS outcomes are controlled by hooks, without transferring objects.
+        _ = remote, refs, timeout
         self.state()
         if self._repo.hooks.lfs_spawn_failure is not None:
             raise GitUnavailable(self._repo.hooks.lfs_spawn_failure)

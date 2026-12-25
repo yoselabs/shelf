@@ -1,6 +1,3 @@
-"""A rotated JSON-lines log (moved from a2kay tests/services/test_audit_store.py: the
-rotation, the in-process size count, reopen, torn line, read-only and append-only rules)."""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +20,8 @@ def test_an_append_writes_one_line_and_flushes(tmp_path: Path) -> None:
     path = tmp_path / "sub" / "log.jsonl"
     with JsonlLog.open(path) as log:
         log.append(_row(1))
-        log.append(_row(2) + b"\n")  # a newline already there is not doubled
-        assert path.read_bytes() == b'{"n": 1}\n{"n": 2}\n'  # flushed before close
+        log.append(_row(2) + b"\n")
+        assert path.read_bytes() == b'{"n": 1}\n{"n": 2}\n'
     assert log.closed
 
 
@@ -73,7 +70,6 @@ def test_a_full_file_rotates_and_the_oldest_is_dropped(tmp_path: Path) -> None:
 
 
 def test_the_writer_counts_what_it_wrote(tmp_path: Path) -> None:
-    """Rotation follows the in-process size count, seeded once at open; no file exceeds the limit."""
     path = tmp_path / "log.jsonl"
     line = b"y" * 99
     with JsonlLog.open(path, rotate_bytes=_LIMIT, keep=3) as log:
@@ -82,7 +78,7 @@ def test_the_writer_counts_what_it_wrote(tmp_path: Path) -> None:
     files = [p for p in log.files() if p.exists()]
     assert len(files) == 3
     assert all(p.stat().st_size <= _LIMIT for p in files)
-    assert sum(p.stat().st_size for p in files) % 100 == 0  # no line split across files
+    assert sum(p.stat().st_size for p in files) % 100 == 0
 
 
 def test_keep_one_truncates_instead_of_shifting(tmp_path: Path) -> None:
@@ -130,7 +126,6 @@ def test_a_reader_beside_a_writer_reads_and_has_nothing_to_write_with(tmp_path: 
 
 
 def test_the_module_only_appends() -> None:
-    """The append path never rewrites: O_APPEND, no truncating. Replacing a file lives only in _rewrite.py (the opt-in rewrite)."""
     body = Path(jsonl_log.__file__).read_text(encoding="utf-8")
     appender = Path(jsonl_log.__file__).with_name("_append.py").read_text(encoding="utf-8")
     assert "os.O_APPEND" in appender
@@ -147,7 +142,7 @@ def test_a_rotation_by_another_process_is_noticed(tmp_path: Path) -> None:
     path = tmp_path / "log.jsonl"
     with JsonlLog.open(path) as mine:
         mine.append(_row(1))
-        path.replace(tmp_path / "log.jsonl.1")  # what another process's rotation does
+        path.replace(tmp_path / "log.jsonl.1")
         mine.append(_row(2))
     assert [r["n"] for r in read(path, json.loads)] == [2]
 
@@ -165,7 +160,7 @@ def test_rotation_prunes_the_files_past_max_age(tmp_path: Path) -> None:
     old.write_text("{}\n", encoding="utf-8")
     os.utime(old, (1.0, 1.0))
     with JsonlLog.open(path, max_age=60.0, rotate_bytes=_LIMIT) as log:
-        assert not old.exists()  # open prunes
+        assert not old.exists()
         keep = tmp_path / "log.jsonl.2"
         keep.write_text("{}\n", encoding="utf-8")
         assert log.prune() == []

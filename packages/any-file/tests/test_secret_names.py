@@ -1,5 +1,3 @@
-"""secret_pattern — a file that holds a credential by convention, matched by its basename."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,5 +1,3 @@
-"""A process that opens a log, appends one line and exits (the retry-later shape): no line is lost or torn across processes."""
-
 from __future__ import annotations
 
 import json

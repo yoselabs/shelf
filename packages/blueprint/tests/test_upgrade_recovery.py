@@ -1,5 +1,3 @@
-"""Upgrade failure boundaries preserve causes, modes and the original directory tree."""
-
 from __future__ import annotations
 
 import stat

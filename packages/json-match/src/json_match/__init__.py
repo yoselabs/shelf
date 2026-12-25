@@ -1,14 +1,3 @@
-"""Read and compare a JSON value the way a test step states it.
-
-- :func:`dig` follows a dotted path: ``items.0.ref``; a number indexes a list (``-1`` the
-  last item), ``*`` maps over one. A key that is not there is :data:`MISSING`, apart from a
-  key that holds ``null``.
-- :func:`compare` checks ``actual {op} expected`` where ``expected`` is the text a step
-  quoted: a string compares as is, anything else by its JSON text, a list as its items
-  joined by ``", "``.
-- :func:`matches` is a subset match: only the keys named are checked.
-"""
-
 from __future__ import annotations
 
 import json
@@ -23,18 +12,14 @@ class _Missing:
         return "MISSING"
 
 
-#: A key absent from a value, apart from a key present with ``null``.
 MISSING: Final = _Missing()
 
-#: Every operator :func:`compare` takes, longest first so a regex alternation built from it
-#: never stops at a prefix (``is`` inside ``is not``).
 OPS: Final = ("does not contain", "is more than", "starts with", "ends with", "contains", "is not", "is")
 
 _INDEX = re.compile(r"-?\d+")
 
 
 def dig(value: object, path: str) -> object:
-    """The value at a dotted ``path``: a number indexes a list (``-1`` the last), ``*`` maps over one."""
     if not path or value is MISSING:
         return value
     head, _, rest = path.partition(".")
@@ -56,7 +41,6 @@ def _step(value: object, key: str) -> object:
 
 
 def as_text(value: object) -> str:
-    """A string as is, a list as its items' text joined by ``", "``, anything else as JSON."""
     if isinstance(value, str):
         return value
     if isinstance(value, list):
@@ -65,10 +49,6 @@ def as_text(value: object) -> str:
 
 
 def compare(actual: object, op: str, expected: str) -> bool:
-    """``actual {op} expected``, for every operator in :data:`OPS`.
-
-    ``contains`` on a list means some item contains the text; ``is more than`` compares numbers.
-    """
     if op in {"contains", "does not contain"}:
         found = any(expected in as_text(item) for item in actual) if isinstance(actual, list) else expected in as_text(actual)
         return found == (op == "contains")
@@ -88,8 +68,6 @@ def compare(actual: object, op: str, expected: str) -> bool:
 
 
 def matches(expected: object, actual: object) -> bool:
-    """Subset match: named keys only, objects recursively, a list of objects item by item
-    against any actual item, a list of plain values as the same values in any order."""
     if isinstance(expected, dict):
         return isinstance(actual, dict) and all(k in actual and matches(v, actual[k]) for k, v in expected.items())
     if isinstance(expected, list):

@@ -1,13 +1,3 @@
-"""A test that needs a host tool from a version manager asks `any_proc.testing.runnable_tool`, never `shutil.which` alone (shelf-81y4.23).
-
-`shutil.which("pnpm")` finds a mise shim that has no version selected for the folder a worktree or a gate env runs in; the test then
-fails on that host only (2026-12-20: any-dev's pnpm and node tests, blueprint's real-Biome test, each patched with its own probe).
-`runnable_tool(name)` starts `<name> --version` from a plain folder and returns None when it does not start.
-Seen: a call `shutil.which("<tool>")` (or `which("<tool>")` imported from shutil) with a literal tool name of `_VERSIONED`, in a test file.
-A name held in a variable is not seen; a tool outside the list (git, sh, just) is not a version-manager shim here and keeps `shutil.which`.
-No rows: every test goes through the helper.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -24,7 +14,6 @@ if TYPE_CHECKING:
 
 _ROOT = Path(__file__).resolve().parent.parent
 
-# The tools a version manager (mise, asdf, nvm) serves through a shim; the one place the list lives.
 _VERSIONED = frozenset({"pnpm", "node", "npm", "npx", "yarn", "bun", "deno", "biome", "uv", "prek"})
 
 

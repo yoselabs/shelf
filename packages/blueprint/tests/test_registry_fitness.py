@@ -1,5 +1,3 @@
-"""The fitness plugin's judging: what it requires, allows and refuses (the plugin itself runs over the whole suite)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

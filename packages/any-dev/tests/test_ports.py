@@ -1,5 +1,3 @@
-"""preferred_port: pure, stable across processes, inside the range no ephemeral bind reaches."""
-
 from __future__ import annotations
 
 import subprocess
@@ -24,7 +22,6 @@ def test_the_preferred_port_is_inside_the_dev_range(repo: str, worktree: str, ro
 
 
 def test_the_preferred_port_is_the_same_in_another_process_with_another_hash_seed() -> None:
-    """The reason hashlib is used: the builtin hash() differs per process, which would move every url on every start."""
     script = f"from any_dev import preferred_port; print(*(preferred_port(*case) for case in {_CASES!r}))"
     out = subprocess.run(
         [sys.executable, "-c", script], env={"PYTHONHASHSEED": "random", "PATH": ""}, capture_output=True, text=True, timeout=60, check=True
@@ -33,7 +30,6 @@ def test_the_preferred_port_is_the_same_in_another_process_with_another_hash_see
 
 
 def test_the_preferred_port_has_a_pinned_value() -> None:
-    """A golden value: changing the key layout or the hash moves every worktree's url, so it is a contract change."""
     assert preferred_port("/work/repo", "/work/repo/wt", "web") == 28500
 
 

@@ -1,5 +1,3 @@
-"""Verbs shaped like a hand-written argparse CLI: plain functions, word lists, option lists, built without an event loop."""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,7 +48,7 @@ def _app() -> verbs.App:
 async def test_a_plain_function_is_a_verb_on_every_surface(capsys: pytest.CaptureFixture[str]) -> None:
     app = _app()
     assert await (await app.cli()).run(["thread"], prog="kb") == 0
-    assert capsys.readouterr().out.strip() in {"loop", "thread"}  # the CLI runs it where it is called
+    assert capsys.readouterr().out.strip() in {"loop", "thread"}
     async with Client(await app.server()) as client:
         assert (await client.call_tool("thread", {})).content[0].text == "thread"  # type: ignore[union-attr]
     async with session(await app.api(auth=lambda inner: inner)) as http:

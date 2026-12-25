@@ -1,5 +1,3 @@
-"""Bounded filesystem and TOML provenance queries for shelf discovery."""
-
 from __future__ import annotations
 
 import os
@@ -35,7 +33,6 @@ _TABLE_TOKENS = re.compile(
 
 
 def repository(value: object) -> str:
-    """Normalize Git URL spellings to a host and repository path."""
     if not isinstance(value, str):
         return ""
     url = value.strip().lower().removeprefix("git+").split("#", 1)[0].split("?", 1)[0]
@@ -53,10 +50,8 @@ def repository(value: object) -> str:
 
 
 def raw_shelf_signal(raw: bytes, known_names: set[str], *, repository: str) -> bool:
-    """Conservatively identify shelf tokens even in malformed or non-UTF-8 TOML."""
     texts = [raw.decode("utf-8", errors="ignore").lower(), raw.decode("utf-16", errors="ignore").lower()]
     for text in texts:
-        # The regex strips TOML quotes/brackets; retain dotted names as well as their key components.
         tokens = {
             canonical_name(candidate) for token in re.findall(r"[a-z0-9][a-z0-9._-]*", text) for candidate in (token, *token.split("."))
         }
@@ -68,7 +63,6 @@ def raw_shelf_signal(raw: bytes, known_names: set[str], *, repository: str) -> b
 
 
 def source_signal(value: object) -> bool:
-    """Identify shelf source values with the same path pattern used on raw bytes."""
     if isinstance(value, dict):
         return any(source_signal(item) for item in value.values())
     if isinstance(value, list):
@@ -77,12 +71,10 @@ def source_signal(value: object) -> bool:
 
 
 def direct_signal(url: str) -> bool:
-    """Identify direct shelf requirements using the raw scanner's signal patterns."""
     return source_signal(url) or any(pattern.search(url) for pattern in SHELF_SIGNAL_PATTERNS)
 
 
 def scan_children(folder: Path) -> list[tuple[Path, bool]]:
-    """Paths and directory flags from one non-following stat per relevant entry."""
     children = []
     with ExitStack() as stack:
         for entry in sorted(stack.enter_context(os.scandir(folder)), key=lambda entry: entry.name):
@@ -95,7 +87,6 @@ def scan_children(folder: Path) -> list[tuple[Path, bool]]:
 
 
 def manifest_paths(repo: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
-    """Find manifests with one diagnostic per potentially populated cutoff subtree."""
     paths: list[Path] = []
     errors: list[tuple[Path, str]] = []
 
@@ -128,7 +119,6 @@ def manifest_paths(repo: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
 
 
 def lock_owner(repo: Path, folder: Path) -> str:
-    """The nearest on-disk lock boundary, defaulting to the repository root."""
     for parent in (folder, *folder.parents):
         if (parent / uv_tool.LOCK).is_file() or parent == repo:
             return parent.relative_to(repo).as_posix()
@@ -164,7 +154,6 @@ def _glob_descendants(folder: Path, parts: tuple[str, ...], index: int, depth: i
     part = parts[index]
     if part in SKIP_DIRS or part.startswith("."):
         return []
-    # Literal prefixes are followed directly, never by scanning siblings or the repository root.
     if not any(char in part for char in "*?["):
         child = folder / part
         try:
@@ -182,7 +171,6 @@ def _glob_descendants(folder: Path, parts: tuple[str, ...], index: int, depth: i
 
 
 def workspace_members(root: Path, workspace: dict[str, object]) -> frozenset[Path]:
-    """Expand root-relative directory globs, with exclusions winning and recursion bounded."""
     matches: dict[str, set[Path]] = {"members": set(), "exclude": set()}
     for key, paths in matches.items():
         patterns = workspace.get(key, [])
@@ -207,9 +195,7 @@ def _inline_tables(text: str) -> Iterator[tuple[int, int]]:
 
 
 def source_literal(text: str, key: str, value: dict[str, object]) -> str:
-    """The inline table belonging to this exact source key, preserving its spelling."""
     for start, end in _inline_tables(text):
-        # Replacing a candidate with a scalar proves its own path, even for dotted/inline parents.
         replaced = tomllib.loads(text[:start] + '"shelf-source-provenance"' + text[end:])
         if toml_table(replaced, "tool", "uv", "sources").get(key) == "shelf-source-provenance":
             return text[start:end]
@@ -217,7 +203,6 @@ def source_literal(text: str, key: str, value: dict[str, object]) -> str:
 
 
 def requirement_values(data: dict[str, object]) -> list[tuple[str, str]]:
-    """Dependency requirement strings and their selectors in a parsed manifest."""
     project = toml_table(data, "project")
     uv = toml_table(data, "tool", "uv")
     arrays = [

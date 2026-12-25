@@ -1,5 +1,3 @@
-"""The journal protocol: the reference adapter keeps the contract, and a fingerprint changes with each of its parts."""
-
 from __future__ import annotations
 
 import pytest

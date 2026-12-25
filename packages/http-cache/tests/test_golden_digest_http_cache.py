@@ -1,5 +1,3 @@
-"""A written row's content hash stays the full sha256 hex of the raw body (stored bytes unchanged)."""
-
 from __future__ import annotations
 
 import hashlib

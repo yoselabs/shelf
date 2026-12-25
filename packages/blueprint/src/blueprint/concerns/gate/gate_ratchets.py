@@ -1,8 +1,3 @@
-"""Gate ratchets: every `[[ratchet]]` a repo declares holds its recorded number (`blueprint.ratchet`).
-
-A `baseline = true` ratchet is a declared fact (ADR 0042), not an exception: it is judged like any other, with no owner fields.
-"""
-
 from __future__ import annotations
 
 from blueprint import config, ratchet
@@ -10,7 +5,6 @@ from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, 
 
 
 def ratchets(ctx: Context) -> Finding:
-    """Each declared ratchet measures at or below its record in `.config/ratchets.json`; a growth names the ratchet, key, old and new."""
     entries = config.state(ctx.repo)[0].ratchets
     if not entries:
         return not_applicable("no [[ratchet]] declared")

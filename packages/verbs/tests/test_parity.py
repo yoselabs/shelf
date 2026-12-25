@@ -1,5 +1,3 @@
-"""One fixture app: MCP, CLI and API agree on names, hints, flags and refusals (the sameness the package exists for)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated

@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Merge several branches into one integration branch, then run the preflight: `just integrate BRANCH...`.
-
-Merging three agent branches by hand produced private-name collisions found only after a 10 minute gate (2026-12-20). This does the
-manual loop: each branch is merged with `git merge --no-ff --no-commit --no-edit` and a clean merge is committed at once. A conflict
-stops the run with the merge left open, the conflicting files and the exact next commands; nothing is auto-resolved and nothing is
-pushed. After the last merge `just preflight` (the gate's quick steps) runs and its result is printed.
-
-It refuses a dirty tree or a detached HEAD, and unknown branches, before touching anything. Off an `integrate/*` branch it starts one
-from HEAD; on one it carries on there, which is how a run resumes after the owner resolved a conflict and committed. Stdlib only.
-"""
 
 from __future__ import annotations
 
@@ -23,8 +13,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-GIT_TIMEOUT = 300.0  # seconds one git call may take
-PREFLIGHT_TIMEOUT = 1800.0  # seconds the preflight may take; it is a minute in practice
+GIT_TIMEOUT = 300.0
+PREFLIGHT_TIMEOUT = 1800.0
 PREFIX = "integrate/"
 USAGE_ERROR = 2
 
@@ -34,7 +24,6 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _refusal(repo: Path, branches: Sequence[str]) -> str | None:
-    """Why the run cannot start, or None."""
     if not _git(repo, "branch", "--show-current").stdout.strip():
         return "HEAD is detached; check out a branch first"
     if _git(repo, "status", "--porcelain").stdout.strip():
@@ -63,7 +52,6 @@ def _conflict_report(repo: Path, branch: str, rest: Sequence[str]) -> list[str]:
 
 
 def merge_all(repo: Path, branches: Sequence[str], name: str) -> tuple[int, list[str]]:
-    """Merge each branch in order. (exit code, lines to print); the code is 0 when every merge is in and committed."""
     refused = _refusal(repo, branches)
     if refused:
         return USAGE_ERROR, [f"integrate: {refused}"]
@@ -91,7 +79,6 @@ def merge_all(repo: Path, branches: Sequence[str], name: str) -> tuple[int, list
 
 
 def preflight(repo: Path, command: str) -> tuple[int, list[str]]:
-    """Run the preflight where the merges landed. (its exit code, the lines to print)."""
     try:
         done = subprocess.run(shlex.split(command), cwd=repo, capture_output=True, text=True, check=False, timeout=PREFLIGHT_TIMEOUT)
     except FileNotFoundError:

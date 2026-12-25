@@ -1,5 +1,3 @@
-"""Vendor telemetry shapes from delegate's quota and console fixtures, through the public API."""
-
 import json
 from dataclasses import replace
 from pathlib import Path

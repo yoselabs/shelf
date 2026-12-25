@@ -1,20 +1,3 @@
-r"""Gate just-comment-paths: a backticked path in a justfile comment exists, or the comment has drifted (shelf-zc4m.10).
-
-Design (strict first, widen only after the shelf and a fixture show no false finding):
-- Where: every comment line (`#`, not a `#!` shebang, indented or not) of the justfile, of each file it imports, of each `mod`
-  module's file (`<folder>/mod.just`, `<folder>.just`, `<folder>/justfile`) and of what those import. just resolves an import from
-  the importing file's folder, so `../.config/x.just` in `ui/mod.just` is read.
-- What is a path: a token between single backticks, one word of `[\w.@/-]` with a `/` in it, that ends in a known file extension or in `/`.
-  A bare `queue.py` is an example name, not a reference (the shelf's own python.just comment, 2026-12-03): never judged.
-  Never: a glob, a URL, a flag, a placeholder (`<x>`, `$X`, `{{ }}`), a command (it has spaces), an absolute or `~` path, a bare
-  word such as `pass/fail` (no extension, no trailing slash).
-- Where it resolves: from the repo root, then from the folder of the module the comment sits in (a module's recipes run there), then
-  from the `[working-directory('x')]` of the recipe the comment sits above or inside (e.g. `evals/` above a backend recipe
-  is `backend/evals/`).
-- Generated paths: a path git ignores (`coverage.xml`, `dist/`) is a build output a clean clone lacks, so it is skipped.
-- Not done yet: checking that a word after the path is inside the file.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -57,7 +40,6 @@ _MOD = re.compile(r"^mod\??\s+([A-Za-z_][\w-]*)(?:\s+['\"]([^'\"]+)['\"])?", re.
 
 
 def path_token(span: str) -> str | None:
-    """The span when it is a path this row judges (see the module note), else None."""
     if "/" not in span or not _WORD.match(span) or span.startswith(("-", "/")):
         return None
     if span.endswith("/"):
@@ -67,7 +49,6 @@ def path_token(span: str) -> str | None:
 
 
 def _sources(ctx: Context, name: str, folder: str, seen: set[str]) -> list[tuple[str, str, str]]:
-    """(file, its text, its module folder) for `name` and what it imports and mounts, recursively."""
     if name in seen or (text := ctx.read(name)) is None:
         return []
     seen.add(name)
@@ -93,12 +74,10 @@ def _wds(attribute_line: str) -> list[str]:
 
 
 def _comments(text: str) -> list[tuple[int, str, list[str]]]:
-    """(line number, comment, folders the recipe it belongs to runs in): a comment above `[working-directory('backend')]` or inside
-    that recipe's body names paths relative to `backend` (e.g. `evals/` means `backend/evals/`)."""
     lines = text.splitlines()
     found: list[tuple[int, str, list[str]]] = []
-    pending: list[str] = []  # working directories of the attribute lines just read, for the recipe header that follows
-    body: list[str] = []  # working directories of the recipe whose body is being read
+    pending: list[str] = []
+    body: list[str] = []
     for i, line in enumerate(lines):
         stripped = line.lstrip()
         indented = line[:1] in {" ", "\t"}
@@ -134,7 +113,6 @@ def _exists(ctx: Context, token: str, folder: str, working: list[str]) -> bool:
 
 
 def comment_paths(ctx: Context) -> Finding:
-    """Every backticked path in a justfile comment exists from the repo root or from the comment's module folder."""
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no gate: gate.one-command reports the missing one")

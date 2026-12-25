@@ -1,6 +1,3 @@
-"""`Worktree.clean_ignored(keep=[...])` and `clean_nested` against real git: the reset-path guarantee a caller relies on to
-keep a folder (a `.venv`) while everything else untracked or ignored goes."""
-
 from __future__ import annotations
 
 import os
@@ -42,7 +39,7 @@ def test_an_anchored_keep_survives_the_ignored_clean_and_everything_else_goes(wo
     root, _ = work
     RealRepo(root, ambient=dict(os.environ)).worktree(root).clean_ignored(["/.venv"])
     left = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if ".git" not in p.relative_to(root).parts and p.is_file())
-    assert left == [".gitignore", ".venv/lib/x", "tracked.txt"]  # the nested sub/.venv is not the kept one
+    assert left == [".gitignore", ".venv/lib/x", "tracked.txt"]
 
 
 def test_the_clean_removes_a_symlink_and_never_follows_it_out_of_the_worktree(work: tuple[Path, Path]) -> None:
@@ -72,11 +69,11 @@ def test_clean_nested_deletes_a_nested_repository_that_clean_ignored_leaves(work
     git(root / ".venv" / "nested", "init", "-q")
     wt = RealRepo(root, ambient=dict(os.environ)).worktree(root)
     wt.clean_ignored(["/.venv"])
-    assert (root / "sub" / ".venv" / "one" / ".git").is_dir()  # the ignored clean leaves a nested repository
+    assert (root / "sub" / ".venv" / "one" / ".git").is_dir()
     (root / "untracked.txt").write_text("u\n")
     wt.clean_nested(["/.venv"])
     assert not (root / "sub" / ".venv").exists() and not (root / "untracked.txt").exists()
-    assert (root / ".venv" / "lib" / "x").is_file() and (root / ".venv" / "nested" / ".git").is_dir()  # kept whole
+    assert (root / ".venv" / "lib" / "x").is_file() and (root / ".venv" / "nested" / ".git").is_dir()
 
 
 def test_clean_nested_removes_a_symlink_and_never_follows_it_out_of_the_worktree(work: tuple[Path, Path]) -> None:

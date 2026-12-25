@@ -1,5 +1,3 @@
-"""Shared real/fake validation before remote commands can have side effects."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -25,7 +23,6 @@ def validate_delete_ref(ref: str) -> None:
 
 
 def validate_push(remote: str | None, refspecs: Sequence[str], options: Sequence[str] = ()) -> None:
-    """A push through ``push_refspecs`` / ``push_request`` neither forces nor deletes: refuse those forms, naming one."""
     validate_remote(remote)
     for spec in refspecs:
         if spec.startswith("+"):

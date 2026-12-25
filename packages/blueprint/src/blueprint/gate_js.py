@@ -1,9 +1,3 @@
-"""`blueprint gate js-lint`: Biome over the JavaScript and TypeScript that no node module's own recipes read (shelf-qoh5.2).
-
-The one node module the gate renders recipes for lints its own folder under its `biome.json`. Every other file (a loose script, a
-folder with no lockfile, a second node module) is named to Biome under the settings below, so none waits for a project file.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,12 +16,11 @@ if TYPE_CHECKING:
 _TIMEOUT = 3600.0
 SETTINGS = {
     "formatter": {"indentStyle": "space", "indentWidth": 2, "lineWidth": 140},
-    "linter": {"enabled": True},  # Biome's recommended rules are its default
+    "linter": {"enabled": True},
 }
 
 
 def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
-    """The files no rendered node recipe lints; None when git cannot list them."""
     files = code_files.listed(repo, code_files.NODE, known)
     if not files:
         return files
@@ -38,7 +31,6 @@ def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
 
 
 def js_lint(repo: Path, *, whole: bool) -> int:
-    """Biome's exit code over the selected files; 2 when they cannot be listed or the tool is not there."""
     files = loose(repo)
     if files is None:
         sys.stderr.write("js-lint: git cannot list the files of this repository\n")

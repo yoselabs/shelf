@@ -1,5 +1,3 @@
-"""cleanup / cleanup_sync — every step is attempted; one failure goes up unchanged, several go up as a group."""
-
 from __future__ import annotations
 
 import asyncio

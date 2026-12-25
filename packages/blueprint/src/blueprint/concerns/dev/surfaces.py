@@ -1,9 +1,3 @@
-"""The dev surfaces of a repo: the places a dev server's port, host and proxy are written, read as lines with their file and line number.
-
-A surface is the session spec's commands, a Vite config, a `dev`-named just recipe, a `dev`-named script of a package.json beside a Vite
-config, and (for urls only) the frontend's own source. Product defaults elsewhere (a Python `DEFAULT_PORT`) are never read.
-"""
-
 from __future__ import annotations
 
 import re
@@ -27,8 +21,6 @@ _SOURCE_SUFFIXES = ("ts", "tsx", "js", "jsx", "mjs", "vue", "svelte")
 
 @dataclass(frozen=True)
 class Hit:
-    """One line of a dev surface: the repo-relative file, its 1-based line and the text."""
-
     path: str
     line: int
     text: str
@@ -38,18 +30,15 @@ class Hit:
 
 
 def vite_configs(ctx: Context) -> list[str]:
-    """The tracked or untracked-not-ignored `vite.config.*` files, repo-relative."""
     listed = ctx.listing()
     return [] if listed is None else sorted(p for p in listed.visible if _VITE_CONFIG.fullmatch(PurePosixPath(p).name))
 
 
 def file_lines(ctx: Context, path: str) -> list[Hit]:
-    """Every non-comment line of one file of the repo."""
     return [Hit(path, number, line) for number, line in enumerate((ctx.read(path) or "").splitlines(), 1) if not _COMMENT.match(line)]
 
 
 def _dev_recipe_body(path: str, text: str) -> list[Hit]:
-    """The body lines of every recipe named `dev` or `dev-...` in a justfile."""
     found: list[Hit] = []
     inside = False
     for number, line in enumerate(text.splitlines(), 1):
@@ -61,7 +50,6 @@ def _dev_recipe_body(path: str, text: str) -> list[Hit]:
 
 
 def _script_hits(ctx: Context, path: str) -> list[Hit]:
-    """The `dev*` entries of a package.json (its scripts), each with its line: a line of the file, not a parse of it."""
     return [
         Hit(path, number, match["value"])
         for number, line in enumerate((ctx.read(path) or "").splitlines(), 1)
@@ -76,17 +64,14 @@ def _dev_justfiles(ctx: Context) -> list[str]:
 
 
 def declared(ctx: Context) -> bool:
-    """Whether the repo declares a dev session: `.config/dev.toml`."""
     return ctx.path(dev_session.SPEC).is_file()
 
 
 def present(ctx: Context) -> bool:
-    """Whether the repo has any dev surface: a session spec or a Vite config."""
     return declared(ctx) or bool(vite_configs(ctx))
 
 
 def lines(ctx: Context) -> list[Hit]:
-    """Every non-comment line of the dev surfaces: the spec, each Vite config, each dev recipe body, each dev script."""
     found: list[Hit] = []
     if declared(ctx):
         found += file_lines(ctx, dev_session.SPEC)
@@ -104,7 +89,6 @@ def lines(ctx: Context) -> list[Hit]:
 
 
 def source_urls(ctx: Context, pattern: str) -> list[Hit]:
-    """The lines of each Vite folder's own `src/` (tests left out) that match the ERE `pattern`: one `git grep`, not one open per file."""
     found: list[Hit] = []
     for folder in sorted({str(PurePosixPath(c).parent) for c in vite_configs(ctx)}):
         src = "src" if folder == "." else f"{folder}/src"

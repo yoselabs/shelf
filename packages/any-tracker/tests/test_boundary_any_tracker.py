@@ -1,5 +1,3 @@
-"""The protocol and the plan import nothing but the standard library; the bd adapter adds beads-client; no consumer is imported."""
-
 from __future__ import annotations
 
 import ast

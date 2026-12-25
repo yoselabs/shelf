@@ -1,8 +1,3 @@
-"""Reading a tool's config from where it lives: a TOML or JSON(C) file, a git listing, and glob reach over the paths.
-
-Shared by the tool modules in `blueprint.tools`; nothing here names a tool.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +13,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 GIT_TIMEOUT = 60.0
-# a string, a line comment, or a block comment (to the end when it never closes): the string is kept, the comments dropped
 _JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*(?:.*?\*/|.*)', re.DOTALL)
 
 
@@ -28,19 +22,16 @@ def git_lines(repo: Path, *args: str) -> list[str]:
 
 
 def files_under(repo: Path, folder: str, suffixes: tuple[str, ...]) -> list[str]:
-    """Repo-relative paths of the files git tracks or would track, below `folder`, with one of `suffixes`."""
     listed = git_lines(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *([] if folder == "." else [folder]))
     return sorted({p for p in listed if p.endswith(suffixes) and (repo / p).is_file()})
 
 
 def grep(repo: Path, pattern: str, folder: str, suffixes: tuple[str, ...]) -> list[str]:
-    """Repo-relative paths whose text holds a line matching `pattern`: one `git grep`, so no tracked file is opened here."""
     scope = [f"{'' if folder == '.' else f'{folder}/'}*{s}" for s in suffixes]
     return sorted(git_lines(repo, "grep", "-z", "-l", "--untracked", "-E", pattern, "--", *scope))
 
 
 def join(path: str, folder: str) -> str:
-    """`path` as the repo sees it: a tool run in `folder` reads `../frontend` as `frontend`, so the joined path is normalised."""
     return path if folder == "." else posixpath.normpath(f"{folder}/{path}")
 
 
@@ -50,7 +41,6 @@ def norm(pattern: str) -> str:
 
 @lru_cache(maxsize=512)
 def _regex(pattern: str) -> re.Pattern[str]:
-    """A glob as editors read it: `*` stays inside a folder, `**/` is any depth, `?` one character, `[...]` a class."""
     out, i = "", 0
     while i < len(pattern):
         if pattern.startswith("**/", i):
@@ -68,12 +58,11 @@ def _regex(pattern: str) -> re.Pattern[str]:
             out, i = out + re.escape(pattern[i]), i + 1
     try:
         return re.compile(out)
-    except re.error:  # a class like `[z-a]`: no editor reads it as a glob either, so it names only itself
+    except re.error:
         return re.compile(re.escape(pattern))
 
 
 def reaches(pattern: str, path: str) -> bool:
-    """Whether an include or exclude entry covers `path`: the path itself, a folder holding it, or a glob over either."""
     entry = norm(pattern)
     parts = PurePosixPath(path).parts
     ancestors = ["/".join(parts[: n + 1]) for n in range(len(parts))]
@@ -81,7 +70,6 @@ def reaches(pattern: str, path: str) -> bool:
 
 
 def gap(patterns: Iterable[str], files: Iterable[str], base: str) -> list[str]:
-    """The files no pattern reaches, one subject per top folder (`tests/*`) or per file at the top (`conftest.py`), under `base`."""
     listed = [norm(p) for p in patterns if not p.startswith(("!", ".."))]
     left = sorted({f for f in files if not any(reaches(p, f) for p in listed)})
     return [join(sub, base) for sub in sorted({f"{f.split('/', 1)[0]}/*" if "/" in f else f for f in left})]
@@ -106,7 +94,6 @@ def read_toml(path: Path) -> dict[str, object]:
 
 
 def read_jsonc(path: Path) -> dict[str, object]:
-    """A JSON file with comments and trailing commas (Biome and tsconfig both allow them); {} when there is no file."""
     if not path.is_file():
         return {}
     text = _JSONC_TOKEN.sub(lambda m: m.group() if m.group().startswith('"') else "", path.read_text(encoding="utf-8"))

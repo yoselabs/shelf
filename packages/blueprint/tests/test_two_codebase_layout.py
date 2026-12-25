@@ -1,10 +1,3 @@
-"""The two-codebase layout (backend/ + frontend/, images, workflows) renders, resolves in just, and passes every just row (shelf-sxo1).
-
-a repo using it fails these rows today for one reason: its `.config/blueprint/*.just` were rendered by blueprint 0.27 (flat `ui-*`, shebang
-recipes, no `set minimum-version`). This fixture is what a fresh `blueprint gate render` writes for that layout; if it passes, every
-finding on such a consumer that comes from an old render is the consumer's to re-render, not the row's to fix.
-"""
-
 from __future__ import annotations
 
 import shutil

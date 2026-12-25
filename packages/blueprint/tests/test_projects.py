@@ -1,5 +1,3 @@
-"""Projects (ADR 0036): a folder with its own manifest is the unit config and logs are scoped by, found by manifest, workspaces included."""
-
 from __future__ import annotations
 
 import json

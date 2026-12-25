@@ -1,5 +1,3 @@
-"""Consume shell control grammar without reporting patterns as programs."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field

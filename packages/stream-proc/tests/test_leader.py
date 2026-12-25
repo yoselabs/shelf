@@ -1,5 +1,3 @@
-"""``spawn_leader``: a session leader that inherits exactly the descriptors it is given and that ``stop_tree`` stops whole."""
-
 from __future__ import annotations
 
 import os

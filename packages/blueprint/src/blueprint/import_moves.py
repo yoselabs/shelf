@@ -1,19 +1,3 @@
-"""The code that still imports a module a renamed shelf package moved: each site, and the exact edit that moves it (shelf-nbmm.196).
-
-`shelf_sources.toml` `[renamed_imports]` names the old and the new module of a rename (`settings_base` -> `layered_config.env`). An
-import of exactly the old module is moved by changing that module name alone, so every other byte of the file stays:
-
-| site | edit |
-|---|---|
-| `from old import a, b` | `from new import a, b` |
-| `import old` | `import new as old` (every `old.attr` below it still resolves) |
-| `import old as x` | `import new as x` |
-
-Every other site is named but never edited, because the map does not say where it lands: a submodule (`old.sub`), a statement
-holding several modules, one split over lines, a string that names the module (a patch target, `import_module`), a file that
-does not parse. Such a site is for an agent, with the step.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -27,11 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Site:
-    """One place the old module is named: `before` and `after` as shown to a reader; `after` is None when only an agent can move it.
-
-    `span` is the (line index, start, end) of the module name inside the text, the part an edit replaces with `inserted`.
-    """
-
     line: int
     before: str
     after: str | None
@@ -48,12 +27,10 @@ _LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 
 
 def _source_lines(text: str) -> list[str]:
-    """The lines of `text` as `ast` counts them (only `\\n`, `\\r\\n` and `\\r` end one), each with its ending."""
     return _LINE.findall(text)
 
 
 def _byte_to_char(line: str, offset: int) -> int:
-    """`ast` counts a column in UTF-8 bytes; a line is indexed in characters."""
     return len(line.encode("utf-8")[:offset].decode("utf-8"))
 
 
@@ -104,12 +81,10 @@ def _string_sites(tree: ast.AST, old: str) -> list[Site]:
 
 
 def unreadable(old: str, reason: str) -> Site:
-    """The site standing for a file that is not UTF-8 and so cannot be read for imports."""
     return _unprovable(1, old, f"the file is not UTF-8 ({reason}): edit its imports by hand")
 
 
 def find(text: str, old: str, new: str) -> tuple[Site, ...]:
-    """Every site of `old` in a python file's `text`, in line order."""
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
@@ -129,7 +104,6 @@ def find(text: str, old: str, new: str) -> tuple[Site, ...]:
 
 
 def rewrite(text: str, sites: Iterable[Site]) -> str:
-    """`text` with the mechanical `sites` moved, last first so an earlier span stays where it was."""
     lines = _source_lines(text)
     for site in sorted((s for s in sites if s.span is not None), key=lambda s: s.span or (0, 0, 0), reverse=True):
         index, start, end = site.span or (0, 0, 0)

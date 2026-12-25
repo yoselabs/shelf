@@ -1,5 +1,3 @@
-"""Exchange a browser navigation token for a cookie before the existing header gate."""
-
 from __future__ import annotations
 
 import secrets
@@ -14,8 +12,6 @@ if TYPE_CHECKING:
 
 
 class BrowserTokenGate:
-    """Root ``?t=`` navigation becomes an HttpOnly, SameSite=strict session cookie."""
-
     def __init__(self, app: ASGIApp, token: str, *, header: str = "X-Local-Token", cookie: str = "local_session") -> None:
         self._app = cast("ASGIApp", StaticTokenGate(app, token, header=header))
         self._token = token.encode()

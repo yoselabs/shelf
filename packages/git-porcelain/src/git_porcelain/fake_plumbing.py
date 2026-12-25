@@ -1,5 +1,3 @@
-"""The path-based plumbing surface over the fake's existing repository state."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -22,8 +20,6 @@ if TYPE_CHECKING:
 
 
 class FakePlumbing:
-    """Same path-taking functions as the public module, bound to one fake repository."""
-
     def __init__(self, state: RepoState) -> None:
         self.state = state
 
@@ -35,7 +31,7 @@ class FakePlumbing:
             raise NotARepo(msg)
         return found
 
-    def ls_remote(self, repo: Path, remote: str, *patterns: str, ambient: Mapping[str, str]) -> Refs:  # noqa: ARG002 - a fake has no environment
+    def ls_remote(self, repo: Path, remote: str, *patterns: str, ambient: Mapping[str, str]) -> Refs:  # noqa: ARG002
         self._checkout(repo)
         there = self.state.remote_repos.get(remote)
         if there is None:
@@ -51,7 +47,7 @@ class FakePlumbing:
         ]
         return Refs(rows, output="\n".join(f"{row.oid}\t{row.name}" for row in rows))
 
-    def branches(self, repo: Path, remote: str | None = None, *, ambient: Mapping[str, str]) -> list[Ref]:  # noqa: ARG002 - a fake has no environment
+    def branches(self, repo: Path, remote: str | None = None, *, ambient: Mapping[str, str]) -> list[Ref]:  # noqa: ARG002
         self._checkout(repo)
         prefix = "refs/heads/" if remote is None else f"refs/remotes/{remote}/"
         return [Ref(name[len(prefix) :], oid) for name, oid in sorted(self.state.refs.items()) if name.startswith(prefix)]
@@ -60,7 +56,6 @@ class FakePlumbing:
         wt = self._checkout(repo)
         target = self.symbolic_ref(repo, ref, ambient=ambient) or ref
         current = self.state.head_sha(wt) if ref == "HEAD" else self.state.refs.get(target)
-        # A zero old oid means the ref must be absent, as for update-ref.
         if current != (None if set(oid) == {"0"} else oid):
             msg = f"cannot lock ref '{ref}': incorrect old value"
             raise RefRace(msg)
@@ -69,11 +64,11 @@ class FakePlumbing:
         else:
             self.state.refs.pop(target, None)
 
-    def config_get(self, repo: Path, key: str, default: str | None = None, *, ambient: Mapping[str, str]) -> str | None:  # noqa: ARG002 - a fake has no environment
+    def config_get(self, repo: Path, key: str, default: str | None = None, *, ambient: Mapping[str, str]) -> str | None:  # noqa: ARG002
         self._checkout(repo)
         return self.state.config.get(key.lower(), default)
 
-    def config_entries(self, repo: Path, pattern: str, *, ambient: Mapping[str, str]) -> list[tuple[str, str]]:  # noqa: ARG002 - a fake has no environment
+    def config_entries(self, repo: Path, pattern: str, *, ambient: Mapping[str, str]) -> list[tuple[str, str]]:  # noqa: ARG002
         self._checkout(repo)
         try:
             matcher = re.compile(pattern)
@@ -82,7 +77,7 @@ class FakePlumbing:
             raise GitUnavailable(msg) from exc
         return [(key, value) for key, value in self.state.config.items() if matcher.search(key)]
 
-    def symbolic_ref(self, repo: Path, name: str, *, ambient: Mapping[str, str]) -> str | None:  # noqa: ARG002 - a fake has no environment
+    def symbolic_ref(self, repo: Path, name: str, *, ambient: Mapping[str, str]) -> str | None:  # noqa: ARG002
         wt = self._checkout(repo)
         target = wt.head_ref if name == "HEAD" else self.state.symbolic_refs.get(name)
         seen: set[str] = set()
@@ -94,7 +89,7 @@ class FakePlumbing:
             target = self.state.symbolic_refs[target]
         return target
 
-    def merge_ff(self, repo: Path, ref: str, *, ambient: Mapping[str, str]) -> None:  # noqa: ARG002 - a fake has no environment
+    def merge_ff(self, repo: Path, ref: str, *, ambient: Mapping[str, str]) -> None:  # noqa: ARG002
         validate_revisions(ref)
         wt = self._checkout(repo)
         target = self.state.commit_named(ref, wt)
@@ -134,7 +129,7 @@ class FakePlumbing:
                 raise GitUnavailable(rebased.tail, output=rebased.output)
         return CommandResult(ok=True, output=f"From {remote}\n * branch {branch} -> FETCH_HEAD")
 
-    def check_ignore(self, repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]) -> set[str]:  # noqa: ARG002 - a fake has no environment
+    def check_ignore(self, repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]) -> set[str]:  # noqa: ARG002
         if not paths:
             return set()
         wt = self._checkout(repo)
@@ -142,7 +137,7 @@ class FakePlumbing:
         prefix = repo.relative_to(wt.path).as_posix()
         return {p for p in paths if ignore.ignores(p if prefix == "." else f"{prefix}/{p}")}
 
-    def ls_files(self, repo: Path, *, ambient: Mapping[str, str], scope: str = "tracked") -> list[str]:  # noqa: ARG002 - a fake has no environment
+    def ls_files(self, repo: Path, *, ambient: Mapping[str, str], scope: str = "tracked") -> list[str]:  # noqa: ARG002
         wt = self._checkout(repo)
         tracked = set(wt.index)
         others = set(wt.files) - tracked

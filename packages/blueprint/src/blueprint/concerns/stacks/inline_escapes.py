@@ -1,8 +1,3 @@
-"""`stack.inline-escapes`: a silencer comment, or a construct that excuses code (`constructs`), is the record's or the owner's.
-
-Sealed, like `layout.exceptions-confirmed`: an override, a waiver or a `[plugins]` switch would be the escape it refuses.
-"""
-
 from __future__ import annotations
 
 from blueprint import approvals, escape_ledger
@@ -31,7 +26,6 @@ def judge(ctx: Context) -> Finding:
             judged = escape_ledger.judge(ctx.repo, today, ctx.listing(), ledger, history=history)
             totals.append(f"{judged.total} {what}")
             problems += judged.problems
-            # A first run has no record: the lock is the whole fix when nothing exceeds the base.
             needs_fix = needs_fix or bool(judged.grown or (judged.recorded and judged.added))
     except ValueError as exc:
         return failing(str(exc), _LOCK, FixedBy.AGENT)

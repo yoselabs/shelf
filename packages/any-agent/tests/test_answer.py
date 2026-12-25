@@ -1,5 +1,3 @@
-"""One supervised execution keeps answer validity separate from execution facts."""
-
 from __future__ import annotations
 
 import json

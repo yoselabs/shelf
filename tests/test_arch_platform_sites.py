@@ -1,14 +1,3 @@
-"""A platform fact has one named owner; everywhere else asks for the capability (docs/platform-branches.md).
-
-A module under `packages/*/src` may read the operating system only if it is a row below. A read is `sys.platform`,
-`os.name`, `os.uname()`, `sysconfig.get_platform()`, the `platform` module's system/machine family, or an
-OS-name string literal (`"darwin"`, `"linux"`, `"win32"`, `"Windows"`, `"nt"`, `"Darwin"`, `"Linux"`). Each row says
-which `fact` the module decides, which module `owner` is that fact's one owner, and why. One fact, one owner: every
-row of a fact names the same owner, and the owner is itself a row. A row whose module stops reading the OS leaves.
-A new branch on the OS fails the gate: ask the owner, or ask for the capability (is the tool on PATH), or
-list a new fact with its owner and the reason it cannot be a capability.
-"""
-
 import ast
 from collections.abc import Iterator
 from pathlib import Path
@@ -51,7 +40,6 @@ _ALLOWED: dict[str, dict[str, str]] = {
 
 
 def _reads(tree: ast.AST) -> list[int]:
-    """Line numbers of every platform read in a parsed module."""
     lines: list[int] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant):
@@ -76,7 +64,6 @@ def _reads(tree: ast.AST) -> list[int]:
 
 
 def _platform_sites(source: Source) -> Iterator[Hit]:
-    """Repo-relative module path and the line of each platform read in it."""
     for line in _reads(source.tree):
         yield source.rel, line
 

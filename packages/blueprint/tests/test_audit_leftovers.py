@@ -1,5 +1,3 @@
-"""shelf-cni5: a tracked audit baseline or narrative report under docs/blueprint/ is dead weight (ADR 0018)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

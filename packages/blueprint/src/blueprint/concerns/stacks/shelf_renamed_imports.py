@@ -1,11 +1,3 @@
-"""`stack.shelf-renamed-imports`: code that still imports a module a renamed shelf package moved (shelf-nbmm.196).
-
-Two rows share one survey (`blueprint.import_survey`):
-
-- `stack.shelf-renamed-imports`: the sites `import_moves` can move exactly; `blueprint apply` moves them in the same apply as the pin.
-- `stack.shelf-renamed-imports-by-hand`: the sites it cannot (a submodule, a string); an agent edits each, and the pin move waits.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -25,10 +17,9 @@ HAND_ROW = "stack.shelf-renamed-imports-by-hand"
 
 
 def _remembered(ctx: Context) -> list[import_survey.Found] | str:
-    """The survey, once per run; the text of why it could not be made (a manifest that does not parse) when it could not."""
     key = "renamed-imports"
     if key not in ctx.memo:
-        reads.everything()  # the survey greps the tree itself
+        reads.everything()
         listing = ctx.listing()
         manifests = [p for p in (listing.visible if listing else ()) if posixpath.basename(p) == "pyproject.toml"]
         try:
@@ -42,7 +33,6 @@ def _remembered(ctx: Context) -> list[import_survey.Found] | str:
 
 
 def _move_renamed_imports(ctx: Context) -> Fix | None:
-    """Each import of a module a renamed shelf package moved names the new module: the module name changes, nothing else of the file."""
     found = edits(ctx)
     return Fix(edits=found) if found else None
 
@@ -54,7 +44,6 @@ def _move_renamed_imports(ctx: Context) -> Fix | None:
     fix=_move_renamed_imports,
 )
 def moved_imports(ctx: Context) -> Finding:
-    """Every import of exactly the old module moves to the new one (`apply` does it); the rest is the by-hand row."""
     found = _remembered(ctx)
     if isinstance(found, str):
         return not_checked(found)
@@ -73,7 +62,6 @@ def moved_imports(ctx: Context) -> Finding:
     layer="stack",
 )
 def moved_imports_by_hand(ctx: Context) -> Finding:
-    """Name each site `apply` cannot move exactly, with the step; the shelf pin move refuses until none is left."""
     found = _remembered(ctx)
     if isinstance(found, str):
         return not_checked(found)
@@ -86,7 +74,6 @@ def moved_imports_by_hand(ctx: Context) -> Finding:
 
 
 def edits(ctx: Context) -> dict[str, Callable[[str], str]]:
-    """File -> the rewrite of its mechanical sites, for `apply`'s row fix."""
     found = _remembered(ctx)
     return {
         f.file: (lambda text, old=f.old, new=f.new: import_moves.rewrite(text, import_moves.find(text, old, new)))

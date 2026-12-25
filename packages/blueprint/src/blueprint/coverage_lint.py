@@ -1,11 +1,3 @@
-"""The lint the gate runs, over the files a fix newly put inside a linter's reach (shelf-nbmm.185).
-
-A fix that widens coverage (`hidden_files_fix`) turns code nobody linted into code the gate lints, so `just check` can go red on the
-first run after it. Apply asks the tool once, over those paths only, offline and within a bounded time, and tells one of three things:
-clean, red (a card: how many, the safe autofix, a dated waiver instead), or not checked (the tool could not run: the install fix).
-It never installs anything and never says clean when the tool did not run.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,26 +18,20 @@ if TYPE_CHECKING:
 
     from blueprint.tools import Covered
 
-LIMIT = 120  # seconds one tool may take over the newly covered paths
-_DIAGNOSTIC = re.compile(r"^::(?:error|warning) .*?\bfile=(?P<file>[^,:]+)")  # the github reporter of both tools; an info is no failure
+LIMIT = 120
+_DIAGNOSTIC = re.compile(r"^::(?:error|warning) .*?\bfile=(?P<file>[^,:]+)")
 _SHOWN = 4
-_NOTE = 120  # characters of the tool's own words shown when it could not run
+_NOTE = 120
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """`kind`: clean, red or not-checked; `text`: what apply prints; `note`: the clause for the closing line (empty when clean)."""
-
     kind: str
     text: str
     note: str = ""
 
 
 def _argv(tool: str, where: Path, folder: str, paths: tuple[str, ...], config: tuple[str, ...] = ()) -> tuple[list[str], str, str, str]:
-    """`(check command, safe autofix, setup that makes the tool runnable, program)` for `tool` over `paths` run in `where`.
-
-    The autofix also names the tool's `config` files: the folder's config is a file Biome lints and formats too, and the fix may have
-    rewritten it (fda: `biome check --write dev tests` left `biome.jsonc` red)."""
     quoted = " ".join(shlex.quote(p) for p in (*paths, *config))
     if tool == biome_tool.TOOL.id:
         runner = node_gate.RUN.split()
@@ -70,13 +56,11 @@ def _waive_paths(covered: Covered, today: date) -> owner_card.Option:
 
 
 def context(repo: Path, env: Mapping[str, str]) -> Context:
-    """The process runner a check reads through, for `repo` with `env`."""
     state = load_state(repo)
     return Context(repo=repo, profile=detect(repo, state), settings=state.settings, env=dict(env))
 
 
 def check(ctx: Context, covered: tuple[Covered, ...], today: date) -> Outcome:
-    """Run each tool over its newly covered paths; the worst outcome wins (red over not-checked over clean)."""
     outcomes = [_lint_one(ctx, c, today) for c in covered]
     for kind in ("red", "not-checked"):
         hit = [o for o in outcomes if o.kind == kind]

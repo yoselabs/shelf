@@ -1,5 +1,3 @@
-"""Recipes: files `blueprint init` writes for a repo to copy and own (ADR 0004)."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -35,7 +33,6 @@ def test_every_recipe_file_exists_and_is_the_target_of_one_stack() -> None:
 
 
 def _run(recipe: str, args: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
-    # Loaded from its file, the way a repo runs its copy; in-process, so coverage sees it.
     spec = importlib.util.spec_from_file_location(recipe.replace("-", "_"), RECIPES / RECIPE_FILES[recipe])
     assert spec is not None
     assert spec.loader is not None
@@ -169,7 +166,6 @@ networks:
 
 
 def _conftest_binary() -> str | None:
-    """The real conftest, not the mise shim: a shim run from a temp repo finds no mise.toml and refuses to pick a version."""
     if mise := shutil.which("mise"):
         found = subprocess.run([mise, "which", "conftest"], cwd=Path(__file__).parent, capture_output=True, text=True, check=False)
         if found.returncode == 0 and found.stdout.strip():
@@ -178,7 +174,6 @@ def _conftest_binary() -> str | None:
 
 
 def _conftest(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    # Pinned in the shelf's mise.toml; a missing conftest is a failure, never a skipped test.
     binary = _conftest_binary()
     assert binary, "conftest is not installed: run `just tools`"
     return subprocess.run([binary, *args], cwd=cwd, capture_output=True, text=True, check=False)
@@ -287,8 +282,6 @@ def test_the_old_command_line_still_reads_a_top_level_exempt_block(repo: Repo) -
     assert "compose.privileged" in out.stdout
 
 
-# 2026-10-12: a hook that cannot fail tells nothing. `bd dolt push` (now `bd sync`) failed over HTTPS on an SSH-only box and
-# the pre-push hook still printed Passed.
 def _dolt_push_entry() -> str:
     text = (RECIPES / RECIPE_FILES["hooks"]).read_text()
     block = text[text.index("id: bd-sync-push") :]
@@ -319,10 +312,6 @@ def test_a_dolt_push_may_be_skipped_only_by_saying_so(repo: Repo) -> None:
 
 def test_a_good_dolt_push_passes(repo: Repo) -> None:
     assert _run_hook(repo, 0, {}).returncode == 0
-
-
-# shelf-3xm, shelf-dof (incident 2026-10-20): four gates at once on one box took 11-14 min each, and a push re-ran
-# the gate on the tree that had just passed it.
 
 
 def _sync_script(hook_id: str) -> str:

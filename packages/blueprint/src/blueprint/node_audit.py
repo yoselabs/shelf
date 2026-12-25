@@ -29,14 +29,13 @@ from blueprint.model import as_tables
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-EXCEPTIONS = ".config/dep-audit/node.toml"  # the consumer's own list, relative to --repo; python's is exceptions.toml beside it
+EXCEPTIONS = ".config/dep-audit/node.toml"
 LEVELS = ("info", "low", "moderate", "high", "critical")
 DEFAULT_LEVEL = "moderate"
-TIMEOUT = 120.0  # seconds: one HTTP request to the registry; a dead network must not hang a push
+TIMEOUT = 120.0
 
 
 def advisories(report: dict[str, object], level: str) -> dict[tuple[str, str], set[str]]:
-    """{(package, version): GHSA ids} of what `pnpm audit --json` reports at `level` or above (an unknown severity is never skipped)."""
     floor = LEVELS.index(level)
     found: dict[tuple[str, str], set[str]] = {}
     raw = report.get("advisories")
@@ -51,14 +50,13 @@ def advisories(report: dict[str, object], level: str) -> dict[tuple[str, str], s
 
 
 def audit(folder: Path) -> dict[str, object] | Offline:
-    """pnpm's JSON report for the lockfile in `folder`; `Offline` when the registry was not asked; FileNotFoundError without pnpm."""
     try:
         done = subprocess.run(["pnpm", "audit", "--json"], cwd=folder, capture_output=True, text=True, check=False, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return Offline("pnpm audit timed out")
     try:
         report = json.loads(done.stdout)
-    except json.JSONDecodeError:  # exit 1 with a message on stderr and nothing on stdout: ERR_PNPM_AUDIT_BAD_RESPONSE
+    except json.JSONDecodeError:
         return Offline("pnpm audit printed no report")
     return report if isinstance(report, dict) and "advisories" in report else Offline("pnpm audit printed no report")
 

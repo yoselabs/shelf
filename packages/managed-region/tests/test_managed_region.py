@@ -1,5 +1,3 @@
-"""managed_region — marker-agnostic idempotent managed block."""
-
 from __future__ import annotations
 
 import pytest
@@ -45,20 +43,16 @@ def test_empty_body_yields_bare_region() -> None:
 
 
 def test_embedded_marker_neutralized_via_escape() -> None:
-    # A realistic escape breaks the marker INTERNALLY so the raw substring no longer
-    # appears (mirrors a2kay inserting "(escaped)" inside its HTML-comment sentinels).
     def escape(content: str) -> str:
         return content.replace(S, "<<S_>>").replace(E, "<<E_>>")
 
     body = "prose\n"
     poison = f"real\n{E}\ninjected\n{S}\nmore"
     out = replace_region(body, poison, start_marker=S, end_marker=E, escape=escape)
-    # Exactly one real pair — the embedded markers were neutralized (raw S/E gone from content).
     assert out.count(S) == 1
     assert out.count(E) == 1
     assert "<<S_>>" in out and "<<E_>>" in out
 
-    # Idempotent even with poison: re-running yields identical output.
     again = replace_region(out, poison, start_marker=S, end_marker=E, escape=escape)
     assert again == out
 

@@ -1,5 +1,3 @@
-"""`python -m gate_runner steps`: the gate's steps at once, each into its own log, then one timing line and the log of every failure."""
-
 from __future__ import annotations
 
 import os
@@ -17,7 +15,6 @@ from gate_runner.steps import INTERNAL, _run_threads, run_steps
 if TYPE_CHECKING:
     from pathlib import Path
 
-# A stand-in for `just`: `fake NAME` behaves as the step NAME says.
 FAKE = textwrap.dedent(
     """\
     #!/bin/sh
@@ -60,8 +57,6 @@ def test_every_step_passing_makes_a_pass_and_one_timing_line(fake: str) -> None:
 
 
 def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
-    # Each step waits for the other's marker (up to 10 s), so they pass only if both run at the same time. A wall-clock bound
-    # failed on a loaded machine (2.0 s against a 1.8 s limit, 2026-11-20) while the steps were in fact parallel.
     done = _steps(fake, "one", "two", MEET=str(tmp_path))
     assert done.returncode == 0
 
@@ -73,7 +68,7 @@ def test_a_failing_step_fails_the_gate_and_prints_its_log_and_marks_it(fake: str
     assert re.search(r"--- fail ✗ \d+s\nboom: the reason\nlog: \S+gate-logs/[\w-]+/fail\.log", done.stderr)
     assert re.search(r"^FAIL fail \d+s", done.stderr, re.MULTILINE)
     assert "gate FAIL fail |" in done.stderr
-    assert "ok output" not in done.stderr  # a passing step's output stays in its log
+    assert "ok output" not in done.stderr
 
 
 @pytest.mark.slow(budget=60, reason="starts a real gate CLI and a deliberately slow child step: 27 s under load")
@@ -98,11 +93,10 @@ def test_a_skipped_line_is_repeated_on_the_terminal(fake: str) -> None:
 def test_a_notice_reaches_the_terminal_and_stays_out_of_the_log(fake: str) -> None:
     done = _steps(fake, "wait", "fail")
     assert "gate-lock: waiting for a slot" in done.stderr
-    assert "quiet log line" not in done.stderr  # only failed steps print their log, and `wait` passed
+    assert "quiet log line" not in done.stderr
 
 
 def test_a_step_is_told_where_the_terminal_is(fake: str) -> None:
-    # the descriptor number is the caller's business; what a step needs is that the variable names an open one
     done = _steps(fake, "wait")
     assert done.returncode == 0
     assert "waiting for a slot" in done.stderr
@@ -129,7 +123,7 @@ def test_a_failure_is_shown_while_the_other_steps_are_still_running(fake: str) -
         for line in proc.stderr:
             seen.append(line)
             if line.startswith("--- fail"):
-                assert proc.poll() is None  # `slow` has two seconds left: the failure did not wait for it
+                assert proc.poll() is None
                 break
         rest = proc.stderr.read()
         assert proc.wait() == 1
@@ -188,13 +182,13 @@ def test_sigterm_stops_every_steps_tree(fake: str, tmp_path: Path) -> None:
     os.mkfifo(fifo)
     cmd = [sys.executable, "-m", "gate_runner", "steps", "--runner", fake, "pidhang"]
     proc = subprocess.Popen(cmd, stderr=subprocess.PIPE, env={**os.environ, "MEET": str(tmp_path)})
-    with fifo.open() as started:  # blocks until the step wrote its pid: it is running
+    with fifo.open() as started:
         pid = int(started.read())
     proc.send_signal(signal.SIGTERM)
     proc.wait(timeout=30)
     assert proc.stderr is not None
     proc.stderr.close()
-    with pytest.raises(ProcessLookupError):  # the gate waited for the stop: nothing is left behind
+    with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 
 
@@ -270,7 +264,7 @@ def test_a_label_is_one_step_equals_one_label() -> None:
 
 
 def test_a_step_is_told_its_gates_descriptor_and_its_identity_whatever_the_outer_environment_said(fake: str) -> None:
-    done = _steps(fake, "env", GATE_NOTICE_FD="99", GATE_NOTICE_ID="1:2")  # a stale pair from an enclosing gate
+    done = _steps(fake, "env", GATE_NOTICE_FD="99", GATE_NOTICE_ID="1:2")
     told = re.search(r"fd=(\d+) id=(\d+:\d+)", done.stderr)
     assert told is not None, done.stderr
     assert told.group(1) != "99"

@@ -1,5 +1,3 @@
-"""A tiny worker for the suite: `_worker.py MODE [args]`. It says `ready` when its signal handling is set."""
-
 import os
 import signal
 import sys
@@ -17,7 +15,7 @@ if mode == "env":
         "extra", os.environ.get("EXTRA"), "leak", os.environ.get("CLAUDE_CODE_TEST_LEAK"), "passed", os.environ.get("PASSED_ON"), flush=True
     )
 print("ready", flush=True)
-deadline = time.monotonic() + 120  # a test that dies without its teardown leaves nothing behind for long
+deadline = time.monotonic() + 120
 while time.monotonic() < deadline:
     if mode == "chatty":
         print("tick" * 20, flush=True)

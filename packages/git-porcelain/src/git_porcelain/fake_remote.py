@@ -1,5 +1,3 @@
-"""In-memory explicit remote refs, leases and scoped fetches."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -26,7 +24,6 @@ def _source(state: RepoState, remote: str) -> tuple[str, RepoState]:
 
 
 def _rewrite(state: RepoState, url: str, suffix: str) -> str | None:
-    """``url`` with the longest matching ``url.<base>.<suffix>`` prefix replaced by ``<base>``; None when none matches."""
     matches = [
         (value, key[4 : -len(suffix) - 1])
         for key, value in state.config.items()
@@ -39,8 +36,6 @@ def _rewrite(state: RepoState, url: str, suffix: str) -> str | None:
 
 
 def remote_push_urls(state: RepoState, remote: str) -> tuple[str, ...]:
-    """As ``remote get-url --all --push``: every ``pushurl`` (each with ``insteadOf``) when one is set, else every
-    ``url`` (each with ``pushInsteadOf``, else ``insteadOf``)."""
     urls = _configured_urls(state, remote)
     key = f"remote.{remote}.pushurl"
     if key in state.config:
@@ -49,7 +44,6 @@ def remote_push_urls(state: RepoState, remote: str) -> tuple[str, ...]:
 
 
 def remote_urls(state: RepoState, remote: str) -> tuple[str, ...]:
-    """As ``remote get-url --all``: every ``url``, each with ``insteadOf``."""
     return tuple(_rewrite(state, url, "insteadof") or url for url in _configured_urls(state, remote))
 
 
@@ -278,7 +272,6 @@ def push_refspecs(
     hook_env: Mapping[str, str] | None,
     options: Sequence[str] = (),
 ) -> PushResult:
-    """Push explicit refs; deletion-only success carries an empty sha."""
     validate_remote(remote)
     refusal = fake_flow.hook_refusal(state, hook_env or {})
     if refusal:

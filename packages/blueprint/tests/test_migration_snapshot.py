@@ -1,5 +1,3 @@
-"""Manifest snapshots refuse filesystem substitutions before consuming bytes."""
-
 from __future__ import annotations
 
 import os

@@ -19,9 +19,9 @@ from typing import Protocol, cast
 ROOT = Path(__file__).resolve().parents[2]
 FLOORS = ROOT / "packages" / "blueprint" / "src" / "blueprint" / "tool_versions.toml"
 REPORT = ROOT / ".cache" / "stale-pins.md"
-MAJOR_BEHIND = 99  # a newer major counts as far behind, whatever the minors say
+MAJOR_BEHIND = 99
 sys.path.insert(0, str(ROOT / "tools" / "version_watch"))
-import version_watch as watch  # type: ignore[import-not-found]  # noqa: E402  # reuse its PyPI parsing and version ordering
+import version_watch as watch  # type: ignore[import-not-found]  # noqa: E402
 
 
 class Fetcher(Protocol):
@@ -38,8 +38,7 @@ class Row:
 
 
 def minors_behind(pinned: str, latest: str) -> int:
-    """Minor releases between the two; a newer major is `MAJOR_BEHIND`; never negative."""
-    (p_major, p_minor), (l_major, l_minor) = (watch._key(v)[:2] for v in (pinned, latest))  # noqa: SLF001  # reuse the one version ordering
+    (p_major, p_minor), (l_major, l_minor) = (watch._key(v)[:2] for v in (pinned, latest))  # noqa: SLF001
     if l_major > p_major:
         return MAJOR_BEHIND
     return max(0, l_minor - p_minor) if l_major == p_major else 0

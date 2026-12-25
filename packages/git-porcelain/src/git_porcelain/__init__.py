@@ -1,20 +1,3 @@
-"""git-porcelain — a pure, fail-loud git surface over the git binary.
-
-One place to shell out to git. Every function takes a repo path (and git args) and
-returns git data: repo state, porcelain status, ahead/behind, index-stage blobs, and —
-for a program that owns a repo — exact-path commits, history reads, push/fetch and merge. It
-knows nothing about any host's domain model — a caller maps that git data onto its own
-concerns.
-
-We shell to the real git binary rather than adopt a library (pygit2/dulwich bypass the
-user's credential helper + SSH agent; GitPython is a maintenance-mode subprocess wrapper
-that hangs on credential-helper repos). The binary is the reference implementation the
-user already configured; the only hardening is `GIT_TERMINAL_PROMPT=0` (fail loud instead
-of hanging on a credential prompt) and `GIT_SSH_COMMAND=BatchMode` — the git-fidelity
-contract, deliberately kept here. Failures raise :class:`GitError`; a host translates it
-into its own error type at the seam.
-"""
-
 from __future__ import annotations
 
 from git_porcelain.api import (

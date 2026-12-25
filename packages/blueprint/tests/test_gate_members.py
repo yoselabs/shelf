@@ -1,9 +1,3 @@
-"""The rendered per-package steps take the workspace's members, not every folder under `packages/`.
-
-A package deleted by a merge leaves its ignored files behind (`src/<module>/__pycache__`), and the next `deps-all` in that checkout ran
-deptry on the folder and crashed for want of a `[project]` section (2026-12-23).
-"""
-
 from __future__ import annotations
 
 import os
@@ -17,7 +11,6 @@ from blueprint import render
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-# `uv lock --check` passes; `uv run CMD` runs CMD from this PATH, where `deptry` records the folder it judged.
 _STUBS = {
     "uv": '#!/bin/sh\n[ "$1" = run ] || exit 0\nshift\nexec "$@"\n',
     "deptry": '#!/bin/sh\nbasename "$PWD" >> "$JUDGED"\n[ -f pyproject.toml ]\n',

@@ -1,5 +1,3 @@
-"""json-match, stated as Gherkin: the steps here read and compare a value held by the scenario."""
-
 from __future__ import annotations
 
 import json

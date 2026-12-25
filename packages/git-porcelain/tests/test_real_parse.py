@@ -1,5 +1,3 @@
-"""Worktree porcelain records must be complete and preserve literal paths."""
-
 from __future__ import annotations
 
 import signal

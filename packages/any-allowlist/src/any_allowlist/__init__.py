@@ -1,11 +1,3 @@
-"""any-allowlist: who may queue work, refused by default, read from a branch tip through git.
-
-An allowlist an asker can edit in the same request is not an allowlist. `Allowlist` reads its file from a git ref of the
-repository (the default branch's tip), never from a working tree or from the branch under review, and answers `Allowed` or
-`Refused` with a closed `Why`. Anything short of a clear yes is a `Refused`: no file, unreadable file, unknown version, empty list.
-Every `check` reads the tip again, so a gate at intake and another at start each see the list as it is then.
-"""
-
 from __future__ import annotations
 
 import json
@@ -13,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from git_porcelain import Repo  # noqa: TC002 - the repository port is this package's declared dependency, named in the public field type
+from git_porcelain import Repo  # noqa: TC002
 
 __all__ = ["Admission", "Allowed", "Allowlist", "Refused", "Why"]
 
@@ -21,13 +13,11 @@ SUPPORTED_VERSION: Final = 1
 
 
 class Why(StrEnum):
-    """Why an actor was refused. The first four mean the list itself cannot be trusted, so nobody is allowed."""
-
-    NO_LIST = "no_list"  # the ref or the file is not there
-    UNREADABLE = "unreadable"  # not UTF-8, not JSON, or not the expected shape
+    NO_LIST = "no_list"
+    UNREADABLE = "unreadable"
     UNSUPPORTED_VERSION = "unsupported_version"
     EMPTY_LIST = "empty_list"
-    NOT_LISTED = "not_listed"  # a good list that does not name this actor
+    NOT_LISTED = "not_listed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +29,7 @@ class Allowed:
 class Refused:
     actor: str
     why: Why
-    detail: str  # for a person to read: where the list was looked for, what was wrong
+    detail: str
 
 
 type Admission = Allowed | Refused
@@ -47,13 +37,6 @@ type Admission = Allowed | Refused
 
 @dataclass(frozen=True, slots=True)
 class Allowlist:
-    """The file `path` at git ref `ref` of `repo`: `{"version": 1, "users": {"allowed": ["login", ...]}}`.
-
-    `ref` names the default branch's tip, such as ``origin/main`` after a fetch; the caller owns resolving which branch is the
-    default and keeping that ref fresh. A git failure (`GitUnavailable`) is raised, never read as a verdict: a caller that
-    catches it must refuse. Logins match case-insensitively, as GitHub's do.
-    """
-
     repo: Repo
     ref: str
     path: str

@@ -1,5 +1,3 @@
-"""parse: quote-aware splitting, shell -c unwrapping, and the bypass corpus."""
-
 from __future__ import annotations
 
 import pytest
@@ -92,7 +90,6 @@ def test_heredoc_dash_strips_tabs_and_unterminated_runs_to_end() -> None:
     assert argvs("cat <<X\npkill x") == [("cat",)]
 
 
-# The bypass corpus: every spelling that once hid a command from a regex guard.
 @pytest.mark.parametrize(
     ("text", "expected"),
     [

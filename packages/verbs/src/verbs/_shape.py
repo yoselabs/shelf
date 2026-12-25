@@ -1,5 +1,3 @@
-"""Shaping a registered tool for one surface: drop a parameter so it is refused when sent."""
-
 from __future__ import annotations
 
 import copy
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 
 
 def without(fn: Callable[..., object], names: tuple[str, ...], *, what: str) -> Callable[..., object]:
-    """`fn` as a function that does not take `names` (each needs a default, since the call can no longer send it)."""
     sig = inspect.signature(fn)
     for name in names:
         param = sig.parameters.get(name)
@@ -31,12 +28,11 @@ def without(fn: Callable[..., object], names: tuple[str, ...], *, what: str) -> 
         return await invoke(fn, kwargs)
 
     kept = [p for n, p in sig.parameters.items() if n not in names]
-    setattr(_without, "__signature__", sig.replace(parameters=kept))  # noqa: B010 - PEP 362's introspection target
+    setattr(_without, "__signature__", sig.replace(parameters=kept))  # noqa: B010
     return _without
 
 
 def only_names(fn: Callable[..., object], surface: str) -> tuple[str, ...]:
-    """The parameters of `fn` marked `verbs.Only(...)` for surfaces other than `surface`."""
     try:
         hints = typing.get_type_hints(fn, include_extras=True)
     except (NameError, TypeError):
@@ -49,11 +45,6 @@ def only_names(fn: Callable[..., object], surface: str) -> tuple[str, ...]:
 
 
 def drop_params(tool: Tool, *names: str) -> Tool:
-    """`tool` without the parameters `names`: gone from its schema, and refused as an unknown argument when a call sends one.
-
-    The tool is rebuilt from its function with a signature that lacks them, so the refusal does not rest on the schema alone.
-    Only a parameter with a default can go: the function still runs without it.
-    """
     from fastmcp.tools import FunctionTool  # noqa: PLC0415
 
     if not isinstance(tool, FunctionTool):
@@ -69,7 +60,6 @@ def drop_params(tool: Tool, *names: str) -> Tool:
         meta=tool.meta,
         output_schema=None,
     )
-    # The schema is the tool's own, minus the names: a lean tool stays lean, a full one stays full.
     schema = copy.deepcopy(tool.parameters)
     for name in names:
         schema.get("properties", {}).pop(name, None)

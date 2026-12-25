@@ -1,5 +1,3 @@
-"""The load-bearing invariant: the package imports no host app."""
-
 from __future__ import annotations
 
 import ast

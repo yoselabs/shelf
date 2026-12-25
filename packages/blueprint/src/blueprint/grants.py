@@ -1,9 +1,3 @@
-"""Every switch in a repo's config that loosens a gate, and whether it carries the owner's yes (ADR 0042).
-
-An agent can edit any of these files, so none of them may grant by itself: a waiver, a disagreement override, a `[plugins]` switch
-turning a concern off, a `.config/hidden-files/allow.toml` entry and an `[[approval]]`.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -48,7 +42,6 @@ def _allow_entries(repo: Path, today: date) -> list[str]:
 
 
 def unsigned(repo: Path, today: date) -> list[str]:
-    """One line per grant that lacks the owner's yes; a file that cannot be read is one too."""
     state = load_state(repo, today)
     out = _exceptions(state, today)
     try:

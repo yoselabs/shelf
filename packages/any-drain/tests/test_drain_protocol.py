@@ -1,5 +1,3 @@
-"""Drain, crash and restart over a real file database. A crash is an entry whose owner no longer exists; a restart is a new connection."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -21,8 +19,6 @@ if TYPE_CHECKING:
 
 @dataclass
 class World:
-    """What the test's world says: owners alive, and what happened to each action key."""
-
     alive: set[str]
     happened: dict[str, Observed]
     asked: list[str]
@@ -87,7 +83,7 @@ def test_a_crashed_owners_entry_is_reconciled_by_the_restarted_process(connectio
     before_crash.record("claim", "claim", "dead-1", {"task": "t"})
     world.happened = {"push": Observed.HAPPENED, "claim": Observed.ABSENT}
 
-    restarted = Outbox(connections(), "action")  # a fresh process, a fresh connection
+    restarted = Outbox(connections(), "action")
     seen_in_transaction: list[bool] = []
 
     def ask(entry: Entry) -> Observed:
@@ -120,7 +116,7 @@ def test_an_owner_that_cannot_be_observed_is_never_treated_as_gone(drain: Drain,
     found = replace(drain, observe=lambda _owner: Seen.UNKNOWN).drain()
     assert found.conclusion is Conclusion.UNAVAILABLE and gate.boundary().phase is Phase.DRAINING
     entry = outbox.get("a")
-    assert entry is not None and entry.state is State.PENDING  # nothing was reconciled
+    assert entry is not None and entry.state is State.PENDING
 
 
 def test_a_competing_reconciler_leaves_the_entry_unresolved_and_asks_nothing(drain: Drain, outbox: Outbox, world: World) -> None:
@@ -128,7 +124,7 @@ def test_a_competing_reconciler_leaves_the_entry_unresolved_and_asks_nothing(dra
     raced: list[Entry] = []
 
     def observe(owner: str) -> Seen:
-        if not raced:  # another reconciler adopts between our snapshot and our own adoption
+        if not raced:
             stale = outbox.get("a")
             assert stale is not None
             raced.append(stale)
@@ -156,7 +152,7 @@ def test_an_interrupted_wait_leaves_the_fence_and_a_restart_joins_the_same_reque
         Drain(Gate(first), first, "r1", world.observe, world.world, wait=interrupted).drain()
     assert Gate(first).boundary() == Boundary(1, Phase.DRAINING)
 
-    world.alive.clear()  # the agent died while nobody was waiting; the world says it never happened
+    world.alive.clear()
     second = Outbox(connections(), "action")
     world.happened["a"] = Observed.ABSENT
     resumed = Drain(Gate(second), second, "r2", world.observe, world.world, wait=lambda _s: None).drain()
@@ -169,7 +165,7 @@ def test_restart_finishes_a_draining_boundary_and_only_a_later_call_reopens(drai
     assert isinstance(finished, Result) and finished.conclusion is Conclusion.COMPLETE
     assert gate.boundary() == Boundary(1, Phase.COMPLETE)
     assert drain.restart() == Boundary(2, Phase.OPEN)
-    assert drain.restart() == Boundary(2, Phase.OPEN)  # already open: nothing changes
+    assert drain.restart() == Boundary(2, Phase.OPEN)
     with pytest.raises(GateClosedError):
         outbox.record("old", "claim", "scheduler", {}, admit=gate.admit_at(0))
     outbox.record("new", "claim", "scheduler", {}, admit=gate.admit_at(2))
@@ -178,7 +174,7 @@ def test_restart_finishes_a_draining_boundary_and_only_a_later_call_reopens(drai
 def test_restart_rechecks_idle_and_refuses_an_unknown_owner(drain: Drain, gate: Gate, outbox: Outbox) -> None:
     gate.request()
     assert drain.drain().conclusion is Conclusion.COMPLETE
-    entry = outbox.record("late", "claim", "ghost", {})  # work appeared behind a completed boundary
+    entry = outbox.record("late", "claim", "ghost", {})
     result = replace(drain, observe=lambda _owner: Seen.UNKNOWN).restart()
     assert isinstance(result, Result) and result.conclusion is Conclusion.UNAVAILABLE
     assert gate.boundary().phase is Phase.COMPLETE and entry.state is State.PENDING
@@ -188,7 +184,7 @@ def test_a_boundary_that_moves_during_the_scan_is_refused_not_completed(drain: D
     moved: list[Boundary | None] = []
 
     def owners() -> tuple[Worker, ...]:
-        if not moved:  # another process completes and reopens this boundary mid-scan
+        if not moved:
             assert gate.complete(1)
             moved.append(gate.reopen(Boundary(1, Phase.COMPLETE)))
         return ()

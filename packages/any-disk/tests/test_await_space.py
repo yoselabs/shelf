@@ -1,5 +1,3 @@
-"""await_space and await_space_async: three zones, driven by a scripted disk and a recording sleep."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -16,8 +14,6 @@ WAIT, STOP = 50.0, 40.0
 
 
 class Disk:
-    """A scripted disk: each read returns the next free-GiB value (the last repeats); records every sleep."""
-
     def __init__(self, *free_gb: float) -> None:
         self.script = list(free_gb)
         self.reads = 0
@@ -36,7 +32,6 @@ class Disk:
         self.slept.append(seconds)
 
 
-# name, script of free GiB, result, polls slept, free values reported to on_wait
 CASES = [
     ("room at once", [80], True, 0, []),
     ("exactly the wait level is room", [50], True, 0, []),

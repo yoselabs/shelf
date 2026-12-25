@@ -1,5 +1,3 @@
-"""The functions a named test executes: per call, repository code only, fixtures working."""
-
 from pathlib import Path
 
 import pytest

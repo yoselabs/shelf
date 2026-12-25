@@ -1,26 +1,3 @@
-"""Test units for a repo that is not a uv workspace: what each unit's tests reach, and the key it passed under.
-
-A workspace is planned by gate-runner-python (`packages/*`). A repo with one package and many test folders declares its units in
-`pyproject.toml`; the plan is then `path<TAB>key` per unit path, the same shape, so gate-runner skips a unit whose key already passed.
-
-    [tool.blueprint.test]
-    coverage = "coverage"          # or "pytest-cov"; absent: no coverage measured, no floor
-    floor = 90                     # whole-repo percent; combined from every unit's cached data, so a skipped unit still counts
-
-    [tool.blueprint.test.units.ui]
-    paths = ["tests/ui"]           # a path, or a glob (`tests/test_*.py`): every match, sorted
-    reads = ["src/app/ui/**"]      # files the tests read that no import names (JS run under node, fixtures, templates)
-
-    [tool.blueprint.test.units.root]
-    rest = true                    # every test file and folder under the test roots no other unit claims: a new file joins it
-
-A unit's key hashes: every file under its paths, every first-party module its Python files import (transitively, found by reading
-the imports), the `conftest.py` of each folder above its paths, the files its `reads` globs match, `uv.lock`, and the parts of
-`pyproject.toml` a test run can see. A change to shared code therefore changes the key of every unit that reaches it. It fails closed
-where the reading is blind: a file beside reached code (a template, SQL, JS) changes the key, and a module imported by a computed name
-(`importlib.import_module(name)`) widens it to its whole package. A data file in another folder is the one gap: name it in `reads`.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -43,7 +20,7 @@ if TYPE_CHECKING:
 COVERAGE_MODES = ("coverage", "pytest-cov")
 _SOURCE_ROOTS = ("", "src")
 _SKIP_PARTS = frozenset({"__pycache__", ".venv", "node_modules", ".git", ".claude"})
-_NOT_INPUTS = frozenset({".py", ".pyc", ".pyo", ".DS_Store", ".swp"})  # beside reached code, but never an input to it
+_NOT_INPUTS = frozenset({".py", ".pyc", ".pyo", ".DS_Store", ".swp"})
 
 
 @dataclass(frozen=True)
@@ -68,7 +45,6 @@ class Config:
         return [*self.pytest_args, *(["-m", self.marks] if self.marks else [])]
 
     def every_mark(self) -> list[str]:
-        """The configured pytest arguments without the mark expression: the release run runs every mark."""
         return list(self.pytest_args)
 
     def unit_of(self, path: str) -> Unit | None:
@@ -76,13 +52,11 @@ class Config:
 
 
 def load(repo: Path) -> Config | None:
-    """The declared units or their validation problems; None when the repo declares none."""
     config = read_config(repo)
     return config if config.units or config.problems else None
 
 
 def read_config(repo: Path) -> Config:
-    """Test settings, including repos with no declared units; invalid unit paths remain visible as problems."""
     manifest = repo / "pyproject.toml"
     try:
         data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
@@ -108,7 +82,6 @@ def _has_glob(path: str) -> bool:
 
 
 def _glob_paths(repo: Path, name: str, paths: list[str], problems: list[str]) -> list[str]:
-    """`paths` with each glob replaced by what it matches (repo-relative, sorted when any glob was used); no match is a problem."""
     out: list[str] = []
     for path in paths:
         if not _has_glob(path):
@@ -129,7 +102,6 @@ def _is_test_file(path: Path) -> bool:
 
 
 def _unclaimed(repo: Path, roots: tuple[str, ...], claimed: set[str]) -> list[str]:
-    """The test files and folders under `roots` that `claimed` does not name or contain (a folder whole, unless a unit names part)."""
     found: set[str] = set()
 
     def walk(directory: Path) -> None:
@@ -141,7 +113,7 @@ def _unclaimed(repo: Path, roots: tuple[str, ...], claimed: set[str]) -> list[st
                 if _is_test_file(child):
                     found.add(rel)
             elif any(c.startswith(rel + "/") for c in claimed):
-                walk(child)  # a unit names something inside: the rest of it is still unclaimed
+                walk(child)
             elif any(_is_test_file(f) and not _SKIP_PARTS & set(f.relative_to(repo).parts) for f in sorted(child.rglob("*.py"))):
                 found.add(rel)
 
@@ -152,11 +124,6 @@ def _unclaimed(repo: Path, roots: tuple[str, ...], claimed: set[str]) -> list[st
 
 
 def _declared_units(repo: Path, declared: dict[str, UnitConfig], roots: tuple[str, ...]) -> tuple[list[Unit], list[str]]:
-    """The units `[tool.blueprint.test.units]` declares, globs expanded to concrete paths, and the problems found.
-
-    A unit with `rest = true` also owns every test file and folder under the test roots that no other unit claims, so a new test file is
-    covered without editing the table. Only one such unit is allowed; with nothing left unclaimed it is no unit.
-    """
     problems: list[str] = []
     units: list[Unit] = []
     rest_name = ""
@@ -185,7 +152,6 @@ def _declared_units(repo: Path, declared: dict[str, UnitConfig], roots: tuple[st
 
 
 def _unit_test_roots(repo: Path, data: dict[str, object]) -> tuple[str, ...]:
-    """The configured pytest roots; the conventional tests folder is checked too."""
     declared = toml_table(data, "tool", "pytest", "ini_options").get("testpaths")
     roots = shlex.split(declared) if isinstance(declared, str) else as_strs(declared)
     for name, section in (("pytest.ini", "pytest"), ("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")):
@@ -198,7 +164,6 @@ def _unit_test_roots(repo: Path, data: dict[str, object]) -> tuple[str, ...]:
 
 
 def uncovered_test_folders(repo: Path, config: Config) -> list[str]:
-    """Folders containing conventional pytest files outside every declared unit, without collecting tests."""
     paths = [repo / path for unit in config.units for path in unit.paths]
     return sorted(
         {
@@ -214,11 +179,6 @@ def uncovered_test_folders(repo: Path, config: Config) -> list[str]:
 
 
 class Reader:
-    """Reads each file once for a whole run: its bytes (hashed), and what parsing them says (imports, computed imports).
-
-    A file's bytes are read once however many units reach it, and parsed from those same bytes; the key hashes the same bytes it always did.
-    """
-
     def __init__(self) -> None:
         self._bytes: dict[Path, bytes] = {}
         self._parsed: dict[Path, tuple[tuple[tuple[str, ...], ...], bool]] = {}
@@ -230,7 +190,6 @@ class Reader:
         return self._bytes[file]
 
     def parsed(self, repo: Path, file: Path) -> tuple[tuple[tuple[str, ...], ...], bool]:
-        """`(the dotted names the file imports, whether it imports by a computed name)`; empty and False when it cannot be parsed."""
         if file not in self._parsed:
             try:
                 tree = ast.parse(self.data(file).decode("utf-8"))
@@ -266,7 +225,6 @@ def _module_file(repo: Path, parts: list[str]) -> Path | None:
 
 
 def _initializers(repo: Path, module: Path) -> list[Path]:
-    """The `__init__.py` of every folder above `module` (they run when it is imported)."""
     found = []
     for parent in module.parents:
         if parent == repo or repo not in parent.parents:
@@ -277,7 +235,6 @@ def _initializers(repo: Path, module: Path) -> list[Path]:
 
 
 def _import_names(repo: Path, file: Path, tree: ast.AST) -> list[list[str]]:
-    """The dotted module names `file` imports, absolute, as lists of parts (a `from x import y` also tries `x.y`)."""
     package = file.relative_to(repo).with_suffix("").parts[:-1]
     if package and package[0] == "src":
         package = package[1:]
@@ -296,7 +253,6 @@ def _import_names(repo: Path, file: Path, tree: ast.AST) -> list[list[str]]:
 
 
 def reached(repo: Path, starts: list[Path], reader: Reader | None = None) -> set[Path]:
-    """Every first-party Python file the `starts` import, transitively, with the `__init__.py` files above them."""
     reader = reader or Reader()
     seen: set[Path] = set()
     queue = list(starts)
@@ -313,7 +269,6 @@ def reached(repo: Path, starts: list[Path], reader: Reader | None = None) -> set
 
 
 def _computes_imports(tree: ast.AST) -> bool:
-    """Whether the file imports by a computed name (`importlib.import_module(name)`, `__import__(name)`): no import graph sees it."""
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -324,14 +279,12 @@ def _computes_imports(tree: ast.AST) -> bool:
 
 
 def _top_package(repo: Path, file: Path) -> Path:
-    """The folder of the top-level package `file` belongs to (`src/app` for `src/app/ui/view.py`)."""
     rel = file.relative_to(repo).parts
     depth = 2 if rel[0] == "src" and len(rel) > 2 else 1
     return repo.joinpath(*rel[:depth]) if len(rel) > depth else file.parent
 
 
 def _project_part(repo: Path, config: Config, reader: Reader) -> str:
-    """What of `pyproject.toml` a test run can see: dependencies and how pytest and coverage run (lint and type config never)."""
     try:
         data = tomllib.loads(reader.data(repo / "pyproject.toml").decode("utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
@@ -349,7 +302,6 @@ def _project_part(repo: Path, config: Config, reader: Reader) -> str:
 
 
 def with_settings(plan: str, settings: Config) -> str:
-    """An adapter's plan with the test settings a run sees in every key: the adapter hashes packages, not the files that hold these."""
     if not (settings.pytest_args or settings.env or settings.marks):
         return plan
     seen = json.dumps([settings.pytest_args, settings.env, settings.marks], sort_keys=True)
@@ -359,28 +311,23 @@ def with_settings(plan: str, settings: Config) -> str:
 
 
 def keys(repo: Path, config: Config) -> dict[str, str]:
-    """The key of every unit, by name: one run's worth, each file read once however many units reach it."""
     reader = Reader()
     return {unit.name: key(repo, unit, reader, config) for unit in config.units}
 
 
 def read_files(repo: Path, glob: str) -> list[Path]:
-    """The files one `reads` glob matches, without the folders `paths` skip (`__pycache__`, `node_modules`, ...)."""
     return [f for f in sorted(repo.glob(_files_glob(glob))) if f.is_file() and not _SKIP_PARTS & set(f.relative_to(repo).parts)]
 
 
 def declared_reads(repo: Path) -> list[tuple[str, str]]:
-    """`(unit, glob)` for every `reads` glob of the units that `repo/pyproject.toml` declares, in unit then declaration order."""
     return [(unit.name, glob) for unit in read_config(repo).units for glob in unit.reads]
 
 
 def _files_glob(glob: str) -> str:
-    """`dir/**` as every file below `dir`: on Python 3.12 `Path.glob("dir/**")` matches folders only."""
     return f"{glob}/*" if glob.endswith("**") else glob
 
 
 def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None) -> str:
-    """The hash of everything `unit`'s tests can see (see the module doc)."""
     reader = reader or Reader()
     config = config or read_config(repo)
     own = [f for p in unit.paths for f in _files(repo, p)]
@@ -388,8 +335,6 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
     starts = [*own, *(d / name for d in sorted(folders) for name in ("conftest.py", "__init__.py") if (d / name).is_file())]
     read = sorted({f for glob in unit.reads for f in read_files(repo, glob)})
     code = reached(repo, starts, reader)
-    # Fail closed where the import graph cannot see: files that sit beside reached code (templates, SQL, JS) change the key, and a
-    # module imported by a computed name widens it to its whole package.
     beside = sorted(
         f
         for py in sorted(code - set(starts))
@@ -412,12 +357,6 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
 
 
 def plan(repo: Path, config: Config, *, cached: set[str] | None = None, unit_keys: dict[str, str] | None = None) -> str:
-    """`path<TAB>key` per unit path.
-
-    With `cached` (the `unit:key` names whose coverage data exists) the data is the receipt: a unit with data is left out of the
-    plan, and one without is listed with no key (it runs, and its data is then the proof). A receipt there would be one more thing
-    to keep true: gate-runner records none for a blank key, so a unit would run twice before it was skipped.
-    """
     unit_keys = unit_keys if unit_keys is not None else keys(repo, config)
     lines: list[str] = []
     for unit in config.units:

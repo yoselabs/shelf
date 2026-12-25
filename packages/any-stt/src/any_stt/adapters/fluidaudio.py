@@ -1,9 +1,3 @@
-"""FluidAudio's command line (Swift, CoreML on the Neural Engine): Parakeet ASR and Nemotron 3 diarisation.
-
-The binary is built from FluidAudio (`swift build -c release --product fluidaudiocli`) and its path is injected.
-Memory is the child's resident peak; weights run on the Neural Engine and are not counted there.
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +20,7 @@ _DIARIZER_MODEL = "nemotron-3-diarization"
 
 
 class FluidAudioError(AnySpeechError):
-    """The binary exited non-zero."""
+    pass
 
 
 def _check(result: ChildResult, what: str) -> None:
@@ -62,9 +56,8 @@ class FluidAudioCli:
 
 
 def parse_words(raw: dict[str, object]) -> tuple[Word, ...]:
-    """FluidAudio's `wordTimings`; the model's `<unk>` placeholder is cut out of a word and an empty word dropped."""
     words = []
-    for item in raw["wordTimings"]:  # type: ignore[attr-defined]  # shape fixed by the recorded-output test
+    for item in raw["wordTimings"]:  # type: ignore[attr-defined]
         text = str(item["word"]).replace(_UNK, "").strip()
         if text:
             words.append(Word(text, float(item["startTime"]), float(item["endTime"]), float(item["confidence"])))
@@ -81,10 +74,6 @@ class FluidAudioDiarizer:
         threshold: float | None = None,
         run: Runner = run_child,
     ) -> None:
-        """`threshold` is the model's speaker activity threshold (its default is 0.5): lower finds more, quieter speakers.
-
-        The model has 8 speaker slots and no speaker-count option, so a talk with more voices gets several people under one label.
-        """
         settings: dict[str, object] = {"compute_units": "gpu"}
         if threshold is not None:
             settings["threshold"] = str(threshold)
@@ -109,7 +98,6 @@ _RTTM = re.compile(r"^SPEAKER \S+ \d+ (?P<start>[\d.]+) (?P<dur>[\d.]+) \S+ \S+ 
 
 
 def parse_rttm(text: str) -> tuple[Turn, ...]:
-    """RTTM lines to turns, relabelled S1, S2, ... by first appearance."""
     rows = sorted((float(m["start"]), float(m["dur"]), m["who"]) for m in _RTTM.finditer(text))
     labels: dict[str, str] = {}
     return tuple(Turn(s, s + d, labels.setdefault(who, f"S{len(labels) + 1}")) for s, d, who in rows)

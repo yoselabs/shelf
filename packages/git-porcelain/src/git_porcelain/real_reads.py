@@ -1,11 +1,3 @@
-"""Which git commands only read: the ones ``RealRepo(read_timeout=...)`` bounds.
-
-A bounded read killed midway leaves nothing behind, and runs with ``GIT_OPTIONAL_LOCKS=0`` so it never takes the index
-lock. Anything that writes the index, refs or files (commit, checkout, add, update-ref, ...) is not listed: killed
-midway it would leave an ``index.lock``, a refusal worse than a hang. ``config`` and ``symbolic-ref`` are not listed
-either: both write when given a value.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

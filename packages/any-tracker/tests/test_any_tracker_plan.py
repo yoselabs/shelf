@@ -1,5 +1,3 @@
-"""The pure plan, one table of shapes: what a wanted list and a held list make."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -91,10 +89,10 @@ def test_a_closed_task_with_owed_work_warns_and_is_never_made_again() -> None:
 
 
 def test_a_task_the_sync_closed_is_reopened_when_owed_again_but_one_closed_otherwise_warns() -> None:
-    for reason in (GONE, DONE, "work item gone", "work done"):  # the last two: closed by 0.1.0
+    for reason in (GONE, DONE, "work item gone", "work done"):
         mine = replace(held("a", closed=True), close_reason=reason)
         assert kinds([item("a")], [mine]) == ["Reopen"]
-    assert len(GONE) >= 20 and len(DONE) >= 20  # bd lints close reasons
+    assert len(GONE) >= 20 and len(DONE) >= 20
     assert kinds([item("a")], [replace(held("a", closed=True), close_reason="done by hand")]) == ["Warn"]
 
 

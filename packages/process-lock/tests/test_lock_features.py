@@ -1,5 +1,3 @@
-"""process-lock's waiting, stale-break, record and non-reentrant contract, stated as Gherkin."""
-
 from __future__ import annotations
 
 import fcntl
@@ -54,7 +52,6 @@ def _dead_pid() -> int:
 
 
 def _foreign_lock(world: World, name: str, record: dict[str, object]) -> None:
-    """A lock on a second descriptor (flock conflicts even in-process) whose record we choose."""
     fd = os.open(world.root / name, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
     os.write(fd, json.dumps(record).encode())

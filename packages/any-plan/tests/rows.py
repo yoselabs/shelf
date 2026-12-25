@@ -1,10 +1,3 @@
-"""Planted violations of the effect row: each line below must be rejected by the type checker.
-
-The gate type-checks this file with every pinned ignore in place; an ignore that suppresses nothing is itself an error
-(``unused-ignore``), so a checker that stops rejecting one of these turns the gate red. ``test_rows.py`` also runs the
-checker on a copy with the ignores stripped and counts the errors.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -33,7 +26,6 @@ def a_process_without_a_timeout() -> Program[Run, int]:
     return (yield from do(Run(("x",))))  # pyrefly: ignore[missing-argument]
 
 
-# Effect<A, E, R> in one alias: success, expected errors (returned, flat union), requirements (the yield row).
 @dataclass(frozen=True)
 class NotFound:
     id: str

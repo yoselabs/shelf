@@ -1,5 +1,3 @@
-"""The event log imports no consumer app and nothing beyond jsonl-log."""
-
 from __future__ import annotations
 
 import ast

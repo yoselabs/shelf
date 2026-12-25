@@ -1,21 +1,3 @@
-"""A markdown document as addressable sections, and the line parts of text with none.
-
-- A **section** is an ATX heading plus its subtree, up to the next heading of the same or a
-  higher level. Its id is the heading's GitHub-style :func:`slug`, deduped ``-2``, ``-3`` in
-  document order, so it survives inserting a section elsewhere.
-- A **line part** (``lines:A-B``, 1-based, inclusive) is the fallback for text with no
-  heading to cut at — transcripts, dumps, one big table. A line too long for one part is cut
-  at word breaks into ``lines:N:A-B``: characters ``A`` to ``B`` of line ``N``.
-
-The heading scan is a line scanner, not the CommonMark block grammar: a line is a heading
-when it matches :data:`ATX_HEADING_RE` outside a ```` ``` ```` / ``~~~`` fence. That is
-deliberate — ids are handed to clients and stored, so they must not move when a parser's
-reading of an edge case does (a trailing ``#`` run, a heading inside an HTML block).
-
-How big a part may be is the caller's measure: characters by default, or whatever its wire
-charges (UTF-8 bytes, JSON-escaped bytes) — pass ``measure=``.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,23 +8,15 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 ATX_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
-"""One ATX heading line, without its newline: group 1 the ``#`` run, group 2 the text."""
 
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _MARKS = re.compile(r"[`*~]|(?<![^\W_])_|_(?![^\W_])")
 _FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
-#: ``lines:A-B``, or ``lines:N:A-B`` — characters ``A`` to ``B`` (0-based, ``B`` excluded) of line ``N``.
 _LINES_ID = re.compile(r"^lines:(\d+)(?:-(\d+)|:(\d+)-(\d+))$")
 
 
 @dataclass(frozen=True)
 class Section:
-    """One addressable part of a text: a heading's subtree (``level`` 1-6), or a line part (``level`` 0).
-
-    ``start`` and ``end`` are offsets into the text it was cut from, so the section's text
-    is ``text[start:end]``; ``chars`` is that length. A line part's ``heading`` is its id.
-    """
-
     id: str
     heading: str
     level: int
@@ -52,36 +26,25 @@ class Section:
 
 
 def slug(text: str) -> str:
-    """GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens."""
     out = re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
     return out or "section"
 
 
 def github_slug(text: str) -> str:
-    """The anchor GitHub renders for a heading: its text as displayed, lower case, punctuation dropped, spaces to hyphens.
-
-    Link and image syntax keeps only its label; ```` ` ````, ``*``, ``~`` and emphasis underscores
-    (those not between word characters) are marks, not text. Unlike :func:`slug` it may be empty.
-    """
     shown = _MARKS.sub("", _LINK.sub(r"\1", text)).strip().lower()
     return re.sub(r"[^\w\- ]", "", shown).replace(" ", "-")
 
 
 def outline(text: str) -> list[Section]:
-    """Every heading section of ``text``, in document order, ids are :func:`slug` deduped ``-2``, ``-3``."""
     return _outline(text, slug, first=2)
 
 
 def github_outline(text: str) -> list[Section]:
-    """:func:`outline` with GitHub's own anchors (:func:`github_slug`, repeats ``-1``, ``-2``).
-
-    So ``#fragment`` links written for GitHub resolve.
-    """
     return _outline(text, github_slug, first=1)
 
 
 def _outline(text: str, to_id: Callable[[str], str], *, first: int) -> list[Section]:
-    heads: list[tuple[int, int, str]] = []  # (offset, level, heading)
+    heads: list[tuple[int, int, str]] = []
     offset = 0
     fenced = False
     for line in text.splitlines(keepends=True):
@@ -105,27 +68,17 @@ def _outline(text: str, to_id: Callable[[str], str], *, first: int) -> list[Sect
 
 
 def find(text: str, id_: str, *, rows: Sequence[Section] | None = None) -> Section | None:
-    """Section ``id_`` of ``text`` — a heading anchor or a ``lines:`` id — or ``None`` if there is none.
-
-    ``rows`` is the outline to look in when the caller holds one (:func:`outline` by default, :func:`github_outline` for GitHub's ids).
-    """
     if id_.startswith("lines:"):
         return _lines(text, id_)
     return next((row for row in (outline(text) if rows is None else rows) if row.id == id_), None)
 
 
 def line_parts(text: str, budget: int, *, measure: Callable[[str], int] = len, base_line: int = 1) -> list[Section]:
-    """``text`` cut into line ranges of at most ``budget`` (by ``measure``), at blank lines where it can.
-
-    A single line over the budget is cut at word breaks into parts of its own characters.
-    Ids count lines from ``base_line``, so a part of a section can name lines of the whole
-    document. The parts cover ``text`` exactly, in order.
-    """
     lines = text.splitlines(keepends=True)
     sizes = [measure(x) for x in lines]
     parts: list[Section] = []
-    first, size, offset = 0, 0, 0  # index of the part's first line, its size, its offset
-    last_blank: int | None = None  # index just past the part's last blank line
+    first, size, offset = 0, 0, 0
+    last_blank: int | None = None
     for i, line in enumerate(lines):
         if sizes[i] > budget:
             if first < i:
@@ -149,11 +102,6 @@ def line_parts(text: str, budget: int, *, measure: Callable[[str], int] = len, b
 
 
 def clip(text: str, budget: int, *, measure: Callable[[str], int] = len) -> str:
-    """The longest opening of ``text`` within ``budget``, cut after a line, else after a word.
-
-    Never empty for non-empty text: a first word over the budget is cut at ``budget // 4``
-    characters, which fits any measure that charges at most four units a character.
-    """
     taken = ""
     for line in text.splitlines(keepends=True):
         if measure(taken + line) > budget:
@@ -175,7 +123,6 @@ def _part(lines: list[str], first: int, stop: int, offset: int, base_line: int) 
 
 
 def _line_pieces(line: str, budget: int, n: int, offset: int, measure: Callable[[str], int]) -> list[Section]:
-    """``line`` (line ``n``, at ``offset``) cut at word breaks into parts of at most ``budget``."""
     out: list[Section] = []
     start, at, size = 0, 0, 0
     for word in re.split(r"(?<=\s)", line):
@@ -183,7 +130,7 @@ def _line_pieces(line: str, budget: int, n: int, offset: int, measure: Callable[
         if size and size + cost > budget:
             out.append(_piece(n, start, at, offset))
             start, size = at, 0
-        while cost > budget:  # one word longer than a part: cut it where the budget ends
+        while cost > budget:
             head = len(clip(rest, budget, measure=measure))
             out.append(_piece(n, at, at + head, offset))
             at, rest = at + head, rest[head:]
@@ -205,7 +152,7 @@ def _lines(text: str, id_: str) -> Section | None:
     if m is None:
         return None
     lines = text.splitlines(keepends=True)
-    if m.group(3) is not None:  # characters of one line
+    if m.group(3) is not None:
         n, a, b = int(m.group(1)), int(m.group(3)), int(m.group(4))
         if not (1 <= n <= len(lines) and 0 <= a < b <= len(lines[n - 1])):
             return None

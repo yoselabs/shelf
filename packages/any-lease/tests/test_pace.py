@@ -1,5 +1,3 @@
-"""Pacer in one process, with the clock and the sleeps injected."""
-
 from __future__ import annotations
 
 import subprocess
@@ -16,8 +14,6 @@ if TYPE_CHECKING:
 
 
 class FakeTime:
-    """A clock that only moves when something sleeps."""
-
     def __init__(self, now: float = 1000.0) -> None:
         self.now = now
         self.slept: list[float] = []
@@ -63,7 +59,7 @@ def test_keys_are_paced_apart_and_two_pacers_on_one_folder_share_a_key(tmp_path:
 def test_callers_reserve_queued_slots_before_any_sleeps(tmp_path: Path) -> None:
     t = FakeTime()
     pacer = Pacer(tmp_path, clock=t.clock, sleep=lambda s: None)
-    assert [pacer.wait("k", 2.0) for _ in range(3)] == [1000.0, 1002.0, 1004.0]  # the clock never moved: three queued at spacing
+    assert [pacer.wait("k", 2.0) for _ in range(3)] == [1000.0, 1002.0, 1004.0]
 
 
 def test_reserve_books_slots_without_sleeping(tmp_path: Path) -> None:
@@ -71,7 +67,7 @@ def test_reserve_books_slots_without_sleeping(tmp_path: Path) -> None:
     pacer = Pacer(tmp_path, clock=t.clock, sleep=t.sleep)
     assert [pacer.reserve("k", 2.0) for _ in range(3)] == [1000.0, 1002.0, 1004.0]
     assert t.slept == []
-    assert pacer.wait("k", 2.0) == 1006.0  # the booked slots stay booked for a blocking caller too
+    assert pacer.wait("k", 2.0) == 1006.0
 
 
 async def test_apace_sleeps_on_the_async_sleep_not_the_blocking_one(tmp_path: Path) -> None:
@@ -96,7 +92,7 @@ def test_penalize_makes_wait_sleep_through_the_block_then_pace_on(tmp_path: Path
     assert pacer.penalize("pool", 60.0, reason="blocked: cookies") == 1060.0
     assert pacer.wait("pool", 1.0) == 1060.0
     assert t.slept == [60.0]
-    assert pacer.wait("pool", 1.0) == 1061.0  # the block ended; ordinary spacing resumes
+    assert pacer.wait("pool", 1.0) == 1061.0
     assert t.slept == [60.0, 1.0]
 
 
@@ -118,7 +114,7 @@ def test_penalize_takes_the_max_and_never_shortens(tmp_path: Path) -> None:
     assert pacer.blocked_until("k") == 1100.0
     assert pacer.status("k").reason == "long"
     t.now += 50.0
-    assert pacer.penalize("k", 80.0, reason="longer") == 1130.0  # now + 80 beats what is left
+    assert pacer.penalize("k", 80.0, reason="longer") == 1130.0
     assert pacer.status("k").reason == "longer"
 
 
@@ -134,7 +130,7 @@ def test_the_block_is_visible_from_a_second_pacer_on_the_same_root(tmp_path: Pat
     assert two.blocked_until("pool") == 1040.0
     assert two.wait("pool", 1.0) == 1040.0
     assert t.slept == [40.0]
-    assert two.blocked_until("other") is None  # keys are blocked apart
+    assert two.blocked_until("other") is None
 
 
 def test_a_block_that_has_passed_is_no_block(tmp_path: Path) -> None:
@@ -160,9 +156,9 @@ def test_clear_lifts_the_block_and_leaves_the_slots(tmp_path: Path) -> None:
     pacer.wait("k", 5.0)
     pacer.penalize("k", 100.0)
     pacer.clear("k")
-    pacer.clear("k")  # already clear
+    pacer.clear("k")
     assert pacer.blocked_until("k") is None
-    assert pacer.wait("k", 5.0) == 1005.0  # the earlier booking still stands
+    assert pacer.wait("k", 5.0) == 1005.0
 
 
 def test_status_books_no_slot_and_creates_no_file(tmp_path: Path) -> None:
@@ -172,12 +168,12 @@ def test_status_books_no_slot_and_creates_no_file(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
     pacer.wait("k", 3.0)
     assert pacer.status("k").next_slot == 1003.0
-    assert pacer.status("k").next_slot == 1003.0  # reading twice changes nothing
+    assert pacer.status("k").next_slot == 1003.0
     assert pacer.wait("k", 3.0) == 1003.0
     pacer.penalize("k", 30.0, reason="blocked")
-    assert pacer.status("k") == PaceStatus(next_slot=1033.0, blocked_until=1033.0, reason="blocked")  # now is 1003 after the sleep
+    assert pacer.status("k") == PaceStatus(next_slot=1033.0, blocked_until=1033.0, reason="blocked")
     with pytest.raises(AttributeError):
-        pacer.status("k").reason = "x"  # type: ignore[misc]  # frozen
+        pacer.status("k").reason = "x"  # type: ignore[misc]
 
 
 _PENALIZER = textwrap.dedent(

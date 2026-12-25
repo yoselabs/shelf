@@ -1,5 +1,3 @@
-"""The stored UTC stamp: byte-identical to the format any-stt has written since 0.1."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
@@ -23,7 +21,7 @@ def test_utc_stamp_converts_another_zone_to_utc() -> None:
 
 def test_utc_stamp_refuses_a_naive_datetime() -> None:
     with pytest.raises(ValueError, match="naive"):
-        utc_stamp(datetime(2026, 11, 20, 7, 5, 9))  # noqa: DTZ001 -- the planted naive value
+        utc_stamp(datetime(2026, 11, 20, 7, 5, 9))  # noqa: DTZ001
 
 
 def test_parse_stamp_round_trips_and_is_aware() -> None:

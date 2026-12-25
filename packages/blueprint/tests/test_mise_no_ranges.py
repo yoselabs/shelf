@@ -1,8 +1,3 @@
-"""`stack.mise-no-ranges` (shelf-9g07): no mise config the repo owns, under any file name, holds `latest` or a range.
-
-pix ran out of memory (2026-12-04) on `"npm:@openchamber/web" = "latest"` in `images/devbox/mise-config.toml`, a file `mise.toml`-only
-checks never read."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,7 +23,7 @@ def test_latest_in_an_oddly_named_file_fails_and_cites_the_loop(repo: Repo) -> N
     assert verdict is Verdict.FAILING
     assert "images/devbox/mise-config.toml" in evidence
     assert "npm:@openchamber/web" in evidence
-    assert "npm view" in evidence  # the example: the lookup that re-entered mise through its own shim
+    assert "npm view" in evidence
 
 
 @pytest.mark.parametrize("version", ["latest", "^1", "1.58", "~2", "", ">=3"])
@@ -62,7 +57,6 @@ def test_exact_python_pins_pass_as_tables_and_lists_in_nested_configs(repo: Repo
 
 
 def test_a_two_component_release_is_exact_only_for_a_tool_numbered_that_way(repo: Repo) -> None:
-    """2026-12-15: pandoc `3.14` was rejected and `3.14.0` made `mise lock` 404 (the release is 3.14)."""
     repo.write("mise.toml", '[tools]\npandoc = "3.14"\n')
     assert _verdict(repo)[0] is Verdict.PASSING
     repo.write("mise.toml", '[tools]\npandoc = "3.14.*"\nnode = "22.1"\n')

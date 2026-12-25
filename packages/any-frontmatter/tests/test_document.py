@@ -1,5 +1,3 @@
-"""parse / dump / read / write — comments kept, one error type, atomic write."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -73,7 +71,7 @@ def test_malformed_yaml_is_a_frontmatter_error(fm: str) -> None:
 
 
 def test_the_error_keeps_the_parsers_position_and_cause() -> None:
-    from ruamel.yaml.error import YAMLError  # noqa: PLC0415 — the cause's type is the assertion
+    from ruamel.yaml.error import YAMLError  # noqa: PLC0415
 
     with pytest.raises(FrontmatterError) as caught:
         parse("---\ntitle: [unclosed\n---\nbody\n")
@@ -106,7 +104,6 @@ def test_comments_survive_a_round_trip_and_a_changed_value() -> None:
 
 
 def test_a_long_value_with_double_spaces_round_trips() -> None:
-    """A wrapped plain scalar folds its line break into one space."""
     path = "projects/estimation/AirCare  Pitch Deck  January  2026-1.pdf"
     doc = Document(frontmatter={"title": "AirCare  Pitch Deck", "extra": {"source": path}}, body="x\n")
     again = parse(dump(doc))
@@ -134,7 +131,7 @@ def test_a_failed_write_keeps_the_old_file(tmp_path: Path) -> None:
             msg = "cannot render"
             raise RuntimeError(msg)
 
-    with pytest.raises(Exception):  # noqa: B017 — whatever the dumper raises, the file survives
+    with pytest.raises(Exception):  # noqa: B017
         write(target, Document(frontmatter={"id": Unwritable()}, body="new\n"))
     assert read(target).body == "old\n"
     assert list(tmp_path.glob(".e.md.*.tmp")) == []
@@ -152,12 +149,11 @@ def test_with_frontmatter_keeps_comments_and_replaces_keys() -> None:
 
 
 def test_a_failed_dump_does_not_empty_the_next_one() -> None:
-    """ruamel keeps a half-written document in a reused emitter; the next dump wrote ``{}``."""
 
     class Unwritable:
         pass
 
-    with pytest.raises(Exception):  # noqa: B017 — ruamel's RepresenterError
+    with pytest.raises(Exception):  # noqa: B017
         dump(Document(frontmatter={"id": Unwritable()}, body="x\n"))
     assert dump(Document(frontmatter={"a": 1}, body="x\n")) == "---\na: 1\n---\nx\n"
 

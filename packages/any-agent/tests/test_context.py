@@ -1,5 +1,3 @@
-"""Per-call context is distinct from paid usage and survives compaction."""
-
 import json
 
 import pytest

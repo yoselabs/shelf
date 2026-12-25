@@ -1,5 +1,3 @@
-"""The verbs of a session, as seen from outside the supervisor: ``up``, ``stop``, ``restart``, ``status``. None of them holds a socket."""
-
 from __future__ import annotations
 
 import os
@@ -35,27 +33,23 @@ _RESTART_WAIT = 180.0
 
 
 class SessionError(DevError):
-    """A verb could not do what it was asked; the message says why."""
+    pass
 
 
 @dataclass(frozen=True)
 class Status:
-    """One worktree's session now: ``live`` is a held lock whose holder wrote ``record``; ``services`` carry a live readiness probe."""
-
     layout: Layout
     live: bool
     record: Record | None
     services: tuple[Row, ...]
-    index_problem: str | None = None  # set by `up` when the session could not be put in the user's index
+    index_problem: str | None = None
 
     @property
     def ok(self) -> bool:
-        """A live session with every service answering its readiness path."""
         return self.live and self.record is not None and self.record.state == UP and all(row.state == "up" for row in self.services)
 
 
 def status(root: Path) -> Status:
-    """The session of worktree ``root``; asking counts as use (the idle clock restarts)."""
     layout = Layout(root)
     seen = observe(root)
     if seen.live:
@@ -64,17 +58,10 @@ def status(root: Path) -> Status:
 
 
 def observe(root: Path) -> Status:
-    """The session of worktree ``root`` as :func:`status` reports it, but looking does not count as use: the idle clock is left alone."""
     return _observe(Layout(root))
 
 
 def up(root: Path, env: Mapping[str, str], *, max_idle: float = IDLE_S) -> Status:
-    """Make the session of ``root`` run and return once every service is ready; a live session is returned as it is, nothing started.
-
-    ``env`` is the environment the supervisor starts in (the defaults and each service's ``env_pass`` names pass on).
-    Raises :class:`any_dev.spec.SpecError` for a refused spec and :class:`SessionError` when the supervisor cannot be started
-    or does not settle. A session that failed to start comes back with ``record.state == "failed"``, everything stopped.
-    """
     layout = Layout(root)
     spec = load_spec(layout.root / SPEC_PATH)
     seen = _observe(layout)
@@ -104,11 +91,6 @@ def up(root: Path, env: Mapping[str, str], *, max_idle: float = IDLE_S) -> Statu
 
 
 def stop(root: Path) -> bool:
-    """Stop the session of ``root``, services last-started first, sockets released; False when nothing was running.
-
-    The supervisor is asked with SIGTERM, named by pid and start token. Services a dead supervisor left are stopped by the same
-    identity; a recorded pid that is now another process is not signalled.
-    """
     layout = Layout(root)
     lock = probe(layout.lock)
     if lock.held:
@@ -120,7 +102,6 @@ def stop(root: Path) -> bool:
 
 
 def restart(root: Path, service: str) -> None:
-    """Stop and start ``service`` of the live session; its socket stays held, so its url does not change."""
     layout = Layout(root)
     seen = _observe(layout)
     if not seen.live or seen.record is None:
@@ -137,7 +118,6 @@ def restart(root: Path, service: str) -> None:
 
 
 def _indexed(seen: Status, env: Mapping[str, str]) -> Status:
-    """Put a live session in the user's index (again: a pointer deleted or never written comes back); a refusal is carried, not raised."""
     if not seen.live or seen.record is None:
         return seen
     return replace(seen, index_problem=index.register(env, seen.record))
@@ -152,7 +132,7 @@ def _stop_supervisor(layout: Layout, holder: Holder | None) -> None:
     end = time.monotonic() + _STOP_WAIT
     while probe(layout.lock).held:
         if time.monotonic() >= end:
-            stop_pid(pid, start)  # it did not wind down in time: the same process, by identity, with SIGKILL as the last step
+            stop_pid(pid, start)
             return
         time.sleep(_WAIT)
 

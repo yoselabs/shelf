@@ -1,8 +1,3 @@
-"""verbs: declare each verb once on a FastMCP registry; MCP, CLI and API read that one list.
-
-`import verbs` imports nothing heavy: a name loads its module on first use, so a CLI fast path can import it without fastmcp.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -105,7 +100,7 @@ _HOME = {
 }
 
 
-def __getattr__(name: str) -> object:  # a lazily loaded name is of any kind
+def __getattr__(name: str) -> object:
     if name in _HOME:
         return getattr(importlib.import_module(f"verbs.{_HOME[name]}"), name)
     msg = f"module 'verbs' has no attribute {name!r}"

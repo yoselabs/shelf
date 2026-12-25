@@ -1,10 +1,3 @@
-"""A file apply wrote and a later stage put back to what git holds keeps its old receipt entry (shelf-nbmm.221.32).
-
-ogy's replay: the candidate engine wrote the new `issue-tracker.md` template, then the pinned engine's render wrote the old bytes, which are
-the bytes of HEAD. The file left git's changed list, so no look saw the second write: the first entry stayed, hashing bytes no longer on
-disk, and apply refused with 'the receipt does not match the bytes on disk'. The entry of a file that is back to HEAD is the one it had.
-"""
-
 from __future__ import annotations
 
 import subprocess

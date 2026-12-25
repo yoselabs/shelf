@@ -1,5 +1,3 @@
-"""Emptying and privatizing a directory an untrusted program wrote in (moved from task-loop's slot environment)."""
-
 from __future__ import annotations
 
 import stat

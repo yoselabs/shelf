@@ -1,5 +1,3 @@
-"""timefmt.parse_until / to_epoch — every input form and edge case."""
-
 from __future__ import annotations
 
 import math
@@ -50,7 +48,7 @@ def test_iso_with_z_and_offset_and_naive() -> None:
     assert parse_until("2026-10-24T18:00:00Z", NOW) == expected
     assert parse_until("2026-10-24T18:00:00+00:00", NOW) == expected
     assert parse_until("2026-10-24T21:00:00+03:00", NOW) == expected
-    assert to_epoch("2026-10-24T18:00:00") == datetime(2026, 10, 24, 18, 0).timestamp()  # noqa: DTZ001 - naive means local, by design
+    assert to_epoch("2026-10-24T18:00:00") == datetime(2026, 10, 24, 18, 0).timestamp()  # noqa: DTZ001
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", "garbage", "2026-13-45", [], b"x"])

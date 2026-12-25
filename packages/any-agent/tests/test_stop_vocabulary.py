@@ -1,5 +1,3 @@
-"""StopReason and StopCause: every reason the supervisor can give has a cause and a sentence; stoplog keeps a stop as validated facts."""
-
 import signal
 
 import pytest

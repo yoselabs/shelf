@@ -1,5 +1,3 @@
-"""Where a prune run reads and writes: every path and name a consumer would otherwise hardcode."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -14,10 +12,6 @@ from content_digest import digest_text
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-# Child processes the suite spawns are measured by pytest-cov's own subprocess hook, which starts the
-# child's coverage in the context of the test that spawned it. `patch = ["subprocess"]` is left out on
-# purpose: coverage's own .pth would start a second, context-less tracer first and the child's lines
-# would land in no test.
 DEFAULT_COVERAGE_CONFIG = """[tool.coverage.run]
 branch = false
 sigterm = true
@@ -26,8 +20,6 @@ sigterm = true
 
 @dataclass(frozen=True)
 class Domains:
-    """The prune's map of a project: which source modules each domain owns, and what a run leaves out."""
-
     domains: dict[str, tuple[str, ...]]
     skip: tuple[str, ...] = ()
     exclude_marks: tuple[str, ...] = ()
@@ -57,7 +49,6 @@ class Domains:
 
 
 def load_domains(path: Path) -> Domains:
-    """Read a domains file: top-level `skip`, `exclude_marks`, `scenarios`, and `[domains.<name>] modules`."""
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     return Domains(
         domains={name: tuple(d["modules"]) for name, d in raw["domains"].items()},
@@ -68,21 +59,12 @@ def load_domains(path: Path) -> Domains:
 
 
 def default_state_dir(cache_home: Path, cache_name: str, root: Path) -> Path:
-    """One state folder per checkout under `cache_home/cache_name`, so two worktrees never share a mutants tree."""
     resolved = root.resolve()
     return cache_home / cache_name / f"{resolved.name}-{digest_text(str(resolved), length=8)}"
 
 
 @dataclass(frozen=True)
 class PruneConfig:
-    """Everything about the project under test, as parameters.
-
-    `source` is the package folder relative to `root` (`src/mypkg`); its last part is the package
-    coverage measures, its parent is mutmut's source path. `state_dir` holds the per-checkout copy,
-    mutants and result cache (`default_state_dir` names one). `env` is the environment every child
-    process starts from; the edge that owns the process environment passes it in.
-    """
-
     root: Path
     source: str
     domains: Domains
@@ -114,8 +96,6 @@ class PruneConfig:
 
 @dataclass(frozen=True)
 class Workspace:
-    """One domain's folders: stage A's tree and results in `a/`, stage B's in `b/`, shared contexts in `ctx/`."""
-
     state: Path
     domain: str
 

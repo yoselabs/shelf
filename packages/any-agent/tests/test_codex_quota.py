@@ -1,5 +1,3 @@
-"""Native quota refresh uses a fake stdio server, never a login or inference turn."""
-
 import json
 import subprocess
 import sys

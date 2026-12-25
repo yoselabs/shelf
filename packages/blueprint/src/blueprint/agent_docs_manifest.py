@@ -1,5 +1,3 @@
-"""The template manifest owns required and retired agent-doc subjects."""
-
 from __future__ import annotations
 
 import tomllib
@@ -14,14 +12,11 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Subjects:
-    """Required templates and explicit retirements, validated together."""
-
     required: frozenset[str]
     retired: frozenset[str]
 
 
 def read(path: Path) -> Subjects:
-    """Read the template manifest or raise a named template refusal."""
     prefix = f"agent-doc templates unavailable: invalid manifest {path.name}: "
     try:
         manifest = tomllib.loads(path.read_text(encoding="utf-8"))

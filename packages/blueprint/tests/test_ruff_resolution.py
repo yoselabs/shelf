@@ -1,6 +1,3 @@
-"""Which file ruff reads: `.ruff.toml`, else `ruff.toml`, else a pyproject with `[tool.ruff]`, and that one whole (probed against ruff's
-`--show-settings`, 2026-12-17). Both blueprint readers of ruff's config ask `tools.ruff.resolve`, so they cannot disagree."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

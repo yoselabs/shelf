@@ -1,5 +1,3 @@
-"""Property tests for the pipe-table reader: total on any text, and cells survive a join/split round trip."""
-
 from __future__ import annotations
 
 from any_markdown.tables import cells, read_tables

@@ -1,5 +1,3 @@
-"""Which trees `gate.clean-clone` checks: no second pass for being slow; apply's verification checks the working tree once."""
-
 from __future__ import annotations
 
 import itertools
@@ -24,7 +22,7 @@ def _seen(repo: Repo) -> object:
 
 
 def test_an_over_budget_head_clone_does_not_start_a_second_pass(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    ticks = itertools.count(step=1000)  # every clock read is 1000 s later: the gate is over any budget though it is green
+    ticks = itertools.count(step=1000)
     monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: float(next(ticks))))
     repo.write("justfile", 'check:\n\techo run >> "$SEEN"\n')
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
@@ -61,7 +59,6 @@ def test_apply_verification_fails_when_the_working_tree_gate_is_red(repo: Repo) 
 
 
 def test_a_failing_steps_log_is_kept_under_the_repos_git_dir_not_in_the_deleted_snapshot(repo: Repo) -> None:
-    """shelf-nbmm.190: the log path the verification prints must still exist when the message is read."""
     repo.write(
         "justfile",
         'check:\n\tmkdir -p "$GATE_LOG_ROOT/run" && echo red > "$GATE_LOG_ROOT/run/lint.log"; echo "$GATE_LOG_ROOT" > "$SEEN"; false\n',
@@ -77,7 +74,6 @@ def test_a_failing_steps_log_is_kept_under_the_repos_git_dir_not_in_the_deleted_
 
 
 def test_the_working_tree_copy_keeps_symlinks_as_symlinks(repo: Repo) -> None:
-    # A consumer's package data is a symlink to a folder: the copy dropped it, so the gate was red only in the apply.
     repo.write("data/entries/one.yml", "a: 1\n")
     (repo.root / "src").mkdir()
     (repo.root / "src" / "folder").symlink_to("../data/entries")

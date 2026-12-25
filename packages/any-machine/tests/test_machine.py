@@ -1,5 +1,3 @@
-"""A machine moves only along its table, says why it did not, and writes through a compare-and-swap."""
-
 from __future__ import annotations
 
 import sqlite3

@@ -1,5 +1,3 @@
-"""Gate lfs: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 from blueprint.model import (
@@ -13,7 +11,6 @@ from blueprint.model import (
     passing,
 )
 
-# LFS: declared in .gitattributes, the pattern set is only the setup; git's own verdict on each blob is the proof.
 _LFS_ATTR = "filter=lfs"
 _NO_LFS = "the repo declares no LFS pattern (.gitattributes has no filter=lfs)"
 _POINTER_HEAD, _POINTER_MAX = "version https://git-lfs.github.com/spec/v1", 1024
@@ -30,7 +27,6 @@ def uses_lfs(ctx: Context) -> bool:
 
 
 def _batches(paths: list[str]) -> list[list[str]]:
-    """The paths in runs whose joined length stays under `_ARGV_BUDGET`: Windows caps one command line near 32k (WinError 206)."""
     batches: list[list[str]] = []
     size = 0
     for path in paths:
@@ -43,7 +39,6 @@ def _batches(paths: list[str]) -> list[list[str]]:
 
 
 def _lfs_paths(ctx: Context, paths: list[str]) -> set[str] | Finding:
-    """The paths an LFS pattern covers; a `Finding` (not checked) when `git check-attr` itself failed: no answer is not "none"."""
     covered: set[str] = set()
     for batch in _batches(paths):
         attrs = ctx.run("git", "check-attr", "filter", "--", *batch)
@@ -57,7 +52,6 @@ def _lfs_paths(ctx: Context, paths: list[str]) -> set[str] | Finding:
 
 
 def _raw(ctx: Context, staged: dict[str, str], under: set[str]) -> list[str]:
-    """LFS-pattern paths whose blob is not a pointer: a pointer is under 200 bytes and opens with its spec line."""
     raw: list[str] = []
     for path in sorted(under):
         size = (ctx.git("cat-file", "-s", staged[path]) or "0").strip()
@@ -67,10 +61,6 @@ def _raw(ctx: Context, staged: dict[str, str], under: set[str]) -> list[str]:
 
 
 def lfs_binaries(ctx: Context) -> Finding:
-    """Two misses: a binary no pattern covers (`git ls-files --eol` says `i/-text`), and a covered file stored raw.
-
-    A covered file is `-text`, so `--eol` cannot judge it: its blob is read instead.
-    """
     if not uses_lfs(ctx):
         return not_applicable(_NO_LFS)
     listed, staged_listing = ctx.git("ls-files", "--eol", "-z"), ctx.listing()
@@ -94,7 +84,6 @@ def lfs_binaries(ctx: Context) -> Finding:
 
 
 def lfs_installed(ctx: Context) -> Finding:
-    """Without the filter, git stores the bytes and a fresh clone checks out pointers: the clone-local half of LFS."""
     if not uses_lfs(ctx):
         return not_applicable(_NO_LFS)
     if ctx.run("git", "lfs", "version") is None or not ctx.has("git-lfs"):

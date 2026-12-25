@@ -1,5 +1,3 @@
-"""Handshake, violation text and schema diff."""
-
 from __future__ import annotations
 
 import json
@@ -75,7 +73,7 @@ def test_it_walks_required_items_additional_properties_and_unions() -> None:
     assert got[".m{}.fields"] == (("q",), ())
     assert got[".u.anyOf[0].fields"] == (("r",), ())
     assert got[".u.anyOf[1].fields"] == ((), ("s",))
-    assert ".fields" not in got  # x is required on one side and a property on the other: the same field
+    assert ".fields" not in got
 
 
 def test_undeclared_reports_new_and_resolved() -> None:

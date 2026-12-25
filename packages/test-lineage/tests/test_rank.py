@@ -1,5 +1,3 @@
-"""`rank` orders functions by tests aimed at them."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

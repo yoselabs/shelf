@@ -1,16 +1,3 @@
-"""A package's tests run in isolation only if the package declares what they import (shelf-wctp.4, task 8 of gate-test-loop).
-
-`atomic-io` failed collection alone because its tests import `pytest_bdd` and nothing in its `pyproject.toml` named it: the shared dev
-environment hid that. Two things make an isolated run (`uv run --isolated --package X --group dev pytest packages/X/tests`) work:
-
-- every third-party module the package's tests import belongs to a distribution the package declares (its dependencies or its `dev`
-  group; an extra is not installed by an isolated run);
-- every package's dev group carries what the root `conftest.py` and the root pytest settings need to load at all (`hypothesis`, pytest and
-  pytest-asyncio for `asyncio_mode`), since pytest reads the root configuration for every suite.
-
-An import whose distribution is not installed here (an opt-in engine such as `patchright`) cannot be mapped and is not judged.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -22,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# What every isolated run needs before its first test: the root conftest imports hypothesis, the root pytest settings name pytest-asyncio.
 BASELINE = ("pytest", "pytest-asyncio", "hypothesis")
 
 
@@ -35,7 +21,6 @@ def _name(requirement: str) -> str:
 
 
 def _groups(pyproject: Path) -> dict[str, set[str]]:
-    """Declared distribution names by place: `dependencies`, `extras`, and each dependency group."""
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     project = data.get("project", {})
     found = {"dependencies": {_name(r) for r in project.get("dependencies", [])}}
@@ -46,13 +31,12 @@ def _groups(pyproject: Path) -> dict[str, set[str]]:
 
 
 def _declared(pyproject: Path) -> set[str]:
-    """What an isolated run installs: the dependencies and the `dev` group. An extra is not installed by `--group dev`, so none counts."""
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     groups = _groups(pyproject)
     declared = groups["dependencies"] | groups.get("group:dev", set())
     own = _norm(data.get("project", {}).get("name", ""))
     for requirement in data.get("dependency-groups", {}).get("dev", []):
-        if isinstance(requirement, str) and _name(requirement) == own and "[" in requirement:  # `self[extra]` installs that extra
+        if isinstance(requirement, str) and _name(requirement) == own and "[" in requirement:
             for extra in requirement.split("[", 1)[1].split("]", 1)[0].split(","):
                 declared |= {_name(r) for r in data.get("project", {}).get("optional-dependencies", {}).get(extra.strip(), [])}
     return declared
@@ -77,12 +61,10 @@ def _workspace_modules(repo: Path) -> set[str]:
 
 
 def _with_tests(repo: Path) -> list[Path]:
-    """The `packages/*` folders whose tests hold Python source: a deleted package's leftover (`__pycache__`) is judged by nothing."""
     return [package for package in sorted(repo.glob("packages/*")) if any((package / "tests").rglob("*.py"))]
 
 
 def undeclared_imports(repo: Path) -> list[str]:
-    """One line per `package's tests import module (distribution) it does not declare`."""
     distributions = packages_distributions()
     workspace = _workspace_modules(repo)
     found: set[str] = set()
@@ -102,7 +84,6 @@ def undeclared_imports(repo: Path) -> list[str]:
 
 
 def missing_baseline(repo: Path) -> list[str]:
-    """One line per package whose dev group lacks a piece of the baseline."""
     found: list[str] = []
     for package in _with_tests(repo):
         dev = _groups(package / "pyproject.toml").get("group:dev", set())

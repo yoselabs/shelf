@@ -166,7 +166,6 @@ def test_quick_check_cached_by_file_identity_and_never_readonly(tmp_path: Path, 
 
 
 def test_failed_extra_check_is_not_cached_and_readers_skip_it(tmp_path: Path, schema: Schema, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Extra integrity queries have the same one-row 'ok' contract as quick_check.
     store = Store(replace(schema, checks=("SELECT 'damaged'",)))
     path = tmp_path / "journal.db"
     assert store.open_rw(path) is None
@@ -211,10 +210,10 @@ def test_concurrent_creation(tmp_path: Path, schema: Schema, monkeypatch: pytest
 
 def test_readonly_open_of_an_uninitialised_file_is_none_not_a_schema_error(tmp_path: Path, schema: Schema) -> None:
     path = tmp_path / "journal.db"
-    path.touch()  # a writer has created the file and not yet run the DDL
+    path.touch()
     assert open_ro(path, schema) is None
     sqlite3.connect(path).execute("CREATE TABLE foreign_table (a)").connection.close()
-    with pytest.raises(SchemaError, match="schema v0"):  # a v0 file with tables is someone else's, not a creation in progress
+    with pytest.raises(SchemaError, match="schema v0"):
         open_ro(path, schema)
 
 
@@ -224,7 +223,7 @@ def test_reader_during_first_creation_sees_not_there_yet(tmp_path: Path, schema:
 
     @contextmanager
     def paused(con: sqlite3.Connection) -> Generator[None]:
-        inside.set()  # the file exists at user_version 0; the DDL has not run
+        inside.set()
         assert release.wait(timeout=10)
         with begin(con):
             yield
@@ -258,8 +257,6 @@ def test_reader_that_read_version_zero_before_the_creator_committed_decides_on_t
     real_connect = sqlite3.connect
 
     class Interleaved:
-        """Forces the interleaving: user_version read as 0, the creator commits, then sqlite_master is read."""
-
         def __init__(self, con: sqlite3.Connection) -> None:
             self.con, self.created = con, False
 
@@ -355,7 +352,7 @@ def test_readonly_open_accepts_from_read_from_and_never_upgrades(tmp_path: Path,
         open_ro(path, newer)
     reader = open_ro(path, replace(newer, read_from=schema.version))
     assert reader is not None
-    assert reader.execute("PRAGMA user_version").fetchone() == (schema.version,)  # not upgraded
+    assert reader.execute("PRAGMA user_version").fetchone() == (schema.version,)
     reader.close()
     with pytest.raises(SchemaError, match="the writer has not upgraded"):
         open_ro(path, replace(newer, read_from=schema.version + 1))

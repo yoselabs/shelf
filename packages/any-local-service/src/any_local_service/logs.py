@@ -1,5 +1,3 @@
-"""Scoped filters for the two known transport teardown log records."""
-
 from __future__ import annotations
 
 import contextlib
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 
 class SseWriterNoiseFilter(logging.Filter):
-    """Drop only the known close-race messages with an actual closed-resource cause."""
-
     @override
     def filter(self, record: logging.LogRecord) -> bool:
         exc = record.exc_info[1] if record.exc_info else None
@@ -25,8 +21,6 @@ class SseWriterNoiseFilter(logging.Filter):
 
 
 class LifespanCancelNoiseFilter(logging.Filter):
-    """Drop uvicorn's textual traceback only when it ends in lifespan cancellation."""
-
     @override
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
@@ -35,7 +29,6 @@ class LifespanCancelNoiseFilter(logging.Filter):
 
 @contextlib.contextmanager
 def teardown_logs() -> Generator[None]:
-    """Install filters for this serving lifetime, restoring both loggers on exit."""
     filters = [
         (logging.getLogger("mcp.server.streamable_http"), SseWriterNoiseFilter()),
         (logging.getLogger("uvicorn.error"), LifespanCancelNoiseFilter()),

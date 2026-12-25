@@ -1,5 +1,3 @@
-"""The harness pin: drift is named with both versions, never passed as a minimum; the canary must end clean."""
-
 import stat
 
 import pytest
@@ -35,7 +33,7 @@ def test_a_pin_needs_an_exact_version() -> None:
 def test_the_installed_version_is_asked_of_the_binary(tmp_path) -> None:
     exe = fake_cli(tmp_path, "2.1.225 (Claude Code)")
     assert installed_version(exe, {}) == "2.1.225" and require_pin(PIN, exe, {}) == "2.1.225"
-    with pytest.raises(FileNotFoundError):  # a binary that is not there is not silently "no version"
+    with pytest.raises(FileNotFoundError):
         installed_version(str(tmp_path / "absent"), {})
 
 
@@ -47,7 +45,7 @@ def test_a_newer_or_silent_binary_is_drift_naming_both(tmp_path) -> None:
 
 
 def test_a_stream_that_names_another_version_or_model_is_drift() -> None:
-    check_stream(PIN, Summary())  # the stream said nothing: the harness could not tell
+    check_stream(PIN, Summary())
     check_stream(PIN, Summary(harness_version="2.1.225", model="claude-sonnet-5"))
     with pytest.raises(HarnessDriftError, match=r"found 2\.2\.0"):
         check_stream(PIN, Summary(harness_version="2.2.0"))

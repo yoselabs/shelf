@@ -1,8 +1,3 @@
-"""Audio, image, video, text and legacy-office extensions a common ``mime.types`` names and
-Python's built-in table does not. Without them, a file a richer host accepted came back
-``application/octet-stream`` on every host. Plus ``.amr`` (audio/amr), which neither has.
-"""
-
 from __future__ import annotations
 
 MEDIA_TYPES: dict[str, str] = {

@@ -1,8 +1,3 @@
-"""Ranked values, protected files and size caps: declared data renders into AGENTS.md and the gate, and the steps judge a change.
-
-A repo that declares none of it renders exactly what it did before.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -48,7 +43,6 @@ def _repo(root: Path, state: str = "") -> Path:
 
 
 def _with_upstream(root: Path) -> Path:
-    """A repo whose HEAD is committed and whose upstream is that commit: every later edit is the change under judgement."""
     _git(root, "init", "-q", "-b", "main")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "base")

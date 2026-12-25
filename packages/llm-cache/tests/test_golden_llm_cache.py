@@ -1,10 +1,3 @@
-"""Golden: a database written by llm-cache 0.1.2 (before the TTL table moved to any-ttl-cache).
-
-`fixtures/old_llm_cache.sqlite` was generated with the OLD code and the clock pinned to
-1_700_000_000: two fresh rows (ttl 900), one born expired (ttl 0). The new code must read it
-and, writing the same rows, must produce the same schema and the same table contents.
-"""
-
 from __future__ import annotations
 
 import shutil

@@ -1,5 +1,3 @@
-"""Every test runs with a HOME of its own: the harnesses read and write under ~/.claude, ~/.codex and ~/.local/share/opencode."""
-
 import pytest
 
 

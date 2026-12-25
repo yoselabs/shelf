@@ -1,5 +1,3 @@
-"""The Stack seam (audit 2026-12-22, refactor R6): a new stack plugs into `layout.service-structure` with a diff inside its own module."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -30,7 +28,7 @@ def _row(repo: Repo):
 
 
 def test_the_shipped_stacks_are_keyed_by_language() -> None:
-    run  # noqa: B018 -- importing the runner loads every concern, which registers the stacks
+    run  # noqa: B018
     assert {"python", "node"} <= set(stack_seam.LAYOUTS)
     assert stack_seam.LAYOUTS["python"].suffixes == (".py",)
 
@@ -55,7 +53,7 @@ def test_a_go_stack_brings_its_suffixes_into_the_folder_cap(repo: Repo, monkeypa
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert "cmd/app/ holds 26 files" in row.evidence
-    assert "proposed grouping" not in row.remediation  # no stack reader of imports, so no proposal
+    assert "proposed grouping" not in row.remediation
 
 
 def test_a_stack_with_no_registered_layout_is_no_service_and_nothing_falls_back_to_python(repo: Repo) -> None:

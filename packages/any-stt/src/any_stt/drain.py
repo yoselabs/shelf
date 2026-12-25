@@ -1,5 +1,3 @@
-"""Drain a folder of audio: every pending job runs, `workers` at a time, inside the machine's slots."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,15 +30,12 @@ class DrainReport:
 
 
 class Drain:
-    """`scan` lists the jobs that exist now. A worker claims one (a lock beside its output, so two workers or two
-    processes never take the same file), runs it, and rescans until nothing is left to claim."""
-
     def __init__(self, *, scan: Callable[[], Sequence[Job]], speech: Speech, workers: int = 1) -> None:
         self._scan = scan
         self._speech = speech
         self._workers = workers
         self._report = DrainReport()
-        self._taken: set[Path] = set()  # a job is run once per drain: a retry of a failed diarizer waits for the next one
+        self._taken: set[Path] = set()
 
     async def run(self) -> DrainReport:
         async with asyncio.TaskGroup() as group:
@@ -66,18 +61,18 @@ class Drain:
                 try:
                     lock = ProcessLock.acquire_exclusive(claim_path(job.out), timeout=0)
                 except LockHeldError:
-                    continue  # another worker has it
-                if await is_current(job.out, self._speech.pipeline, job.audio):  # finished while we asked
+                    continue
+                if await is_current(job.out, self._speech.pipeline, job.audio):
                     lock.release()
                     continue
-                self._taken.add(job.out)  # the claim lock kept every other worker out until now
+                self._taken.add(job.out)
                 return job, lock
         return None
 
     async def _run_one(self, job: Job) -> None:
         try:
             await self._speech.fulfil(job.audio, job.out)
-        except Exception as error:  # noqa: BLE001  one bad file must not stop the queue for every run
+        except Exception as error:  # noqa: BLE001
             record(job.out, job.audio, error)
             self._note(self._report.failed, job.out)
         else:

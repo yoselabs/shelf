@@ -38,21 +38,18 @@ NOTES = (".md", ".txt")
 CONFIG_NAMES = frozenset({"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", ".nvmrc", ".node-version"})
 CONFIG_PREFIXES = ("vitest.config.", "vite.config.", "vitest.workspace.", "vitest.setup.")
 GIT_TIMEOUT = 60.0
-TIMEOUT = 1800.0  # seconds vitest may take
+TIMEOUT = 1800.0
 Execute = Callable[[list[str], Path], int]
 
 
 @dataclass(frozen=True)
 class Plan:
-    """What to run: every test (`all`), the tests related to `files` (`related`), or nothing (`none`), and why."""
-
     mode: str
     files: tuple[str, ...]
     reason: str
 
 
 def _above(directory: str, folder: str) -> bool:
-    """Whether `directory` is the node folder or one above it (the root, `""`, is above every folder)."""
     return directory in ("", ".") or folder in (".", directory) or folder.startswith(f"{directory}/")
 
 
@@ -61,7 +58,6 @@ def _inside(path: str, folder: str) -> bool:
 
 
 def _trigger(path: str, folder: str) -> bool:
-    """Whether this one file changes how every test runs, whatever the import graph says."""
     name = PurePosixPath(path).name
     directory = str(PurePosixPath(path).parent).replace("\\", "/")
     if name.startswith("mise.") or (name in CONFIG_NAMES | {".nvmrc"} and _above(directory, folder)):
@@ -72,7 +68,6 @@ def _trigger(path: str, folder: str) -> bool:
 
 
 def plan(changed: Sequence[str] | None, folder: str, *, exists: Callable[[str], bool]) -> Plan:
-    """The plan for the changed paths (relative to the repo root; None when the base is unknown) of the node `folder`."""
     if changed is None:
         return Plan("all", (), "base unknown: every test")
     related: list[str] = []
@@ -92,7 +87,6 @@ def plan(changed: Sequence[str] | None, folder: str, *, exists: Callable[[str], 
 
 
 def command(chosen: Plan, *, coverage: bool, root: Path) -> list[str]:
-    """The vitest command: every test (with coverage where the folder measures it) or the related ones (never with coverage)."""
     if chosen.mode == "related":
         return ["pnpm", "exec", "vitest", "related", "--run", "--passWithNoTests", *(str(root / f) for f in chosen.files)]
     return ["pnpm", "exec", "vitest", "run", *(["--coverage"] if coverage else [])]
@@ -103,7 +97,6 @@ def _spawn(cmd: list[str], cwd: Path) -> int:
 
 
 def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = _spawn) -> int:
-    """Plan from `changed` (the release run, `whole`, plans every test) and run vitest in the folder; vitest's exit code."""
     chosen = Plan("all", (), "release run: every test") if whole else plan(changed, folder, exists=lambda p: (repo / p).exists())
     sys.stdout.write(f"gate-note: {chosen.mode}: {chosen.reason}\n")
     if chosen.mode == "none":

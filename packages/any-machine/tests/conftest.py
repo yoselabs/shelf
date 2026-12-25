@@ -1,5 +1,3 @@
-"""A manual clock and an any-work table on a temp dir whose policy quarantines the third transient failure."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""Release package facts derived solely from caller-supplied manifests and tracked bytes."""
-
 from __future__ import annotations
 
 import hashlib
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 
 
 def table(value: object) -> dict[str, object]:
-    """Validate a TOML table at the input boundary."""
     if not isinstance(value, dict):
         msg = "expected TOML table"
         raise TypeError(msg)
@@ -26,7 +23,6 @@ def table(value: object) -> dict[str, object]:
 
 
 def strings(value: object) -> tuple[str, ...]:
-    """Validate a requirement array without discarding malformed entries."""
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         msg = "expected requirement strings"
         raise TypeError(msg)
@@ -35,8 +31,6 @@ def strings(value: object) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Package:
-    """One release package, with runtime, extras and development groups kept distinct."""
-
     name: str
     version: str
     subdirectory: str
@@ -48,8 +42,6 @@ class Package:
 
 @dataclass(frozen=True)
 class ReleasePolicy:
-    """Validated target rename and removal records."""
-
     renamed: tuple[tuple[str, str], ...] = ()
     removed: tuple[tuple[str, str, str], ...] = ()
 
@@ -103,14 +95,11 @@ class ReleasePolicy:
 
 @dataclass(frozen=True)
 class Inventory:
-    """An ordered immutable inventory suitable for packaging as canonical JSON."""
-
     packages: tuple[Package, ...]
     policy: ReleasePolicy = field(default_factory=ReleasePolicy)
 
     @classmethod
     def from_json(cls, text: str) -> Inventory:
-        """Read canonical inventory JSON; invalid types raise TypeError, invalid values ValueError."""
         if not isinstance(text, str):
             msg = "inventory JSON must be text"
             raise TypeError(msg)
@@ -277,12 +266,6 @@ def _project(manifest: dict[str, object], path: str) -> dict[str, object]:
 
 
 def build_inventory(manifests: Mapping[str, str], tracked_files: Mapping[str, Mapping[str, bytes]], *, removal_map: str = "") -> Inventory:
-    """Build from repo-relative manifest paths and complete tracked package file lists.
-
-    Missing or empty file lists mean unknown content, never an empty-content assertion. Paths
-    and lengths frame the hash so renames and byte-boundary changes affect identity.
-    The caller owns enumeration; this function performs no filesystem or Git reads.
-    """
     packages: dict[str, Package] = {}
     for path, text in sorted(manifests.items()):
         manifest_path = PurePosixPath(path)

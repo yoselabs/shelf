@@ -1,8 +1,3 @@
-"""``any-dev`` (or ``python -m any_dev``) ``up|stop|restart|status|open|logs``: a thin layer over the session. Exit 0 as asked, 1 not.
-
-``supervise`` and ``watch`` are the two processes ``up`` starts (hidden from the help); nobody types them.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -38,7 +33,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="verb", required=True, metavar="{up,stop,restart,status,open,logs}")
 
     def verb(name: str, text: str | None, run: object) -> argparse.ArgumentParser:
-        if text is None:  # an internal verb: reachable, but not listed
+        if text is None:
             p = sub.add_parser(name, description=f"Internal: the {name} process `up` starts.")
         else:
             p = sub.add_parser(name, help=text, description=text)
@@ -90,7 +85,6 @@ def _report(status: client.Status) -> int:
 
 
 def _up(args: argparse.Namespace) -> int:
-    # An agent starts a session without a terminal and may forget it; a person at a terminal asked for it and stops it himself.
     max_idle = args.max_idle if args.max_idle is not None else (0.0 if sys.stdin.isatty() else IDLE_S)
     seen = client.up(args.root, os.environ, max_idle=max_idle)
     if seen.index_problem:

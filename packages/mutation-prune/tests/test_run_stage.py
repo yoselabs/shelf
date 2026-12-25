@@ -1,5 +1,3 @@
-"""A stage runs each mutant in parallel and caches the result by diff, tests and test files."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

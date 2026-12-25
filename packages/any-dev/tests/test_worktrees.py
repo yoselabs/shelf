@@ -1,5 +1,3 @@
-"""Sessions of more than one worktree, supervisors that die, and records that name processes that are not ours any more."""
-
 from __future__ import annotations
 
 import json
@@ -55,7 +53,7 @@ def test_two_worktrees_of_one_repo_get_four_urls_and_each_web_its_own_api(dev: C
 def test_services_die_with_a_supervisor_that_is_killed(dev: Callable[[str], Dev]) -> None:
     wt = dev("wt")
     wt.write(
-        wt.service("api", "--ignore-term")  # a service that shrugs off SIGTERM is killed all the same
+        wt.service("api", "--ignore-term")
         + wt.service("web", "--ignore-term", listen="port", options='needs = ["api"]')
         + wt.service("worker", options='needs = ["api"]')
     )

@@ -1,5 +1,3 @@
-"""Spec, replica and result values, and the package's exceptions."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -12,36 +10,34 @@ if TYPE_CHECKING:
 
 
 class SuperviseError(Exception):
-    """A recognised failure of this package."""
+    pass
 
 
 class SpecError(SuperviseError):
-    """The spec file is unreadable or wrong."""
+    pass
 
 
 class StateError(SuperviseError):
-    """A replica's state file cannot be trusted (corrupt, or without an identity)."""
+    pass
 
 
 class BusyError(SuperviseError):
-    """Another any-supervise verb holds this state folder's lock."""
+    pass
 
 
 class StartFailedError(SuperviseError):
-    """A replica was started but its start identity could not be read, so it was stopped again."""
+    pass
 
 
 class VersionProbeError(SuperviseError):
-    """`version_cmd` failed or printed nothing: the current code version is unknown."""
+    pass
 
 
 class UnknownNameError(SuperviseError):
-    """A name that is neither a worker, a replica of the spec, nor a state file on disk."""
+    pass
 
 
 class StopFailedError(SuperviseError):
-    """A replica we own survived SIGTERM, SIGKILL and the proof wait."""
-
     def __init__(self, replica: str, survivors: tuple[int, ...]) -> None:
         super().__init__(f"{replica}: still alive after SIGKILL: pids {list(survivors)}")
         self.replica = replica
@@ -49,8 +45,6 @@ class StopFailedError(SuperviseError):
 
 
 class ReplacementDiedError(SuperviseError):
-    """A replacement replica exited during its settle time; the roll stops here."""
-
     def __init__(self, replica: str, log: Path) -> None:
         super().__init__(f"{replica}: the replacement died within its settle time; see {log}")
         self.replica = replica
@@ -58,11 +52,11 @@ class ReplacementDiedError(SuperviseError):
 
 
 class State(enum.StrEnum):
-    RUNNING = "running"  # ours, alive, started on the current code version
-    STALE = "stale"  # ours, alive, started on another code version
-    DEAD = "dead"  # a state file whose process is gone (or whose pid is now another process)
-    MISSING = "missing"  # in the spec, no state file: never started or taken down
-    ORPHAN = "orphan"  # ours and alive, but no longer in the spec (a count that shrank, a removed worker)
+    RUNNING = "running"
+    STALE = "stale"
+    DEAD = "dead"
+    MISSING = "missing"
+    ORPHAN = "orphan"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -79,8 +73,6 @@ class Worker:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Replica:
-    """Replica `index` (1-based) of `worker`, named `<worker>-<index>`."""
-
     worker: Worker
     index: int
 
@@ -90,7 +82,6 @@ class Replica:
 
     @property
     def argv(self) -> tuple[str, ...]:
-        """The worker's command with `{index}` and `{count}` replaced."""
         return tuple(a.replace("{index}", str(self.index)).replace("{count}", str(self.worker.count)) for a in self.worker.command)
 
     @property
@@ -111,7 +102,6 @@ class Spec:
         return tuple(Replica(w, i) for w in self.workers for i in range(1, w.count + 1))
 
     def select(self, name: str) -> tuple[Replica, ...]:
-        """The replicas a name stands for: a worker's all, or one replica. Raises `UnknownNameError`."""
         found = tuple(r for r in self.replicas if name in {r.worker.name, r.name})
         if not found:
             msg = f"{name!r} is neither a worker nor a replica of {self.path}"
@@ -121,8 +111,6 @@ class Spec:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Record:
-    """What a state file holds: the identity of a started replica."""
-
     name: str
     pid: int
     start: str
@@ -136,8 +124,8 @@ class ReplicaStatus:
     name: str
     state: State
     pid: int | None
-    version: str | None  # the code version it was started on
-    current: str  # the code version `version_cmd` prints now
+    version: str | None
+    current: str
     started_at: float | None
 
 
@@ -151,7 +139,7 @@ class Started:
 @dataclasses.dataclass(frozen=True, slots=True)
 class Rolled:
     name: str
-    old_pid: int | None  # None: nothing of ours was running
+    old_pid: int | None
     new_pid: int
     version: str
 
@@ -160,4 +148,4 @@ class Rolled:
 class Stopped:
     name: str
     pid: int
-    was_running: bool  # False: the recorded process was already gone; only its state file was removed
+    was_running: bool

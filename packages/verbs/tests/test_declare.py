@@ -1,5 +1,3 @@
-"""One registry: a verb is declared once, with its four hints, and every surface reads the same tool list."""
-
 from __future__ import annotations
 
 import subprocess

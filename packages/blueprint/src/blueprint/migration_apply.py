@@ -1,5 +1,3 @@
-"""Read-only approval preflight; publishing patches belongs to the upgrade command."""
-
 from __future__ import annotations
 
 import unicodedata
@@ -16,7 +14,6 @@ if TYPE_CHECKING:
 
 
 def _group(plan: MigrationPlan) -> dict[str, list[Entry]]:
-    """Refuse any blocked, unresolved or unsupported entry; group the approvable ones by file."""
     grouped: dict[str, list[Entry]] = {}
     for entry in plan.entries:
         if entry.status == "blocked":
@@ -41,7 +38,6 @@ def _group(plan: MigrationPlan) -> dict[str, list[Entry]]:
 
 
 def _live_bytes(repo: Path, plan: MigrationPlan, files: set[str]) -> dict[str, bytes]:
-    """The touched files as they are now, each equal to its planning-time snapshot."""
     originals = dict(plan.file_snapshots)
     keys = [unicodedata.normalize("NFC", Path(filename).as_posix()).casefold() for filename, _ in plan.file_snapshots]
     if len(set(keys)) != len(keys):
@@ -63,12 +59,6 @@ def _live_bytes(repo: Path, plan: MigrationPlan, files: set[str]) -> dict[str, b
 
 
 def prepare_patch(repo: Path, plan: MigrationPlan, approved_digest: str) -> dict[str, str]:
-    """Validate the entire approval and return lossless new texts, without writing any file.
-
-    An edit that is not a tag move or one of the rename map's own edits (`rename_edits`), and an unresolved decision, prohibit the whole
-    patch. Original bytes must have been captured at planning time for every touched file.
-    This is a preflight, not a publication lock; the writer must revalidate before publishing.
-    """
     if approved_digest != plan.digest:
         message = "stale migration digest: regenerate and approve the plan"
         raise PrepareError(message)

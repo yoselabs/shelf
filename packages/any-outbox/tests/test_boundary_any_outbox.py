@@ -1,5 +1,3 @@
-"""The outbox imports no consumer app and nothing beyond sqlite-store and sqlite-sidecar."""
-
 from __future__ import annotations
 
 import ast

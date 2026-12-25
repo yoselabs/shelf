@@ -1,11 +1,3 @@
-"""Every ADR must record where (or whether) it lands in the operational loop.
-
-agent-loop.md WORKFLOW: EVOLVE-THE-LOOP requires a `distilled_into:` frontmatter field on
-every ADR: a workflow reference, or `N/A - self-enforcing via <test/tool>`. This test fails
-if the field is missing, so an ADR can't ship without the judgment call being made and
-recorded (openspec change systematize-agent-loop-as-workflows).
-"""
-
 import re
 from pathlib import Path
 

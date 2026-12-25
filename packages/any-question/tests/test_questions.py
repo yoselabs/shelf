@@ -1,5 +1,3 @@
-"""The question's life through its public surface: ask, answer, sweep, resume, and a restart in between."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -154,7 +152,7 @@ def test_an_answer_that_lands_before_the_sweeper_wins_and_one_after_it_is_refuse
     answered_first = ask(questions, "a")
     swept_first = ask(questions, "b")
     clock.advance(2 * HOUR)
-    questions.answer(answered_first.id, "yes", "owner")  # past the deadline, but the sweeper has not run
+    questions.answer(answered_first.id, "yes", "owner")
     assert [q.id for q in questions.sweep()] == [swept_first.id]
     assert _state(questions, answered_first.id) is State.ANSWERED
     with pytest.raises(NotAwaitingError):
@@ -190,7 +188,7 @@ def test_a_crash_between_the_answer_and_the_resume_resumes_again_after_restart(
 ) -> None:
     asked = ask(questions)
     questions.answer(asked.id, "yes", "owner")
-    restarted = open_questions()  # the consumer died before it called resumed()
+    restarted = open_questions()
     assert [q.id for q in restarted.unresumed()] == [asked.id]
     restarted.resumed(asked.id)
     assert open_questions().unresumed() == ()

@@ -1,5 +1,3 @@
-"""version_of keeps returning the full sha256 hex of the canonical text: stored versions must not change."""
-
 from __future__ import annotations
 
 import hashlib

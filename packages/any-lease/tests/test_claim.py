@@ -1,5 +1,3 @@
-"""try_claim: one unit per free-form key, flock only."""
-
 from __future__ import annotations
 
 import hashlib
@@ -54,7 +52,7 @@ def test_claiming_many_keys_makes_no_limit_file_and_records_the_holder(leases: L
         assert all(h is not None for h in held)
         files = [p for p in leases.root.rglob("*") if p.is_file()]
         assert not [p for p in files if p.suffix == ".limit"]
-        assert len(files) == 1400  # one lock file per key, all flat under one folder
+        assert len(files) == 1400
         assert {p.parent for p in files} == {leases.root / "claims"}
         record = json.loads(next(p for p in files).read_text())
         assert record["label"] == "model"
@@ -70,5 +68,4 @@ def test_an_empty_key_is_refused(leases: Leases) -> None:
 
 
 def test_keyfile_name_is_the_old_sha256_name() -> None:
-    """The stored `claims/` and `.pace` names must not move when the hash moved to content-digest."""
     assert keyfile("model/UC1") == f"model_UC1-{hashlib.sha256(b'model/UC1').hexdigest()[:16]}"

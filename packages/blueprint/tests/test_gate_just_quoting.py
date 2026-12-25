@@ -1,5 +1,3 @@
-"""`gate.just-quoting`: `{{ param }}` outside quotes in a shell recipe body splits on spaces (shelf-zc4m.8)."""
-
 from __future__ import annotations
 
 import shutil
@@ -19,7 +17,6 @@ pytestmark = needs_just
 
 
 def _finding(repo: Repo) -> Finding:
-    """The row's own function over the repo: no audit of the other rows, which is what made these files slow."""
     return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=repo.env)).finding
 
 

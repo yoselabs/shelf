@@ -1,5 +1,3 @@
-"""Candidate path operands, excluding search expressions and printed text."""
-
 from __future__ import annotations
 
 import re
@@ -28,7 +26,6 @@ _VALUE_OPTS = _PATTERN_OPTS | {
 
 
 def search_paths(words: Sequence[str]) -> tuple[str, ...]:
-    """Search operands, retaining pattern-file reads and dropping search expressions."""
     paths: list[str] = []
     pattern = False
     option = ""

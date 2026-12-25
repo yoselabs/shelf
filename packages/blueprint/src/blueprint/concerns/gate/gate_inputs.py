@@ -1,5 +1,3 @@
-"""Gate step inputs: every step `check` runs has the files it reads: the blueprint's defaults plus `.config/gate-inputs.toml` (ADR 0031)."""
-
 from __future__ import annotations
 
 import tomllib
@@ -9,19 +7,17 @@ from blueprint.concerns.gate import gate_unreadable
 from blueprint.model import Context, Finding, failing, not_applicable, passing
 
 FILE = ".config/gate-inputs.toml"
-ROOT_FILE = "gate-inputs.toml"  # read second, only while repos on older pins move to FILE (ADR 0035)
+ROOT_FILE = "gate-inputs.toml"
 DEFAULTS = f"{parts_folder.FOLDER}/{parts_folder.STEP_INPUTS}"
 _LEGACY_DEFAULTS = f"{parts_folder.LEGACY}/{parts_folder.STEP_INPUTS}"
 
 
 def _defaults(ctx: Context) -> str | None:
-    """The rendered defaults: the new place first, the old one while a repo on an older pin moves (`layout.blueprint-parts-in-config`)."""
     text = ctx.read(DEFAULTS)
     return text if text is not None else ctx.read(_LEGACY_DEFAULTS)
 
 
 def own_file(ctx: Context) -> str:
-    """The declaration file read: `.config/` first, the root one second; `FILE` when neither exists."""
     return ROOT_FILE if ctx.read(FILE) is None and ctx.read(ROOT_FILE) is not None else FILE
 
 
@@ -30,11 +26,6 @@ def _lists(text: str | None) -> dict[str, list[object]]:
 
 
 def step_inputs(ctx: Context) -> Finding:
-    """Each name `check` hands to `steps` has inputs: the blueprint's default (`.config/blueprint/step-inputs.toml`) or the repo's own list.
-
-    The repo file holds only its exceptions: a repo's own step (no default) declares its globs there; a known step needs nothing.
-    No network. The pin enforces it (ADR 0018).
-    """
     if (blind := gate_unreadable.unreadable(ctx, "the gate's step inputs")) is not None:
         return blind
     gate = gate_graph.load(ctx)
@@ -57,10 +48,6 @@ _REMEDY = (
 
 
 def narrowed_inputs(ctx: Context) -> Finding:
-    """A `[narrow]` entry replaces a step's default inputs with the repo's list, and says why; a widening list needs nothing.
-
-    Narrowing risks a skipped step that a change breaks, so it needs a reason, a list to replace the default with, and a default to narrow.
-    """
     text = ctx.read(own_file(ctx))
     narrow = tomllib.loads(text).get("narrow") if text else None
     if not isinstance(narrow, dict) or not narrow:
@@ -90,7 +77,6 @@ _PLACEHOLDERS = frozenset(
 
 
 def _trivial(reason: str) -> bool:
-    """A reason that only looks like one: a placeholder, a word repeated, or no letters worth reading."""
     text = " ".join(reason.lower().split()).strip(" .-:;,!?")
     words = text.split()
     return text in _PLACEHOLDERS or (len(set(words)) == 1 and words[0] in _PLACEHOLDERS) or len(set(text.replace(" ", ""))) <= 2
@@ -102,7 +88,6 @@ _NARROW_REMEDY = (
 )
 
 
-# Why a step may run on any change. Closed: a lazy `*` has no kind to name, so it is found without reading shell.
 WIDE_KINDS = {
     "change-set": "its input is the change set itself (a spell check, a secret scan over commits)",
     "self-keyed": "it keys its own inputs finer than the engine can (test units hash what each reaches)",
@@ -112,11 +97,6 @@ WIDE_KINDS = {
 
 
 def wide_inputs(ctx: Context) -> Finding:
-    """A step declared `["*"]` runs on any change; each says why in `[wide]`, with one of `WIDE_KINDS`. New: the pin enforces it (ADR 0018).
-
-    The row does not judge what a recipe reads (free-form shell hides tool config files: narrowing from what a script seems to read is
-    the worse error). It makes the owner of a `*` say why it is not narrower, from a closed list.
-    """
     if (blind := gate_unreadable.unreadable(ctx, "which steps run on any change")) is not None:
         return blind
     gate = gate_graph.load(ctx)

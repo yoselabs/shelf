@@ -1,5 +1,3 @@
-"""Repo-path safety (moved from task-loop's answer-contract path rule)."""
-
 from __future__ import annotations
 
 import tomllib

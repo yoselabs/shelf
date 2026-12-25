@@ -1,5 +1,3 @@
-"""The toolchain seam: no gate module starts a stack tool by naming the interpreter itself."""
-
 from __future__ import annotations
 
 import ast
@@ -10,7 +8,7 @@ from pathlib import Path
 import blueprint
 from blueprint.toolchain import for_stack
 
-_ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}  # the engine, not a stack tool: moves with the engine
+_ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}
 _OWNERS = {"toolchain_python.py", "toolchain.py"}
 
 

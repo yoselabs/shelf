@@ -1,5 +1,3 @@
-"""The two facts every detector reads: the modules of the code base and the import statements between them."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,8 +6,6 @@ from typing import Generic, Literal, TypeAlias, TypedDict, TypeVar
 
 @dataclass(frozen=True)
 class Import:
-    """One import statement: `importer` imports `imported` at `line` of its file (static: lazy and TYPE_CHECKING imports count)."""
-
     importer: str
     imported: str
     line: int
@@ -22,7 +18,6 @@ class Snapshot:
     imports: tuple[Import, ...]
 
 
-# The report, as the JSON it is dumped to. Each detector returns a list of one of these; `render` reads them back.
 Edge = TypedDict("Edge", {"from": str, "to": str, "statements": int})
 
 

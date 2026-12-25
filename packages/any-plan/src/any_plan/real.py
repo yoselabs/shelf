@@ -1,10 +1,3 @@
-"""The real interpreter: each effect runs through the shelf package that owns that danger.
-
-``Read``/``Write``/``Unlink`` are plain and atomic file calls (atomic-io), ``Acquire``/``Release`` are process-lock,
-``Run`` is stream-proc's ``capture`` (the child leads a session of its own and the whole tree is stopped on a timeout).
-An effect that fails is thrown into the program as :class:`EffectFailedError`. Programs are synchronous generators.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -50,7 +43,6 @@ def _perform_effect(effect: Effect, locks: dict[Path, ProcessLock]) -> object:
 
 
 def run[R](program: Program[Effect, R]) -> R:
-    """Run ``program`` to its end, performing each effect for real; a lock it still holds at the end is released and reported."""
     locks: dict[Path, ProcessLock] = {}
     try:
         result = _run_program(program, locks)
@@ -59,7 +51,7 @@ def run[R](program: Program[Effect, R]) -> R:
             raise RuntimeError(msg)
         return result
     finally:
-        with contextlib.suppress(RuntimeError):  # an unfinished program's `finally` may yield a Release; the locks are released below
+        with contextlib.suppress(RuntimeError):
             program.close()
         for lock in locks.values():
             lock.release()
@@ -73,7 +65,7 @@ def _run_program[R](program: Program[Effect, R], locks: dict[Path, ProcessLock])
                 response = _perform_effect(pending, locks)
             except (OSError, LockHeldError, KeyError) as error:
                 failure = EffectFailedError(pending)
-                failure.__cause__ = error  # the OS error stays in the traceback
+                failure.__cause__ = error
                 pending = program.throw(failure)
                 continue
             pending = program.send(response)

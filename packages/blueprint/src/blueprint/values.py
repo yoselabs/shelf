@@ -1,22 +1,3 @@
-"""The ranked values and the protected-files table of AGENTS.md: rendered from `.config/blueprint.toml` between their own markers.
-
-A repo states what it judges work by as data, in order, and which files judge the agent's work:
-
-    [[values]]
-    name = "Guardrails beat discipline"
-    tag = "🚧"
-    text = "Make the wrong state impossible to write."
-
-    [[protected]]
-    path = "tests/rules/public_surfaces.json"
-    may = "its own change to a public surface"
-    stop = "any diff the task did not cause"
-
-The same `[[protected]]` list feeds the `protected` gate step (`blueprint.protected`), so the table an agent reads and the rule the gate
-applies cannot differ. The state file that holds the list is always a row: an agent never edits what judges its own work. Outside the
-markers AGENTS.md is the repo's own; with no `[[values]]` and no `[[protected]]` nothing is rendered and nothing is touched.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -34,18 +15,15 @@ _OWN = ("nothing", "any change: this list and the values judge the agent's work,
 
 
 def patterns(state: config.StateConfig, name: str | None) -> list[str]:
-    """Every pattern the `protected` step judges for one state file: the declared paths, then the file that declares them."""
     return [*(p.path for p in state.protected if p.path), *([name] if state.protected and name else [])]
 
 
 def protected_paths(repo: Path) -> list[str]:
-    """`patterns` of the repo's own state file."""
     state, _, name = config.state(repo)
     return patterns(state, name)
 
 
 def render(repo: Path) -> str | None:
-    """The region as it renders for this repo, markers included; None when the repo declares neither values nor protected files."""
     state, _, name = config.state(repo)
     if not state.values and not state.protected:
         return None
@@ -62,7 +40,6 @@ def render(repo: Path) -> str | None:
 
 
 def drift(repo: Path) -> list[str]:
-    """One line when AGENTS.md lacks the region or carries a different one; nothing when the repo declares none."""
     rendered = render(repo)
     if rendered is None:
         return []
@@ -76,7 +53,6 @@ def drift(repo: Path) -> list[str]:
 
 
 def write(repo: Path) -> list[str]:
-    """Write the region between its markers, or append it; return what changed."""
     if (rendered := render(repo)) is None:
         return []
     path = repo / FILE

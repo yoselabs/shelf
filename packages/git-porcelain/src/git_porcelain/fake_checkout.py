@@ -1,5 +1,3 @@
-"""Primitive checkout and branch operations on the in-memory git state."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -16,15 +14,12 @@ if TYPE_CHECKING:
 
 
 def branch(wt: CheckoutState) -> str | None:
-    """Return the symbolic HEAD's branch name even before its first commit."""
     return wt.head_ref.removeprefix("refs/heads/") if wt.head_ref else None
 
 
 def checkout(repo: RepoState, wt: CheckoutState, ref: str) -> None:
-    """Check out an existing local branch or detach at a resolved commit."""
     target = resolve_commit(repo, wt, ref)
     local = branch_ref(ref)
-    # A fully qualified ref is a commit-ish for checkout, rather than a short branch name.
     symbolic = local if local in repo.refs else None
     if ref == "HEAD":
         symbolic = wt.head_ref
@@ -36,7 +31,6 @@ def checkout(repo: RepoState, wt: CheckoutState, ref: str) -> None:
 
 
 def checkout_new(repo: RepoState, wt: CheckoutState, branch: str, start: str) -> None:
-    """Create a branch exclusively and switch only after all checks pass."""
     target = resolve_commit(repo, wt, start)
     ref = branch_ref(branch)
     if ref in repo.refs:
@@ -49,7 +43,6 @@ def checkout_new(repo: RepoState, wt: CheckoutState, branch: str, start: str) ->
 
 
 def reset(repo: RepoState, wt: CheckoutState, rev: str, *, mode: Literal["soft", "mixed", "hard"]) -> None:
-    """Move HEAD, optionally replacing the index and tracked working files."""
     if mode not in {"soft", "mixed", "hard"}:
         msg = f"unknown reset mode: {mode!r}"
         raise ValueError(msg)
@@ -69,7 +62,6 @@ def reset(repo: RepoState, wt: CheckoutState, rev: str, *, mode: Literal["soft",
 
 
 def checkout_force(repo: RepoState, wt: CheckoutState, branch: str, start: str) -> None:
-    """Force checkout of a new or reset branch; another worktree still pins it."""
     target = resolve_commit(repo, wt, start)
     ref = branch_ref(branch)
     check_branch_free(repo, wt, ref)
@@ -80,7 +72,6 @@ def checkout_force(repo: RepoState, wt: CheckoutState, branch: str, start: str) 
 
 
 def rename_branch(repo: RepoState, wt: CheckoutState, old: str, new: str) -> None:
-    """Rename a branch and update every symbolic HEAD that refers to it."""
     source, dest = branch_ref(old), branch_ref(new)
     if source not in repo.refs and wt.head_ref != source:
         msg = f"no branch named '{old}'"
@@ -96,7 +87,6 @@ def rename_branch(repo: RepoState, wt: CheckoutState, old: str, new: str) -> Non
 
 
 def delete_branch(repo: RepoState, branch: str, *, expected: Sha) -> None:
-    """Compare and delete the local ref; a stale or absent tip is never retryable."""
     if not expected:
         msg = "expected must be a nonempty commit sha"
         raise ValueError(msg)

@@ -1,11 +1,3 @@
-"""`blueprint gate render` over a covering set of combinations (every three values together) of its optional parts and the repo's justfile.
-
-Each render test picks its parts by hand, so a defect that only shows when two parts meet stayed unseen: `guards.just` lost its
-final newline only without a release gate (0.36.0), and `check-all` vanished only when the repo's own recipe needed it. Here a
-covering set of the product is rendered and written, and just itself judges the result: it parses the gate (an unknown recipe or a broken
-import fails), and `just --fmt --check` passes on every file. Text rules no runner checks: one final newline, no placeholder left.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -28,8 +20,6 @@ _PACKAGE = '{"name":"ui","scripts":{"test":"vitest run"},"devDependencies":{"vit
 _NODE_CONFIG = {"biome.json": "{}", "tsconfig.json": "{}", "knip.json": "{}", ".dependency-cruiser.cjs": "module.exports = {}"}
 _PROTECTED = '\n[[protected]]\npath = "rules/*.json"\nmay = "its own change"\nstop = "any other diff"\n'
 _GENERATED = '\n[[tool.blueprint.gate.generated]]\nname = "gen"\ncommand = "python3 gen.py {out}"\noutputs = ["gen"]\n'
-# The repo's own justfile beside the rendered imports: nothing, a recipe that needs the release gate, a module that calls a
-# release-only recipe through just.
 _OWN = {
     "plain": "",
     "check-all": "tag: check-all\n    git tag v1\n",
@@ -51,13 +41,6 @@ AXES = {
 
 
 def _covering(axes: Mapping[str, tuple[object, ...]], strength: int) -> list[dict[str, object]]:
-    """Few combinations, every value of every `strength` axes together at least once.
-
-    The defects this test hunts are parts meeting (the final newline only without a release gate; `check-all` only with an own
-    recipe that needs it), and one axis can mask another (an own recipe that needs `check-all` turns the release gate on), so
-    pairs alone miss a defect: 3-wise caught it, where the full product (576 renders, a dozen just launches each) only repeated it.
-    Greedy: take, again and again, the product row that covers the most tuples not yet covered. Deterministic.
-    """
     names = list(axes)
     rows = list(itertools.product(*axes.values()))
     groups = list(itertools.combinations(range(len(names)), strength))
@@ -116,7 +99,7 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     reason="every triple of the optional parts' values, each rendered, written and parsed by just (a dozen just launches each)",
 )
 def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
-    formatted: dict[str, str] = {}  # rendered text -> just's complaint ("" when `just --fmt --check` passes): parts repeat a lot
+    formatted: dict[str, str] = {}
     problems: list[str] = []
     for n, combo in enumerate(COMBINATIONS):
         (tmp_path / f"c{n}").mkdir()
@@ -139,7 +122,6 @@ def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
         parsed = _just(repo, "--summary")
         if parsed.returncode != 0:
             problems.append(f"{label}: just refuses the gate: {parsed.stderr.strip()[:300]}")
-        # A recipe the repo's own files call through just (`just test-all` in a body) is shell to the parser: ask for each one.
         own_text = "\n".join(p.read_text() for p in (repo.root / "justfile", repo.root / "ops/mod.just") if p.is_file())
         missing = [c for c in sorted(set(_CALLED.findall(own_text))) if _just(repo, "--show", c).returncode != 0]
         problems.extend(f"{label}: the repo calls `just {c}`, which the render left out" for c in missing)

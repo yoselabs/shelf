@@ -1,5 +1,3 @@
-"""Heavy steps take a slot of the `heavy` lease: concurrent gates cannot all run their pyrefly or tsc at once; light steps run free."""
-
 from __future__ import annotations
 
 import os
@@ -32,7 +30,7 @@ def test_heavy_names_come_from_the_heavy_table_of_both_files(tmp_path: Path) -> 
     (tmp_path / ".config/blueprint/step-inputs.toml").write_text('lint = ["*.py"]\n[heavy]\ntypes = "pyrefly"\n')
     (tmp_path / "gate-inputs.toml").write_text('web = ["web/*"]\n[heavy]\nvitest = "node"\n')
     assert inputs.heavy(tmp_path) == {"types", "vitest"}
-    assert "heavy" not in inputs.declared(tmp_path)  # a table is never read as a glob list
+    assert "heavy" not in inputs.declared(tmp_path)
 
 
 def test_no_heavy_table_means_no_heavy_step(tmp_path: Path) -> None:
@@ -68,7 +66,7 @@ def test_a_stop_while_waiting_ends_the_wait(tmp_path: Path) -> None:
 
 def test_a_gate_inside_a_heavy_step_takes_no_second_slot(tmp_path: Path) -> None:
     with Leases(tmp_path).acquire(HEAVY_LEASE, 1, label="other"):
-        slot, said = _slot(tmp_path, env={HEAVY_ENV: str(os.getpid())})  # the enclosing heavy step's pid, alive
+        slot, said = _slot(tmp_path, env={HEAVY_ENV: str(os.getpid())})
         with slot("types", threading.Event()) as extra:  # type: ignore[operator]
             assert extra == {}
     assert said == []
@@ -92,12 +90,12 @@ def test_the_gate_holds_a_slot_only_for_its_heavy_steps(tmp_path: Path) -> None:
     held = Leases(leases).acquire(HEAVY_LEASE, 1, label="gate in /other: types")
     blocked = subprocess.Popen([*cmd, "types"], cwd=tmp_path, env=env, stderr=subprocess.PIPE, text=True)
     free = subprocess.run([*cmd, "lint"], cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
-    assert free.returncode == 0  # a light step ran past a held heavy slot
+    assert free.returncode == 0
     assert blocked.stderr is not None
     lines: list[str] = []
-    while not any("waiting for a heavy slot" in line for line in lines):  # it named the wait: it is queued, not started
+    while not any("waiting for a heavy slot" in line for line in lines):
         lines.append(blocked.stderr.readline())
-    assert blocked.poll() is None  # the heavy one waits
+    assert blocked.poll() is None
     held.release()
     blocked.communicate(timeout=30)
     assert blocked.returncode == 0

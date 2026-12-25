@@ -1,10 +1,3 @@
-"""Tests for the browser-cookie3 adapter (`browser_cookies.store`).
-
-browser-cookie3 owns the decryption and per-OS file discovery; we only test the
-dispatch + boundary mapping and the error-wrapping discipline. The real reader is
-monkeypatched so the suite stays hermetic (no live browser access).
-"""
-
 from __future__ import annotations
 
 import sys
@@ -19,18 +12,12 @@ from browser_cookies import (
     CookieSource,
     read_cookies,
 )
-
-# Submodule surfaces a consumer imports directly must stay importable.
 from browser_cookies.models import ChromeCookieAccessError as ModelsChromeErr
 from browser_cookies.models import CookieAccessError as ModelsAccessErr
-from browser_cookies.models import SameSite  # noqa: F401  (re-export surface check)
+from browser_cookies.models import SameSite  # noqa: F401
 from browser_cookies.store import CookieAccessError as StoreAccessErr
 from browser_cookies.store import CookieSource as StoreCookieSource
 from browser_cookies.store import read_cookies as store_read_cookies
-
-# --------------------------------------------------------------------- #
-# Fixtures
-# --------------------------------------------------------------------- #
 
 
 def _make_cookie(
@@ -79,7 +66,6 @@ def _jar(*cookies: Cookie) -> CookieJar:
 
 @pytest.fixture
 def patch_bc3(monkeypatch: pytest.MonkeyPatch):
-    """Install a per-browser stub on the browser_cookie3 module."""
 
     captured: dict[str, list[tuple[str, str | None]]] = {}
 
@@ -106,28 +92,16 @@ def patch_bc3(monkeypatch: pytest.MonkeyPatch):
     return captured
 
 
-# --------------------------------------------------------------------- #
-# Public-surface sanity
-# --------------------------------------------------------------------- #
-
-
 def test_submodule_surfaces_are_the_same_objects() -> None:
-    # a2web imports several names directly from `.models` / `.store`; keep them.
     assert StoreCookieSource is CookieSource
     assert store_read_cookies is read_cookies
     assert ModelsChromeErr is ChromeCookieAccessError
-    # CookieAccessError is defined once and re-exported through store + package.
     assert StoreAccessErr is CookieAccessError
     assert ModelsAccessErr is CookieAccessError
 
 
 def test_chrome_error_is_subclass_of_access_error() -> None:
     assert issubclass(ChromeCookieAccessError, CookieAccessError)
-
-
-# --------------------------------------------------------------------- #
-# Dispatch + mapping
-# --------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize(
@@ -207,11 +181,6 @@ def test_unknown_samesite_normalizes_to_none(monkeypatch: pytest.MonkeyPatch) ->
     assert rows[0].samesite is None
 
 
-# --------------------------------------------------------------------- #
-# Error discipline
-# --------------------------------------------------------------------- #
-
-
 def test_read_cookies_wraps_upstream_exception(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class _SecretLeakingError(Exception):
@@ -226,7 +195,6 @@ def test_read_cookies_wraps_upstream_exception(monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(CookieAccessError) as exc_info:
         read_cookies("chrome")
 
-    # Message must NOT carry the secret material; only structural context.
     msg = str(exc_info.value)
     assert "deadbeef" not in msg
     assert "topsecret" not in msg
@@ -241,12 +209,6 @@ def test_unsupported_source_raises_cookie_access_error() -> None:
 
 
 def test_missing_extra_degrades_to_cookie_access_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`browser-cookie3` is the optional `[read]` extra. When absent, the deferred
-    import must degrade to `CookieAccessError` with an actionable
-    'install browser-cookies[read]' message — not a raw ModuleNotFoundError.
-    (Setting sys.modules[name]=None makes `import browser_cookie3` raise
-    ModuleNotFoundError, simulating the extra being uninstalled.)
-    """
     monkeypatch.setitem(sys.modules, "browser_cookie3", None)
     with pytest.raises(CookieAccessError) as exc_info:
         read_cookies("chrome")

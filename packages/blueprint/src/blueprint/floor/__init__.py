@@ -1,13 +1,3 @@
-"""The rule floor: one rule set per language, which a repo extends and may only add to (shelf-qoh5.10, .11).
-
-`blueprint gate render` writes the base files into `.config/blueprint/`; the repo's own config points at them (`extend` for ruff,
-`extends` for pyrefly). `problems` reads every ruff and pyrefly config of the repo and refuses each setting that is not on the short
-list of ones that cannot weaken the floor. A key nobody listed is refused, so a new tool option is no hole.
-
-The exit is the owner's `[[approval]]`, one rule in one file: `ignore:<CODE>` for a `per-file-ignores` entry that names one file, and
-`floor:<setting>` (the file is the config that holds it) for anything else.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -33,21 +23,17 @@ _TIMEOUT = 120
 _SHOWN = 8
 
 Settings = dict[str, object]
-# (dotted setting, value) -> why it weakens the floor, or None
 Allowed = "Callable[[str, object], str | None]"
 
 
 def bases() -> dict[str, str]:
-    """file name -> text of each base file, as shipped."""
     return {name: (_HERE / name).read_text(encoding="utf-8") for name in (RUFF_BASE, PYREFLY_BASE)}
 
 
 def rendered() -> dict[str, str]:
-    """The base files by the repo-relative path `gate render` writes them to."""
     return {f"{parts_folder.FOLDER}/{name}": text for name, text in bases().items()}
 
 
-# ruff's own defaults for the limits a repo may only lower (the base sets two of them).
 _LIMITS = {
     "lint.mccabe.max-complexity": 10,
     "lint.pylint.max-args": 5,
@@ -81,7 +67,6 @@ _PYREFLY_FREE = frozenset(
 
 
 def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
-    """Every leaf of `table` as `(dotted key, value)`; a per-file-ignores map and each banned API stay whole."""
     for key, value in table.items():
         dotted = f"{prefix}{key}"
         if isinstance(value, dict) and not dotted.endswith("per-file-ignores") and prefix != f"{_BANNED_API}.":
@@ -113,7 +98,6 @@ def _pyrefly_weakens(key: str, value: object) -> str | None:
 
 
 def _paths(repo: Path) -> list[str]:
-    """Every file git tracks or would add."""
     done = subprocess.run(
         ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
     )
@@ -162,7 +146,6 @@ class _Judge:
                 self.refuse(file, f"{tool}.{key}", why)
 
     def ruff_chain(self, start: str) -> None:
-        """Judge each config from `start` up to the base, which the chain must end at."""
         path = start
         while path != f"{parts_folder.FOLDER}/{RUFF_BASE}":
             if path in self.seen:
@@ -179,7 +162,6 @@ class _Judge:
 
 
 def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
-    """The file ruff reads in each folder that holds a ruff config."""
     folders: dict[str, set[str]] = {}
     for path in paths:
         name = posixpath.basename(path)
@@ -187,14 +169,13 @@ def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
             folders.setdefault(posixpath.dirname(path), set()).add(name)
     out = []
     for folder, names in sorted(folders.items()):
-        found = ruff.resolve(lambda name: _read(repo, posixpath.join(folder, name)) if name in names else None)  # noqa: B023 -- called at once
+        found = ruff.resolve(lambda name: _read(repo, posixpath.join(folder, name)) if name in names else None)  # noqa: B023
         if found is not None:
             out.append(posixpath.join(folder, found.source))
     return out
 
 
 def _uncovered(files: list[str], configs: list[str]) -> list[str]:
-    """The Python files no ruff config of the repo sits above: ruff reads them under its own defaults."""
     folders = {posixpath.dirname(c) for c in configs}
     if "" in folders:
         return []
@@ -220,7 +201,6 @@ def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> No
 
 
 def problems(repo: Path, today: date) -> list[str]:
-    """One line per way a config of `repo` falls below the floor. Raises ValueError or OSError when it cannot read them."""
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
         message = "git cannot list the files of this repository"

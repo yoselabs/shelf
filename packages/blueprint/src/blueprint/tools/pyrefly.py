@@ -1,5 +1,3 @@
-"""pyrefly: what it keeps out of the type gate (`project-excludes`, files no `project-includes` reaches, `# pyrefly: ignore-errors`)."""
-
 from __future__ import annotations
 
 from blueprint.config_at import as_table, gap, join, norm, read_toml, strings
@@ -10,7 +8,6 @@ FILE = "pyrefly.toml"
 
 
 def _hidden_pyrefly(at: At) -> list[Hider]:
-    """The pyrefly file and `[tool.pyrefly]` are merged, the pyproject last."""
     pyrefly = {**as_table(read_toml(at.repo / at.folder / FILE)), **as_table(at.tool.get("pyrefly"))}
     out = [Hider("pyrefly project-excludes", join(norm(g), at.folder)) for g in strings(pyrefly.get("project-excludes"))]
     if includes := strings(pyrefly.get("project-includes")):

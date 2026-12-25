@@ -1,5 +1,3 @@
-"""The rule floor (shelf-qoh5.10, .11): a repo extends the base files and may only add rules; the owner's `[[approval]]` is the exit."""
-
 from __future__ import annotations
 
 import json
@@ -87,7 +85,6 @@ def test_a_repo_that_extends_the_floor_and_adds_rules_passes(repo: Repo) -> None
     ],
 )
 def test_every_way_to_weaken_is_refused(repo: Repo, table: str, said: str) -> None:
-    # A table the base config already opens is written inside it: TOML takes each table once.
     ruff, pyrefly, extra = _RUFF, _PYREFLY, table
     for head, is_ruff in (("[tool.ruff]\n", True), ("[tool.pyrefly]\n", False)):
         if table.startswith(head):

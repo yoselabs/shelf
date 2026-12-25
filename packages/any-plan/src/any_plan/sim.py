@@ -1,10 +1,3 @@
-"""The simulation interpreter: programs run as asyncio tasks on a seeded loop with a virtual clock.
-
-``SimLoop`` never blocks: when the loop would wait, the clock jumps. It shuffles the ready queue with the seed, so a
-seed picks one interleaving and the same seed replays it. Each effect takes a random virtual latency and may fail with
-the world's ``fault_rate``; files and locks live in a :class:`World`, so nothing touches the machine.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,8 +19,6 @@ TIMEOUT_EXIT = 124
 
 
 class _SimSelector:
-    """Never blocks: a wait of ``timeout`` seconds moves the virtual clock instead."""
-
     def __init__(self, real: object, loop: SimLoop) -> None:
         self._real = real
         self._loop = loop
@@ -42,12 +33,10 @@ class _SimSelector:
 
 
 class SimLoop(asyncio.SelectorEventLoop):
-    """An event loop with a virtual clock and a seeded ready-queue order."""
-
     def __init__(self, seed: int) -> None:
         super().__init__()
         self.virtual_time = 0.0
-        self.rng = random.Random(seed)  # noqa: S311 - a simulation seed, not a secret
+        self.rng = random.Random(seed)  # noqa: S311
         self._selector = _SimSelector(self._selector, self)
 
     @override
@@ -64,8 +53,6 @@ class SimLoop(asyncio.SelectorEventLoop):
 
 @dataclass
 class World:
-    """The simulated machine: files, which lock each program holds, how slow and how faulty effects are."""
-
     files: dict[Path, bytes] = field(default_factory=dict)
     max_latency: float = 0.3
     fault_rate: float = 0.0
@@ -77,8 +64,6 @@ class World:
 
 @dataclass(frozen=True, slots=True)
 class SimResult:
-    """What one seed did: each program's return value or the exception that ended it, the world, the virtual seconds."""
-
     seed: int
     returned: dict[str, object]
     raised: dict[str, BaseException]
@@ -134,7 +119,6 @@ async def _drive(program: Program[Effect, object], name: str, world: World, rng:
 
 
 def simulate(programs: Mapping[str, Program[Effect, object]], world: World, seed: int) -> SimResult:
-    """Run the named programs concurrently in ``world`` under ``seed``; the same seed gives the same :class:`SimResult`."""
     loop = SimLoop(seed)
 
     async def main() -> dict[str, object]:

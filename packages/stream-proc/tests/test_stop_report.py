@@ -1,5 +1,3 @@
-"""stop_tree_report says which signals the kernel took: a polite child ends on SIGTERM, one that ignores it gets SIGKILL."""
-
 from __future__ import annotations
 
 import subprocess

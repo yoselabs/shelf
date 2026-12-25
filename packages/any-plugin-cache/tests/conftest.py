@@ -1,5 +1,3 @@
-"""A fake claude dir under tmp_path; the real ~/.claude is never touched."""
-
 from __future__ import annotations
 
 import json

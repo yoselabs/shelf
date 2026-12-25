@@ -1,5 +1,3 @@
-"""Capture refuses malformed index listings before writing a tree."""
-
 from __future__ import annotations
 
 import os

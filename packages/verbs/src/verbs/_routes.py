@@ -1,5 +1,3 @@
-"""The Starlette routes: GET with ETag and 304, POST with a JSON body, every failure `problem+json`."""
-
 from __future__ import annotations
 
 import json
@@ -88,7 +86,7 @@ def _handler(
 async def _call(server: FastMCP, op: Operation, arguments: JsonObject, errors: Mapping[str, type[AppError]]) -> Response:
     try:
         result = await server.call_tool(op.tool, arguments)
-    except Exception as exc:  # noqa: BLE001 - every failure of a tool call becomes a typed problem
+    except Exception as exc:  # noqa: BLE001
         fault = argument_fault(exc, op.tool)
         if fault is not None:
             return problem(render_fault(replace(fault, takes=tuple(cast("Iterable[str]", op.args.get("properties", {}))))))
@@ -106,7 +104,6 @@ async def _call(server: FastMCP, op: Operation, arguments: JsonObject, errors: M
 
 
 def _payload(op: Operation, text: list[str]) -> object:
-    """The JSON of a reply that came as text: a verb typed `str` answers that string, whatever it looks like."""
     if len(text) == 1:
         return text[0] if op.returns is str else _json(text[0])
     return _empty(op) if not text else {"text": text}
@@ -132,13 +129,11 @@ async def _body(request: Request) -> JsonObject | Response:
 
 
 def _same_origin(request: Request) -> bool:
-    """A browser sends `Origin` on a cross-site write; its host must be this one. No `Origin` is not a browser."""
     origin = request.headers.get("origin")
     return origin is None or urlsplit(origin).netloc == request.headers.get("host")
 
 
 def _matches(header: str | None, tag: str) -> bool:
-    """`If-None-Match` names this tag: one of a list, `*`, or the weak form of it (a proxy may add `W/`)."""
     if header is None:
         return False
     wanted = [part.strip().removeprefix("W/") for part in header.split(",")]
@@ -146,13 +141,11 @@ def _matches(header: str | None, tag: str) -> bool:
 
 
 def _etag(revision: str, request: Request) -> str:
-    """The revision and the request, arguments in name order: the same query written another way is the same entity."""
     key = request.url.path + "?" + json.dumps(sorted(request.query_params.multi_items()))
     return f'"{digest_text(f"{revision}|{key}", length=32)}"'
 
 
 def _empty(op: Operation) -> list[object] | None:
-    """A tool that said nothing: an empty list when it lists, else null (never `{"text": []}`)."""
     return [] if typing.get_origin(op.returns) in (list, abc.Sequence) or op.returns is list else None
 
 

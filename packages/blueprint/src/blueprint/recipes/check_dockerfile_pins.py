@@ -35,7 +35,6 @@ MOUNT_FROM = re.compile(r"^RUN\s+.*?--mount=\S*?\bfrom=([^,\s]+)", re.IGNORECASE
 
 
 def logical_lines(text: str) -> list[tuple[int, str]]:
-    """(first line number, instruction) with continuations joined and comment lines dropped."""
     out: list[tuple[int, str]] = []
     buf, start = "", 0
     for n, raw in enumerate(text.splitlines(), 1):
@@ -54,7 +53,6 @@ def logical_lines(text: str) -> list[tuple[int, str]]:
 
 
 def substitute(image: str, args: dict[str, str]) -> tuple[str, list[str]]:
-    """The image with ARG defaults filled in, and the variables that stayed unresolved."""
     missing: list[str] = []
 
     def fill(m: re.Match[str]) -> str:
@@ -70,10 +68,6 @@ def substitute(image: str, args: dict[str, str]) -> tuple[str, list[str]]:
 
 
 def judge(image: str, where: str, names: tuple[dict[str, str], set[str], set[str]], *, bare_is_context: bool) -> str | None:
-    """A finding for one image reference at `where` (`path:line`), or None when it is exempt or pinned.
-
-    `names` holds what the file has declared so far: ARG defaults, stage aliases, and the build contexts named on the command line.
-    """
     args, stages, contexts = names
     resolved, missing = substitute(image, args)
     key = resolved.lower()
@@ -89,14 +83,11 @@ def judge(image: str, where: str, names: tuple[dict[str, str], set[str], set[str
 
 
 def check_file(path: Path, rel: str, contexts: set[str]) -> list[str]:
-    """Every unpinned image in one Dockerfile."""
     args: dict[str, str] = {}
     stages: set[str] = set()
     seen_from = False
     errors: list[str] = []
-    for n, text in logical_lines(
-        path.read_text(encoding="utf-8", errors="replace")
-    ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+    for n, text in logical_lines(path.read_text(encoding="utf-8", errors="replace")):  # lossy-ok: parse
         if m := FROM.match(text):
             seen_from = True
             err = judge(m.group(1), f"{rel}:{n}", (args, stages, contexts), bare_is_context=False)
@@ -113,7 +104,6 @@ def check_file(path: Path, rel: str, contexts: set[str]) -> list[str]:
 
 
 def tracked() -> list[Path]:
-    """Tracked Dockerfiles (git ls-files), else every one under the current folder."""
     try:
         files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True, timeout=30).stdout.splitlines()
     except (OSError, subprocess.SubprocessError):
@@ -122,7 +112,6 @@ def tracked() -> list[Path]:
 
 
 def main(argv: list[str]) -> int:
-    """Check the given Dockerfiles, or every tracked one."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--context", action="append", default=[], metavar="NAME", help="a build context name, exempt; repeatable")
     parser.add_argument("files", nargs="*", type=Path, help="Dockerfiles to check; default: every tracked one")

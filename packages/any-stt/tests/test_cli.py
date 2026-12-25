@@ -86,7 +86,6 @@ def test_text_prints_the_markdown_view_of_a_stored_transcript(tmp_path: Path, ca
 
 
 def test_a_transcription_only_install_imports_and_prints_help_without_numpy() -> None:
-    """numpy belongs to the tts extra; with it blocked, `import any_stt` and `--help` must still work."""
     code = "import sys; sys.modules['numpy'] = None; import any_stt; from any_stt.cli import main; main(['--help'])"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert "transcribe" in done.stdout + done.stderr

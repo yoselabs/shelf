@@ -1,5 +1,3 @@
-"""`stack.hidden-files` has a fix `apply` performs (D2b): widen what Biome reads, drop a ruff exclude the defaults already serve."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -34,7 +32,7 @@ def test_biome_includes_gain_the_code_folders_it_did_not_reach(repo: Repo) -> No
     assert "dev/**" not in (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8")
     assert _apply(repo, yes=True).applied is True
     text = (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8")
-    assert text.index('"dev/**"') < text.index('"!src/gen"')  # negations stay last: biome reads the list in order
+    assert text.index('"dev/**"') < text.index('"!src/gen"')
     assert hidden_files.problems(repo.root, date(2026, 12, 20)) == []
 
 
@@ -51,7 +49,7 @@ def test_a_ruff_exclude_naming_a_node_folder_is_dropped_so_its_python_is_linted(
     text = (repo.root / "backend/pyproject.toml").read_text(encoding="utf-8")
     assert "frontend" not in text
     assert "node_modules" not in text
-    assert '"gen"' in text  # an exclusion with another purpose stays, for the owner to give a reason or close
+    assert '"gen"' in text
 
 
 def test_dropping_the_only_entry_of_a_replacing_exclude_removes_the_key_so_ruffs_defaults_stay(repo: Repo) -> None:
@@ -78,7 +76,6 @@ def test_a_hidden_folder_the_fix_has_no_rule_for_is_left_alone(repo: Repo) -> No
 
 
 def test_the_includes_array_is_written_compactly_for_biome_to_lay_out(repo: Repo) -> None:
-    """The fix never guesses Biome's layout (fda run 7, ogy run 6): a long array stays one line, `biome_format` asks Biome."""
     long = '["src/**", "!src/generated/api", "!src/generated/schemas", "!src/vendor/legacy"]'
     _ui(repo, f'{{\n  "files": {{\n    "includes": {long}\n  }}\n}}\n')
     assert _apply(repo, yes=True).applied is True

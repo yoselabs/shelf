@@ -1,5 +1,3 @@
-"""The counted constructs (shelf-qoh5.10): each way to excuse code instead of fixing it is held per (construct, file) and only falls."""
-
 from __future__ import annotations
 
 from datetime import date

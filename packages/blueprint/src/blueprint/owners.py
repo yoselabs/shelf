@@ -1,5 +1,3 @@
-"""One owner per fact: `owners.toml` names the file that holds each version pin; a second copy is a violation naming the owner."""
-
 from __future__ import annotations
 
 import re
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
     from blueprint.model import Context
 
 TABLE = Path(__file__).resolve().parent / "owners.toml"
-# A version spec that names one version: `==1.2.3`, `1.2.3`; a floor (`>=`) or range is not a copy of the pin.
 _PIN_OPERATOR = re.compile(r"==\s*")
 
 
@@ -51,7 +48,6 @@ def _holds(ctx: Context, copy: dict[str, object]) -> bool:
 
 
 def violations(ctx: Context, owner: str | None = None) -> list[str]:
-    """One line per second copy of a fact, each naming the owner (`owner` limits the table to the facts that file owns)."""
     return [
         f"{fact.name} is also in {copy['file']}; the owner is {fact.owner} ({fact.why})"
         for fact in table()

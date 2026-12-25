@@ -1,10 +1,3 @@
-"""The five `dev.*` rows (provisional: one consumer, extracted from FDA's dev mode, not yet evidenced).
-
-A repo whose dev server binds a literal port, listens beyond loopback, proxies to a literal url or keeps session state in the tree
-collides with its own worktrees; the rows name the file and line. A shipped default (a Python `DEFAULT_PORT`) is product behaviour and is
-not judged.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

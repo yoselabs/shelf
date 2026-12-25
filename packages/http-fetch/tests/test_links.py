@@ -1,5 +1,3 @@
-"""Offline link liveness and public-network boundary scenarios."""
-
 from __future__ import annotations
 
 import asyncio

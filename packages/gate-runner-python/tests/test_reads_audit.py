@@ -1,5 +1,3 @@
-"""The reads map is a claim about what tests read; the audit fails it when a test's text says otherwise."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -50,7 +48,7 @@ def test_a_glob_entry_is_read_through_the_files_it_matches_and_their_folders(tmp
     repo = _repo(tmp_path, '".cfg/*" = ["a"]\n', a="", b='tmp / ".cfg" / "one.toml"', c='(root / ".cfg/one.toml")', d='x = ".cfg-other"')
     problems = reads_audit.audit(repo)
     flagged = {p.split("packages/")[1].split("/")[0] for p in problems}
-    assert flagged == {"b", "c"}  # b names the folder; a name built from parts at run time would escape (the documented limit)
+    assert flagged == {"b", "c"}
 
 
 @pytest.mark.parametrize(
@@ -83,9 +81,6 @@ def test_a_file_the_root_conftest_or_its_plugins_read_cannot_be_mapped(tmp_path:
 def test_a_reader_that_is_no_package_fails(tmp_path: Path) -> None:
     repo = _repo(tmp_path, '"ci.yaml" = ["ghost"]\n', a="")
     assert reads_audit.audit(repo) == ["ci.yaml: reader 'ghost' is not a package"]
-
-
-# --- the repo's own tests: every file keyed, every top-level path it names covered by a pattern of its key ---
 
 
 def _repo_tests(tmp_path: Path, keys: str, **tests: str) -> Path:
@@ -137,9 +132,6 @@ def test_a_package_folder_beside_src_needs_its_own_pattern(tmp_path: Path) -> No
     assert "packages/x/tests/x.py" in problem
 
 
-# --- a path declared `no-effect` is a claim too: no package test may read it ---
-
-
 def test_a_package_test_reading_a_no_effect_path_is_reported(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text("")
@@ -149,9 +141,6 @@ def test_a_package_test_reading_a_no_effect_path_is_reported(tmp_path: Path) -> 
     [problem] = [p for p in reads_audit.audit(tmp_path) if p.startswith("no-effect")]
     assert "docs/guide.md" in problem
     assert "packages/a/tests/test_x.py" in problem
-
-
-# --- an unnamed walk of the repo is read-everything ---
 
 
 @pytest.mark.parametrize(
@@ -192,8 +181,6 @@ def test_a_no_effect_name_in_a_test_that_never_finds_the_repo_root_is_its_own_te
 
 
 def test_a_no_effect_name_is_judged_per_test_file_not_per_package(tmp_path: Path) -> None:
-    # One test of the package finds the repo root (a real read of `packages/`); a sibling that only writes `docs/guide.md` into its own
-    # temp tree stays a temp file: the package's other file must not turn it into a reader of the repo's docs.
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text("")
     (tmp_path / "pyproject.toml").write_text(
@@ -205,7 +192,6 @@ def test_a_no_effect_name_is_judged_per_test_file_not_per_package(tmp_path: Path
 
 
 def test_a_pycache_folder_at_the_repo_root_is_not_a_path_a_test_reads(tmp_path: Path) -> None:
-    # Bytecode on (not an agent host's ban) leaves __pycache__ beside a root conftest; a test pruning it by name is not reading it.
     repo = _repo_tests(tmp_path, '"test_a.py" = ["docs/*"]\n', **{"test_a.py": 'PRUNE = {"__pycache__"}; ROOT / "docs"'})
     (repo / "__pycache__").mkdir()
     assert reads_audit.audit_repo_tests(repo) == []

@@ -1,5 +1,3 @@
-"""shelf-nbmm.85: items 30 and 31 of the consumer report, pinned as what blueprint does today."""
-
 from __future__ import annotations
 
 import tomllib
@@ -19,7 +17,6 @@ _PYPROJECT = (
 
 
 def test_a_blueprint_test_floor_is_the_gates_own_flag_for_test_all(repo: Repo) -> None:
-    """Item 30: the floor row accepts `[tool.blueprint.test] floor` when the gate runs `gate test-all`; no second flag is needed."""
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write("uv.lock", "")
     repo.write("justfile", "check: test\ntest:\n\tuv run blueprint gate test-all\n")
@@ -28,6 +25,5 @@ def test_a_blueprint_test_floor_is_the_gates_own_flag_for_test_all(repo: Repo) -
 
 
 def test_the_default_test_step_reads_the_whole_repo(repo: Repo) -> None:
-    """Item 31: the default inputs for `test` are `*`; a `backend/*` list is the repo's own `[narrow]` entry, which needs a reason."""
     text = (resources.files("blueprint") / "step_inputs.toml").read_text(encoding="utf-8")
     assert tomllib.loads(text)["test"] == ["*"]

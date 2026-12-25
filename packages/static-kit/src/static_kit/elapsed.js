@@ -1,6 +1,3 @@
-// A client clock for durations the server measured. A received sample is `{execution, number, elapsed_ms, quiet_ms, frozen}`:
-// between samples the clock interpolates with a monotonic `now` (never the wall clock), never shrinks, ignores an older `number`,
-// stops at a frozen sample, and lets `quiet_ms` (time since the last command) restart when a new command began.
 const stepped = (m, now) => (m.sample.frozen ? 0 : Math.max(0, now - m.received));
 
 export function createElapsedClock({ now = () => performance.now() } = {}) {

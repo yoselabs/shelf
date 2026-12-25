@@ -27,14 +27,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))  # `python3 -I` leaves the sibling tool's folder off the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))
 import tag_check
 
 SELF = "tools/tag_package/tag_package.py"
 
 
 def introducing_commit(repo: Path, rev: str, name: str, version: str) -> str | None:
-    """The oldest first-parent commit of `rev` where `packages/<name>/pyproject.toml` begins declaring `version`, or None."""
     pattern = rf'^version[[:space:]]*=[[:space:]]*"{re.escape(version)}"'
     listing = tag_check.git(
         repo, "log", "--first-parent", "--reverse", "--format=%H", f"-G{pattern}", rev, "--", f"packages/{name}/pyproject.toml"
@@ -47,12 +46,10 @@ def introducing_commit(repo: Path, rev: str, name: str, version: str) -> str | N
 
 
 def missing(found: dict[str, str], tags: set[str], allow: dict[str, object]) -> list[str]:
-    """The packages whose current version has no tag on origin and is not allowed to stay untagged."""
     return [name for name, version in sorted(found.items()) if f"{name}-v{version}" not in tags and name not in allow]
 
 
 def cut(repo: Path, name: str, version: str, rev: str, today: date) -> tuple[str, bool]:
-    """Create `<name>-v<version>` on the introducing commit and check it as the tag-only push does: (line to print, succeeded)."""
     tag = f"{name}-v{version}"
     commit = introducing_commit(repo, rev, name, version)
     if commit is None:
@@ -65,10 +62,9 @@ def cut(repo: Path, name: str, version: str, rev: str, today: date) -> tuple[str
 
 
 def run(repo: Path, remote: str, rev: str, allow: Path, names: Sequence[str], *, today: date) -> list[tuple[str, bool]]:
-    """One (line, succeeded) per package considered, or one refusal."""
     if tag_check.git(repo, "status", "--porcelain", "--untracked-files=no") != "":
         return [("refused: the tree has uncommitted changes to tracked files; commit or restore them first", False)]
-    tag_check.git(repo, "fetch", "--quiet", remote, rev.removeprefix(f"{remote}/"))  # best effort: a stale ref only finds older state
+    tag_check.git(repo, "fetch", "--quiet", remote, rev.removeprefix(f"{remote}/"))
     if tag_check.git(repo, "rev-parse", "--verify", "--quiet", rev) is None:
         return [(f"refused: {rev} not found", False)]
     tags, from_remote = tag_check.remote_tags(repo, remote)

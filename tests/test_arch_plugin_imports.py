@@ -1,10 +1,3 @@
-"""One direction (mission blueprint-plugins): a concern module imports another plugin's concern module only through a declared `requires`.
-
-Each `packages/blueprint/src/blueprint/plugins/*.toml` names the `concerns/*.py` modules its plugin owns. A module of plugin P importing a
-module of plugin Q is allowed when Q is in P's `requires` closure (or both are P). Nothing else is: a plugin that needs another says so in
-its manifest, which also switches it off with the other. No rows: a hit is fixed by declaring the requirement or moving the code.
-"""
-
 import ast
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,7 +13,6 @@ _CONCERNS_DIR = Path("packages/blueprint/src/blueprint/concerns")
 
 
 def _resolve(dotted: str) -> Iterator[str]:
-    """The longest known module a dotted path names (`beads.backlog.STRICT` reaches `beads.backlog`)."""
     parts = dotted.split(".")
     for end in range(len(parts), 0, -1):
         if ".".join(parts[:end]) in _HOME:
@@ -30,7 +22,6 @@ def _resolve(dotted: str) -> Iterator[str]:
 
 
 def _imported_modules(node: ast.AST) -> Iterator[str]:
-    """The `concerns` module names an import statement reaches."""
     if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
         if node.module == _CONCERNS or node.module.startswith(f"{_CONCERNS}."):
             base = node.module.removeprefix(_CONCERNS).removeprefix(".")
@@ -43,12 +34,10 @@ def _imported_modules(node: ast.AST) -> Iterator[str]:
 
 
 def _module_of(rel: str) -> str:
-    """`beads.backlog` for packages/blueprint/src/blueprint/concerns/beads/backlog.py; `hooks` for concerns/git_hooks/hooks.py."""
     return ".".join(Path(rel).relative_to(_CONCERNS_DIR).with_suffix("").parts)
 
 
 def _undeclared(source: Source) -> Iterator[Hit]:
-    """`module->module` for an import across plugins that the importer's plugin does not require."""
     name = _module_of(source.rel)
     mine = _HOME.get(name)
     if mine is None:

@@ -1,5 +1,3 @@
-"""fmt_utc and fmt_utc_human: pure epoch-seconds stamps, plus the shared fmt_dur golden table."""
-
 from __future__ import annotations
 
 import json

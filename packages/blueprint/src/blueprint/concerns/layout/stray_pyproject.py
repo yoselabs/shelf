@@ -1,9 +1,3 @@
-"""`layout.no-stray-pyproject`: a `pyproject.toml` with no Python code under it is deprecated (ADR 0042).
-
-Every repo has one shape: its verticals hold code, and a manifest of a language nobody wrote in is a leftover that drags a Python
-toolchain into the gate. A code base under any folder name is one vertical; only the manifest with no `.py` beneath it is judged.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,12 +8,10 @@ from blueprint.tools import uv as uv_tool
 _ID = "layout.no-stray-pyproject"
 _STATEMENT = "a pyproject.toml has Python code under it; with none it is deprecated and removed (ADR 0042)"
 _DEPTH = 4
-# Folders whose manifests are inputs the repo judges or teaches with, never its own.
 _NOT_OURS = frozenset({"fixtures", "examples", "testdata", "vendor", "third_party", "site-packages"})
 
 
 def _has_python(folder: Path) -> bool:
-    """Whether a `.py` file sits under `folder`, never looking into SKIP_DIRS."""
     for entry in sorted(folder.iterdir()):
         if entry.is_file() and entry.suffix == ".py":
             return True
@@ -29,7 +21,6 @@ def _has_python(folder: Path) -> bool:
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when every pyproject.toml has Python code under its folder; else name each one and the `git rm`."""
     manifests = [
         path.relative_to(ctx.repo).as_posix()
         for path in walk(ctx.repo, "pyproject.toml", _DEPTH)

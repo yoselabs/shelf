@@ -1,11 +1,3 @@
-"""anthropic-api backend — per-token Messages API via the official async SDK.
-
-v0.2.0: was a raw-httpx sync adapter; now the ``anthropic`` AsyncAnthropic SDK
-(behind the ``any-llm[anthropic]`` extra) so it can place prompt-cache breakpoints
-and read cache-tier usage. The SDK's own ``max_retries`` handles transient retry;
-on exhaustion its ``APIError`` is translated to a fail-loud :class:`AnyLLMError`.
-"""
-
 from __future__ import annotations
 
 import time
@@ -28,8 +20,6 @@ _RETRYABLE_STATUSES = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 
 
 class AnthropicApiAdapter:
-    """Completion backend calling the Anthropic Messages API (async SDK)."""
-
     name = ProviderName.ANTHROPIC_API
 
     def __init__(
@@ -44,7 +34,6 @@ class AnthropicApiAdapter:
         return self._api_key or self._env.get(self._api_key_env)
 
     def available(self) -> bool:
-        """Report whether an API key is resolvable (literal or from the env var)."""
         return bool(self._key())
 
     def _client(self) -> AsyncAnthropic:
@@ -52,7 +41,7 @@ class AnthropicApiAdapter:
         if not key:
             msg = f"no Anthropic API key (env {self._api_key_env})"
             raise AnyLLMError(msg, retryable=False, hint="set the key or configure another provider")
-        from anthropic import AsyncAnthropic  # noqa: PLC0415 — lazy: the anthropic SDK is the optional [anthropic] extra
+        from anthropic import AsyncAnthropic  # noqa: PLC0415
 
         return AsyncAnthropic(api_key=key, max_retries=self._max_retries)
 
@@ -64,11 +53,10 @@ class AnthropicApiAdapter:
         model: str | None = None,
         max_tokens: int = 1024,
         temperature: float = 0.0,
-        thinking_disabled: bool = True,  # noqa: ARG002 - contract param; SDK default already disables thinking
+        thinking_disabled: bool = True,  # noqa: ARG002
         parts: PromptParts | None = None,
     ) -> Completion:
-        """Send one user message (+ optional system) and return a :class:`Completion`."""
-        from anthropic import APIError  # noqa: PLC0415 — lazy: the anthropic SDK is the optional [anthropic] extra
+        from anthropic import APIError  # noqa: PLC0415
 
         client = self._client()
         model_id = model or _DEFAULT_MODEL
@@ -111,9 +99,8 @@ def _build_kwargs(
     max_tokens: int,
     temperature: float,
     parts: PromptParts | None,
-) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to the SDK's messages.create()
-    """Assemble the ``messages.create`` kwargs, placing cache breakpoints when ``parts`` asks."""
-    kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "temperature": temperature}  # pyrefly: ignore[explicit-any]  # boundary: keyword passthrough to the SDK's messages.create()
+) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]
+    kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "temperature": temperature}  # pyrefly: ignore[explicit-any]
     if parts is not None and parts.cache_prefix != "":
         kwargs["messages"] = [
             {

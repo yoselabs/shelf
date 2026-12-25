@@ -1,10 +1,3 @@
-"""One place configures an httpx client: bare `httpx.Client(` / `httpx.AsyncClient(` is built only by
-mcp-call and verbs source (each states timeout, redirect policy and a body policy) plus the test
-files below, which talk to a local server. Anything else (a new package, a script) goes through http-fetch
-(curl_cffi, capped body) or joins the list with a reason, so a client never ships with httpx's defaults:
-no overall timeout budget, redirects unchecked, body unbounded.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -44,7 +37,6 @@ def _imports_httpx_names(tree: ast.Module) -> set[str]:
 
 
 def bare_client_files(packages: Path) -> set[str]:
-    """Relative paths (`pkg/src/...`, `pkg/tests/...`) of files that call an httpx client constructor."""
     found: set[str] = set()
     for path in sorted(packages.glob("*/**/*.py")):
         rel = path.relative_to(packages).as_posix()
@@ -68,12 +60,10 @@ def violations(packages: Path) -> set[str]:
 
 
 def stale_entries(packages: Path) -> set[str]:
-    """Listed test files that no longer build a client."""
     return set(_TEST_FILES) - bare_client_files(packages)
 
 
 def missing_owners(packages: Path) -> list[str]:
-    """Owners that no longer build a client."""
     built = bare_client_files(packages)
     return [owner for owner in _SOURCE_OWNERS if not any(rel.startswith(owner) for rel in built)]
 

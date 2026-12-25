@@ -1,9 +1,3 @@
-"""A config key the schema once had and dropped is a row that names it and what replaced it, and `apply` removes it (shelf-nbmm.206).
-
-a2kay's `.config/blueprint.toml` carried `agents.hot_files` and `agents.core`; the bare plan reported them as unknown with no row to
-fix them. A key that was never valid stays a plain problem, naming the nearest valid key.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -43,7 +37,7 @@ def test_a_removed_key_is_a_row_naming_the_key_and_what_replaced_it_not_a_plain_
     assert row.fixed_by is FixedBy.AUTO
     assert "agents.hot_files" in row.evidence
     assert "agents.core" in row.evidence
-    assert "AGENTS.md" in row.evidence  # what replaced it: the repo's own text outside the markers
+    assert "AGENTS.md" in row.evidence
     assert not [p for p in config.problems(repo.root, agent_slots={"toolchain_tool", "formatter_tool"}) if "hot_files" in p or "core" in p]
 
 

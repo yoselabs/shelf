@@ -1,10 +1,3 @@
-"""Packaged inventory must parse and record the declared Blueprint version.
-
-Every other manifest fact can legitimately change between releases, regardless of
-the changelog heading. Full freshness belongs to emit/tag at the release boundary.
-The version check catches a bump that forgot to emit without blocking ordinary work.
-"""
-
 from __future__ import annotations
 
 import shutil

@@ -1,5 +1,3 @@
-"""The live view: one key, a status-page list, progress per kind; claimed is read from the flock, never stored."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

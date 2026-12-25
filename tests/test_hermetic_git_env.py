@@ -1,5 +1,3 @@
-"""The root conftest keeps a task-loop run's injected git config out of the tests' own repos."""
-
 from __future__ import annotations
 
 import os
@@ -9,7 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Runs the root conftest the way pytest imports it, then asks git in a fresh repo what hooks path it sees.
 _PROBE = """
 import os, runpy, subprocess, sys
 runpy.run_path("conftest.py")

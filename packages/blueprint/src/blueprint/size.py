@@ -1,17 +1,3 @@
-"""The `size` gate step: Python files and functions stay under the caps `[tool.shelf-size]` declares.
-
-    [tool.shelf-size]
-    code-file = 400   # source lines per file
-    function = 80     # per function, decorators included
-    test-file = 800   # a file with a `tests` folder in its path
-
-A source line is a physical line a token other than a comment, newline, indent or end marker spans, minus the lines of every module,
-class and function docstring: blanks, comments and docstrings count zero, a call over five lines counts five. The same count task-loop
-enforced. The step reads the files changed against the upstream (`gate_py.changed`; every tracked file when that cannot be told), so an
-old oversized file is not a baseline to excuse: touch it and it must fit. A table with a missing or non-integer key fails; no cap has a
-hidden default. `--all` reads every tracked file.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -32,7 +18,7 @@ if TYPE_CHECKING:
 KEYS = ("code-file", "function", "test-file")
 _SKIP = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING, tokenize.ENDMARKER}
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
-_TIMEOUT = 600.0  # seconds one git call may take
+_TIMEOUT = 600.0
 
 
 def _children(node: ast.AST) -> Iterator[ast.AST]:
@@ -46,7 +32,6 @@ def _children(node: ast.AST) -> Iterator[ast.AST]:
 
 
 def source_lines(text: str, tree: ast.Module) -> set[int]:
-    """The line numbers of `text` that count: token lines, less docstring lines."""
     lines: set[int] = set()
     for tok in tokenize.generate_tokens(io.StringIO(text).readline):
         if tok.type not in _SKIP:
@@ -74,7 +59,6 @@ def _defs(node: ast.AST, prefix: str = "") -> Iterator[tuple[str, ast.FunctionDe
 
 
 def measure(text: str) -> tuple[int, dict[str, int]]:
-    """`(source lines of the file, source lines of each function by dotted name)`."""
     tree = ast.parse(text)
     lines = source_lines(text, tree)
     sizes: dict[str, int] = {}
@@ -85,14 +69,12 @@ def measure(text: str) -> tuple[int, dict[str, int]]:
 
 
 def caps(repo: Path) -> tuple[dict[str, int], list[str]]:
-    """`[tool.shelf-size]` of the Python stack's pyproject.toml, and one line per key missing or not an integer."""
     table = toml_table(tomllib.loads(gate_py.manifest(repo).read_text(encoding="utf-8")), "tool", "shelf-size")
     found = {k: v for k in KEYS if isinstance(v := table.get(k), int) and not isinstance(v, bool) and v > 0}
     return found, [f"[tool.shelf-size] `{k}` must be a positive integer" for k in KEYS if k not in found]
 
 
 def problems(repo: Path, paths: list[str], limits: dict[str, int]) -> list[str]:
-    """One line per file or function over its cap."""
     found: list[str] = []
     for rel in paths:
         total, sizes = measure((repo / rel).read_text(encoding="utf-8"))

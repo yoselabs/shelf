@@ -1,5 +1,3 @@
-"""Opinionated conversion dispatch — mechanism (ADR 0021 / R142)."""
-
 from __future__ import annotations
 
 import sys
@@ -57,11 +55,11 @@ def test_docx_round_trips_via_mammoth(tmp_path: Path) -> None:
     doc.save(str(docx))
 
     result = convert(docx, env={})
-    assert result.engine.startswith("mammoth@")  # mammoth front-end, then the render engine
+    assert result.engine.startswith("mammoth@")
     assert result.fidelity == "high"
     assert "Title" in result.body_markdown
-    assert "**bold**" in result.body_markdown  # emphasis preserved
-    assert "|" in result.body_markdown  # table preserved
+    assert "**bold**" in result.body_markdown
+    assert "|" in result.body_markdown
 
 
 def test_xlsx_converts_with_sheet_content(tmp_path: Path) -> None:
@@ -92,12 +90,10 @@ def test_html_converts_via_trafilatura_or_fallback(tmp_path: Path) -> None:
 
 
 def test_corrupt_docx_walks_to_fallback_engine(tmp_path: Path) -> None:
-    # mammoth rejects a non-zip .docx; the dispatcher must walk to the markitdown
-    # fallback rather than failing outright (chain-walk-on-failure).
     bad = tmp_path / "broken.docx"
     bad.write_bytes(b"this is not a real docx zip but has readable text")
     result = convert(bad, env={})
-    assert result.engine.startswith("markitdown@")  # primary (mammoth) was skipped
+    assert result.engine.startswith("markitdown@")
 
 
 def test_fidelity_grade_failed_on_empty() -> None:
@@ -114,9 +110,6 @@ def test_fidelity_grade_partial_on_garbage() -> None:
 
 
 def test_fidelity_grade_partial_on_cid_glyph_leak() -> None:
-    # A raw PDF font's ToUnicode mapping failing to resolve leaks literal
-    # (cid:N) tokens into the text — calibrated 2026-07-09 against real
-    # markitdown/CJK bench output (bench/results/2026-07-09-findings.md).
     lines = [f"real text line {i}" if i % 3 else f"(cid:{1000 + i})" for i in range(30)]
     fidelity, lost, warnings = grade(markdown="\n".join(lines), source_size=2000)
     assert fidelity == "partial"
@@ -125,9 +118,6 @@ def test_fidelity_grade_partial_on_cid_glyph_leak() -> None:
 
 
 def test_fidelity_grade_partial_on_shattered_table() -> None:
-    # An engine that drops pipe/row syntax entirely and emits one cell per
-    # line — calibrated against unstructured's real shattered-table output
-    # (0.562 numeric-line fraction vs. 0.260 for the highest legitimate case).
     lines = [str(1000 + i) if i % 2 else f"label {i}" for i in range(30)]
     fidelity, lost, warnings = grade(markdown="\n".join(lines), source_size=2000)
     assert fidelity == "partial"
@@ -136,8 +126,6 @@ def test_fidelity_grade_partial_on_shattered_table() -> None:
 
 
 def test_fidelity_grade_high_on_real_markdown_table_despite_numeric_density() -> None:
-    # A genuine markdown table is numeric-dense by nature but every cell sits
-    # inside `| … |` syntax — must not trip the shattered-table check.
     rows = "\n".join(f"| {i} | {i * 2} | {i * 3} |" for i in range(20))
     fidelity, _lost, _warnings = grade(markdown=f"| a | b | c |\n|---|---|---|\n{rows}\n", source_size=2000)
     assert fidelity == "high"
@@ -175,7 +163,6 @@ def _minimal_pdf() -> bytes:
 
 
 def test_pdf_round_trip_via_pymupdf4llm(tmp_path: Path) -> None:
-    """pymupdf4llm (the only `.pdf` engine as of v0.5.0) converts a real PDF through the real dispatch chain."""
     pdf = tmp_path / "hello.pdf"
     pdf.write_bytes(_minimal_pdf())
     result = convert(pdf, env={})

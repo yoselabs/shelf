@@ -1,5 +1,3 @@
-"""Gate just-quoting: a recipe parameter in a shell body is quoted, or it splits on spaces (shelf-zc4m.8)."""
-
 from __future__ import annotations
 
 import re
@@ -7,22 +5,14 @@ import re
 from blueprint import gate_graph
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 
-# What a pattern can contain and still let a space through: a bare `.`, a negated class, `\s \S \W \D \P \p`, a space, an inline flag.
 _ADMITS_SPACE = re.compile(r"\.|\[\^|\\[sSWDPp]| |\(\?")
 
 
 def _one_word(parameter: gate_graph.Parameter) -> bool:
-    """Whether the parameter's `[arg(pattern=...)]` refuses a value with a space (just anchors the pattern).
-
-    Read from the pattern's text, not by running it: just's regex is Rust's, and a pattern python cannot compile would hide the finding.
-    Any doubt counts as "allows a space": the row asks for quotes.
-    """
     return parameter.pattern is not None and _ADMITS_SPACE.search(parameter.pattern.replace("\\.", "")) is None
 
 
 class _Scan:
-    """Where the shell is in a body: inside which quote, in a comment, after a backslash, after which character."""
-
     def __init__(self) -> None:
         self.quote = ""
         self.comment = False
@@ -54,7 +44,6 @@ class _Scan:
 
 
 def unquoted(recipe: gate_graph.Recipe) -> list[str]:
-    """The parameters the shell body uses outside quotes (in the order met, once each); a variadic one is a list, a one-word one is safe."""
     if not recipe.shell:
         return []
     by_name = {p.name: p for p in recipe.parameters}
@@ -76,7 +65,6 @@ def unquoted(recipe: gate_graph.Recipe) -> list[str]:
 
 
 def just_quoting(ctx: Context) -> Finding:
-    """No `{{ param }}` stands outside quotes in a shell recipe body, unless it is variadic or its pattern forbids a space."""
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no gate: gate.one-command reports the missing one")

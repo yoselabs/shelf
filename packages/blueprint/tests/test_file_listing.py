@@ -1,5 +1,3 @@
-"""One `git ls-files` per audit: tracked, untracked-not-ignored and file modes all come from one listing."""
-
 from __future__ import annotations
 
 import shutil

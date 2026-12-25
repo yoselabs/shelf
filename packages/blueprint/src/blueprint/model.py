@@ -1,5 +1,3 @@
-"""The check model: types, registry and file walk live in `model_types`, `model_registry` and `model_walk`; this re-exports them."""
-
 from __future__ import annotations
 
 from blueprint.model_registry import REGISTRY, Check, check, check_each, fix_of

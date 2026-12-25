@@ -1,10 +1,3 @@
-"""`dev.no-fixed-port`: no dev surface writes a literal port or `localhost`; the session hands each service a port it holds.
-
-Two worktrees of one repo run side by side only when no dev command, Vite option or frontend url names a number: the first binds it, the
-second fails or, worse, proxies to the first's backend. Scope is the dev surfaces (`surfaces`): a shipped default port of a one-per-user
-product (a Python `DEFAULT_PORT`) is behaviour, not judged.
-"""
-
 from __future__ import annotations
 
 import re
@@ -34,7 +27,6 @@ def _literal(hit: surfaces.Hit) -> bool:
     layer="stack",
 )
 def judge(ctx: Context) -> Finding:
-    """Judge the lines of every dev surface, and the frontend source for a loopback url with a port."""
     if not surfaces.present(ctx):
         return not_applicable("no dev surface: no .config/dev.toml and no vite.config.*")
     hits = [h for h in surfaces.lines(ctx) if _literal(h)] + surfaces.source_urls(ctx, _SOURCE_URL)

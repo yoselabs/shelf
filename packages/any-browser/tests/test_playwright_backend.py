@@ -1,9 +1,3 @@
-"""PlaywrightBackend — per-host context reuse, LRU/idle eviction, render outcomes.
-
-Tests use a fake launcher (no Camoufox/Firefox). Real-binary coverage lives
-behind the `browser` marker (`tests/.../test_browser_smoke.py`).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,8 +23,6 @@ class _FakeReq:
 
 
 class _FakeSubresource:
-    """A page subresource response the fake page fires at "response" listeners."""
-
     def __init__(self, status: int, resource_type: str = "xhr") -> None:
         self.status = status
         self.request = _FakeReq(resource_type)
@@ -63,8 +55,6 @@ class _FakePage:
             await asyncio.sleep(self._goto_sleep)
         if self._goto_exc is not None:
             raise self._goto_exc
-        # Fire queued subresource responses at any "response" listener — the seam
-        # the backend uses to count challenged XHR/fetch during render.
         for resp in self._subresources:
             for cb in self._listeners.get("response", []):
                 cb(resp)
@@ -147,7 +137,7 @@ def _make_backend(
         return cm
 
     backend = PlaywrightBackend(
-        cast("Callable[[], BrowserLauncher]", _launch),  # the fake implements only the slice of the driver the backend touches
+        cast("Callable[[], BrowserLauncher]", _launch),
         max_pool=max_pool,
         idle_timeout_s=idle_timeout_s,
         launch_budget_s=launch_budget_s,
@@ -155,9 +145,6 @@ def _make_backend(
         stderr_sink=stderr_sink,
     )
     return backend, browser, holder
-
-
-# --- launch / pool mechanics ------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -222,7 +209,7 @@ async def test_close_idempotent() -> None:
     backend, _, _ = _make_backend()
     await backend.start()
     await backend.close()
-    await backend.close()  # second close is a no-op
+    await backend.close()
 
 
 @pytest.mark.asyncio
@@ -231,9 +218,6 @@ async def test_acquire_before_start_raises() -> None:
     with pytest.raises(RuntimeError, match="not started"):
         async with backend.acquire("https://example.com/"):
             pass
-
-
-# --- render outcomes --------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -252,7 +236,6 @@ async def test_render_ok_returns_html() -> None:
 
 @pytest.mark.asyncio
 async def test_render_error_detail_is_single_line() -> None:
-    """A multi-line driver exception collapses to a one-line `detail`."""
     exc = RuntimeError("TypeError: cannot read properties of undefined\n  at FFPage._onUncaughtError\n  at coreBundle.js:49624")
     backend, _, _ = _make_backend(goto_exc=exc)
     try:
@@ -278,18 +261,14 @@ async def test_render_timeout() -> None:
 
 @pytest.mark.asyncio
 async def test_render_unavailable_on_launch_timeout() -> None:
-    """A launch that hangs past the launch budget must NOT hang the caller — it
-    returns `unavailable` within the budget, and the partial launch is cleaned
-    up so a later render can retry (never leak a half-open launch CM)."""
     backend, _browser, _holder = _make_backend(launch_enter_sleep=10.0, launch_budget_s=0.2)
     try:
         page = await asyncio.wait_for(
             backend.render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False),
-            timeout=3.0,  # test-level guard: if render hangs, fail loudly instead of blocking
+            timeout=3.0,
         )
         assert page.outcome is RenderOutcome.unavailable
         assert "timed out" in page.detail.lower() or "timeout" in page.detail.lower()
-        # The half-open launch CM was torn down (not left dangling to leak).
         assert backend._launch_cm is None
         assert backend._browser is None
     finally:
@@ -298,44 +277,37 @@ async def test_render_unavailable_on_launch_timeout() -> None:
 
 @pytest.mark.asyncio
 async def test_idle_reaper_closes_browser_when_idle() -> None:
-    """A launched-but-idle browser is closed by the background reaper WITHOUT a
-    subsequent acquire — bounding resident browser processes so a long-lived
-    server can't accumulate 8-hour-old chromium (the leak this fixes)."""
     backend, _browser, holder = _make_backend(idle_timeout_s=0, reaper_interval_s=0.02)
     await backend.start()
     assert backend._browser is not None
-    # Wait for the reaper to notice the idle engine and shut it down.
     for _ in range(200):
         if holder["cm"].exited:
             break
         await asyncio.sleep(0.01)
-    assert holder["cm"].exited is True  # browser process closed by the reaper
-    assert backend._browser is None  # engine put to sleep, re-openable on next use
-    assert backend._closed is False  # NOT terminally closed — a later render re-launches
+    assert holder["cm"].exited is True
+    assert backend._browser is None
+    assert backend._closed is False
     await backend.close()
 
 
 @pytest.mark.asyncio
 async def test_idle_reaper_relaunches_on_next_render() -> None:
-    """After the reaper sleeps the engine, the next render transparently re-launches."""
     backend, _browser, _ = _make_backend(idle_timeout_s=0, reaper_interval_s=0.02, html="<html><body>" + ("ok " * 100) + "</body></html>")
     await backend.start()
     for _ in range(200):
         if backend._browser is None:
             break
         await asyncio.sleep(0.01)
-    assert backend._browser is None  # reaped
+    assert backend._browser is None
     try:
         page = await backend.render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
-        assert page.outcome is RenderOutcome.ok  # re-launched and served
+        assert page.outcome is RenderOutcome.ok
     finally:
         await backend.close()
 
 
 @pytest.mark.asyncio
 async def test_render_timeout_on_hung_content() -> None:
-    """`page.content()` hanging past the budget must not hang the caller — it
-    resolves to a bounded timeout, not an indefinite block."""
     backend, _, _ = _make_backend(content_sleep=10.0)
     try:
         page = await asyncio.wait_for(
@@ -350,15 +322,12 @@ async def test_render_timeout_on_hung_content() -> None:
 @pytest.mark.asyncio
 async def test_render_unavailable_on_launch_import_error() -> None:
     def _boom_launch() -> NoReturn:
-        raise ImportError("No module named 'camoufox'")  # noqa: EM101 — test fixture simulating an optional-engine import failure
+        raise ImportError("No module named 'camoufox'")  # noqa: EM101
 
     backend = PlaywrightBackend(_boom_launch, name="camoufox")
     page = await backend.render("https://example.com/", cookies=[], budget_s=5.0, js_heavy=False)
     assert page.outcome is RenderOutcome.unavailable
     assert "camoufox" in page.detail
-
-
-# --- driver-stderr capture (drive the pipe directly) ------------------------
 
 
 async def _drain_until(captured: list[str], n: int) -> None:
@@ -370,7 +339,7 @@ async def _drain_until(captured: list[str], n: int) -> None:
 
 @pytest.mark.asyncio
 async def test_stderr_capture_forwards_lines_to_sink() -> None:
-    import os  # noqa: PLC0415 — test-local import kept beside its single use
+    import os  # noqa: PLC0415
 
     captured: list[str] = []
 
@@ -394,7 +363,7 @@ async def test_stderr_capture_forwards_lines_to_sink() -> None:
 
 @pytest.mark.asyncio
 async def test_stderr_capture_silent_when_driver_writes_nothing() -> None:
-    import os  # noqa: PLC0415 — test-local import kept beside its single use
+    import os  # noqa: PLC0415
 
     captured: list[str] = []
 
@@ -426,13 +395,8 @@ async def test_no_sink_disables_capture() -> None:
     await backend.close()
 
 
-# --- subresource-block evidence (walled-API fake-empty) ----------------------
-
-
 def test_is_challenged_subresource_predicate() -> None:
-    """The counting predicate: XHR/fetch with a challenge status is blocked; a
-    document/image or a 200 XHR is not; a malformed response is False, not a raise."""
-    from any_browser.playwright import _is_challenged_subresource  # noqa: PLC0415 — importing a private helper for a focused predicate test
+    from any_browser.playwright import _is_challenged_subresource  # noqa: PLC0415
 
     assert _is_challenged_subresource(_FakeSubresource(403, "xhr")) is True
     assert _is_challenged_subresource(_FakeSubresource(429, "fetch")) is True
@@ -440,13 +404,11 @@ def test_is_challenged_subresource_predicate() -> None:
     assert _is_challenged_subresource(_FakeSubresource(200, "xhr")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "document")) is False
     assert _is_challenged_subresource(_FakeSubresource(403, "image")) is False
-    assert _is_challenged_subresource(object()) is False  # type: ignore[arg-type]  # no .request → False, never raises
+    assert _is_challenged_subresource(object()) is False  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio
 async def test_render_counts_blocked_subresources() -> None:
-    """A render whose page fires a 403 XHR reports subresource_blocks — the
-    walled-API fake-empty signal — while a benign 200 XHR does not count."""
     backend, _, _ = _make_backend(
         html="<html><body>0 results</body></html>",
         subresources=[_FakeSubresource(403, "xhr"), _FakeSubresource(200, "xhr"), _FakeSubresource(429, "fetch")],
@@ -454,7 +416,7 @@ async def test_render_counts_blocked_subresources() -> None:
     try:
         page = await backend.render("https://shop.example/search?q=x", cookies=[], budget_s=5.0, js_heavy=False)
         assert page.outcome is RenderOutcome.ok
-        assert page.subresource_blocks == 2  # the 403 + 429; the 200 does not count
+        assert page.subresource_blocks == 2
     finally:
         await backend.close()
 

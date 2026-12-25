@@ -1,5 +1,3 @@
-// mcp-app panel runtime. Include in a <script>; needs #wrapper (sized) and optional #root. Snapshot model: the host gives no
-// panel->server channel on Claude Desktop, so paint from tool-result _meta and persist small state locally across remounts.
 (() => {
   const META = "mcp-app/html",
     pending = new Map();
@@ -52,11 +50,8 @@
     }
   };
   window.mcpApp = {
-    // content must be an array of blocks; a bare string is rejected by the host
     message: (text) => rpc("ui/message", { role: "user", content: [{ type: "text", text }] }),
-    // the host rejects model context over 16000 tokens; keep it small
     updateContext: (text) => rpc("ui/update-model-context", { content: [{ type: "text", text }] }),
-    // https opens; loopback is refused by the host: show the url as text instead
     openLink: (url) =>
       rpc("ui/open-link", { url }).then((r) => {
         if (r?.isError) throw new Error("link refused");

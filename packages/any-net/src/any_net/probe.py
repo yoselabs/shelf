@@ -1,5 +1,3 @@
-"""An online probe that splits DNS from TCP, and a one-file cache of its result."""
-
 from __future__ import annotations
 
 import contextlib
@@ -17,25 +15,16 @@ from any_versioned import Versioned
 from atomic_io import atomic_write_text
 
 Resolve = Callable[[str, int], str]
-"""name, port -> address; raises OSError when the name does not resolve."""
 Connect = Callable[[tuple[str, int], float], None]
-"""(address, port), timeout -> returns, or raises OSError."""
 
-NEUTRAL = ("one.one.one.one:443",)  # a name every resolver knows: used when no host is given
-IP_LITERAL = "1.1.1.1:443"  # needs no DNS: separates "offline" from "DNS is down"
+NEUTRAL = ("one.one.one.one:443",)
+IP_LITERAL = "1.1.1.1:443"
 _IPV4 = re.compile(r"\d+\.\d+\.\d+\.\d+")
-_STORED = Versioned(current=1, key="v")  # the cache file's own format version, under the key it has always had
+_STORED = Versioned(current=1, key="v")
 
 
 @dataclass(frozen=True)
 class Probe:
-    """`per_host` maps each tested host (the IP literal included) to ok | dns | tcp | slow.
-
-    `up`: a named host resolved and connected. `ip_up`: the IP literal connected.
-    `why`: ok | dns (names fail, the literal answers) | vendor (names resolve, the host refuses, the literal answers) | offline.
-    `since` is set by `record`/`cached`: when `up` last flipped.
-    """
-
     up: bool
     ip_up: bool
     why: str
@@ -84,11 +73,6 @@ def probe(
     connect: Connect = _connect,
     clock: Callable[[], float] = time.time,
 ) -> Probe:
-    """Resolve and connect to every host at once; the join deadline `budget_s` bounds the whole call.
-
-    `getaddrinfo` ignores socket timeouts, so a host still running at the deadline is reported `slow`.
-    `hosts` are "name" or "name:port"; the neutral host is used when none is given.
-    """
     t0 = time.monotonic()
     names = list(dict.fromkeys(hosts or NEUTRAL))
     every = [*names, IP_LITERAL]
@@ -106,10 +90,6 @@ def probe(
 
 
 def record(path: str | Path, result: Probe) -> Probe:
-    """Store `result` in `path` (atomic replace) and return it with `since` set. Never raises.
-
-    `since` moves only when `up` flips, so an outage can be dated.
-    """
     prev = last(path)
     since = prev.since if prev is not None and prev.up == result.up and prev.since else result.at
     stored = Probe(result.up, result.ip_up, result.why, result.per_host, result.at, result.ms, since)
@@ -130,8 +110,6 @@ def record(path: str | Path, result: Probe) -> Probe:
 
 
 class _StoredProbe(TypedDict):
-    """The stored row as ``record`` writes it (``ms`` and ``since`` arrived in later writes)."""
-
     up: bool
     ip_up: bool
     why: str
@@ -142,9 +120,7 @@ class _StoredProbe(TypedDict):
 
 
 def last(path: str | Path) -> Probe | None:
-    """The stored probe whatever its age; None when absent, unreadable, malformed or of a format version this reader does not know."""
     try:
-        # UnknownVersionError is a ValueError
         d = cast("_StoredProbe", _STORED.read(json.loads(Path(path).read_text(encoding="utf-8"))))
         return Probe(d["up"], d["ip_up"], d["why"], dict(d["hosts"]), float(d["at"]), d.get("ms", 0), d.get("since"))
     except (OSError, ValueError, KeyError, TypeError):
@@ -152,25 +128,18 @@ def last(path: str | Path) -> Probe | None:
 
 
 def cached(path: str | Path, fresh_s: float = 120, *, clock: Callable[[], float] = time.time) -> Probe | None:
-    """The probe stored in `path`, or None when absent, unreadable or older than `fresh_s`. Opens no socket."""
     stored = last(path)
     return stored if stored is not None and clock() - stored.at <= fresh_s else None
 
 
 @dataclass(frozen=True)
 class View:
-    """`up` is None when there is no probe or it is older than `fresh_s`; `since` and `age_s` survive staleness."""
-
     up: bool | None
     since: float | None
     age_s: int | None
 
 
 def view(stored: Probe | None, hosts: Iterable[str], now: float, fresh_s: float = 120) -> View:
-    """What a stored probe says about `hosts`, for a status read that opens no socket.
-
-    A host the probe did not test says nothing; when none of them was tested the answer is the probe's overall `up`.
-    """
     if stored is None:
         return View(None, None, None)
     age = int(now - stored.at)

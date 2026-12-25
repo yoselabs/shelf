@@ -1,5 +1,3 @@
-"""The CLI verbs: bare, apply, relay and the gate steps (verb-review.md; `template` became `gate render`: shelf-m9xf.2)."""
-
 from __future__ import annotations
 
 import pytest

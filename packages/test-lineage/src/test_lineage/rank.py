@@ -1,10 +1,8 @@
-"""Rank functions by the unit tests aimed at them."""
-
 from __future__ import annotations
 
 import collections
 from dataclasses import dataclass, field
-from pathlib import Path  # noqa: TC003 — in the public signature
+from pathlib import Path  # noqa: TC003
 
 from .attribution import act_target, bodies_of_tests
 from .shape import Shape, functions
@@ -12,7 +10,7 @@ from .shape import Shape, functions
 
 @dataclass(frozen=True)
 class Ranked:
-    key: str  # `file::qual`, file relative to the root
+    key: str
     shape: Shape
     aimed: int
     tests: list[str] = field(default_factory=list)
@@ -33,7 +31,6 @@ def default_packages(root: Path, src: str) -> list[str]:
 
 
 def rank(root: Path, tests: str = "tests", src: str = "src", packages: list[str] | None = None) -> list[Ranked]:
-    """Every function of `root/src/<packages>`, most-aimed first (ties: more fan-out first, then key); zero-aimed last."""
     pkgs = packages or default_packages(root, src)
     fns = code_shapes(root, src, pkgs)
     keys = set(fns)

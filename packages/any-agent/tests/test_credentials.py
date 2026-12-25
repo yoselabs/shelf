@@ -1,5 +1,3 @@
-"""locate: the executable on the injected PATH, the file login codex needs, and an allow-listed environment."""
-
 from pathlib import Path
 
 import pytest

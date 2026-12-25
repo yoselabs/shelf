@@ -1,5 +1,3 @@
-"""EventBus — strong subscribers, a release that is real, a scope that always releases."""
-
 from __future__ import annotations
 
 import gc
@@ -23,10 +21,9 @@ def test_publish_with_no_subscribers_is_a_noop() -> None:
 
 
 def test_a_lambda_keeps_receiving() -> None:
-    """The weak-reference failure: a lambda nobody else holds must not be collected."""
     bus: EventBus[int] = EventBus()
     seen: list[int] = []
-    bus.subscribe(lambda e: seen.append(e))  # noqa: PLW0108 — the lambda is the point
+    bus.subscribe(lambda e: seen.append(e))  # noqa: PLW0108
     gc.collect()
     bus.publish(7)
     assert seen == [7]
@@ -83,7 +80,6 @@ def test_a_raising_subscriber_reaches_the_publisher() -> None:
 
 
 def test_release_drops_the_reference() -> None:
-    """Held strongly, so the release has to free what the callback closes over."""
     bus: EventBus[int] = EventBus()
 
     class Sink:

@@ -1,11 +1,3 @@
-"""The MCP-advertised schema of a tool, without what its absence already says.
-
-A tool list is read on every connect, so each byte is paid by every agent. Dropped: a `null` default, a `false` default, an open
-`additionalProperties: true`, the `null` alternative of an optional argument, and the `additionalProperties: false` of an object
-inside an argument. The function still accepts an explicit null and still refuses a stray key (the refusal names it); only the
-schema stops saying so. The API keeps the full schema: its generated types need the defaults.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -19,7 +11,6 @@ _NULL: dict[str, str] = {"type": "null"}
 
 
 def lean(schema: JsonObject) -> JsonObject:
-    """`schema` for the tool list."""
     return _open_nested(obj(_trim(schema)))
 
 
