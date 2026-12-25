@@ -120,16 +120,6 @@ def test_switching_on_a_plugin_needs_no_yes(repo: Repo) -> None:
     assert row.verdict is Verdict.PASSING, row.evidence
 
 
-def test_each_preset_self_excuse_needs_its_own_yes(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n[tool.shelf-preset]\nruff-ignore-extra = ["S101", "E501"]\n')
-    repo.write(_STATE, _approval("preset:ruff-ignore-extra:S101", "pyproject.toml"))
-    row = _row(repo, audit=False)
-    assert row is not None
-    assert row.verdict is Verdict.FAILING
-    assert "preset:ruff-ignore-extra:E501" in row.evidence
-    assert "S101" not in row.evidence
-
-
 @pytest.mark.parametrize(
     ("entry", "verdict"),
     [

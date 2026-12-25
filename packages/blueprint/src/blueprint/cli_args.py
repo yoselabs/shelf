@@ -117,7 +117,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     hk.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     cr = steps.add_parser("clean-reports", help="git rm the tracked audit leftovers in docs/blueprint (checkpoints.txt, narrative reports)")
     cr.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    pre = steps.add_parser("preset", help="compare the repo's linter config with the shelf's preset (`just preset`)")
+    pre = steps.add_parser("preset", help="judge the repo's linter configs against the rule floor (`just preset`)")
     pre.add_argument("--repo", default=".", type=Path, help="the repository to check (default: cwd)")
     pre.add_argument("--reference", type=Path, help="compare with this snapshot instead of the packaged one")
     rnd = steps.add_parser(
@@ -144,6 +144,11 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
+    floor_record = steps.add_parser("baseline", help="judge ruff and pyrefly findings against their frozen record; with --lock, lower it")
+    floor_record.add_argument(
+        "--lock", action="store_true", help="write .config/rule-floor.json: the start at adoption, lower counts later"
+    )
+    floor_record.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     esc = steps.add_parser("escapes", help="judge the comments that silence a linter; with --lock, lower their record")
     esc.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     esc.add_argument("--lock", action="store_true", help="write .config/escapes.json: the baseline at adoption, lower counts later")

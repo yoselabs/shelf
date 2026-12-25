@@ -1,7 +1,7 @@
 """`[[approval]]`: the owner's yes to one rule in one file, the record behind every exception no other shape carries.
 
     [[approval]]
-    rule = "noqa:S608"            # or plugin-off:<plugin>, preset:<axis>:<item>
+    rule = "noqa:S608"            # or plugin-off:<plugin>, floor:<setting>, ignore:<CODE>
     file = "src/app/query.py"     # one path, never a pattern
     count = 1                     # silencers only: how many of this rule this file may hold
     reason = "the table name is a constant"

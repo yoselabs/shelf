@@ -61,20 +61,18 @@ def _secrets(repo: Path) -> int:
 
 
 def _run_ruff(folder: Path, files: list[str]) -> int:
-    code = 0
-    for args in (["check"], ["format", "--check"]):
-        done = subprocess.run(
-            [*toolchain.for_stack("python").argv("ruff", folder), *args, "--no-force-exclude", *files],
-            cwd=folder,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=_RUFF_TIMEOUT,
-        )
-        sys.stdout.write(done.stdout)
-        sys.stderr.write(done.stderr)
-        code = max(code, done.returncode)
-    return code
+    checked = gate_py.judged_ruff(folder, files, only_these=True)
+    done = subprocess.run(
+        [*toolchain.for_stack("python").argv("ruff", folder), "format", "--check", "--no-force-exclude", *files],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=_RUFF_TIMEOUT,
+    )
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr)
+    return max(checked, done.returncode)
 
 
 def run(repo: Path) -> int:

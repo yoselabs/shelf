@@ -100,6 +100,7 @@ def test_lint_runs_all_tools_and_preserves_first_failure(
         return codes[len(calls) - 1]
 
     monkeypatch.setattr(gate_py, "_call", lint_process)
+    monkeypatch.setattr(gate_py, "judged_ruff", lambda folder, _targets, **_kw: lint_process(["ruff", "check"], folder))
     assert gate_py.lint(repo.root) == expected
     assert len(calls) == 3  # ruff check, ruff format, codespell: all run, the first failure is the answer
 

@@ -35,6 +35,7 @@ from blueprint import (
     code_files,
     config,
     dev_session,
+    floor,
     gate_graph,
     gate_inputs,
     gate_js,
@@ -258,6 +259,8 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )
+    if "python" in dict(_stack_parts(repo)):
+        rendered.update(floor.rendered())
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
@@ -446,7 +449,7 @@ def _present(repo: Path) -> list[str]:
         p.relative_to(repo).as_posix()
         for folder in (FOLDER, parts_folder.LEGACY)
         if (repo / folder).is_dir()
-        for pattern in ("*.just", "modules/*.just", parts_folder.STEP_INPUTS)
+        for pattern in ("*.just", "modules/*.just", "*.base.toml", parts_folder.STEP_INPUTS)
         for p in (repo / folder).glob(pattern)
     )
 

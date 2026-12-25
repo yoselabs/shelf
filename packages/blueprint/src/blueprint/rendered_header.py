@@ -48,7 +48,7 @@ def just_parts(rendered: dict[str, str]) -> dict[str, str]:
 
 
 def _protected_part(name: str) -> bool:
-    return name.endswith(".just") or Path(name).name == parts_folder.STEP_INPUTS
+    return name.endswith((".just", ".base.toml")) or Path(name).name == parts_folder.STEP_INPUTS
 
 
 def _part_recovery(name: str) -> str:

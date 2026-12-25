@@ -60,10 +60,11 @@ def test_a_staged_unformatted_file_is_refused(repo: Repo) -> None:
 
 
 def test_staged_preset_drift_is_refused(repo: Repo) -> None:
+    repo.write("a.py", "")
     _stage(repo, "pyproject.toml", _PYPROJECT + '\n[tool.ruff.lint]\nselect = ["E"]\nignore = ["ALL"]\n')
     result = _hook(repo)
     assert result.returncode == 1
-    assert "preset-drift" in result.stderr
+    assert "rule-floor" in result.stderr
 
 
 def test_preset_is_judged_only_when_pyproject_is_staged(repo: Repo) -> None:

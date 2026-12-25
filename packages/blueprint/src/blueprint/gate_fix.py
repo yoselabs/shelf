@@ -49,8 +49,9 @@ def fix(repo: Path) -> int:
         sys.stdout.write("fix: no Python file changed; nothing touched\n")
         return 0
     before = _digests(repo, files)
-    left = _ruff_pass(repo, ["check", "--fix"], files)
+    _ruff_pass(repo, ["check", "--fix", "--exit-zero", "--quiet"], files)
     _ruff_pass(repo, ["format"], files)
+    left = gate_py.judged_ruff(repo, files, only_these=True)
     touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]
     sys.stdout.write(f"fix: {len(files)} files read, {len(touched)} touched\n")
     for name in touched:

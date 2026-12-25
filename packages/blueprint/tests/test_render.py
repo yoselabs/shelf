@@ -79,7 +79,9 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     parts = render.parts(repo.root)
     assert sorted(parts) == [
         ".config/blueprint/base.just",
+        ".config/blueprint/pyrefly.base.toml",
         ".config/blueprint/python.just",
+        ".config/blueprint/ruff.base.toml",
         ".config/blueprint/shell.just",  # the rendered workspace script is shell
         ".config/blueprint/step-inputs.toml",
         ".config/blueprint/workspace-init",
@@ -101,7 +103,8 @@ def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) 
     _python_and_shell(repo)
     parts = render.parts(repo.root)
     assert sorted(parts) == [
-        f".config/blueprint/{n}" for n in ("base.just", "python.just", "shell.just", "step-inputs.toml", "workspace-init")
+        f".config/blueprint/{n}"
+        for n in ("base.just", "pyrefly.base.toml", "python.just", "ruff.base.toml", "shell.just", "step-inputs.toml", "workspace-init")
     ]
     assert '"scripts"' in parts[".config/blueprint/base.just"]
 

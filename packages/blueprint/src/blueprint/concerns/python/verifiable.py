@@ -23,6 +23,7 @@ Five rows, each reading the repo's config and judging it against a fixed set:
 from __future__ import annotations
 
 import configparser
+import posixpath
 from typing import TYPE_CHECKING
 
 from blueprint import ruff_rules
@@ -72,10 +73,19 @@ def _subtable(data: dict[str, object], *keys: str) -> dict[str, object]:
 
 
 def _pyrefly(ctx: Context) -> dict[str, object] | None:
-    """The pyrefly config's table (pyrefly.toml wins, as pyrefly reads it first), or None when the repo has none."""
+    """The pyrefly config's table (pyrefly.toml wins, as pyrefly reads it first) with the `errors` of the config it `extends` under
+    its own, or None when the repo has none."""
     if ctx.read(ctx.py(PYREFLY_FILE)) is not None:
-        return _toml(ctx, PYREFLY_FILE)
-    return _subtable(_toml(ctx, "pyproject.toml"), "tool", "pyrefly") or None
+        table = _toml(ctx, PYREFLY_FILE)
+    else:
+        table = _subtable(_toml(ctx, "pyproject.toml"), "tool", "pyrefly")
+    if not table:
+        return None
+    extends = table.get("extends")
+    if not isinstance(extends, str):
+        return table
+    base = dict(ctx.toml(posixpath.normpath(ctx.py(extends))))
+    return base | table | {"errors": _subtable(base, "errors") | _subtable(table, "errors")}
 
 
 @check(

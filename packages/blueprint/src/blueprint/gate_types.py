@@ -10,11 +10,12 @@ scales with the files read.
 
 from __future__ import annotations
 
+import posixpath
 import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, gate_py, toolchain
+from blueprint import code_files, findings, gate_py
 from blueprint.profile import load_state
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ def selected(folder: Path) -> list[str] | None:
     return sorted([*(f for f in files if f.startswith(prefixes)), *outside]) if reached else outside
 
 
-def _search_paths(folder: Path) -> list[str]:
+def search_paths(folder: Path) -> list[str]:
     """A python module with no project file imports its siblings by bare name: its folder goes on the search path."""
     top, prefix = gate_py.anchor(folder)
     out = list[str]()
@@ -75,6 +76,6 @@ def typecheck(folder: Path, *, whole: bool) -> int:
         sys.stdout.write("skipped typecheck: no Python file reached\n")
         return 0
     sys.stdout.write(f"gate-note: {len(files)} files\n")
-    sys.stdout.flush()
-    cmd = [*toolchain.for_stack("python").argv("pyrefly", folder), "check", "--config", "pyproject.toml", *_search_paths(folder), *files]
-    return subprocess.run(cmd, cwd=folder, check=False, timeout=_TIMEOUT).returncode
+    top, prefix = gate_py.anchor(folder)
+    read = None if whole else [posixpath.normpath(f"{prefix}{f}") for f in files]
+    return findings.judge(top, findings.pyrefly(top, folder, [*search_paths(folder), *files]), read)

@@ -28,9 +28,11 @@ from blueprint import (
     agents_docs,
     config,
     facts,
+    floor,
     hook_config,
     init_hooks,
     node_gate,
+    parts_folder,
     pinned_render,
     preset,
     pyproject_shape,
@@ -102,11 +104,9 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     tool = toml_table(data, "tool")
     chunks: dict[str, str] = {}
     if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
-        select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
-        chunks["tool.ruff.lint"] = f"[tool.ruff.lint]\nselect = {select}\nignore = {ignore}\n"
+        chunks["tool.ruff"] = f'[tool.ruff]\nextend = "{parts_folder.FOLDER}/{floor.RUFF_BASE}"\n'
     if "pyrefly" not in tool and not (repo / PYREFLY_FILE).is_file():
-        kinds = "".join(f'{k} = "error"\n' for k in reference["pyrefly-errors"])
-        chunks["tool.pyrefly.errors"] = f"[tool.pyrefly.errors]\n{kinds}"
+        chunks["tool.pyrefly"] = f'[tool.pyrefly]\nextends = "{parts_folder.FOLDER}/{floor.PYREFLY_BASE}"\n'
     if "shelf-size" not in tool:
         caps = "".join(f"{k} = {v}\n" for k, v in reference["shelf-size"].items())
         chunks["tool.shelf-size"] = f"[tool.shelf-size]\n{caps}"

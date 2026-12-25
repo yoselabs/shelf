@@ -28,6 +28,7 @@ from blueprint import (
     config,
     coverage_lint,
     escape_ledger,
+    findings,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -177,6 +178,10 @@ def _preset(args: argparse.Namespace) -> int:
     return preset.check(args.repo.expanduser().resolve(), args.reference)
 
 
+def _baseline(args: argparse.Namespace) -> int:
+    return findings.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
+
+
 def _render(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     if line := mise_trust.diagnosis(repo, os.environ):
@@ -268,6 +273,7 @@ _GATE_STEPS = {
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,
+    "baseline": _baseline,
     "ratchet": _ratchet,
     "render": _render,
     "test": _test_changed,

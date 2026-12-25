@@ -218,10 +218,19 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
         sys.stdout.write("skipped lint: no Python file changed\n")
         return 0
     sys.stdout.write(f"gate-note: {len(targets)} {unit}\n")  # the gate's step line shows it (gate_runner.note)
+    checked = judged_ruff(repo, targets, only_these=only_changed or files is None)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    checked = _call([*ruff, "check", *_EVERY_NAMED, *targets], repo)
     formatted = _call([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *targets], repo)
     return checked or formatted
+
+
+def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
+    """`ruff check` over `targets`, judged against the frozen findings (`blueprint.findings`)."""
+    from blueprint import findings  # noqa: PLC0415 -- findings reads this module's file lists
+
+    top, prefix = anchor(folder)
+    read = [posixpath.normpath(f"{prefix}{t}") for t in targets] if only_these else None
+    return findings.judge(top, findings.ruff(top, folder, targets), read)
 
 
 def format_(repo: Path) -> int:

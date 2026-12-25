@@ -11,7 +11,7 @@ from blueprint.tools.comments import comments, family
 from blueprint.tools.silencers import CANDIDATES, rules
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from pathlib import Path
 
 # The branch every change merges into. The upstream of a pushed work branch holds the work itself, so it comes last.
@@ -92,11 +92,12 @@ def renamed(repo: Path, base: str) -> dict[str, str]:
     return found
 
 
-def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
-    """The silencers those paths held at `commit`; a path absent there holds none. One git process for all of them."""
+def blobs(repo: Path, commit: str, paths: Iterable[str]) -> Iterator[tuple[str, bytes]]:
+    """`(path, content)` of each of those paths present at `commit`. One git process for all of them."""
     wanted = sorted(paths)
+    if not wanted:
+        return
     out = _git(repo, "cat-file", "--batch", stdin="".join(f"{commit}:./{p}\n" for p in wanted).encode(errors="surrogateescape"))
-    found: Counter[Key] = Counter()
     rest = out or b""
     for path in wanted:
         header, _, rest = rest.partition(b"\n")
@@ -104,8 +105,15 @@ def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
         if len(parts) != 3 or not parts[2].isdigit():  # `<name> missing`
             continue
         size = int(parts[2])
-        found += _counted(path, rest[:size])
+        yield path, rest[:size]
         rest = rest[size + 1 :]
+
+
+def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
+    """The silencers those paths held at `commit`; a path absent there holds none."""
+    found: Counter[Key] = Counter()
+    for path, data in blobs(repo, commit, paths):
+        found += _counted(path, data)
     return found
 
 

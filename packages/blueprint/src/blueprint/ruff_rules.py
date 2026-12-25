@@ -11,8 +11,9 @@ from blueprint.tools.ruff import FILES, chain, resolve
 if TYPE_CHECKING:
     from blueprint.model import Context
 
-_REPLACED = frozenset({"select", "ignore"})  # the child's list replaces the parent's
-_ADDED = ("extend-select", "extend-ignore")  # the parent's and the child's both stay
+# Probed with `ruff check --show-settings` (ruff 0.17): a child's `select` replaces the parent's and drops the parent's `ignore`; its
+# `ignore` alone adds to the parent's.
+_ADDED = ("extend-select", "extend-ignore", "ignore")  # the parent's and the child's both stay
 
 
 def _parsed(ctx: Context, path: str) -> dict[str, object] | None:
@@ -37,7 +38,8 @@ def _lint_table(ctx: Context) -> dict[str, object] | None:
     tables = _lint_chain(ctx)
     merged: dict[str, object] = {}
     for table in tables:
-        merged |= {k: v for k, v in table.items() if k in _REPLACED}
+        if "select" in table:
+            merged = {k: v for k, v in merged.items() if k.startswith("extend-")} | {"select": table["select"]}
         for key in _ADDED:
             merged[key] = [*as_list(merged.get(key)), *as_list(table.get(key))]
     return merged if tables else None

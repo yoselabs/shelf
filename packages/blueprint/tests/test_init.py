@@ -65,8 +65,8 @@ def test_the_preset_tables_are_added_to_pyproject_and_it_stays_valid_toml(repo: 
     _python_repo(repo)
     _init(repo)
     data = tomllib.loads((repo.root / "pyproject.toml").read_text())
-    assert "select" in data["tool"]["ruff"]["lint"]
-    assert data["tool"]["pyrefly"]["errors"]
+    assert data["tool"]["ruff"]["extend"] == ".config/blueprint/ruff.base.toml"
+    assert data["tool"]["pyrefly"]["extends"] == ".config/blueprint/pyrefly.base.toml"
     assert data["tool"]["shelf-size"]
     assert data["project"]["name"] == "x"
 
