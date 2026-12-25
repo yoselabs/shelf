@@ -35,7 +35,8 @@ def code_owned(ctx: Context) -> Finding:
     note = f" No linter reads the interpreter of {', '.join(unread[:_SHOWN])}: rewrite it in a language blueprint lints." if unread else ""
     return failing(
         f"{len(loose)} of {len(found)} code file(s) in no [[module]]: {shown}",
-        'declare in .config/blueprint.toml a [[module]] (path, stack = "python", "node" or "shell"; no project file needed) '
+        "declare in .config/blueprint.toml a [[module]] (path, stack; no project file needed): "
+        f'stack = "{code_files.PYTHON}", "{code_files.NODE}" or "{code_files.SHELL}" '
         f'above each, or delete the file; an exception is the owner\'s alone: [[override]] id = "{code_files.ROW}" with a scope, a '
         f"reason and an expiry.{note}",
     )

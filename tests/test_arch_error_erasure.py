@@ -133,6 +133,7 @@ _ALLOWED = {
     ),
     **rows(
         _OUTCOME_ABSENT,
+        ("packages/blueprint/src/blueprint/code_files.py:_git_listing", 1),
         ("packages/any-dev/src/any_dev/record.py:read_record", 1),
     ),
     **rows(

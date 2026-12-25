@@ -46,7 +46,7 @@ def test_in_a_workspace_only_the_reached_packages_and_the_outside_files_are_read
         repo.write(f"packages/{name}/pyproject.toml", f'[project]\nname = "{name}"\n')
         repo.write(f"packages/{name}/m.py", _WRONG if name == "two" else "x = 1\n")
     repo.write("tools/t.py", "x = 1\n")
-    monkeypatch.setattr(gate_types, "_reached", lambda _folder: ["one"])
+    monkeypatch.setattr(gate_types, "_reached_packages", lambda _folder: ["one"])
     assert gate_types.selected(repo.root) == ["packages/one/m.py", "src/a.py", "tools/t.py"]
     assert gate_types.typecheck(repo.root, whole=False) == 0
     assert gate_types.typecheck(repo.root, whole=True) != 0
@@ -56,7 +56,7 @@ def test_in_a_workspace_nothing_reached_and_nothing_changed_outside_is_skipped(r
     _repo(repo, "")
     repo.write("packages/one/pyproject.toml", '[project]\nname = "one"\n')
     repo.write("packages/one/m.py", "x = 1\n")
-    monkeypatch.setattr(gate_types, "_reached", lambda _folder: [])
+    monkeypatch.setattr(gate_types, "_reached_packages", lambda _folder: [])
     monkeypatch.setattr(gate_types, "_changed", lambda _folder: [])
     assert gate_types.selected(repo.root) == []
     monkeypatch.setattr(gate_types, "_changed", lambda _folder: ["src/a.py"])

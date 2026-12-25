@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import module_parts, node_gate
+from blueprint import code_files, node_gate
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
 
@@ -33,9 +33,8 @@ def module_declared(ctx: Context) -> Finding:
             f"{', '.join(f for _, f in missing)} holds code but no [[module]] declares it",
             f"add to .config/blueprint.toml:{tables}",
         )
-    renders = set(module_parts.own_folders(ctx.repo))
     for module in declared:
-        if problem := _problem(ctx, module, renders=module.path in renders):
+        if problem := _problem(ctx, module):
             return failing(*problem)
     return passing(f"{len(declared)} declared module(s), each in order: {', '.join(m.path for m in declared)}")
 
@@ -46,12 +45,13 @@ def mod_just_text(repo: Path, folder: str) -> str:
     return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")) if path.is_file() else ""
 
 
-def _problem(ctx: Context, module: Module, *, renders: bool) -> tuple[str, str] | None:
+def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     """`(evidence, remediation)` of the first thing wrong with one declared module, or None."""
     folder = module.path
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
-    if folder == "." or not renders:
+    # A node module keeps the repo's recipes there; another has one only when the render wrote a body that imports it.
+    if folder == "." or not (module.stack == code_files.NODE or (ctx.repo / node_gate.module_body_path(folder)).is_file()):
         return None
     mod_just = node_gate.module_justfile(folder)
     if not (ctx.repo / mod_just).is_file():

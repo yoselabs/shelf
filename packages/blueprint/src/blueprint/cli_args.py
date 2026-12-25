@@ -87,9 +87,9 @@ def _file_steps(
 ) -> None:
     """The steps that name every code file of one language to its tool."""
     for name, text in (
-        ("typecheck", "pyrefly over every Python file (`just typecheck`)"),
+        ("typecheck", "the type checker over every code file it reads (`just typecheck`)"),
         ("shellcheck", "shellcheck over every shell file (`just scripts`)"),
-        ("js-lint", "biome over the JavaScript no node module lints (`just js-lint`)"),
+        ("js-lint", "the linter over the loose JavaScript (`just js-lint`)"),
     ):
         step = steps.add_parser(name, help=text)
         step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")

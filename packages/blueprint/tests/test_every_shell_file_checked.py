@@ -13,14 +13,14 @@ from blueprint import gate_shell, render
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-_BAD = "#!/bin/bash\necho $1\n"
+_BAD = "#!/usr/bin/env bash\necho $1\n"
 
 
 @pytest.mark.parametrize("path", ["tools/hooks/run.sh", ".hsh/run.sh", "tools/hooks/pre-commit", "t/x.bats", "evals/scaffold.bash"])
 def test_shellcheck_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], path: str) -> None:
     if not shutil.which("shellcheck"):
         pytest.skip("shellcheck is not installed")
-    repo.write("ok.sh", "#!/bin/bash\necho ok\n")
+    repo.write("ok.sh", "#!/usr/bin/env bash\necho ok\n")
     assert gate_shell.shellcheck(repo.root, whole=True) == 0
     repo.write(path, _BAD)
     assert gate_shell.shellcheck(repo.root, whole=True) != 0

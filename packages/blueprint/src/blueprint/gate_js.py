@@ -52,7 +52,7 @@ def js_lint(repo: Path, *, whole: bool) -> int:
     sys.stdout.flush()
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / biome_tool.JSON).write_text(json.dumps(SETTINGS), encoding="utf-8")
-        cmd = ["biome", *biome_tool.CI.split()[1:], f"--config-path={folder}", *files]
+        cmd = [biome_tool.NAME, *biome_tool.CI.split()[1:], f"--config-path={folder}", *files]
         try:
             return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
         except FileNotFoundError:

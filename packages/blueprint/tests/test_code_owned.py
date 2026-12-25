@@ -33,7 +33,7 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
         (".a2kay/jobs/job.py", "x = 1\n"),
         (".hidden/h.pyi", "x: int\n"),
         (".hsh/run.sh", "echo\n"),
-        ("tools/hooks/pre-commit", "#!/bin/bash\necho\n"),
+        ("tools/hooks/pre-commit", "#!/usr/bin/env bash\necho\n"),
         ("bin/tool", "#!/usr/bin/env python3.12\n"),
         ("t/shell.bats", "echo\n"),
         ("js/x.js", "debugger;\n"),
@@ -54,7 +54,7 @@ def test_the_less_common_endings_are_code_too(repo: Repo, path: str) -> None:
 
 
 def test_an_executable_with_a_shebang_is_code_whatever_its_ending(repo: Repo) -> None:
-    repo.write_executable("a/run.command", "#!/bin/bash\necho\n")
+    repo.write_executable("a/run.command", "#!/usr/bin/env bash\necho\n")
     assert code_files.listed(repo.root, "shell") == ["a/run.command"]
 
 

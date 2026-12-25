@@ -18,22 +18,13 @@ from blueprint import listing
 from blueprint.model_walk import listed_once
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
+from blueprint.tools.languages import ENDINGS, INTERPRETERS, NODE, PYTHON, SHELL, UNKNOWN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 ROW = "gate.code-owned"
-PYTHON, SHELL, NODE, UNKNOWN = "python", "shell", "node", ""
-_ENDINGS = {
-    **dict.fromkeys((".py", ".pyi", ".pyw"), PYTHON),
-    **dict.fromkeys((".sh", ".bash", ".bats", ".zsh", ".ksh"), SHELL),
-    **dict.fromkeys((".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"), NODE),
-}
-_INTERPRETERS = {
-    **dict.fromkeys(("python", "pypy", "uv"), PYTHON),
-    **dict.fromkeys(("sh", "bash", "dash", "zsh", "ksh", "bats"), SHELL),
-    **dict.fromkeys(("node", "deno", "bun", "tsx", "ts-node"), NODE),
-}
+__all__ = ["NODE", "PYTHON", "ROW", "SHELL", "UNKNOWN", "CodeFile", "blueprint_owned", "code_files", "exceptions", "listed", "owned"]
 _REGULAR = ("100644", "100755")
 _HEAD = 256
 _TIMEOUT = 120
@@ -54,14 +45,14 @@ def _interpreter_language(first_line: str) -> str:
         words = [w for w in words[1:] if not w.startswith("-") and "=" not in w]
     if not words:
         return UNKNOWN
-    return _INTERPRETERS.get(PurePosixPath(words[0]).name.rstrip("0123456789."), UNKNOWN)
+    return INTERPRETERS.get(PurePosixPath(words[0]).name.rstrip("0123456789."), UNKNOWN)
 
 
 def _language(repo: Path, rel: str) -> str | None:
     """The language of `rel`, or None when it is no code."""
     ending = PurePosixPath(rel).suffix
-    if ending in _ENDINGS:
-        return _ENDINGS[ending]
+    if ending in ENDINGS:
+        return ENDINGS[ending]
     # Another ending is code only when the file can be run by its shebang: no ending, or the executable bit (a stat, not an open).
     if ending and not (repo / rel).stat().st_mode & 0o111:
         return None
@@ -69,6 +60,7 @@ def _language(repo: Path, rel: str) -> str | None:
         head = handle.read(_HEAD)
     if not head.startswith(b"#!"):
         return None
+    # lossy-ok: detect: only the interpreter's name is read off the shebang line
     return _interpreter_language(head.split(b"\n", 1)[0].decode("utf-8", errors="replace"))
 
 

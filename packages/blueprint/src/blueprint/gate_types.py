@@ -24,7 +24,7 @@ _PACKAGES = "packages"
 _TIMEOUT = 3600.0
 
 
-def _reached(folder: Path) -> list[str] | None:
+def _reached_packages(folder: Path) -> list[str] | None:
     """The workspace packages the change reaches; None when the adapter is absent or cannot tell (the caller then reads all)."""
     done = subprocess.run(
         [sys.executable, "-m", "gate_runner_python", _PACKAGES], cwd=folder, capture_output=True, text=True, check=False, timeout=_TIMEOUT
@@ -42,8 +42,8 @@ def selected(folder: Path) -> list[str] | None:
     files = gate_py.code(folder, code_files.PYTHON)
     if files is None or not (folder / _PACKAGES).is_dir():
         return files
-    reached = _reached(folder)
-    every = {p.parent.name for p in (folder / _PACKAGES).glob("*/pyproject.toml")}
+    reached = _reached_packages(folder)
+    every = {p.parent.name for p in sorted((folder / _PACKAGES).glob("*/pyproject.toml"))}
     if reached is None or every <= set(reached):
         return files
     prefixes = tuple(f"{_PACKAGES}/{name}/" for name in reached)

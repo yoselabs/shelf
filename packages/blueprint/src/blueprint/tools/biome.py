@@ -5,6 +5,7 @@ from __future__ import annotations
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
+NAME = "biome"  # the program
 JSON = "biome.json"
 JSONC = "biome.jsonc"
 FILES = (JSON, JSONC)
