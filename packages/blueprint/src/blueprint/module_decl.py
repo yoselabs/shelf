@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from blueprint.config import ModuleEntry
 
-MODULE_STACKS = ("node", "python")
+MODULE_STACKS = ("node", "python", "shell")
 
 
 @dataclass(frozen=True)
 class Module:
-    """`[[module]]`: a code folder the repo states as a just module (shelf-zc4m.6), named by its folder, never by its stack."""
+    """`[[module]]`: a code folder the repo states (shelf-zc4m.6), named by its folder, never by its stack. It owns the code files of
+    its language below it (shelf-qoh5.2); a folder holding two languages is declared once per stack."""
 
     path: str
     stack: str
@@ -45,10 +46,15 @@ def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple
         elif raw.name.strip():
             own = posixpath.basename(path)
             problems.append(f"module {path!r} has a name: a module is named by its folder ({own!r}), never by its stack; delete `name`")
-        elif any(m.path == path for m in modules):
-            problems.append(f"module {path!r} is declared twice")
+        elif any(m.path == path and m.stack == stack for m in modules):
+            problems.append(f"module {path!r} is declared twice for stack {stack!r}")
         elif twin := next(
-            (m.path for m in modules if path != "." and m.path != "." and posixpath.basename(m.path) == posixpath.basename(path)), None
+            (
+                m.path
+                for m in modules
+                if m.path not in {path, "."} and path != "." and posixpath.basename(m.path) == posixpath.basename(path)
+            ),
+            None,
         ):
             own = posixpath.basename(path)
             problems.append(f"modules {twin!r} and {path!r} are both named {own!r}: a module is named by its folder, so rename one folder")

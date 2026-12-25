@@ -7,6 +7,7 @@ from blueprint.concerns.gate import (
     gate_audit_leftovers,
     gate_check_managed,
     gate_clone,
+    gate_code_owned,
     gate_command,
     gate_git,
     gate_guards,
@@ -121,9 +122,10 @@ check(
 check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
     gate_shellcheck.shellcheck
 )
+check("gate.code-owned", "every code file belongs to a [[module]], hidden folders included")(gate_code_owned.code_owned)
 check(
     "gate.module-declared",
-    "every code folder below the root is a declared [[module]] named by its folder, with its folder and its own mod.just",
+    "every code folder below the root is a declared [[module]] named by its folder, with its folder and the mod.just its recipes need",
 )(gate_module_declared.module_declared)
 check(
     "gate.module-snippets",

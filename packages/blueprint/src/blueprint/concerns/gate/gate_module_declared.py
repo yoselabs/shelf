@@ -2,15 +2,15 @@
 
 A module is named by its folder, never by its stack or framework (the loader refuses a `name`).
 Render reads the declaration over detection; this row judges it:
-a detected stack folder below the root nobody declared, a declared folder that is missing, a declared module with no `<folder>/mod.just`
-(the repo's own file, where an agent's custom recipes go).
+a detected stack folder below the root nobody declared, a declared folder that is missing, a module that renders recipes with no
+`<folder>/mod.just` (the repo's own file, where an agent's custom recipes go).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate
+from blueprint import module_parts, node_gate
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
 
@@ -21,7 +21,7 @@ _STACK_OF = {"node": "node", "python": "python", "python-uv": "python"}
 
 
 def module_declared(ctx: Context) -> Finding:
-    """Every code folder below the root is a declared module, and every declared module has its folder and its mod.just."""
+    """Every code folder below the root is a declared module; each has its folder, and its mod.just when it renders recipes."""
     declared = load_state(ctx.repo).modules
     detected = sorted((_STACK_OF[s], f) for s, f in detected_stack_roots(ctx.repo) if s in _STACK_OF and f != ".")
     if not declared and not detected:
@@ -33,10 +33,11 @@ def module_declared(ctx: Context) -> Finding:
             f"{', '.join(f for _, f in missing)} holds code but no [[module]] declares it",
             f"add to .config/blueprint.toml:{tables}",
         )
+    renders = set(module_parts.own_folders(ctx.repo))
     for module in declared:
-        if problem := _problem(ctx, module):
+        if problem := _problem(ctx, module, renders=module.path in renders):
             return failing(*problem)
-    return passing(f"{len(declared)} declared module(s), each with its folder and mod.just: {', '.join(m.path for m in declared)}")
+    return passing(f"{len(declared)} declared module(s), each in order: {', '.join(m.path for m in declared)}")
 
 
 def mod_just_text(repo: Path, folder: str) -> str:
@@ -45,12 +46,12 @@ def mod_just_text(repo: Path, folder: str) -> str:
     return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")) if path.is_file() else ""
 
 
-def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
+def _problem(ctx: Context, module: Module, *, renders: bool) -> tuple[str, str] | None:
     """`(evidence, remediation)` of the first thing wrong with one declared module, or None."""
     folder = module.path
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
-    if folder == ".":
+    if folder == "." or not renders:
         return None
     mod_just = node_gate.module_justfile(folder)
     if not (ctx.repo / mod_just).is_file():
