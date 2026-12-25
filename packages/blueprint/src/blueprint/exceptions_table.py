@@ -5,6 +5,7 @@ only two are exceptions:
 
 - `override` and `waiver`: a disagreement with a row. The owner's, always: an agent never writes `decided_by = "owner"`.
 - `fact`: a declared shape fact (a `detection` override: a fixture folder, committed build output). An agent may write it.
+- `approval`: the owner's yes to one rule in one file (`blueprint.approvals`).
 - `baseline`: a shrink-only `[[ratchet]]` with `baseline = true`. An agent may write it; the ratchet row judges the number.
 
 Dead means the entry excuses nothing now: its row passes without it, names no row this repo runs, or it has expired. The run already
@@ -16,7 +17,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import config
+from blueprint import approvals, config
 from blueprint.exemption import Kind, Shape
 
 if TYPE_CHECKING:
@@ -72,7 +73,12 @@ def build(repo: Path, state: State, run: Run, today: date) -> tuple[Entry, ...]:
     waivers = [_waiver(w, run) for w in state.waivers if w.id]
     records = [Shape.BASELINE.parse(asdict(r)) for r in config.state(repo)[0].ratchets if r.baseline]
     baselines = [Entry("baseline", r.subject, "", r.decided_by or "agent", r.until, live=True) for r in records]
-    return (*overrides, *waivers, *baselines)
+    approved = [
+        Entry("approval", a.record.row, a.record.subject, a.record.decided_by or "unknown", None, not why, why)
+        for a in approvals.load(repo)
+        for why in [a.problem(today) or ""]
+    ]
+    return (*overrides, *waivers, *baselines, *approved)
 
 
 def count(entries: tuple[Entry, ...] | list[Entry]) -> int:
