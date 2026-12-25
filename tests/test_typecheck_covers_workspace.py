@@ -18,8 +18,10 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
     source = project / "packages" / "probe" / "src"
     bad_source = source / "coverage_probe" / "__init__.py"
     bad_tool = project / "tools" / "probe.py"
-    excluded = project / "packages" / "convert-md" / "bench" / "engines" / "run_docling.py"
-    for path in (bad_source, bad_tool, excluded):
+    bad_test = project / "tests" / "test_probe.py"
+    bench = project / "packages" / "convert-md" / "bench" / "engines" / "run_docling.py"
+    excluded = project / "packages" / "probe" / "__pycache__" / "probe.py"
+    for path in (bad_source, bad_tool, bad_test, bench, excluded):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('number: int = "wrong"\n', encoding="utf-8")
 
@@ -48,5 +50,5 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
     assert result.returncode == 1, result.stdout + result.stderr
     errors = json.loads(result.stdout)["errors"]
     found = {(error["path"], error["name"]) for error in errors}
-    expected = {(str(path.relative_to(project)), "bad-assignment") for path in (bad_source, bad_tool)}
+    expected = {(str(path.relative_to(project)), "bad-assignment") for path in (bad_source, bad_tool, bad_test, bench)}
     assert found == expected, result.stdout + result.stderr
