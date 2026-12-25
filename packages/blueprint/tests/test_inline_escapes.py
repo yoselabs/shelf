@@ -56,6 +56,7 @@ def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owne
     ("path", "text", "rules"),
     [
         ("a.py", "x = 1  # noqa\n", ["noqa"]),
+        ("a.py", "x = (  \n    1#noqa\n", ["noqa"]),
         ("a.py", "x = 1  #NOQA:E501,S608\n", ["noqa:E501", "noqa:S608"]),
         ("a.py", "x = 1  # noqa F401\n", ["noqa"]),
         ("a.py", "x = 1  # why # noqa : F401\n", ["noqa:F401"]),

@@ -107,7 +107,8 @@ def _tokenized(text: str) -> list[Comment]:
             elif token.type not in layout and not (token.type == tokenize.STRING and not code_seen):  # a docstring precedes code
                 code_seen = True
     except (tokenize.TokenError, SyntaxError, ValueError):
-        return _by_line(text, HASH, PYTHON)  # a file Python cannot read still has its lines
+        # A file Python cannot tokenize still has its lines; every `#` counts, which only fails closed.
+        return [Comment(PYTHON, line.split("#", 1)[1]) for line in text.splitlines() if "#" in line]
     return out
 
 

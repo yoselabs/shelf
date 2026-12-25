@@ -34,6 +34,7 @@ def hidden_files_row(ctx: Context) -> Finding:
         return passing(f"{len(hidden_files.found(ctx.repo))} hidden by an ignore, each with a reason in {hidden_files.ALLOW_FILE}")
     return failing(
         hidden_files.summary(lines),
-        f"close the exclusion, or give it a one-line reason in {hidden_files.ALLOW_FILE}",
+        f"close the exclusion, or give it a one-line reason in {hidden_files.ALLOW_FILE}; the entry counts only with the owner's yes "
+        "(decided_by and confirmed_on), which an agent never writes for them",
         FixedBy.OWNER,
     )
