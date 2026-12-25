@@ -17,6 +17,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   hook       the commit hook, one process: secret scan, guard, preset drift, ruff check and format over the staged files
   guard      refuse a local shelf path in [tool.uv.sources] (`just guard`)
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
+  escapes    judge the comments that silence a linter against .config/escapes.json; --lock lowers it
   ratchet    judge the declared [[ratchet]]s (numbers that only shrink); --lock lowers the recorded ones
   render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
   test       run the tests the change reaches, through gate-runner (`just test`)
@@ -126,6 +127,9 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
+    esc = steps.add_parser("escapes", help="judge the comments that silence a linter; with --lock, lower their record")
+    esc.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    esc.add_argument("--lock", action="store_true", help="write .config/escapes.json: the baseline at adoption, lower counts later")
     fmt = steps.add_parser("format", help="ruff format over `[tool.blueprint.gate]` lint-paths (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")

@@ -32,6 +32,7 @@ MODULES = (
     "python.verifiable",
     "stacks.cli_parse",
     "stacks.hidden_files",
+    "stacks.inline_escapes",
     "shell.shell",
     "uv.uv_tool",
     "uv.locked_parity",
