@@ -70,10 +70,12 @@ def _language(repo: Path, rel: str) -> str | None:
 
 def _git_listing(repo: Path) -> listing.FileListing | None:
     try:
-        done = subprocess.run(["git", *listing.LS_FILES], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+        done = subprocess.run(
+            ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
+        )
     except (OSError, subprocess.SubprocessError):
         return None
-    return listing.parse(done.stdout.decode("utf-8", errors="surrogateescape")) if done.returncode == 0 else None
+    return listing.parse(done.stdout) if done.returncode == 0 else None
 
 
 def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | None:

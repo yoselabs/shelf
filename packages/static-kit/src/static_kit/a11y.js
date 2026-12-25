@@ -2,7 +2,7 @@
 // options and names its own fallbacks.
 import { el } from "./dom.js";
 
-const controls = 'button, [href], input, select, textarea, summary, [tabindex]';
+const controls = "button, [href], input, select, textarea, summary, [tabindex]";
 let invoker = null;
 let background = [];
 
@@ -10,9 +10,10 @@ let background = [];
 export function activateCard(node, activate) {
   node.setAttribute("role", "button");
   node.tabIndex = 0;
-  const nested = (target) => target !== node
-    && target.closest(`${controls}, [role="button"], [contenteditable="true"]`) !== node;
-  node.addEventListener("click", (event) => { if (!nested(event.target)) activate(); });
+  const nested = (target) => target !== node && target.closest(`${controls}, [role="button"], [contenteditable="true"]`) !== node;
+  node.addEventListener("click", (event) => {
+    if (!nested(event.target)) activate();
+  });
   node.addEventListener("keydown", (event) => {
     if (nested(event.target) || !["Enter", " "].includes(event.key)) return;
     event.preventDefault();
@@ -35,8 +36,12 @@ export function initTabList(bar) {
     const index = tabs.indexOf(event.target);
     if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-      : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
     const id = tabs[next].id;
     tabs[next].click();
     document.getElementById(id)?.focus();
@@ -84,21 +89,23 @@ export function tabPanel(node, group, selected, { wrapClass = "" } = {}) {
   return node;
 }
 
-const available = (node) => !node.disabled && !node.closest('[hidden], [inert], [aria-hidden="true"]')
-  && node.getClientRects().length > 0;
+const available = (node) => !node.disabled && !node.closest('[hidden], [inert], [aria-hidden="true"]') && node.getClientRects().length > 0;
 const focusable = (dialog) => [...dialog.querySelectorAll(controls)].filter((node) => node.tabIndex >= 0 && available(node));
 
 // Escape closes; Tab and Shift+Tab wrap inside the dialog.
 export function initDialog(dialog, close) {
   dialog.tabIndex = -1;
   dialog.onkeydown = (event) => {
-    if (event.key === "Escape") { event.preventDefault(); close(); }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
     if (event.key !== "Tab") return;
     const nodes = focusable(dialog);
     const index = nodes.indexOf(document.activeElement);
     if (!nodes.length || index < 0 || (!event.shiftKey && index === nodes.length - 1) || (event.shiftKey && index === 0)) {
       event.preventDefault();
-      (event.shiftKey ? nodes.at(-1) ?? dialog : nodes[0] ?? dialog).focus();
+      (event.shiftKey ? (nodes.at(-1) ?? dialog) : (nodes[0] ?? dialog)).focus();
     }
   };
 }
@@ -110,7 +117,9 @@ export function openDialog(dialog, { keep = [] } = {}) {
   background = [...document.body.children]
     .filter((node) => node !== dialog && !node.contains(dialog) && !keep.includes(node.id))
     .map((node) => [node, node.inert]);
-  background.forEach(([node]) => { node.inert = true; });
+  background.forEach(([node]) => {
+    node.inert = true;
+  });
   dialog.inert = false;
   dialog.setAttribute("aria-hidden", "false");
   dialog.focus();
@@ -120,15 +129,17 @@ export function openDialog(dialog, { keep = [] } = {}) {
 export function closeDialog(dialog, { fallback = null } = {}) {
   dialog.inert = true;
   dialog.setAttribute("aria-hidden", "true");
-  background.forEach(([node, inert]) => { node.inert = inert; });
+  background.forEach(([node, inert]) => {
+    node.inert = inert;
+  });
   background = [];
   const next = typeof fallback === "string" ? document.querySelector(fallback) : fallback;
   (invoker?.isConnected && available(invoker) ? invoker : next)?.focus();
   invoker = null;
 }
 
-const focusKey = (node) => node.id || [node.tagName, node.getAttribute("aria-label") ?? node.textContent,
-  node.closest("[data-run]")?.dataset.run ?? ""].join("|");
+const focusKey = (node) =>
+  node.id || [node.tagName, node.getAttribute("aria-label") ?? node.textContent, node.closest("[data-run]")?.dataset.run ?? ""].join("|");
 
 // Run a redraw of the dialog's content and put focus back on the control that replaced the focused one.
 export function preserveDialogFocus(dialog, update) {

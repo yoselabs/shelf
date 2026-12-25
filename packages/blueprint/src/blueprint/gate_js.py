@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 _TIMEOUT = 3600.0
 SETTINGS = {
     "formatter": {"indentStyle": "space", "indentWidth": 2, "lineWidth": 140},
-    "linter": {"enabled": True, "rules": {"recommended": True}},
+    "linter": {"enabled": True},  # Biome's recommended rules are its default
 }
 
 

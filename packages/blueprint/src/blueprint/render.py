@@ -92,7 +92,8 @@ _COMMON_STEPS = ("blueprint", "secrets")
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     """The stack parts this repo has, in a fixed order, each once."""
     found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
-    if code_files.listed(repo, code_files.SHELL):  # any tracked shell file, whatever detection makes of it
+    # Any shell file, whatever detection makes of it; the workspace script this render writes is one, before it exists too.
+    if code_files.listed(repo, code_files.SHELL) or workspace_init.wanted(repo, _python_folder(repo)):
         found.append(_STACKS["shell"])
     if gate_js.loose(repo):
         found.append(_STACKS["js"])
@@ -100,6 +101,14 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     for name, steps in found:
         seen.setdefault(name, steps)
     return sorted(seen.items())
+
+
+def _unsuffixed_shell(repo: Path) -> list[str]:
+    """The shell files no `*.sh` glob names, the workspace script this render writes included before it exists."""
+    found = {f for f in code_files.listed(repo, code_files.SHELL) or () if "." not in posixpath.basename(f)}
+    if workspace_init.wanted(repo, _python_folder(repo)):
+        found.add(workspace_init.PATH)
+    return sorted(found)
 
 
 def _tasks_recipes(repo: Path) -> str:
@@ -241,7 +250,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
         settings_file=config.STATE_FILE if state else "",
-        named={"scripts": [f for f in code_files.listed(repo, code_files.SHELL) or () if "." not in posixpath.basename(f)]},
+        named={"scripts": _unsuffixed_shell(repo)},
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):

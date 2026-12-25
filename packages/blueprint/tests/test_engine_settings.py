@@ -53,7 +53,7 @@ def test_preflight_runs_the_six_quick_steps_in_their_own_order_then_the_repos(re
 
 def test_a_repos_own_step_with_a_standard_name_counts_as_that_step(repo: Repo) -> None:
     _backend(repo, '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["size", "arch"]\n')
-    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow"]
+    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts"]
     assert _inputs(repo)["arch"] == [f"backend/{g}" for g in ("*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter")]
 
 
@@ -62,7 +62,7 @@ def test_only_the_stacks_own_steps_are_scoped_to_its_folder(repo: Repo) -> None:
     inputs = _inputs(repo)
     assert inputs["test"] == ["backend/*"]
     assert inputs["lint-changed"] == ["*"]
-    assert inputs["typecheck"][0] == "backend/*.py"
+    assert inputs["typecheck"][0] == "*.py"  # every Python file is named to pyrefly, wherever it is
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     assert inputs["step-own"] == ["s/*", "*pyproject.toml"]
 

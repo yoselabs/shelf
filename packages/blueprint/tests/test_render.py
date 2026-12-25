@@ -80,6 +80,7 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     assert sorted(parts) == [
         ".config/blueprint/base.just",
         ".config/blueprint/python.just",
+        ".config/blueprint/shell.just",  # the rendered workspace script is shell
         ".config/blueprint/step-inputs.toml",
         ".config/blueprint/workspace-init",
     ]
@@ -87,13 +88,13 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     assert "\ntypecheck scope=" in parts[".config/blueprint/python.just"]
 
 
-def test_a_path_the_repo_excepts_from_detection_does_not_make_a_part(repo: Repo) -> None:
+def test_a_path_the_repo_excepts_from_detection_is_still_shellchecked(repo: Repo) -> None:
     _python_and_shell(repo)
     repo.write(
         ".config/blueprint.toml",
         '[[override]]\nid = "detection"\nscope = "tools"\nreason = "fixtures, not shipped shell"\nexpires = 2999-01-01\n',
     )
-    assert ".config/blueprint/shell.just" not in render.parts(repo.root)
+    assert ".config/blueprint/shell.just" in render.parts(repo.root)
 
 
 def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) -> None:
@@ -322,6 +323,7 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
         "test",
         "stdlib-shadow",
         "dep-audit",
+        "scripts",
     }
     assert "*.py" in table["typecheck"]
 
@@ -329,7 +331,7 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
 def test_a_shell_stack_adds_the_scripts_default(repo: Repo) -> None:
     _python_and_shell(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
-    assert table["scripts"] == ["*.sh", "*.shellcheckrc"]
+    assert table["scripts"] == ["*.sh", "*.bash", "*.bats", "*.shellcheckrc", ".config/blueprint/workspace-init"]
 
 
 def test_every_wide_default_says_why_in_a_known_kind(repo: Repo) -> None:
@@ -390,7 +392,7 @@ def test_every_repo_gets_a_preflight_of_the_quick_steps_its_gate_runs(repo: Repo
     repo.write("pyproject.toml", _IMPORTLINTER + "[tool.shelf-size]\ncode-file = 400\nfunction = 80\ntest-file = 800\n")
     repo.write("uv.lock", "")
     quick = _preflight_steps(repo)
-    assert quick == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow"]
+    assert quick == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts"]
     assert set(quick) <= set(_base_steps(repo).replace('"', "").split()), "preflight runs no check the gate does not"
     assert "test" not in quick
 
