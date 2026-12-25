@@ -1,0 +1,15 @@
+id: ts-no-comment
+language: typescript
+severity: error
+message: "Comments and docstrings are banned unless a program reads them. Make the code self-explanatory: rename, extract, retype. If you wanted a comment because the code is convoluted, rewrite or rethink it. `blueprint gate comments --fix` removes them."
+note: Only shebang and bare tool directives stay (@ts-expect-error, triple-slash reference, biome-ignore, sourceMappingURL, PURE).
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: '^//\s*@ts-'
+      - regex: '^///\s*<reference\s[^>]*/>\s*$'
+      - regex: '^(//|/\*)\s*biome-ignore(-all|-start|-end)?\s+[a-z]+/'
+      - regex: '^//# sourceMappingURL=\S+$'
+      - regex: '^/\*\s*[#@](__PURE__|__NO_SIDE_EFFECTS__|vite-ignore)\s*\*/$'
+fix: ''

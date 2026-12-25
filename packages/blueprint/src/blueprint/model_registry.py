@@ -38,7 +38,7 @@ class Check:
 
 
 # The rows that judge the records which switch things off: no override, waiver or `[plugins]` switch reaches them.
-SEALED = frozenset({"layout.exceptions-confirmed", "stack.inline-escapes"})
+SEALED = frozenset({"layout.exceptions-confirmed", "stack.inline-escapes", "stack.comments-banned"})
 
 REGISTRY: list[Check] = []
 

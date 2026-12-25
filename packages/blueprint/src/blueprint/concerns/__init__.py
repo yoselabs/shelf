@@ -33,6 +33,7 @@ MODULES = (
     "stacks.cli_parse",
     "stacks.hidden_files",
     "stacks.inline_escapes",
+    "stacks.comments_banned",
     "shell.shell",
     "uv.uv_tool",
     "uv.locked_parity",

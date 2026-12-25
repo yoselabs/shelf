@@ -57,7 +57,7 @@ def recorded_counts(record: str, text: str | None) -> dict[Key, int]:
 
 
 # The `[[approval]]` rules that grant no silencer and no construct.
-_SWITCHES = ("plugin-off:", "floor:", "ignore:", "ruff:", "pyrefly:")
+_SWITCHES = ("ban:", "plugin-off:", "floor:", "ignore:", "ruff:", "pyrefly:")
 
 
 @dataclass(frozen=True)

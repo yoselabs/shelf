@@ -1,0 +1,45 @@
+id: py-no-docstring
+language: python
+severity: error
+message: "Comments and docstrings are banned unless a program reads them. Make the code self-explanatory: rename, extract, retype. If you wanted a comment because the code is convoluted, rewrite or rethink it. `blueprint gate comments --fix` removes them."
+note: Do not turn it into a comment or a variable. If a program must read it, register the function by decorator or pass the text explicitly.
+utils:
+  docstring-position:
+    any:
+      - inside: {kind: module}
+      - inside: {kind: block, inside: {any: [{kind: function_definition}, {kind: class_definition}]}}
+    not:
+      follows: {not: {kind: comment}, stopBy: end}
+  program-read:
+    matches: docstring-position
+    any:
+      - inside:
+          kind: module
+          has: {stopBy: end, kind: identifier, regex: '^__doc__$', not: {inside: {kind: attribute, field: attribute}}}
+      - inside:
+          kind: block
+          inside:
+            kind: function_definition
+            inside:
+              kind: decorated_definition
+              has:
+                kind: decorator
+                regex: '^@(verbs\.(read|write)|([A-Za-z_]+\.)+(tool|command|callback|group|resource|prompt|get|post|put|patch|delete))\b'
+      - inside:
+          kind: block
+          inside:
+            kind: class_definition
+            has:
+              field: superclasses
+              has: {regex: '(^|\.)(BaseModel|BaseSettings)$'}
+rule:
+  kind: expression_statement
+  has: {any: [{kind: string}, {kind: concatenated_string}]}
+  not: {matches: program-read}
+  all:
+    - not:
+        all:
+          - inside: {kind: block}
+          - nthChild: {position: 1, ofRule: {not: {kind: comment}}}
+          - nthChild: {position: 1, reverse: true, ofRule: {not: {kind: comment}}}
+fix: ''

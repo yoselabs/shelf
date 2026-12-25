@@ -98,6 +98,21 @@ def _file_steps(
         )
 
 
+def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The steps that judge or lower a record."""
+    ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
+    ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
+    ban.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    floor_record = steps.add_parser("baseline", help="judge ruff and pyrefly findings against their frozen record; with --lock, lower it")
+    floor_record.add_argument(
+        "--lock", action="store_true", help="write .config/rule-floor.json: the start at adoption, lower counts later"
+    )
+    floor_record.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    esc = steps.add_parser("escapes", help="judge the comments that silence a linter; with --lock, lower their record")
+    esc.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    esc.add_argument("--lock", action="store_true", help="write .config/escapes.json: the baseline at adoption, lower counts later")
+
+
 def build_parser(description: str) -> argparse.ArgumentParser:
     """The `blueprint` command line, `description` its top help."""
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -144,14 +159,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
-    floor_record = steps.add_parser("baseline", help="judge ruff and pyrefly findings against their frozen record; with --lock, lower it")
-    floor_record.add_argument(
-        "--lock", action="store_true", help="write .config/rule-floor.json: the start at adoption, lower counts later"
-    )
-    floor_record.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    esc = steps.add_parser("escapes", help="judge the comments that silence a linter; with --lock, lower their record")
-    esc.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    esc.add_argument("--lock", action="store_true", help="write .config/escapes.json: the baseline at adoption, lower counts later")
+    _record_steps(steps)
     fmt = steps.add_parser("format", help="ruff format over every Python file (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")

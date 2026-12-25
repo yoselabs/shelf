@@ -22,7 +22,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import code_files, config, toolchain
+from blueprint import code_files, comment_ban, config, toolchain
 from blueprint.gate_step import Limits, Step
 from blueprint.model import toml_table
 from blueprint.tools import codespell as codespell_tool
@@ -197,13 +197,13 @@ def _call(cmd: list[str], repo: Path) -> int:
 def lint(repo: Path) -> int:
     """Every code file: ruff, then codespell (one gate step for the per-file linters)."""
     linted, spelled = _run_lint(repo, only_changed=False), _run_spell(repo, only_changed=False)
-    return linted or spelled
+    return linted or spelled or comment_ban.judge(anchor(repo)[0])
 
 
 def lint_changed(repo: Path) -> int:
     """Only the files changed against the base, by ruff and by codespell; everything when none can be told."""
     linted, spelled = _run_lint(repo, only_changed=True), _run_spell(repo, only_changed=True)
-    return linted or spelled
+    return linted or spelled or comment_ban.judge(anchor(repo)[0])
 
 
 def _run_lint(repo: Path, *, only_changed: bool) -> int:

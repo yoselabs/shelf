@@ -1,0 +1,8 @@
+id: ts-directive-prose
+language: typescript
+severity: error
+message: A tool directive must be bare. Cut the trailing prose and keep the directive.
+rule:
+  kind: comment
+  regex: '^//\s*@ts-'
+  not: {regex: '^//\s*@ts-(expect-error|ignore|nocheck|check)\s*$'}

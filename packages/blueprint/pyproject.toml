@@ -7,7 +7,10 @@ authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 
-dependencies = ["any-knowledge>=0.4,<1"]  # the agent-doc templates: located with find_spec (template.py), never imported
+dependencies = [
+    "any-knowledge>=0.4,<1",
+    "ast-grep-cli==0.51.4",
+]  # the agent-doc templates: located with find_spec (template.py), never imported
 
 [project.scripts]
 blueprint = "blueprint.__main__:main"

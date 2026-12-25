@@ -1,0 +1,19 @@
+id: py-no-comment
+language: python
+severity: error
+message: "Comments and docstrings are banned unless a program reads them. Make the code self-explanatory: rename, extract, retype. If you wanted a comment because the code is convoluted, rewrite or rethink it. `blueprint gate comments --fix` removes them."
+note: Only shebang and bare tool directives stay (noqa, type ignore, pyrefly, pragma, fmt, isort, PEP 723). A directive with trailing prose is a comment.
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: '^#!'
+      - regex: '^#\s*lossy-ok:'
+      - regex: '^#\s*codespell:ignore'
+      - regex: '^#\s*(noqa|type:\s*ignore|pyrefly:|pyright:|mypy:|pragma:|fmt:|isort:|ruff:)'
+      - regex: '^#\s*-\*-\s*coding:\s*[\w-]+\s*-\*-\s*$'
+      - regex: '^# /// script$'
+      - follows:
+          regex: '^# /// script$'
+          stopBy: {not: {kind: comment}}
+fix: ''
