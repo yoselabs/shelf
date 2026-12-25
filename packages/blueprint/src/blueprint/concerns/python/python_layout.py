@@ -59,7 +59,6 @@ stack_seam.LAYOUTS["python"] = stack_seam.Stack(
 
 
 _ID = "stack.python.package-folders"
-_TEST_DATA = frozenset({"tests", "test", "fixtures", "testdata", "evals"})  # a project in one is a sample, not the repo's code
 _SHOWN = 6
 
 
@@ -102,7 +101,7 @@ def package_folders(ctx: Context) -> Finding:
     projects = {f.parent for f in files if f.name in {"pyproject.toml", importlinter.FILE}}
     roots: set[PurePosixPath] = set()
     unreadable: list[str] = []
-    for project in sorted(p for p in projects if not _TEST_DATA & set(p.parts)):
+    for project in sorted(projects):
         roots |= _project_packages(project, folders, packages)
         try:
             roots |= _linter_roots(ctx, project, folders)

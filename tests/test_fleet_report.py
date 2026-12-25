@@ -2,23 +2,15 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "tools" / "fleet_report" / "fleet_report.py"
+from tools.fleet_report import fleet_report as fr
 
-_spec = importlib.util.spec_from_file_location("fleet_report", SCRIPT)
-assert _spec is not None
-assert _spec.loader is not None
-fr = importlib.util.module_from_spec(_spec)
-sys.modules["fleet_report"] = fr
-_spec.loader.exec_module(fr)
+ROOT = Path(__file__).resolve().parent.parent
 
 TODAY = date(2026, 12, 10)
 TAGS = [f"blueprint-v0.{n}.0" for n in (40, 41, 42, 43)] + ["blueprint-v0.9.0", "any-llm-v0.2.0"]
@@ -40,7 +32,7 @@ def _repo(tmp_path: Path, name: str, files: dict[str, str]) -> Path:
     return repo
 
 
-def _read(repo: Path) -> object:
+def _read(repo: Path) -> fr.Consumer:
     return fr.read_consumer(repo, TODAY, TAGS)
 
 

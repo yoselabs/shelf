@@ -12,6 +12,7 @@ from blueprint import agents_block, agents_docs, audit_clone, concerns, config, 
 from blueprint.concerns.gate import gate_git
 from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
+from blueprint.model_registry import SEALED
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
 from blueprint.profile import Override, State, detect, load_state
 from blueprint.projects import discover
@@ -215,7 +216,9 @@ def project_notices(state: State, rows: tuple[Row, ...], folders: tuple[str, ...
 def active(profile: Profile, concern: str | None = None, not_asked: dict[str, str] | None = None) -> list[Check]:
     """The registered checks that apply to `profile`, in registry order, minus those of a plugin the repo does not ask."""
     return [
-        c for c in REGISTRY if c.applies(profile) and (concern is None or c.concern == concern) and plugin_of(c.id) not in (not_asked or {})
+        c
+        for c in REGISTRY
+        if c.applies(profile) and (concern is None or c.concern == concern) and (c.id in SEALED or plugin_of(c.id) not in (not_asked or {}))
     ]
 
 
@@ -261,7 +264,8 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     project = _project_of(sub, roots)
     verdict, evidence = finding.verdict, finding.evidence
     # A scoped override acts inside its check (Context.excused); only an unscoped one overrides the whole row.
-    override = next((o for o in state.overrides if o.id == sub.id and not o.scope and _for(o.project, project)), None)
+    reachable = () if chk.id in SEALED else state.overrides
+    override = next((o for o in reachable if o.id == sub.id and not o.scope and _for(o.project, project)), None)
     excused = ""
     if override is not None and verdict.is_quiet and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
@@ -275,7 +279,12 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
         else:
             evidence = f"{evidence}; {problem}"
     waiver = next(
-        (w for w in state.waivers if w.id == sub.id and w.problem is None and w.until is not None and _for(w.project, project)), None
+        (
+            w
+            for w in (() if chk.id in SEALED else state.waivers)
+            if w.id == sub.id and w.problem is None and w.until is not None and _for(w.project, project)
+        ),
+        None,
     )
     if waiver is not None and verdict.is_quiet:
         dead.append(f"waiver `{waiver.id}` is unused: its checkpoint passes without it; delete it")
@@ -380,7 +389,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
             for c in checks
             if audit or not c.audit_only
             for sub in judge_check(c)
-            if plugin_of(sub.id) not in not_asked
+            if c.id in SEALED or plugin_of(sub.id) not in not_asked
         )
     if audit and (branches := gate_git.unmerged_gate_branches(ctx)):
         rows = tuple(_branch_aware(r, branches) for r in rows)

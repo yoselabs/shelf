@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def offline(monkeypatch):
-    def forbidden(*args, **kwargs):
+def offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(*args: object, **kwargs: object) -> None:
         pytest.fail("discovery attempted a subprocess or network call")
 
     for name in ("Popen", "run", "call", "check_call", "check_output"):
@@ -23,6 +23,6 @@ def offline(monkeypatch):
         monkeypatch.setattr(socket, name, forbidden)
 
 
-def test_real_repository_manifests_do_not_propose_changes_to_workspace_members(offline) -> None:
+def test_real_repository_manifests_do_not_propose_changes_to_workspace_members(offline: None) -> None:
     entries = shelf_discovery.discover(ROOT, "blueprint-v0.0.0")
     assert entries == ()

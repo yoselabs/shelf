@@ -46,7 +46,7 @@ def report(tmp_path: Path, before: dict[str, str], after: dict[str, str]) -> lis
     return api_surface.diff_report(repo, "demo", "demo-v0", "demo-v1")
 
 
-def test_removed_and_added_names_follow_all(tmp_path):
+def test_removed_and_added_names_follow_all(tmp_path: Path) -> None:
     before = pkg('__all__ = ["gone", "kept"]\ndef gone(): ...\ndef kept(): ...\ndef _private(): ...\n')
     after = pkg('__all__ = ["kept", "fresh"]\ndef kept(): ...\ndef fresh(a, *, b=1) -> int: ...\ndef gone(): ...\n')
     assert report(tmp_path, before, after) == [
@@ -56,13 +56,13 @@ def test_removed_and_added_names_follow_all(tmp_path):
     ]
 
 
-def test_without_all_the_public_module_level_names_count(tmp_path):
+def test_without_all_the_public_module_level_names_count(tmp_path: Path) -> None:
     before = pkg("def a(): ...\ndef _b(): ...\nLIMIT = 3\n")
     after = pkg("def a(): ...\ndef _b(x): ...\ndef c(): ...\n")
     assert report(tmp_path, before, after) == ["REMOVED  BREAKING  LIMIT = 3", "ADDED    c()", "1 breaking"]
 
 
-def test_signature_changes_a_caller_must_adapt_to_are_breaking(tmp_path):
+def test_signature_changes_a_caller_must_adapt_to_are_breaking(tmp_path: Path) -> None:
     before = pkg('__all__ = ["f", "g", "h", "k"]\ndef f(a, b=1): ...\ndef g(a: int) -> int: ...\ndef h(a, b=None): ...\ndef k(a, b): ...\n')
     after = pkg('__all__ = ["f", "g", "h", "k"]\ndef f(a, c, b=1): ...\ndef g(a: str) -> str: ...\ndef h(a, *, b): ...\ndef k(b, a): ...\n')
     assert report(tmp_path, before, after) == [
@@ -74,7 +74,7 @@ def test_signature_changes_a_caller_must_adapt_to_are_breaking(tmp_path):
     ]
 
 
-def test_compatible_changes_are_not_marked(tmp_path):
+def test_compatible_changes_are_not_marked(tmp_path: Path) -> None:
     before = pkg('__all__ = ["f"]\ndef f(a: int, *, b): ...\n')
     after = pkg('__all__ = ["f"]\ndef f(a: str, *, b, c=0): ...\n')
     assert report(tmp_path, before, after) == [
@@ -83,7 +83,7 @@ def test_compatible_changes_are_not_marked(tmp_path):
     ]
 
 
-def test_a_removed_parameter_and_a_new_typed_exception_are_breaking(tmp_path):
+def test_a_removed_parameter_and_a_new_typed_exception_are_breaking(tmp_path: Path) -> None:
     before = pkg('__all__ = ["f"]\nclass Boom(Exception): ...\ndef f(a, old): raise ValueError()\n')
     after = pkg(
         '__all__ = ["f", "Boom"]\nclass Boom(Exception): ...\ndef f(a):\n    def inner():\n        raise Boom\n    raise Boom("x")\n'
@@ -95,7 +95,7 @@ def test_a_removed_parameter_and_a_new_typed_exception_are_breaking(tmp_path):
     ]
 
 
-def test_dataclass_fields_and_methods(tmp_path):
+def test_dataclass_fields_and_methods(tmp_path: Path) -> None:
     before = pkg(
         "from dataclasses import dataclass\n"
         '__all__ = ["R", "S"]\n'
@@ -119,31 +119,31 @@ def test_dataclass_fields_and_methods(tmp_path):
     ]
 
 
-def test_names_reexported_from_a_submodule_are_resolved(tmp_path):
+def test_names_reexported_from_a_submodule_are_resolved(tmp_path: Path) -> None:
     before = pkg('from demo.impl import f\n__all__ = ["f"]\n', impl="def f(a): ...\n")
     after = pkg('from .impl import f\n__all__ = ["f"]\n', impl="def f(a, b): ...\n")
     assert report(tmp_path, before, after) == ["CHANGED  BREAKING  f: new required param: b", "1 breaking"]
 
 
-def test_no_change_is_said(tmp_path):
+def test_no_change_is_said(tmp_path: Path) -> None:
     same = pkg('__all__ = ["f"]\ndef f(a): ...\n')
     assert report(tmp_path, same, same) == ["no public API changes"]
 
 
-def test_a_missing_tag_or_package_is_an_error_not_a_crash(tmp_path, capsys):
+def test_a_missing_tag_or_package_is_an_error_not_a_crash(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = init(pkg("def a(): ...\n"), tmp_path=tmp_path)
     assert api_surface.main(["--repo", str(repo), "diff", "demo", "demo-v0", "nope"]) == 2
     assert "nope" in capsys.readouterr().err
     assert api_surface.main(["--repo", str(repo), "diff", "other", "demo-v0", "demo-v0"]) == 2
 
 
-def test_cli_diff_prints_a_header_and_the_lines(tmp_path, capsys):
+def test_cli_diff_prints_a_header_and_the_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = init(pkg("def a(): ...\n"), pkg("def a(x): ...\n"), tmp_path=tmp_path)
     assert api_surface.main(["--repo", str(repo), "diff", "demo", "demo-v0", "demo-v1"]) == 0
     assert capsys.readouterr().out.splitlines() == ["demo: demo-v0 -> demo-v1", "CHANGED  BREAKING  a: new required param: x", "1 breaking"]
 
 
-def test_learning_cost_counts_readme_signatures_and_docstring_first_lines(tmp_path, capsys):
+def test_learning_cost_counts_readme_signatures_and_docstring_first_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     small = {"README.md": "one two three four five\n", **pkg('__all__ = ["f"]\ndef f(a): ...\n')}
     big = {"README.md": "word " * 100, **pkg('__all__ = ["f"]\ndef f(a, b):\n    """Does a thing.\n\n    More.\n    """\n')}
     repo = init(small, big, tmp_path=tmp_path)
@@ -157,7 +157,7 @@ def test_learning_cost_counts_readme_signatures_and_docstring_first_lines(tmp_pa
     assert row[0:2] == ["demo", "137"]  # ceil(100 * 1.3) + ceil((2 + 3) * 1.3): README, `f(a, b)`, "Does a thing."
 
 
-def test_learning_cost_table_is_sorted_largest_first(tmp_path, capsys):
+def test_learning_cost_table_is_sorted_largest_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     for name, words in (("aa", 5), ("bb", 50), ("cc", 20)):
@@ -172,13 +172,13 @@ def test_learning_cost_table_is_sorted_largest_first(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("argv", [[], ["diff", "demo", "a"]])
-def test_bad_usage_exits_two(argv):
+def test_bad_usage_exits_two(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         api_surface.main(argv)
     assert raised.value.code == 2
 
 
-def test_a_field_annotation_change_is_breaking_like_a_return_type(tmp_path):
+def test_a_field_annotation_change_is_breaking_like_a_return_type(tmp_path: Path) -> None:
     head = "from typing import NamedTuple\n__all__ = ['R']\n"
     before = pkg(head + "class R(NamedTuple):\n    out: str\n")
     after = pkg(head + "class R(NamedTuple):\n    out: bytes\n")

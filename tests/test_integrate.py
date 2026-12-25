@@ -61,7 +61,7 @@ def run(repo: Path, *branches: str, preflight: str | None = None) -> int:
     return integrate.main(["--repo", str(repo), "--name", "integrate/t", "--preflight", probe, *branches])
 
 
-def test_clean_merges_each_commit_and_the_preflight_result_is_printed(repo, capsys):
+def test_clean_merges_each_commit_and_the_preflight_result_is_printed(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(repo, "a", "b") == 0
     out = capsys.readouterr().out
     assert git(repo, "branch", "--show-current").strip() == "integrate/t"
@@ -72,7 +72,7 @@ def test_clean_merges_each_commit_and_the_preflight_result_is_printed(repo, caps
     assert "preflight: passed" in out
 
 
-def test_a_conflict_stops_names_the_files_and_the_next_commands(repo, capsys):
+def test_a_conflict_stops_names_the_files_and_the_next_commands(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     branch_from_main(repo, "c1", "shared.txt", "one\n")
     branch_from_main(repo, "c2", "shared.txt", "two\n")
     assert run(repo, "c1", "c2", "a") == 1
@@ -87,7 +87,7 @@ def test_a_conflict_stops_names_the_files_and_the_next_commands(repo, capsys):
     assert "preflight" not in out
 
 
-def test_resuming_on_the_integration_branch_after_the_owner_resolved(repo, capsys):
+def test_resuming_on_the_integration_branch_after_the_owner_resolved(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     branch_from_main(repo, "c1", "shared.txt", "one\n")
     branch_from_main(repo, "c2", "shared.txt", "two\n")
     assert run(repo, "c1", "c2") == 1
@@ -101,40 +101,40 @@ def test_resuming_on_the_integration_branch_after_the_owner_resolved(repo, capsy
     assert "preflight: passed" in capsys.readouterr().out
 
 
-def test_a_failing_preflight_is_reported_and_exits_non_zero(repo, capsys):
+def test_a_failing_preflight_is_reported_and_exits_non_zero(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(repo, "a", preflight=f"{sys.executable} -c 'print(\"size overrun\"); raise SystemExit(3)'") == 3
     out = capsys.readouterr().out
     assert "size overrun" in out
     assert "preflight: failed (exit 3)" in out
 
 
-def test_a_dirty_tree_is_refused_before_anything_moves(repo, capsys):
+def test_a_dirty_tree_is_refused_before_anything_moves(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (repo / "scratch.txt").write_text("x", encoding="utf-8")
     assert run(repo, "a") == 2
     assert "dirty" in capsys.readouterr().err
     assert git(repo, "branch", "--show-current").strip() == "main"
 
 
-def test_a_detached_head_is_refused(repo, capsys):
+def test_a_detached_head_is_refused(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     git(repo, "checkout", "-q", "--detach")
     assert run(repo, "a") == 2
     assert "detached" in capsys.readouterr().err
 
 
-def test_an_unknown_branch_is_refused_before_anything_moves(repo, capsys):
+def test_an_unknown_branch_is_refused_before_anything_moves(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(repo, "a", "nope") == 2
     assert "nope" in capsys.readouterr().err
     assert git(repo, "branch", "--show-current").strip() == "main"
 
 
-def test_a_branch_already_in_is_skipped_and_named(repo, capsys):
+def test_a_branch_already_in_is_skipped_and_named(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run(repo, "a") == 0
     capsys.readouterr()
     assert run(repo, "a", "b") == 0
     assert "a: already merged, skipped" in capsys.readouterr().out
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run([sys.executable, "-I", "tools/integrate/integrate.py", "--help"], capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "usage" in done.stdout

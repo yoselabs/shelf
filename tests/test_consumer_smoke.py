@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.consumer_smoke import consumer_smoke
 
 PYPROJECT = """[project]
@@ -89,7 +91,7 @@ def probe(code: int) -> list[str]:
     return [sys.executable, "-c", f"import sys; sys.exit({code})"]
 
 
-def test_repoint_rewrites_only_shelf_sources_to_paths_under_the_shelf(tmp_path: Path):
+def test_repoint_rewrites_only_shelf_sources_to_paths_under_the_shelf(tmp_path: Path) -> None:
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(PYPROJECT, encoding="utf-8")
     assert consumer_smoke.repoint(pyproject, Path("/shelf")) == 1
@@ -98,7 +100,7 @@ def test_repoint_rewrites_only_shelf_sources_to_paths_under_the_shelf(tmp_path: 
     assert "example.com/else" in text
 
 
-def test_a_green_gate_exits_zero_and_leaves_the_consumer_untouched(tmp_path: Path, capsys):
+def test_a_green_gate_exits_zero_and_leaves_the_consumer_untouched(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     consumer = fake_consumer(tmp_path)
     seen = tmp_path / "seen.txt"
     reader = [
@@ -113,7 +115,7 @@ def test_a_green_gate_exits_zero_and_leaves_the_consumer_untouched(tmp_path: Pat
     assert "exit 0" in capsys.readouterr().out
 
 
-def test_a_failing_command_fails_the_smoke_and_the_worktree_is_removed(tmp_path: Path, capsys):
+def test_a_failing_command_fails_the_smoke_and_the_worktree_is_removed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     consumer = fake_consumer(tmp_path)
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(3), probe(0)]) == 1
     out = capsys.readouterr().out
@@ -131,7 +133,7 @@ def noisy(tmp_path: Path, rows: list[str], passing: int) -> list[str]:
     return [sys.executable, "-c", f"import sys; print(open({str(text)!r}).read()); sys.exit(1)"]
 
 
-def test_a_failure_prints_its_failing_rows_first_even_when_passing_lines_follow(tmp_path: Path, capsys):
+def test_a_failure_prints_its_failing_rows_first_even_when_passing_lines_follow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     consumer = fake_consumer(tmp_path)
     cmd = noisy(tmp_path, ["row layout.new-row failing: evidence X", "row stack.y not set up: no justfile"], 80)
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(0), cmd]) == 1
@@ -143,19 +145,19 @@ def test_a_failure_prints_its_failing_rows_first_even_when_passing_lines_follow(
     assert out.count("layout.new-row failing") == 1
 
 
-def test_a_failure_without_row_words_still_shows_the_output_tail(tmp_path: Path, capsys):
+def test_a_failure_without_row_words_still_shows_the_output_tail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     consumer = fake_consumer(tmp_path)
     boom = [sys.executable, "-c", "import sys; print('Traceback boom'); sys.exit(2)"]
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [boom]) == 1
     assert "Traceback boom" in capsys.readouterr().out
 
 
-def test_failing_rows_picks_only_failing_and_not_set_up_lines():
+def test_failing_rows_picks_only_failing_and_not_set_up_lines() -> None:
     text = "a passing\nb failing: why\nc not set up: why\nd not checked\n"
     assert consumer_smoke.failing_rows(text) == ["b failing: why", "c not set up: why"]
 
 
-def test_help_exits_zero_and_prints_usage():
+def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run(
         [sys.executable, "-I", "tools/consumer_smoke/consumer_smoke.py", "--help"], capture_output=True, text=True, check=False
     )
@@ -163,7 +165,9 @@ def test_help_exits_zero_and_prints_usage():
     assert "usage" in done.stdout
 
 
-def test_a_renamed_package_is_repointed_and_its_imports_rewritten_in_the_worktree_only(tmp_path: Path, capsys):
+def test_a_renamed_package_is_repointed_and_its_imports_rewritten_in_the_worktree_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     consumer = renamed_consumer(tmp_path, "from settings_base import SecretsFileModeError, SecretsFileSource\n")
     shelf, seen = fake_shelf(tmp_path), tmp_path / "seen.txt"
     assert consumer_smoke.smoke(consumer, shelf, [snapshot(seen)]) == 0
@@ -176,7 +180,7 @@ def test_a_renamed_package_is_repointed_and_its_imports_rewritten_in_the_worktre
     assert "from settings_base import" in (consumer / "backend" / "src" / "tiny" / "config.py").read_text(encoding="utf-8")
 
 
-def test_a_name_the_new_module_lacks_fails_the_smoke_naming_it(tmp_path: Path, capsys):
+def test_a_name_the_new_module_lacks_fails_the_smoke_naming_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     consumer = renamed_consumer(tmp_path, "from settings_base import SecretsFileSource, Vanished\n")
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(0)]) == 1
     out = capsys.readouterr().out
@@ -185,14 +189,14 @@ def test_a_name_the_new_module_lacks_fails_the_smoke_naming_it(tmp_path: Path, c
     assert "exit 0" not in out  # nothing runs against a half-renamed tree
 
 
-def test_a_plain_import_of_the_old_module_is_aliased_and_its_attributes_checked(tmp_path: Path):
+def test_a_plain_import_of_the_old_module_is_aliased_and_its_attributes_checked(tmp_path: Path) -> None:
     consumer = renamed_consumer(tmp_path, "import settings_base\nsettings_base.SecretsFileSource\n")
     seen = tmp_path / "seen.txt"
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [snapshot(seen)]) == 0
     assert "import layered_config.env as settings_base" in seen.read_text(encoding="utf-8")
 
 
-def test_a_renamed_package_with_no_import_row_is_repointed_without_touching_imports(tmp_path: Path):
+def test_a_renamed_package_with_no_import_row_is_repointed_without_touching_imports(tmp_path: Path) -> None:
     shelf = fake_shelf(tmp_path)
     table = shelf / "packages" / "blueprint" / "src" / "blueprint" / "shelf_sources.toml"
     table.write_text('[renamed]\nsettings-base = "layered-config"\n', encoding="utf-8")
@@ -201,7 +205,9 @@ def test_a_renamed_package_with_no_import_row_is_repointed_without_touching_impo
     assert "from settings_base import X" in seen.read_text(encoding="utf-8")
 
 
-def test_a_consumer_declaration_the_engine_refuses_is_a_named_finding_not_an_engine_break(tmp_path: Path, capsys):
+def test_a_consumer_declaration_the_engine_refuses_is_a_named_finding_not_an_engine_break(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     consumer = fake_consumer(tmp_path)
     refusal = [sys.executable, "-c", "import sys; print('blueprint: unit repo: reads `contract/**` matches nothing'); sys.exit(2)"]
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [refusal, probe(0)]) == 0
@@ -210,14 +216,14 @@ def test_a_consumer_declaration_the_engine_refuses_is_a_named_finding_not_an_eng
     assert "reads `contract/**` matches nothing" in out
 
 
-def test_a_crash_that_also_prints_a_finding_line_is_still_an_engine_break(tmp_path: Path):
+def test_a_crash_that_also_prints_a_finding_line_is_still_an_engine_break(tmp_path: Path) -> None:
     consumer = fake_consumer(tmp_path)
     text = "blueprint: unit a: reads `x` matches nothing\\nTraceback (most recent call last)"
     crash = [sys.executable, "-c", f"import sys; print('{text}'); sys.exit(2)"]
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [crash]) == 1
 
 
-def test_the_audit_reads_the_consumer_as_it_is_with_its_own_git_sources(tmp_path: Path):
+def test_the_audit_reads_the_consumer_as_it_is_with_its_own_git_sources(tmp_path: Path) -> None:
     consumer = renamed_consumer(tmp_path, "from settings_base import SecretsFileSource\n")
     seen = tmp_path / "audit.txt"
     code = f"import pathlib; pathlib.Path({str(seen)!r}).write_text(pathlib.Path('backend/pyproject.toml').read_text())"
@@ -227,7 +233,9 @@ def test_the_audit_reads_the_consumer_as_it_is_with_its_own_git_sources(tmp_path
     )  # the engine classifies git sources only; path sources read as unclassifiable
 
 
-def test_an_upgrade_plan_the_consumer_still_owes_is_a_finding_unless_a_row_fails(tmp_path: Path, capsys):
+def test_an_upgrade_plan_the_consumer_still_owes_is_a_finding_unless_a_row_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     consumer, shelf = fake_consumer(tmp_path), fake_shelf(tmp_path)
     plan = "State: stale\\n    +- a diff line that says failing\\nNext: blocked: shelf pins: cannot be read"
     stale = [sys.executable, "-c", f"import sys; print('{plan}'); sys.exit(1)"]

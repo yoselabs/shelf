@@ -233,7 +233,7 @@ def _global_state(source: Source) -> Iterator[Hit]:
     """The line of each import-time I/O call, `global` statement and function-mutated module container."""
     tree = source.tree
     for node in _import_time(tree.body):
-        if _is_io(node):
+        if isinstance(node, ast.expr) and _is_io(node):
             yield source.rel, node.lineno
     for node in ast.walk(tree):
         if isinstance(node, ast.Global):

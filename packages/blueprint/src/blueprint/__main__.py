@@ -23,9 +23,11 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import (
+    approvals,
     checkpoints,
     config,
     coverage_lint,
+    escape_ledger,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -157,6 +159,13 @@ def _ratchet(args: argparse.Namespace) -> int:
     return code
 
 
+def _escapes(args: argparse.Namespace) -> int:
+    repo = args.repo.expanduser().resolve()
+    code, lines = escape_ledger.command(repo, approvals.local_today(), lock_it=args.lock)
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return code
+
+
 def _clean_reports(args: argparse.Namespace) -> int:
     return gate_audit_leftovers.clean(args.repo.expanduser().resolve())
 
@@ -240,6 +249,7 @@ def _pytest_args(args: argparse.Namespace) -> str | None:
 _GATE_STEPS = {
     "blueprint": _blueprint,
     "guard": _guard,
+    "escapes": _escapes,
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,

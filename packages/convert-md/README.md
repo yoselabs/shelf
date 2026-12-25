@@ -31,7 +31,7 @@ faithfully renders already-clean HTML (html2text), and is what the docx path use
 PDF support ships as two extras with the same engine either way: `convert-md[pdf]` (just
 pymupdf4llm — no ML/GPU deps, conflict-free for any consumer) and `convert-md[documents]` (the
 full office+PDF set). A re-runnable fidelity comparison harness lives in `bench/` — see
-`bench/results/` for the dated findings behind pymupdf4llm-only, including why docling (once the
+`bench/README.md` for what was tried and `bench/results/` for the dated findings behind pymupdf4llm-only, including why docling (once the
 fidelity ceiling, tried as a fallback) was dropped rather than kept.
 
 ## Check your engines are installed: `missing_engines`

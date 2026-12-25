@@ -232,6 +232,21 @@ Every report starts, after its header, with the list of all overrides (id, scope
 **Every exception is justified** ([ADR 0022](../../docs/adr/0022-every-exception-is-justified.md)): a non-empty
 `reason`, and either `expires` or `adr`. An `adr` cites the decision record (blueprint does not read it); an exception with neither field is a problem the gate reports (exit 1), and it counts for nothing.
 
+**Silencing comments** (`stack.inline-escapes`): per (rule, file), only up to the count in `.config/escapes.json` (written by
+`blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch) or an owner's approval:
+
+```toml
+[[approval]]
+rule = "noqa:S608"   # also plugin-off:<plugin>, preset:<axis>:<item> (those need no count)
+file = "src/app/query.py"
+count = 1
+reason = "the table name is a constant"
+decided_by = "owner"
+confirmed_on = 2026-12-25
+```
+
+That row and `layout.exceptions-confirmed` are sealed: no override, waiver or `[plugins]` switch reaches them.
+
 **Three kinds of record, only two are exceptions** ([ADR 0042](../../docs/adr/0042-blueprint-installs-the-standard-and-restructures-to-it.md)):
 an `[[override]]` or waiver is a disagreement with a row, and only the owner grants it (`decided_by = "owner"`, `confirmed_on`; an
 agent never writes them). A declared shape fact (`id = "detection"`: a fixture folder, committed build output) and a ratchet

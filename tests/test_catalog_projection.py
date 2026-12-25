@@ -4,13 +4,11 @@ Constitution I: files are truth; indexes are DERIVED, never hand-edited. This te
 fails if catalog/ledger/use-cases READMEs drift from the manifests — run `just catalog`.
 """
 
-import sys
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "catalog"))
+from tools.catalog import catalog
 
-import catalog  # noqa: E402  -- path-injected tool module, imported after sys.path setup
+_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_ontology_indexes_are_fresh() -> None:

@@ -33,6 +33,8 @@ CAPPER = "uv run python -m gate_runner capped"  # and the wrapper that caps a st
 DECLARED = "step-"  # a declared step's recipe name: `[[tool.blueprint.gate.step]] name = "x"` is `step-x`
 _STEP_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _TIMEOUT = 3600.0  # seconds one tool may take
+# ruff 0.17 also formats the Python fenced in Markdown; no interpreter loads a document, so no step judges one.
+_NO_DOCUMENTS = ("--extend-exclude", "*.md")
 
 
 def manifest(repo: Path) -> Path:
@@ -224,13 +226,13 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
     )  # the gate's step line shows it (gate_runner.note)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
     check = [*ruff, "check", *(["--force-exclude"] if only_changed else []), *targets]
-    form = [*ruff, "format", "--check", *(["--force-exclude"] if only_changed else []), *targets]
+    form = [*ruff, "format", "--check", *_NO_DOCUMENTS, *(["--force-exclude"] if only_changed else []), *targets]
     checked, formatted = _call(check, repo), _call(form, repo)
     return checked or formatted
 
 
 def format_(repo: Path) -> int:
-    return _call([*toolchain.for_stack("python").argv("ruff", repo), "format", *(lint_paths(repo) or ["."])], repo)
+    return _call([*toolchain.for_stack("python").argv("ruff", repo), "format", *_NO_DOCUMENTS, *(lint_paths(repo) or ["."])], repo)
 
 
 def spell(repo: Path) -> int:

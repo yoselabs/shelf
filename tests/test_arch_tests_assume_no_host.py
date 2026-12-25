@@ -32,15 +32,15 @@ _SYSTEM_DIR = re.compile(r"^/(?:usr/)?(?:local/)?s?bin$")
 _SYSTEM_PATH = re.compile(r"(?:^|:)/(?:usr/)?(?:local/)?s?bin(?::|$)")
 
 
-def _strings(node: ast.AST) -> Iterator[ast.Constant]:
+def _strings(node: ast.AST) -> Iterator[str]:
     for n in ast.walk(node):
         if isinstance(n, ast.Constant) and isinstance(n.value, str):
-            yield n
+            yield n.value
 
 
 def _is_path_pair(key: ast.AST | None, value: ast.AST) -> bool:
     """`"PATH": <value>` (a dict, a subscript store, a setenv call) whose value names a system directory."""
-    return isinstance(key, ast.Constant) and key.value == "PATH" and any(_SYSTEM_PATH.search(c.value) for c in _strings(value))
+    return isinstance(key, ast.Constant) and key.value == "PATH" and any(_SYSTEM_PATH.search(text) for text in _strings(value))
 
 
 def _host_paths(source: Source) -> Iterator[Hit]:
@@ -69,7 +69,9 @@ def _host_paths(source: Source) -> Iterator[Hit]:
                 and bool(parts.elts)
                 and all(isinstance(e, ast.Constant) and isinstance(e.value, str) and _SYSTEM_DIR.match(e.value) for e in parts.elts)
             ) or (len(node.args) >= 2 and _is_path_pair(node.args[0], node.args[1]))
-        if found and (line := node.lineno) not in seen:  # one hit per line, whichever probe saw it
+        if (
+            found and isinstance(node, ast.expr | ast.stmt) and (line := node.lineno) not in seen
+        ):  # one hit per line, whichever probe saw it
             seen.add(line)
             yield source.rel, line
 

@@ -153,11 +153,6 @@ output-format = "concise"
 # Eval fixtures are inputs the evals judge, deliberately not clean code: no linter reads them (gate.lint-paths-cover-python honours this).
 extend-exclude = ["evals/*/*/fixture"]
 
-[tool.ruff.format]
-# ruff 0.17 formats the python fenced in markdown. The READMEs' snippets are hand-aligned prose
-# illustrations, not code under test, and the catalog projects some of them: keep them as written.
-exclude = ["*.md"]
-
 [tool.ruff.lint]
 # PLW1514 (unspecified-encoding) is a preview rule: `explicit-preview-rules` turns on only the preview
 # rules named in `select`, never the whole preview set.
@@ -1093,7 +1088,7 @@ ignore_imports = [
 # Editable workspace sources appear on the interpreter search path; they are still project code.
 # Keep the declared exclusions below without implicitly excluding every installed src directory.
 disable-project-excludes-heuristics = true
-project-includes = ["packages", "tools"]
+project-includes = ["packages", "tools", "tests", "conftest.py"]
 # Off: pyrefly matches .gitignore and .git/info/exclude against absolute paths, so in a worktree under .claude/worktrees/
 # (an excluded path Claude Code adds) it matched no file and passed (homelab, 2026-10-11).
 use-ignore-files = false
@@ -1101,17 +1096,7 @@ use-ignore-files = false
 search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests"]
 preset = "strict"
 
-# convert-md's bench probe runners for marker/unstructured/docling/pandoc (D4):
-# these packages are deliberately NEVER installed in the shared venv — each runs
-# isolated via `uv run --with <pkg>` at bench time — so their imports are
-# structurally unresolvable here, not a type error. The docx fixture generator does
-# low-level oxml surgery and runs isolated the same way.
 project-excludes = [
-    "packages/convert-md/bench/engines/run_docling.py",
-    "packages/convert-md/bench/engines/run_marker.py",
-    "packages/convert-md/bench/engines/run_unstructured.py",
-    "packages/convert-md/bench/engines/run_pandoc.py",
-    "packages/convert-md/bench/corpus/docx/_generate.py",
     "**/__pycache__",
     "**/.[!/.]*",
 ]
@@ -1436,7 +1421,7 @@ repo-tests = "tests"
 "test_tag_push_gate.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
 "test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]
-"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*"]
+"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*", "tests/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 
 # blueprint's own layering (audit docs/missions/blueprint-next/fable-encapsulation-audit-2026-12-22.md section 7, refactor R1).

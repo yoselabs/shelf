@@ -1,8 +1,8 @@
 """`ExceptionRecord`: the one parser and writer for what a repo records an exception or a declared fact in (ADR 0042).
 
 Shapes read here: `[[override]]`, `[[tool.blueprint.waivers]]`, the old `[[profile.ignore]]`, the allow files (`.config/stdlib-shadow/`,
-`.config/dep-audit/`, `.config/hidden-files/`: a bare reason or a table), `[[shared]]` and a `[[ratchet]]` baseline. Not yet:
-`image-pin-exempt` and a `[plugins]` switch, bare values with no reason or owner fields.
+`.config/dep-audit/`, `.config/hidden-files/`: a bare reason or a table), `[[shared]]`, a `[[ratchet]]` baseline and `[[approval]]`
+(one rule in one file). Not yet: `image-pin-exempt`, a bare value with no reason or owner fields.
 
 A record's kind: `disagreement` (an override or a waiver: the owner's, always), `debt` (a ratchet baseline, or a dated allow entry) or
 `fact` (the rest: a `detection` override, an ignore, a shared folder, a permanent allow entry). Only a disagreement needs
@@ -36,6 +36,7 @@ class Shape(StrEnum):
     ALLOW = "allow"
     SHARED = "shared"
     BASELINE = "baseline"
+    APPROVAL = "approval"
 
     def parse(self, entry: object, *, subject: str = "", row: str = "") -> ExceptionRecord:
         """The record of one entry: a table, or an allow file's bare reason. `subject` and `row` name what the entry itself does not."""
@@ -84,6 +85,7 @@ _KEYS = {
     Shape.ALLOW: _Keys(),
     Shape.SHARED: _Keys(subject="path"),
     Shape.BASELINE: _Keys(subject="name"),
+    Shape.APPROVAL: _Keys(row="rule", subject="file"),
 }
 
 
@@ -104,7 +106,7 @@ class ExceptionRecord:
 
     @property
     def kind(self) -> Kind:
-        if self.shape is Shape.WAIVER or (self.shape is Shape.OVERRIDE and self.row != DETECTION):
+        if self.shape in {Shape.WAIVER, Shape.APPROVAL} or (self.shape is Shape.OVERRIDE and self.row != DETECTION):
             return Kind.DISAGREEMENT
         if self.shape is Shape.BASELINE or (self.shape is Shape.ALLOW and self.until is not None):
             return Kind.DEBT
@@ -116,8 +118,10 @@ class ExceptionRecord:
 
     def unconfirmed(self, today: date) -> str | None:
         """What a disagreement lacks of the owner's yes, or None; a fact and a debt need none."""
-        if self.kind is not Kind.DISAGREEMENT:
-            return None
+        return self.lacks_yes(today) if self.kind is Kind.DISAGREEMENT else None
+
+    def lacks_yes(self, today: date) -> str | None:
+        """What the record lacks of the owner's dated yes, whatever its kind; None when it has it."""
         if self.decided_by != "owner":
             return 'decided_by is not "owner"'
         if self.confirmed_on is None:

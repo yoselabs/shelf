@@ -126,7 +126,7 @@ def _raced(source: Source) -> Iterator[Hit]:
             checked = _checked(statement.test)
             if not checked:
                 continue
-            region = [statement]
+            region: list[ast.stmt] = [statement]
             if not statement.orelse and isinstance(statement.body[-1], _EXITS):
                 region += block[index + 1 :]
             if checked & _mutations(region):

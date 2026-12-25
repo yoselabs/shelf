@@ -8,8 +8,7 @@ failure of the run.
 
 Two formats now (docx-engine-verification, design.md D4): the PDF grid is
 unchanged; a docx capability-grid runs the same way over `corpus/docx/*.docx`.
-An engine is `(name, install_specs, runner, extra_args, timeout_s)` so pandoc
-can appear twice (accept vs all track-changes modes) sharing one runner.
+An engine is `(name, install_specs, timeout_s)`. Engines tried and removed: README.md here.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ import json
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 BENCH_DIR = Path(__file__).parent
@@ -30,29 +29,22 @@ ENGINES_DIR = BENCH_DIR / "engines"
 
 @dataclass(frozen=True)
 class Engine:
-    name: str  # output label + default runner stem
+    name: str  # output label + runner stem
     specs: tuple[str, ...]  # isolated `uv run --with` package spec(s)
     timeout_s: int
-    runner: str = ""  # runner stem override; defaults to `name`
-    extra_args: tuple[str, ...] = field(default_factory=tuple)
 
     def runner_path(self) -> Path:
-        return ENGINES_DIR / f"run_{self.runner or self.name}.py"
+        return ENGINES_DIR / f"run_{self.name}.py"
 
 
-# PDF grid — unchanged from the pdf-engine-verification work.
+# PDF grid.
 _PDF_ENGINES: list[Engine] = [
-    Engine("docling", ("docling",), 300),
     Engine("markitdown", ("markitdown[pdf]",), 120),
     Engine("pymupdf4llm", ("pymupdf4llm",), 120),
-    Engine("unstructured", ("unstructured[pdf]",), 300),
-    Engine("marker", ("marker-pdf",), 1800),  # CPU-only, model download + inference
 ]
 
-# docx capability-grid (design.md D3). pandoc appears twice, both modes, one runner.
+# docx capability-grid (design.md D3).
 _DOCX_ENGINES: list[Engine] = [
-    Engine("pandoc-accept", ("pypandoc-binary",), 120, runner="pandoc", extra_args=("accept",)),
-    Engine("pandoc-all", ("pypandoc-binary",), 120, runner="pandoc", extra_args=("all",)),
     Engine("markitdown", ("markitdown[docx]",), 120),
     Engine("mammoth", ("mammoth", "html2text"), 120),
 ]
@@ -77,7 +69,6 @@ def _run_one(engine: Engine, src: Path) -> dict[str, object]:
         str(engine.runner_path()),
         str(src),
         str(out_path),
-        *engine.extra_args,
     ]
 
     t0 = time.monotonic()

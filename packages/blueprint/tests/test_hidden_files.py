@@ -10,6 +10,7 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import hidden_files
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
@@ -60,6 +61,22 @@ def test_every_ruff_exclude_key_counts(repo: Repo) -> None:
     _python(repo, '[tool.ruff]\nexclude = ["a/*"]\n[tool.ruff.lint]\nexclude = ["b/*"]\n[tool.ruff.format]\nexclude = ["c/*"]\n')
     text = "\n".join(_problems(repo))
     assert all(glob in text for glob in ("a/*", "b/*", "c/*"))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ['[tool.ruff.format]\nexclude = ["*.md"]\n', '[tool.pyrefly]\nproject-excludes = ["**/.[!/.]*"]\n'],
+    ids=["documents", "dot-folders-without-code"],
+)
+def test_an_exclusion_that_hides_no_code_is_not_listed(repo: Repo, extra: str) -> None:
+    """A python tool's exclusion counts only when it reaches a file the interpreter would load."""
+    _python(repo, extra, {"src/x/__init__.py": "", "README.md": "# x\n", ".config/a.toml": ""})
+    assert _problems(repo) == []
+
+
+def test_a_dot_folder_holding_code_is_listed(repo: Repo) -> None:
+    _python(repo, '[tool.pyrefly]\nproject-excludes = ["**/.[!/.]*"]\n', {"src/x/__init__.py": "", ".hooks/run.py": ""})
+    assert any("**/.[!/.]*" in line for line in _problems(repo))
 
 
 def test_a_reason_in_the_allow_file_silences_it(repo: Repo) -> None:

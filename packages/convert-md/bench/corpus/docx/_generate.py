@@ -13,16 +13,20 @@ Not committed: nothing here is a user document. Regenerate deterministically.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import docx
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
+if TYPE_CHECKING:
+    from docx.document import Document
+
 HERE = Path(__file__).parent
 
 
-def _baseline() -> docx.Document:
+def _baseline() -> Document:
     """Headings + paragraphs + inline emphasis — the convergent common case."""
     d = docx.Document()
     d.add_heading("Quarterly Field Notes", level=1)
@@ -39,7 +43,7 @@ def _baseline() -> docx.Document:
     return d
 
 
-def _nested_table() -> docx.Document:
+def _nested_table() -> Document:
     """A single table with a header row and merged/nested structure."""
     d = docx.Document()
     d.add_paragraph("Financial summary (consolidated):")
@@ -58,7 +62,7 @@ def _nested_table() -> docx.Document:
     return d
 
 
-def _nested_list() -> docx.Document:
+def _nested_list() -> Document:
     """Nested bullet + numbered lists — indentation/level fidelity."""
     d = docx.Document()
     d.add_paragraph("Rollout checklist:")
@@ -71,7 +75,7 @@ def _nested_list() -> docx.Document:
     return d
 
 
-def _footnote() -> docx.Document:
+def _footnote() -> Document:
     """A real footnote reference. python-docx has no high-level footnote API,
     so inject the minimal OOXML: a footnoteReference run pointing at a
     footnotes part. Kept deliberately small — one note.
@@ -96,7 +100,7 @@ def _footnote() -> docx.Document:
     return d
 
 
-def _attach_footnotes_part(d: docx.Document) -> None:
+def _attach_footnotes_part(d: Document) -> None:
     """Best-effort: add a footnotes part with one note. If the docx library
     version doesn't expose the part cleanly, the reference still exercises the
     engines' handling of an orphan marker (documented in README)."""
@@ -122,7 +126,7 @@ def _attach_footnotes_part(d: docx.Document) -> None:
         print(f"  (footnotes part not attached: {exc}; marker-only fixture)")
 
 
-def _tracked_changes() -> docx.Document:
+def _tracked_changes() -> Document:
     """One insertion + one deletion as real w:ins / w:del revision markup.
     This is pandoc's sole differentiator — the whole reason the fixture exists.
     """
@@ -157,7 +161,7 @@ def _tracked_changes() -> docx.Document:
     return d
 
 
-def _embedded_image() -> docx.Document:
+def _embedded_image() -> Document:
     """A paragraph + one embedded PNG — image-handling axis (extract/ref/drop)."""
     d = docx.Document()
     d.add_paragraph("Figure 1 shows the deployment topology:")
