@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import config
+from blueprint.model_walk import as_strs, toml_table
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -16,9 +17,10 @@ if TYPE_CHECKING:
 class Rules:
     def __init__(self) -> None:
         data = tomllib.loads(Path(__file__).with_name("comment_rules.toml").read_text(encoding="utf-8"))
-        self.suffixes: dict[str, str] = {suffix: language for language, found in data["suffixes"].items() for suffix in found}
-        self.shebangs = tuple((re.compile(pattern.encode()), language) for language, pattern in data["shebangs"].items())
-        self.directives = tuple(map(re.compile, data["directives"]["bare"]))
+        suffixes, shebangs = toml_table(data, "suffixes"), toml_table(data, "shebangs")
+        self.suffixes: dict[str, str] = {suffix: language for language, found in suffixes.items() for suffix in as_strs(found)}
+        self.shebangs = tuple((re.compile(str(pattern).encode()), language) for language, pattern in shebangs.items())
+        self.directives = tuple(map(re.compile, as_strs(toml_table(data, "directives").get("bare"))))
 
 
 RULES = Rules()
