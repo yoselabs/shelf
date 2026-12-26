@@ -33,7 +33,7 @@ gate = 'blueprint\.node_lint lint'
 role = "linter"
 tool = "the Biome rule floor, every rule an error; type-aware rules through tsc, not a second linter"
 install = "biome.json `\"extends\": [\"<root>/.config/blueprint/biome.base.json\"]` (the rule floor; a repo only adds); the gate runs the rendered lint step"
-config = [{ any = [{ path = "{root}/biome.json", contains = "biome.base.json" }, { path = "{root}/biome.jsonc", contains = "biome.base.json" }] }]
+config = [{ any = [{ path = "{root}/biome.json", contains = "biome.base.json" }, { path = "{root}/biome.jsonc", contains = "biome.base.json" }, { path = "{root}/biome.json", contains = '"//"' }, { path = "{root}/biome.jsonc", contains = '"//"' }] }]
 gate = "biome ci"
 
 [[role.alternative]]
@@ -44,7 +44,7 @@ gate = 'blueprint\.node_lint lint'
 role = "types"
 tool = "TypeScript `strict` with noUncheckedIndexedAccess, `tsc --noEmit` in the gate"
 install = "tsconfig.json `\"extends\": \"<root>/.config/blueprint/tsconfig.base.json\"` (strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes), noEmit true; the gate runs the rendered types step"
-config = [{ path = "{root}/tsconfig.json", contains = "tsconfig.base.json" }]
+config = [{ any = [{ path = "{root}/tsconfig.json", contains = "tsconfig.base.json" }, { path = "{root}/tsconfig.json", contains = '"../tsconfig.json"' }] }]
 gate = "tsc"
 
 [[role.alternative]]

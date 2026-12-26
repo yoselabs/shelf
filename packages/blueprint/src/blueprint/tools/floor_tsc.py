@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 NAME = "tsc"
 BASE = "tsconfig.base.json"
+SOURCE = "tsc.base.json"
 PREFIX = "tsconfig"
 SUFFIX = ".json"
 _ON = (

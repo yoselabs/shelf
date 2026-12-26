@@ -19,8 +19,8 @@ _NODE_FILES = {
         '{"engines": {"node": ">=24"}, "packageManager": "pnpm@10.0.0", "devDependencies": {"vitest": "3.0.0", "knip": "5.0.0"}}'
     ),
     "pnpm-lock.yaml": "lockfileVersion: 9\n",
-    "biome.json": '{"linter": {"enabled": true}}',
-    "tsconfig.json": '{"compilerOptions": {"strict": true}}',
+    "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}',
+    "tsconfig.json": '{"extends": "./.config/blueprint/tsconfig.base.json"}',
     "knip.json": "{}",
     "vitest.config.ts": "export default { test: { coverage: { thresholds: { lines: 90 } } } }",
     ".dependency-cruiser.cjs": "module.exports = { forbidden: [] }",

@@ -5,13 +5,22 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, findings, gate_py, node_gate, node_lint
+from blueprint import code_files, config, findings, gate_py, node_gate, node_lint, parts_folder
 from blueprint.floor import javascript
 from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_biome
+from blueprint.tools import floor_biome, floor_tsc
 
 if TYPE_CHECKING:
     from blueprint.listing import FileListing
+
+
+_CONFIGS = (
+    findings.RECORD,
+    config.STATE_FILE,
+    *(f"{parts_folder.FOLDER}/{name}" for name in (floor_biome.BASE, floor_tsc.BASE)),
+    *floor_biome.CONFIGS,
+    floor_biome.PACKAGES,
+)
 
 
 def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
@@ -29,7 +38,7 @@ def js_lint(repo: Path, *, whole: bool) -> int:
     if files is None:
         sys.stderr.write("js-lint: git cannot list the files of this repository\n")
         return 2
-    if not whole and (picked := gate_py.changed(repo, ["*"], (), scope="changed")) is not None:
+    if not whole and (picked := gate_py.changed(repo, ["*"], _CONFIGS, scope="changed")) is not None:
         files = [f for f in files if f in set(picked)]
     if not files:
         sys.stdout.write("skipped js-lint: no JavaScript file changed\n")

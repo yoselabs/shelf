@@ -2,10 +2,15 @@ const expanded = new Set();
 const closedOpen = new Set();
 const pick = document.getElementById("epic-pick");
 const FIELDS = ["label", "pri", "status", "q"];
-const state = Object.assign(
-  { epic: pick.value, view: "tree", label: "", pri: "", status: "", q: "" },
-  Object.fromEntries(new URLSearchParams(location.hash.slice(1))),
-);
+const state = {
+  epic: pick.value,
+  view: "tree",
+  label: "",
+  pri: "",
+  status: "",
+  q: "",
+  ...Object.fromEntries(new URLSearchParams(location.hash.slice(1))),
+};
 function control(name) {
   return document.getElementById(`f-${name}`);
 }

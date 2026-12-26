@@ -39,11 +39,11 @@ def pinned_tool(key: str) -> bool:
 
 
 def _is_error(value: object) -> bool:
-    return value == "error" or (isinstance(value, dict) and value.get("level") == "error")
+    return value == "error" or toml_table(value).get("level") == "error"
 
 
 def _within(rule: str, options: object, base: object) -> bool:
-    if rule in _ADDING_OPTIONS or not isinstance(base, str | dict):
+    if rule in _ADDING_OPTIONS or base is None:
         return True
     limit = _LIMITS.get(rule)
     mine = toml_table(options).get(limit) if limit else None
@@ -54,23 +54,22 @@ def _within(rule: str, options: object, base: object) -> bool:
 def _rule(rule: str, value: object, base: object) -> bool:
     if not _is_error(value):
         return False
-    if not isinstance(value, dict):
-        return True
-    return not set(value) - {"level", "options"} and ("options" not in value or _within(rule, value["options"], base))
+    table = toml_table(value)
+    return not set(table) - {"level", "options"} and ("options" not in table or _within(rule, table["options"], base))
 
 
 def _rules(rules: object, base: dict[str, object], prefix: str) -> Iterator[tuple[str, str]]:
-    if not isinstance(rules, dict):
+    if not toml_table(rules) and rules != {}:
         yield prefix, _WHY
         return
-    for group, held in rules.items():
+    for group, held in toml_table(rules).items():
         if group in {"preset", "recommended"}:
             if held not in {"recommended", True}:
                 yield f"{prefix}.{group}", "drops the recommended rules"
-        elif not isinstance(held, dict):
+        elif not toml_table(held) and held != {}:
             yield f"{prefix}.{group}", "sets a whole group: name each rule"
         else:
-            for name, value in held.items():
+            for name, value in toml_table(held).items():
                 if name == "recommended" and value is True:
                     continue
                 if not _rule(name, value, toml_table(base, "linter", "rules", group).get(name)):
@@ -109,8 +108,8 @@ def _assist(table: object, prefix: str) -> Iterator[tuple[str, str]]:
 
 
 def _actions(value: object, prefix: str) -> Iterator[tuple[str, str]]:
-    if isinstance(value, dict):
-        for key, inner in value.items():
+    if table := toml_table(value):
+        for key, inner in table.items():
             yield from _actions(inner, f"{prefix}.{key}")
     elif value not in {"on", "recommended", True}:
         yield prefix, "switches an assist action off"
@@ -141,11 +140,11 @@ def _switched_off(rules: object) -> tuple[list[str], dict[str, object]]:
     off: list[str] = []
     rest: dict[str, object] = {}
     for group, held in toml_table(rules).items():
-        if not isinstance(held, dict):
+        if not (table := toml_table(held)):
             rest[group] = held
             continue
-        off += [f"{group}/{name}" for name, value in held.items() if value == _OFF]
-        rest[group] = {name: value for name, value in held.items() if value != _OFF}
+        off += [f"{group}/{name}" for name, value in table.items() if value == _OFF]
+        rest[group] = {name: value for name, value in table.items() if value != _OFF}
     return off, rest
 
 
@@ -166,10 +165,15 @@ def overrides(config: dict[str, object], base: dict[str, object]) -> Iterator[tu
         yield includes, off, found
 
 
+def extends(config: dict[str, object]) -> list[str]:
+    found = config.get("extends")
+    return [found] if isinstance(found, str) else [str(item) for item in as_list(found)]
+
+
 def pins(tools: dict[str, object]) -> Iterator[str]:
     for key, spec in tools.items():
         if pinned_tool(key):
-            yield str(spec.get("version", "")) if isinstance(spec, dict) else str(spec)
+            yield str(toml_table(spec).get("version", "")) if toml_table(spec) else str(spec)
 
 
 def dependencies(manifest: dict[str, object]) -> Iterator[str]:

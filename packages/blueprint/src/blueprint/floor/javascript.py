@@ -20,11 +20,12 @@ _TSC_BASE = f"{parts_folder.FOLDER}/{floor_tsc.BASE}"
 
 
 def bases() -> dict[str, str]:
-    return {name: (_HERE / name).read_text(encoding="utf-8") for name in (floor_biome.BASE, floor_tsc.BASE)}
+    sources = {floor_biome.BASE: floor_biome.BASE, floor_tsc.BASE: floor_tsc.SOURCE}
+    return {name: (_HERE / source).read_text(encoding="utf-8") for name, source in sources.items()}
 
 
 def biome_base() -> dict[str, object]:
-    return json.loads(bases()[floor_biome.BASE])
+    return toml_table(json.loads(bases()[floor_biome.BASE]))
 
 
 def _relative(path: str, target: str) -> str:
@@ -52,8 +53,7 @@ class _Chains:
         if path not in self.judge.seen:
             self.judge.seen.add(path)
             self.settings(path, config)
-        found = config.get("extends")
-        reached = [self.follow(path, str(item), seen) for item in (found if isinstance(found, list) else [found]) if item]
+        reached = [self.follow(path, item, seen) for item in floor_biome.extends(config)]
         return any(reached)
 
     def follow(self, path: str, item: str, seen: set[str]) -> bool:

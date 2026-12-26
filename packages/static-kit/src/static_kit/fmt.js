@@ -3,15 +3,15 @@ const pad2 = (n) => String(n).padStart(2, "0");
 export function fmtDur(ms) {
   if (ms < 1000) return `${ms}ms`;
   if (ms < 7000) return `${(ms / 1000).toFixed(1)}s`;
-  if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
+  if (ms < 60_000) return `${Math.floor(ms / 1000)}s`;
   const whole = Math.floor(ms / 1000);
   return `${Math.floor(whole / 60)}m${pad2(whole % 60)}s`;
 }
 
 export function fmtSpan(seconds) {
   const whole = Math.max(Math.trunc(seconds), 0);
-  const days = Math.floor(whole / 86400);
-  const hours = Math.floor((whole % 86400) / 3600);
+  const days = Math.floor(whole / 86_400);
+  const hours = Math.floor((whole % 86_400) / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
   if (days) return `${days}d${hours}h`;
   if (hours) return `${hours}h${pad2(minutes)}m`;

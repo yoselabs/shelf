@@ -443,3 +443,34 @@ def test_js_lint_runs_the_floor_over_loose_files_and_bans_comments(
     said = capsys.readouterr().out
     assert "noDebugger" in said
     assert "js/x.js:1" in said
+
+
+@pytest.mark.parametrize("name", ["biome.base.json", "tsconfig.base.json"])
+def test_an_edited_javascript_base_fails_the_render_check(repo: Repo, name: str) -> None:
+    repo.write("js/x.js", "export {};\n")
+    repo.write("pyproject.toml", _PROJECT)
+    assert run_cli(["gate", "render", "--repo", str(repo.root)]).returncode == 0
+    base = repo.root / ".config/blueprint" / name
+    base.write_text(base.read_text().replace('"error"', '"off"').replace("true", "false"))
+    assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
+
+
+@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json", "biome.json"])
+def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    repo.write("js/x.js", "export {};\n")
+    repo.write(name, "{}\n" if name.endswith(".json") else "")
+    repo.commit()
+    repo.git("branch", "start")
+    repo.git("branch", "--set-upstream-to=start")
+    repo.write("README.md", "x\n")
+    repo.write_executable("../bin/biome", "#!/bin/sh\necho '{\"diagnostics\": []}'\n")
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    gate_js.js_lint(repo.root, whole=False)
+    assert "skipped" in capsys.readouterr().out, "an unrelated change starts nothing"
+    repo.write(name, "{ }\n" if name.endswith(".json") else "\n")
+    repo.write_executable("../bin/biome", "#!/bin/sh\necho '{\"diagnostics\": []}'\n")
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    gate_js.js_lint(repo.root, whole=False)
+    assert "skipped" not in capsys.readouterr().out
