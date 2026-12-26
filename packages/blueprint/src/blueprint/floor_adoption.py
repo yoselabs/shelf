@@ -16,6 +16,7 @@ from blueprint import (
     findings,
     findings_baseline,
     floor,
+    floor_pins,
     parts_folder,
     pinned_render,
     shelf_sources,
@@ -118,11 +119,15 @@ def _freeze(repo: Path, today: date) -> str:
     return "" if not code else f"the silencer records refuse to lock: {said.strip()[:_SHOWN]}"
 
 
-def run(repo: Path, today: date) -> Adopted:
+def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written = adopt.write(repo, today)
     if error := _freeze(repo, today):
         return Adopted(error=error)
     written += replaced.drop(repo, today)
+    pinned = floor_pins.write(repo, env)
+    if pinned.error:
+        return Adopted(error=pinned.error)
+    written += pinned.written
     written += root_ruff(repo, today)
     for rel in comment_ban.fix(repo, comment_ban.code(repo)):
         written.append(rel)
@@ -136,8 +141,8 @@ def run(repo: Path, today: date) -> Adopted:
     return Adopted(tuple(sorted(set(written))))
 
 
-def command(repo: Path, today: date) -> int:
-    adopted = run(repo, today)
+def command(repo: Path, today: date, env: Mapping[str, str]) -> int:
+    adopted = run(repo, today, env)
     if adopted.error:
         sys.stderr.write(f"adopt: {adopted.error}\n")
         return 1
@@ -148,6 +153,6 @@ def command(repo: Path, today: date) -> int:
 def apply(repo: Path, env: Mapping[str, str], today: date) -> str:
     argv = pinned_render.command(repo, "adopt")
     if argv is None:
-        return run(repo, today).error
+        return run(repo, today, env).error
     done = pinned_render.run_check(argv, cwd=repo, env=upgrade_steps.process_environment(env))
     return "" if done.code == 0 else done.stderr.strip()[-_SHOWN:] or f"adopt exit {done.code}"

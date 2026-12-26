@@ -181,7 +181,7 @@ def _preset(args: argparse.Namespace) -> int:
 
 
 def _adopt(args: argparse.Namespace) -> int:
-    return floor_adoption.command(args.repo.expanduser().resolve(), approvals.local_today())
+    return floor_adoption.command(args.repo.expanduser().resolve(), approvals.local_today(), os.environ)
 
 
 def _baseline(args: argparse.Namespace) -> int:

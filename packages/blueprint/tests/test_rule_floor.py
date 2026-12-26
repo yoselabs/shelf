@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import findings, findings_baseline, floor, floor_adoption, gate_js, grants, node_lint, shelf_sources, toolchain
+from blueprint import findings, findings_baseline, floor, floor_adoption, floor_pins, gate_js, grants, node_lint, shelf_sources, toolchain
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
@@ -753,7 +753,7 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("checkout", "-q", "-b", "work")
     assert floor_adoption.due(repo.root, _TODAY)
-    said = floor_adoption.run(repo.root, _TODAY)
+    said = floor_adoption.run(repo.root, _TODAY, repo.env)
     assert said.error == ""
     text = (repo.root / "src/c/app.py").read_text(encoding="utf-8")
     assert "# why" not in text
@@ -785,3 +785,20 @@ def test_a_repo_with_nothing_to_adopt_is_left_alone(repo: Repo) -> None:
     _consumer(repo)
     repo.commit()
     assert not floor_adoption.due(repo.root, _TODAY)
+
+
+_MISE = """[tools]
+"github:biomejs/biome" = { version = "2.6.8", bin = "biome" }
+"""
+
+
+def test_adoption_pins_the_missing_tools_and_moves_biome_to_the_floors_version(repo: Repo) -> None:
+    repo.write(".config/mise.toml", _MISE)
+    repo.write("hooks/run.sh", "#!/bin/sh\necho 1\n")
+    repo.fake_tool(repo.bin_dir / "mise", '[{"version": "0.9.0"}, {"version": "0.12.0"}]')
+    repo.commit()
+    done = floor_pins.write(repo.root, repo.env)
+    assert done.error == ""
+    tools = tomllib.loads((repo.root / ".config/mise.toml").read_text(encoding="utf-8"))["tools"]
+    assert tools["github:biomejs/biome"]["version"] == "2.6.11"
+    assert tools["shellcheck"] == "0.12.0"
