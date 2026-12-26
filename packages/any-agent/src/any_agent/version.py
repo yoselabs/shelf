@@ -1,13 +1,26 @@
 from any_agent._json import record
-from any_agent.pin import parse_version
 
 PI_PIN = "1.10.0"
+VERSION_PARTS = 3
 UPGRADES = {
     "codex": "codex update",
     "claude": "claude update",
     "opencode": "opencode upgrade",
     "pi": "pi update",
 }
+
+
+def is_version(token: str) -> bool:
+    parts = token.split(".")
+    return len(parts) >= VERSION_PARTS and all(p.isdigit() for p in parts)
+
+
+def parse_version(text: str) -> str | None:
+    for raw in text.split():
+        token = raw.strip("()[],;v")
+        if is_version(token):
+            return token
+    return None
 
 
 @record

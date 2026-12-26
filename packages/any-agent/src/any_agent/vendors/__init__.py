@@ -2,17 +2,8 @@ import re
 from functools import cache
 
 from any_agent._json import record
-
-
-@record
-class Vendor:
-    name: str
-    limit: tuple[str, ...] = ()
-    credit: tuple[str, ...] = ()
-    spend: tuple[str, ...] = ()
-    login: tuple[str, ...] = ()
-    network: tuple[str, ...] = ()
-    bad_request: tuple[str, ...] = ()
+from any_agent.vendors import anthropic, common, openai, xai
+from any_agent.vendors.vendor import Vendor
 
 
 @record
@@ -30,8 +21,6 @@ def _join(parts: list[str]) -> re.Pattern[str]:
 
 
 def registry() -> dict[str, Vendor]:
-    from any_agent.vendors import anthropic, common, openai, xai  # noqa: PLC0415
-
     return {v.name: v for v in (common.VENDOR, anthropic.VENDOR, openai.VENDOR, xai.VENDOR)}
 
 

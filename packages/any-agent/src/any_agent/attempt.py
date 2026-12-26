@@ -6,12 +6,15 @@ from typing import TYPE_CHECKING, Literal
 
 from any_agent._json import record
 from any_agent.classify import Outcome, UnsupportedModel, classify
+from any_agent.problem import AttemptProblem
 from any_agent.protocol import Harness, Summary
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from any_agent.supervisor import RunOutcome
+
+__all__ = ["AttemptOutcome", "AttemptProblem", "AttemptResult", "Transcript", "attempt_outcome", "finish_attempt"]
 
 
 @record
@@ -20,12 +23,6 @@ class AttemptOutcome:
     reason: str = ""
     detail: str = ""
     classification: Outcome | UnsupportedModel | None = None
-
-
-@record
-class AttemptProblem:
-    stage: Literal["execute", "summary", "answer", "export", "transcript", "cleanup", "persist"]
-    error: Exception
 
 
 @record
