@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import tomllib
@@ -21,7 +20,6 @@ from blueprint import (
     floor_pins,
     gate_js,
     grants,
-    init,
     node_lint,
     shelf_sources,
     toolchain,
@@ -779,83 +777,6 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
     assert floor.problems(repo.root, _TODAY) == []
     assert not floor_adoption.due(repo.root, _TODAY)
-
-
-_GENERATED = (
-    '[[tool.blueprint.gate.generated]]\nname = "api"\ncommand = "mkdir -p {out}/web/src && cp schema.ts {out}/web/src/gen.ts"\n'
-    'outputs = ["web/src/gen.ts"]\n\n'
-)
-_PNPM = '#!/bin/sh\nif [ "$1 $2" = "run build" ]; then mkdir -p dist && cp src/gen.ts dist/gen.js; fi\n'
-
-
-def test_the_first_adoption_rebuilds_the_build_from_the_regenerated_sources(
-    repo: Repo, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _consumer(repo)
-    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY + _GENERATED)
-    repo.write(".config/blueprint.toml", '[[module]]\npath = "web"\nstack = "node"\nbuild = "web/dist"\n')
-    repo.write("web/package.json", '{"name": "web"}\n')
-    repo.write("web/pnpm-lock.yaml", "")
-    repo.write("web/src/gen.ts", "export const api = 1;\n")
-    repo.write("schema.ts", "export const api = 2;\n")
-    repo.write(".gitignore", "node_modules/\nweb/dist/\n")
-    repo.commit()
-    (repo.root / "web" / "node_modules").mkdir()
-    tools = tmp_path_factory.mktemp("tools")
-    for name, script in (("pnpm", _PNPM), ("tsc", "#!/bin/sh\n")):
-        (tools / name).write_text(script, encoding="utf-8")
-        (tools / name).chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
-    assert floor_adoption.run(repo.root, _TODAY, repo.env).error == ""
-    assert (repo.root / "web/dist/gen.js").read_text(encoding="utf-8") == "export const api = 2;\n"
-
-
-_CONTRACTS = """[tool.importlinter]
-root_package = "c"
-
-[[tool.importlinter.contracts]]
-name = "core never imports web"
-type = "forbidden"
-source_modules = ["c.core"]
-forbidden_modules = ["c.web"]
-
-[[tool.importlinter.contracts]]
-name = "no cycles"
-type = "acyclic_siblings"
-ancestors = ["c"]
-
-"""
-
-
-def _hidden_debt(repo: Repo) -> None:
-    _consumer(repo)
-    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY + _CONTRACTS)
-    for name in ("core/__init__.py", "web/__init__.py", "data/d.py"):
-        repo.write(f"src/c/{name}", "")
-    repo.write("src/c/web/view.py", "import c.core.samples.s\n")
-    repo.write("src/c/core/samples/s.py", "import c.web.view\n")
-    repo.commit()
-
-
-_EXPOSED = "src/c/core/samples/__init__.py newly breaks import contract"
-
-
-def test_the_plan_names_the_contracts_a_package_marker_newly_breaks_and_writes_nothing(repo: Repo) -> None:
-    _hidden_debt(repo)
-    said = "\n".join(init.plan_steps(repo.root, ("python-uv",), repo.env, hooks=False, beads=False))
-    assert f"{_EXPOSED} `core never imports web`" in said
-    assert f"{_EXPOSED} `no cycles`" in said
-    assert "src/c/data/__init__.py newly" not in said
-    assert not (repo.root / "src/c/core/samples/__init__.py").exists()
-
-
-def test_the_adoption_keeps_the_marker_and_names_the_contract_it_newly_breaks(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _hidden_debt(repo)
-    repo.write("pyproject.toml", _PROJECT + _ADOPTING + _PYREFLY + _CONTRACTS)
-    repo.commit()
-    assert floor_adoption.apply(repo.root, repo.env, _TODAY) == ""
-    assert f"{_EXPOSED} `core never imports web`" in capsys.readouterr().out
-    assert (repo.root / "src/c/core/samples/__init__.py").is_file()
 
 
 def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Repo) -> None:

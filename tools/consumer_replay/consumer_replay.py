@@ -233,7 +233,7 @@ def _verify_marks(tree: Path) -> dict[Path, int]:
     root = common / "gate-logs" / VERIFY_LOGS if common else None
     if root is None or not root.is_dir():
         return {}
-    return {path: path.stat().st_mtime_ns for path in root.rglob("*") if path.is_file()}
+    return {path: path.stat().st_mtime_ns for path in sorted(root.rglob("*")) if path.is_file()}
 
 
 def _keep_gate_logs(tree: Path, dest: Path, before: Mapping[Path, int]) -> Path | None:

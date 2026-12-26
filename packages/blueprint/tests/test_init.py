@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 import shutil
 import tomllib
 from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import floor, init, runner, status
+from blueprint import floor, floor_adoption, init, runner, status
 from blueprint.config import SettingsConfig
 
 from packages.blueprint.tests.apply_support import apply_plan
@@ -341,3 +342,96 @@ def test_configs_below_the_root_gain_the_floor_and_a_second_apply_writes_nothing
     assert tomllib.loads((repo.root / "backend/pyproject.toml").read_text())["tool"]["ruff"]["line-length"] == 100
     assert floor.problems(repo.root, date(2026, 12, 25)) == []
     assert _written(repo) == []
+
+
+_ADOPTION_DAY = date(2026, 12, 25)
+_PROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n\n'
+_PYREFLY = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n'
+_ADOPTING = '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n\n[tool.ruff.lint]\nignore = ["T201"]\n\n'
+_OLD_PIN = (
+    '[tool.uv.sources]\nblueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", '
+    'tag = "blueprint-v0.1.0" }\n\n'
+)
+
+
+def _consumer(repo: Repo) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("src/c/__init__.py", "")
+
+
+_GENERATED = (
+    '[[tool.blueprint.gate.generated]]\nname = "api"\ncommand = "mkdir -p {out}/web/src && cp schema.ts {out}/web/src/gen.ts"\n'
+    'outputs = ["web/src/gen.ts"]\n\n'
+)
+_PNPM = '#!/bin/sh\nif [ "$1 $2" = "run build" ]; then mkdir -p dist && cp src/gen.ts dist/gen.js; fi\n'
+
+
+def test_the_first_adoption_rebuilds_the_build_from_the_regenerated_sources(
+    repo: Repo, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _consumer(repo)
+    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY + _GENERATED)
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "web"\nstack = "node"\nbuild = "web/dist"\n')
+    repo.write("web/package.json", '{"name": "web"}\n')
+    repo.write("web/pnpm-lock.yaml", "")
+    repo.write("web/src/gen.ts", "export const api = 1;\n")
+    repo.write("schema.ts", "export const api = 2;\n")
+    repo.write(".gitignore", "node_modules/\nweb/dist/\n")
+    repo.commit()
+    (repo.root / "web" / "node_modules").mkdir()
+    tools = tmp_path_factory.mktemp("tools")
+    for name, script in (("pnpm", _PNPM), ("tsc", "#!/bin/sh\n")):
+        (tools / name).write_text(script, encoding="utf-8")
+        (tools / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    assert floor_adoption.run(repo.root, _ADOPTION_DAY, repo.env).error == ""
+    assert (repo.root / "web/dist/gen.js").read_text(encoding="utf-8") == "export const api = 2;\n"
+
+
+_CONTRACTS = """[tool.importlinter]
+root_package = "c"
+
+[[tool.importlinter.contracts]]
+name = "core never imports web"
+type = "forbidden"
+source_modules = ["c.core"]
+forbidden_modules = ["c.web"]
+
+[[tool.importlinter.contracts]]
+name = "no cycles"
+type = "acyclic_siblings"
+ancestors = ["c"]
+
+"""
+
+
+def _hidden_debt(repo: Repo) -> None:
+    _consumer(repo)
+    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY + _CONTRACTS)
+    for name in ("core/__init__.py", "web/__init__.py", "data/d.py"):
+        repo.write(f"src/c/{name}", "")
+    repo.write("src/c/web/view.py", "import c.core.samples.s\n")
+    repo.write("src/c/core/samples/s.py", "import c.web.view\n")
+    repo.commit()
+
+
+_EXPOSED = "src/c/core/samples/__init__.py newly breaks import contract"
+
+
+def test_the_plan_names_the_contracts_a_package_marker_newly_breaks_and_writes_nothing(repo: Repo) -> None:
+    _hidden_debt(repo)
+    said = "\n".join(init.plan_steps(repo.root, ("python-uv",), repo.env, hooks=False, beads=False))
+    assert f"{_EXPOSED} `core never imports web`" in said
+    assert f"{_EXPOSED} `no cycles`" in said
+    assert "src/c/data/__init__.py newly" not in said
+    assert not (repo.root / "src/c/core/samples/__init__.py").exists()
+
+
+def test_the_adoption_keeps_the_marker_and_names_the_contract_it_newly_breaks(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _hidden_debt(repo)
+    repo.write("pyproject.toml", _PROJECT + _ADOPTING + _PYREFLY + _CONTRACTS)
+    repo.commit()
+    assert floor_adoption.apply(repo.root, repo.env, _ADOPTION_DAY) == ""
+    assert f"{_EXPOSED} `core never imports web`" in capsys.readouterr().out
+    assert (repo.root / "src/c/core/samples/__init__.py").is_file()

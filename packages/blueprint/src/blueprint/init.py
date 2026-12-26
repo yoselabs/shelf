@@ -9,7 +9,6 @@ from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 from blueprint import (
-    adoption_contracts,
     agents_block,
     agents_docs,
     config,
@@ -31,6 +30,7 @@ from blueprint import (
 )
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
+from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
@@ -237,7 +237,7 @@ def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     extends = [_EXTENDS] if adopt.pending(repo, today) else []
     if not floor_adoption.due(repo, today):
         return extends
-    return [*extends, floor_adoption.LABEL, *adoption_contracts.marker_breaks(repo, today, env)]
+    return [*extends, floor_adoption.LABEL, *marker_contracts.marker_breaks(repo, today, env)]
 
 
 def plan_steps(

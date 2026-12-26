@@ -26,7 +26,7 @@ _RAN = re.compile(r"^Contracts: \d+ kept", re.MULTILINE)
 _LINT = "from importlinter.cli import lint_imports_command as run; run()"
 
 
-def _python(repo: Path, folder: PurePosixPath) -> str:
+def _interpreter(repo: Path, folder: PurePosixPath) -> str:
     for above in (folder, *folder.parents):
         scripts = repo / above / ".venv" / "bin"
         if (scripts / "lint-imports").is_file():
@@ -86,7 +86,7 @@ def marker_breaks(repo: Path, today: date, env: Mapping[str, str]) -> list[str]:
         copy = Path(tmp).resolve()
         _copied(repo, listing.visible, copy)
         projects = sorted({PurePosixPath(f).parent for f in listing.visible if PurePosixPath(f).name in _CONFIGS})
-        return [line for folder in projects for line in _judged(repo, copy, folder, bare, env)]
+        return [line for folder in projects for line in _folder_breaks(repo, copy, folder, bare, env)]
 
 
 def _copied(repo: Path, files: tuple[str, ...] | list[str], copy: Path) -> None:
@@ -96,11 +96,11 @@ def _copied(repo: Path, files: tuple[str, ...] | list[str], copy: Path) -> None:
             shutil.copyfile(repo / rel, copy / rel)
 
 
-def _judged(repo: Path, copy: Path, folder: PurePosixPath, bare: list[str], env: Mapping[str, str]) -> list[str]:
+def _folder_breaks(repo: Path, copy: Path, folder: PurePosixPath, bare: list[str], env: Mapping[str, str]) -> list[str]:
     markers = [copy / f / "__init__.py" for f in bare if PurePosixPath(f).is_relative_to(folder)]
     if not markers or not _configured(copy, folder):
         return []
-    python = _python(repo, folder)
+    python = _interpreter(repo, folder)
     project = copy / folder
     before, error = _broken(python, project, env)
     if not error:
