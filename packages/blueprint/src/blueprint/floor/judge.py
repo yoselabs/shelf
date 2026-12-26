@@ -9,7 +9,7 @@ from blueprint import approvals, listing, setting_record
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
 from blueprint.profile import load_state
-from blueprint.tools import floor_ruff, setting_ignores
+from blueprint.tools import floor_biome, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -85,7 +85,7 @@ class Judge:
     def ignored(self, file: str, key: str, code: str, pattern: str, target: str | None) -> None:
         if target is None or (f"ignore:{code}", target) not in self.granted:
             if key == "overrides":
-                self.refused.append((file, f"biome.overrides.linter.rules.{code.replace('/', '.')}"))
+                self.refused.append((file, f"{floor_biome.NAME}.overrides.linter.rules.{code.replace('/', '.')}"))
             self.found.append(
                 f'{file}: `{key}` switches {code} off for "{pattern}". Fix the finding; only the owner can allow it, one rule in '
                 f'one file: rule = "ignore:{code}", file = one path'

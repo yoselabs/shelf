@@ -3,6 +3,7 @@ from __future__ import annotations
 from blueprint.model_walk import toml_table
 
 NAME = "ruff"
+CONFIG = "ruff.toml"
 STACK = "python"
 BASE = "ruff.base.toml"
 _LIMITS = {

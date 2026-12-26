@@ -4,7 +4,7 @@ import json
 import posixpath
 import re
 import tomllib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from blueprint import floor
 from blueprint.floor import judge as floor_judge
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 _PASSES = 3
 _JSON_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|[{}\[\],:]|[^\s{}\[\],:"/]+|/', re.DOTALL)
 _CODE = re.compile(r"^[A-Z]+[0-9]{3,4}$")
-_SELECT = "ruff.lint.select"
+_SELECT = f"{floor_ruff.NAME}.lint.select"
 _EXTEND_SELECT = "extend-select"
 _PRESET = "shelf-preset"
 
@@ -32,12 +32,14 @@ class _Statements(Spans):
         self.depth = 0
         super().__init__(text)
 
+    @override
     def note_keys(self, prefix: tuple[str | int, ...]) -> None:
         super().note_keys(prefix)
         if not prefix and self.depth == 0 and self.tokens[self.cursor].kind == "]":
             names, tokens = self.spelled
             self.headers.append((tuple(names), tokens[0].start))
 
+    @override
     def assignment(self, table: tuple[str | int, ...]) -> None:
         start = self.current.start
         path = (*table, *self._peeked())
@@ -78,7 +80,8 @@ def toml_without(text: str, targets: Sequence[str]) -> str:
         if _below(path, targets):
             begin = _line_start(text, at)
             cuts.append((begin, next((s for s in starts if s > begin), len(text))))
-    out, kept = [], 0
+    out: list[str] = []
+    kept = 0
     for begin, end in sorted(cuts):
         if end > kept:
             out.append(text[kept : max(begin, kept)])
@@ -152,7 +155,7 @@ def _added_codes(data: dict[str, object]) -> list[str]:
     return [code for code in mine if code not in held]
 
 
-def _extended(text: str, table: str, codes: list[str], held: list[str]) -> str:
+def _moved_codes(text: str, table: str, codes: list[str], held: list[str]) -> str:
     text = toml_without(text, [f"{table}.{_EXTEND_SELECT}"])
     line = f"{_EXTEND_SELECT} = {json.dumps([*held, *codes])}\n"
     header = f"[{table}]"
@@ -177,18 +180,18 @@ def _toml_edit(path: str, text: str, keys: list[str]) -> str:
         ruff = toml_table(data, "tool", floor_ruff.NAME) if project else data
         if codes := _added_codes(ruff):
             held = [str(c) for c in as_list(toml_table(ruff, "lint").get(_EXTEND_SELECT))]
-            text = _extended(text, "tool.ruff.lint" if project else "lint", codes, held)
+            text = _moved_codes(text, f"tool.{floor_ruff.NAME}.lint" if project else "lint", codes, held)
     return toml_without(text, targets)
 
 
-def _edited(path: str, text: str, keys: list[str]) -> str:
+def _cut_text(path: str, text: str, keys: list[str]) -> str:
     if path.endswith(".toml"):
         return _toml_edit(path, text, keys)
     targets = [key.partition(".")[2] for key in keys if not key.endswith(".extends")]
     return json_without(text, targets)
 
 
-def _refused(repo: Path, today: date) -> dict[str, list[str]]:
+def _refused_keys(repo: Path, today: date) -> dict[str, list[str]]:
     found = floor.judged(repo, today)
     out: dict[str, list[str]] = {}
     for file, key in found.refused:
@@ -206,10 +209,10 @@ def drop(repo: Path, today: date) -> list[str]:
     written: set[str] = set()
     for _ in range(_PASSES):
         changed = False
-        for file, keys in _refused(repo, today).items():
+        for file, keys in _refused_keys(repo, today).items():
             target = repo / file
             before = target.read_text(encoding="utf-8")
-            after = _edited(file, before, keys)
+            after = _cut_text(file, before, keys)
             if after != before:
                 target.write_text(after, encoding="utf-8")
                 written.add(file)

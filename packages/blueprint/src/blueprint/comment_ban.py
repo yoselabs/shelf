@@ -220,12 +220,12 @@ def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
     return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()
 
 
-def publishes_no_records(repo: Path) -> bool:
-    sources = {rel: (repo / rel).read_bytes() for rel, language in code(repo).items() if language == "python"}
-    return not schema_types.publishes_records(sources)
+def publishes_records(repo: Path) -> bool:
+    sources = {rel: (repo / rel).read_bytes() for rel, language in code(repo).items() if language == code_files.PYTHON}
+    return schema_types.publishes_records(sources)
 
 
-def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, unpublished_records: bool) -> list[Hit]:
+def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_published: bool) -> list[Hit]:
     languages = {targets[h.path] for h in hits if h.rule in _DOCSTRING_RULES}
     if not languages:
         return hits
@@ -238,14 +238,14 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, unpublis
             out.append(hit)
         elif hit.path in unread:
             out.append(replace(hit, replacement=None))
-        elif place in refused and not unpublished_records:
+        elif place in refused and records_published:
             out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
         elif place not in kept:
             out.append(hit)
     return out
 
 
-def scan(repo: Path, targets: dict[str, str], *, unpublished_records: bool = False) -> list[Hit]:
+def scan(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[Hit]:
     hits: list[Hit] = []
     markers = comment_directives.markers(repo)
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
@@ -257,7 +257,7 @@ def scan(repo: Path, targets: dict[str, str], *, unpublished_records: bool = Fal
             judged = (_marked_hit(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
             hits.extend(hit for hit in judged if hit is not None)
         hits.extend(_silenced(repo, configured, targets))
-    hits = _published(repo, targets, hits, unpublished_records=unpublished_records)
+    hits = _published(repo, targets, hits, records_published=records_published)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 
 
@@ -293,11 +293,11 @@ def held(hits: list[Hit]) -> bool:
     return any(h.rule in _REGISTERING for h in hits)
 
 
-def fix(repo: Path, targets: dict[str, str], *, unpublished_records: bool = False) -> list[str]:
+def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[str]:
     touched: set[str] = set()
     for _ in range(3):
         removable: dict[str, list[Hit]] = {}
-        hits = scan(repo, targets, unpublished_records=unpublished_records)
+        hits = scan(repo, targets, records_published=records_published)
         kept = _DOCSTRING_RULES if held(hits) else frozenset[str]()
         for hit in hits:
             if hit.replacement is not None and hit.rule not in kept:
@@ -319,7 +319,7 @@ def fix(repo: Path, targets: dict[str, str], *, unpublished_records: bool = Fals
 
 def judge(repo: Path, files: Sequence[str] | None = None) -> int:
     try:
-        found = over(repo, scan(repo, code(repo, files)), approvals.local_today())
+        found = over(repo, scan(repo, code(repo, files), records_published=True), approvals.local_today())
     except ValueError as exc:
         sys.stderr.write(f"comments: {exc}\n")
         return 2
@@ -335,9 +335,9 @@ def judge(repo: Path, files: Sequence[str] | None = None) -> int:
 def command(repo: Path, *, fix_them: bool) -> int:
     if fix_them:
         try:
-            for rel in fix(repo, code(repo)):
+            for rel in fix(repo, code(repo), records_published=True):
                 sys.stdout.write(f"fixed {rel}\n")
-            if held(scan(repo, code(repo))):
+            if held(scan(repo, code(repo), records_published=True)):
                 sys.stdout.write("no docstring was removed: a call below reads one. Give each such call its text, then run --fix again\n")
         except ValueError as exc:
             sys.stderr.write(f"comments: {exc}\n")

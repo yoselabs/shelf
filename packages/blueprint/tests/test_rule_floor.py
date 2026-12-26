@@ -18,6 +18,8 @@ from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -826,3 +828,12 @@ def test_adoption_declares_only_the_topmost_folder_and_never_two_modules_of_one_
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [m["path"] for m in held] == ["labs/one", "x", "y"]
     assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+
+
+@given(
+    st.dictionaries(st.text(st.characters(codec="ascii", categories=["L"]), min_size=1, max_size=4), st.integers(), max_size=5), st.data()
+)
+def test_json_without_leaves_exactly_the_other_members(held: dict[str, int], data: st.DataObject) -> None:
+    cut = data.draw(st.lists(st.sampled_from(sorted(held)), unique=True) if held else st.just(list[str]()))
+    left = json.loads(replaced.json_without(json.dumps(held, indent=2), cut))
+    assert left == {k: v for k, v in held.items() if k not in cut}

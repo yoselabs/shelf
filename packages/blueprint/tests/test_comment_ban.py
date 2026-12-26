@@ -10,6 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 
 def _rules(repo: Repo, name: str, text: str) -> list[str]:
     repo.write(name, text)
-    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))]
+    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)]
 
 
 @pytest.mark.parametrize(
@@ -90,7 +91,7 @@ def test_a_rendered_file_and_an_untracked_ignored_file_are_left_out(repo: Repo) 
     repo.write("out/a.py", "# why\n")
     repo.write(".ignore", "kept.py\n")
     repo.write("kept.py", "# why\n")
-    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["kept.py"]
+    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["kept.py"]
 
 
 def test_the_fix_removes_without_changing_behaviour(repo: Repo) -> None:
@@ -136,7 +137,7 @@ def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) ->
     )
     repo.write("cases/a.py", "# part of the fixture\n")
     repo.write("b.py", "# why\n")
-    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["b.py"]
+    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["b.py"]
 
 
 def test_cutting_prose_keeps_every_directive_in_order() -> None:
@@ -286,10 +287,17 @@ def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
     assert (repo.root / "a.py").read_text() == text
 
 
+def _no_scripts(folder: Path) -> Callable[[str], str]:
+    def get_path(name: str) -> str:
+        return str(folder / name)
+
+    return get_path
+
+
 def test_the_parser_is_found_in_its_installed_package_when_the_running_environment_has_no_copy_of_its_script(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(sysconfig, "get_path", lambda _name: str(tmp_path / "overlay-without-scripts"))
+    monkeypatch.setattr(sysconfig, "get_path", _no_scripts(tmp_path))
     assert _rules(repo, "a.py", "# why\nx = 1\n") == ["py-no-comment"]
 
 
@@ -328,5 +336,5 @@ _RECORD = 'from dataclasses import dataclass\n\n\n@dataclass\nclass A:\n    """D
 def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(repo: Repo, elsewhere: str, *, removed: bool) -> None:
     repo.write("a.py", _RECORD)
     repo.write("b.py", elsewhere)
-    comment_ban.fix(repo.root, comment_ban.code(repo.root), unpublished_records=comment_ban.publishes_no_records(repo.root))
+    comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
     assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed

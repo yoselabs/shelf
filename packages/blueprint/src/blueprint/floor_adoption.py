@@ -32,21 +32,17 @@ from blueprint import (
 from blueprint.floor import adopt, javascript, replaced
 from blueprint.names import canonical_name
 from blueprint.profile import load_state
-from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_ruff
+from blueprint.tools import floor_ruff, node_commands
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from datetime import date
 
 _TIMEOUT = 1800.0
-_ROOT_RUFF = "ruff.toml"
 _BATCH = 400
 _SHOWN = 2000
 _ENGINE = "blueprint"
-_INSTALL = ("pnpm", "install", "--frozen-lockfile")
-_BUILD = ("pnpm", "run", "build")
 LABEL = "the rule floor's first adoption (replaced settings cut, comments stripped, safe fixes and format, frozen records)"
 
 
@@ -58,11 +54,11 @@ class Adopted:
 
 def _strippable(repo: Path) -> bool:
     targets = comment_ban.code(repo)
-    return any(hit.replacement is not None for hit in comment_ban.scan(repo, targets))
+    return any(hit.replacement is not None for hit in comment_ban.scan(repo, targets, records_published=True))
 
 
 def _upgrading(repo: Path) -> bool:
-    manifest = repo / python_stack_folder(repo) / "pyproject.toml"
+    manifest = config.manifest(repo)
     if not manifest.is_file():
         return False
     data = tomllib.loads(manifest.read_text(encoding="utf-8"))
@@ -79,12 +75,12 @@ def _older(tag: object) -> bool:
 def due(repo: Path, today: date) -> bool:
     if (repo / findings.RECORD).is_file() or not _upgrading(repo):
         return False
-    if code_files.listed(repo, (*code_files.PYTHON, *code_files.NODE)) is None:
+    if code_files.code_files(repo) is None:
         return False
     return bool(floor.judged(repo, today).refused or adopt.pending(repo, today)) or _strippable(repo)
 
 
-def _quiet(action: object, *args: object, **kwargs: object) -> tuple[int, str]:
+def _quiet(action: Callable[..., int | tuple[int, list[str]]], *args: object, **kwargs: object) -> tuple[int, str]:
     said = io.StringIO()
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
         code = action(*args, **kwargs)
@@ -94,11 +90,14 @@ def _quiet(action: object, *args: object, **kwargs: object) -> tuple[int, str]:
 def root_ruff(repo: Path, today: date) -> list[str]:
     if not any(found.startswith(f"no {floor_ruff.NAME} config above") for found in floor.problems(repo, today)):
         return []
-    if (repo / _ROOT_RUFF).exists() or (repo / f".{_ROOT_RUFF}").exists():
+    if (repo / f".{floor_ruff.CONFIG}").exists():
         return []
     base = posixpath.join(parts_folder.FOLDER, floor_ruff.BASE)
-    (repo / _ROOT_RUFF).write_text(f'extend = "{base}"\n', encoding="utf-8")
-    return [_ROOT_RUFF]
+    with (repo / floor_ruff.CONFIG).open("a", encoding="utf-8") as handle:
+        if handle.tell():
+            return []
+        handle.write(f'extend = "{base}"\n')
+    return [floor_ruff.CONFIG]
 
 
 def _tool(repo: Path, argv: list[str]) -> None:
@@ -121,10 +120,10 @@ def _node_projects(repo: Path) -> list[Path]:
 
 def _biome_fixes(repo: Path) -> str:
     for where in _node_projects(repo):
-        if not (where / "node_modules").is_dir() and (error := _checked(where, _INSTALL)):
+        if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
             return error
         if any((where / name).is_file() for name in biome_tool.FILES):
-            _tool(where, ["pnpm", "exec", *biome_tool.WRITE.split(), "."])
+            _tool(where, [*node_commands.EXEC, *biome_tool.WRITE.split(), "."])
     if files := gate_js.loose(repo):
         with tempfile.TemporaryDirectory() as folder:
             config = {**javascript.biome_base(), "files": {"includes": ["**"]}}
@@ -139,12 +138,12 @@ def _rebuild(repo: Path) -> str:
         changed = subprocess.run(
             ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
         )
-        if changed.stdout.strip() and (error := _checked(repo / module.path, _BUILD)):
+        if changed.stdout.strip() and (error := _ran(repo / module.path, node_commands.BUILD)):
             return error
     return ""
 
 
-def _checked(where: Path, argv: tuple[str, ...]) -> str:
+def _ran(where: Path, argv: tuple[str, ...]) -> str:
     done = subprocess.run(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
@@ -193,8 +192,8 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
-    silent = comment_ban.publishes_no_records(repo)
-    written += comment_ban.fix(repo, comment_ban.code(repo), unpublished_records=silent)
+    published = comment_ban.publishes_records(repo)
+    written += comment_ban.fix(repo, comment_ban.code(repo), records_published=published)
     _python_fixes(repo)
     if error := _biome_fixes(repo) or _rebuild(repo):
         return Adopted(error=error)

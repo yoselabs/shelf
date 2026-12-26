@@ -82,8 +82,9 @@ if [ -n "$lock" ]; then
         mise install --locked
 fi
 
+sync_in() ( cd "$1" && uv sync --locked )
 if [ -f "$uv_folder/uv.lock" ]; then
-    stage "uv sync" sh -c 'cd "$1" && uv sync --locked' sh "$uv_folder"
+    stage "uv sync" sync_in "$uv_folder"
 fi
 
 

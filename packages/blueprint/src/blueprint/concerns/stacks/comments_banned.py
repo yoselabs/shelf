@@ -17,7 +17,7 @@ def judge(ctx: Context) -> Finding:
         return ctx.not_a_repository()
     names = sorted({*listed.modes, *listed.untracked})
     try:
-        hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names))
+        hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names), records_published=True)
         found = comment_ban.over(ctx.repo, hits, ctx.today or approvals.local_today())
     except (ValueError, OSError) as exc:
         return failing(str(exc), _FIX, FixedBy.AGENT)

@@ -36,7 +36,7 @@ def _drop_removed_config_keys(ctx: Context) -> Fix | None:
 def removed_config_keys(ctx: Context) -> Finding:
     places = _places(ctx)
     if not places:
-        return not_applicable("no blueprint.toml and no pyproject.toml")
+        return not_applicable("no blueprint.toml and no project manifest")
     for file, _, _ in places:
         ctx.read(file)
     evidence = "; ".join(f"{file}: `{path}` {why}" for file, data, _ in places for path, why in config_removed.held(data).items())

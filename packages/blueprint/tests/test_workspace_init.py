@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -292,7 +291,6 @@ def test_the_rendered_script_is_posix_sh_and_documents_its_exits() -> None:
     assert "@UV_FOLDER@" not in text
 
 
-@pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
 def test_the_rendered_script_passes_shellcheck_with_the_node_install_in_it(tmp_path: Path) -> None:
     script = tmp_path / "workspace-init"
     script.write_text(workspace_init.render("backend", ["frontend"]), encoding="utf-8")

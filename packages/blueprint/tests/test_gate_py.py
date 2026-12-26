@@ -247,7 +247,6 @@ def test_fix_says_so_when_nothing_changed(repo: Repo, capsys: pytest.CaptureFixt
 
 
 def test_a_file_the_codespell_config_skips_stays_skipped_when_it_is_named_as_a_changed_file(repo: Repo, tmp_path: Path) -> None:
-    pytest.importorskip("gate_runner")
     repo.write("backend/.codespellrc", "[codespell]\nskip = */ui/*,frontend\n")
     backend = _based_backend(repo, tmp_path)
     typo = "x = 1  # a " + "re" + "cie" + "ve typo\n"
