@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import configparser
+import fnmatch
 import posixpath
 import re
 import subprocess
@@ -217,14 +219,40 @@ def _walked(path: str, roots: list[str]) -> bool:
     return not hidden and under(path, roots)
 
 
+def _skip_patterns(repo: Path) -> list[str]:
+    manifest = repo / "pyproject.toml"
+    table = toml_table(tomllib.loads(manifest.read_text(encoding="utf-8")), "tool", "codespell") if manifest.is_file() else {}
+    if (rc := repo / codespell_tool.RC).is_file():
+        parsed = configparser.ConfigParser(interpolation=None)
+        parsed.read(rc, encoding="utf-8")
+        table = {**table, **(dict(parsed["codespell"]) if parsed.has_section("codespell") else {})}
+    found = table.get("skip", "")
+    spelled = found if isinstance(found, list) else str(found).split(",")
+    return [word for item in spelled if (word := str(item).strip())]
+
+
+def _skipped(path: str, patterns: list[str]) -> bool:
+    parts = path.split("/")
+    for end in range(1, len(parts) + 1):
+        if parts[end - 1] == "..":
+            continue
+        prefix = "/".join(parts[:end])
+        names = (parts[end - 1], prefix, f"./{prefix}")
+        if any(fnmatch.fnmatch(name, pattern) for name in names for pattern in patterns):
+            return True
+    return False
+
+
 def _run_spell(repo: Path, *, only_changed: bool) -> int:
     paths = spell_paths(repo)
     files = code(repo, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
-    targets = [*(paths or ["."]), *(f for f in files if not _walked(f, paths))]
+    patterns = _skip_patterns(repo)
+    targets = [*(paths or ["."]), *(f for f in files if not _walked(f, paths) and not _skipped(f, patterns))]
     if only_changed:
         picked = changed(repo, [*_globs(repo, paths), everywhere(repo)], SPELL_CONFIGS, scope="changed")
         if picked is not None:
             targets = [f for f in picked if f in set(files) or (under(f, paths) and (paths or not f.startswith("..")))]
+            targets = [f for f in targets if not _skipped(f, patterns)]
             if not targets:
                 sys.stdout.write("skipped spell: no file changed\n")
                 return 0
