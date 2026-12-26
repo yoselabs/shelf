@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sysconfig
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,6 +10,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 
@@ -281,3 +284,10 @@ def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
     repo.write("a.py", text)
     assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 1
     assert (repo.root / "a.py").read_text() == text
+
+
+def test_the_parser_is_found_in_its_installed_package_when_the_running_environment_has_no_copy_of_its_script(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(sysconfig, "get_path", lambda _name: str(tmp_path / "overlay-without-scripts"))
+    assert _rules(repo, "a.py", "# why\nx = 1\n") == ["py-no-comment"]

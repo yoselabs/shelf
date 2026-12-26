@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import codecs
+import importlib.metadata
 import json
 import subprocess
 import sys
-import sysconfig
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
@@ -119,7 +119,11 @@ def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
 
 
 def _ast_grep() -> str:
-    return str(Path(sysconfig.get_path("scripts")) / "ast-grep")
+    for file in importlib.metadata.files("ast-grep-cli") or []:
+        if file.name == "ast-grep":
+            return str(Path(str(file.locate())).resolve())
+    message = "the installed ast-grep-cli package lists no ast-grep program"
+    raise ValueError(message)
 
 
 def _argument_batches(names: list[str]) -> Iterator[list[str]]:
