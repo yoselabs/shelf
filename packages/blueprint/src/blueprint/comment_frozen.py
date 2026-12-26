@@ -31,7 +31,7 @@ def _freezable(hit: Placed) -> bool:
     return hit.rule == _SCHEMA_RULE or code_files.is_fixture(hit.path)
 
 
-def _key(hit: Placed) -> tuple[str, str]:
+def _counted_as(hit: Placed) -> tuple[str, str]:
     return f"{_PREFIX}{hit.rule}", hit.path
 
 
@@ -39,7 +39,7 @@ def measured(hits: Sequence[Placed]) -> findings.Found:
     lines: dict[tuple[str, str], list[str]] = {}
     for hit in hits:
         if _freezable(hit):
-            lines.setdefault(_key(hit), []).append(f"{hit.path}:{hit.line}: {hit.rule}")
+            lines.setdefault(_counted_as(hit), []).append(f"{hit.path}:{hit.line}: {hit.rule}")
     return findings.Found(TOOL, {key: tuple(found) for key, found in lines.items()})
 
 
@@ -52,5 +52,5 @@ def unfrozen(repo: Path, hits: list[H], today: date) -> list[H]:
     view = escape_ledger.View(scope=lambda key: key[0].startswith(_PREFIX) and key[1] in paths)
     if escape_ledger.judge(repo, today, held, view).grown:
         return hits
-    seen = Counter(_key(hit) for hit in hits if _freezable(hit))
-    return [hit for hit in hits if not _freezable(hit) or seen[_key(hit)] > record.get(_key(hit), 0)]
+    seen = Counter(_counted_as(hit) for hit in hits if _freezable(hit))
+    return [hit for hit in hits if not _freezable(hit) or seen[_counted_as(hit)] > record.get(_counted_as(hit), 0)]

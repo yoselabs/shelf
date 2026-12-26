@@ -434,3 +434,11 @@ def test_a_comment_in_a_fixture_is_frozen_by_rule_and_only_shrinks(repo: Repo) -
     assert left() == ["src/b.py:1"]
     repo.write("tests/fixtures/a.py", "# planted\n# another\nA = 1\n")
     assert left() == ["src/b.py:1", "tests/fixtures/a.py:1", "tests/fixtures/a.py:2"]
+
+
+def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo.write("a.py", 'def documented():\n    """Read by the call."""\n    return 1\n')
+    repo.write("z.py", "app.include(router, group=router.slug)\n")
+    repo.commit()
+    assert comment_ban.judge(repo.root) == 1
+    assert capsys.readouterr().out.startswith("z.py:1: py-group-needs-description\n")
