@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import config, config_removed
 from blueprint.fix import Fix
-from blueprint.model import FixedBy, check, failing, not_applicable, passing, toml_table
+from blueprint.model import FixedBy, check, failing, not_applicable, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -18,7 +18,7 @@ def _places(ctx: Context) -> list[tuple[str, dict[str, object], str]]:
     manifest = config.manifest(ctx.repo).relative_to(ctx.repo).as_posix()
     places = [(state, ctx.toml(state), "")] if state else []
     if (ctx.repo / manifest).is_file():
-        places.append((manifest, toml_table(ctx.toml(manifest), "tool", "blueprint"), _MANIFEST_TABLE))
+        places.append((manifest, config.manifest_table(ctx.repo), _MANIFEST_TABLE))
     return places
 
 
