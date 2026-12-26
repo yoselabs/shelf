@@ -394,7 +394,7 @@ def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: s
 
 
 def _step(repo: Repo, step: str) -> int:
-    return node_lint.run(f"node-{step}", repo.root, repo.root / "ui")
+    return node_lint.run(f"folder-{step}", repo.root, repo.root / "ui")
 
 
 def _lock(repo: Repo) -> int:
