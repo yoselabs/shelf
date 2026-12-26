@@ -16,6 +16,8 @@ mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
 if mode == "needs-trust" and str(pathlib.Path.cwd().resolve()) not in os.environ.get("MISE_TRUSTED_CONFIG_PATHS", "").split(os.pathsep):
     sys.exit("mise ERROR: config is not trusted")
+if mode == "needs-python" and os.environ.get("UV_PYTHON") != "3.15":
+    sys.exit("the engine cannot parse this project's Python")
 if mode == "apply-fails" and args[0] == "apply":
     print(*(f"line {n}" for n in range(60)), sep="\\n")
     print("apply: failed; every file is back as it was before apply", file=sys.stderr)
@@ -166,6 +168,17 @@ def test_a_red_steps_gate_logs_outlive_the_throwaway_tree_and_the_record_names_t
 
 def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaway_tree_only(tmp_path: Path) -> None:
     assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
+
+
+def test_the_engine_runs_under_the_python_the_consumer_pins_so_it_can_parse_its_source(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    repo = fake_consumer(tmp_path).rename(root / "consumer")
+    (repo / "backend" / ".python-version").write_text("3.15\n", encoding="utf-8")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-q", "-m", "pin")
+    run_git(repo, "push", "-q", "origin", "HEAD:main")
+    assert replay_in(tmp_path, "needs-python")["green"] is True
 
 
 def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path) -> None:

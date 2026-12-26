@@ -273,13 +273,21 @@ def _log(logs: Path | None, found: Candidate, consumer: Consumer, name: str) -> 
     return logs / f"{found.sha}-{consumer.name}-{name}.log" if logs else None
 
 
+def _engine_python(tree: Path, consumer: Consumer) -> dict[str, str]:
+    for pinned in (tree / consumer.project / ".python-version", tree / ".python-version"):
+        if pinned.is_file() and (wanted := pinned.read_text(encoding="utf-8").strip()):
+            return {"UV_PYTHON": wanted.splitlines()[0]}
+    return {}
+
+
 def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     steps: list[dict[str, object]] = []
     flags: list[str] = []
     engine = commands.engine(found)
+    engine_env = {**env, **_engine_python(tree, consumer)}
 
     def go(name: str, argv: Sequence[str]) -> str | None:
-        step, out = _step(name, argv, tree, env, Kept(_log(commands.logs, found, consumer, name), commands.stop))
+        step, out = _step(name, argv, tree, engine_env, Kept(_log(commands.logs, found, consumer, name), commands.stop))
         steps.append(step)
         if step["exit"] and name != "plan":
             flags.append(f"{name} exit {step['exit']}: {_last_line(out)}")
