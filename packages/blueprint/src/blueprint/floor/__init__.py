@@ -1,29 +1,22 @@
 from __future__ import annotations
 
 import posixpath
-import subprocess
-import tomllib
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, config, listing, parts_folder
-from blueprint.exemption import DETECTION
-from blueprint.model import as_list, toml_table
-from blueprint.profile import load_state
+from blueprint import code_files, config, parts_folder
+from blueprint.floor.judge import Judge, fixtures, paths, toml_file, under
+from blueprint.model import toml_table
 from blueprint.tools import floor_pyrefly, floor_ruff, ruff
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Iterable
     from datetime import date
-
-    Allowed = Callable[[str, object], str | None]
 
 RUFF_BASE = floor_ruff.BASE
 PYREFLY_BASE = floor_pyrefly.BASE
 _HERE = Path(__file__).resolve().parent
-_GLOB = ("*", "?", "[", "{", "!")
-_TIMEOUT = 120
 _SHOWN = 8
 
 Settings = dict[str, object]
@@ -41,83 +34,8 @@ def rendered_for(stacks: Iterable[str]) -> dict[str, str]:
     return rendered() if floor_ruff.STACK in stacks else {}
 
 
-def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
-    for key, value in table.items():
-        dotted = f"{prefix}{key}"
-        if isinstance(value, dict) and not dotted.endswith("per-file-ignores") and prefix != f"{floor_ruff.BANNED_API}.":
-            yield from _flat(value, f"{dotted}.")
-        else:
-            yield dotted, value
-
-
-def _paths(repo: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
-    )
-    if done.returncode != 0:
-        message = f"git cannot list the files: {done.stderr.strip()}"
-        raise ValueError(message)
-    found = listing.parse(done.stdout)
-    return sorted({*found.tracked, *found.untracked})
-
-
-def _toml_file(repo: Path, rel: str) -> Settings | None:
-    path = repo / rel
-    if not path.is_file():
-        return None
-    return tomllib.loads(path.read_text(encoding="utf-8"))
-
-
-class _Judge:
-    def __init__(self, repo: Path, today: date) -> None:
-        self.repo = repo
-        self.granted = approvals.granted(repo, today)
-        self.found: list[str] = []
-        self.seen: set[str] = set()
-
-    def refuse(self, file: str, key: str, why: str) -> None:
-        if (f"floor:{key}", file) not in self.granted:
-            self.found.append(f'{file}: `{key}` {why}. Delete it, or the owner approves rule = "floor:{key}" for this file')
-
-    def per_file_ignores(self, file: str, key: str, value: object) -> None:
-        folder = posixpath.dirname(file)
-        for pattern, codes in toml_table(value).items():
-            target = posixpath.normpath(posixpath.join(folder, pattern))
-            for code in map(str, as_list(codes)):
-                one_file = not any(mark in pattern for mark in _GLOB) and (self.repo / target).is_file()
-                if not one_file or (f"ignore:{code}", target) not in self.granted:
-                    self.found.append(
-                        f'{file}: `{key}` switches {code} off for "{pattern}". Fix the finding; only the owner can allow it, one rule in '
-                        f'one file: rule = "ignore:{code}", file = one path'
-                    )
-
-    def settings(self, file: str, tool: str, settings: Settings, weakens: Allowed) -> None:
-        for key, value in _flat(settings):
-            if key.endswith("per-file-ignores") and tool == floor_ruff.NAME:
-                self.per_file_ignores(file, f"{tool}.{key}", value)
-            elif why := weakens(key, value):
-                self.refuse(file, f"{tool}.{key}", why)
-
-    def ruff_chain(self, start: str) -> None:
-        path = start
-        while path != f"{parts_folder.FOLDER}/{RUFF_BASE}":
-            if path in self.seen:
-                return
-            self.seen.add(path)
-            data = _toml_file(self.repo, path)
-            table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
-            extend = None if table is None else table.get("extend")
-            if table is None or not isinstance(extend, str):
-                self.found.append(
-                    f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
-                )
-                return
-            self.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(path), extend))
-
-
 def _read_named(repo: Path, folder: str, names: set[str], name: str) -> Settings | None:
-    return _toml_file(repo, posixpath.join(folder, name)) if name in names else None
+    return toml_file(repo, posixpath.join(folder, name)) if name in names else None
 
 
 def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
@@ -134,6 +52,24 @@ def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
     return out
 
 
+def _ruff_chain(judge: Judge, start: str) -> None:
+    path = start
+    while path != f"{parts_folder.FOLDER}/{RUFF_BASE}":
+        if path in judge.seen:
+            return
+        judge.seen.add(path)
+        data = toml_file(judge.repo, path)
+        table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
+        extend = None if table is None else table.get("extend")
+        if table is None or not isinstance(extend, str):
+            judge.found.append(
+                f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
+            )
+            return
+        judge.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(path), extend))
+
+
 def _uncovered(files: list[str], configs: list[str]) -> list[str]:
     folders = {posixpath.dirname(c) for c in configs}
     if "" in folders:
@@ -141,11 +77,11 @@ def _uncovered(files: list[str], configs: list[str]) -> list[str]:
     return [f for f in files if not any(f.startswith(f"{folder}/") for folder in folders)]
 
 
-def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> None:
+def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> None:
     base = f"{parts_folder.FOLDER}/{PYREFLY_BASE}"
     mine = [p for p in paths if posixpath.basename(p) in {floor_pyrefly.OWN_FILE, floor_pyrefly.MANIFEST}]
     for path in sorted({*mine, stack_manifest}):
-        data = _toml_file(judge.repo, path)
+        data = toml_file(judge.repo, path)
         if data is None:
             continue
         table = data if path.endswith(floor_pyrefly.OWN_FILE) else toml_table(data, "tool", floor_pyrefly.NAME)
@@ -162,18 +98,6 @@ def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> No
         judge.settings(path, floor_pyrefly.NAME, table, floor_pyrefly.weakens)
 
 
-def fixtures(repo: Path, today: date) -> tuple[str, ...]:
-    return tuple(
-        o.scope.rstrip("/")
-        for o in load_state(repo, today).overrides
-        if o.id == DETECTION and o.scope and o.decided_by == "owner" and o.confirmed_on and o.problem(today) is None
-    )
-
-
-def under(path: str, folders: tuple[str, ...]) -> bool:
-    return any(path == folder or path.startswith(f"{folder}/") for folder in folders)
-
-
 def problems(repo: Path, today: date) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
@@ -183,11 +107,11 @@ def problems(repo: Path, today: date) -> list[str]:
         return []
     skipped = fixtures(repo, today)
     files = [f for f in files if not under(f, skipped)]
-    paths = [p for p in _paths(repo) if not under(p, skipped)]
-    judge = _Judge(repo, today)
-    configs = _ruff_configs(repo, paths)
+    listed = [p for p in paths(repo) if not under(p, skipped)]
+    judge = Judge(repo, today)
+    configs = _ruff_configs(repo, listed)
     for path in configs:
-        judge.ruff_chain(path)
+        _ruff_chain(judge, path)
     if loose := _uncovered(files, configs):
         more = f" and {len(loose) - _SHOWN} more" if len(loose) > _SHOWN else ""
         judge.found.append(
@@ -196,8 +120,8 @@ def problems(repo: Path, today: date) -> list[str]:
             f"extends the floor"
         )
     manifest = config.manifest(repo).relative_to(repo).as_posix()
-    _pyrefly_configs(judge, paths, manifest)
-    for path in (p for p in paths if posixpath.basename(p) == floor_pyrefly.MANIFEST):
-        if "shelf-preset" in toml_table(_toml_file(repo, path) or {}, "tool"):
+    _pyrefly_configs(judge, listed, manifest)
+    for path in (p for p in listed if posixpath.basename(p) == floor_pyrefly.MANIFEST):
+        if "shelf-preset" in toml_table(toml_file(repo, path) or {}, "tool"):
             judge.found.append(f"{path}: delete [tool.shelf-preset]: the rule floor replaced it, and adding a rule needs no declaration")
     return judge.found
