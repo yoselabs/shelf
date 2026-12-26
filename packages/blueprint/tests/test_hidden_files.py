@@ -12,6 +12,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _ROW = "stack.hidden-files"
@@ -35,6 +37,21 @@ def _problems(repo: Repo) -> list[str]:
 def _allow(repo: Repo, body: str) -> None:
     repo.write(hidden_files.ALLOW_FILE, f"[allow]\n{body}")
     repo.commit()
+
+
+@pytest.mark.parametrize("extra", ["", '[tool.ruff]\nexclude = ["gen"]\n'])
+def test_the_row_reads_what_is_hidden_from_the_tree_once(repo: Repo, monkeypatch: pytest.MonkeyPatch, extra: str) -> None:
+    _python(repo, extra)
+    asked: list[Path] = []
+    found = hidden_files.found
+
+    def counted(root: Path) -> list[hidden_files.Hider]:
+        asked.append(root)
+        return found(root)
+
+    monkeypatch.setattr(hidden_files, "found", counted)
+    assert [r.id for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW] == [_ROW]
+    assert len(asked) == 1
 
 
 def test_a_repo_that_hides_nothing_has_no_problem(repo: Repo) -> None:

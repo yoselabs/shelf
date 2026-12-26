@@ -80,16 +80,25 @@ def allowed(key: str, subject: str) -> bool:
 
 def unreasoned(repo: Path) -> list[Hider]:
     allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
-    return [h for h in found(repo) if not any(allowed(key, h.subject) for key in allow)]
+    return _with_no_reason(found(repo), allow)
+
+
+def _with_no_reason(hiders: list[Hider], allow: dict) -> list[Hider]:
+    return [h for h in hiders if not any(allowed(key, h.subject) for key in allow)]
 
 
 def problems(repo: Path, today: date) -> list[str]:
+    return judged(repo, today)[0]
+
+
+def judged(repo: Path, today: date) -> tuple[list[str], int]:
     try:
         allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
         hiders = found(repo)
     except ValueError as exc:
-        return [f"{exc}; fix the file, the audit cannot judge what is hidden"]
-    out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in unreasoned(repo)]
+        return [f"{exc}; fix the file, the audit cannot judge what is hidden"], 0
+    missing = _with_no_reason(hiders, allow)
+    out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in missing]
     for key, entry in sorted(allow.items()):
         record = Shape.ALLOW.parse(entry, subject=key)
         reason = record.reason
@@ -99,7 +108,7 @@ def problems(repo: Path, today: date) -> list[str]:
             out.append(f"{ALLOW_FILE}: {key} no longer hides anything; delete its entry ({reason})")
         elif (late := record.lapsed(today)) is not None:
             out.append(f"{ALLOW_FILE}: {key} {late}; close the gap, or extend `until` with the reason it still stands")
-    return out
+    return out, len(hiders)
 
 
 def summary(lines: list[str]) -> str:
