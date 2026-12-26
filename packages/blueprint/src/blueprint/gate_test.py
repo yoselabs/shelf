@@ -5,12 +5,12 @@ import posixpath
 import shlex
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
+from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
 _TAKES_A_VALUE = frozenset(
@@ -209,7 +209,7 @@ def run(
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
     test_env = {**env, **gate_units.read_config(repo).env}
-    with tempfile.TemporaryDirectory() as tmp:
+    with scratch_root() as tmp:
         test_env.setdefault("PYTEST_DEBUG_TEMPROOT", tmp)
         if floor is not None:
             test_env["COVERAGE_FILE"] = str(Path(tmp) / "data")
