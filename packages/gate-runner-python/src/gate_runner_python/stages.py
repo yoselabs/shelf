@@ -24,6 +24,8 @@ __all__ = ["Outcome", "Stage", "run_tests"]
 
 _NO_TESTS = 5
 _UNKNOWN_SIZE = 1200
+_CASES_PER_FUNCTION = 1.5
+_SCENARIO_CASE = re.compile(rb"^[ \t]*(?:Scenario:|\|)", re.MULTILINE)
 _TEST_FUNCTION = re.compile(rb"^[ \t]*(?:async[ \t]+)?def test_", re.MULTILINE)
 _UNWALKED = frozenset({"node_modules", "__pycache__"})
 _STAGES: tuple[tuple[str, bool], ...] = (("parallel", False), ("serial", True), ("quarantine", True))
@@ -112,15 +114,16 @@ def _test_files(folder: Path) -> list[Path]:
 
 
 def _size(paths: Sequence[str], cwd: Path) -> int:
-    count = 0
+    functions = scenarios = 0
     for path in paths:
         if "::" in path:
-            count += 1
+            functions += 1
             continue
         target = cwd / path
         files = [target] if target.is_file() else _test_files(target)
-        count += sum(len(_TEST_FUNCTION.findall(file.read_bytes())) for file in files)
-    return count or _UNKNOWN_SIZE
+        functions += sum(len(_TEST_FUNCTION.findall(file.read_bytes())) for file in files)
+        scenarios += sum(len(_SCENARIO_CASE.findall(file.read_bytes())) for file in sorted(target.rglob("*.feature")))
+    return round(functions * _CASES_PER_FUNCTION) + scenarios or _UNKNOWN_SIZE
 
 
 def _lanes(path: str) -> set[str]:

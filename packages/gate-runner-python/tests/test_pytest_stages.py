@@ -292,5 +292,27 @@ def test_workers_left_to_the_box_are_sized_from_the_test_functions_without_colle
     (root / "conftest.py").write_text(SESSIONS)
     said: list[str] = []
     assert _run(root, workers=None, on_output=said.append).ok
-    assert any("for 400 tests" in line for line in said)
+    assert any("for 600 tests" in line for line in said)
     assert (root / "sessions").read_text() == "x"
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest workers with the installed sandbox plugins")
+def test_workers_report_the_lanes_the_count_and_the_suites_that_passed(project: Callable[..., Path]) -> None:
+    root = project(
+        a="def test_a():\n    pass\n\ndef test_b():\n    pass\n",
+        b="import pytest\n\n@pytest.mark.serial\ndef test_alone():\n    assert False\n\ndef test_c():\n    pass\n",
+    )
+    outcome = _run(root, "test_a.py", "test_b.py", workers=2)
+    assert not outcome.ok
+    assert [s.name for s in outcome.stages] == ["parallel", "serial"]
+    assert outcome.tests == 4
+    assert outcome.passed == ("test_a.py",)
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest workers with the installed sandbox plugins")
+def test_scenarios_in_feature_files_size_the_pool_too(project: Callable[..., Path]) -> None:
+    root = project(a="def test_a():\n    pass\n")
+    (root / "many.feature").write_text("Feature: f\n  Scenario Outline: s\n    Examples:\n" + "      | 1 |\n" * 199)
+    said: list[str] = []
+    assert _run(root, workers=None, on_output=said.append).ok
+    assert any("for 201 tests" in line for line in said)

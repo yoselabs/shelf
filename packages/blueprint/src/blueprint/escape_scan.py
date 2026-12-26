@@ -29,7 +29,7 @@ def base_of(repo: Path) -> str | None:
     spelled = {name: [spelling.format(name) for spelling in _SPELLINGS] for name in _BASES}
     listed = _git(repo, "for-each-ref", "--format=%(refname)", *(ref for refs in spelled.values() for ref in refs))
     known = set((listed or b"").decode().split())
-    present = [name for name, refs in spelled.items() if not known.isdisjoint(refs)]
+    present = [name for name, refs in spelled.items() if listed is None or not known.isdisjoint(refs)]
     for ref in (*present, "@{upstream}"):
         if found := _git(repo, "merge-base", "HEAD", ref):
             return found.decode().strip()
