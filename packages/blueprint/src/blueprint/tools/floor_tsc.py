@@ -12,6 +12,9 @@ NAME = "tsc"
 BASE = "tsconfig.base.json"
 SOURCE = "tsc.base.json"
 PREFIX = "tsconfig"
+SOURCES = (".ts", ".tsx", ".mts", ".cts")
+PACKAGE = "typescript"
+MISE_LINE = '"npm:typescript" = "{version}"'
 SUFFIX = ".json"
 _ON = (
     "strict",

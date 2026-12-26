@@ -21,6 +21,8 @@ def _scripted(repo: Path) -> list[findings.Found] | None:
     if loose is None:
         return None
     out = [gate_js.lint_loose(repo, loose)] if loose else []
+    if (typed := node_lint.loose_tsc(repo, gate_js.untyped(repo, loose))) is not None:
+        out.append(typed)
     plan = node_gate.plan(repo)
     if plan is None:
         return out

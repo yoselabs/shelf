@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tomllib
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -9,6 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
+from blueprint.concerns.stacks.profile_data import load_profiles
+from blueprint.concerns.stacks.stack import judge_role
+from blueprint.config_at import read_jsonc
+from blueprint.floor import adopt
+from blueprint.model import Context
+from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -389,6 +396,7 @@ def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: s
     repo.write("../found/biome", biome)
     repo.write("../found/tsc", tsc)
     repo.write_executable("../bin/pnpm", _FAKE_PNPM)
+    repo.write_executable("../bin/tsc", "#!/bin/sh\nexit 0\n")
     monkeypatch.setenv("PATH", repo.env["PATH"])
     monkeypatch.setenv("FAKE_BIOME", str(repo.root.parent / "found/biome"))
     monkeypatch.setenv("FAKE_TSC", str(repo.root.parent / "found/tsc"))
@@ -475,3 +483,131 @@ def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
     monkeypatch.setenv("PATH", repo.env["PATH"])
     gate_js.js_lint(repo.root, whole=False)
     assert "skipped" not in capsys.readouterr().out
+
+
+def _adopted(repo: Repo) -> list[str]:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    written = adopt.write(repo.root, _TODAY)
+    assert adopt.write(repo.root, _TODAY) == [], "a second run writes nothing"
+    return written
+
+
+def _text(repo: Repo, rel: str) -> str:
+    return (repo.root / rel).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("before", "kept"),
+    [
+        (_PROJECT, ""),
+        (_PROJECT + "\n[tool.ruff]\nline-length = 100  # ours\n", "line-length = 100  # ours"),
+        (_PROJECT + '\n[tool.ruff.lint]\nextend-select = ["E501"]\n', 'extend-select = ["E501"]'),
+        (_PROJECT + '\n[tool.pyrefly.errors]\nexplicit-any = "error"\n', 'explicit-any = "error"'),
+    ],
+)
+def test_the_python_manifest_gets_both_lines_and_keeps_its_own(repo: Repo, before: str, kept: str) -> None:
+    repo.write("backend/pyproject.toml", before)
+    repo.write("backend/a.py", "")
+    assert _adopted(repo) == ["backend/pyproject.toml"]
+    after = _text(repo, "backend/pyproject.toml")
+    tool = tomllib.loads(after)["tool"]
+    assert tool["ruff"]["extend"] == "../.config/blueprint/ruff.base.toml"
+    assert tool["pyrefly"]["extends"] == "../.config/blueprint/pyrefly.base.toml"
+    assert kept in after
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+def test_a_plain_ruff_file_and_a_chain_are_extended_at_the_end(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PROJECT + '\n[tool.ruff]\n[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n')
+    repo.write("demo/ruff.toml", '# ours\nextend = "../pyproject.toml"\n')
+    repo.write("tools/ruff.toml", '[lint]\nextend-select = ["E501"]\n')
+    repo.write("demo/a.py", "")
+    repo.write("tools/b.py", "")
+    assert _adopted(repo) == ["pyproject.toml", "tools/ruff.toml"]
+    assert _text(repo, "demo/ruff.toml") == '# ours\nextend = "../pyproject.toml"\n'
+    assert tomllib.loads(_text(repo, "tools/ruff.toml"))["extend"] == "../.config/blueprint/ruff.base.toml"
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+@pytest.mark.parametrize(
+    ("before", "chain"),
+    [
+        ('{\n  // ours\n  "linter": { "enabled": true }\n}\n', ["../.config/blueprint/biome.base.json"]),
+        ("{}\n", ["../.config/blueprint/biome.base.json"]),
+        ('{ "extends": "./mine.json" }\n', ["../.config/blueprint/biome.base.json", "./mine.json"]),
+        ('{\n  "extends": [\n    "./mine.json"\n  ]\n}\n', ["../.config/blueprint/biome.base.json", "./mine.json"]),
+        ('{ "extends": [] }\n', ["../.config/blueprint/biome.base.json"]),
+    ],
+)
+def test_biome_gets_the_base_before_its_own_configs(repo: Repo, before: str, chain: list[str]) -> None:
+    repo.write("ui/biome.jsonc", before)
+    repo.write("ui/mine.json", "{}\n")
+    repo.write("ui/a.ts", "export {};\n")
+    assert "ui/biome.jsonc" in _adopted(repo)
+    assert read_jsonc(repo.root / "ui/biome.jsonc")["extends"] == chain
+    assert ("// ours" in before) == ("// ours" in _text(repo, "ui/biome.jsonc"))
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+@pytest.mark.parametrize(
+    ("before", "chain"),
+    [
+        ('{\n  "compilerOptions": { "strict": true }, // ours\n  "include": ["src"]\n}\n', "../.config/blueprint/tsconfig.base.json"),
+        ('{ "extends": "./mine.json", "include": ["src"] }\n', ["../.config/blueprint/tsconfig.base.json", "./mine.json"]),
+    ],
+)
+def test_tsconfig_gets_the_base(repo: Repo, before: str, chain: object) -> None:
+    repo.write("ui/tsconfig.json", before)
+    repo.write("ui/mine.json", "{}\n")
+    repo.write("ui/biome.json", '{ "extends": ["../.config/blueprint/biome.base.json"] }\n')
+    repo.write("ui/src/a.ts", "export {};\n")
+    assert _adopted(repo) == ["ui/tsconfig.json"]
+    assert read_jsonc(repo.root / "ui/tsconfig.json")["extends"] == chain
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+def test_a_config_that_already_reaches_the_floor_is_left_alone(repo: Repo) -> None:
+    repo.write("ui/biome.json", '{ "extends": ["./near.json"] }\n')
+    repo.write("ui/near.json", '{ "extends": ["../.config/blueprint/biome.base.json"] }\n')
+    repo.write("ui/a.ts", "export {};\n")
+    assert _adopted(repo) == []
+
+
+_SHAPES = [
+    ("biome", "linter", {"ui/biome.json": '{"extends": ["../.config/blueprint/biome.base.json"]}'}, True),
+    (
+        "biome",
+        "linter",
+        {"ui/biome.json": '{"extends": "./near.json"}', "ui/near.json": '{"extends": ["../.config/blueprint/biome.base.json"]}'},
+        True,
+    ),
+    ("biome", "linter", {"ui/biome.json": '{"extends": "//"}', "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}'}, True),
+    ("biome", "linter", {"ui/biome.jsonc": "{}"}, False),
+    ("biome", "linter", {"ui/biome.json": '{"extends": ["./near.json"]}', "ui/near.json": "{}"}, False),
+    ("tsconfig", "types", {"ui/tsconfig.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}'}, True),
+    (
+        "tsconfig",
+        "types",
+        {"ui/tsconfig.json": '{"extends": "./near"}', "ui/near.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}'},
+        True,
+    ),
+    ("tsconfig", "types", {"ui/tsconfig.json": '{"extends": "./near.json"}', "ui/near.json": "{}"}, False),
+]
+
+
+@pytest.mark.parametrize(("tool", "role", "files", "reached"), _SHAPES)
+def test_a_profile_row_and_the_floor_check_read_the_same_chain(
+    repo: Repo, tool: str, role: str, files: dict[str, str], *, reached: bool
+) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("ui/package.json", '{"name":"ui"}')
+    repo.write("ui/a.ts", "export {};\n")
+    for path, text in files.items():
+        repo.write(path, text)
+    refused = [p for p in floor.problems(repo.root, _TODAY) if p.startswith(f"ui/{tool}.") and "does not reach" in p]
+    assert (not refused) is reached
+    ctx = Context(repo=repo.root, profile=detect(repo.root, load_state(repo.root)), env=dict(repo.env))
+    judged = judge_role(ctx, "node", load_profiles()["node"], role, "biome ci tsc", root="ui")
+    assert (judged.verdict != "not-set-up") is reached, judged.evidence

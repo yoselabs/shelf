@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import shutil
 import tomllib
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import init, runner, status
+from blueprint import floor, init, runner, status
 from blueprint.config import SettingsConfig
 
 from packages.blueprint.tests.apply_support import apply_plan
@@ -68,16 +69,17 @@ def test_the_preset_tables_are_added_to_pyproject_and_it_stays_valid_toml(repo: 
     assert data["project"]["name"] == "x"
 
 
-def test_an_existing_ruff_file_and_pyrefly_file_are_never_overwritten_or_shadowed(repo: Repo) -> None:
+def test_an_existing_ruff_file_and_pyrefly_file_keep_their_lines_and_gain_the_floor_and_are_never_shadowed(repo: Repo) -> None:
     _python_repo(repo)
     repo.write("ruff.toml", '[lint]\nselect = ["E"]\n')
     repo.write("pyrefly.toml", "# mine\n")
+    repo.write("a.py", "")
     _init(repo)
-    assert (repo.root / "ruff.toml").read_text() == '[lint]\nselect = ["E"]\n'
+    assert (repo.root / "ruff.toml").read_text() == 'extend = ".config/blueprint/ruff.base.toml"\n[lint]\nselect = ["E"]\n'
     assert (repo.root / "pyrefly.toml").read_text() == "# mine\n"
     data = tomllib.loads((repo.root / "pyproject.toml").read_text())
     assert "ruff" not in data.get("tool", {})
-    assert "pyrefly" not in data.get("tool", {})
+    assert data["tool"]["pyrefly"] == {"extends": ".config/blueprint/pyrefly.base.toml"}, "the gate reads pyrefly from the manifest"
 
 
 def test_an_existing_pyproject_table_is_kept_exactly_as_written(repo: Repo) -> None:
@@ -324,3 +326,18 @@ def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(rep
         ),
     ]
     assert "five `uv run` starts" in config
+
+
+def test_configs_below_the_root_gain_the_floor_and_a_second_apply_writes_nothing(repo: Repo) -> None:
+    repo.write("backend/pyproject.toml", _PYPROJECT + "[tool.ruff]\nline-length = 100\n")
+    repo.write("backend/uv.lock", "")
+    repo.write("backend/a.py", "")
+    repo.write("ui/package.json", '{"name":"ui"}')
+    repo.write("ui/biome.json", "{}\n")
+    repo.write("ui/a.ts", "export {};\n")
+    repo.declare_module("ui")
+    repo.declare_module("backend", "python")
+    assert _init(repo) == 0
+    assert tomllib.loads((repo.root / "backend/pyproject.toml").read_text())["tool"]["ruff"]["line-length"] == 100
+    assert floor.problems(repo.root, date(2026, 12, 25)) == []
+    assert _written(repo) == []

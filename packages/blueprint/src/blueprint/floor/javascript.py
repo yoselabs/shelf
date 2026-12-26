@@ -15,8 +15,8 @@ if TYPE_CHECKING:
     from datetime import date
 
 _HERE = Path(__file__).resolve().parent
-_BIOME_BASE = f"{parts_folder.FOLDER}/{floor_biome.BASE}"
-_TSC_BASE = f"{parts_folder.FOLDER}/{floor_tsc.BASE}"
+BIOME_BASE = f"{parts_folder.FOLDER}/{floor_biome.BASE}"
+TSC_BASE = f"{parts_folder.FOLDER}/{floor_tsc.BASE}"
 
 
 def bases() -> dict[str, str]:
@@ -62,7 +62,7 @@ class _Chains:
             reached = [self.biome(name, seen) for name in roots]
             return any(reached)
         target = _beside(path, item)
-        if target == _BIOME_BASE:
+        if target == BIOME_BASE:
             return True
         if not item.startswith(".") and not (self.judge.repo / target).is_file():
             self.judge.refuse(path, f"{floor_biome.NAME}.extends", f"takes `{item}`, a config the floor cannot read")
@@ -97,25 +97,36 @@ class _Chains:
             self.judge.refuse(path, f"{floor_tsc.NAME}.extends", f"takes `{item}`, a config the floor cannot read")
             return False
         target = _beside(path, item)
-        if not (self.judge.repo / target).is_file():
+        if target != TSC_BASE and not (self.judge.repo / target).is_file():
             target += floor_tsc.SUFFIX
-        return target == _TSC_BASE or self.tsc(target, seen)
+        return target == TSC_BASE or self.tsc(target, seen)
+
+
+def problems(repo: Path, today: date) -> list[str]:
+    judge = Judge(repo, today)
+    judge_into(judge, today)
+    return judge.found
+
+
+def reaches(repo: Path, path: str, today: date) -> bool:
+    chains = _Chains(Judge(repo, today), [name for name in floor_biome.CONFIGS if (repo / name).is_file()])
+    return chains.tsc(path, set()) if floor_tsc.judged(posixpath.basename(path)) else chains.biome(path, set())
 
 
 def _configs(chains: _Chains) -> None:
     for path in chains.listed:
         if posixpath.basename(path) in floor_biome.CONFIGS and not chains.biome(path, set()):
-            chains.judge.found.append(
-                f'{path}: {floor_biome.NAME} does not reach the floor: "extends": ["{_base_from(path, _BIOME_BASE)}"]'
-            )
+            chains.judge.unreached.append((floor_biome.NAME, path))
+            chains.judge.found.append(f'{path}: {floor_biome.NAME} does not reach the floor: "extends": ["{base_from(path, BIOME_BASE)}"]')
     for path in chains.listed:
         if not floor_tsc.judged(posixpath.basename(path)) or floor_tsc.holds_no_code(chains.read(path) or {}):
             continue
         if not chains.tsc(path, set()):
-            chains.judge.found.append(f'{path}: {floor_tsc.NAME} does not reach the floor: "extends": "{_base_from(path, _TSC_BASE)}"')
+            chains.judge.unreached.append((floor_tsc.NAME, path))
+            chains.judge.found.append(f'{path}: {floor_tsc.NAME} does not reach the floor: "extends": "{base_from(path, TSC_BASE)}"')
 
 
-def _base_from(path: str, base: str) -> str:
+def base_from(path: str, base: str) -> str:
     found = posixpath.relpath(base, posixpath.dirname(path) or ".")
     return found if found.startswith("../") else f"./{found}"
 
@@ -132,16 +143,15 @@ def _pinned_versions(judge: Judge, listed: list[str]) -> None:
             judge.refuse(path, f"{floor_biome.NAME}.version", f"is {found}, the floor pins {floor_biome.VERSION} exactly")
 
 
-def problems(repo: Path, today: date) -> list[str]:
+def judge_into(judge: Judge, today: date) -> None:
+    repo = judge.repo
     files = code_files.listed(repo, code_files.NODE)
     if files is None:
         message = "git cannot list the files of this repository"
         raise ValueError(message)
     if not files:
-        return []
+        return
     skipped = fixtures(repo, today)
     listed = [p for p in _repo_files(paths(repo)) if not under(p, skipped)]
-    judge = Judge(repo, today)
     _configs(_Chains(judge, listed))
     _pinned_versions(judge, listed)
-    return judge.found

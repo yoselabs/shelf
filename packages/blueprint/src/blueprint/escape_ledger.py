@@ -6,8 +6,8 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, constructs, escape_scan, ratchet
-from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
+from blueprint import approvals, constructs, escape_scan, ratchet, setting_record, setting_scan
+from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
 if TYPE_CHECKING:
     from collections import Counter
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 RECORD = ".config/escapes.json"
 CONSTRUCTS = constructs.RECORD
 LOCK_COMMAND = "blueprint gate escapes --lock"
+SETTINGS_RECORD = setting_record.PATH
 _UNBOUNDED = sys.maxsize
 _ADOPTED = sys.maxsize - 1
 _MORE = 8
@@ -47,6 +48,7 @@ _SWITCHES = (
     "ban:",
     "plugin-off:",
     "floor:",
+    setting_ignores.PREFIX,
     "ignore:",
     f"{floor_ruff.NAME}:",
     f"{floor_pyrefly.NAME}:",
@@ -78,6 +80,15 @@ CONSTRUCT_LEDGER = Ledger(
     lambda repo, _files: constructs.measure(repo),
     constructs.at_commit,
     lambda rule: rule in constructs.RULES,
+)
+
+
+SETTINGS = Ledger(
+    SETTINGS_RECORD,
+    "blueprint gate escapes --lock",
+    setting_scan.measure,
+    setting_scan.at_commit,
+    lambda rule: rule.startswith(setting_ignores.PREFIX),
 )
 
 
@@ -191,9 +202,12 @@ def lock(repo: Path, judged: Judged, ledger: Ledger = SILENCERS) -> bool:
     return True
 
 
+LEDGERS = ((SILENCERS, "silencers"), (CONSTRUCT_LEDGER, "counted constructs"), (SETTINGS, "ignores in tool settings"))
+
+
 def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
     code, lines = 0, list[str]()
-    for ledger, what in ((SILENCERS, "silencers"), (CONSTRUCT_LEDGER, "counted constructs")):
+    for ledger, what in LEDGERS:
         try:
             judged = judge(repo, today, ledger=ledger)
             if lock_it and lock(repo, judged, ledger):

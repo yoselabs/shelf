@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import escape_ledger
+from blueprint import escape_ledger, floor
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.tools import comments as escape_comments
@@ -296,3 +296,155 @@ def test_nothing_blueprint_ships_or_renders_silences_a_linter() -> None:
     shipped = [p for folder in ("just", "data", "recipes") for p in sorted((src / folder).rglob("*")) if p.is_file() and p.suffix != ".pyc"]
     found = {p.name: escape_rules.rules(escape_comments.comments(str(p), p.read_text(encoding="utf-8"))) for p in shipped}
     assert {name: rules for name, rules in found.items() if rules} == {}
+
+
+_PROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n'
+
+
+def _judge_settings(repo: Repo, *, lock_it: bool = False) -> tuple[int, str]:
+    code, lines = escape_ledger.command(repo.root, _TODAY, lock_it=lock_it)
+    return code, "\n".join(lines)
+
+
+_PLANTS = [
+    ("pyproject.toml", '[tool.codespell]\nskip = "a,*/ui/*"\n', "codespell.skip=*/ui/*"),
+    ("pyproject.toml", '[tool.codespell]\nignore-words-list = "ba,te"\n', "codespell.ignore-words-list=te"),
+    (".codespellrc", "[codespell]\nskip = dist\n", "codespell.skip=dist"),
+    ("setup.cfg", "[codespell]\nignore_words_list = ba\n", "codespell.ignore-words-list=ba"),
+    ("pyproject.toml", '[tool.coverage.run]\nomit = ["*/tests/*"]\n', "coverage.omit=*/tests/*"),
+    (
+        "pyproject.toml",
+        '[tool.coverage.report]\nexclude_also = ["raise NotImplementedError"]\n',
+        "coverage.exclude-also=raise NotImplementedError",
+    ),
+    (".coveragerc", "[run]\nomit =\n    a.py\n    b.py\n", "coverage.omit=b.py"),
+    (
+        "pyproject.toml",
+        '[tool.importlinter]\n[[tool.importlinter.contracts]]\nname = "n"\nignore_imports = ["a -> b"]\n',
+        "importlinter.ignore-imports=a -> b",
+    ),
+    (".importlinter", "[importlinter]\n[importlinter:contract:x]\nignore_imports =\n    a -> b\n", "importlinter.ignore-imports=a -> b"),
+    (".shellcheckrc", "# why\ndisable=SC2086,SC2046\n", "shellcheck.disable=SC2046"),
+    (".config/gitleaks.toml", "[[allowlists]]\npaths = ['''tests/.*''']\n", "gitleaks.paths=tests/.*"),
+    (".gitleaks.toml", '[allowlist]\nregexes = ["abc"]\n', "gitleaks.regexes=abc"),
+    (".gitleaks.toml", '[[rules]]\nid = "r"\n[[rules.allowlists]]\nstopwords = ["ex"]\n', "gitleaks.stopwords=ex"),
+    (".gitleaks.toml", '[extend]\ndisabledRules = ["generic-api-key"]\n', "gitleaks.disabledRules=generic-api-key"),
+    (".gitleaksignore", "# why\nabc:file:rule:1\n", "gitleaks.fingerprint=abc:file:rule:1"),
+    ("pyproject.toml", '[tool.deptry]\nextend_exclude = ["dist"]\n', "deptry.extend-exclude=dist"),
+    ("pyproject.toml", '[tool.deptry]\nignore = ["DEP002"]\n', "deptry.ignore=DEP002"),
+    ("pyproject.toml", '[tool.deptry.per_rule_ignores]\nDEP001 = ["playwright"]\n', "deptry.per-rule-ignores.DEP001=playwright"),
+]
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_an_ignore_planted_in_a_tools_settings_fails(repo: Repo, path: str, text: str, found: str) -> None:
+    _based(repo, {"README.md": "x\n"})
+    repo.write(path, text)
+    code, said = _judge_settings(repo)
+    assert code == 1
+    assert _as_rule(found) in said
+    assert _judge_settings(repo, lock_it=True)[0] == 1, "a new ignore cannot be frozen"
+
+
+def _as_rule(found: str) -> str:
+    return "setting:" + found.replace("%", "%25").replace(" ", "%20").replace("*", "%2A").replace("?", "%3F")
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_existing_ignores_are_frozen_once_and_only_shrink(repo: Repo, *, held: bool) -> None:
+    old = {"pyproject.toml": _PROJECT + '[tool.codespell]\nskip = "a,b"\n'}
+    if held:
+        old[".config/escapes.json"] = "{}\n"
+        old[".config/rule-floor.json"] = "{}\n"
+    _based(repo, old)
+    assert _judge_settings(repo)[0] == 1
+    code, said = _judge_settings(repo, lock_it=True)
+    assert code == 0, said
+    assert _judge_settings(repo)[0] == 0
+    repo.write("pyproject.toml", _PROJECT + '[tool.codespell]\nskip = "a,c"\n')
+    assert _judge_settings(repo, lock_it=True)[0] == 1
+    repo.write("pyproject.toml", _PROJECT + '[tool.codespell]\nskip = "a"\n')
+    assert _judge_settings(repo)[0] == 1, "the record must shrink with the file"
+    assert _judge_settings(repo, lock_it=True)[0] == 0
+
+
+def test_the_owners_approval_is_the_exit(repo: Repo) -> None:
+    _based(repo, {"README.md": "x\n"})
+    repo.write(".shellcheckrc", "disable=SC2086\n")
+    repo.write(
+        ".config/blueprint.toml",
+        '[[approval]]\nrule = "setting:shellcheck.disable=SC2086"\nfile = ".shellcheckrc"\ncount = 1\nreason = "why"\n'
+        'decided_by = "owner"\nconfirmed_on = 2026-12-20\n',
+    )
+    code, said = _judge_settings(repo)
+    assert code == 0, said
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "said"),
+    [
+        (
+            "pyproject.toml",
+            '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n[tool.ruff.lint.per-file-ignores]\n"a.py" = ["E501"]\n',
+            "E501",
+        ),
+        ("sub/ruff.toml", "[lint]\nextend-select = ['E501']\n", "does not reach the floor"),
+        (
+            "pyproject.toml",
+            '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n[tool.pyrefly.errors]\nbad-return = false\n',
+            "bad-return",
+        ),
+    ],
+)
+def test_the_rule_floor_already_refuses_the_linter_and_type_ignores(repo: Repo, path: str, text: str, said: str) -> None:
+    repo.write("pyproject.toml", _PROJECT + '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n')
+    repo.write(path, text)
+    repo.write("a.py", "")
+    repo.write("sub/b.py", "")
+    assert said in "\n".join(floor.problems(repo.root, _TODAY))
+
+
+_RUFF_HEAD = '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
+_PYREFLY_HEAD = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n'
+
+
+@pytest.mark.parametrize(
+    ("old", "more", "key"),
+    [
+        (
+            '[tool.ruff.lint.per-file-ignores]\n"src/**/*.py" = ["T201"]\n',
+            '[tool.ruff.lint.per-file-ignores]\n"src/**/*.py" = ["T201", "S101"]\n',
+            "per-file-ignores",
+        ),
+        (
+            "[tool.pyrefly.errors]\nbad-return = false\n",
+            "[tool.pyrefly.errors]\nbad-return = false\nbad-assignment = false\n",
+            "bad-",
+        ),
+    ],
+)
+def test_linter_and_type_ignores_the_base_holds_are_frozen_and_pass_the_floor(repo: Repo, old: str, more: str, key: str) -> None:
+    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    _based(repo, {"pyproject.toml": head + old, "src/a.py": ""})
+    assert key in "\n".join(floor.problems(repo.root, _TODAY))
+    code, said = _judge_settings(repo, lock_it=True)
+    assert code == 0, said
+    assert floor.problems(repo.root, _TODAY) == []
+    repo.write("pyproject.toml", head + more)
+    assert key in "\n".join(floor.problems(repo.root, _TODAY))
+    assert _judge_settings(repo, lock_it=True)[0] == 1
+
+
+def test_an_ignore_the_floor_already_holds_an_approval_for_needs_no_second_one(repo: Repo) -> None:
+    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    _based(repo, {"src/a.py": "", "pyproject.toml": head})
+    repo.write("pyproject.toml", head + '[tool.ruff.lint.extend-per-file-ignores]\n"src/a.py" = ["ANN"]\n')
+    repo.write(".config/blueprint.toml", _approval("ignore:ANN", "src/a.py", 1))
+    code, said = _judge_settings(repo)
+    assert code == 0, said
+
+
+def test_a_ruff_chain_that_loops_does_not_reach_the_floor(repo: Repo) -> None:
+    repo.write("ruff.toml", 'extend = "other.toml"\n')
+    repo.write("other.toml", 'extend = "ruff.toml"\n')
+    assert not floor.reaches(repo.root, "ruff.toml", _TODAY)

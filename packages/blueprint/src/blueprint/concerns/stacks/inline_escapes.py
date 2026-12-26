@@ -4,14 +4,18 @@ from blueprint import approvals, escape_ledger
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 _ID = "stack.inline-escapes"
-_STATEMENT = "no silencer comment and no excuse construct beyond the shrink-only records or the owner's [[approval]], per rule and file"
+_STATEMENT = (
+    "no silencer comment, excuse construct or ignore in a tool's own settings beyond the shrink-only records or the owner's "
+    "[[approval]], per rule and file"
+)
 _NEW = (
     f"remove the comment or construct and fix what it excused: a broad except, a cast, an Any, a skip or a patch of your own code means "
     f"the code or the test needs changing. Only the owner can allow one, as an [[approval]] with rule, file, count and "
     f"reason: {approvals.ASK}"
 )
 _LOCK = (
-    f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD} and {escape_ledger.CONSTRUCTS} (`git add` a renamed file first)"
+    f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD}, {escape_ledger.CONSTRUCTS} and "
+    f"{escape_ledger.SETTINGS_RECORD} (`git add` a renamed file first)"
 )
 
 
@@ -22,7 +26,7 @@ def judge(ctx: Context) -> Finding:
     needs_fix = False
     history = escape_ledger.History(ctx.repo)
     try:
-        for ledger, what in ((escape_ledger.SILENCERS, "silencers"), (escape_ledger.CONSTRUCT_LEDGER, "counted constructs")):
+        for ledger, what in escape_ledger.LEDGERS:
             judged = escape_ledger.judge(ctx.repo, today, ledger, escape_ledger.View(ctx.listing(), history=history))
             totals.append(f"{judged.total} {what}")
             problems += judged.problems
