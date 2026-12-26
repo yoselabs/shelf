@@ -31,7 +31,7 @@ gate = '(?m)id:\s*shellcheck\b'
 
 [[role]]
 role = "types"
-na = "a shell has no types; its strictness is strict mode, judged in its own row (stack.shell.strict-mode): every executable bash script sets -u and pipefail, and -e unless a `# strict: no -e, <reason>` comment says why; a /bin/sh one sets -eu"
+na = "a shell has no types; its strictness is strict mode, judged in its own row (stack.shell.strict-mode): every executable bash script sets -u and pipefail, and -e unless an [[override]] of stack.shell.strict-mode says why; a /bin/sh one sets -eu"
 
 [[role]]
 role = "dependencies"

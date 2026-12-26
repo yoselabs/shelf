@@ -97,7 +97,7 @@ def read_fresh(env: Mapping[str, str]) -> tuple[QuotaReading, ...]:
             finally:
                 stop_tree(child, grace=0, prove=0)
                 child.wait()
-    except (OSError, ValueError, NotFound, StreamProcError):  # lossy-ok: optional
+    except (OSError, ValueError, NotFound, StreamProcError):
         return ()
 
 
@@ -110,7 +110,7 @@ def read(root: Path, days: int) -> tuple[QuotaReading, ...]:
         for path in sorted(day.glob("rollout-*.jsonl")):
             try:
                 files.append((path.stat().st_mtime, path))
-            except OSError:  # lossy-ok: a
+            except OSError:
                 continue
     newest: QuotaReading | None = None
     newest_path = root
@@ -119,7 +119,7 @@ def read(root: Path, days: int) -> tuple[QuotaReading, ...]:
             break
         try:
             reading = max(quota_windows(path), key=lambda reading: reading.at, default=None)
-        except OSError:  # lossy-ok: discovery
+        except OSError:
             continue
         if reading is not None and (newest is None or reading.at > newest.at or (reading.at == newest.at and path < newest_path)):
             newest, newest_path = reading, path

@@ -4,7 +4,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from blueprint import approval_entry, config_removed, config_step
+from blueprint import approval_entry, config_removed, config_step, marker_entry
 from blueprint.config_table import Table
 from blueprint.config_unknown import Unknown, installed_slots, line, unused_agent_keys
 from blueprint.errors import BlueprintError
@@ -214,6 +214,7 @@ class StateConfig:
     shared: tuple[SharedEntry, ...] = ()
     ratchets: tuple[RatchetEntry, ...] = ()
     approvals: tuple[approval_entry.ApprovalEntry, ...] = ()
+    markers: tuple[marker_entry.MarkerEntry, ...] = ()
 
 
 def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
@@ -291,6 +292,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
             for r in t.tables("ratchet")
         ),
         approval_entry.read(t),
+        marker_entry.read(t),
     )
     return state, t.unknown()
 

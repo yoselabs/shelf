@@ -7,6 +7,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, constructs, escape_scan, ratchet
+from blueprint.tools import floor_pyrefly, floor_ruff
 
 if TYPE_CHECKING:
     from collections import Counter
@@ -42,7 +43,7 @@ def recorded_counts(record: str, text: str | None) -> dict[Key, int]:
     raise ValueError(message)
 
 
-_SWITCHES = ("ban:", "plugin-off:", "floor:", "ignore:", "ruff:", "pyrefly:")
+_SWITCHES = ("ban:", "plugin-off:", "floor:", "ignore:", f"{floor_ruff.NAME}:", f"{floor_pyrefly.NAME}:")
 
 
 @dataclass(frozen=True)

@@ -22,7 +22,7 @@ def _applies(profile: Profile) -> bool:
     return profile.kind == "application" and "python-uv" in profile.stacks
 
 
-_applies.__doc__ = "The repo is an application on the python-uv stack."
+_APPLIES_WHEN = "The repo is an application on the python-uv stack"
 
 
 def _reinstall_step(ctx: Context) -> str | None:
@@ -38,7 +38,7 @@ def _single(finding: Finding) -> list[Sub]:
     return [Sub("stack/python-uv", _ID, _STATEMENT, finding)]
 
 
-@check_each(_ID, _STATEMENT, audit_only=True, applies=_applies, layer="stack")
+@check_each(_ID, _STATEMENT, audit_only=True, applies=_applies, applies_when=_APPLIES_WHEN, layer="stack")
 def uv_tool(ctx: Context) -> list[Sub]:
     project = ctx.toml(ctx.py("pyproject.toml")).get("project")
     meta = project if isinstance(project, dict) else {}

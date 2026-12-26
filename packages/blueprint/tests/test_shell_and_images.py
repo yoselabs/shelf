@@ -128,23 +128,12 @@ def test_an_unjustified_strict_override_excuses_nothing(repo: Repo) -> None:
     assert _strict(repo)[0] is Verdict.FAILING
 
 
-def test_a_strict_marker_is_still_honoured_and_notices_the_override_to_write(repo: Repo) -> None:
+def test_a_strict_marker_excuses_nothing_the_override_does(repo: Repo) -> None:
     repo.write_executable("tools/a.sh", _STRICT)
     repo.write_executable("tools/probe.sh", "#!/usr/bin/env bash\n# strict: no -e, reports every failing host\nset -uo pipefail\n")
-    assert _strict(repo)[0] is Verdict.PASSING
-    (notice,) = run(repo.root, concern="stack", env=repo.env).notices
-    assert "move this to an [[override]] in .config/blueprint.toml" in notice
-    assert 'id = "stack.shell.strict-mode"' in notice
-    assert 'scope = "tools/probe.sh"' in notice
-    assert 'reason = "reports every failing host"' in notice
-
-
-def test_a_strict_marker_still_needs_u_and_pipefail(repo: Repo) -> None:
-    repo.write_executable("tools/a.sh", _STRICT)
-    repo.write_executable("tools/probe.sh", "#!/usr/bin/env bash\n# strict: no -e, probe\nset -u\n")
     verdict, evidence = _strict(repo)
     assert verdict is Verdict.FAILING
-    assert "tools/probe.sh (no pipefail)" in evidence
+    assert "tools/probe.sh (no -e)" in evidence
 
 
 def test_a_sourced_library_is_not_judged(repo: Repo) -> None:

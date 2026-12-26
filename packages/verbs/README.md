@@ -66,7 +66,7 @@ argument table cannot commit an error as a reply. For an OpenAPI whose replies l
 | one verb without a revision ETag | `verbs.read(cache=False)` | revision ETag |
 | API mount | `api(read_only=, shape=, middleware=, prefix=, fallback=, same_origin=)`, `api_server()`, `openapi()` | all verbs, `/v1` |
 | CLI run, print, exit | `CliHooks(call=, render=, exit_for=, render_error=, exit_codes=, defect_exit=)` | JSON; the error's `cli_exit_code`, else 1 |
-| CLI shape | `cli(shared=, description=, epilog=, aliases=, commands=, lenient=)` | none |
+| CLI shape | `cli(shared=, description=, epilog=, aliases=, commands=, command_docs=, lenient=)` | none |
 | result and exit code together | a verb returns `verbs.Reply(value, exit_code=)` (CLI only), or `verbs.Outcome(exit_code=, output=)` (every surface) | exit 0 |
 | options every verb takes (`--repo`, `--rev`) | `cli(shared=Cls)`, `server(shared=Cls)`; an instance pins them; `verbs.shared()` in the verb | none |
 | per-surface behaviour | `verbs.surface()` inside a verb; `Annotated[T, verbs.Only("cli")]` on a parameter | one behaviour |

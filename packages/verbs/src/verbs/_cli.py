@@ -45,6 +45,7 @@ class Cli(GroupedCli):
         shared: type | None = None,
         descriptions: Mapping[str, str] | None = None,
         commands: Mapping[str, Callable[..., object]] | None = None,
+        command_docs: Mapping[str, str] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
         names: Mapping[int, str] | None = None,
@@ -59,6 +60,11 @@ class Cli(GroupedCli):
             raise DeclarationError(msg)
         merged = {**verbs, **{name: (None, fn) for name, fn in (commands or {}).items()}}
         docs = {name: inspect.getdoc(fn) or "" for name, (_, fn) in merged.items()}
+        if command_docs is not None:
+            if wrong := sorted(set(command_docs) ^ set(commands or {})):
+                msg = f"command_docs names the commands, each once; wrong: {', '.join(wrong)}"
+                raise DeclarationError(msg)
+            docs.update(command_docs)
         super().__init__(merged, shared=shared, descriptions=descriptions, docs=docs)
         self.hooks = hooks or CliHooks()
         self.lenient = lenient

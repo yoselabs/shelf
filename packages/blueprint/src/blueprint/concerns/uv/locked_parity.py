@@ -31,7 +31,7 @@ def _for_locked_parity(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-_for_locked_parity.__doc__ = "the python-uv stack is detected"
+_FOR_LOCKED_PARITY = "the python-uv stack is detected"
 
 
 def _lock_versions(ctx: Context) -> dict[str, str]:
@@ -40,7 +40,7 @@ def _lock_versions(ctx: Context) -> dict[str, str]:
     return {canonical_name(str(p["name"])): str(p["version"]) for p in packages if isinstance(p, dict) and "name" in p and "version" in p}
 
 
-@check_each(_ID, _STATEMENT, applies=_for_locked_parity, layer="stack")
+@check_each(_ID, _STATEMENT, applies=_for_locked_parity, applies_when=_FOR_LOCKED_PARITY, layer="stack")
 def locked_parity(ctx: Context) -> list[Sub]:
     locked = _lock_versions(ctx)
     held = {name: version for name, version in _advertised().items() if name in locked}

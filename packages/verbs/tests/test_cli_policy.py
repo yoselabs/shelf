@@ -265,6 +265,18 @@ async def test_root_texts_group_description_aliases_and_commands(capsys: pytest.
     assert '"repo"' in capsys.readouterr().out
 
 
+async def test_a_commands_help_can_be_given_as_data(capsys: pytest.CaptureFixture[str]) -> None:
+    def hello() -> None:
+        return None
+
+    cli = await _app().cli(commands={"hello": hello}, command_docs={"hello": "Greets the world."})
+    with pytest.raises(SystemExit):
+        cli.parser(prog="t").parse_args(["-h"])
+    assert "Greets the world." in capsys.readouterr().out
+    with pytest.raises(verbs.DeclarationError, match="hello"):
+        await _app().cli(commands={"hello": hello}, command_docs={})
+
+
 async def test_a_command_may_set_the_exit_code_with_a_reply(capsys: pytest.CaptureFixture[str]) -> None:
     def health() -> verbs.Reply[str]:
         return verbs.Reply("degraded", exit_code=1)

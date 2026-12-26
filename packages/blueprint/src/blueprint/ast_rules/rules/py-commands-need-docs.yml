@@ -1,0 +1,23 @@
+id: py-commands-need-docs
+language: python
+severity: error
+message: "Commands passed by `commands=` take their help from `command_docs=`, never from a docstring."
+rule:
+  kind: call
+  all:
+    - has: {field: function, regex: '(^|\.)(Cli|cli|build_cli)$'}
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: {field: name, regex: "^commands$"}
+            - not: {has: {field: value, kind: none}}
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: {field: name, regex: "^command_docs$"}
+              - not: {has: {field: value, kind: none}}

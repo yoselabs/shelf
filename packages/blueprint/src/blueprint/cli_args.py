@@ -94,7 +94,7 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
     ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
     ban.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    floor_record = steps.add_parser("baseline", help="judge ruff and pyrefly findings against their frozen record; with --lock, lower it")
+    floor_record = steps.add_parser("baseline", help="judge lint and type findings against their frozen record; with --lock, lower it")
     floor_record.add_argument(
         "--lock", action="store_true", help="write .config/rule-floor.json: the start at adoption, lower counts later"
     )

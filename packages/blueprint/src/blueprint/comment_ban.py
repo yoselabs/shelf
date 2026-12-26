@@ -2,50 +2,41 @@ from __future__ import annotations
 
 import codecs
 import json
-import re
 import subprocess
 import sys
 import sysconfig
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, config, floor
+from blueprint import approvals, comment_directives, config, floor, schema_types
 
 if TYPE_CHECKING:
+    import re
     from collections.abc import Iterator, Sequence
     from datetime import date
 
 RULES = Path(__file__).resolve().parent / "ast_rules"
 APPROVAL_PREFIX = "ban:"
-_SUFFIXES = {
-    **dict.fromkeys((".py", ".pyi", ".pyw"), "python"),
-    **dict.fromkeys((".ts", ".mts", ".cts"), "typescript"),
-    **dict.fromkeys((".tsx", ".js", ".jsx", ".mjs", ".cjs"), "tsx"),
-    **dict.fromkeys((".sh", ".bash"), "bash"),
-}
-_SHEBANGS = ((re.compile(rb"#!.*(\bpython|\buv\b.*--script)"), "python"), (re.compile(rb"#!.*\b(ba|z|da)?sh\b"), "bash"))
 _RENDERED = ".config/blueprint/"
 _BATCH = 400
 _TIMEOUT = 600.0
 _SILENCE = "ast-grep-ignore"
-_NOT_IN_TESTS = frozenset({"py-cli-needs-help", "py-tool-needs-description"})
-_SHOWN = 40
-_DIRECTIVES = tuple(
-    re.compile(pattern)
-    for pattern in (
-        r"#\s*noqa(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?(?![\w:])",
-        r"#\s*type:\s*ignore(\[[^\]]*\])?",
-        r"#\s*(pyrefly|pyright|mypy):\s*[a-zA-Z-]+(\[[^\]]*\])?",
-        r"#\s*pragma:\s*(no cover|no branch)",
-        r"#\s*(fmt|isort):\s*[a-z_-]+",
-        r"#\s*lossy-ok:\s*[a-z]+",
-        r"#\s*ruff:\s*(noqa|isort)(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?",
-        r"#\s*shellcheck(\s+(disable|source|source-path|shell|enable)=\S+)+",
-        r"//\s*@ts-(expect-error|ignore|nocheck|check)",
-    )
+_REGISTERING = frozenset(
+    {"py-cli-needs-help", "py-tool-needs-description", "py-group-needs-description", "py-commands-need-docs", "py-applies-needs-text"}
 )
+_DOCSTRING_RULES = frozenset({"py-no-docstring", "py-no-docstring-sole"})
+_SCHEMA = (
+    "py-schema-docstring",
+    (
+        "an Enum, dataclass or TypedDict docstring is published in a schema that has the type: where one does, move the text to "
+        "`Field(description=)` on each field of this type, then delete the docstring by hand. `--fix` never removes it."
+    ),
+)
+_SHOWN = 40
+_COMMENT_RULES = ("no-comment", "directive-prose")
+_PROSE = "A tool directive must be bare. Cut the trailing prose and keep the directive."
 
 
 class _Offsets(TypedDict):
@@ -102,14 +93,14 @@ def _file_language(repo: Path, rel: str) -> str | None:
         return None
     suffix = PurePosixPath(rel).suffix.lower()
     if suffix:
-        return _SUFFIXES.get(suffix)
+        return comment_directives.RULES.suffixes.get(suffix)
     with path.open("rb") as handle:
         first = handle.readline(200)
-    return next((language for pattern, language in _SHEBANGS if pattern.match(first)), None)
+    return next((language for pattern, language in comment_directives.RULES.shebangs if pattern.match(first)), None)
 
 
 def _generated(repo: Path) -> tuple[str, ...]:
-    if not (repo / "pyproject.toml").is_file():
+    if not config.manifest(repo).is_file():
         return ()
     return tuple(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs)
 
@@ -145,22 +136,6 @@ def _json(repo: Path, argv: list[str]) -> list[_Match]:
     return [json.loads(line) for line in text.splitlines() if line]
 
 
-def bare(comment: str) -> str | None:
-    kept: list[str] = []
-    at = 0
-    while at < len(comment):
-        match = next((m for p in _DIRECTIVES if (m := p.match(comment, at))), None)
-        if match is None:
-            later = [m for p in _DIRECTIVES if (m := p.search(comment, at))]
-            found = min(later, key=re.Match.start, default=None)
-            if found is None or not kept:
-                break
-            match = found
-        kept.append(match.group(0))
-        at = match.end()
-    return "  ".join(kept) or None
-
-
 def _hit(found: _Match, rule: str, message: str) -> Hit:
     offsets = found["range"]["byteOffset"]
     return Hit(
@@ -170,22 +145,39 @@ def _hit(found: _Match, rule: str, message: str) -> Hit:
         message,
         offsets["start"],
         offsets["end"],
-        bare(found["text"]) if rule.endswith("directive-prose") else found.get("replacement"),
+        comment_directives.bare(found["text"]) if rule.endswith("directive-prose") else found.get("replacement"),
     )
 
 
 def _sgconfig(targets: dict[str, str]) -> str:
     nameless = {PurePosixPath(n).name: language for n, language in targets.items() if not PurePosixPath(n).suffix}
     globs = ""
-    for language in sorted(set(_SUFFIXES.values())):
-        names = [f"*{suffix}" for suffix, have in _SUFFIXES.items() if have == language]
+    suffixes = comment_directives.RULES.suffixes
+    for language in sorted(set(suffixes.values())):
+        names = [f"*{suffix}" for suffix, have in suffixes.items() if have == language]
         names += sorted(name for name, have in nameless.items() if have == language)
         globs += f"  {language}: {json.dumps(names)}\n"
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
 
 
+def _marked_hit(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:
+    rule, text = found.get("ruleId", ""), found["text"]
+    hit = _hit(found, rule, found.get("message", ""))
+    if not (rule.endswith(_COMMENT_RULES) and text.startswith("#")):
+        return hit
+    starts = [m.start() for p in markers if (m := p.search(text))]
+    if not starts:
+        return hit
+    known = (*comment_directives.RULES.directives, *markers)
+    if comment_directives.whole(text, known):
+        return None
+    kept = comment_directives.bare(text[min(starts) :] if rule.endswith("no-comment") else text, known)
+    prose = f"{rule.partition('-')[0]}-directive-prose"
+    return replace(hit, rule=prose, message=_PROSE, replacement=kept)
+
+
 def _rule_applies(found: _Match) -> bool:
-    return found.get("ruleId", "") not in _NOT_IN_TESTS or "tests" not in PurePosixPath(found["file"]).parts
+    return found.get("ruleId", "") not in _REGISTERING or "tests" not in PurePosixPath(found["file"]).parts
 
 
 def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
@@ -224,20 +216,39 @@ def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
     return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()
 
 
+def _published(repo: Path, targets: dict[str, str], hits: list[Hit]) -> list[Hit]:
+    languages = {targets[h.path] for h in hits if h.rule in _DOCSTRING_RULES}
+    if not languages:
+        return hits
+    sources = {rel: (repo / rel).read_bytes() for rel, language in targets.items() if language in languages}
+    kept, refused, unread = schema_types.docstrings_of(sources)
+    out: list[Hit] = []
+    for hit in hits:
+        place = (hit.path, hit.line)
+        if hit.rule not in _DOCSTRING_RULES:
+            out.append(hit)
+        elif hit.path in unread:
+            out.append(replace(hit, replacement=None))
+        elif place in refused:
+            out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
+        elif place not in kept:
+            out.append(hit)
+    return out
+
+
 def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
     hits: list[Hit] = []
+    markers = comment_directives.markers(repo)
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
         configured = Path(tmp) / "sgconfig.yml"
         configured.write_text(_sgconfig(targets), encoding="utf-8")
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _argument_batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(
-                _hit(one, one.get("ruleId", ""), one.get("message", ""))
-                for one in found
-                if _rule_applies(one) and not _read_by_the_launcher(repo, one)
-            )
+            judged = (_marked_hit(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
+            hits.extend(hit for hit in judged if hit is not None)
         hits.extend(_silenced(repo, configured, targets))
+    hits = _published(repo, targets, hits)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 
 
@@ -269,12 +280,18 @@ def _cut(data: bytes, hit: Hit) -> bytes:
     return data[:start] + new + data[end:]
 
 
+def held(hits: list[Hit]) -> bool:
+    return any(h.rule in _REGISTERING for h in hits)
+
+
 def fix(repo: Path, targets: dict[str, str]) -> list[str]:
     touched: set[str] = set()
     for _ in range(3):
         removable: dict[str, list[Hit]] = {}
-        for hit in scan(repo, targets):
-            if hit.replacement is not None:
+        hits = scan(repo, targets)
+        kept = _DOCSTRING_RULES if held(hits) else frozenset[str]()
+        for hit in hits:
+            if hit.replacement is not None and hit.rule not in kept:
                 removable.setdefault(hit.path, []).append(hit)
         if not removable:
             break
@@ -311,6 +328,8 @@ def command(repo: Path, *, fix_them: bool) -> int:
         try:
             for rel in fix(repo, code(repo)):
                 sys.stdout.write(f"fixed {rel}\n")
+            if held(scan(repo, code(repo))):
+                sys.stdout.write("no docstring was removed: a call below reads one. Give each such call its text, then run --fix again\n")
         except ValueError as exc:
             sys.stderr.write(f"comments: {exc}\n")
             return 2

@@ -4,6 +4,7 @@ from blueprint.model_registry import REGISTRY, Check, check, check_each, fix_of
 from blueprint.model_types import (
     CONFIG_HOMED,
     MOVE,
+    USES_BEADS,
     Context,
     Finding,
     FixedBy,
@@ -40,6 +41,7 @@ __all__ = [
     "REGISTRY",
     "SKIP_DIRS",
     "UNITY_CACHES",
+    "USES_BEADS",
     "Check",
     "Context",
     "Finding",

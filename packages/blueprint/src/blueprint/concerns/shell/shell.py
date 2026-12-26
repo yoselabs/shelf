@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from blueprint.model import MOVE, Sub, check_each, failing, is_skipped, override_toml, passing
+from blueprint.model import Sub, check_each, failing, is_skipped, passing
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 _STACKS = ("shell",)
 _SET = re.compile(r"^\s*set\s+(.+)$", re.MULTILINE)
 _LONG = {"errexit": "e", "nounset": "u", "pipefail": "pipefail"}
-_MARKER = re.compile(r"#\s*strict:\s*no -e\b[\s,:;-]*(.*)")
 _ID = "stack.shell.strict-mode"
 _SHEBANG = re.compile(r"^#!\s*(?:/usr/bin/env\s+)?\S*?(bash|sh|dash)\b")
 
@@ -56,14 +55,6 @@ def _strict_mode(ctx: Context) -> Finding:
         if (override := ctx.excused(_ID, rel)) is not None:
             excused.append(f"{rel} by override ({override.reason})")
             continue
-        if (marker := _MARKER.search(text)) and "-e" in missing:
-            reason = marker.group(1).strip() or "<why this script runs on after a failure>"
-            toml = override_toml(_ID, rel, reason, expires=ctx.expiry_hint())
-            ctx.notices.append(
-                f"{rel} carries `# strict: no -e`, still honoured but the old shape: {MOVE}, then delete the comment:\n{toml}"
-            )
-            missing = [m for m in missing if m != "-e"]
-            excused.append(f"{rel} by an old `# strict: no -e` comment (see the notice)")
         if missing:
             loose.append(f"{rel} (no {', '.join(missing)})")
     if loose:

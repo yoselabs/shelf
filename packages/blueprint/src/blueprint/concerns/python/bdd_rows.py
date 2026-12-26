@@ -62,7 +62,7 @@ def _on_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-_on_python_uv.__doc__ = "the python-uv stack is detected"
+_ON_PYTHON_UV = "the python-uv stack is detected"
 
 
 def expected(text: str) -> Counter[str]:
@@ -120,7 +120,7 @@ def _collect(ctx: Context) -> list[tuple[str, str]] | str:
     return [(str(f), str(n)) for f, n in rows]
 
 
-@check(_ID, _STATEMENT, audit_only=True, applies=_on_python_uv, layer="stack")
+@check(_ID, _STATEMENT, audit_only=True, applies=_on_python_uv, applies_when=_ON_PYTHON_UV, layer="stack")
 def judge(ctx: Context) -> Finding:
     features = sorted(p for p in ctx.repo.rglob("*.feature") if ".git" not in p.parts and ".venv" not in p.parts)
     if not features:

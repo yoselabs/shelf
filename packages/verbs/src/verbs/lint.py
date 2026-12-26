@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 _BANNED = {"tool", "add_tool", "from_function"}
-_MARK = re.compile(r"#\s*verbs:\s*raw\s+\S")
+_MARK = re.compile(r"#\s*verbs:\s*raw(?![\w-])")
 
 
 def _hit(node: ast.AST) -> bool:
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     hits = [h for root in roots for h in scan(root)]
     for path, line in hits:
         sys.stdout.write(
-            f"{path}:{line}: declare with verbs.read or verbs.write and App.add or App.include, or say why: # verbs: raw <reason>\n"
+            f"{path}:{line}: declare with verbs.read or verbs.write and App.add or App.include, or mark the line: # verbs: raw\n"
         )
     return 1 if hits else 0
 

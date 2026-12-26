@@ -120,7 +120,7 @@ class CodexHarness(Quiet):
     def effort_levels(self, model: str) -> tuple[str, ...] | None:
         try:
             raw = json.loads((self._home(self.env) / "models_cache.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):  # lossy-ok: strictly
+        except (OSError, ValueError):
             return None
         for m in objs(obj(raw).get("models")):
             if m.get("slug") == model:

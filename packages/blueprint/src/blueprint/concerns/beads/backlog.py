@@ -6,7 +6,7 @@ from collections import Counter
 
 from blueprint import hook_config, listing
 from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
-from blueprint.model import Context, Finding, FixedBy, Profile, check, failing, not_checked, not_set_up, passing, uses_beads
+from blueprint.model import USES_BEADS, Context, Finding, FixedBy, Profile, check, failing, not_checked, not_set_up, passing, uses_beads
 
 STRICT = {
     "no-git-ops": "true",
@@ -50,6 +50,7 @@ def tracker(ctx: Context) -> Finding:
     "backlog.strict-config",
     "bd's effective config is the strict set, none of it from the environment",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     audit_only=True,
     version=2,
 )
@@ -102,7 +103,9 @@ def _remediation(wrong: list[str]) -> str:
 _ROOT_LOCK = ".beads.gate.lock"
 
 
-@check("backlog.lock-ignored", "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored", applies=uses_beads)
+@check(
+    "backlog.lock-ignored", "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored", applies=uses_beads, applies_when=USES_BEADS
+)
 def lock_ignored(ctx: Context) -> Finding:
     done = ctx.run("git", "check-ignore", "-q", "--no-index", _ROOT_LOCK)
     if done is None or done.returncode > 1:
@@ -112,7 +115,12 @@ def lock_ignored(ctx: Context) -> Finding:
     return failing(f"{_ROOT_LOCK} is not git-ignored: bd writes it at the repo root", f"add `{_ROOT_LOCK}*` to .gitignore", FixedBy.AUTO)
 
 
-@check("backlog.no-tracked-export", "no beads JSONL export is tracked by git (the Dolt history is the record)", applies=uses_beads)
+@check(
+    "backlog.no-tracked-export",
+    "no beads JSONL export is tracked by git (the Dolt history is the record)",
+    applies=uses_beads,
+    applies_when=USES_BEADS,
+)
 def no_tracked_export(ctx: Context) -> Finding:
     listed = ctx.listing()
     if listed is None:
@@ -127,7 +135,12 @@ def no_tracked_export(ctx: Context) -> Finding:
     return passing("no JSONL under .beads is tracked")
 
 
-@check("backlog.no-export-file", "no .beads/issues.jsonl on disk: it is a passive export, not a sync path", applies=uses_beads)
+@check(
+    "backlog.no-export-file",
+    "no .beads/issues.jsonl on disk: it is a passive export, not a sync path",
+    applies=uses_beads,
+    applies_when=USES_BEADS,
+)
 def no_export_file(ctx: Context) -> Finding:
     if not ctx.path(".beads/issues.jsonl").exists():
         return passing("no .beads/issues.jsonl")
@@ -153,6 +166,7 @@ def _same_place(url: str) -> str:
     "backlog.no-duplicate-remote",
     "`sync.remote` does not repeat git origin (bd derives the Dolt remote from origin; a copy drifts, e.g. ssh against https)",
     applies=uses_beads,
+    applies_when=USES_BEADS,
 )
 def no_duplicate_remote(ctx: Context) -> Finding:
     committed = ctx.git("show", ":.beads/config.yaml")
@@ -182,6 +196,7 @@ _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
     "backlog.hooks-recipe",
     "bd's five events run from the prek config (`bd hooks run <event>`), the config installs every stage, and no bd hook files are tracked",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     version=2,
 )
 def hooks_recipe(ctx: Context) -> Finding:
@@ -219,6 +234,7 @@ def hooks_recipe(ctx: Context) -> Finding:
     "backlog.hooks-installed",
     "bd has injected no block into the installed git hooks",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     audit_only=True,
     version=1,
 )
@@ -241,6 +257,7 @@ def hooks_installed(ctx: Context) -> Finding:
     "backlog.worktree-database",
     "a linked git worktree holds no bd database of its own: every worktree shares the main checkout's",
     applies=uses_beads,
+    applies_when=USES_BEADS,
 )
 def worktree_database(ctx: Context) -> Finding:
     if not ctx.path(".git").is_file():
@@ -260,6 +277,7 @@ def worktree_database(ctx: Context) -> Finding:
     "backlog.no-local-override",
     "nothing outside .beads/config.yaml weakens bd: no config.local.yaml, no BD_* in the session env",
     applies=uses_beads,
+    applies_when=USES_BEADS,
 )
 def no_local_override(ctx: Context) -> Finding:
     problems: list[str] = []
@@ -326,6 +344,7 @@ def _last_error(stderr: str) -> str:
     "backlog.sync-remote",
     "bd's database has a Dolt remote this machine can reach, so `dolt.auto-push` and the pre-push `bd sync` have somewhere to push",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     audit_only=True,
     version=2,
 )
@@ -354,6 +373,7 @@ def sync_remote(ctx: Context) -> Finding:
     "backlog.lint",
     "every bead still to be started (open or blocked) carries the sections bd requires (`bd lint` exits 0)",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     audit_only=True,
     version=2,
 )
@@ -397,10 +417,15 @@ def _has_tracker(profile: Profile) -> bool:
     return profile.tracker is not None
 
 
-_has_tracker.__doc__ = "The repo names an issue tracker."
+_HAS_TRACKER = "The repo names an issue tracker"
 
 
-@check("backlog.no-tracker-file", "no second backlog: no TODO.md or docs/backlog.md beside beads", applies=_has_tracker)
+@check(
+    "backlog.no-tracker-file",
+    "no second backlog: no TODO.md or docs/backlog.md beside beads",
+    applies=_has_tracker,
+    applies_when=_HAS_TRACKER,
+)
 def no_tracker_file(ctx: Context) -> Finding:
     found = [f for f in ("TODO.md", "TODO", "docs/backlog.md", "BACKLOG.md", "docs/todo.md") if ctx.path(f).exists()]
     if found:
@@ -416,7 +441,9 @@ def _spares_beads(block: str) -> bool:
     return any(".beads" in line for line in block.splitlines() if line.strip().startswith("exclude:"))
 
 
-@check("backlog.hooks-spare-beads", "an end-of-file-fixer hook excludes .beads/, which bd writes", applies=uses_beads)
+@check(
+    "backlog.hooks-spare-beads", "an end-of-file-fixer hook excludes .beads/, which bd writes", applies=uses_beads, applies_when=USES_BEADS
+)
 def hooks_spare_beads(ctx: Context) -> Finding:
     text = hook_config.read(ctx) or ""
     top = "\n".join(line for line in text.splitlines() if line.startswith("exclude:"))

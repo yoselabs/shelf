@@ -1,0 +1,23 @@
+id: py-applies-needs-text
+language: python
+severity: error
+message: "A check registered with `applies=` takes the text of that condition from `applies_when=`, never from a docstring."
+rule:
+  kind: call
+  all:
+    - has: {field: function, regex: '(^|\.)(check|check_each|Check)$'}
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: {field: name, regex: "^applies$"}
+            - not: {has: {field: value, kind: none}}
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: {field: name, regex: "^applies_when$"}
+              - not: {has: {field: value, kind: none}}
