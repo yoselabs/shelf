@@ -52,7 +52,6 @@ _BROAD = "try:\n    pass\nexcept Exception:\n    pass\n"
             [],
         ),
         ("src/mine/a.py", "import mine.core\ndef f(monkeypatch):\n    monkeypatch.setattr(mine.core, 'f', 1)\n", []),
-        ("a.py", "def broken(:\n", []),
     ],
 )
 def test_what_counts(path: str, text: str, found: list[str]) -> None:
@@ -116,3 +115,18 @@ def test_the_owners_approval_covers_one_construct_in_one_file(repo: Repo) -> Non
     )
     assert _lock(repo) == 0
     assert _row(repo).verdict is Verdict.PASSING
+
+
+def test_a_file_this_python_cannot_parse_is_counted_by_the_repos_own_python(repo: Repo) -> None:
+    newer = "lazy from pathlib import Path\n\ntry:\n    pass\nexcept Exception:\n    pass\n"
+    repo.write(".python-version", "3.15\n")
+    repo.write("a.py", newer)
+    assert constructs.measure(repo.root) == {("broad-except", "a.py"): 1}
+
+
+@pytest.mark.parametrize("pin", ["3.15\n", ""])
+def test_a_file_no_python_parses_is_an_error_and_never_counts_zero(repo: Repo, pin: str) -> None:
+    repo.write(".python-version", pin)
+    repo.write("a.py", "except Exception:\n")
+    with pytest.raises(ValueError, match=r"a\.py"):
+        constructs.measure(repo.root)

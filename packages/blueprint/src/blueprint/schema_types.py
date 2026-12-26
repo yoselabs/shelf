@@ -22,7 +22,7 @@ class _Class:
     line: int | None
 
 
-def _last(node: ast.expr) -> str:
+def last_name(node: ast.expr) -> str:
     while isinstance(node, ast.Call | ast.Subscript):
         node = node.func if isinstance(node, ast.Call) else node.value
     if isinstance(node, ast.Attribute):
@@ -39,9 +39,9 @@ def _docstring_line(node: ast.ClassDef) -> int | None:
 def _declarations(tree: ast.Module) -> Iterator[_Class | str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
-            decorators = frozenset(map(_last, node.decorator_list))
-            yield _Class(node.name, frozenset(map(_last, node.bases)), decorators, _docstring_line(node))
-        elif isinstance(node, ast.FunctionDef) and _TRANSFORM in map(_last, node.decorator_list):
+            decorators = frozenset(map(last_name, node.decorator_list))
+            yield _Class(node.name, frozenset(map(last_name, node.bases)), decorators, _docstring_line(node))
+        elif isinstance(node, ast.FunctionDef) and _TRANSFORM in map(last_name, node.decorator_list):
             yield node.name
 
 
@@ -53,6 +53,46 @@ def _descendants(found: Sequence[_Class], roots: frozenset[str]) -> frozenset[st
 
 
 Place = tuple[str, int]
+_BUILDERS = frozenset(
+    {
+        "apischema",
+        "attrs",
+        "cattrs",
+        "dataclasses_json",
+        "fastapi",
+        "fastmcp",
+        "litestar",
+        "marshmallow_dataclass",
+        "mcp",
+        "msgspec",
+        "pydantic",
+        "pydantic_ai",
+        "pydantic_settings",
+        "strawberry",
+    }
+)
+_READERS = frozenset({"__doc__", "getdoc"})
+
+
+def _publishes(node: ast.AST) -> bool:
+    if isinstance(node, ast.Import):
+        return any(a.name.partition(".")[0] in _BUILDERS for a in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return (node.module or "").partition(".")[0] in _BUILDERS or any(a.name in _READERS for a in node.names)
+    return isinstance(node, ast.Attribute) and node.attr in _READERS
+
+
+def publishes_records(sources: Mapping[str, bytes]) -> bool:
+    for data in sources.values():
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(data)
+        except (SyntaxError, ValueError):
+            return True
+        if any(map(_publishes, ast.walk(tree))):
+            return True
+    return False
 
 
 def docstrings_of(sources: Mapping[str, bytes]) -> tuple[frozenset[Place], frozenset[Place], frozenset[str]]:

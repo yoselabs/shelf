@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import time
 from datetime import date
 from typing import TYPE_CHECKING
@@ -35,6 +36,17 @@ def _problems(repo: Repo) -> list[str]:
 def _allow(repo: Repo, body: str) -> None:
     repo.write(hidden_files.ALLOW_FILE, f"[allow]\n{body}")
     repo.commit()
+
+
+@pytest.mark.parametrize("extra", ["", '[tool.ruff]\nexclude = ["gen"]\n'])
+def test_the_row_searches_for_skip_headers_once(repo: Repo, monkeypatch: pytest.MonkeyPatch, extra: str) -> None:
+    _python(repo, extra)
+    log = repo.bin_dir / "git.log"
+    real = shutil.which("git")
+    repo.write_executable(str(repo.bin_dir / "git"), f"#!/bin/sh\necho \"$*\" >> '{log}'\nexec '{real}' \"$@\"\n")
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert [r.id for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW] == [_ROW]
+    assert len([line for line in log.read_text(encoding="utf-8").splitlines() if "grep " in line and "pyrefly:" in line]) == 1
 
 
 def test_a_repo_that_hides_nothing_has_no_problem(repo: Repo) -> None:

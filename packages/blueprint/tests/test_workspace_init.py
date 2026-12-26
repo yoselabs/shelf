@@ -289,3 +289,10 @@ def test_the_rendered_script_is_posix_sh_and_documents_its_exits() -> None:
     text = workspace_init.render(".")
     assert text.startswith("#!/bin/sh\n")
     assert "@UV_FOLDER@" not in text
+
+
+def test_the_rendered_script_passes_shellcheck_with_the_node_install_in_it(tmp_path: Path) -> None:
+    script = tmp_path / "workspace-init"
+    script.write_text(workspace_init.render("backend", ["frontend"]), encoding="utf-8")
+    done = subprocess.run(["shellcheck", str(script)], capture_output=True, text=True, check=False)
+    assert done.stdout == ""

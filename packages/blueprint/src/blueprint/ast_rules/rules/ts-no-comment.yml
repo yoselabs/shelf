@@ -8,6 +8,8 @@ rule:
   not:
     any:
       - regex: '^//\s*@ts-'
+      - regex: '^//\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*$'
+      - regex: '^/\*\*?\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*\*/$'
       - regex: '^///\s*<reference\s[^>]*/>\s*$'
       - regex: '^(//|/\*)\s*biome-ignore(-all|-start|-end)?\s+[a-z]+/'
       - regex: '^//# sourceMappingURL=\S+$'

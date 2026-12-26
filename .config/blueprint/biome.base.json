@@ -371,6 +371,20 @@
   "overrides": [
     {
       "includes": [
+        "**/fixtures/**",
+        "**/_fixtures/**",
+        "**/__snapshots__/**",
+        "**/testdata/**"
+      ],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": [
         "**/*.cjs",
         "**/*.cts"
       ],

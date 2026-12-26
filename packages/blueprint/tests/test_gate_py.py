@@ -244,3 +244,24 @@ def test_fix_says_so_when_nothing_changed(repo: Repo, capsys: pytest.CaptureFixt
     monkeypatch.setattr(gate_fix, "_has_base", lambda _repo: True)
     assert gate_fix.fix(repo.root) == 0
     assert "nothing touched" in capsys.readouterr().out
+
+
+def test_a_file_the_codespell_config_skips_stays_skipped_when_it_is_named_as_a_changed_file(repo: Repo, tmp_path: Path) -> None:
+    repo.write("backend/.codespellrc", "[codespell]\nskip = */ui/*,frontend\n")
+    backend = _based_backend(repo, tmp_path)
+    typo = "x = 1  # a " + "re" + "cie" + "ve typo\n"
+    repo.write("backend/ui/app.py", typo)
+    repo.write("frontend/b.py", typo)
+    assert gate_py.spell_changed(backend) == 0
+    repo.write("tools/t.py", typo)
+    assert gate_py.spell_changed(backend) != 0
+
+
+def test_fix_runs_on_a_branch_with_no_upstream_against_the_default_branch(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    _repo(repo)
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "base")
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("src/messy.py", "import os\nx=1\n")
+    assert gate_fix.fix(repo.root) == 0
+    assert "fixed src/messy.py" in capsys.readouterr().out

@@ -62,7 +62,6 @@ _ALLOWED = {
         ("packages/stream-proc/tests/test_procmac.py", 1),
         ("packages/stream-proc/tests/test_pump.py", 1),
         ("packages/stream-proc/tests/test_stop_report.py", 2),
-        ("packages/stream-proc/tests/test_stop_shell_wait.py", 1),
     ),
     **rows(
         "debt: waits by the clock; wait on an Event, a state poll with a deadline, or a fake clock instead",

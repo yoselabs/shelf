@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import shlex
 import subprocess
 import sys
@@ -12,6 +13,39 @@ from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
+_TAKES_A_VALUE = frozenset(
+    {
+        "-k",
+        "-m",
+        "-p",
+        "-c",
+        "-o",
+        "-W",
+        "-n",
+        "-r",
+        "--rootdir",
+        "--confcutdir",
+        "--basetemp",
+        "--ignore",
+        "--ignore-glob",
+        "--deselect",
+        "--junitxml",
+        "--durations",
+        "--durations-min",
+        "--maxfail",
+        "--tb",
+        "--dist",
+        "--import-mode",
+        "--log-level",
+        "--cov",
+        "--cov-report",
+        "--cov-config",
+        "--timeout",
+        "--seed",
+        "--capture",
+        "--color",
+    }
+)
 
 Execute = Callable[..., tuple[int, str]]
 
@@ -40,6 +74,43 @@ def slow_receipts(repo: Path, receipts: Path | None) -> Path:
 
 def leaves_slow_out(repo: Path) -> bool:
     return "notslow" in gate_units.read_config(repo).marks.replace(" ", "")
+
+
+def _is_path(repo: Path, word: str) -> bool:
+    name = word.partition("::")[0]
+    return "::" in word or "/" in name or name.endswith(".py") or (repo / name).exists()
+
+
+def split_paths(repo: Path, args: str) -> tuple[list[str], str]:
+    paths: list[str] = []
+    options: list[str] = []
+    value = False
+    for word in shlex.split(args):
+        if value or word.startswith("-") or not _is_path(repo, word):
+            options.append(word)
+            value = not value and word in _TAKES_A_VALUE
+            continue
+        name, separator, test = word.partition("::")
+        if Path(name).is_absolute() and Path(name).is_relative_to(repo):
+            name = Path(name).relative_to(repo).as_posix()
+        paths.append(f"{posixpath.normpath(name)}{separator}{test}")
+    return paths, shlex.join(options)
+
+
+def _narrowed_to(repo: Path, config: gate_units.Config | None, args: str) -> tuple[list[str], str, list[str]]:
+    paths, options = split_paths(repo, args)
+    if not paths or config is None or not config.units:
+        return paths, options, []
+    declared = [posixpath.normpath(p) for unit in config.units for p in unit.paths]
+    held: list[str] = []
+    outside: list[str] = []
+    for path in paths:
+        inside = (
+            [path] if any(gate_units.within(path, folder) for folder in declared) else [f for f in declared if gate_units.within(f, path)]
+        )
+        held += inside
+        outside += [] if inside else [path]
+    return held, options, outside
 
 
 def commands(
@@ -113,24 +184,20 @@ def run(
 ) -> int:
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
-    if config is not None and (problems := _problems(repo, config)):
-        sys.stderr.write("blueprint: " + "; ".join(problems) + "\n")
-        return 2
     filtered = bool(pytest_args and shlex.split(pytest_args))
     args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    named, args, outside = _narrowed_to(repo, config, args) if filtered else ([], args, [])
+    if config is not None and (problems := _problems(repo, config, outside)):
+        sys.stderr.write("blueprint: " + "; ".join(problems) + "\n")
+        return 2
     where = cache or cache_dir(repo)
     blank = filtered or whole
     unit_keys = gate_units.keys(repo, config) if config is not None and (measuring or not blank) else None
     plan_cmd, test_cmd = commands(
         repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
     )
-    if config is not None:
-        cached = unit_runner.cached(where, config, unit_keys or {}) if measuring and not blank else None
-        plan = (
-            "".join(f"{path}\t\n" for unit in config.units for path in unit.paths)
-            if blank
-            else gate_units.plan(repo, config, cached=cached, unit_keys=unit_keys)
-        )
+    if (fixed := _without_planner(repo, config, named, None if blank else where, unit_keys)) is not None:
+        plan = fixed
     elif plan_cmd is None:
         plan = whole_suite_plan()
     else:
@@ -168,14 +235,29 @@ def run(
     return unit_runner.combine(repo, where, config, unit_keys)
 
 
+def _without_planner(
+    repo: Path, config: gate_units.Config | None, named: list[str], cache: Path | None, unit_keys: dict[str, str] | None
+) -> str | None:
+    if named:
+        return "".join(f"{path}\t\n" for path in named)
+    if config is None:
+        return None
+    if cache is None:
+        return "".join(f"{path}\t\n" for unit in config.units for path in unit.paths)
+    cached = unit_runner.cached(cache, config, unit_keys or {}) if config.coverage else None
+    return gate_units.plan(repo, config, cached=cached, unit_keys=unit_keys)
+
+
 def _slow_plan(repo: Path, config: gate_units.Config | None, plan: str, unit_keys: dict[str, str] | None) -> str:
     if config is not None:
         return gate_units.plan(repo, config, cached=None, unit_keys=unit_keys)
     return plan if any(line.split("\t")[1:2] not in ([], [""]) for line in plan.splitlines()) else ""
 
 
-def _problems(repo: Path, config: gate_units.Config) -> list[str]:
+def _problems(repo: Path, config: gate_units.Config, outside: list[str]) -> list[str]:
     problems = list(config.problems)
+    if outside:
+        problems.append(f"no test unit holds {', '.join(outside)} (declared units list their paths)")
     if config.units and (uncovered := gate_units.uncovered_test_folders(repo, config)):
         problems.append(f"test folders outside declared units: {', '.join(uncovered)}")
     return problems

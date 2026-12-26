@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import subprocess
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import escape_ledger, floor
+from blueprint import escape_ledger, escape_scan, floor
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.tools import comments as escape_comments
@@ -448,3 +450,48 @@ def test_a_ruff_chain_that_loops_does_not_reach_the_floor(repo: Repo) -> None:
     repo.write("ruff.toml", 'extend = "other.toml"\n')
     repo.write("other.toml", 'extend = "ruff.toml"\n')
     assert not floor.reaches(repo.root, "ruff.toml", _TODAY)
+
+
+_ORDER = ("origin/HEAD", "origin/main", "origin/master", "main", "master", "@{upstream}")
+_SHAPES = {
+    "origin-head": {"refs/remotes/origin/main": 3, "refs/remotes/origin/HEAD": 1, "refs/heads/main": 2},
+    "origin-main": {"refs/remotes/origin/main": 1, "refs/remotes/origin/master": 2, "refs/heads/master": 3},
+    "origin-master": {"refs/remotes/origin/master": 2, "refs/heads/main": 1},
+    "local-main": {"refs/heads/main": 1, "refs/heads/master": 2},
+    "local-master": {"refs/heads/master": 2},
+    "a-tag-called-main": {"refs/tags/main": 1, "refs/heads/main": 2},
+    "upstream-only": {"refs/heads/other": 2},
+    "nothing": dict[str, int](),
+    "unrelated-origin-main": {"refs/remotes/origin/main": -1, "refs/heads/master": 2},
+}
+
+
+def _shaped(repo: Repo, shape: dict[str, int]) -> None:
+    repo.git("init", "-q", "-b", "work")
+    made: list[str] = []
+    for number in range(4):
+        repo.git("commit", "-q", "--allow-empty", "-m", f"c{number}")
+        made.append(repo.git("rev-parse", "HEAD").strip())
+    stranger = repo.git("commit-tree", "-m", "x", repo.git("mktree").strip()).strip() if -1 in shape.values() else ""
+    for ref, number in shape.items():
+        repo.git("update-ref", ref, stranger if number < 0 else made[number])
+    if "refs/heads/other" in shape:
+        repo.git("branch", "-q", "--set-upstream-to=other")
+
+
+def _first_of_the_order(repo: Repo) -> str | None:
+    for ref in _ORDER:
+        with contextlib.suppress(subprocess.CalledProcessError):
+            return repo.git("merge-base", "HEAD", ref).strip()
+    return None
+
+
+@pytest.mark.parametrize("name", _SHAPES)
+def test_the_base_is_the_first_ref_of_the_order_found_in_few_git_starts(repo: Repo, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    _shaped(repo, _SHAPES[name])
+    wanted = _first_of_the_order(repo)
+    trace = repo.root.parent / "trace"
+    monkeypatch.setenv("GIT_TRACE2_EVENT", str(trace))
+    assert escape_scan.base_of(repo.root) == wanted
+    starts = sum('"event":"start"' in line for line in trace.read_text().splitlines())
+    assert starts <= (3 if name == "unrelated-origin-main" else 2)

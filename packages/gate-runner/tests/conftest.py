@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -36,15 +37,19 @@ class Git:
         self.git("commit", "-q", "-m", message)
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Git:
-    root = tmp_path / "repo"
-    root.mkdir()
+@pytest.fixture(scope="session")
+def gate_repo_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("gate-repo-seed")
     made = Git(root)
     made.git("init", "-q", "-b", "main")
     made.write("app.py", "x = 1\n")
     made.commit("first")
-    return made
+    return root
+
+
+@pytest.fixture
+def repo(tmp_path: Path, gate_repo_seed: Path) -> Git:
+    return Git(shutil.copytree(gate_repo_seed, tmp_path / "repo"))
 
 
 _OUTER = ("PRE_COMMIT", "GATE_", "GATE_RUNNER")
@@ -53,6 +58,7 @@ _OUTER = ("PRE_COMMIT", "GATE_", "GATE_RUNNER")
 @pytest.fixture(autouse=True)
 def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTEST_DEBUG_TEMPROOT", str(tmp_path))
     for name in [name for name in os.environ if name.startswith(_OUTER)]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GATE_VERBOSE", "1")

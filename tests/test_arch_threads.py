@@ -46,6 +46,10 @@ _ALLOWED = {
             "stopped by an event and joined with a 5 s bound at the stage's end; no result flows through it; "
             "the audit engine takes no dependency on gate-runner's heartbeat"
         ),
+        "tools/consumer_replay/consumer_replay.py": (
+            "a stdlib-only tool: a bounded pool runs one replay per consumer, each a chain of blocking subprocesses with timeouts, and "
+            "joins them all before the record is written"
+        ),
         "packages/any-net/src/any_net/probe.py": (
             "blocking adapter: getaddrinfo ignores socket timeouts, so each probe is a daemon thread joined to one deadline; "
             "probe() is sync"

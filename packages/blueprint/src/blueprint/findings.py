@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
-TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME)
+TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
 _WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
 _TIMEOUT = 3600.0
 _SHOWN = 40

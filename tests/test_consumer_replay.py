@@ -250,3 +250,65 @@ def test_help_exits_zero_and_prints_usage() -> None:
     )
     assert done.returncode == 0
     assert "usage" in done.stdout
+
+
+def test_a_candidate_whose_version_is_already_released_elsewhere_is_replayed_under_the_next_one(tmp_path: Path) -> None:
+    shelf = fake_shelf(tmp_path)
+    run_git(shelf, "tag", "-a", "blueprint-v0.50.0", "-m", "released")
+    run_git(shelf, "commit", "-q", "--allow-empty", "-m", "later work")
+    sha = run_git(shelf, "rev-parse", "HEAD")
+    with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
+        assert (found.version, found.tag, found.sha) == ("0.50.1", "blueprint-v0.50.1", sha)
+        declared = run_git(found.path, "show", f"{found.tag}:packages/blueprint/pyproject.toml")
+        assert 'version = "0.50.1"' in declared
+    assert run_git(shelf, "rev-parse", "HEAD") == sha
+
+
+def test_a_run_of_part_of_the_consumers_never_writes_the_record_the_tag_reads(tmp_path: Path) -> None:
+    record = replay_in(tmp_path)
+    shelf = tmp_path / "shelf"
+    cr.write_record(shelf, record, partial=True)
+    assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
+
+
+MEETING = """\
+import pathlib, sys, time, uuid
+room = pathlib.Path(sys.argv[1])
+(room / uuid.uuid4().hex).touch()
+for _ in range(200):
+    if len(list(room.iterdir())) >= 2:
+        sys.exit(0)
+    time.sleep(0.05)
+sys.exit("nobody else was checking at the same time")
+"""
+
+
+def test_consumers_are_replayed_at_the_same_time_each_from_its_own_copy_of_the_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GATE_SLOTS", "2")
+    root = tmp_path / "root"
+    root.mkdir()
+    for name in ("one", "two"):
+        fake_consumer(tmp_path / f"make-{name}").rename(root / name)
+    room = tmp_path / "room"
+    room.mkdir()
+    script, meeting = tmp_path / "engine.py", tmp_path / "meeting.py"
+    script.write_text(ENGINE, encoding="utf-8")
+    meeting.write_text(MEETING, encoding="utf-8")
+    seen: list[Path] = []
+
+    def engine(found: cr.Candidate) -> tuple[str, ...]:
+        seen.append(found.path)
+        return (sys.executable, str(script), "ok", found.tag)
+
+    both = cr.Commands(engine=engine, check=(sys.executable, str(meeting), str(room)))
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("one", "two"), root, both)
+    assert [record["consumers"][name]["flags"] for name in ("one", "two")] == [[], []]
+    assert list(record["consumers"]) == ["one", "two"]
+    assert len(set(seen)) == 2
+
+
+@pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "found", 2), ({}, None, 5)])
+def test_no_more_consumers_run_at_once_than_this_box_runs_gates(env: dict[str, str], mdatp: str | None, slots: int) -> None:
+    assert cr.gate_slots(env, lambda _name: mdatp) == slots

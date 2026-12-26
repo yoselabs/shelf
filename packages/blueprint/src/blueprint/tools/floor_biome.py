@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
@@ -10,6 +11,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 NAME = biome.NAME
+MISE_KEY = "github:biomejs/biome"
+MISE_LINE = '"github:biomejs/biome" = {{ version = "{version}", bin = "biome", version_prefix = "@biomejs/biome@" }}'
 BASE = "biome.base.json"
 VERSION = "2.6.11"
 PACKAGE = "@biomejs/biome"
@@ -197,3 +200,7 @@ def rows(out: str) -> list[tuple[str, str, int, str]]:
         line = toml_table(table, "location", "start").get("line", 0)
         found.append((category.removeprefix(_LINT), str(path), int(str(line)), str(table.get("message", ""))))
     return found
+
+
+def repinned(text: str, found: str) -> str:
+    return re.sub(rf'((?:biome(?:js/biome)?"|{NAME})[^\n]*?"){re.escape(found)}(")', rf"\g<1>{VERSION}\g<2>", text)

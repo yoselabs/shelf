@@ -12,7 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
     from pathlib import Path
 
-_BASES = ("origin/HEAD", "origin/main", "origin/master", "main", "master", "@{upstream}")
+_BASES = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
+_SPELLINGS = ("refs/{}", "refs/tags/{}", "refs/heads/{}", "refs/remotes/{}", "refs/remotes/{}/HEAD")
 _TIMEOUT = 120
 _LINK = "120000"
 
@@ -25,7 +26,11 @@ def _git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes | None:
 
 
 def base_of(repo: Path) -> str | None:
-    for ref in _BASES:
+    spelled = {name: [spelling.format(name) for spelling in _SPELLINGS] for name in _BASES}
+    listed = _git(repo, "for-each-ref", "--format=%(refname)", *(ref for refs in spelled.values() for ref in refs))
+    known = set((listed or b"").decode().split())
+    present = [name for name, refs in spelled.items() if listed is None or not known.isdisjoint(refs)]
+    for ref in (*present, "@{upstream}"):
         if found := _git(repo, "merge-base", "HEAD", ref):
             return found.decode().strip()
     return None

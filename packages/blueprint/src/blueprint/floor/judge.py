@@ -9,7 +9,7 @@ from blueprint import approvals, listing, setting_record
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
 from blueprint.profile import load_state
-from blueprint.tools import floor_ruff, setting_ignores
+from blueprint.tools import floor_biome, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -64,12 +64,14 @@ class Judge:
         self.chains: dict[str, bool] = {}
         self.held = setting_record.held(repo)
         self.unreached: list[tuple[str, str]] = []
+        self.refused: list[tuple[str, str]] = []
 
     def frozen(self, key: str, value: str, file: str) -> bool:
         return (setting_ignores.rule(key, value), file) in self.held
 
     def refuse(self, file: str, key: str, why: str) -> None:
         if (f"floor:{key}", file) not in self.granted:
+            self.refused.append((file, key))
             self.found.append(f'{file}: `{key}` {why}. Delete it, or the owner approves rule = "floor:{key}" for this file')
 
     def per_file_ignores(self, file: str, key: str, value: object) -> None:
@@ -82,6 +84,8 @@ class Judge:
 
     def ignored(self, file: str, key: str, code: str, pattern: str, target: str | None) -> None:
         if target is None or (f"ignore:{code}", target) not in self.granted:
+            if key == "overrides":
+                self.refused.append((file, f"{floor_biome.NAME}.overrides.linter.rules.{code.replace('/', '.')}"))
             self.found.append(
                 f'{file}: `{key}` switches {code} off for "{pattern}". Fix the finding; only the owner can allow it, one rule in '
                 f'one file: rule = "ignore:{code}", file = one path'

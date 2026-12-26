@@ -12,6 +12,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   hook       the commit hook, one process: secret scan, guard, preset drift, ruff check and format over the staged files
   guard      refuse a local shelf path in [tool.uv.sources] (`just guard`)
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
+  adopt      adopt the rule floor once: cut replaced settings, strip comments, fix, freeze the rest
   escapes    judge the comments that silence a linter against .config/escapes.json; --lock lowers it
   ratchet    judge the declared [[ratchet]]s (numbers that only shrink); --lock lowers the recorded ones
   cycles     refuse an import cycle between modules (`just arch`)
@@ -110,6 +111,8 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
     ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
     ban.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    adopt = steps.add_parser("adopt", help="adopt the rule floor once: cut replaced settings, strip comments, fix, freeze the rest")
+    adopt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     floor_record = steps.add_parser("baseline", help="judge lint and type findings against their frozen record; with --lock, lower it")
     floor_record.add_argument(
         "--lock", action="store_true", help="write .config/rule-floor.json: the start at adoption, lower counts later"

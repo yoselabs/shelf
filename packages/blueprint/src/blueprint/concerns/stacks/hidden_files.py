@@ -21,9 +21,9 @@ def hidden_files_row(ctx: Context) -> Finding:
     nodes = any(m.stack == "node" for m in load_state(ctx.repo).modules)
     if "python-uv" not in ctx.profile.stacks and not nodes:
         return not_applicable("no python or node stack, so no lint or type gate to hide a file from")
-    lines = hidden_files.problems(ctx.repo, ctx.today or date.today())  # noqa: DTZ011
+    lines, hidden = hidden_files.judged(ctx.repo, ctx.today or date.today())  # noqa: DTZ011
     if not lines:
-        return passing(f"{len(hidden_files.found(ctx.repo))} hidden by an ignore, each with a reason in {hidden_files.ALLOW_FILE}")
+        return passing(f"{hidden} hidden by an ignore, each with a reason in {hidden_files.ALLOW_FILE}")
     return failing(
         hidden_files.summary(lines),
         f"close the exclusion, or give it a one-line reason in {hidden_files.ALLOW_FILE}; the entry counts only with the owner's yes "

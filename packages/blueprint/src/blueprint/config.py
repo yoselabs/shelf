@@ -8,7 +8,7 @@ from blueprint import approval_entry, config_removed, config_step, marker_entry
 from blueprint.config_table import Table
 from blueprint.config_unknown import Unknown, installed_slots, line, unused_agent_keys
 from blueprint.errors import BlueprintError
-from blueprint.model_walk import python_folder
+from blueprint.model_walk import python_folder, toml_table
 
 if TYPE_CHECKING:
     from datetime import date
@@ -474,6 +474,10 @@ def _pyproject(repo: Path) -> dict[str, object]:
 def tool(repo: Path, *, pyproject: dict[str, object] | None = None) -> tuple[ToolConfig, list[Unknown]]:
     data = _pyproject(repo) if pyproject is None else pyproject
     return parse_tool({"tool": {"blueprint": _merged(repo, data)}})[0], parse_tool(data)[1]
+
+
+def manifest_table(repo: Path) -> dict[str, object]:
+    return toml_table(_pyproject(repo), "tool", "blueprint")
 
 
 def waivers(repo: Path) -> tuple[WaiverEntry, ...]:

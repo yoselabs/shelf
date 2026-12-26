@@ -45,8 +45,11 @@ def _secrets(repo: Path) -> int:
 
 def _run_ruff(folder: Path, files: list[str]) -> int:
     checked = gate_py.judged_ruff(folder, files, only_these=True)
+    judged = code_files.laid_out(files)
+    if not judged:
+        return checked
     done = subprocess.run(
-        [*toolchain.for_stack("python").argv("ruff", folder), "format", "--check", "--no-force-exclude", *files],
+        [*toolchain.for_stack("python").argv("ruff", folder), "format", "--check", "--no-force-exclude", *judged],
         cwd=folder,
         capture_output=True,
         text=True,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from blueprint import apply_transaction, receipt, shelf_sources
@@ -60,6 +60,11 @@ class Recorder:
             self.kept[rel] = self.before[rel]
         else:
             self.kept.pop(rel, None)
+
+    def absorb(self) -> None:
+        for rel in self.touched & set(self.kept):
+            if sha := receipt.digest(self.repo, rel):
+                self.kept[rel] = replace(self.kept[rel], sha256=sha)
 
     def finish(self) -> None:
         if self.last is None:

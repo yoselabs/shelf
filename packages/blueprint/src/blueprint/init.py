@@ -14,6 +14,8 @@ from blueprint import (
     config,
     facts,
     floor,
+    floor_adoption,
+    floor_pins,
     hook_config,
     init_hooks,
     node_gate,
@@ -34,8 +36,6 @@ from blueprint.model import Context, toml_table, without_git_location
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_tsc
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -159,14 +159,6 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
     return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
 
 
-_MISE_LINE = {
-    "bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}',
-    floor_tsc.PACKAGE: floor_tsc.MISE_LINE,
-    biome_tool.NAME: f'"github:biomejs/{biome_tool.NAME}" = {{{{ version = "{{version}}", bin = "{biome_tool.NAME}", '
-    f'version_prefix = "@biomejs/{biome_tool.NAME}@" }}}}',
-}
-
-
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
     argv = tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
@@ -182,9 +174,7 @@ def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[s
 
 def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[str]:
     lines = [
-        _MISE_LINE.get(tool, '{tool} = "{version}"').format(tool=tool, version=version)
-        for tool in _mise_needed(repo, profile, env)
-        if (version := _installed_version(tool, env, repo))
+        floor_pins.line(tool, version) for tool in _mise_needed(repo, profile, env) if (version := _installed_version(tool, env, repo))
     ]
     if not lines:
         return []
@@ -241,6 +231,12 @@ def write_npmrc(repo: Path) -> list[str]:
     return written
 
 
+def _floor_steps(repo: Path) -> list[str]:
+    today = local_today()
+    extends = [_EXTENDS] if adopt.pending(repo, today) else []
+    return [*extends, floor_adoption.LABEL] if floor_adoption.due(repo, today) else extends
+
+
 def plan_steps(
     repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
 ) -> list[str]:
@@ -252,8 +248,7 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
-    if adopt.pending(repo, local_today()):
-        steps.append(_EXTENDS)
+    steps += _floor_steps(repo)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):

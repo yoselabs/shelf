@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tomllib
 from datetime import date
@@ -9,14 +10,29 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
+from blueprint import (
+    adoption_moves,
+    code_files,
+    findings,
+    findings_baseline,
+    floor,
+    floor_adoption,
+    floor_pins,
+    gate_js,
+    grants,
+    node_lint,
+    shelf_sources,
+    toolchain,
+)
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
-from blueprint.floor import adopt
+from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -611,3 +627,326 @@ def test_a_profile_row_and_the_floor_check_read_the_same_chain(
     ctx = Context(repo=repo.root, profile=detect(repo.root, load_state(repo.root)), env=dict(repo.env))
     judged = judge_role(ctx, "node", load_profiles()["node"], role, "biome ci tsc", root="ui")
     assert (judged.verdict != "not-set-up") is reached, judged.evidence
+
+
+_MANIFEST = """[project]
+name = "c"
+version = "0.1.0"
+
+[tool.ruff]
+extend = ".config/blueprint/ruff.base.toml"
+extend-exclude = ["vendored"]
+format.exclude = ["*.md"]
+
+[tool.ruff.lint]
+preview = true
+select = [
+    "E",
+    "PLW1514",
+    "XYZ999",
+]
+ignore = ["E501"]
+extend-select = ["E999"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.system".msg = "use subprocess.run"
+
+[tool.pyrefly]
+extends = ".config/blueprint/pyrefly.base.toml"
+preset = "strict"
+project-excludes = [
+    "vendored/**",
+]
+
+[[tool.pyrefly.sub-config]]
+matches = "tests/**"
+
+[[tool.pyrefly.sub-config]]
+matches = "more/**"
+
+[tool.shelf-preset]
+ruff-select-omitted = []
+
+[tool.other]
+kept = true
+"""
+
+
+def _bases(repo: Repo, manifest: str) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("pyproject.toml", manifest)
+    repo.write("src/c/__init__.py", "")
+
+
+def test_the_settings_the_floor_replaces_go_and_what_only_adds_rules_stays(repo: Repo) -> None:
+    _bases(repo, _MANIFEST)
+    assert replaced.drop(repo.root, _TODAY) == ["pyproject.toml"]
+    data = tomllib.loads((repo.root / "pyproject.toml").read_text(encoding="utf-8"))
+    ruff = data["tool"]["ruff"]
+    assert set(ruff) == {"extend", "lint"}
+    assert ruff["lint"]["extend-select"] == ["E999", "XYZ999"]
+    assert "select" not in ruff["lint"]
+    assert "ignore" not in ruff["lint"]
+    assert "preview" not in ruff["lint"]
+    assert ruff["lint"].get("mccabe", {}) == {}
+    assert ruff["lint"]["flake8-tidy-imports"]["banned-api"]["os.system"]["msg"] == "use subprocess.run"
+    assert set(data["tool"]["pyrefly"]) == {"extends"}
+    assert "shelf-preset" not in data["tool"]
+    assert data["tool"]["other"] == {"kept": True}
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+def test_a_biome_setting_below_the_floor_goes_and_the_rest_of_the_file_stays_as_written(repo: Repo) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write(
+        "biome.jsonc",
+        """{
+  "extends": ["./.config/blueprint/biome.base.json"],
+  // keep me
+  "linter": {
+    "rules": {
+      "recommended": true,
+      "security": { "noDangerouslySetInnerHtml": "off" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["a/*.js"],
+      "formatter": { "enabled": false },
+      "linter": { "rules": { "style": { "useImportType": "off" } } }
+    }
+  ]
+}
+""",
+    )
+    repo.write("a/x.js", "export const x = 1;\n")
+    assert replaced.drop(repo.root, _TODAY) == ["biome.jsonc"]
+    assert "// keep me" in (repo.root / "biome.jsonc").read_text(encoding="utf-8")
+    config = read_jsonc(repo.root / "biome.jsonc")
+    assert config["linter"] == {"rules": {"security": {}}}
+    assert config["overrides"] == [{"includes": ["a/*.js"], "formatter": {}, "linter": {"rules": {"style": {}}}}]
+    assert floor.problems(repo.root, _TODAY) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "paths", "left"),
+    [
+        ('{"a": 1, "b": 2}', ["a"], {"b": 2}),
+        ('{"a": 1, "b": 2}', ["b"], {"a": 1}),
+        ('{"a": {"b": [1, {"c": "}"}]}}', ["a.b"], {"a": {}}),
+        ('{"a": [{"b": 1, "c": 2}, {"b": 3}]}', ["a.b"], {"a": [{"c": 2}, {}]}),
+        ('{\n  "a": 1, // why\n  "b": 2\n}\n', ["a"], {"b": 2}),
+    ],
+)
+def test_a_json_member_is_cut_out_with_its_comma(text: str, paths: list[str], left: object) -> None:
+    out = replaced.json_without(text, paths)
+    assert json.loads(re.sub(r"//[^\n]*", "", out)) == left
+
+
+_ADOPTING = (
+    '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n\n[tool.ruff.lint]\nignore = ["T201"]\n'
+    '\n[tool.ruff.lint.per-file-ignores]\n"tools/*.py" = ["T201"]\n\n'
+)
+_OLD_PIN = (
+    '[tool.uv.sources]\nblueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", '
+    'tag = "blueprint-v0.1.0" }\n\n'
+)
+_UNTIDY = "from __future__ import annotations\n\nimport sys\nimport os\n\n# why\nprint(sys.argv)\nexcept_me = 1\n"
+
+
+def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is_safe_and_freezes_the_rest(repo: Repo) -> None:
+    _consumer(repo, pyrefly=_PYREFLY)
+    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY)
+    repo.write("src/c/app.py", _UNTIDY)
+    repo.write("tools/run.py", "import os\n\nprint(os.name)\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.git("checkout", "-q", "-b", "work")
+    assert floor_adoption.due(repo.root, _TODAY)
+    said = floor_adoption.run(repo.root, _TODAY, repo.env)
+    assert said.error == ""
+    text = (repo.root / "src/c/app.py").read_text(encoding="utf-8")
+    assert "# why" not in text
+    assert "import os" not in text
+    assert 'ignore = ["T201"]' not in (repo.root / "pyproject.toml").read_text(encoding="utf-8")
+    assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
+    assert floor.problems(repo.root, _TODAY) == []
+    assert not floor_adoption.due(repo.root, _TODAY)
+
+
+def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Repo) -> None:
+    _consumer(repo, _OLD_PIN.replace("blueprint-v0.1.0", shelf_sources.snapshot_tag()))
+    repo.write("src/c/app.py", "# why\nx = 1\n")
+    repo.commit()
+    assert not floor_adoption.due(repo.root, _TODAY)
+
+
+def test_code_no_ruff_config_covers_gets_a_root_one_that_only_extends_the_floor(repo: Repo) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("backend/pyproject.toml", _PROJECT + '[tool.ruff]\nextend = "../.config/blueprint/ruff.base.toml"\n')
+    repo.write("tools/loose.py", "x = 1\n")
+    assert floor_adoption.root_ruff(repo.root, _TODAY) == ["ruff.toml"]
+    assert (repo.root / "ruff.toml").read_text(encoding="utf-8") == 'extend = ".config/blueprint/ruff.base.toml"\n'
+    assert floor_adoption.root_ruff(repo.root, _TODAY) == []
+
+
+def test_a_repo_with_nothing_to_adopt_is_left_alone(repo: Repo) -> None:
+    _consumer(repo)
+    repo.commit()
+    assert not floor_adoption.due(repo.root, _TODAY)
+
+
+_MISE = """[tools]
+"github:biomejs/biome" = { version = "2.6.8", bin = "biome" }
+"""
+
+
+def test_adoption_pins_the_missing_tools_and_moves_biome_to_the_floors_version(repo: Repo) -> None:
+    repo.write(".config/mise.toml", _MISE)
+    repo.write("hooks/run.sh", "#!/bin/sh\necho 1\n")
+    repo.fake_tool(repo.bin_dir / "mise", '[{"version": "0.9.0"}, {"version": "0.12.0"}]')
+    repo.commit()
+    done = floor_pins.write(repo.root, repo.env)
+    assert done.error == ""
+    tools = tomllib.loads((repo.root / ".config/mise.toml").read_text(encoding="utf-8"))["tools"]
+    assert tools["github:biomejs/biome"]["version"] == "2.6.11"
+    assert tools["shellcheck"] == "0.12.0"
+
+
+def test_adoption_declares_a_module_for_code_no_module_holds(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "backend"\nstack = "python"\n')
+    repo.write("backend/a.py", "x = 1\n")
+    repo.write("backend/gates/read.js", "export const x = 1;\n")
+    repo.write("hooks/run", "#!/bin/sh\necho 1\n")
+    repo.commit()
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == [".config/blueprint.toml"]
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [(m["path"], m["stack"]) for m in held] == [("backend", "python"), ("backend/gates", "node"), ("hooks", "shell")]
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+
+
+def test_adoption_declares_only_the_topmost_folder_and_never_two_modules_of_one_name(repo: Repo) -> None:
+    repo.write("labs/one/build.js", "export const a = 1;\n")
+    repo.write("labs/one/qa/check.js", "export const b = 1;\n")
+    repo.write("x/qa/c.js", "export const c = 1;\n")
+    repo.write("y/qa/d.js", "export const d = 1;\n")
+    repo.commit()
+    floor_adoption.declare_modules(repo.root, _TODAY)
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [m["path"] for m in held] == ["labs/one", "x", "y"]
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+
+
+@given(
+    st.dictionaries(st.text(st.characters(codec="ascii", categories=["L"]), min_size=1, max_size=4), st.integers(), max_size=5), st.data()
+)
+def test_json_without_leaves_exactly_the_other_members(held: dict[str, int], data: st.DataObject) -> None:
+    cut = data.draw(st.lists(st.sampled_from(sorted(held)), unique=True) if held else st.just(list[str]()))
+    left = json.loads(replaced.json_without(json.dumps(held, indent=2), cut))
+    assert left == {k: v for k, v in held.items() if k not in cut}
+
+
+def test_adoption_declares_python_at_its_project_and_marks_its_bare_folders(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
+    repo.write("src/c/__init__.py", "")
+    repo.write("src/c/data/samples.py", "x = 1\n")
+    repo.write("src/c/feature/__init__.py", "")
+    repo.write("src/c/feature/a.py", "x = 1\n")
+    repo.commit()
+    floor_adoption.declare_modules(repo.root, _TODAY)
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [m["path"] for m in held] == ["."]
+    assert floor_adoption.package_markers(repo.root, _TODAY, repo.env) == ["src/c/data/__init__.py"]
+
+
+_GENERATOR = (
+    '\n[[tool.blueprint.gate.generated]]\nname = "g"\ncommand = "mkdir -p {out}/gen && echo new > {out}/gen/a.txt"\noutputs = ["gen"]\n'
+)
+_PYPROJECT = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
+
+
+def test_fixtures_are_put_back_as_they_were_whatever_a_fixer_did(repo: Repo) -> None:
+    repo.write("tests/fixtures/snap.py", "x=1\n")
+    repo.commit()
+    held = adoption_moves.protected(repo.root)
+    repo.write("tests/fixtures/snap.py", "x = 1\n")
+    assert adoption_moves.restore(repo.root, held) == ["tests/fixtures/snap.py"]
+    assert (repo.root / "tests/fixtures/snap.py").read_text(encoding="utf-8") == "x=1\n"
+
+
+def test_an_allow_entry_that_hides_nothing_is_deleted(repo: Repo) -> None:
+    repo.write(".config/hidden-files/allow.toml", '[allow]\n"*.md" = { reason = "gone" }\n')
+    repo.write("a.py", "x = 1\n")
+    repo.commit()
+    assert adoption_moves.drop_dead_entries(repo.root) == [".config/hidden-files/allow.toml"]
+    assert tomllib.loads((repo.root / ".config/hidden-files/allow.toml").read_text(encoding="utf-8")) == {"allow": {}}
+
+
+def test_a_stale_generated_file_is_written_from_its_generator(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + _GENERATOR,
+    )
+    repo.write("gen/a.txt", "old\n")
+    repo.write("gen/left.txt", "old\n")
+    repo.commit()
+    assert sorted(adoption_moves.regenerate(repo.root)) == ["gen/a.txt", "gen/left.txt"]
+    assert (repo.root / "gen/a.txt").read_text(encoding="utf-8") == "new\n"
+    assert not (repo.root / "gen/left.txt").exists()
+
+
+def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_generated_files_stays(repo: Repo) -> None:
+    repo.declare_module("ui")
+    repo.write("ui/biome.jsonc", '{\n  // keep\n  "files": { "includes": ["src/**", "!src/fixtures", "!src/gen"] }\n}\n')
+    repo.write("ui/src/fixtures/a.json", "{}\n")
+    repo.write("ui/src/gen/a.ts", "export const a = 1;\n")
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + '\n[[tool.blueprint.gate.generated]]\nname = "g"\ncommand = "true"\noutputs = ["ui/src/gen"]\n',
+    )
+    repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/src/fixtures" = { reason = "r" }\n"ui/src/gen" = { reason = "r" }\n')
+    repo.commit()
+    assert adoption_moves.lift_exclusions(repo.root) == ["ui/biome.jsonc"]
+    assert (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8") == (
+        '{\n  // keep\n  "files": { "includes": ["src/**", "!src/gen"] }\n}\n'
+    )
+
+
+def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write("src/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
+    repo.write("src/fixtures/a.js", "export const a   =   1 == 2\n")
+    repo.write("src/kept.json", '{"a":1,\n\n\n     "b":2}\n')
+    done = subprocess.run(
+        [_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
+        cwd=repo.root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = {(d["category"], str(d["location"]["path"])) for d in json.loads(done.stdout)["diagnostics"]}
+    assert not {path for category, path in found if category in {"format", "assist/source/organizeImports"} and "fixtures" in path}
+    assert ("format", "src/kept.json") in found
+    assert ("lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found
+
+
+def test_a_python_fixture_is_linted_but_never_formatted() -> None:
+    assert code_files.laid_out(["tests/fixtures/a.py", "skills/_fixtures/b.py", "src/fixtures_loader.py"]) == ["src/fixtures_loader.py"]
+
+
+def test_adoption_freezes_an_oversize_file_and_it_only_shrinks(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
+    repo.write("src/c/__init__.py", "")
+    repo.write("src/c/big.py", "x = 1\n" * 900)
+    repo.commit()
+    assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
+    assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")
+    repo.write("src/c/big.py", "x = 1\n" * 950)
+    assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
+    assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")

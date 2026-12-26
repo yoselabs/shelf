@@ -1,20 +1,29 @@
 from __future__ import annotations
 
+import ast
+import importlib.util
+import sys
+import sysconfig
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import comment_ban, comment_directives, schema_types
+from blueprint import adoption_moves, code_files, comment_ban, comment_directives, comment_frozen, schema_types
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import TypeAdapter
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 
 def _rules(repo: Repo, name: str, text: str) -> list[str]:
     repo.write(name, text)
-    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))]
+    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)]
 
 
 @pytest.mark.parametrize(
@@ -87,7 +96,7 @@ def test_a_rendered_file_and_an_untracked_ignored_file_are_left_out(repo: Repo) 
     repo.write("out/a.py", "# why\n")
     repo.write(".ignore", "kept.py\n")
     repo.write("kept.py", "# why\n")
-    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["kept.py"]
+    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["kept.py"]
 
 
 def test_the_fix_removes_without_changing_behaviour(repo: Repo) -> None:
@@ -133,7 +142,7 @@ def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) ->
     )
     repo.write("cases/a.py", "# part of the fixture\n")
     repo.write("b.py", "# why\n")
-    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["b.py"]
+    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["b.py"]
 
 
 def test_cutting_prose_keeps_every_directive_in_order() -> None:
@@ -281,3 +290,129 @@ def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
     repo.write("a.py", text)
     assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 1
     assert (repo.root / "a.py").read_text() == text
+
+
+def _no_scripts(folder: Path) -> Callable[[str], str]:
+    def get_path(name: str) -> str:
+        return str(folder / name)
+
+    return get_path
+
+
+def test_the_parser_is_found_in_its_installed_package_when_the_running_environment_has_no_copy_of_its_script(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(sysconfig, "get_path", _no_scripts(tmp_path))
+    assert _rules(repo, "a.py", "# why\nx = 1\n") == ["py-no-comment"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.test.mjs", "// @vitest-environment jsdom\nexport const x = 1;\n"),
+        ("a.test.ts", "/** @jest-environment jsdom */\nexport const x = 1;\n"),
+    ],
+)
+def test_the_environment_a_test_runner_reads_from_a_comment_stays(repo: Repo, name: str, text: str) -> None:
+    assert _rules(repo, name, text) == []
+
+
+def test_a_node_modules_declared_build_output_is_generated_so_no_linter_reads_it(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\nbuild = "served"\n')
+    repo.write("served/app.js", "// bundled\nexport const x = 1;\n")
+    repo.write("ui/src/a.js", "export const x = 1;\n")
+    assert "served/app.js" not in comment_ban.code(repo.root)
+    assert "served/app.js" not in (code_files.listed(repo.root, code_files.NODE) or [])
+    assert "ui/src/a.js" in (code_files.listed(repo.root, code_files.NODE) or [])
+
+
+_RECORD = 'from dataclasses import dataclass\n\n\n@dataclass\nclass A:\n    """Doc."""\n\n    x: int = 0\n'
+
+
+@pytest.mark.parametrize(
+    ("elsewhere", "removed"),
+    [
+        ("import os\n", True),
+        ("from pydantic import TypeAdapter\n", False),
+        ("import fastmcp\n", False),
+        ("from a import A\n\nprint(A.__doc__)\n", False),
+    ],
+)
+def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(repo: Repo, elsewhere: str, *, removed: bool) -> None:
+    repo.write("a.py", _RECORD)
+    repo.write("b.py", elsewhere)
+    comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
+    assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
+
+
+@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
+def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
+    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
+    assert schema_types.last_name(node) == name
+
+
+_PYDANTIC = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
+_RECORDS = (
+    "from __future__ import annotations\n\nfrom dataclasses import dataclass\nfrom typing import TypedDict\n\n\n"
+    '@dataclass(frozen=True)\nclass Plain:\n    """Schema text.\n\n    Second line.\n    """\n\n    x: int = 0\n\n\n'
+    'class Mapped(TypedDict):\n    """A "quoted" one."""\n\n    y: int\n'
+)
+
+
+def _schemas(path: Path) -> list[object]:
+    spec = importlib.util.spec_from_file_location("records_under_test", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module.__name__] = module
+    try:
+        spec.loader.exec_module(module)
+        return [TypeAdapter(module.__dict__[name]).json_schema() for name in ("Plain", "Mapped")]
+    finally:
+        del sys.modules[module.__name__]
+
+
+def test_a_published_schema_docstring_moves_into_the_schema_config_and_the_schema_is_unchanged(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYDANTIC)
+    path = repo.write("a.py", _RECORDS)
+    before = _schemas(path)
+    assert adoption_moves.move_schema_docstrings(repo.root) == ["a.py"]
+    assert '"""' not in path.read_text(encoding="utf-8")
+    assert _schemas(path) == before
+
+
+def test_a_docstring_that_cannot_move_stays_and_the_others_move(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYDANTIC)
+    path = repo.write("a.py", _RECORDS + '\n\nfrom enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n')
+    adoption_moves.move_schema_docstrings(repo.root)
+    text = path.read_text(encoding="utf-8")
+    assert '"""Kept."""' in text
+    assert "Second line." in text
+    assert '"""Schema text.' not in text
+
+
+def test_a_group_registered_without_text_gets_its_class_docstring_as_description(repo: Repo) -> None:
+    repo.write("a.py", 'class Cls:\n    """Group text."""\n')
+    repo.write("b.py", 'from a import Cls\n\napp.include(Cls, group="g")\n')
+    assert adoption_moves.describe_and_move(repo.root) == ["b.py"]
+    text = (repo.root / "b.py").read_text(encoding="utf-8")
+    assert 'app.include(Cls, group="g", description="Group text.")' in text
+
+
+_UNMOVABLE = 'from enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n'
+
+
+def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Repo) -> None:
+    repo.write("a.py", _UNMOVABLE)
+    repo.write("b.py", "import pydantic\n")
+    repo.commit()
+
+    def left() -> list[str]:
+        hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
+        return [hit.path for hit in comment_frozen.unfrozen(repo.root, hits, date(2026, 12, 25))]
+
+    assert left() == ["a.py"]
+    repo.write(".config/rule-floor.json", '{"comments:py-schema-docstring a.py": 1}\n')
+    assert left() == []
+    repo.write("a.py", _UNMOVABLE + '\n\nclass Other(Enum):\n    """New."""\n')
+    assert left() == ["a.py", "a.py"]

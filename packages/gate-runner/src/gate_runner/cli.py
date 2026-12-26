@@ -24,7 +24,8 @@ A step that declares its input files in `.config/gate-inputs.toml` and whose inp
 judged). `$GATE_FAIL_FAST` set is `--fail-fast`. SIGTERM and SIGHUP stop every step's tree, as Ctrl-C does.
 
 `changed [--scope all] [--config FILE]... [--not GLOB]... GLOB...` prints the files a per-file linter must check, NUL-separated
-(`xargs -0`): those changed against the upstream merge-base matching a glob, or every matching file when `--scope all`, a `--config` file
+(`xargs -0`): those changed against the merge-base with the upstream and origin's default branch
+matching a glob, or every matching file when `--scope all`, a `--config` file
 changed, or there is no base (see `gate_runner.changed`).
 
 `steps` starts nothing on HEAD's clean tree once it passed `check` (a receipt), bar the steps that read more than it; `--all` always runs.
@@ -41,8 +42,10 @@ Outside a git repo `start` and `passed` do nothing and `pre-push` runs CMD.
 The plan arrives on stdin, one unit per line: `unit<TAB>key`. The unit is what the runner is given; the key says what its result
 depends on (empty: never skip it). A unit whose key is in the receipts file already passed on exactly that input and is skipped. The rest
 are passed to `RUNNER` (any command taking the units as its last arguments and exiting 0 when they are green) under a lease, so gates
-started at once queue instead of thrashing the box; when it exits 0, each is recorded. Exit 0: green or nothing to run; 1: the runner
-failed or was stopped by the wall or idle limit; 2: usage. Notices go to the descriptor in `$GATE_NOTICE_FD`
+started at once queue instead of thrashing the box; when it exits 0, each is recorded. When it fails but
+ran to its end, only the units it wrote, one per line, to the file named by `$GATE_RUNNER_PASSED` are recorded.
+Exit 0: green or nothing to run; 1: the runner failed or was stopped by the wall or idle limit; 2: usage.
+Notices go to the descriptor in `$GATE_NOTICE_FD`
 while it is still the one the gate announced (`gate_runner.notice`), else to stderr.
 The core knows no language: the plan, the receipts and the runner contract are all it uses.
 """
@@ -150,7 +153,12 @@ def _lease_root(given: str | None) -> Path:
     return default_root(os.environ)
 
 
-def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]]) -> tuple[list[tuple[str, str]], RunResult | None]:
+PASSED_ENV = "GATE_RUNNER_PASSED"
+
+
+def _run_under_lease(
+    args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]], passed: Path
+) -> tuple[list[tuple[str, str]], RunResult | None]:
     cwd = Path(args.cwd).resolve()
     told = -1.0
 
@@ -166,7 +174,7 @@ def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str
         todo = left()
         if not todo:
             return todo, None
-        env = scrub(os.environ)
+        env = {**scrub(os.environ), PASSED_ENV: str(passed)}
         return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show, env=env)
 
 
@@ -204,7 +212,10 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
         notice("nothing to run")
         return 0
     began = time.monotonic()
-    todo, outcome = _run_under_lease(args, left)
+    with tempfile.TemporaryDirectory() as scratch:
+        passed = Path(scratch) / "passed"
+        todo, outcome = _run_under_lease(args, left, passed)
+        named = set(passed.read_text(encoding="utf-8").splitlines()) if passed.is_file() else set[str]()
     if outcome is None:
         notice("nothing to run")
         return 0
@@ -212,12 +223,10 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
     notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
         notice(f"the runner was stopped by the {outcome.stopped} limit")
-    if not outcome.ok:
-        return 1
     for path, key in todo:
-        if key:
+        if key and (outcome.ok or (not outcome.stopped and path in named)):
             receipts.record(path, key)
-    return 0
+    return 0 if outcome.ok else 1
 
 
 def _changed(args: argparse.Namespace) -> int:

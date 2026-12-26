@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -36,6 +37,10 @@ def release_pr(repo: Path, name: str, version: str) -> str:
 
 @pytest.fixture(autouse=True)
 def hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tag_identity(monkeypatch)
+
+
+def _tag_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in [n for n in os.environ if n.startswith("GIT_") and n != "GIT_CONFIG_GLOBAL"]:
         monkeypatch.delenv(name)
     for name, value in {
@@ -49,8 +54,7 @@ def hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
 
 
-@pytest.fixture
-def shelf(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+def _release_history(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     remote = tmp_path / "remote.git"
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(remote)], check=True)
@@ -69,6 +73,23 @@ def shelf(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     merges["later"] = commit(work, "a later unrelated commit")
     git(work, "push", "-q", "origin", "main", "a-v0.1.0", "b-v0.1.0")
     return work, merges
+
+
+@pytest.fixture(scope="session")
+def tag_history_seed(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, str]]:
+    with pytest.MonkeyPatch.context() as patch:
+        _tag_identity(patch)
+        return _release_history(tmp_path_factory.mktemp("tag-history-seed"))
+
+
+@pytest.fixture
+def shelf(tmp_path: Path, tag_history_seed: tuple[Path, dict[str, str]]) -> tuple[Path, dict[str, str]]:
+    seed, merges = tag_history_seed
+    shutil.copytree(seed.parent / "remote.git", tmp_path / "remote.git")
+    work = shutil.copytree(seed, tmp_path / "work")
+    config = work / ".git" / "config"
+    config.write_text(config.read_text().replace(str(seed.parent / "remote.git"), str(tmp_path / "remote.git")))
+    return work, dict(merges)
 
 
 def tagged_commit(repo: Path, tag: str) -> str:

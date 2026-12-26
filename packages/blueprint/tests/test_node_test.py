@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import node_test
+from blueprint import node_test, protected
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -139,3 +140,29 @@ def test_a_plan_of_nothing_runs_no_vitest(tmp_path: Path) -> None:
     code = node_test.run(tmp_path, "ui", coverage=True, whole=False, changed=["ui/README.md"], execute=lambda c, _: calls.append(c) or 0)
     assert code == 0
     assert calls == []
+
+
+def _git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_the_node_test_base_covers_work_already_pushed_to_the_branch_remote(tmp_path: Path) -> None:
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    _git(work, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(work, "remote", "add", "origin", str(origin))
+    _git(work, "push", "-q", "-u", "origin", "main")
+    fork = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "-q", "-b", "feature")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "mine")
+    assert protected.widest_base_of(work) == fork
+    _git(work, "push", "-q", "-u", "origin", "feature")
+    assert protected.widest_base_of(work) == fork

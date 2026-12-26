@@ -112,7 +112,7 @@ def exact_version(key: str, version: str) -> bool:
     return versions.is_release(version)
 
 
-def _name(key: str, spec: object) -> str:
+def tool_name(key: str, spec: object) -> str:
     named = (spec.get("rename_exe") or spec.get("bin")) if isinstance(spec, dict) else None
     tail = re.split(r"[:/]", key)[-1]
     return str(named) if named else _ALIASES.get(tail, tail)
@@ -128,7 +128,7 @@ def _numbers(text: str) -> tuple[int, ...]:
 
 
 def _pins(ctx: Context) -> dict[str, tuple[str, str]]:
-    return {_name(key, spec): (key, _version(spec)) for key, spec in toml_table(ctx.toml(_MISE), "tools").items()}
+    return {tool_name(key, spec): (key, _version(spec)) for key, spec in toml_table(ctx.toml(_MISE), "tools").items()}
 
 
 def _locked(ctx: Context) -> dict[str, set[str]]:
