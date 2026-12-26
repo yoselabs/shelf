@@ -119,7 +119,7 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
 
 def judged(repo: Path, today: date) -> Judge:
     judge = Judge(repo, today)
-    _python(judge, today)
+    _judge_python(judge, today)
     javascript.judge_into(judge, today)
     return judge
 
@@ -128,7 +128,7 @@ def problems(repo: Path, today: date) -> list[str]:
     return judged(repo, today).found
 
 
-def _python(judge: Judge, today: date) -> None:
+def _judge_python(judge: Judge, today: date) -> None:
     repo = judge.repo
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:

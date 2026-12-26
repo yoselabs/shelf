@@ -22,23 +22,23 @@ _KEY = '"extends"'
 _PASSES = 3
 
 
-def _header(line: str) -> str:
+def _table_header(line: str) -> str:
     return line.partition("#")[0].strip()
 
 
 def _with_toml_line(text: str, table: str, line: str) -> str:
     lines = text.splitlines(keepends=True)
     for index, found in enumerate(lines):
-        if _header(found) == f"[{table}]":
+        if _table_header(found) == f"[{table}]":
             return "".join([*lines[: index + 1], line, *lines[index + 1 :]])
     block = f"[{table}]\n{line}"
     for index, found in enumerate(lines):
-        if _header(found).lstrip("[").startswith(f"{table}."):
+        if _table_header(found).lstrip("[").startswith(f"{table}."):
             return "".join([*lines[:index], block, "\n", *lines[index:]])
     return f"{text.rstrip()}\n\n{block}" if text.strip() else block
 
 
-def _toml(tool: str, key: str, base: str, path: str, text: str) -> str:
+def _extend_toml(tool: str, key: str, base: str, path: str, text: str) -> str:
     folder = posixpath.dirname(path) or "."
     line = f'{key} = "{posixpath.relpath(f"{parts_folder.FOLDER}/{base}", folder)}"\n'
     if posixpath.basename(path) != floor_pyrefly.MANIFEST:
@@ -80,7 +80,7 @@ def _new_key(text: str, start: int, value: str) -> str:
     return f"{text[:start]}\n  {_KEY}: {value},{rest}"
 
 
-def _json(path: str, text: str, *, base: str, listed: bool) -> str:
+def _extend_json(path: str, text: str, *, base: str, listed: bool) -> str:
     quoted = f'"{javascript.base_from(path, base)}"'
     tokens = [t for t in _TOKEN.finditer(text) if not t.group().startswith(("//", "/*"))]
     if not tokens:
@@ -95,10 +95,10 @@ def _json(path: str, text: str, *, base: str, listed: bool) -> str:
 
 
 _EDITS: dict[str, Callable[[str, str], str]] = {
-    floor_ruff.NAME: partial(_toml, floor_ruff.NAME, "extend", floor_ruff.BASE),
-    floor_pyrefly.NAME: partial(_toml, floor_pyrefly.NAME, "extends", floor_pyrefly.BASE),
-    floor_biome.NAME: partial(_json, base=javascript.BIOME_BASE, listed=True),
-    floor_tsc.NAME: partial(_json, base=javascript.TSC_BASE, listed=False),
+    floor_ruff.NAME: partial(_extend_toml, floor_ruff.NAME, "extend", floor_ruff.BASE),
+    floor_pyrefly.NAME: partial(_extend_toml, floor_pyrefly.NAME, "extends", floor_pyrefly.BASE),
+    floor_biome.NAME: partial(_extend_json, base=javascript.BIOME_BASE, listed=True),
+    floor_tsc.NAME: partial(_extend_json, base=javascript.TSC_BASE, listed=False),
 }
 
 
