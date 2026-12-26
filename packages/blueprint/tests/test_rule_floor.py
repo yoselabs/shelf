@@ -256,6 +256,7 @@ def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -
         (_rules("complexity", "useMaxParams", {"level": "error", "options": {"max": 9}}), "useMaxParams"),
         (_extended({"linter": {"rules": {"recommended": False}}}), "recommended"),
         (_extended({"linter": {"rules": {"preset": "none"}}}), "preset"),
+        (_extended({"linter": {"rules": {"recommended": True}}}), "recommended"),
         (_extended({"linter": {"rules": {"a11y": "off"}}}), "a11y"),
         (_extended({"linter": {"enabled": False}}), "linter.enabled"),
         (_extended({"linter": {"includes": ["src/**"]}}), "linter.includes"),

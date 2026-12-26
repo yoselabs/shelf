@@ -63,8 +63,10 @@ def _rule_table(rules: object, base: dict[str, object], prefix: str) -> Iterator
         yield prefix, _WHY
         return
     for group, held in toml_table(rules).items():
-        if group in {"preset", "recommended"}:
-            if held not in {"recommended", True}:
+        if group == "recommended":
+            yield f"{prefix}.{group}", "is deprecated in the pinned version, and the base already sets it"
+        elif group == "preset":
+            if held != "recommended":
                 yield f"{prefix}.{group}", "drops the recommended rules"
         elif not toml_table(held) and held != {}:
             yield f"{prefix}.{group}", "sets a whole group: name each rule"
