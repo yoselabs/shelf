@@ -100,6 +100,7 @@ def run(
     max_line: int = MAX_LINE,
     pass_fds: Sequence[int] = (),
     max_rss: int | None = None,
+    on_stdout_chunk: Callable[[bytes], None] | None = None,
 ) -> Result:
     check_max_line(max_line)
     if max_rss is not None and not proctable.has_table():
@@ -117,7 +118,8 @@ def run(
         pass_fds=tuple(pass_fds),
     )
     limits = _Limits(timeout, idle, stop, grace, prove, drain, max_line, max_rss)
-    return _supervise(p, (_text(on_stdout), _text(on_stderr)), t0=t0, replay=hold.replay, limits=limits)
+    streams = (_text(on_stdout), _text(on_stderr), on_stdout_chunk)
+    return _supervise(p, streams, t0=t0, replay=hold.replay, limits=limits)
 
 
 def run_registered(
@@ -159,7 +161,7 @@ def run_registered(
         who = committed[0]
         return Result(None, None, None, who.pid, who.pgid, who.start, time.monotonic() - t0, exec_errno=error.errno or errno.EIO)
     limits = _Limits(timeout, None, stop, grace, prove, drain, max_line)
-    return _supervise(p, (on_line, None), t0=t0, replay=lambda: None, limits=limits)
+    return _supervise(p, (on_line, None, None), t0=t0, replay=lambda: None, limits=limits)
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,7 +178,7 @@ class _Limits:
 
 def _supervise(
     p: subprocess.Popen[bytes],
-    streams: tuple[Callable[[bytes], None] | None, Callable[[bytes], None] | None],
+    streams: tuple[Callable[[bytes], None] | None, ...],
     *,
     t0: float,
     replay: Callable[[], None],
@@ -187,6 +189,7 @@ def _supervise(
         p,
         on_stdout=streams[0],
         on_stderr=streams[1],
+        on_stdout_chunk=streams[2],
         touch=lambda: last.__setitem__(0, time.monotonic()),
         max_line=limits.max_line,
     )
