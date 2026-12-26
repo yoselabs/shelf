@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=f8cee9f19016fe1d: never edit
+# rendered by `blueprint gate render` sha256=012a4da8c7f98e0e: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -109,8 +109,9 @@ cov:
 sync:
     uv sync
 
-# The import graph against the contracts in [tool.importlinter] (pyproject.toml) or `.importlinter`. A violation prints the importing line.
+# The import graph against the contracts in [tool.importlinter] (pyproject.toml) or `.importlinter`. A violation prints the importing line. Then no two modules may import each other.
 # Rendered only when the repo declares contracts: the node twin of this slot is `arch` in the node folder's module (dependency-cruiser).
 [group('gate')]
 arch:
     uv run lint-imports --cache-dir {{ justfile_directory() }}/.cache/import_linter
+    uv run blueprint gate cycles

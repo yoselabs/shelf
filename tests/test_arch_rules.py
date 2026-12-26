@@ -24,6 +24,7 @@ class _Contract(TypedDict, total=False):
     source_modules: list[str]
     modules: list[str]
     packages_with_private_modules: list[str]
+    ancestors: list[str]
     ignore_imports: list[str]
 
 
@@ -67,7 +68,13 @@ def _roots_problems(root: Path) -> list[str]:
     for contract in config["contracts"]:
         if contract.get("type") == "private_modules" and "packages_with_private_modules" not in contract:
             continue
-        listed = set(contract.get("source_modules") or contract.get("modules") or contract.get("packages_with_private_modules") or [])
+        listed = set(
+            contract.get("source_modules")
+            or contract.get("modules")
+            or contract.get("packages_with_private_modules")
+            or contract.get("ancestors")
+            or []
+        )
         if len({name.split(".")[0] for name in listed}) == 1:
             continue
         if listed != roots:

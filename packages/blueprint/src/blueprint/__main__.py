@@ -39,6 +39,7 @@ from blueprint import (
     gate_test,
     gate_types,
     guard,
+    import_cycles,
     mise_trust,
     preset,
     ratchet,
@@ -239,6 +240,10 @@ def _typecheck(args: argparse.Namespace) -> int:
     return gate_types.typecheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
 
 
+def _cycles(args: argparse.Namespace) -> int:
+    return import_cycles.check(args.repo.expanduser().resolve())
+
+
 def _shellcheck(args: argparse.Namespace) -> int:
     return gate_shell.shellcheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
 
@@ -285,6 +290,7 @@ _GATE_STEPS = {
     "typecheck": _typecheck,
     "shellcheck": _shellcheck,
     "js-lint": _js_lint,
+    "cycles": _cycles,
     "format": _format,
     "fix": _fix,
     "test-all": _test_all,

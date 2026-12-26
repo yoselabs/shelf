@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Gate-breaking on upgrade: no import cycles between modules.** `just arch` now also runs `blueprint gate cycles`: no two modules of the root packages may import each other, directly or through others, a package and its own submodule and type-only imports included (`acyclic_siblings` does not see the first). It has no setting and no exception. `stack.python-uv.acyclic-siblings` now judges a uv workspace root that holds the import-linter config: its contract covers every member's package.
 - **Gate-breaking on upgrade: comment markers are declared by the repo.** `# lossy-ok:`, `# a2effect:` and `# verbs: raw` are no longer built in: declare `[[marker]]` (`name`, then `values` or `names = true`) in `.config/blueprint.toml`, or `gate comments --fix` removes them. `# strict: no -e` is no longer honoured: write the `[[override]]`.
 - **Gate-breaking on upgrade: `gate comments --fix` no longer drops text a program reads.** A call that reads a docstring is refused and, while one is, `--fix` removes no docstring: `include(..., group=)` needs `description=`, `Cli`/`cli`/`build_cli(commands=)` needs `command_docs=` (verbs >= 0.8), `check(applies=)` needs `applies_when=`. An Enum, dataclass or TypedDict docstring is `py-schema-docstring`: never removed by `--fix`. A subclass of a pydantic model keeps its docstring. New rule `py-no-doc-assign` bans `__doc__ =`. Plugin checks: blueprint reads `applies_when=`, no longer the predicate's docstring.
 

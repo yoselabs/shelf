@@ -10,6 +10,7 @@ license = "Apache-2.0"
 dependencies = [
     "any-knowledge>=0.4,<1",
     "ast-grep-cli==0.51.4",
+    "grimp>=3.14,<4",
 ]  # the agent-doc templates: located with find_spec (template.py), never imported
 
 [project.scripts]

@@ -2023,6 +2023,7 @@ source = { editable = "packages/blueprint" }
 dependencies = [
     { name = "any-knowledge" },
     { name = "ast-grep-cli" },
+    { name = "grimp" },
 ]
 
 [package.dev-dependencies]
@@ -2038,6 +2039,7 @@ dev = [
 requires-dist = [
     { name = "any-knowledge", editable = "packages/any-knowledge" },
     { name = "ast-grep-cli", specifier = "==0.51.4" },
+    { name = "grimp", specifier = ">=3.14,<4" },
 ]
 
 [package.metadata.requires-dev]

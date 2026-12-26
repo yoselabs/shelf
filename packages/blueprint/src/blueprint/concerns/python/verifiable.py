@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from blueprint import ruff_rules
 from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, tool
-from blueprint.model import FixedBy, as_tables, check, failing, not_applicable, passing, toml_table
+from blueprint.model import FixedBy, as_list, as_tables, check, failing, not_applicable, passing, toml_table
 from blueprint.profile import load_state
 from blueprint.tools.importlinter import ACYCLIC, partial_runs, read_config
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -189,8 +189,15 @@ def _contract(packages: list[str]) -> str:
 def _service_folders(ctx: Context) -> list[str]:
     found = {m.path for m in load_state(ctx.repo, ctx.today).modules if m.stack in _PYTHON}
     found |= {folder for stack, folder in ctx.profile.stack_folders if stack == "python-uv"} or {"."}
-    prefixes = sorted("" if f in {".", ""} else f"{f}/" for f in found)
-    return [p for p in prefixes if "workspace" not in toml_table(ctx.toml(f"{p}pyproject.toml"), "tool", "uv")]
+    return sorted("" if f in {".", ""} else f"{f}/" for f in found)
+
+
+def _service_packages(ctx: Context, folder: str) -> list[str]:
+    members = as_list(toml_table(ctx.toml(f"{folder}pyproject.toml"), "tool", "uv", "workspace").get("members"))
+    found = set(_packages(ctx, folder))
+    for member in sorted(p for pattern in members for p in (ctx.repo / folder).glob(str(pattern)) if p.is_dir()):
+        found.update(_packages(ctx, f"{folder}{member.relative_to(ctx.repo / folder).as_posix()}/"))
+    return sorted(found)
 
 
 @check(
@@ -212,7 +219,7 @@ def acyclic_siblings(ctx: Context) -> Finding:
             gaps.append(f"`lint-imports` cannot read its config, {where}: {' '.join(str(error).split())}")
             fixes.append(f"repair the ini file in {where}")
             continue
-        if config is None or not (packages := _packages(ctx, folder)):
+        if config is None or not (packages := _service_packages(ctx, folder)):
             continue
         named = config.ancestors
         claimed = [p for p in packages if named & _EVERY or p in named]
