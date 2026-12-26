@@ -222,8 +222,8 @@ expires = 2027-04-01
 Excusing a file or folder from detection (`id = "detection"`) is also how to except a whole stack for it: a script kept out of detection is judged by no `stack.shell.*` row.
 
 Replaced shapes: `[[profile.ignore]]` still works and is reported with the `[[override]]` to write instead;
-`# strict: no -e` (shell strict mode) and the compose policy's `x-policy-exempt` still
-work for now, each reported (a notice, a conftest warning) with the override to paste; they will stop being honoured. The compose policy reads this same file:
+the compose policy's `x-policy-exempt` still
+works for now, reported (a notice, a conftest warning) with the override to paste; they will stop being honoured. The compose policy reads this same file:
 `conftest test --combine --policy policy .config/blueprint.toml <compose files>` with ids `compose.<rule>`
 (`privileged`, `host_network`, `docker_socket`, `unbound_port`, `default_network`, `healthcheck`) and
 `scope = "service:<name>"`. A scoped override is only read by a check that asks for it (`Context.excused`).
@@ -243,6 +243,16 @@ count = 1
 reason = "the table name is a constant"
 decided_by = "owner"
 confirmed_on = 2026-12-25
+```
+
+**Comment markers** are comments a program of the repo reads, declared in the same file; `gate comments` leaves them and
+removes every other comment. A marker is `# <name>`, followed by one of `values`, or by `names = true` (a comma list of
+identifiers), or by nothing:
+
+```toml
+[[marker]]
+name = "lossy-ok:"
+values = ["display", "parse"]
 ```
 
 That row and `layout.exceptions-confirmed` are sealed: no override, waiver or `[plugins]` switch reaches them.

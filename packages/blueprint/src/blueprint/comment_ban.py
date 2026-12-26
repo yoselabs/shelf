@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import codecs
 import json
-import re
 import subprocess
 import sys
 import sysconfig
@@ -11,21 +10,15 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, config, floor, schema_types
+from blueprint import approvals, comment_directives, config, floor, schema_types
 
 if TYPE_CHECKING:
+    import re
     from collections.abc import Iterator, Sequence
     from datetime import date
 
 RULES = Path(__file__).resolve().parent / "ast_rules"
 APPROVAL_PREFIX = "ban:"
-_SUFFIXES = {
-    **dict.fromkeys((".py", ".pyi", ".pyw"), "python"),
-    **dict.fromkeys((".ts", ".mts", ".cts"), "typescript"),
-    **dict.fromkeys((".tsx", ".js", ".jsx", ".mjs", ".cjs"), "tsx"),
-    **dict.fromkeys((".sh", ".bash"), "bash"),
-}
-_SHEBANGS = ((re.compile(rb"#!.*(\bpython|\buv\b.*--script)"), "python"), (re.compile(rb"#!.*\b(ba|z|da)?sh\b"), "bash"))
 _RENDERED = ".config/blueprint/"
 _BATCH = 400
 _TIMEOUT = 600.0
@@ -42,20 +35,8 @@ _SCHEMA = (
     ),
 )
 _SHOWN = 40
-_DIRECTIVES = tuple(
-    re.compile(pattern)
-    for pattern in (
-        r"#\s*noqa(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?(?![\w:])",
-        r"#\s*type:\s*ignore(\[[^\]]*\])?",
-        r"#\s*(pyrefly|pyright|mypy):\s*[a-zA-Z-]+(\[[^\]]*\])?",
-        r"#\s*pragma:\s*(no cover|no branch)",
-        r"#\s*(fmt|isort):\s*[a-z_-]+",
-        r"#\s*lossy-ok:\s*[a-z]+",
-        r"#\s*ruff:\s*(noqa|isort)(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?",
-        r"#\s*shellcheck(\s+(disable|source|source-path|shell|enable)=\S+)+",
-        r"//\s*@ts-(expect-error|ignore|nocheck|check)",
-    )
-)
+_COMMENT_RULES = ("no-comment", "directive-prose")
+_PROSE = "A tool directive must be bare. Cut the trailing prose and keep the directive."
 
 
 class _Offsets(TypedDict):
@@ -112,14 +93,14 @@ def _file_language(repo: Path, rel: str) -> str | None:
         return None
     suffix = PurePosixPath(rel).suffix.lower()
     if suffix:
-        return _SUFFIXES.get(suffix)
+        return comment_directives.RULES.suffixes.get(suffix)
     with path.open("rb") as handle:
         first = handle.readline(200)
-    return next((language for pattern, language in _SHEBANGS if pattern.match(first)), None)
+    return next((language for pattern, language in comment_directives.RULES.shebangs if pattern.match(first)), None)
 
 
 def _generated(repo: Path) -> tuple[str, ...]:
-    if not (repo / "pyproject.toml").is_file():
+    if not config.manifest(repo).is_file():
         return ()
     return tuple(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs)
 
@@ -155,22 +136,6 @@ def _json(repo: Path, argv: list[str]) -> list[_Match]:
     return [json.loads(line) for line in text.splitlines() if line]
 
 
-def bare(comment: str) -> str | None:
-    kept: list[str] = []
-    at = 0
-    while at < len(comment):
-        match = next((m for p in _DIRECTIVES if (m := p.match(comment, at))), None)
-        if match is None:
-            later = [m for p in _DIRECTIVES if (m := p.search(comment, at))]
-            found = min(later, key=re.Match.start, default=None)
-            if found is None or not kept:
-                break
-            match = found
-        kept.append(match.group(0))
-        at = match.end()
-    return "  ".join(kept) or None
-
-
 def _hit(found: _Match, rule: str, message: str) -> Hit:
     offsets = found["range"]["byteOffset"]
     return Hit(
@@ -180,18 +145,35 @@ def _hit(found: _Match, rule: str, message: str) -> Hit:
         message,
         offsets["start"],
         offsets["end"],
-        bare(found["text"]) if rule.endswith("directive-prose") else found.get("replacement"),
+        comment_directives.bare(found["text"]) if rule.endswith("directive-prose") else found.get("replacement"),
     )
 
 
 def _sgconfig(targets: dict[str, str]) -> str:
     nameless = {PurePosixPath(n).name: language for n, language in targets.items() if not PurePosixPath(n).suffix}
     globs = ""
-    for language in sorted(set(_SUFFIXES.values())):
-        names = [f"*{suffix}" for suffix, have in _SUFFIXES.items() if have == language]
+    suffixes = comment_directives.RULES.suffixes
+    for language in sorted(set(suffixes.values())):
+        names = [f"*{suffix}" for suffix, have in suffixes.items() if have == language]
         names += sorted(name for name, have in nameless.items() if have == language)
         globs += f"  {language}: {json.dumps(names)}\n"
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
+
+
+def _judged(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:
+    rule, text = found.get("ruleId", ""), found["text"]
+    hit = _hit(found, rule, found.get("message", ""))
+    if not (rule.endswith(_COMMENT_RULES) and text.startswith("#")):
+        return hit
+    starts = [m.start() for p in markers if (m := p.search(text))]
+    if not starts:
+        return hit
+    known = (*comment_directives.RULES.directives, *markers)
+    if comment_directives.whole(text, known):
+        return None
+    kept = comment_directives.bare(text[min(starts) :] if rule.endswith("no-comment") else text, known)
+    prose = f"{rule.partition('-')[0]}-directive-prose"
+    return replace(hit, rule=prose, message=_PROSE, replacement=kept)
 
 
 def _rule_applies(found: _Match) -> bool:
@@ -254,17 +236,15 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit]) -> list[Hit
 
 def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
     hits: list[Hit] = []
+    markers = comment_directives.markers(repo)
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
         configured = Path(tmp) / "sgconfig.yml"
         configured.write_text(_sgconfig(targets), encoding="utf-8")
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _argument_batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            hits.extend(
-                _hit(one, one.get("ruleId", ""), one.get("message", ""))
-                for one in found
-                if _rule_applies(one) and not _read_by_the_launcher(repo, one)
-            )
+            judged = (_judged(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
+            hits.extend(hit for hit in judged if hit is not None)
         hits.extend(_silenced(repo, configured, targets))
     hits = _published(repo, targets, hits)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))

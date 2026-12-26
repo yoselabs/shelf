@@ -20,6 +20,21 @@ stack = "node"
 path = "evals/architecture-review/review-leaves-repo-alone/fixture/src"
 stack = "python"
 
+# The comments a program of this repo reads (`gate comments` leaves them; anything else is a comment).
+[[marker]]
+name = "lossy-ok:"
+values = ["display", "parse", "detect", "measure", "input"]
+
+[[marker]]
+name = "a2effect: may-raise"
+names = true
+
+[[marker]]
+name = "a2effect: defect-ok"
+
+[[marker]]
+name = "verbs: raw"
+
 # Values for the {{name}} slots of the docs/agents templates (`blueprint gate render` fills them; shelf-m9xf.2).
 [agents]
 scenario_dir = "packages/<name>/tests/features/"

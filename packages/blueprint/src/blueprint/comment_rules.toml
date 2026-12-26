@@ -1,0 +1,21 @@
+[suffixes]
+python = [".py", ".pyi", ".pyw"]
+typescript = [".ts", ".mts", ".cts"]
+tsx = [".tsx", ".js", ".jsx", ".mjs", ".cjs"]
+bash = [".sh", ".bash"]
+
+[shebangs]
+python = '#!.*(\bpython|\buv\b.*--script)'
+bash = '#!.*\b(ba|z|da)?sh\b'
+
+[directives]
+bare = [
+    '#\s*noqa(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?(?![\w:])',
+    '#\s*type:\s*ignore(\[[^\]]*\])?',
+    '#\s*(pyrefly|pyright|mypy):\s*[a-zA-Z-]+(\[[^\]]*\])?',
+    '#\s*pragma:\s*(no cover|no branch)',
+    '#\s*(fmt|isort):\s*[a-z_-]+',
+    '#\s*ruff:\s*(noqa|isort)(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?',
+    '#\s*shellcheck(\s+(disable|source|source-path|shell|enable)=\S+)+',
+    '//\s*@ts-(expect-error|ignore|nocheck|check)',
+]

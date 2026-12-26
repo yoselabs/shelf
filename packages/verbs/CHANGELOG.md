@@ -6,6 +6,7 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 
 ## Unreleased
 
+- changed: `verbs.lint` accepts a bare `# verbs: raw` (was: a reason was required)
 - added: `cli/build_cli/Cli(command_docs=)`: help of `commands=` as data (was: their docstrings only); names must equal the commands
 - fixed: the OpenAPI description of an operation is the tool's `description=` when the function has no docstring (was: empty)
 - requires: `verb-cli>=0.11`

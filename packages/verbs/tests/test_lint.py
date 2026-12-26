@@ -39,13 +39,13 @@ def test_main_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path, capsys:
     assert "a.py:1" in capsys.readouterr().out
 
 
-def test_a_registration_marked_raw_with_a_reason_is_allowed_one_without_is_not(tmp_path: Path) -> None:
-    source = "server.add_tool(a)  # verbs: raw the job spoke is not the agent MCP\nserver.add_tool(b)  # verbs: raw\nserver.add_tool(c)\n"
+def test_a_registration_marked_raw_is_allowed_one_without_the_mark_is_not(tmp_path: Path) -> None:
+    source = "server.add_tool(a)  # verbs: raw\nserver.add_tool(b)  # verbs: rawish\nserver.add_tool(c)\n"
     (tmp_path / "a.py").write_text(source, encoding="utf-8")
     assert [n for _, n in scan(tmp_path)] == [2, 3]
 
 
-def test_a_registry_access_needs_a_reason(tmp_path: Path) -> None:
-    source = "app.registry.list_tools()  # verbs: raw the audit lists the registry it did not build\napp.registry.list_tools()\n"
+def test_a_registry_access_needs_the_mark(tmp_path: Path) -> None:
+    source = "app.registry.list_tools()  # verbs: raw\napp.registry.list_tools()\n"
     (tmp_path / "a.py").write_text(source, encoding="utf-8")
     assert [n for _, n in scan(tmp_path)] == [2]

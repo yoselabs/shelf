@@ -149,7 +149,7 @@ ERRORS_IGNORE = Rule(
 )
 ERRORS_REPLACE = Rule(
     "errors-replace",
-    "errors=replace needs `# lossy-ok: <display|parse|detect|measure|input>: <why>`; text for a hash or stored file decodes strictly",
+    "errors=replace needs `# lossy-ok: <display|parse|detect|measure|input>`; text for a hash or stored file decodes strictly",
     _unmarked_replace,
     {},
     scope=_SCOPE,

@@ -4,5 +4,5 @@ severity: error
 message: A tool directive must be bare. Cut the trailing prose and keep the directive.
 rule:
   kind: comment
-  regex: '^#\s*(noqa|type:\s*ignore|pyrefly:|pyright:|mypy:|pragma:|fmt:|isort:|ruff:|lossy-ok:)'
-  not: {regex: '^((#\s*noqa(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?|#\s*type:\s*ignore(\[[^\]]*\])?|#\s*(pyrefly|pyright|mypy):\s*[a-zA-Z-]+(\[[^\]]*\])?|#\s*pragma:\s*(no cover|no branch)|#\s*(fmt|isort):\s*[a-z_-]+|#\s*lossy-ok:\s*[a-z]+|#\s*ruff:\s*(noqa|isort)(:\s*[A-Za-z0-9_, ]+)?)\s*)+$'}
+  regex: '^#\s*(noqa|type:\s*ignore|pyrefly:|pyright:|mypy:|pragma:|fmt:|isort:|ruff:)'
+  not: {regex: '^((#\s*noqa(:\s*[A-Z]+[0-9]+([,\s]+[A-Z]+[0-9]+)*)?|#\s*type:\s*ignore(\[[^\]]*\])?|#\s*(pyrefly|pyright|mypy):\s*[a-zA-Z-]+(\[[^\]]*\])?|#\s*pragma:\s*(no cover|no branch)|#\s*(fmt|isort):\s*[a-z_-]+|#\s*ruff:\s*(noqa|isort)(:\s*[A-Za-z0-9_, ]+)?)\s*)+$'}

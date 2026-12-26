@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import comment_ban
+from blueprint import comment_ban, comment_directives
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
@@ -22,12 +22,11 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
     [
         "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",
         "import a  # noqa: PLC0415  # type: ignore[missing-import]\n",
-        "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\nw = b''.decode()  # lossy-ok: display\n",
+        "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\n",
         's = "# not a comment"\nd = """data"""\n',
         '@mcp.tool()\ndef search():\n    """Read by MCP."""\n    return 1\n',
         'server.tool(search, description="Search.")\n',
         '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
-        "def f():\n    pass  # a2effect: may-raise ValueError\n",
         '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
@@ -122,8 +121,8 @@ def test_the_message_says_what_to_do_and_the_owners_approval_is_the_exit(repo: R
 
 @given(st.lists(st.sampled_from(["# noqa: E501", "# type: ignore[x]", "# lossy-ok: display", " because", "  ", "#"])).map("".join))
 def test_cutting_the_prose_of_a_directive_is_final(comment: str) -> None:
-    kept = comment_ban.bare(comment)
-    assert kept is None or comment_ban.bare(kept) == kept
+    kept = comment_directives.bare(comment)
+    assert kept is None or comment_directives.bare(kept) == kept
 
 
 def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) -> None:
@@ -139,7 +138,7 @@ def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) ->
 
 def test_cutting_prose_keeps_every_directive_in_order() -> None:
     both = "# noqa: E501 long  # type: ignore[x] stubs  # noqa: B006"
-    assert comment_ban.bare(both) == "# noqa: E501  # type: ignore[x]  # noqa: B006"
+    assert comment_directives.bare(both) == "# noqa: E501  # type: ignore[x]  # noqa: B006"
 
 
 _DOCUMENTED = 'def docs():\n    """Read by the registering call."""\n    return 1\n'
@@ -205,3 +204,58 @@ def test_a_schema_type_docstring_is_refused_and_never_removed(repo: Repo, text: 
 )
 def test_a_docstring_cannot_come_back_by_assignment(repo: Repo, text: str) -> None:
     assert "py-no-doc-assign" in _rules(repo, "a.py", text)
+
+
+_MARKERS = (
+    '[[marker]]\nname = "lossy-ok:"\nvalues = ["display", "parse"]\n'
+    '[[marker]]\nname = "a2effect: may-raise"\nnames = true\n'
+    '[[marker]]\nname = "verbs: raw"\n'
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x = 1  # lossy-ok: display\n",
+        "x = 1  # noqa: E501  # lossy-ok: parse\n",
+        "def f():\n    pass  # a2effect: may-raise ValueError, httpx.TimeoutException\n",
+        "x = 1  # verbs: raw\n",
+    ],
+)
+def test_a_marker_stays_only_where_the_repo_declares_it(repo: Repo, text: str) -> None:
+    assert "py-no-comment" in _rules(repo, "a.py", text) or "py-directive-prose" in _rules(repo, "a.py", text)
+    repo.write(".config/blueprint.toml", _MARKERS)
+    assert _rules(repo, "a.py", text) == []
+
+
+@pytest.mark.parametrize(
+    ("comment", "kept"),
+    [
+        ("# lossy-ok: display because it is shown", "# lossy-ok: display"),
+        ("# a2effect: may-raise ValueError on a bad date", "# a2effect: may-raise ValueError"),
+        ("# verbs: raw the job spoke is not the agent MCP", "# verbs: raw"),
+    ],
+)
+def test_the_prose_behind_a_marker_is_cut_and_the_marker_kept(repo: Repo, comment: str, kept: str) -> None:
+    repo.write(".config/blueprint.toml", _MARKERS)
+    repo.write("a.py", f"x = 1  {comment}\n")
+    assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 0
+    assert (repo.root / "a.py").read_text() == f"x = 1  {kept}\n"
+
+
+@pytest.mark.parametrize("comment", ["# lossy-ok: because", "# why: this is here", "# a2effect: may-raise"])
+def test_a_marker_takes_only_its_declared_argument(repo: Repo, comment: str) -> None:
+    repo.write(".config/blueprint.toml", _MARKERS)
+    assert _rules(repo, "a.py", f"x = 1  {comment}\n") == ["py-no-comment"]
+
+
+@pytest.mark.parametrize(
+    "declared",
+    ['name = "any sentence at all: here"', 'name = "why"', 'name = "why:"\nvalues = ["a whole sentence"]'],
+)
+def test_a_marker_that_could_hold_prose_is_refused(repo: Repo, declared: str) -> None:
+    repo.write(".config/blueprint.toml", f"[[marker]]\n{declared}\n")
+    repo.write("a.py", "x = 1\n")
+    result = run_cli(["gate", "comments", "--repo", str(repo.root)])
+    assert result.returncode == 2
+    assert "[[marker]]" in result.stderr
