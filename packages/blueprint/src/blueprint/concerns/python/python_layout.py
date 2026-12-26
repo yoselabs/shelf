@@ -54,7 +54,7 @@ def _on_python(profile: Profile) -> bool:
     return bool({"python", "python-uv"} & set(profile.stacks))
 
 
-_on_python.__doc__ = "a python stack is detected"
+_ON_PYTHON = "a python stack is detected"
 
 
 def _project_packages(project: PurePosixPath, folders: set[PurePosixPath], packages: set[PurePosixPath]) -> set[PurePosixPath]:
@@ -78,6 +78,7 @@ def _linter_roots(ctx: Context, project: PurePosixPath, folders: set[PurePosixPa
     _ID,
     "every folder of a root package that holds Python has an `__init__.py`: import-linter and coverage skip a folder without one",
     applies=_on_python,
+    applies_when=_ON_PYTHON,
     layer="stack",
 )
 def package_folders(ctx: Context) -> Finding:

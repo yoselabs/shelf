@@ -13,8 +13,8 @@ class defined in the package, not inside a nested def), dataclass/NamedTuple/Typ
 other decorators, default values, behaviour. Sources come from `git archive <tag>` read in memory: nothing is checked out and no package
 code is imported. Stdlib only.
 
-`learning-cost [package ...]` prints a table, largest first: tokens to read the README plus every public signature plus each docstring's
-first line. Tokens are `ceil(words * 1.3)`, words split on whitespace. A metric to read, never a gate.
+`learning-cost [package ...]` prints a table, largest first: tokens to read the README plus every public signature, with the text a
+program reads off each. Tokens are `ceil(words * 1.3)`, words split on whitespace. A metric to read, never a gate.
 """
 
 from __future__ import annotations
@@ -360,7 +360,7 @@ def learning_cost(repo: Path, rev: str, packages: Sequence[str]) -> list[str]:
     width = max((len(r[0]) for r in rows), default=7)
     table = [f"{'package':<{width}}  {'tokens':>6}  {'readme':>6}  {'api':>6}  {'names':>5}"]
     table += [f"{n:<{width}}  {t:>6}  {r:>6}  {a:>6}  {c:>5}" for n, t, r, a, c in rows]
-    return [*table, f"tokens = ceil(words * 1.3) of README.md (readme) and public signatures plus docstring first lines (api), at {rev}"]
+    return [*table, f"tokens = ceil(words * 1.3) of README.md (readme) and public signatures with their published text (api), at {rev}"]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -371,9 +371,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     one.add_argument("package")
     one.add_argument("tag_a")
     one.add_argument("tag_b")
-    cost = commands.add_parser(
-        "learning-cost", help="tokens to learn each package: README plus public signatures plus docstring first lines"
-    )
+    cost = commands.add_parser("learning-cost", help="tokens to learn each package: the README plus its public signatures")
     cost.add_argument("packages", nargs="*", help="default: every package")
     cost.add_argument("--rev", default="HEAD", help="the revision to measure (default HEAD)")
     args = parser.parse_args(argv)

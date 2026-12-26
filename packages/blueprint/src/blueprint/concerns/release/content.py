@@ -72,10 +72,12 @@ def _declared(profile: Profile) -> bool:
     return bool(profile.releases)
 
 
-_declared.__doc__ = "the repo declares a [[release]]"
+_DECLARED = "the repo declares a [[release]]"
 
 
-@check("release.content", "an artifact the repo ships holds no dev tooling and nothing it denies", applies=_declared)
+@check(
+    "release.content", "an artifact the repo ships holds no dev tooling and nothing it denies", applies=_declared, applies_when=_DECLARED
+)
 def content(ctx: Context) -> Finding:
     findings = [_judge_release(ctx, config.ReleaseEntry(*entry)) for entry in ctx.profile.releases]
     return next((f for f in findings if f.verdict.is_bad), findings[0])

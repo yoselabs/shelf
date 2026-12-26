@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import json
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING
@@ -27,11 +26,8 @@ class Listed:
 
 
 def _turned_on_by(check: Check) -> str:
-    if check.applies.__name__ == "<lambda>":
-        fact = "always"
-    else:
-        doc = inspect.getdoc(check.applies)
-        fact = doc.splitlines()[0].rstrip(".") if doc else check.applies.__name__
+    name = check.applies.__name__
+    fact = check.applies_when.rstrip(".") or ("always" if name == "<lambda>" else name)
     return f"{fact} (audit only: run with --audit)" if check.audit_only else fact
 
 

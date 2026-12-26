@@ -1,0 +1,23 @@
+id: py-group-needs-description
+language: python
+severity: error
+message: "A group registered with `include` takes its text from `description=`, never from the class docstring."
+rule:
+  kind: call
+  all:
+    - has: {field: function, regex: '\.include$'}
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: {field: name, regex: "^group$"}
+            - not: {has: {field: value, kind: none}}
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              - has: {field: name, regex: "^description$"}
+              - not: {has: {field: value, kind: none}}

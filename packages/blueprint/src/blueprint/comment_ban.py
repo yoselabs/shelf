@@ -7,11 +7,11 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, config, floor
+from blueprint import approvals, config, floor, schema_types
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -30,7 +30,17 @@ _RENDERED = ".config/blueprint/"
 _BATCH = 400
 _TIMEOUT = 600.0
 _SILENCE = "ast-grep-ignore"
-_NOT_IN_TESTS = frozenset({"py-cli-needs-help", "py-tool-needs-description"})
+_REGISTERING = frozenset(
+    {"py-cli-needs-help", "py-tool-needs-description", "py-group-needs-description", "py-commands-need-docs", "py-applies-needs-text"}
+)
+_DOCSTRING_RULES = frozenset({"py-no-docstring", "py-no-docstring-sole"})
+_SCHEMA = (
+    "py-schema-docstring",
+    (
+        "an Enum, dataclass or TypedDict docstring is published in a schema that has the type: where one does, move the text to "
+        "`Field(description=)` on each field of this type, then delete the docstring by hand. `--fix` never removes it."
+    ),
+)
 _SHOWN = 40
 _DIRECTIVES = tuple(
     re.compile(pattern)
@@ -185,7 +195,7 @@ def _sgconfig(targets: dict[str, str]) -> str:
 
 
 def _rule_applies(found: _Match) -> bool:
-    return found.get("ruleId", "") not in _NOT_IN_TESTS or "tests" not in PurePosixPath(found["file"]).parts
+    return found.get("ruleId", "") not in _REGISTERING or "tests" not in PurePosixPath(found["file"]).parts
 
 
 def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
@@ -224,6 +234,24 @@ def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
     return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()
 
 
+def _published(repo: Path, targets: dict[str, str], hits: list[Hit]) -> list[Hit]:
+    languages = {targets[h.path] for h in hits if h.rule in _DOCSTRING_RULES}
+    if not languages:
+        return hits
+    sources = {rel: (repo / rel).read_bytes() for rel, language in targets.items() if language in languages}
+    kept, refused = schema_types.docstrings_of(sources)
+    out: list[Hit] = []
+    for hit in hits:
+        place = (hit.path, hit.line)
+        if hit.rule not in _DOCSTRING_RULES:
+            out.append(hit)
+        elif place in refused:
+            out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
+        elif place not in kept:
+            out.append(hit)
+    return out
+
+
 def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
     hits: list[Hit] = []
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
@@ -238,6 +266,7 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
                 if _rule_applies(one) and not _read_by_the_launcher(repo, one)
             )
         hits.extend(_silenced(repo, configured, targets))
+    hits = _published(repo, targets, hits)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 
 
@@ -269,12 +298,18 @@ def _cut(data: bytes, hit: Hit) -> bytes:
     return data[:start] + new + data[end:]
 
 
+def held(hits: list[Hit]) -> bool:
+    return any(h.rule in _REGISTERING for h in hits)
+
+
 def fix(repo: Path, targets: dict[str, str]) -> list[str]:
     touched: set[str] = set()
     for _ in range(3):
         removable: dict[str, list[Hit]] = {}
-        for hit in scan(repo, targets):
-            if hit.replacement is not None:
+        hits = scan(repo, targets)
+        kept = _DOCSTRING_RULES if held(hits) else frozenset[str]()
+        for hit in hits:
+            if hit.replacement is not None and hit.rule not in kept:
                 removable.setdefault(hit.path, []).append(hit)
         if not removable:
             break
@@ -311,6 +346,8 @@ def command(repo: Path, *, fix_them: bool) -> int:
         try:
             for rel in fix(repo, code(repo)):
                 sys.stdout.write(f"fixed {rel}\n")
+            if held(scan(repo, code(repo))):
+                sys.stdout.write("no docstring was removed: a call below reads one. Give each such call its text, then run --fix again\n")
         except ValueError as exc:
             sys.stderr.write(f"comments: {exc}\n")
             return 2

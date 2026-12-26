@@ -38,7 +38,7 @@ def _uv_stack(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-_uv_stack.__doc__ = "the python-uv stack is detected"
+_UV_STACK = "the python-uv stack is detected"
 
 
 def _toml(ctx: Context, name: str) -> dict[str, object]:
@@ -70,6 +70,7 @@ def _pyrefly(ctx: Context) -> dict[str, object] | None:
     "stack.python-uv.pyrefly-errors",
     "the type checker raises the error kinds that replace a test to `error`: a forgotten await, an Any returned, an unused suppression",
     applies=_uv_stack,
+    applies_when=_UV_STACK,
     layer="stack",
 )
 def pyrefly_errors(ctx: Context) -> Finding:
@@ -92,6 +93,7 @@ def pyrefly_errors(ctx: Context) -> Finding:
     "stack.python-uv.ruff-rules-kept",
     "the ruff rules that replace a test of a known Python trap stay selected: " + ", ".join(RUFF_CODES),
     applies=_uv_stack,
+    applies_when=_UV_STACK,
     layer="stack",
 )
 def ruff_rules_kept(ctx: Context) -> Finding:
@@ -122,6 +124,7 @@ def _forbids(contract: dict[str, object], core: str) -> list[str]:
     "stack.python-uv.pure-core-imports",
     "a declared pure core imports no ambient module (clock, environment, sockets, randomness): an import-linter forbidden contract says so",
     applies=_uv_stack,
+    applies_when=_UV_STACK,
     layer="stack",
 )
 def pure_core_imports(ctx: Context) -> Finding:
@@ -154,6 +157,7 @@ def pure_core_imports(ctx: Context) -> Finding:
     "stack.python-uv.platform-typecheck",
     "a repo that claims more than one OS type-checks each: mypy --platform <os>, because pyrefly does not apply typeshed's platform gating",
     applies=_uv_stack,
+    applies_when=_UV_STACK,
     layer="stack",
 )
 def platform_typecheck(ctx: Context) -> Finding:
@@ -193,6 +197,7 @@ def _service_folders(ctx: Context) -> list[str]:
     "stack.python-uv.acyclic-siblings",
     "import cycles between sibling folders are refused: an import-linter `acyclic_siblings` contract names each service package",
     applies=_uv_stack,
+    applies_when=_UV_STACK,
     layer="stack",
 )
 def acyclic_siblings(ctx: Context) -> Finding:

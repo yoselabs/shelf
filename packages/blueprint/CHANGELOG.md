@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Gate-breaking on upgrade: `gate comments --fix` no longer drops text a program reads.** A call that reads a docstring is refused and, while one is, `--fix` removes no docstring: `include(..., group=)` needs `description=`, `Cli`/`cli`/`build_cli(commands=)` needs `command_docs=` (verbs >= 0.8), `check(applies=)` needs `applies_when=`. An Enum, dataclass or TypedDict docstring is `py-schema-docstring`: never removed by `--fix`. A subclass of a pydantic model keeps its docstring. New rule `py-no-doc-assign` bans `__doc__ =`. Plugin checks: blueprint reads `applies_when=`, no longer the predicate's docstring.
+
 - **Fix: asking a tool its version installs nothing.** An audit or `apply` probe through a mise shim over an uninstalled pin downloaded it and rewrote every shim. Probes now run with mise's auto-install off, `apply` asks in the repo being pinned, and pins biome as `github:biomejs/biome`.
 
 - **Code is:** `.py .pyi .pyw .sh .bash .bats .ksh .js .mjs .cjs .jsx .ts .tsx .mts .cts .zsh`, or a shebang with no ending or the executable bit. zsh and unknown interpreters fail `gate.code-owned`: no linter reads them.

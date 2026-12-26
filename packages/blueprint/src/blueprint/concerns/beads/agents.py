@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from blueprint.model import FixedBy, check, failing, not_set_up, passing, uses_beads
+from blueprint.model import USES_BEADS, FixedBy, check, failing, not_set_up, passing, uses_beads
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -30,6 +30,7 @@ def _settings(ctx: Context) -> dict[str, object] | None:
     "agents.bd-metrics-off",
     f"every agent session runs bd with metrics off ({_METRICS_ENV}=1 in .claude/settings.json)",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     layer="agent",
 )
 def bd_metrics_off(ctx: Context) -> Finding:
@@ -46,6 +47,7 @@ def bd_metrics_off(ctx: Context) -> Finding:
     "agents.session-hooks",
     "Claude Code session hooks: SessionStart primes the backlog, Stop flags open work",
     applies=uses_beads,
+    applies_when=USES_BEADS,
     layer="agent",
 )
 def session_hooks(ctx: Context) -> Finding:

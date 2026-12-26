@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import hook_config
 from blueprint.concerns.git_hooks.hooks import hooks_in
-from blueprint.model import check, failing, not_applicable, passing, uses_beads
+from blueprint.model import USES_BEADS, check, failing, not_applicable, passing, uses_beads
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -22,6 +22,7 @@ _SYNC_FIX = (
     "hooks.beads-sync",
     "a beads repo syncs through `bd sync`: at pre-push (fatal) and on post-merge and post-checkout (pull)",
     applies=uses_beads,
+    applies_when=USES_BEADS,
 )
 def beads_sync(ctx: Context) -> Finding:
     config = hook_config.read(ctx)

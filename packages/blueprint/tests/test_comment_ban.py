@@ -140,3 +140,68 @@ def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) ->
 def test_cutting_prose_keeps_every_directive_in_order() -> None:
     both = "# noqa: E501 long  # type: ignore[x] stubs  # noqa: B006"
     assert comment_ban.bare(both) == "# noqa: E501  # type: ignore[x]  # noqa: B006"
+
+
+_DOCUMENTED = 'def docs():\n    """Read by the registering call."""\n    return 1\n'
+
+
+@pytest.mark.parametrize(
+    ("registers", "rule"),
+    [
+        ('app.include(Cls, group="g")\n', "py-group-needs-description"),
+        ('cli = app.build_cli(commands={"docs": docs})\n', "py-commands-need-docs"),
+        ('cli = Cli(verbs, commands={"docs": docs})\n', "py-commands-need-docs"),
+        ('check("a.b", "s", applies=docs)\n', "py-applies-needs-text"),
+    ],
+)
+def test_a_call_that_reads_a_docstring_stops_the_fix(repo: Repo, registers: str, rule: str) -> None:
+    repo.write("cli.py", registers)
+    repo.write("docs.py", f"# why\n{_DOCUMENTED}")
+    result = run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert f"cli.py:1: {rule}" in result.stdout
+    assert "no docstring was removed" in result.stdout
+    assert (repo.root / "docs.py").read_text() == _DOCUMENTED
+
+
+@pytest.mark.parametrize(
+    "registers",
+    [
+        'app.include(Cls, group="g", description="Group.")\n',
+        "app.include(Cls, group=None)\n",
+        "app.include_router(router)\n",
+        'cli = app.build_cli(commands={"docs": docs}, command_docs={"docs": "Docs."})\n',
+        'check("a.b", "s", applies=docs, applies_when="always here")\n',
+    ],
+)
+def test_a_call_with_its_text_is_clean(repo: Repo, registers: str) -> None:
+    assert _rules(repo, "a.py", registers) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '@dataclass\nclass A:\n    """Schema text."""\n\n    x: int\n',
+        '@dataclasses.dataclass(frozen=True)\nclass A:\n    """Schema text."""\n\n    x: int\n',
+        'class A(enum.StrEnum):\n    """Schema text."""\n\n    B = "b"\n',
+        'class A(Enum):\n    """Schema text."""\n',
+        '@typing.dataclass_transform()\ndef record(cls):\n    return cls\n\n\n@record\nclass A:\n    """Schema text."""\n\n    x: int\n',
+        'class A(TypedDict, total=False):\n    """Schema text."""\n\n    x: int\n',
+        'class A(TypedDict):\n    x: int\n\n\nclass B(A):\n    """Schema text."""\n\n    y: int\n',
+    ],
+)
+def test_a_schema_type_docstring_is_refused_and_never_removed(repo: Repo, text: str) -> None:
+    repo.write("a.py", text)
+    result = run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "py-schema-docstring" in result.stdout
+    assert "Field(description=" in result.stdout
+    assert (repo.root / "a.py").read_text() == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['run.__doc__ = "text"\n', 'setattr(run, "__doc__", "text")\n', 'run.__doc__: str = "text"\n', 'a.__doc__ = b.__doc__ = "t"\n'],
+)
+def test_a_docstring_cannot_come_back_by_assignment(repo: Repo, text: str) -> None:
+    assert "py-no-doc-assign" in _rules(repo, "a.py", text)

@@ -23,6 +23,7 @@ class Check:
     layer: str = "generic"
     fix: Callable[[Context], Fix | None] | str | None = None
     fix_rows: tuple[str, ...] = ()
+    applies_when: str = ""
 
 
 SEALED = frozenset({"layout.exceptions-confirmed", "stack.inline-escapes", "stack.comments-banned"})
@@ -45,6 +46,7 @@ def check(
     version: int = 1,
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
+    applies_when: str = "",
     layer: str = "generic",
     fix: Callable[[Context], Fix | None] | str | None = None,
 ) -> Callable[[Callable[[Context], Finding]], Callable[[Context], Finding]]:
@@ -60,6 +62,7 @@ def check(
                 version=version,
                 audit_only=audit_only,
                 applies=applies,
+                applies_when=applies_when,
                 layer=layer,
                 fix=fix,
             )
@@ -76,6 +79,7 @@ def check_each(
     version: int = 1,
     audit_only: bool = False,
     applies: Callable[[Profile], bool] = lambda _profile: True,
+    applies_when: str = "",
     layer: str = "generic",
     fix: Callable[[Context], Fix | None] | str | None = None,
     fix_rows: tuple[str, ...] = (),
@@ -91,6 +95,7 @@ def check_each(
                 version=version,
                 audit_only=audit_only,
                 applies=applies,
+                applies_when=applies_when,
                 layer=layer,
                 fix=fix,
                 fix_rows=fix_rows,

@@ -306,6 +306,7 @@ class App:
         aliases: Mapping[str, tuple[str | None, str]] | None = None,
         shortcuts: Mapping[str, tuple[str, str]] | None = None,
         commands: Mapping[str, Callable[..., object]] | None = None,
+        command_docs: Mapping[str, str] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
     ) -> Cli:
@@ -318,6 +319,7 @@ class App:
             aliases=aliases,
             shortcuts=shortcuts,
             commands=commands,
+            command_docs=command_docs,
             hooks=hooks,
             lenient=lenient,
         )
@@ -331,6 +333,7 @@ class App:
         aliases: Mapping[str, tuple[str | None, str]] | None = None,
         shortcuts: Mapping[str, tuple[str, str]] | None = None,
         commands: Mapping[str, Callable[..., object]] | None = None,
+        command_docs: Mapping[str, str] | None = None,
         hooks: CliHooks | None = None,
         lenient: Lenient | None = None,
     ) -> Cli:
@@ -342,6 +345,7 @@ class App:
             shared=shared,
             descriptions=self._group_docs,
             commands=commands,
+            command_docs=command_docs,
             hooks=hooks,
             lenient=lenient,
             names=names,

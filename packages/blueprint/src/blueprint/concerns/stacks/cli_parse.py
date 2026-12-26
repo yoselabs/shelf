@@ -21,7 +21,7 @@ def _uses_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
-_uses_python_uv.__doc__ = "The python-uv stack is detected."
+_USES_PYTHON_UV = "The python-uv stack is detected"
 
 
 def _is_main_guard(node: ast.stmt) -> bool:
@@ -106,6 +106,6 @@ def _help_tested(ctx: Context) -> Finding:
     return passing(f"{len(scripts)} console script(s) and {len(direct)} directly run script(s), each run with --help by a test{note}")
 
 
-@check_each(_HELP_ID, _HELP_STATEMENT, applies=_uses_python_uv, layer="stack")
+@check_each(_HELP_ID, _HELP_STATEMENT, applies=_uses_python_uv, applies_when=_USES_PYTHON_UV, layer="stack")
 def cli_parse(ctx: Context) -> list[Sub]:
     return [Sub("stack/python-uv", _HELP_ID, _HELP_STATEMENT, _help_tested(ctx))]

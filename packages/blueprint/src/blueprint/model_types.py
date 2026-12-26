@@ -136,7 +136,7 @@ def uses_beads(profile: Profile) -> bool:
     return profile.tracker == "beads"
 
 
-uses_beads.__doc__ = "Whether the repo tracks its work in beads (an `applies` predicate)."
+USES_BEADS = "Whether the repo tracks its work in beads (an `applies` predicate)"
 
 
 _GIT_LOCATION = frozenset(
