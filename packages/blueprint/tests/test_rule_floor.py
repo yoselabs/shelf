@@ -963,3 +963,21 @@ def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_gener
     assert (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8") == (
         '{\n  // keep\n  "files": { "includes": ["src/**", "!src/gen"] }\n}\n'
     )
+
+
+def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write("src/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
+    repo.write("src/fixtures/a.js", "export const a   =   1 == 2\n")
+    repo.write("src/kept.json", '{"a":1,\n\n\n     "b":2}\n')
+    done = subprocess.run(
+        [_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
+        cwd=repo.root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = {(d["category"], str(d["location"]["path"])) for d in json.loads(done.stdout)["diagnostics"]}
+    assert not {path for category, path in found if category in {"format", "assist/source/organizeImports"} and "fixtures" in path}
+    assert ("format", "src/kept.json") in found
+    assert ("lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found
