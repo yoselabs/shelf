@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -11,7 +10,6 @@ if TYPE_CHECKING:
     from _pytest.config import Config
     from _pytest.config.argparsing import Parser
 
-PREFIX = "gate-runner-collected:"
 LANES = ("serial", "quarantine")
 
 
@@ -25,11 +23,16 @@ def pytest_addoption(parser: Parser) -> None:
     parser.addoption("--gate-runner-lane", choices=("parallel", *LANES), default=None, help="run only this lane's tests")
     parser.addoption("--gate-runner-durations", default=None, metavar="PATH", help="write each test's seconds to this JSON file")
     parser.addoption("--gate-runner-outcomes", default=None, metavar="PATH", help="write which test files did not pass to this JSON file")
-    parser.addoption("--gate-runner-report", action="store_true", default=False, help="print the selected count and the lanes in use")
+    parser.addoption(
+        "--gate-runner-lanes", default=None, metavar="PATH", help="write the special lanes the collected tests use to this file"
+    )
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
+    if path := config.getoption("--gate-runner-lanes"):
+        seen = [name for name in LANES if any(lane_of(item) == name for item in items)]
+        Path(path).write_text(json.dumps(seen), encoding="utf-8")
     lane = config.getoption("--gate-runner-lane")
     if lane:
         kept = [item for item in items if lane_of(item) == lane]
@@ -37,9 +40,6 @@ def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> N
         if dropped:
             config.hook.pytest_deselected(items=dropped)
         items[:] = kept
-    if config.getoption("--gate-runner-report"):
-        seen = [name for name in LANES if any(lane_of(item) == name for item in items)]
-        sys.stdout.write(f"{PREFIX} {len(items)} {' '.join(seen)}\n")
 
 
 class Durations:
@@ -93,7 +93,7 @@ class Outcomes:
         self.selected.update(item.nodeid for item in session.items)
         bad = self.failed | (self.selected - self.finished)
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
-        self.path.write_text(json.dumps({"clean": self.clean, "bad": files}), encoding="utf-8")
+        self.path.write_text(json.dumps({"clean": self.clean, "bad": files, "selected": len(self.selected)}), encoding="utf-8")
 
 
 def pytest_configure(config: Config) -> None:

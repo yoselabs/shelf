@@ -250,3 +250,47 @@ def test_a_file_that_cannot_be_imported_keeps_its_suite_unnamed(tmp_path: Path, 
 @pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
 def test_a_worker_that_dies_does_not_name_its_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "b" not in _passed(tmp_path, monkeypatch, {"a": PASSES, "b": CRASH}, "--workers", "2")
+
+
+SESSIONS = """\
+import pathlib
+
+def pytest_sessionstart(session):
+    if not hasattr(session.config, "workerinput"):
+        with (pathlib.Path(__file__).parent / "sessions").open("a") as log:
+            log.write("x")
+"""
+UNREPORTED = """
+def pytest_unconfigure(config):
+    if path := config.getoption("--gate-runner-lanes"):
+        pathlib.Path(path).unlink(missing_ok=True)
+"""
+
+
+@pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins")
+def test_a_selection_with_no_special_lane_is_collected_once(project: Callable[..., Path]) -> None:
+    root = project(a="def test_a():\n    assert True\n")
+    (root / "conftest.py").write_text(SESSIONS)
+    outcome = _run(root)
+    assert outcome.ok
+    assert outcome.tests == 1
+    assert (root / "sessions").read_text() == "x"
+
+
+@pytest.mark.slow(budget=90, reason="starts three real pytest stages with the installed sandbox plugins")
+def test_lanes_nobody_reported_are_all_run(project: Callable[..., Path]) -> None:
+    root = project(a="def test_a():\n    assert True\n")
+    (root / "conftest.py").write_text(SESSIONS + UNREPORTED)
+    outcome = _run(root)
+    assert outcome.ok
+    assert [s.name for s in outcome.stages] == ["parallel", "serial", "quarantine"]
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest workers with the installed sandbox plugins")
+def test_workers_left_to_the_box_are_sized_from_the_test_functions_without_collecting(project: Callable[..., Path]) -> None:
+    root = project(a="".join(f"def test_{n}():\n    pass\n" for n in range(400)))
+    (root / "conftest.py").write_text(SESSIONS)
+    said: list[str] = []
+    assert _run(root, workers=None, on_output=said.append).ok
+    assert any("for 400 tests" in line for line in said)
+    assert (root / "sessions").read_text() == "x"
