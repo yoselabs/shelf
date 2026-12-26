@@ -68,6 +68,8 @@ def _ruff_chain(judge: Judge, path: str) -> None:
     table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
     extend = None if table is None else table.get("extend")
     if table is None or not isinstance(extend, str):
+        if table is not None and "extend" not in table:
+            judge.unreached.append((floor_ruff.NAME, path))
         judge.found.append(
             f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
         )
@@ -96,6 +98,8 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
         extends = table.get("extends")
         target = posixpath.normpath(posixpath.join(posixpath.dirname(path), extends)) if isinstance(extends, str) else ""
         if target != base:
+            if "extends" not in table:
+                judge.unreached.append((floor_pyrefly.NAME, path))
             judge.found.append(
                 f"{path}: {floor_pyrefly.NAME} does not reach the floor: "
                 f'[tool.{floor_pyrefly.NAME}] `extends = ".config/blueprint/{PYREFLY_BASE}"`'
@@ -104,34 +108,42 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
         judge.settings(path, floor_pyrefly.NAME, table, floor_pyrefly.weakens)
 
 
+def judged(repo: Path, today: date) -> Judge:
+    judge = Judge(repo, today)
+    _python(judge, today)
+    javascript.judge_into(judge, today)
+    return judge
+
+
 def problems(repo: Path, today: date) -> list[str]:
-    return [*_python_problems(repo, today), *javascript.problems(repo, today)]
+    return judged(repo, today).found
 
 
-def _python_problems(repo: Path, today: date) -> list[str]:
+def _python(judge: Judge, today: date) -> None:
+    repo = judge.repo
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
         message = "git cannot list the files of this repository"
         raise ValueError(message)
     if not files:
-        return []
+        return
     skipped = fixtures(repo, today)
     files = [f for f in files if not under(f, skipped)]
     listed = [p for p in paths(repo) if not under(p, skipped)]
-    judge = Judge(repo, today)
     configs = _ruff_configs(repo, listed)
     for path in configs:
         _ruff_chain(judge, path)
+    manifest = config.manifest(repo).relative_to(repo).as_posix()
     if loose := _uncovered(files, configs):
+        if (repo / manifest).is_file() and any(under(f, (posixpath.dirname(manifest),)) or "/" not in manifest for f in loose):
+            judge.unreached.append((floor_ruff.NAME, manifest))
         more = f" and {len(loose) - _SHOWN} more" if len(loose) > _SHOWN else ""
         judge.found.append(
             f"no {floor_ruff.NAME} config above {', '.join(loose[:_SHOWN])}{more}, so "
             f"{floor_ruff.NAME} reads them under its defaults: add a root {ruff.PLAIN} that "
             f"extends the floor"
         )
-    manifest = config.manifest(repo).relative_to(repo).as_posix()
     _pyrefly_configs(judge, listed, manifest)
     for path in (p for p in listed if posixpath.basename(p) == floor_pyrefly.MANIFEST):
         if "shelf-preset" in toml_table(toml_file(repo, path) or {}, "tool"):
             judge.found.append(f"{path}: delete [tool.shelf-preset]: the rule floor replaced it, and adding a rule needs no declaration")
-    return judge.found

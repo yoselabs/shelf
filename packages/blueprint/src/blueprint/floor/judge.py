@@ -61,6 +61,7 @@ class Judge:
         self.granted = approvals.granted(repo, today)
         self.found: list[str] = []
         self.seen: set[str] = set()
+        self.unreached: list[tuple[str, str]] = []
 
     def refuse(self, file: str, key: str, why: str) -> None:
         if (f"floor:{key}", file) not in self.granted:

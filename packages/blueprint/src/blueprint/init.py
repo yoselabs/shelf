@@ -26,8 +26,10 @@ from blueprint import (
     values,
     versions,
 )
+from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
+from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
@@ -55,6 +57,7 @@ RECIPE_TARGETS = {
 }
 _PYTHON = {"python-uv", "python"}
 _TOOL_TIMEOUT = 300
+_EXTENDS = "the rule floor's extends lines in the linter and type checker configs"
 
 
 def _profiled(stack: str) -> bool:
@@ -247,6 +250,8 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
+    if adopt.pending(repo, local_today()):
+        steps.append(_EXTENDS)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):
@@ -277,6 +282,8 @@ def _apply(
         written.append(f"pyproject.toml ({', '.join(names)})")
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
+    if _EXTENDS in steps:
+        written += adopt.write(repo, local_today())
     if any(s.startswith("the stack's recipe") for s in steps):
         written += _write_recipes(repo, _kinds(detect(repo, load_state(repo))))
     if any(s.startswith("the .npmrc") for s in steps):
@@ -301,6 +308,8 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
             targets.append(agents_block.FILE)
     if planned_preset[1]:
         targets.append("pyproject.toml")
+    if _EXTENDS in steps:
+        targets += [path for _, path in adopt.pending(repo, local_today()) if (repo / path).is_file()]
     if any(s.startswith("the stack's recipe") for s in steps):
         targets += [dst for _, dst in _recipes_missing(repo, _kinds(detect(repo, load_state(repo))))]
     if any(s.startswith("the .npmrc") for s in steps):
