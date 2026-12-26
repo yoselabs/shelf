@@ -1,13 +1,13 @@
 [project]
 name = "sqlite-journal"
-version = "0.1.0"
+version = "0.2.0"
 description = "A SQLite adapter for any-pipeline's Journal: finished stages appended in one immediate transaction that first runs the writer's guard (a stale fence writes nothing), read back oldest first per run."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "any-pipeline>=0.5,<1",
+    "any-pipeline>=0.6,<1",
     "sqlite-sidecar>=0.4,<1",
 ]
 

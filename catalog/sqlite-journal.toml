@@ -2,7 +2,7 @@
 name = "sqlite-journal"
 kind = "any-lib"
 tier = "T1"
-release = "sqlite-journal-v0.1.0"
+release = "sqlite-journal-v0.2.0"
 capability = "Stop losing a workflow run's finished stages when the process dies — any-pipeline's Journal in a SQLite file, each stage one row written in the same transaction that first checks the writer's fence, so a killed run resumes from its rows and a stale writer writes nothing."
 implementation = "ours"
 status = "candidate"
