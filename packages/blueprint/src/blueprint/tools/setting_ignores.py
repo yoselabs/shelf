@@ -3,6 +3,7 @@ from __future__ import annotations
 import configparser
 import posixpath
 import tomllib
+from itertools import starmap
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, as_tables, toml_table
@@ -11,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 PREFIX = "setting:"
+RUFF_PER_FILE = "ruff.per-file-ignores"
+PYREFLY_ERRORS = "pyrefly.errors"
 _PYPROJECT = "pyproject.toml"
 _SETUP = "setup.cfg"
 _GITLEAKS_IGNORE = ".gitleaksignore"
@@ -62,12 +65,31 @@ def _deptry(table: dict[str, object]) -> Iterator[Found]:
         yield from ((f"deptry.per-rule-ignores.{code}", word) for word in _setting_words(names, "|"))
 
 
+def _per_file(table: dict[str, object]) -> Iterator[Found]:
+    for key in ("per-file-ignores", "extend-per-file-ignores"):
+        for pattern, codes in toml_table(_dashed(table).get(key)).items():
+            yield from ((RUFF_PER_FILE, f"{pattern}:{code}") for code in map(str, as_list(codes)))
+
+
+def _ruff(table: dict[str, object]) -> Iterator[Found]:
+    yield from _per_file(table)
+    yield from _per_file(toml_table(table, "lint"))
+
+
+def _pyrefly_switches(table: dict[str, object]) -> Iterator[Found]:
+    for kind, value in toml_table(table, "errors").items():
+        if value not in {"error", True}:
+            yield PYREFLY_ERRORS, f"{kind}:{value}"
+
+
 def _project_ignores(data: dict[str, object]) -> Iterator[Found]:
     tool = toml_table(data, "tool")
     yield from _codespell(toml_table(tool, "codespell"))
     yield from _coverage(lambda section: toml_table(tool, "coverage", section))
     yield from _contracts(as_tables(toml_table(tool, "importlinter").get("contracts")))
     yield from _deptry(toml_table(tool, "deptry"))
+    yield from _ruff(toml_table(tool, "ruff"))
+    yield from _pyrefly_switches(toml_table(tool, "pyrefly"))
 
 
 def _ini_ignores(text: str) -> Iterator[Found]:
@@ -119,6 +141,9 @@ def _parsed_toml(read: Callable[[dict[str, object]], Iterator[Found]]) -> Callab
 
 _READERS: dict[str, Callable[[str], Iterator[Found]]] = {
     _PYPROJECT: _parsed_toml(_project_ignores),
+    "ruff.toml": _parsed_toml(_ruff),
+    ".ruff.toml": _parsed_toml(_ruff),
+    "pyrefly.toml": _parsed_toml(_pyrefly_switches),
     ".codespellrc": _ini_ignores,
     ".coveragerc": _ini_ignores,
     ".importlinter": _ini_ignores,
@@ -139,8 +164,17 @@ def _encoded(value: str) -> str:
     return value
 
 
+def rule(key: str, value: str) -> str:
+    return f"{PREFIX}{key}={_encoded(value)}"
+
+
+def parted(found: str) -> tuple[str, str]:
+    key, _, value = found.removeprefix(PREFIX).partition("=")
+    return key, value
+
+
 def rules(path: str, text: str) -> list[str]:
     reader = _READERS.get(posixpath.basename(path))
     if reader is None:
         return []
-    return [f"{PREFIX}{key}={_encoded(value)}" for key, value in reader(text)]
+    return list(starmap(rule, reader(text)))

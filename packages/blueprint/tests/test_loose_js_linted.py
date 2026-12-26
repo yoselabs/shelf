@@ -110,3 +110,12 @@ def test_a_nested_biome_config_is_kept_out_of_the_loose_run(repo: Repo, monkeypa
     monkeypatch.setenv("PATH", repo.env["PATH"])
     assert gate_js.js_lint(repo.root, whole=True) == 0
     assert "!!**/biome.jsonc" in json.loads(out.read_text())["files"]["includes"]
+
+
+def test_loose_typescript_sees_the_types_installed_above_it(repo: Repo, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    repo.write("tools/z.ts", "export {};\n")
+    repo.write("tools/node_modules/@types/node/index.d.ts", "")
+    seen = _fake_tools(repo, monkeypatch, tmp_path, "")
+    assert gate_js.js_lint(repo.root, whole=True) == 0
+    roots = json.loads(seen.read_text())["compilerOptions"]["typeRoots"]
+    assert roots == [str(repo.root.resolve() / "tools/node_modules/@types")]

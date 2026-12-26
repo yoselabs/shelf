@@ -5,11 +5,11 @@ import subprocess
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, listing
+from blueprint import approvals, listing, setting_record
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
 from blueprint.profile import load_state
-from blueprint.tools import floor_ruff
+from blueprint.tools import floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -61,8 +61,12 @@ class Judge:
         self.granted = approvals.granted(repo, today)
         self.found: list[str] = []
         self.seen: set[str] = set()
-        self.reached = True
+        self.chains: dict[str, bool] = {}
+        self.held = setting_record.held(repo)
         self.unreached: list[tuple[str, str]] = []
+
+    def frozen(self, key: str, value: str, file: str) -> bool:
+        return (setting_ignores.rule(key, value), file) in self.held
 
     def refuse(self, file: str, key: str, why: str) -> None:
         if (f"floor:{key}", file) not in self.granted:
@@ -73,7 +77,8 @@ class Judge:
         for pattern, codes in toml_table(value).items():
             target = one_file(self.repo, folder, pattern)
             for code in map(str, as_list(codes)):
-                self.ignored(file, key, code, pattern, target)
+                if not self.frozen(setting_ignores.RUFF_PER_FILE, f"{pattern}:{code}", file):
+                    self.ignored(file, key, code, pattern, target)
 
     def ignored(self, file: str, key: str, code: str, pattern: str, target: str | None) -> None:
         if target is None or (f"ignore:{code}", target) not in self.granted:
@@ -86,6 +91,8 @@ class Judge:
         for key, value in _flat(settings):
             if key.endswith("per-file-ignores") and tool == floor_ruff.NAME:
                 self.per_file_ignores(file, f"{tool}.{key}", value)
+            elif key.startswith("errors.") and self.frozen(setting_ignores.PYREFLY_ERRORS, f"{key[7:]}:{value}", file):
+                continue
             elif why := weakens(key, value):
                 self.refuse(file, f"{tool}.{key}", why)
 

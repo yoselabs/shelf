@@ -402,3 +402,49 @@ def test_the_rule_floor_already_refuses_the_linter_and_type_ignores(repo: Repo, 
     repo.write("a.py", "")
     repo.write("sub/b.py", "")
     assert said in "\n".join(floor.problems(repo.root, _TODAY))
+
+
+_RUFF_HEAD = '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
+_PYREFLY_HEAD = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n'
+
+
+@pytest.mark.parametrize(
+    ("old", "more", "key"),
+    [
+        (
+            '[tool.ruff.lint.per-file-ignores]\n"src/**/*.py" = ["T201"]\n',
+            '[tool.ruff.lint.per-file-ignores]\n"src/**/*.py" = ["T201", "S101"]\n',
+            "per-file-ignores",
+        ),
+        (
+            "[tool.pyrefly.errors]\nbad-return = false\n",
+            "[tool.pyrefly.errors]\nbad-return = false\nbad-assignment = false\n",
+            "bad-",
+        ),
+    ],
+)
+def test_linter_and_type_ignores_the_base_holds_are_frozen_and_pass_the_floor(repo: Repo, old: str, more: str, key: str) -> None:
+    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    _based(repo, {"pyproject.toml": head + old, "src/a.py": ""})
+    assert key in "\n".join(floor.problems(repo.root, _TODAY))
+    code, said = _judge_settings(repo, lock_it=True)
+    assert code == 0, said
+    assert floor.problems(repo.root, _TODAY) == []
+    repo.write("pyproject.toml", head + more)
+    assert key in "\n".join(floor.problems(repo.root, _TODAY))
+    assert _judge_settings(repo, lock_it=True)[0] == 1
+
+
+def test_an_ignore_the_floor_already_holds_an_approval_for_needs_no_second_one(repo: Repo) -> None:
+    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    _based(repo, {"src/a.py": "", "pyproject.toml": head})
+    repo.write("pyproject.toml", head + '[tool.ruff.lint.extend-per-file-ignores]\n"src/a.py" = ["ANN"]\n')
+    repo.write(".config/blueprint.toml", _approval("ignore:ANN", "src/a.py", 1))
+    code, said = _judge_settings(repo)
+    assert code == 0, said
+
+
+def test_a_ruff_chain_that_loops_does_not_reach_the_floor(repo: Repo) -> None:
+    repo.write("ruff.toml", 'extend = "other.toml"\n')
+    repo.write("other.toml", 'extend = "ruff.toml"\n')
+    assert not floor.reaches(repo.root, "ruff.toml", _TODAY)

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, constructs, escape_scan, ratchet, setting_scan
+from blueprint import approvals, constructs, escape_scan, ratchet, setting_record, setting_scan
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 RECORD = ".config/escapes.json"
 CONSTRUCTS = constructs.RECORD
 LOCK_COMMAND = "blueprint gate escapes --lock"
-SETTINGS_RECORD = ".config/setting-ignores.json"
+SETTINGS_RECORD = setting_record.PATH
 _UNBOUNDED = sys.maxsize
 _ADOPTED = sys.maxsize - 1
 _MORE = 8

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Gate-breaking on upgrade: an ignore written in a tool's own settings needs a record.** `stack.inline-escapes` now also counts codespell `skip` and ignore words, coverage `omit` and excluded lines, import-linter `ignore_imports`, shellcheckrc `disable`, gitleaks allowlists and `.gitleaksignore`, and deptry `ignore`/`exclude`. Existing ones are frozen once with `blueprint gate escapes --lock` (commit `.config/setting-ignores.json`; it only shrinks); a new one needs an owner `[[approval]]` (`rule = "setting:<tool>.<key>=<value>"`, `count`).
+- **Gate-breaking on upgrade: an ignore written in a tool's own settings needs a record.** `stack.inline-escapes` now also counts codespell `skip` and ignore words, coverage `omit` and excluded lines, import-linter `ignore_imports`, shellcheckrc `disable`, gitleaks allowlists and `.gitleaksignore`, deptry `ignore`/`exclude`, ruff `per-file-ignores` and pyrefly error switches. Existing ones are frozen once (the rule floor then passes a frozen ruff or pyrefly ignore) with `blueprint gate escapes --lock` (commit `.config/setting-ignores.json`; it only shrinks); a new one needs an owner `[[approval]]` (`rule = "setting:<tool>.<key>=<value>"`, `count`).
 - **Gate-breaking on upgrade: TypeScript outside a node module is type-checked** by `js-lint` under the floor's tsconfig, so such a repo pins `"npm:typescript"` in mise. Findings freeze like other `tsc` findings.
 - `init` and `apply` write the floor's `extend`/`extends` lines into the repo's own ruff, pyrefly, Biome and tsconfig files and keep what those files add. A setting that weakens the floor is left and reported.
 - Fix: the `stack.node.linter` and `stack.node.types` rows accept the same `extends` chains as the floor check.

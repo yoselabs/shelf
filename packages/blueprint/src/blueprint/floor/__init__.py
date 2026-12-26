@@ -69,9 +69,9 @@ def reaches(repo: Path, path: str, today: date) -> bool:
 def _ruff_chain(judge: Judge, path: str) -> bool:
     if path == f"{parts_folder.FOLDER}/{RUFF_BASE}":
         return True
-    if path in judge.seen:
-        return judge.reached
-    judge.seen.add(path)
+    if path in judge.chains:
+        return judge.chains[path]
+    judge.chains[path] = False
     data = toml_file(judge.repo, path)
     table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
     extend = None if table is None else table.get("extend")
@@ -83,8 +83,8 @@ def _ruff_chain(judge: Judge, path: str) -> bool:
         )
         return False
     judge.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
-    judge.reached = _ruff_chain(judge, posixpath.normpath(posixpath.join(posixpath.dirname(path), extend)))
-    return judge.reached
+    judge.chains[path] = _ruff_chain(judge, posixpath.normpath(posixpath.join(posixpath.dirname(path), extend)))
+    return judge.chains[path]
 
 
 def _uncovered(files: list[str], configs: list[str]) -> list[str]:

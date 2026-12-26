@@ -55,6 +55,11 @@ def _own_tsconfig(repo: Path, file: str) -> Path | None:
     return None
 
 
+def _type_roots(repo: Path, files: Sequence[str]) -> list[str]:
+    folders = dict.fromkeys(folder for file in files for folder in PurePosixPath(file).parents)
+    return [str(found) for folder in folders if (found := repo / folder / floor_biome.INSTALLED / "@types").is_dir()]
+
+
 def _checked_under(repo: Path, config: Path | None, files: Sequence[str]) -> findings.Found:
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder) / floor_tsc.BASE
@@ -62,7 +67,7 @@ def _checked_under(repo: Path, config: Path | None, files: Sequence[str]) -> fin
         written = Path(folder) / typescript_tool.TSCONFIG
         settings = {
             "extends": str(base if config is None else config),
-            "compilerOptions": {"noEmit": True},
+            "compilerOptions": {"noEmit": True} | ({"typeRoots": roots} if (roots := _type_roots(repo, files)) else {}),
             "include": [],
             "files": [str(repo / f) for f in files],
         }
