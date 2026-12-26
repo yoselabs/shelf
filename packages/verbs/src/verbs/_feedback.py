@@ -2,17 +2,16 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Protocol
 
 import httpx
 import pydantic
 
-import verbs
+from verbs._declare import write
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from verbs._app import App
 
 SERVICE_NAME = "mcp-feedback"
 SCOPE_NAME = "mcp.feedback.agent"
@@ -85,7 +84,7 @@ def feedback_verb(
     service_name: str = SERVICE_NAME,
 ) -> Callable[..., object]:
 
-    @verbs.write(
+    @write(
         destructive=False,
         idempotent=False,
         open_world=True,
@@ -131,8 +130,12 @@ def feedback_verb(
     return report_feedback
 
 
+class _Host(Protocol):
+    def add(self, verb: Callable[..., object], *, group: str | None) -> None: ...
+
+
 def register(
-    app: App,
+    app: _Host,
     *,
     endpoint: str,
     api_key: str,

@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from a2effect import UnexpectedDefect
 
-from verbs._declare import GROUP_TAG, INTERNAL_PREFIXES, STAMP, TAG, Declared, Surface, is_read
+from verbs._declare import GROUP_TAG, INTERNAL_PREFIXES, STAMP, TAG, UNBOUND, Declared, Surface, is_read
 from verbs._registry import (
-    DeclarationError,
     ForeignToolError,
+    UnboundVerbError,
     require_declared,
     require_grouped,
     require_known_surfaces,
@@ -33,12 +33,6 @@ if TYPE_CHECKING:
     from verbs._cli import Cli, CliHooks
     from verbs._jsondoc import JsonObject
     from verbs._wire import ErrorWire
-
-UNBOUND = "__unbound__"
-
-
-class UnboundVerbError(DeclarationError):
-    pass
 
 
 @dataclass(frozen=True, slots=True)

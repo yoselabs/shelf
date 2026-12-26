@@ -15,6 +15,10 @@ class DeclarationError(Exception):
     pass
 
 
+class UnboundVerbError(DeclarationError):
+    pass
+
+
 class UndeclaredToolError(DeclarationError):
     pass
 

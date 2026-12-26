@@ -16,6 +16,7 @@ GROUP_TAG = "group:"
 STAMP = "__verbs__"
 NOCACHE_TAG = "verbs:nocache"
 INTERNAL_PREFIXES = (TAG, GROUP_TAG, "verbs:")
+UNBOUND = "__unbound__"
 
 _F = TypeVar("_F", bound="Callable[..., object]")
 
