@@ -68,7 +68,7 @@ def _checked_under(repo: Path, config: Path | None, files: Sequence[str]) -> fin
         settings = {
             "extends": str(base if config is None else config),
             "compilerOptions": {"noEmit": True} | ({"typeRoots": roots} if (roots := _type_roots(repo, files)) else {}),
-            "include": [],
+            "include": list[str](),
             "files": [str(repo / f) for f in files],
         }
         written.write_text(json.dumps(settings), encoding="utf-8")
