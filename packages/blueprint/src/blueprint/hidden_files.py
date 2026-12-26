@@ -83,7 +83,7 @@ def unreasoned(repo: Path) -> list[Hider]:
     return _with_no_reason(found(repo), allow)
 
 
-def _with_no_reason(hiders: list[Hider], allow: dict) -> list[Hider]:
+def _with_no_reason(hiders: list[Hider], allow: dict[str, object]) -> list[Hider]:
     return [h for h in hiders if not any(allowed(key, h.subject) for key in allow)]
 
 
