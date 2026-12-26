@@ -58,6 +58,9 @@ TAIL_LINES = 30
 STOP_GRACE = 30.0
 TIMED_OUT = 124
 STOPPED = 130
+FAILED_STEP = re.compile(r"^FAIL (\S.*?) \(exit -?\d+\)", re.MULTILINE)
+FAILED_IN_CLONE = re.compile(r"`just check` step (.+?) fails in a fresh clone")
+VERIFY_LOGS = "blueprint-verify"
 REPLAY_CMD = "python3 -I tools/consumer_replay/consumer_replay.py"
 
 
@@ -205,6 +208,7 @@ class Kept:
 def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_by: Kept) -> tuple[dict[str, object], str]:
     start = time.monotonic()
     log = kept_by.log
+    before = _verify_marks(tree)
     code, out = run_limited(argv, tree, env, Limit(consumer_smoke.TIMEOUT, stop=kept_by.stop))
     step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}
     if code:
@@ -213,19 +217,36 @@ def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding="utf-8")
             step["log"] = str(log)
-            kept = _keep_gate_logs(tree, log.with_suffix(".gate-logs"))
+            kept = _keep_gate_logs(tree, log.with_suffix(".gate-logs"), before)
             if kept:
                 step["gate_logs"] = str(kept)
     return step, out
 
 
-def _keep_gate_logs(tree: Path, dest: Path) -> Path | None:
-    found = consumer_smoke.git(tree, "rev-parse", "--absolute-git-dir", check=False)
-    logs = Path(found.stdout.strip()) / "gate-logs"
+def _git_dir(tree: Path, which: str) -> Path | None:
+    found = consumer_smoke.git(tree, "rev-parse", "--path-format=absolute", which, check=False)
+    return None if found.returncode else Path(found.stdout.strip())
+
+
+def _verify_marks(tree: Path) -> dict[Path, int]:
+    common = _git_dir(tree, "--git-common-dir")
+    root = common / "gate-logs" / VERIFY_LOGS if common else None
+    if root is None or not root.is_dir():
+        return {}
+    return {path: path.stat().st_mtime_ns for path in root.rglob("*") if path.is_file()}
+
+
+def _keep_gate_logs(tree: Path, dest: Path, before: Mapping[Path, int]) -> Path | None:
     shutil.rmtree(dest, ignore_errors=True)
-    if found.returncode or not logs.is_dir():
-        return None
-    return Path(shutil.copytree(logs, dest, symlinks=True))
+    own, common = _git_dir(tree, "--absolute-git-dir"), _git_dir(tree, "--git-common-dir")
+    if own and (own / "gate-logs").is_dir():
+        shutil.copytree(own / "gate-logs", dest, symlinks=True)
+    for path, mark in _verify_marks(tree).items():
+        if common and before.get(path) != mark:
+            kept = dest / path.relative_to(common / "gate-logs")
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, kept)
+    return dest if dest.is_dir() else None
 
 
 @dataclass(frozen=True)
@@ -256,6 +277,12 @@ def run_limited(argv: Sequence[str], tree: Path, env: dict[str, str], limit: Lim
 
 def _last_line(out: str) -> str:
     return consumer_smoke.evidence(out).splitlines()[-1] if out.strip() else ""
+
+
+def _failed(command: str, code: object, out: str) -> str:
+    named = [*FAILED_STEP.findall(out), *(n for found in FAILED_IN_CLONE.findall(out) for n in found.split(", "))]
+    steps = f"failing steps: {', '.join(dict.fromkeys(named))}; " if named else ""
+    return f"{command} exit {code}: {steps}{_last_line(out)}"
 
 
 def _seen(out: str) -> str:
@@ -290,7 +317,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
         step, out = _step(name, argv, tree, engine_env, Kept(_log(commands.logs, found, consumer, name), commands.stop))
         steps.append(step)
         if step["exit"] and name != "plan":
-            flags.append(f"{name} exit {step['exit']}: {_last_line(out)}")
+            flags.append(_failed(name, step["exit"], out))
             return None
         return out
 
@@ -312,7 +339,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
         step, out = _step("check", commands.check, tree, env, Kept(_log(commands.logs, found, consumer, "check"), commands.stop))
         steps.append(step)
         if step["exit"]:
-            flags.append(f"{' '.join(commands.check)} exit {step['exit']}: {_last_line(out)}")
+            flags.append(_failed(" ".join(commands.check), step["exit"], out))
     return {"steps": steps, "flags": flags}
 
 
