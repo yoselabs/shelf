@@ -65,12 +65,14 @@ def problems(paths: list[str], patterns: list[str], approved: frozenset[str]) ->
 
 def main(argv: Sequence[str]) -> int:
     repo, given = guard_args.parse(argv, options=(guard_args.APPROVED,))
-    base = base_of(repo)
-    paths = changed(repo, base) if base else None
-    if base is None or paths is None:
+    upstream = base_of(repo)
+    bases = list(dict.fromkeys([upstream, widest_base_of(repo) or upstream])) if upstream else []
+    found_changes = [changed(repo, base) for base in bases]
+    if not bases or None in found_changes:
         sys.stderr.write("protected: git cannot say what changed (no upstream branch or not a git repo); set an upstream\n")
         return 2
-    patterns = [*dict.fromkeys([*values.protected_paths(repo), *at_base(repo, base)])]
+    paths = sorted({path for listed in found_changes for path in listed or ()})
+    patterns = [*dict.fromkeys([*values.protected_paths(repo), *(p for base in bases for p in at_base(repo, base))])]
     if not patterns:
         sys.stdout.write("protected: no [[protected]] declared\n")
         return 0

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import shlex
 import subprocess
 import sys
@@ -89,9 +90,11 @@ def run_units(
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     os.environ.pop("GATE_RUNNER_PASSED", None)
     for unit in config.units:
-        todo = tuple(p for p in unit.paths if p in paths)
+        declared = [posixpath.normpath(p) for p in unit.paths]
+        todo = tuple(p for p in paths if any(gate_units.within(p, folder) for folder in declared))
         if not todo:
             continue
+        partial = not set(declared) <= {posixpath.normpath(p) for p in todo}
         unit_key = unit_keys[unit.name]
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             target = Path(tmp) / "data"
@@ -102,7 +105,7 @@ def run_units(
                 continue
             if done.returncode != 0:
                 return done.returncode
-            if pytest_args:
+            if pytest_args or partial:
                 continue
             if (problem := _gather(repo, target)) is not None:
                 sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")

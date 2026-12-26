@@ -193,3 +193,39 @@ def test_blank_and_comment_lines_never_change_the_count(lines: list[str]) -> Non
 @pytest.mark.parametrize("pattern", ["./tests/rules/*.json", "tests//rules/*.json", "src/../tests/rules/*.json"])
 def test_a_protected_pattern_spelled_the_long_way_still_protects(pattern: str) -> None:
     assert protected.problems(["tests/rules/a.json"], [pattern], frozenset())
+
+
+def test_a_protected_edit_already_pushed_to_the_branch_remote_still_fails(tmp_path: Path) -> None:
+    root = _repo(tmp_path, DECLARED)
+    (root / "tests/rules").mkdir(parents=True)
+    (root / "tests/rules/surfaces.json").write_text("{}")
+    _with_upstream(root)
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "-q", "-b", "feature")
+    (root / "tests/rules/surfaces.json").write_text('{"a": 1}')
+    _git(root, "commit", "-q", "-am", "weaken")
+    _git(root, "branch", "pushed")
+    _git(root, "branch", "-q", "--set-upstream-to=pushed")
+    assert protected.main(["--repo", str(root)]) == 1
+
+
+def test_a_revert_of_a_pushed_protected_edit_is_still_a_change(tmp_path: Path) -> None:
+    root = _repo(tmp_path, DECLARED)
+    (root / "tests/rules").mkdir(parents=True)
+    (root / "tests/rules/surfaces.json").write_text("{}")
+    _with_upstream(root)
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "-q", "-b", "feature")
+    (root / "tests/rules/surfaces.json").write_text('{"a": 1}')
+    _git(root, "commit", "-q", "-am", "pushed edit")
+    _git(root, "branch", "pushed")
+    _git(root, "branch", "-q", "--set-upstream-to=pushed")
+    (root / "tests/rules/surfaces.json").write_text("{}")
+    assert protected.main(["--repo", str(root)]) == 1
+
+
+def test_a_default_branch_alone_does_not_stand_in_for_the_missing_upstream(tmp_path: Path) -> None:
+    root = _with_upstream(_repo(tmp_path, DECLARED))
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "branch", "-q", "--unset-upstream")
+    assert protected.main(["--repo", str(root)]) == 2
