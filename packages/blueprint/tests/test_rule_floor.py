@@ -71,6 +71,7 @@ def test_a_repo_that_extends_the_floor_and_adds_rules_passes(repo: Repo) -> None
         ('[tool.ruff]\nbuiltins = ["x"]\n', "ruff.builtins"),
         ('[tool.ruff.lint.flake8-tidy-imports.banned-api]\n"os.system" = {}\n', "msg"),
         ('[tool.shelf-preset]\nruff-select-extra = ["D"]\n', "shelf-preset"),
+        ("[tool.ruff]\nline-length = 200\n", "line-length"),
         ("[tool.pyrefly.errors]\nexplicit-any = false\n", "explicit-any"),
         ('[tool.pyrefly.errors]\nexplicit-any = "warn"\n', "explicit-any"),
         ('[tool.pyrefly.errors]\nexplicit-any = "ignore"\n', "explicit-any"),
@@ -121,6 +122,11 @@ def test_a_python_file_under_no_config_is_refused(repo: Repo) -> None:
     repo.write("backend/a.py", "")
     repo.write("tools/b.py", "")
     assert "tools/b.py" in _problems(repo)
+
+
+def test_a_line_length_at_or_below_the_floors_is_free(repo: Repo) -> None:
+    _consumer(repo, ruff=_RUFF + "line-length = 100\n")
+    assert _problems(repo) == ""
 
 
 def test_one_approved_rule_in_one_file_is_the_exit(repo: Repo) -> None:

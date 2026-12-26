@@ -11,18 +11,17 @@ from blueprint import approvals, code_files, config, listing, parts_folder
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
 from blueprint.profile import load_state
-from blueprint.tools import ruff
+from blueprint.tools import floor_pyrefly, floor_ruff, ruff
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
     from datetime import date
 
     Allowed = Callable[[str, object], str | None]
 
-RUFF_BASE = "ruff.base.toml"
-PYREFLY_BASE = "pyrefly.base.toml"
+RUFF_BASE = floor_ruff.BASE
+PYREFLY_BASE = floor_pyrefly.BASE
 _HERE = Path(__file__).resolve().parent
-_PYREFLY_FILE = "pyrefly.toml"
 _GLOB = ("*", "?", "[", "{", "!")
 _TIMEOUT = 120
 _SHOWN = 8
@@ -38,69 +37,17 @@ def rendered() -> dict[str, str]:
     return {f"{parts_folder.FOLDER}/{name}": text for name, text in bases().items()}
 
 
-_LIMITS = {
-    "lint.mccabe.max-complexity": 10,
-    "lint.pylint.max-args": 5,
-    "lint.pylint.max-positional-args": 5,
-    "lint.pylint.max-returns": 6,
-    "lint.pylint.max-branches": 12,
-    "lint.pylint.max-statements": 50,
-    "lint.pylint.max-nested-blocks": 5,
-    "lint.pylint.max-locals": 15,
-    "lint.pylint.max-public-methods": 20,
-    "lint.pylint.max-bool-expr": 5,
-}
-_RUFF_FREE = frozenset({"extend", "cache-dir", "line-length", "output-format", "target-version", "src", "lint.extend-select"})
-_RUFF_FREE_UNDER = ("format.", "lint.isort.")
-_RUFF_REFUSED = frozenset({"format.exclude"})
-_BANNED_API = "lint.flake8-tidy-imports.banned-api"
-_PYREFLY_FREE = frozenset(
-    {
-        "extends",
-        "search-path",
-        "project-includes",
-        "python-version",
-        "python-platform",
-        "python-interpreter-path",
-        "python-interpreter",
-        "site-package-path",
-        "skip-interpreter-query",
-        "fallback-python-interpreter-name",
-    }
-)
+def rendered_for(stacks: Iterable[str]) -> dict[str, str]:
+    return rendered() if floor_ruff.STACK in stacks else {}
 
 
 def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
     for key, value in table.items():
         dotted = f"{prefix}{key}"
-        if isinstance(value, dict) and not dotted.endswith("per-file-ignores") and prefix != f"{_BANNED_API}.":
+        if isinstance(value, dict) and not dotted.endswith("per-file-ignores") and prefix != f"{floor_ruff.BANNED_API}.":
             yield from _flat(value, f"{dotted}.")
         else:
             yield dotted, value
-
-
-def _ruff_weakens(key: str, value: object) -> str | None:
-    if key in _RUFF_FREE or (key.startswith(_RUFF_FREE_UNDER) and key not in _RUFF_REFUSED):
-        return None
-    if key in _LIMITS:
-        limit = _LIMITS[key]
-        return None if isinstance(value, int) and value <= limit else f"is above the floor's {limit}"
-    if key.startswith(f"{_BANNED_API}."):
-        named = str(toml_table(value).get("msg", "")).strip()
-        return None if named else "needs a `msg` naming what to use instead"
-    return "can switch off or narrow a rule"
-
-
-def _pyrefly_weakens(key: str, value: object) -> str | None:
-    if key in _PYREFLY_FREE:
-        return None
-    if key.startswith("errors."):
-        return None if value in {"error", True} else f"is {value!r}: a kind is an error or the floor's own off list"
-    if key == "disable-project-excludes-heuristics" and value is True:
-        return None
-    if key == "use-ignore-files" and value is False:
-        return None
-    return "can switch off or narrow a check"
 
 
 def _paths(repo: Path) -> list[str]:
@@ -146,7 +93,7 @@ class _Judge:
 
     def settings(self, file: str, tool: str, settings: Settings, weakens: Allowed) -> None:
         for key, value in _flat(settings):
-            if key.endswith("per-file-ignores") and tool == "ruff":
+            if key.endswith("per-file-ignores") and tool == floor_ruff.NAME:
                 self.per_file_ignores(file, f"{tool}.{key}", value)
             elif why := weakens(key, value):
                 self.refuse(file, f"{tool}.{key}", why)
@@ -158,12 +105,14 @@ class _Judge:
                 return
             self.seen.add(path)
             data = _toml_file(self.repo, path)
-            table = None if data is None else toml_table(data, "tool", "ruff") if path.endswith("pyproject.toml") else data
+            table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
             extend = None if table is None else table.get("extend")
             if table is None or not isinstance(extend, str):
-                self.found.append(f'{path}: ruff does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root')
+                self.found.append(
+                    f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
+                )
                 return
-            self.settings(path, "ruff", table, _ruff_weakens)
+            self.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
             path = posixpath.normpath(posixpath.join(posixpath.dirname(path), extend))
 
 
@@ -194,20 +143,23 @@ def _uncovered(files: list[str], configs: list[str]) -> list[str]:
 
 def _pyrefly_configs(judge: _Judge, paths: list[str], stack_manifest: str) -> None:
     base = f"{parts_folder.FOLDER}/{PYREFLY_BASE}"
-    mine = [p for p in paths if posixpath.basename(p) in {_PYREFLY_FILE, "pyproject.toml"}]
+    mine = [p for p in paths if posixpath.basename(p) in {floor_pyrefly.OWN_FILE, floor_pyrefly.MANIFEST}]
     for path in sorted({*mine, stack_manifest}):
         data = _toml_file(judge.repo, path)
         if data is None:
             continue
-        table = data if path.endswith(_PYREFLY_FILE) else toml_table(data, "tool", "pyrefly")
+        table = data if path.endswith(floor_pyrefly.OWN_FILE) else toml_table(data, "tool", floor_pyrefly.NAME)
         if not table and path != stack_manifest:
             continue
         extends = table.get("extends")
         target = posixpath.normpath(posixpath.join(posixpath.dirname(path), extends)) if isinstance(extends, str) else ""
         if target != base:
-            judge.found.append(f'{path}: pyrefly does not reach the floor: [tool.pyrefly] `extends = ".config/blueprint/{PYREFLY_BASE}"`')
+            judge.found.append(
+                f"{path}: {floor_pyrefly.NAME} does not reach the floor: "
+                f'[tool.{floor_pyrefly.NAME}] `extends = ".config/blueprint/{PYREFLY_BASE}"`'
+            )
             continue
-        judge.settings(path, "pyrefly", table, _pyrefly_weakens)
+        judge.settings(path, floor_pyrefly.NAME, table, floor_pyrefly.weakens)
 
 
 def fixtures(repo: Path, today: date) -> tuple[str, ...]:
@@ -239,12 +191,13 @@ def problems(repo: Path, today: date) -> list[str]:
     if loose := _uncovered(files, configs):
         more = f" and {len(loose) - _SHOWN} more" if len(loose) > _SHOWN else ""
         judge.found.append(
-            f"no ruff config above {', '.join(loose[:_SHOWN])}{more}, so ruff reads them under its defaults: add a root ruff.toml that "
+            f"no {floor_ruff.NAME} config above {', '.join(loose[:_SHOWN])}{more}, so "
+            f"{floor_ruff.NAME} reads them under its defaults: add a root {ruff.PLAIN} that "
             f"extends the floor"
         )
     manifest = config.manifest(repo).relative_to(repo).as_posix()
     _pyrefly_configs(judge, paths, manifest)
-    for path in (p for p in paths if posixpath.basename(p) == "pyproject.toml"):
+    for path in (p for p in paths if posixpath.basename(p) == floor_pyrefly.MANIFEST):
         if "shelf-preset" in toml_table(_toml_file(repo, path) or {}, "tool"):
             judge.found.append(f"{path}: delete [tool.shelf-preset]: the rule floor replaced it, and adding a rule needs no declaration")
     return judge.found

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import comment_ban, comment_directives
+from blueprint import comment_ban, comment_directives, schema_types
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
@@ -200,7 +200,14 @@ def test_a_schema_type_docstring_is_refused_and_never_removed(repo: Repo, text: 
 
 @pytest.mark.parametrize(
     "text",
-    ['run.__doc__ = "text"\n', 'setattr(run, "__doc__", "text")\n', 'run.__doc__: str = "text"\n', 'a.__doc__ = b.__doc__ = "t"\n'],
+    [
+        '__doc__ = "text"\n',
+        'class A:\n    __doc__ = "text"\n',
+        'run.__doc__ = "text"\n',
+        'setattr(run, "__doc__", "text")\n',
+        'run.__doc__: str = "text"\n',
+        'a.__doc__ = b.__doc__ = "t"\n',
+    ],
 )
 def test_a_docstring_cannot_come_back_by_assignment(repo: Repo, text: str) -> None:
     assert "py-no-doc-assign" in _rules(repo, "a.py", text)
@@ -259,3 +266,18 @@ def test_a_marker_that_could_hold_prose_is_refused(repo: Repo, declared: str) ->
     result = run_cli(["gate", "comments", "--repo", str(repo.root)])
     assert result.returncode == 2
     assert "[[marker]]" in result.stderr
+
+
+@given(st.lists(st.tuples(st.sampled_from("ABC"), st.sampled_from(["A", "B", "C", "Enum", "BaseModel"])), max_size=6))
+def test_docstrings_of_holds_or_publishes_never_both(pairs: list[tuple[str, str]]) -> None:
+    source = "".join(f'class {name}({base}):\n    """D."""\n' for name, base in pairs)
+    published, held, unread = schema_types.docstrings_of({"a.py": source.encode(), "b.py": b"("})
+    assert not published & held
+    assert unread == {"b.py"}
+
+
+def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
+    text = 'class A:\n    """Doc."""\n\n    x = (\n'
+    repo.write("a.py", text)
+    assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 1
+    assert (repo.root / "a.py").read_text() == text

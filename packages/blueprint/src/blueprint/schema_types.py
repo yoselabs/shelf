@@ -36,13 +36,7 @@ def _docstring_line(node: ast.ClassDef) -> int | None:
     return first.lineno if said else None
 
 
-def _declarations(data: bytes) -> Iterator[_Class | str]:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", SyntaxWarning)
-            tree = ast.parse(data)
-    except (SyntaxError, ValueError):
-        return
+def _declarations(tree: ast.Module) -> Iterator[_Class | str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             decorators = frozenset(map(_last, node.decorator_list))
@@ -61,8 +55,16 @@ def _descendants(found: Sequence[_Class], roots: frozenset[str]) -> frozenset[st
 Place = tuple[str, int]
 
 
-def docstrings_of(sources: Mapping[str, bytes]) -> tuple[frozenset[Place], frozenset[Place]]:
-    declared = {path: list(_declarations(data)) for path, data in sources.items()}
+def docstrings_of(sources: Mapping[str, bytes]) -> tuple[frozenset[Place], frozenset[Place], frozenset[str]]:
+    declared: dict[str, list[_Class | str]] = {}
+    unread: set[str] = set()
+    for path, data in sources.items():
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                declared[path] = list(_declarations(ast.parse(data)))
+        except (SyntaxError, ValueError):
+            unread.add(path)
     read = {path: [c for c in found if isinstance(c, _Class)] for path, found in declared.items()}
     every = [c for found in read.values() for c in found]
     decorators = frozenset({_DECORATOR, *(n for found in declared.values() for n in found if isinstance(n, str))})
@@ -78,4 +80,4 @@ def docstrings_of(sources: Mapping[str, bytes]) -> tuple[frozenset[Place], froze
                 published.add((path, c.line))
             elif c.decorators & decorators or c.bases & refused:
                 held.add((path, c.line))
-    return frozenset(published), frozenset(held)
+    return frozenset(published), frozenset(held), frozenset(unread)

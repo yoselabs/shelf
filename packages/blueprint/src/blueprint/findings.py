@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
+from blueprint.tools import floor_pyrefly, floor_ruff
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
 RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
-RUFF, PYREFLY = "ruff", "pyrefly"
+RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 _WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
 _TIMEOUT = 3600.0
 _SHOWN = 40
@@ -63,7 +64,7 @@ def _ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
 
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
-    argv = [*toolchain.for_stack("python").argv("ruff", folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
+    argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
     return _read_report(
         RUFF,
         repo,
@@ -74,7 +75,14 @@ def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
 
 
 def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
-    argv = [*toolchain.for_stack("python").argv("pyrefly", folder), "check", "--config", "pyproject.toml", "--output-format", "json"]
+    argv = [
+        *toolchain.for_stack(floor_ruff.STACK).argv(PYREFLY, folder),
+        "check",
+        "--config",
+        floor_pyrefly.MANIFEST,
+        "--output-format",
+        "json",
+    ]
     return _read_report(
         PYREFLY,
         repo,

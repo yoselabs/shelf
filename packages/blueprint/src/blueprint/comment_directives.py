@@ -27,7 +27,7 @@ _WORD = re.compile(r"[\w-]+")
 _IDENTIFIER = r"[A-Za-z_][\w.]*"
 
 
-def _pattern(marker: MarkerEntry) -> re.Pattern[str]:
+def _marker_pattern(marker: MarkerEntry) -> re.Pattern[str]:
     if not _NAME.fullmatch(marker.name) or not all(map(_WORD.fullmatch, marker.values)):
         message = (
             f'[[marker]] name = "{marker.name}": a name is `tool:` with up to two words after it, and each of `values` is one word, '
@@ -44,7 +44,7 @@ def _pattern(marker: MarkerEntry) -> re.Pattern[str]:
 
 
 def markers(repo: Path) -> tuple[re.Pattern[str], ...]:
-    return tuple(map(_pattern, config.state(repo)[0].markers))
+    return tuple(map(_marker_pattern, config.state(repo)[0].markers))
 
 
 def bare(comment: str, patterns: Sequence[re.Pattern[str]] = RULES.directives) -> str | None:

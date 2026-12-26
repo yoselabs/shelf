@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, escape_scan
+from blueprint.tools import test_marks
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -17,19 +18,6 @@ if TYPE_CHECKING:
 RECORD = ".config/constructs.json"
 RULES = ("broad-except", "suppress-broad", "cast", "any", "test-skip", "test-xfail", "patch-own")
 _BROAD = frozenset({"Exception", "BaseException", "builtins.Exception", "builtins.BaseException"})
-_SKIPS = frozenset(
-    {
-        "pytest.skip",
-        "pytest.importorskip",
-        "pytest.mark.skip",
-        "pytest.mark.skipif",
-        "unittest.skip",
-        "unittest.skipIf",
-        "unittest.skipUnless",
-        "unittest.SkipTest",
-    }
-)
-_XFAILS = frozenset({"pytest.xfail", "pytest.mark.xfail", "unittest.expectedFailure"})
 _PATCHERS = frozenset(
     f"{root}.{name}" for root in ("unittest.mock", "mock") for name in ("patch", "patch.object", "patch.dict", "patch.multiple")
 )
@@ -107,9 +95,9 @@ def _calls(names: _Names, node: ast.Call, own: frozenset[str], *, test: bool) ->
 
 
 def _marks(called: str) -> Iterator[str]:
-    if called in _SKIPS:
+    if called in test_marks.SKIPS:
         yield "test-skip"
-    elif called in _XFAILS:
+    elif called in test_marks.XFAILS:
         yield "test-xfail"
 
 

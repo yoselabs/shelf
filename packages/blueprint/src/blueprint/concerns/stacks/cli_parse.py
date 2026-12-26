@@ -8,20 +8,14 @@ from typing import TYPE_CHECKING
 
 from blueprint.console_scripts import console_scripts
 from blueprint.model import Sub, check_each, failing, is_skipped, not_applicable, passing
+from blueprint.tools import uv
 
 if TYPE_CHECKING:
-    from blueprint.model import Context, Finding, Profile
+    from blueprint.model import Context, Finding
 
 _HELP_ID = "stack.python-uv.cli-help-tested"
 _HELP_STATEMENT = "every console script and directly run script has a test that runs it with --help (ADR 0025)"
 _TESTS = re.compile(r"(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)")
-
-
-def _uses_python_uv(profile: Profile) -> bool:
-    return "python-uv" in profile.stacks
-
-
-_USES_PYTHON_UV = "The python-uv stack is detected"
 
 
 def _is_main_guard(node: ast.stmt) -> bool:
@@ -106,6 +100,6 @@ def _help_tested(ctx: Context) -> Finding:
     return passing(f"{len(scripts)} console script(s) and {len(direct)} directly run script(s), each run with --help by a test{note}")
 
 
-@check_each(_HELP_ID, _HELP_STATEMENT, applies=_uses_python_uv, applies_when=_USES_PYTHON_UV, layer="stack")
+@check_each(_HELP_ID, _HELP_STATEMENT, applies=uv.on_python_uv, applies_when=uv.ON_PYTHON_UV, layer="stack")
 def cli_parse(ctx: Context) -> list[Sub]:
     return [Sub("stack/python-uv", _HELP_ID, _HELP_STATEMENT, _help_tested(ctx))]

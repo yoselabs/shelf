@@ -160,7 +160,7 @@ def _sgconfig(targets: dict[str, str]) -> str:
     return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
 
 
-def _judged(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:
+def _marked_hit(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:
     rule, text = found.get("ruleId", ""), found["text"]
     hit = _hit(found, rule, found.get("message", ""))
     if not (rule.endswith(_COMMENT_RULES) and text.startswith("#")):
@@ -221,12 +221,14 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit]) -> list[Hit
     if not languages:
         return hits
     sources = {rel: (repo / rel).read_bytes() for rel, language in targets.items() if language in languages}
-    kept, refused = schema_types.docstrings_of(sources)
+    kept, refused, unread = schema_types.docstrings_of(sources)
     out: list[Hit] = []
     for hit in hits:
         place = (hit.path, hit.line)
         if hit.rule not in _DOCSTRING_RULES:
             out.append(hit)
+        elif hit.path in unread:
+            out.append(replace(hit, replacement=None))
         elif place in refused:
             out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
         elif place not in kept:
@@ -243,7 +245,7 @@ def scan(repo: Path, targets: dict[str, str]) -> list[Hit]:
         options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
         for batch in _argument_batches(sorted(targets)):
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
-            judged = (_judged(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
+            judged = (_marked_hit(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
             hits.extend(hit for hit in judged if hit is not None)
         hits.extend(_silenced(repo, configured, targets))
     hits = _published(repo, targets, hits)
