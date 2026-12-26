@@ -173,8 +173,17 @@ def repoint(pyproject: Path, shelf: Path) -> int:
     return count
 
 
+class GitError(subprocess.CalledProcessError):
+    def __str__(self) -> str:
+        said = (self.stderr or "").strip() or "nothing"
+        return f"`{' '.join(map(str, self.cmd))}` exit {self.returncode}; git said: {said}"
+
+
 def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=check, timeout=TIMEOUT)
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT)
+    if check and done.returncode:
+        raise GitError(done.returncode, done.args, done.stdout, done.stderr)
+    return done
 
 
 def clean_env() -> dict[str, str]:

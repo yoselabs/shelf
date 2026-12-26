@@ -14,7 +14,8 @@ A run of another consumer list (`--config`) writes `<sha>.partial.json`, which t
 shelf: it is cloned into a scratch folder (declaring the next patch version there when `blueprint-v<version>` already names another
 commit), tagged `blueprint-v<version>` there, and a git config in a
 scratch `XDG_CONFIG_HOME` rewrites the shelf's github URL (`url.<scratch>.insteadOf`) so `uv lock` and `uv sync` in the consumer fetch the
-pin from it. The engine's child processes keep `XDG_CONFIG_HOME`, and drop `GIT_CONFIG_*`, which is why the redirect is a file. Stdlib only.
+pin from it. The engine's child processes keep `XDG_CONFIG_HOME`, and drop `GIT_CONFIG_*`, which is why the redirect is a file. Stdlib
+and the shelf's own `stream-proc` (loaded from this checkout).
 """
 
 from __future__ import annotations
@@ -24,9 +25,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -37,7 +40,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "stream-proc" / "src"))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "async-scope" / "src"))
 import consumer_smoke
+import stream_proc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
@@ -49,6 +55,9 @@ DIGEST = re.compile(r"^Digest: (\w+)$", re.MULTILINE)
 PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$", re.MULTILINE | re.DOTALL)
 RECORD_DIR = ".blueprint-replay"
 TAIL_LINES = 30
+STOP_GRACE = 30.0
+TIMED_OUT = 124
+STOPPED = 130
 REPLAY_CMD = "python3 -I tools/consumer_replay/consumer_replay.py"
 
 
@@ -116,6 +125,7 @@ class Commands:
     engine: Callable[[Candidate], tuple[str, ...]]
     check: tuple[str, ...]
     logs: Path | None = None
+    stop: threading.Event | None = None
 
 
 def real_commands(logs: Path | None = None) -> Commands:
@@ -139,7 +149,7 @@ def load_consumers(config: Path) -> list[Consumer]:
 @contextmanager
 def candidate(shelf: Path, ref: str, scratch: Path) -> Generator[Candidate]:
     sha = consumer_smoke.git(shelf, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
-    subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(shelf), str(scratch)], check=True, capture_output=True, timeout=600)
+    consumer_smoke.git(shelf, "clone", "-q", "--no-hardlinks", str(shelf.resolve()), str(scratch.resolve()))
     consumer_smoke.git(scratch, "checkout", "-q", "--detach", sha)
     manifest = scratch / "packages" / "blueprint" / "pyproject.toml"
     version = str(tomllib.loads(manifest.read_text(encoding="utf-8"))["project"]["version"])
@@ -186,9 +196,16 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
     return done.returncode == 0 and found.tag in done.stdout
 
 
-def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], log: Path | None = None) -> tuple[dict[str, object], str]:
+@dataclass(frozen=True)
+class Kept:
+    log: Path | None
+    stop: threading.Event | None
+
+
+def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_by: Kept) -> tuple[dict[str, object], str]:
     start = time.monotonic()
-    code, out = _run(argv, tree, env)
+    log = kept_by.log
+    code, out = run_limited(argv, tree, env, Limit(consumer_smoke.TIMEOUT, stop=kept_by.stop))
     step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}
     if code:
         step["tail"] = out.splitlines()[-TAIL_LINES:]
@@ -211,15 +228,30 @@ def _keep_gate_logs(tree: Path, dest: Path) -> Path | None:
     return Path(shutil.copytree(logs, dest, symlinks=True))
 
 
-def _run(argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[int, str]:
-    try:
-        done = subprocess.run(
-            list(argv), cwd=tree, env={**consumer_smoke.clean_env(), **env}, capture_output=True, text=True, check=False,
-            timeout=consumer_smoke.TIMEOUT,
-        )  # fmt: skip
-    except subprocess.TimeoutExpired:
-        return 124, "timed out"
-    return done.returncode, done.stdout + done.stderr
+@dataclass(frozen=True)
+class Limit:
+    seconds: float
+    grace: float = STOP_GRACE
+    stop: threading.Event | None = None
+
+
+def run_limited(argv: Sequence[str], tree: Path, env: dict[str, str], limit: Limit) -> tuple[int, str]:
+    if limit.stop is not None and limit.stop.is_set():
+        return STOPPED, "the replay is stopping"
+    out: list[str] = []
+    err: list[str] = []
+    done = stream_proc.run(
+        list(argv), cwd=tree, env={**consumer_smoke.clean_env(), **env}, on_stdout=out.append, on_stderr=err.append,
+        timeout=limit.seconds, grace=limit.grace, stop=limit.stop,
+    )  # fmt: skip
+    said = "".join(out) + "".join(err)
+    if done.survivors:
+        said += f"\nprocesses left running after the stop: {' '.join(map(str, done.survivors))}"
+    if done.timed_out == "wall":
+        return TIMED_OUT, f"{said}\ntimed out after {limit.seconds:g}s"
+    if done.timed_out == "stopped":
+        return STOPPED, f"{said}\nthe replay is stopping"
+    return (done.returncode if done.returncode is not None else 128 + (done.signal or 0)), said
 
 
 def _last_line(out: str) -> str:
@@ -247,7 +279,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     engine = commands.engine(found)
 
     def go(name: str, argv: Sequence[str]) -> str | None:
-        step, out = _step(name, argv, tree, env, _log(commands.logs, found, consumer, name))
+        step, out = _step(name, argv, tree, env, Kept(_log(commands.logs, found, consumer, name), commands.stop))
         steps.append(step)
         if step["exit"] and name != "plan":
             flags.append(f"{name} exit {step['exit']}: {_last_line(out)}")
@@ -269,7 +301,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     if applied:
         if not _pin_moved(tree, consumer, found.tag):
             flags.append(f"no shelf pin moved to {found.tag} in {consumer.project}/pyproject.toml")
-        step, out = _step("check", commands.check, tree, env, _log(commands.logs, found, consumer, "check"))
+        step, out = _step("check", commands.check, tree, env, Kept(_log(commands.logs, found, consumer, "check"), commands.stop))
         steps.append(step)
         if step["exit"]:
             flags.append(f"{' '.join(commands.check)} exit {step['exit']}: {_last_line(out)}")
@@ -307,10 +339,15 @@ def _replay_apart(consumer: Consumer, root: Path, found: Candidate, commands: Co
     sys.stdout.flush()
     with tempfile.TemporaryDirectory(prefix="consumer-replay-engine-") as tmp:
         own = Path(shutil.copytree(found.path, Path(tmp) / "shelf", symlinks=True, ignore=shutil.ignore_patterns(".venv")))
-        return _replay_consumer(consumer, root, replace(found, path=own), commands, env)
+        try:
+            return _replay_consumer(consumer, root, replace(found, path=own), commands, env)
+        except (OSError, subprocess.SubprocessError, UnicodeError, ValueError) as error:
+            return {"steps": [], "flags": [f"replay of {consumer.name} failed: {error}"]}
 
 
 def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> Record:
+    stop = commands.stop or threading.Event()
+    commands = replace(commands, stop=stop)
     with tempfile.TemporaryDirectory(prefix="consumer-replay-shelf-") as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
         env = redirect_env(Path(tmp) / "xdg", found.path)
         results: dict[str, ConsumerResult] = {}
@@ -320,13 +357,22 @@ def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, com
         if not results:
             at_once = min(len(consumers), gate_slots(os.environ)) or len(consumers)
             with ThreadPoolExecutor(max_workers=max(at_once, 1)) as pool:
-                running = {c.name: pool.submit(_replay_apart, c, root, found, commands, env) for c in consumers}
-            results = {name: future.result() for name, future in running.items()}
+                waiting = {c.name: pool.submit(_replay_apart, c, root, found, commands, env) for c in consumers}
+                try:
+                    results = {name: future.result() for name, future in waiting.items()}
+                finally:
+                    if len(results) < len(waiting):
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        stop.set()
     green = bool(results) and all(not r["flags"] for r in results.values())
     return {
         "sha": found.sha, "ref": ref, "version": found.version, "tag": found.tag, "green": green, "consumers": results,
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
     }  # fmt: skip
+
+
+def _interrupt(_number: int, _frame: object) -> None:
+    raise KeyboardInterrupt
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -335,6 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     args = parser.parse_args(argv)
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, _interrupt)
     record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR))
     path = write_record(SHELF, record, partial=args.config.resolve() != CONFIG)
     for name, result in record["consumers"].items():
