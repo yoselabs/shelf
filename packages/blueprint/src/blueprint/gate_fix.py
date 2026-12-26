@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, gate_py, toolchain
+from blueprint import code_files, gate_py, protected, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,13 +23,14 @@ def _ruff_pass(repo: Path, verb: list[str], files: list[str]) -> int:
 
 
 def _has_base(repo: Path) -> bool:
-    done = subprocess.run(["git", "merge-base", "HEAD", "@{upstream}"], cwd=repo, capture_output=True, check=False, timeout=60)
-    return done.returncode == 0
+    return protected.widest_base_of(repo) is not None
 
 
 def fix(repo: Path) -> int:
     if not _has_base(repo):
-        sys.stdout.write("fix: no upstream branch to diff against (set one), so every file would count; nothing touched\n")
+        sys.stdout.write(
+            "fix: no upstream or origin default branch to diff against (set one), so every file would count; nothing touched\n"
+        )
         return 1
     code = gate_py.code(repo, code_files.PYTHON)
     picked = gate_py.changed(repo, [gate_py.everywhere(repo)], (), scope="changed")

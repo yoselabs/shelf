@@ -85,7 +85,8 @@ def test_scope_all_selects_every_matching_file_even_ignoring_nothing_changed(clo
     assert changed.select(clone, ["*.py"], scope="all") == ["a.py", "b.py"]
 
 
-def test_no_upstream_selects_everything(clone: Path) -> None:
+def test_no_upstream_and_no_default_branch_selects_everything(clone: Path) -> None:
+    _git(clone, "remote", "remove", "origin")
     _git(clone, "checkout", "-q", "-b", "loose")
     assert changed.select(clone, ["*.py"]) == ["a.py", "b.py"]
 
@@ -113,3 +114,49 @@ def test_a_skip_glob_drops_a_match(clone: Path) -> None:
 def test_a_deleted_config_file_selects_everything(clone: Path) -> None:
     (clone / "pyproject.toml").unlink()
     assert changed.select(clone, ["*.py"], ["pyproject.toml"]) == ["a.py", "b.py"]
+
+
+def _commit(repo: Path, name: str) -> None:
+    (repo / name).write_text(f"{name}\n")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", name)
+
+
+@pytest.fixture
+def branch(tmp_path: Path) -> Path:
+    origin, branch = tmp_path / "origin.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(branch)], check=True)
+    _commit(branch, "base.py")
+    _git(branch, "remote", "add", "origin", str(origin))
+    _git(branch, "push", "-q", "-u", "origin", "main")
+    _git(branch, "checkout", "-q", "-b", "feature")
+    return branch
+
+
+def test_a_branch_with_no_upstream_is_judged_against_origin_main(branch: Path) -> None:
+    _commit(branch, "mine.py")
+    assert changed.changed(branch) == ["mine.py"]
+
+
+def test_what_a_branch_pushed_to_its_own_remote_stays_selected(branch: Path) -> None:
+    _commit(branch, "pushed.py")
+    _git(branch, "push", "-q", "-u", "origin", "feature")
+    _commit(branch, "later.py")
+    assert changed.changed(branch) == ["later.py", "pushed.py"]
+
+
+def test_main_merged_into_a_pushed_branch_leaves_the_branch_work_selected(branch: Path) -> None:
+    _commit(branch, "mine.py")
+    _git(branch, "checkout", "-q", "main")
+    _commit(branch, "theirs.py")
+    _git(branch, "push", "-q", "origin", "main")
+    _git(branch, "checkout", "-q", "feature")
+    _git(branch, "merge", "-q", "--no-edit", "main")
+    _git(branch, "push", "-q", "-u", "origin", "feature")
+    assert changed.changed(branch) == ["mine.py"]
+
+
+def test_with_neither_an_upstream_nor_a_default_branch_the_base_is_unknown(branch: Path) -> None:
+    _git(branch, "remote", "remove", "origin")
+    assert changed.changed(branch) is None

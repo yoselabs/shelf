@@ -363,7 +363,7 @@ def header(repo: Path, names: Sequence[str], why: Mapping[str, str] | None = Non
     if why and all(text.endswith("--all") for text in why.values()):
         return f"gate base=- files=all: {' '.join(_label(labels, n) for n in names)}"
     start = changed.base(repo)
-    moved = changed.changed(repo) if start else None
+    moved = changed.changed_since(repo, start) if start else None
     where = f"base={start[:7]} files={len(moved)}" if start and moved is not None else "base=NONE files=all"
     return f"gate {where}: {' '.join(_label(labels, n) for n in names)}"
 

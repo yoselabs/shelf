@@ -24,6 +24,8 @@ from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
 from gate_runner_python.stages import run_tests
 
+PASSED_ENV = "GATE_RUNNER_PASSED"
+
 
 def _run(args: argparse.Namespace) -> int:
     def show(line: str) -> None:
@@ -37,11 +39,13 @@ def _run(args: argparse.Namespace) -> int:
         compact = Compact(show, folder / f"{Path.cwd().name}-last-test.log")
 
     workers = None if args.workers == "auto" else int(args.workers)
+    env = dict(os.environ)
+    report = env.pop(PASSED_ENV, None)
     outcome = run_tests(
         args.paths,
         cwd=Path.cwd(),
         workers=workers,
-        env=os.environ,
+        env=env,
         wall=args.wall,
         idle=args.idle,
         on_output=compact.feed if compact else show,
@@ -50,6 +54,8 @@ def _run(args: argparse.Namespace) -> int:
     )
     if compact:
         compact.finish()
+    if report:
+        Path(report).write_text("".join(f"{path}\n" for path in outcome.passed), encoding="utf-8")
     if (detail := os.environ.get("GATE_DETAIL_DIR")) and outcome.durations:
         (Path(detail) / "test.detail.json").write_text(json.dumps(summarize(outcome.durations)), encoding="utf-8")
     for stage in outcome.stages:

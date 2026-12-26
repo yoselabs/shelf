@@ -2064,7 +2064,7 @@
   "ruff:PLR0913 packages/browser-cookies/tests/test_browser_cookies.py": 1,
   "ruff:PLR0913 packages/convert-md/src/convert_md/html.py": 1,
   "ruff:PLR0913 packages/gate-runner-python/src/gate_runner_python/select.py": 2,
-  "ruff:PLR0913 packages/gate-runner-python/src/gate_runner_python/stages.py": 2,
+  "ruff:PLR0913 packages/gate-runner-python/src/gate_runner_python/stages.py": 1,
   "ruff:PLR0913 packages/gate-runner/src/gate_runner/cli.py": 1,
   "ruff:PLR0913 packages/gate-runner/src/gate_runner/gate_lease.py": 2,
   "ruff:PLR0913 packages/gate-runner/src/gate_runner/runner.py": 1,

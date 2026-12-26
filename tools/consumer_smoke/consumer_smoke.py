@@ -21,7 +21,7 @@ import time
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -173,8 +173,18 @@ def repoint(pyproject: Path, shelf: Path) -> int:
     return count
 
 
+class GitError(subprocess.CalledProcessError):
+    @override
+    def __str__(self) -> str:
+        said = (self.stderr or "").strip() or "nothing"
+        return f"`{' '.join(map(str, self.cmd))}` exit {self.returncode}; git said: {said}"
+
+
 def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=check, timeout=TIMEOUT)
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT)
+    if check and done.returncode:
+        raise GitError(done.returncode, done.args, done.stdout, done.stderr)
+    return done
 
 
 def clean_env() -> dict[str, str]:

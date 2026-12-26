@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from gate_runner import Receipts, key
+from gate_runner import Receipts, cli, key
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -100,3 +101,34 @@ def test_a_name_is_remembered_only_once_something_passed_under_it(receipts: Rece
     receipts.record("gate-check", "k")
     assert receipts.remembers("gate-check")
     assert not receipts.remembers("other")
+
+
+RUNNER = """\
+import os, pathlib, sys
+room, mode, *paths = sys.argv[1:]
+with open(pathlib.Path(room) / "ran", "a") as ran:
+    ran.write(" ".join(paths) + "\\n")
+passed = [p for p in paths if p != "bad"]
+if mode == "report" and (where := os.environ.get("GATE_RUNNER_PASSED")):
+    pathlib.Path(where).write_text("".join(f"{p}\\n" for p in passed))
+sys.exit(1)
+"""
+
+
+def _twice_red(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> list[str]:
+    script = tmp_path / "runner.py"
+    script.write_text(RUNNER, encoding="utf-8")
+    argv = ["test", "--cwd", str(tmp_path), "--receipts", str(tmp_path / "r.json"), "--lease-root", str(tmp_path / "leases")]
+    argv += ["--", sys.executable, str(script), str(tmp_path), mode]
+    for _ in range(2):
+        monkeypatch.setattr(sys, "stdin", io.StringIO("good\tk1\nbad\tk2\n"))
+        assert cli.main(argv) == 1
+    return (tmp_path / "ran").read_text(encoding="utf-8").splitlines()
+
+
+def test_a_suite_that_passed_beside_a_failing_one_is_not_run_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _twice_red(tmp_path, monkeypatch, "report") == ["good bad", "bad"]
+
+
+def test_a_failing_runner_that_names_no_passed_suite_records_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _twice_red(tmp_path, monkeypatch, "silent") == ["good bad", "good bad"]

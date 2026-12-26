@@ -10,9 +10,9 @@ coverage, 20.6 s with it; `vitest related` on one source file: ~1 s). The saving
   below and the release gate (`ui::test-all`, rendered only with `[tool.blueprint.gate] release-gate = true`). A repo without the
   release gate gets the floor only on a fallback run: a floor can slip on a partial-run branch and shows at the next full run.
 
-The changed files are the upstream merge-base's (`protected.base_of`, `protected.changed`: the one base definition of the Python planner,
-the guards and the secret scan). Everything runs (run too much rather than too little) when:
-- the base is unknown (no upstream, git failed): `base unknown: every test`, the Python planner's rule;
+The changed files are the upstream merge-base's (`protected.widest_base_of`, `protected.changed`: the Python planner's base
+rule). Everything runs (run too much rather than too little) when:
+- the base is unknown (no upstream and no origin default branch, git failed): `base unknown: every test`, the Python planner's rule;
 - a manifest, lockfile, `.npmrc`, vitest/vite/tsconfig config or tool-version file changed in the folder or above it, or a `mise.*`;
 - a setup file changed (vitest runs it before every test, the import graph of a test never reaches it);
 - a source file was deleted or moved (the related search starts from files that exist);
@@ -122,7 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     here = Path.cwd()
     repo = (args.repo or _top(here)).resolve()
     folder = args.folder or (os.path.relpath(here.resolve(), repo).replace(os.sep, "/"))
-    base = None if args.whole else protected.base_of(repo)
+    base = None if args.whole else protected.widest_base_of(repo)
     changed = protected.changed(repo, base) if base else None
     return run(repo, folder, coverage=args.coverage, whole=args.whole, changed=changed)
 

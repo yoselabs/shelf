@@ -163,6 +163,11 @@ def _unit_test_roots(repo: Path, data: dict[str, object]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(["tests", *roots]))
 
 
+def within(path: str, folder: str) -> bool:
+    name = path.partition("::")[0]
+    return folder in {".", name} or name.startswith(f"{folder}/")
+
+
 def uncovered_test_folders(repo: Path, config: Config) -> list[str]:
     paths = [repo / path for unit in config.units for path in unit.paths]
     return sorted(
