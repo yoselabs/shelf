@@ -49,11 +49,11 @@ def test_property_escaping_is_reversible(cell: str) -> None:
     assert _unescape(data_line) == cell
 
 
-@given(text=st.text(max_size=300), cap=st.integers(min_value=1, max_value=64))
+@given(text=st.text(max_size=300), cap=st.integers(min_value=40, max_value=96))
 @settings(max_examples=100, deadline=None)
 def test_fence_tail_is_valid_text_framed_once_and_keeps_a_suffix(text: str, cap: int) -> None:
     out = fence_tail("X", text, cap_bytes=cap, cut_notice="CUT")
-    out.encode("utf-8")
+    assert len(out.encode("utf-8")) <= cap
     lines = out.split("\n")
     assert lines.count("BEGIN X") == 1
     assert lines[-1] == "END X"

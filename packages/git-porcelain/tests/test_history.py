@@ -658,3 +658,81 @@ def test_finish_merge_accepts_a_file_deleted_to_resolve_it(tmp_path: Path) -> No
 def test_finish_merge_without_a_merge_in_progress_is_up_to_date(tmp_path: Path) -> None:
     repo, _ = _pair(tmp_path)
     assert git.finish_merge(repo, [], author=ROBIN, committer=BOT, ambient=dict(os.environ)).state == "up_to_date"
+
+
+def _operation(repo: Path) -> str | None:
+    return git.operation_in_progress(repo, ambient=dict(os.environ))
+
+
+def _try_git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, env=dict(os.environ))
+
+
+def _diverged(repo: Path) -> str:
+    _git(repo, "checkout", "-q", "-b", "side")
+    _write_commit(repo, "seed.md", "side\n")
+    tip = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "checkout", "-q", "main")
+    _write_commit(repo, "seed.md", "main\n")
+    return tip
+
+
+def test_a_clean_checkout_and_a_non_repo_have_no_operation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    repo = _init(tmp_path / "r")
+    _seed(repo)
+    assert _operation(repo) is None
+    assert _operation(tmp_path) is None
+
+
+@pytest.mark.parametrize("where", ["main", "linked"])
+@pytest.mark.parametrize("command", ["merge", "cherry-pick", "revert", "rebase"])
+def test_each_paused_operation_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str, command: str) -> None:
+    apply_hermetic_env(monkeypatch)
+    repo = _init(tmp_path / "r")
+    _seed(repo)
+    side = _diverged(repo)
+    checkout = repo
+    if where == "linked":
+        checkout = tmp_path / "wt"
+        _git(repo, "worktree", "add", "-q", "-b", "wt-branch", str(checkout), "main")
+    if command == "merge":
+        _try_git(checkout, "merge", "--no-edit", side)
+    elif command == "cherry-pick":
+        _try_git(checkout, "cherry-pick", side)
+    elif command == "revert":
+        _try_git(checkout, "revert", "--no-edit", "HEAD~1")
+    else:
+        _git(checkout, "checkout", "-q", "-B", "topic", side)
+        _try_git(checkout, "rebase", "main")
+    assert _operation(checkout) == command
+    if where == "linked":
+        assert _operation(repo) is None
+
+
+def test_a_paused_multi_commit_pick_is_named_and_abort_clears_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    repo = _init(tmp_path / "r")
+    _seed(repo)
+    _write_commit(repo, "seed.md", "main\n")
+    _git(repo, "checkout", "-q", "-b", "side", "HEAD~1")
+    _write_commit(repo, "seed.md", "one\n")
+    _write_commit(repo, "other.md", "two\n")
+    _git(repo, "checkout", "-q", "main")
+    _try_git(repo, "cherry-pick", "side~1", "side")
+    assert _operation(repo) in {"cherry-pick", "sequencer"}
+    _git(repo, "cherry-pick", "--abort")
+    assert _operation(repo) is None
+
+
+def test_abort_clears_the_operation_in_a_linked_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    apply_hermetic_env(monkeypatch)
+    repo = _init(tmp_path / "r")
+    _seed(repo)
+    side = _diverged(repo)
+    wt = tmp_path / "wt"
+    _git(repo, "worktree", "add", "-q", "-b", "wt-branch", str(wt), "main")
+    _try_git(wt, "merge", "--no-edit", side)
+    assert _operation(wt) == "merge"
+    _git(wt, "merge", "--abort")
+    assert _operation(wt) is None

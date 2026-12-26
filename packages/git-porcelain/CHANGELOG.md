@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.0
+
+- Additive: `operation_in_progress(vault, *, ambient) -> str | None` names an unfinished merge, rebase, cherry-pick, revert, sequencer (multi-commit pick/revert paused) or bisect in this checkout, else `None`. Markers are resolved with `git rev-parse --git-path`, so a linked worktree answers for its own git dir. `merge_in_progress` is unchanged.
+
 ## 0.36.2
 
 - Commit-message `one_line` and `title_line` use any-printable>=0.2.0: CSI, OSC (including unterminated OSC) and two-byte ESC sequences vanish instead of leaving printable fragments. Escape-free inputs, title truncation/tails, subject limits, autosquash removal and trailer guards keep their behavior. `with_trailers` still preserves the existing message body.
