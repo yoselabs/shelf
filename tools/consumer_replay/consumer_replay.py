@@ -7,7 +7,9 @@ DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
 that is missing on this machine is a flag, never a skip. `release_blueprint.py tag` refuses a commit without a green record.
 
-The candidate is never tagged in the shelf: it is cloned into a scratch folder, tagged `blueprint-v<version>` there, and a git config in a
+A run of another consumer list (`--config`) writes `<sha>.partial.json`, which the tag never reads. The candidate is never tagged in the
+shelf: it is cloned into a scratch folder (declaring the next patch version there when `blueprint-v<version>` already names another
+commit), tagged `blueprint-v<version>` there, and a git config in a
 scratch `XDG_CONFIG_HOME` rewrites the shelf's github URL (`url.<scratch>.insteadOf`) so `uv lock` and `uv sync` in the consumer fetch the
 pin from it. The engine's child processes keep `XDG_CONFIG_HOME`, and drop `GIT_CONFIG_*`, which is why the redirect is a file. Stdlib only.
 """
@@ -50,8 +52,8 @@ def record_path(repo: Path, sha: str) -> Path:
     return repo / RECORD_DIR / f"{sha}.json"
 
 
-def write_record(repo: Path, record: Record) -> Path:
-    path = record_path(repo, record["sha"])
+def write_record(repo: Path, record: Record, *, partial: bool = False) -> Path:
+    path = record_path(repo, f"{record['sha']}.partial" if partial else record["sha"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return path
@@ -135,10 +137,29 @@ def candidate(shelf: Path, ref: str, scratch: Path) -> Generator[Candidate]:
     sha = consumer_smoke.git(shelf, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
     subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(shelf), str(scratch)], check=True, capture_output=True, timeout=600)
     consumer_smoke.git(scratch, "checkout", "-q", "--detach", sha)
-    version = str(tomllib.loads((scratch / "packages" / "blueprint" / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
+    manifest = scratch / "packages" / "blueprint" / "pyproject.toml"
+    version = str(tomllib.loads(manifest.read_text(encoding="utf-8"))["project"]["version"])
+    if _released_elsewhere(scratch, version, sha):
+        version = _declare_next(scratch, manifest, version)
     tag = f"blueprint-v{version}"
-    consumer_smoke.git(scratch, *IDENTITY, "tag", "-f", "-a", tag, sha, "-m", f"replay of {version}")
+    consumer_smoke.git(scratch, *IDENTITY, "tag", "-f", "-a", tag, "HEAD", "-m", f"replay of {version}")
     yield Candidate(scratch, sha, version, tag)
+
+
+def _released_elsewhere(repo: Path, version: str, sha: str) -> bool:
+    found = consumer_smoke.git(repo, "rev-parse", "-q", "--verify", f"refs/tags/blueprint-v{version}^{{commit}}", check=False)
+    return found.returncode == 0 and found.stdout.strip() != sha
+
+
+def _declare_next(repo: Path, manifest: Path, version: str) -> str:
+    major, minor, patch = (int(part) for part in version.split("."))
+    while _released_elsewhere(repo, f"{major}.{minor}.{patch}", ""):
+        patch += 1
+    after = f"{major}.{minor}.{patch}"
+    text = manifest.read_text(encoding="utf-8").replace(f'version = "{version}"', f'version = "{after}"', 1)
+    manifest.write_text(text, encoding="utf-8")
+    consumer_smoke.git(repo, *IDENTITY, "commit", "-q", "-am", f"replay: declare {after}")
+    return after
 
 
 def redirect_env(xdg: Path, scratch: Path) -> dict[str, str]:
@@ -296,7 +317,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     args = parser.parse_args(argv)
     record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR))
-    path = write_record(SHELF, record)
+    path = write_record(SHELF, record, partial=args.config.resolve() != CONFIG)
     for name, result in record["consumers"].items():
         sys.stdout.write(f"consumer-replay: {name}: {'green' if not result['flags'] else 'FLAGGED'}\n")
         sys.stdout.writelines(f"consumer-replay:   flag: {flag}\n" for flag in result["flags"])

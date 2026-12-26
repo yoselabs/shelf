@@ -250,3 +250,22 @@ def test_help_exits_zero_and_prints_usage() -> None:
     )
     assert done.returncode == 0
     assert "usage" in done.stdout
+
+
+def test_a_candidate_whose_version_is_already_released_elsewhere_is_replayed_under_the_next_one(tmp_path: Path) -> None:
+    shelf = fake_shelf(tmp_path)
+    run_git(shelf, "tag", "-a", "blueprint-v0.50.0", "-m", "released")
+    run_git(shelf, "commit", "-q", "--allow-empty", "-m", "later work")
+    sha = run_git(shelf, "rev-parse", "HEAD")
+    with cr.candidate(shelf, "HEAD", tmp_path / "scratch") as found:
+        assert (found.version, found.tag, found.sha) == ("0.50.1", "blueprint-v0.50.1", sha)
+        declared = run_git(found.path, "show", f"{found.tag}:packages/blueprint/pyproject.toml")
+        assert 'version = "0.50.1"' in declared
+    assert run_git(shelf, "rev-parse", "HEAD") == sha
+
+
+def test_a_run_of_part_of_the_consumers_never_writes_the_record_the_tag_reads(tmp_path: Path) -> None:
+    record = replay_in(tmp_path)
+    shelf = tmp_path / "shelf"
+    cr.write_record(shelf, record, partial=True)
+    assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
