@@ -14,6 +14,7 @@ from blueprint import (
     config,
     facts,
     floor,
+    floor_adoption,
     hook_config,
     init_hooks,
     node_gate,
@@ -241,6 +242,12 @@ def write_npmrc(repo: Path) -> list[str]:
     return written
 
 
+def _floor_steps(repo: Path) -> list[str]:
+    today = local_today()
+    extends = [_EXTENDS] if adopt.pending(repo, today) else []
+    return [*extends, floor_adoption.LABEL] if floor_adoption.due(repo, today) else extends
+
+
 def plan_steps(
     repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
 ) -> list[str]:
@@ -252,8 +259,7 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
-    if adopt.pending(repo, local_today()):
-        steps.append(_EXTENDS)
+    steps += _floor_steps(repo)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):

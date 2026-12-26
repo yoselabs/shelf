@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
+from blueprint import findings, findings_baseline, floor, floor_adoption, gate_js, grants, node_lint, toolchain
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
@@ -731,3 +731,46 @@ def test_a_biome_setting_below_the_floor_goes_and_the_rest_of_the_file_stays_as_
 def test_a_json_member_is_cut_out_with_its_comma(text: str, paths: list[str], left: object) -> None:
     out = replaced.json_without(text, paths)
     assert json.loads(re.sub(r"//[^\n]*", "", out)) == left
+
+
+_ADOPTING = (
+    '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n\n[tool.ruff.lint]\nignore = ["T201"]\n'
+    '\n[tool.ruff.lint.per-file-ignores]\n"tools/*.py" = ["T201"]\n\n'
+)
+_UNTIDY = "from __future__ import annotations\n\nimport sys\nimport os\n\n# why\nprint(sys.argv)\nexcept_me = 1\n"
+
+
+def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is_safe_and_freezes_the_rest(repo: Repo) -> None:
+    _consumer(repo, pyrefly=_PYREFLY)
+    repo.write("pyproject.toml", _PROJECT + _ADOPTING + _PYREFLY)
+    repo.write("src/c/app.py", _UNTIDY)
+    repo.write("tools/run.py", "import os\n\nprint(os.name)\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.git("checkout", "-q", "-b", "work")
+    assert floor_adoption.due(repo.root, _TODAY)
+    said = floor_adoption.run(repo.root, _TODAY)
+    assert said.error == ""
+    text = (repo.root / "src/c/app.py").read_text(encoding="utf-8")
+    assert "# why" not in text
+    assert "import os" not in text
+    assert 'ignore = ["T201"]' not in (repo.root / "pyproject.toml").read_text(encoding="utf-8")
+    assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
+    assert floor.problems(repo.root, _TODAY) == []
+    assert not floor_adoption.due(repo.root, _TODAY)
+
+
+def test_code_no_ruff_config_covers_gets_a_root_one_that_only_extends_the_floor(repo: Repo) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("backend/pyproject.toml", _PROJECT + '[tool.ruff]\nextend = "../.config/blueprint/ruff.base.toml"\n')
+    repo.write("tools/loose.py", "x = 1\n")
+    assert floor_adoption.root_ruff(repo.root, _TODAY) == ["ruff.toml"]
+    assert (repo.root / "ruff.toml").read_text(encoding="utf-8") == 'extend = ".config/blueprint/ruff.base.toml"\n'
+    assert floor_adoption.root_ruff(repo.root, _TODAY) == []
+
+
+def test_a_repo_with_nothing_to_adopt_is_left_alone(repo: Repo) -> None:
+    _consumer(repo)
+    repo.commit()
+    assert not floor_adoption.due(repo.root, _TODAY)

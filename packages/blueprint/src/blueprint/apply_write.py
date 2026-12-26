@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING
 from blueprint import apply as row_fixes
 from blueprint import (
     apply_transaction,
+    approvals,
     biome_format,
     coverage_lint,
+    floor_adoption,
     hidden_files_fix,
     import_sort,
     init,
@@ -153,9 +155,20 @@ def _sort_moved(repo: Path, env: Mapping[str, str], moved: tuple[str, ...], said
     return card
 
 
+def _adopt_floor(repo: Path, ledger: dict[str, float], said: list[str]) -> int:
+    with progress.stage("adopt the rule floor", sys.stderr, ledger):
+        adopted = floor_adoption.run(repo, approvals.local_today())
+    if adopted.error:
+        sys.stderr.write(f"apply: {adopted.error}\n")
+        return 1
+    said.append(f"apply: adopted the rule floor, {len(adopted.written)} files changed\n")
+    return 0
+
+
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
     held = apply_transaction.Transaction.begin(repo)
     said: list[str] = []
+    adopting = floor_adoption.due(repo, approvals.local_today())
     noted = receipt_record.Recorder.begin(repo)
     try:
         if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
@@ -172,9 +185,10 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
                 return Applied(1, written=False)
             format_open = "" if fixes else _format_written(repo, env, configs, said, noted)
             lint_open = "; ".join(n for n in (format_open, _lint_covered(repo, env, covered, said)) if n)
-        if rendered := _render_pinned(repo, env, ledger, said, noted):
+        if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, ledger, said)):
             held.restore()
             return Applied(rendered, written=False)
+        noted.absorb()
         noted.finish()
         if wrong := noted.disagreeing():
             sys.stderr.write(f"apply: the receipt does not match the bytes on disk for {', '.join(wrong)}; nothing is kept\n")

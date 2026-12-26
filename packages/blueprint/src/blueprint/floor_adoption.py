@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import posixpath
+import subprocess
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from blueprint import code_files, comment_ban, escape_ledger, findings, findings_baseline, floor, parts_folder, toolchain
+from blueprint.floor import adopt, replaced
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import floor_ruff
+
+if TYPE_CHECKING:
+    from datetime import date
+    from pathlib import Path
+
+_TIMEOUT = 1800.0
+_ROOT_RUFF = "ruff.toml"
+_BATCH = 400
+_SHOWN = 2000
+LABEL = "the rule floor's first adoption (replaced settings cut, comments stripped, safe fixes and format, frozen records)"
+
+
+@dataclass(frozen=True)
+class Adopted:
+    written: tuple[str, ...] = ()
+    error: str = ""
+
+
+def _strippable(repo: Path) -> bool:
+    targets = comment_ban.code(repo)
+    return any(hit.replacement is not None for hit in comment_ban.scan(repo, targets))
+
+
+def due(repo: Path, today: date) -> bool:
+    if (repo / findings.RECORD).is_file() or code_files.listed(repo, (*code_files.PYTHON, *code_files.NODE)) is None:
+        return False
+    return bool(floor.judged(repo, today).refused or adopt.pending(repo, today)) or _strippable(repo)
+
+
+def _quiet(action: object, *args: object, **kwargs: object) -> tuple[int, str]:
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+        code = action(*args, **kwargs)
+    return (code[0] if isinstance(code, tuple) else code), said.getvalue() + ("\n".join(code[1]) if isinstance(code, tuple) else "")
+
+
+def root_ruff(repo: Path, today: date) -> list[str]:
+    if not any(found.startswith(f"no {floor_ruff.NAME} config above") for found in floor.problems(repo, today)):
+        return []
+    if (repo / _ROOT_RUFF).exists() or (repo / f".{_ROOT_RUFF}").exists():
+        return []
+    base = posixpath.join(parts_folder.FOLDER, floor_ruff.BASE)
+    (repo / _ROOT_RUFF).write_text(f'extend = "{base}"\n', encoding="utf-8")
+    return [_ROOT_RUFF]
+
+
+def _tool(repo: Path, argv: list[str]) -> None:
+    subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+
+
+def _python_fixes(repo: Path) -> None:
+    files = code_files.listed(repo, code_files.PYTHON) or []
+    files = [f for f in files if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+    ruff = [*toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)]
+    for at in range(0, len(files), _BATCH):
+        batch = files[at : at + _BATCH]
+        _tool(repo, [*ruff, "check", "--fix", "--exit-zero", "--quiet", "--no-force-exclude", *batch])
+        _tool(repo, [*ruff, "format", "--no-force-exclude", "--quiet", *batch])
+
+
+def _biome_fixes(repo: Path) -> None:
+    for folder in sorted({posixpath.dirname(f) for f in code_files.listed(repo, code_files.NODE) or [] if f.endswith("package.json")}):
+        where = repo / folder
+        if any((where / name).is_file() for name in biome_tool.FILES) and (where / "node_modules").is_dir():
+            _tool(where, ["pnpm", "exec", *biome_tool.WRITE.split(), "."])
+
+
+def _freeze(repo: Path, today: date) -> str:
+    code, said = _quiet(escape_ledger.command, repo, today, lock_it=True)
+    return "" if not code else f"the silencer records refuse to lock: {said.strip()[:_SHOWN]}"
+
+
+def run(repo: Path, today: date) -> Adopted:
+    written = adopt.write(repo, today)
+    if error := _freeze(repo, today):
+        return Adopted(error=error)
+    written += replaced.drop(repo, today)
+    written += root_ruff(repo, today)
+    for rel in comment_ban.fix(repo, comment_ban.code(repo)):
+        written.append(rel)
+    _python_fixes(repo)
+    _biome_fixes(repo)
+    if error := _freeze(repo, today):
+        return Adopted(error=error)
+    code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
+    if code:
+        return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")
+    return Adopted(tuple(sorted(set(written))))
