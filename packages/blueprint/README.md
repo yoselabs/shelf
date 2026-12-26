@@ -233,7 +233,8 @@ Every report starts, after its header, with the list of all overrides (id, scope
 `reason`, and either `expires` or `adr`. An `adr` cites the decision record (blueprint does not read it); an exception with neither field is a problem the gate reports (exit 1), and it counts for nothing.
 
 **Silencing comments** (`stack.inline-escapes`): per (rule, file), only up to the count in `.config/escapes.json` (written by
-`blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch) or an owner's approval:
+`blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch). The same holds for an ignore in a tool's own settings (codespell, coverage, import-linter, shellcheckrc, gitleaks, deptry), counted per
+(entry, file) in `.config/setting-ignores.json` as `setting:<tool>.<key>=<value>`. Or an owner's approval:
 
 ```toml
 [[approval]]
