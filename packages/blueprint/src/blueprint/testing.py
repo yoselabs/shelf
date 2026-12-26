@@ -5,6 +5,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from blueprint.tools.mise import NO_AUTO_INSTALL
@@ -29,17 +30,41 @@ def run_cli(argv: list[str], *, cwd: Path | None = None) -> subprocess.Completed
     return subprocess.CompletedProcess(["blueprint", *argv], code, out.getvalue(), err.getvalue())
 
 
+_GIT_CONFIG = """[core]
+\trepositoryformatversion = 0
+\tfilemode = true
+\tbare = false
+\tlogallrefupdates = true
+[user]
+\temail = t@example.invalid
+\tname = t
+[gc]
+\tauto = 0
+[maintenance]
+\tauto = false
+"""
+_MAC_GIT_CONFIG = """[core]
+\tignorecase = true
+\tprecomposeunicode = true
+"""
+
+
+def _empty_git_repo(root: Path) -> None:
+    git_dir = root / ".git"
+    for folder in ("hooks", "info", "objects/info", "objects/pack", "refs/heads", "refs/tags"):
+        (git_dir / folder).mkdir(parents=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (git_dir / "config").write_text(_GIT_CONFIG + (_MAC_GIT_CONFIG if sys.platform == "darwin" else ""), encoding="utf-8")
+
+
 class Repo:
     @classmethod
     def create(cls, root: Path, bin_dir: Path) -> Repo:
-        root.mkdir()
+        _empty_git_repo(root)
         bin_dir.mkdir()
         (bin_dir.parent / "sysroot").mkdir()
         (bin_dir.parent / "tmp").mkdir()
         repo = cls(root, bin_dir)
-        repo.git("init", "-q", "-b", "main")
-        with (root / ".git" / "config").open("a", encoding="utf-8") as config:
-            config.write("[user]\n\temail = t@example.invalid\n\tname = t\n")
         repo.fake_bd({})
         repo.fake_mise()
         return repo
