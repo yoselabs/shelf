@@ -69,14 +69,14 @@ def _without(text: str, path: str) -> str:
     return text[: found.start()] + text[stop:]
 
 
-def edits(data: dict[str, object], name: str | None) -> dict[str, Callable[[str], str]]:
+def edits(data: dict[str, object], name: str | None, table: str = "") -> dict[str, Callable[[str], str]]:
     keys = held(data)
     if name is None or not keys:
         return {}
 
     def edit(text: str) -> str:
         for path in keys:
-            text = _without(text, path)
+            text = _without(text, f"{table}{path}")
         tomllib.loads(text)
         return text
 
