@@ -87,6 +87,7 @@ def run_units(
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
+    os.environ.pop("GATE_RUNNER_PASSED", None)
     for unit in config.units:
         todo = tuple(p for p in unit.paths if p in paths)
         if not todo:

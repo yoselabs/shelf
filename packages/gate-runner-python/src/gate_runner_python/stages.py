@@ -37,6 +37,7 @@ class Outcome:
     stages: tuple[Stage, ...]
     tests: int = 0
     durations: Mapping[str, float] = field(default_factory=dict)
+    passed: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -66,6 +67,24 @@ def _read(path: str) -> dict[str, float]:
         return {str(k): float(v) for k, v in json.loads(Path(path).read_text(encoding="utf-8")).items()}
     except FileNotFoundError:
         return {}
+
+
+def _bad_files(path: str, returncode: int | None) -> list[Path] | None:
+    try:
+        found = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    bad = [Path(name).resolve() for name in found["bad"]]
+    if not found["clean"] or returncode not in {0, 1, _NO_TESTS} or (returncode == 1 and not bad):
+        return None
+    return bad
+
+
+def _passed(paths: Sequence[str], cwd: Path, bad: Sequence[Path]) -> tuple[str, ...]:
+    suites = {path: (cwd / path).resolve() for path in paths}
+    if any(not any(f.is_relative_to(s) or s.is_relative_to(f) for s in suites.values()) for f in bad):
+        return ()
+    return tuple(path for path, s in suites.items() if not any(f.is_relative_to(s) or s.is_relative_to(f) for f in bad))
 
 
 def _collect(paths: Sequence[str], *, cwd: Path, wall: float, idle: float, env: Mapping[str, str], nice: int = 0) -> tuple[int, set[str]]:
@@ -113,6 +132,8 @@ def run_tests(
         pool = workers
     stages: list[Stage] = []
     seconds: dict[str, float] = {}
+    bad: list[Path] = []
+    judged = count > 0
     scratch = tempfile.TemporaryDirectory()
     env = {"PYTEST_DEBUG_TEMPROOT": scratch.name, **env}
     for name, alone in _STAGES:
@@ -127,6 +148,7 @@ def run_tests(
             "gate_runner_python.lanes_plugin",
             f"--gate-runner-lane={name}",
             f"--gate-runner-durations={scratch.name}/{name}.json",
+            f"--gate-runner-outcomes={scratch.name}/{name}.outcomes.json",
             *extra,
         ]
         if pool > 1 and not alone:
@@ -136,7 +158,11 @@ def run_tests(
         )
         stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
         seconds.update(_read(f"{scratch.name}/{name}.json"))
+        if name != "quarantine":
+            found = None if result.timed_out else _bad_files(f"{scratch.name}/{name}.outcomes.json", result.returncode)
+            judged = judged and found is not None
+            bad += found or []
         if result.timed_out and name == "parallel":
             break
     scratch.cleanup()
-    return Outcome(tuple(stages), count, seconds)
+    return Outcome(tuple(stages), count, seconds, _passed(paths, cwd, bad) if judged else ())

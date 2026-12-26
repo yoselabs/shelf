@@ -11,6 +11,7 @@ from unittest.mock import Mock
 
 import pytest
 from gate_runner_python import stages as run_module
+from gate_runner_python.cli import main
 from gate_runner_python.stages import run_tests
 
 if TYPE_CHECKING:
@@ -203,3 +204,49 @@ def test_the_run_verb_writes_its_slowest_tests_and_seconds_per_package_where_the
     assert body["slowest"][0]["seconds"] >= 0.2
     assert body["top5"][0].endswith("test_a.py::test_slow")
     assert body["packages"]["."] >= 0.2
+
+
+PASSES = "def test_ok():\n    assert True\n"
+FAILS = "def test_no():\n    assert False\n"
+TEARDOWN = "import pytest\n\n@pytest.fixture\ndef broken():\n    yield\n    raise RuntimeError\n\ndef test_t(broken):\n    pass\n"
+CRASH = "import os\n\ndef test_dies():\n    os._exit(3)\n"
+
+
+def _passed(root: Path, monkeypatch: pytest.MonkeyPatch, suites: dict[str, str], *args: str) -> list[str]:
+    (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    serial: runs alone\n    quarantine: flaky\n")
+    for name, body in suites.items():
+        (root / name).mkdir()
+        (root / name / f"test_{name.replace('-', '_')}.py").write_text(body)
+    report = root / "passed"
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
+    for name in [n for n in os.environ if n == "GATE_RUNNER_FULL"]:
+        monkeypatch.delenv(name)
+    assert main(["run", "--nice", "0", *(args or ("--workers", "1")), *sorted(suites)]) == 1
+    return report.read_text(encoding="utf-8").split() if report.is_file() else []
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_suites_without_a_failure_are_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    suites = {"any": PASSES, "any-more": FAILS, "other": PASSES}
+    assert _passed(tmp_path, monkeypatch, suites) == ["any", "other"]
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_a_suite_left_unrun_by_an_early_stop_is_not_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _passed(tmp_path, monkeypatch, {"a": FAILS, "b": PASSES}, "--workers", "1", "--pytest-args=-x -p no:randomly") == []
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_a_teardown_error_names_no_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _passed(tmp_path, monkeypatch, {"a": PASSES, "b": TEARDOWN}) == []
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_a_file_that_cannot_be_imported_keeps_its_suite_unnamed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "b" not in _passed(tmp_path, monkeypatch, {"a": PASSES, "b": "import no_such_module\n"})
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_a_worker_that_dies_does_not_name_its_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "b" not in _passed(tmp_path, monkeypatch, {"a": PASSES, "b": CRASH}, "--workers", "2")
