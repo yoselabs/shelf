@@ -945,7 +945,7 @@ extends = ".config/blueprint/pyrefly.base.toml"
 disable-project-excludes-heuristics = true
 project-includes = ["packages", "tools", "tests", "conftest.py"]
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests"]
+search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests", "packages/gate-runner/tests"]
 
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]

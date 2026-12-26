@@ -124,7 +124,6 @@
   "noqa:E731 packages/any-work/tests/test_retry.py": 1,
   "noqa:E731 packages/blueprint/tests/test_secret_scan.py": 1,
   "noqa:E731 packages/gate-runner-python/tests/test_python_selection.py": 2,
-  "noqa:E731 packages/gate-runner/tests/test_inputs.py": 1,
   "noqa:EM101 packages/any-browser/tests/test_playwright_backend.py": 1,
   "noqa:EM102 packages/any-browser/tests/test_zendriver_backend.py": 1,
   "noqa:F401 packages/any-browser/tests/test_browser_smoke.py": 2,
