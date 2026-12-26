@@ -15,9 +15,9 @@ test("fmtSpan reads like timefmt.fmt_span", () => {
     [-90, "0m"],
     [59, "0m"],
     [720, "12m"],
-    [11220, "3h07m"],
-    [86400, "1d0h"],
-    [191000, "2d5h"],
+    [11_220, "3h07m"],
+    [86_400, "1d0h"],
+    [191_000, "2d5h"],
   ];
   for (const [seconds, text] of cases) assert.equal(fmtSpan(seconds), text);
 });
@@ -26,10 +26,10 @@ test("humanCount reads like timefmt.human_count, halves to the even neighbour", 
   const cases = [
     [0, "0"],
     [950, "950"],
-    [12400, "12k"],
-    [999999, "1.0M"],
-    [1500000, "1.5M"],
-    [-2500000, "-2.5M"],
+    [12_400, "12k"],
+    [999_999, "1.0M"],
+    [1_500_000, "1.5M"],
+    [-2_500_000, "-2.5M"],
     [1500, "2k"],
     [2500, "2k"],
   ];

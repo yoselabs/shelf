@@ -21,8 +21,9 @@ From the owner:
 | Pyrefly: strict preset, every error kind but six | agent |
 | `SIM105` off: it rewrites `try/except/pass` into `suppress(Exception)`, which no rule flags | agent |
 | Custom rules are AST rules (ast-grep, pinned), run on the `git ls-files` list | agent |
-| Biome: recommended plus the added rules, pinned (not built) | agent |
-| tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (not built) | agent |
+| Biome 2.6.11 pinned: recommended plus the added rules, each an error, listed in `floor/biome.base.json` | agent |
+| tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (`floor/tsc.base.json`) | agent |
+| The one override in the base: `noCommonJs` off in `*.cjs` and `*.cts` | agent |
 | `banned-api` entries whose message names the replacement (not built) | agent |
 
 A folder the owner excepted from detection (the `detection` override) is fixture code: neither the floor nor the comment ban
@@ -52,16 +53,24 @@ Not seen by the rule, so the text must be passed explicitly:
 
 | what | record |
 |---|---|
-| ruff and pyrefly findings, per (rule, file) | `.config/rule-floor.json` (`blueprint gate baseline --lock`) |
+| ruff, pyrefly, biome and tsc findings, per (rule, file); format, assist and syntax errors are never frozen | `.config/rule-floor.json` (`blueprint gate baseline --lock`) |
 | broad except, `suppress(Exception)`, cast, `Any`, test skip and xfail, patch of own code | `.config/constructs.json` |
 | silencer comments | `.config/escapes.json` (both: `blueprint gate escapes --lock`) |
 
 Superseded by the comment ban: caps on docstring and comment-block length.
 
+## JavaScript and TypeScript
+
+- Each biome config reaches `.config/blueprint/biome.base.json` through `extends`, each `tsconfig*.json` reaches
+  `.config/blueprint/tsconfig.base.json`. A package config the floor cannot read is refused.
+- Another `@biomejs/biome` or mise pin fails (`floor:biome.version`).
+- Judged by the rendered node `lint` and `types` steps and by `js-lint` (loose files, the base as their only config).
+
 ## Holes left
 
 - `[[approval]]` lives in the repo's own file; nothing shows who wrote `decided_by = "owner"`. Needs a check outside the agent's tree.
 - `--no-verify` is stopped only by a written rule.
+- `init` and `apply` write no `extends` line for a biome config or tsconfig: the failing step names it.
 - blueprint-v0.46.0 has no suppression count: a consumer's are uncounted until the next release.
 
 ## How repos get green

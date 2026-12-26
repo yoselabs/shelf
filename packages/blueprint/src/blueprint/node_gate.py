@@ -194,15 +194,23 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
     def recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
         return command_recipe(slot, doc, f"{RUN} {command}")
 
+    repo_root = os.path.relpath(repo.resolve(), root.resolve())
+
+    def judged(step: str) -> str:
+        return f"{_uv_run(repo, root)} python -I -m blueprint gate folder-{step} --repo {shlex.quote(repo_root)}"
+
     out: list[tuple[str, str]] = []
     if _has(root, biome_tool.JSON, biome_tool.JSONC):
-        out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", f"{biome_tool.CI} ."))
+        doc = "Biome over the folder, the floor's rules and versions, the comment ban; findings frozen per rule and file only shrink."
+        out.append(command_recipe("lint", doc, judged("lint")))
     if typos := _typos_command(repo, root):
         name = "spell" if module else "ui-spell"
         doc = "# typos over the folder, with the repo's committed config."
         out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, typos)}"))
     if _has(root, typescript_tool.TSCONFIG):
-        out.append(recipe("types", "tsc over the folder, nothing emitted.", "tsc --noEmit"))
+        out.append(
+            command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))
+        )
     if _has(root, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(root, '"knip"'):
         out.append(recipe("deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
     if _has(root, ".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"):
@@ -222,7 +230,6 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
         out.append(whole)
     name = "dep-audit" if module else "ui-dep-audit"
     doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
-    repo_root = os.path.relpath(repo.resolve(), root.resolve())
     audit = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
     out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, audit)}"))
     if _has(root, *_VITE_CONFIGS):

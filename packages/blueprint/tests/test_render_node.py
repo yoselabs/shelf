@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 
 PACKAGE = '{"name":"ui","scripts":{"test":"vitest run --coverage"},"devDependencies":{"vitest":"1"}}'
 ALL_CONFIG = {
-    "biome.json": "{}",
-    "tsconfig.json": '{"compilerOptions":{"strict":true}}',
+    "biome.json": '{"extends": ["../.config/blueprint/biome.base.json"]}',
+    "tsconfig.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}',
     "knip.json": "{}",
     ".dependency-cruiser.cjs": "module.exports = {}",
 }
@@ -55,8 +55,8 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     _node(repo)
     module = render.parts(repo.root)[MODULE]
     assert "cd " not in module.replace("( cd", "")
-    assert "    pnpm exec biome ci --error-on-warnings ." in module
-    assert "    pnpm exec tsc --noEmit" in module
+    assert "python -I -m blueprint gate folder-lint --repo .." in module
+    assert "python -I -m blueprint gate folder-types --repo .." in module
     assert "    pnpm exec knip" in module
     assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
@@ -134,13 +134,13 @@ def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
     _node(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     for step in ("ui::lint", "ui::types", "ui::deps", "ui::arch", "ui::test"):
-        assert table[step] == ["ui/*", "mise.*", "*config/mise.*"]
+        assert table[step][:3] == ["ui/*", "mise.*", "*config/mise.*"]
 
 
 def test_a_node_folder_at_the_repo_root_stays_flat_with_no_cd_and_no_narrow_default(repo: Repo) -> None:
     _node(repo, folder=".")
     parts = render.parts(repo.root)
-    assert "pnpm exec biome ci --error-on-warnings ." in parts[NODE]
+    assert "python -I -m blueprint gate folder-lint --repo ." in parts[NODE]
     assert "cd ." not in parts[NODE]
     assert "mod " not in parts[NODE]
     assert tomllib.loads(parts[render.INPUTS_PART])["ui-lint"] == ["*"]
@@ -201,7 +201,7 @@ def test_the_stack_node_rows_accept_what_the_render_wrote(repo: Repo) -> None:
         '"scripts":{"test":"vitest run --coverage"},"devDependencies":{"vitest":"1","typescript":"5","@vitest/coverage-v8":"1"}}',
     )
     repo.write("ui/vitest.config.js", "export default { test: { coverage: { thresholds: { lines: 80 } } } }")
-    repo.write("ui/biome.json", '{"linter":{"enabled":true}}')
+    repo.write("ui/biome.json", ALL_CONFIG["biome.json"])
     render.write(repo.root)
     rows = _audit_rows(repo, "stack.node.")
     judged = {

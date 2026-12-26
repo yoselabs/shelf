@@ -41,6 +41,7 @@ from blueprint import (
     guard,
     import_cycles,
     mise_trust,
+    node_lint,
     preset,
     ratchet,
     receipt_report,
@@ -252,6 +253,10 @@ def _js_lint(args: argparse.Namespace) -> int:
     return gate_js.js_lint(args.repo.expanduser().resolve(), whole=args.scope == "all")
 
 
+def _node_step(args: argparse.Namespace) -> int:
+    return node_lint.run(args.step, args.repo.expanduser(), args.folder.expanduser())
+
+
 def _format(args: argparse.Namespace) -> int:
     return gate_py.format_(args.repo.expanduser().resolve())
 
@@ -290,6 +295,8 @@ _GATE_STEPS = {
     "typecheck": _typecheck,
     "shellcheck": _shellcheck,
     "js-lint": _js_lint,
+    "folder-lint": _node_step,
+    "folder-types": _node_step,
     "cycles": _cycles,
     "format": _format,
     "fix": _fix,

@@ -71,21 +71,27 @@ def _version_drift(reference: dict[str, str], repo: Path) -> list[str]:
     ]
 
 
+def _python_drift(folder: Path, reference_file: Path) -> list[str]:
+    consumer = _load(folder / "pyproject.toml")
+    reference = _load(reference_file)
+    versions = _version_drift({k: str(v) for k, v in toml_table(reference, "linters").items()}, folder)
+    return versions + size_drift({"tool": {"shelf-size": toml_table(reference, "shelf-size")}}, consumer)
+
+
 def check(repo: Path, reference_file: Path | None = None) -> int:
     root = repo
     folder = repo / (python_folder(repo) or ".")
-    if not code_files.listed(root, code_files.PYTHON):
-        sys.stdout.write("rule-floor: no Python code, nothing to judge\n")
+    python = bool(code_files.listed(root, code_files.PYTHON))
+    if not python and not code_files.listed(root, code_files.NODE):
+        sys.stdout.write("rule-floor: no Python or JavaScript code, nothing to judge\n")
         return 0
-    if not (folder / "pyproject.toml").is_file():
+    if python and not (folder / "pyproject.toml").is_file():
         sys.stderr.write(f"rule-floor: no pyproject.toml at {folder} -- CANNOT VERIFY, not a pass\n")
         return 2
     try:
-        consumer = _load(folder / "pyproject.toml")
-        reference = _load(reference_file or REFERENCE)
         findings = [f"  {line}" for line in floor.problems(root, datetime.now(UTC).astimezone().date())]
-        findings += _version_drift({k: str(v) for k, v in toml_table(reference, "linters").items()}, folder)
-        findings += size_drift({"tool": {"shelf-size": toml_table(reference, "shelf-size")}}, consumer)
+        if python:
+            findings += _python_drift(folder, reference_file or REFERENCE)
     except (ValueError, OSError) as exc:
         sys.stderr.write(f"rule-floor: unreadable config or reference ({exc}) -- CANNOT VERIFY, not a pass\n")
         return 2

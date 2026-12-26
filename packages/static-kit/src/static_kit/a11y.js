@@ -81,7 +81,7 @@ export function tabPanel(node, group, selected, { wrapClass = "" } = {}) {
   return node;
 }
 
-const available = (node) => !node.disabled && !node.closest('[hidden], [inert], [aria-hidden="true"]') && node.getClientRects().length > 0;
+const available = (node) => !(node.disabled || node.closest('[hidden], [inert], [aria-hidden="true"]')) && node.getClientRects().length > 0;
 const focusable = (dialog) => [...dialog.querySelectorAll(controls)].filter((node) => node.tabIndex >= 0 && available(node));
 
 export function initDialog(dialog, close) {

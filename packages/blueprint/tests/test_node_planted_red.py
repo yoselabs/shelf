@@ -19,8 +19,8 @@ _FILES = {
         '{"engines": {"node": ">=24"}, "packageManager": "pnpm@10.0.0", "devDependencies": {"vitest": "3.0.0", "knip": "5.0.0"}}'
     ),
     "pnpm-lock.yaml": "lockfileVersion: 9\n",
-    "biome.json": '{"linter": {"enabled": true}}',
-    "tsconfig.json": '{"compilerOptions": {"strict": true}}',
+    "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}',
+    "tsconfig.json": '{"extends": "./.config/blueprint/tsconfig.base.json"}',
     "knip.json": "{}",
     "vitest.config.ts": "export default { test: { coverage: { thresholds: { lines: 90 } } } }",
     ".dependency-cruiser.cjs": "module.exports = { forbidden: [] }",
@@ -65,8 +65,8 @@ def _plant_in(path: str, old: str, new: str) -> Callable[[Repo], object]:
 
 _PLANTED = {
     "formatter": _without_step("biome ci ."),
-    "linter": _plant_in("biome.json", '"linter"', '"lint"'),
-    "types": _plant_in("tsconfig.json", '"strict"', '"loose"'),
+    "linter": _plant_in("biome.json", "biome.base.json", "mine.json"),
+    "types": _plant_in("tsconfig.json", "tsconfig.base.json", "mine.json"),
     "types-in-the-gate": _without_step("tsc --noEmit"),
     "dependencies": _without_step("knip"),
     "tests": _without_step("vitest run --coverage"),

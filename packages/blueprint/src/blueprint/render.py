@@ -214,7 +214,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )
-    rendered.update(floor.rendered_for(dict(_stack_parts(repo))))
+    rendered.update(floor.rendered_for(dict(_stack_parts(repo)), javascript_code=bool(code_files.listed(repo, code_files.NODE))))
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)

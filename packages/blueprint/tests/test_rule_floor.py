@@ -3,17 +3,19 @@ from __future__ import annotations
 import json
 import subprocess
 from datetime import date
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import floor, grants, toolchain
+from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _TODAY = date(2026, 12, 25)
+_SHELF = Path(__file__).resolve().parents[3]
 _RUFF = '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
 _PYREFLY = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n'
 _PROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n\n'
@@ -200,3 +202,276 @@ def test_a_fixture_folder_the_owner_excepted_from_detection_is_not_judged(repo: 
         f'expires = 2999-01-01\ndecided_by = "{decided_by}"\nconfirmed_on = 2026-01-01\n',
     )
     assert bool(floor.problems(repo.root, date(2026, 12, 26))) is judged
+
+
+_BIOME = '{"extends": [".config/blueprint/biome.base.json"]}'
+_TSC = '{"extends": "./.config/blueprint/tsconfig.base.json", "include": ["src"]}'
+
+
+def _js_consumer(repo: Repo, *, biome: str = _BIOME, tsc: str = _TSC) -> None:
+    for name, text in floor.rendered().items():
+        repo.write(name, text)
+    repo.write("src/a.ts", "export const a = 1;\n")
+    if biome:
+        repo.write("biome.json", biome)
+    if tsc:
+        repo.write("tsconfig.json", tsc)
+
+
+def _extended(config: dict[str, object]) -> str:
+    return json.dumps({"extends": [".config/blueprint/biome.base.json"], **config})
+
+
+def _rules(group: str, rule: str, value: object) -> str:
+    return _extended({"linter": {"rules": {group: {rule: value}}}})
+
+
+def _options(**flags: object) -> str:
+    return json.dumps({"extends": "./.config/blueprint/tsconfig.base.json", "compilerOptions": flags})
+
+
+def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -> None:
+    added = _extended(
+        {
+            "files": {"includes": ["src/**"]},
+            "formatter": {"lineWidth": 120},
+            "linter": {
+                "rules": {
+                    "style": {"noDefaultExport": "error", "noRestrictedImports": {"level": "error", "options": {"paths": {"a": "b"}}}}
+                }
+            },
+        }
+    )
+    _js_consumer(repo, biome=added, tsc=_options(noImplicitOverride=True, strict=True))
+    assert _problems(repo) == ""
+
+
+@pytest.mark.parametrize(
+    ("config", "said"),
+    [
+        (_rules("suspicious", "noExplicitAny", "off"), "noExplicitAny"),
+        (_rules("suspicious", "noExplicitAny", "warn"), "noExplicitAny"),
+        (_rules("suspicious", "noExplicitAny", "info"), "noExplicitAny"),
+        (_rules("suspicious", "noExplicitAny", {"level": "warn"}), "noExplicitAny"),
+        (_rules("complexity", "useMaxParams", {"level": "error", "options": {"max": 9}}), "useMaxParams"),
+        (_extended({"linter": {"rules": {"recommended": False}}}), "recommended"),
+        (_extended({"linter": {"rules": {"preset": "none"}}}), "preset"),
+        (_extended({"linter": {"rules": {"recommended": True}}}), "recommended"),
+        (_extended({"linter": {"rules": {"a11y": "off"}}}), "a11y"),
+        (_extended({"linter": {"enabled": False}}), "linter.enabled"),
+        (_extended({"linter": {"includes": ["src/**"]}}), "linter.includes"),
+        (_extended({"linter": {"domains": {"react": "none"}}}), "domains"),
+        (_extended({"assist": {"enabled": False}}), "assist.enabled"),
+        (_extended({"formatter": {"enabled": False}}), "formatter.enabled"),
+        (_extended({"formatter": {"lineWidth": 200}}), "lineWidth"),
+        (_extended({"formatter": {"indentStyle": "tab"}}), "indentStyle"),
+        (_extended({"javascript": {"globals": ["x"]}}), "javascript"),
+        (_extended({"overrides": [{"includes": ["src/**"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}]}), "useAltText"),
+        (_extended({"overrides": [{"includes": ["src/a.ts"], "formatter": {"enabled": False}}]}), "formatter"),
+    ],
+)
+def test_every_way_to_weaken_biome_is_refused(repo: Repo, config: str, said: str) -> None:
+    _js_consumer(repo, biome=config)
+    assert said in _problems(repo)
+
+
+@pytest.mark.parametrize("flag", ["strict", "noImplicitAny", "strictNullChecks", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes"])
+def test_a_loosened_tsc_option_is_refused(repo: Repo, flag: str) -> None:
+    _js_consumer(repo, tsc=_options(**{flag: False}))
+    assert flag in _problems(repo)
+
+
+@pytest.mark.parametrize(
+    "biome", ["{}", '{"extends": "//"}', '{"root": false}', '{"linter": {"enabled": true, "rules": {"recommended": true}}}']
+)
+def test_a_biome_config_that_does_not_extend_the_base_is_refused(repo: Repo, biome: str) -> None:
+    _js_consumer(repo, biome=biome)
+    assert "biome.base.json" in _problems(repo)
+
+
+def test_a_nested_config_reaches_the_base_through_the_root_one(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write("ui/biome.json", '{"root": false, "extends": "//"}')
+    repo.write("ui/tsconfig.json", '{"extends": ["../tsconfig.json"]}')
+    assert _problems(repo) == ""
+
+
+@pytest.mark.parametrize(
+    "tsc", ['{"compilerOptions": {"strict": true}}', '{"extends": "@tsconfig/strictest", "include": ["src"]}', '{"include": ["src"]}']
+)
+def test_a_tsconfig_that_does_not_extend_the_base_is_refused(repo: Repo, tsc: str) -> None:
+    _js_consumer(repo, tsc=tsc)
+    assert "tsconfig.base.json" in _problems(repo)
+
+
+def test_a_solution_tsconfig_holds_no_options_to_judge(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write("tsconfig.solution.json", '{"files": [], "references": [{"path": "."}]}')
+    assert _problems(repo) == ""
+
+
+@pytest.mark.parametrize("version", ["2.6.8", "^2.6.11"])
+def test_another_biome_version_is_refused_until_approved(repo: Repo, version: str) -> None:
+    _js_consumer(repo)
+    repo.write("package.json", json.dumps({"devDependencies": {"@biomejs/biome": version}}))
+    assert "2.6.11" in _problems(repo)
+    _approve(repo, "floor:biome.version", "package.json")
+    assert _problems(repo) == ""
+
+
+def test_another_biome_version_in_the_tool_pins_is_refused(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write(".config/mise.toml", '[tools]\n"github:biomejs/biome" = { version = "2.6.8", bin = "biome" }\n')
+    assert "2.6.11" in _problems(repo)
+
+
+def test_one_rule_off_in_one_approved_file_is_the_exit(repo: Repo) -> None:
+    override = {"includes": ["src/a.ts"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}
+    _js_consumer(repo, biome=_extended({"overrides": [override]}))
+    _approve(repo, "ignore:a11y/useAltText", "src/a.ts")
+    assert _problems(repo) == ""
+
+
+def test_the_gate_step_judges_a_repo_with_no_python(repo: Repo) -> None:
+    _js_consumer(repo, biome=_rules("suspicious", "noExplicitAny", "off"))
+    result = run_cli(["gate", "preset", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "noExplicitAny" in result.stderr
+
+
+def test_the_render_writes_the_bases_for_a_javascript_repo(repo: Repo) -> None:
+    repo.write("js/x.js", "export {};\n")
+    repo.write("pyproject.toml", '[project]\nname = "c"\n')
+    assert run_cli(["gate", "render", "--repo", str(repo.root)]).returncode == 0
+    for name in ("biome.base.json", "tsconfig.base.json"):
+        assert (repo.root / ".config/blueprint" / name).is_file()
+
+
+@cache
+def _biome() -> str:
+    found = subprocess.run(["mise", "-C", str(_SHELF), "which", "biome"], capture_output=True, text=True, check=True)
+    return found.stdout.strip()
+
+
+def test_the_pinned_biome_reads_the_base_and_every_finding_is_an_error(repo: Repo) -> None:
+    _js_consumer(repo)
+    repo.write("src/a.ts", "const x = [1].forEach((v) => v);\nexport const a: any = x;\n")
+    done = subprocess.run(
+        [_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
+        cwd=repo.root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = json.loads(done.stdout)
+    assert found["summary"]["warnings"] == 0
+    assert found["summary"]["infos"] == 0
+    assert {"lint/complexity/noForEach", "lint/suspicious/noExplicitAny"} <= {d["category"] for d in found["diagnostics"]}
+
+
+_FAKE_PNPM = """#!/bin/sh
+case "$2" in
+biome) echo "{\\"diagnostics\\": [$(cat "$FAKE_BIOME")]}"; [ ! -s "$FAKE_BIOME" ] ;;
+tsc) cat "$FAKE_TSC"; exit 2 ;;
+esac
+"""
+_ANY = '{"category": "lint/suspicious/noExplicitAny", "message": "no any", "location": {"path": "src/a.ts", "start": {"line": 1}}}'
+_UNFORMATTED = '{"category": "format", "message": "differs", "location": {"path": "src/a.ts", "start": {"line": 0}}}'
+
+
+def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: str = "") -> None:
+    _js_consumer(repo, tsc="")
+    repo.write("ui/biome.json", '{"root": false, "extends": "//"}')
+    repo.write("ui/tsconfig.json", '{"extends": "../.config/blueprint/tsconfig.base.json"}')
+    repo.write("ui/pnpm-lock.yaml", "")
+    repo.write("ui/src/a.ts", "export const b = 1;\n")
+    repo.declare_module("ui")
+    repo.write("../found/biome", biome)
+    repo.write("../found/tsc", tsc)
+    repo.write_executable("../bin/pnpm", _FAKE_PNPM)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    monkeypatch.setenv("FAKE_BIOME", str(repo.root.parent / "found/biome"))
+    monkeypatch.setenv("FAKE_TSC", str(repo.root.parent / "found/tsc"))
+
+
+def _step(repo: Repo, step: str) -> int:
+    return node_lint.run(f"folder-{step}", repo.root, repo.root / "ui")
+
+
+def _lock(repo: Repo) -> int:
+    return findings_baseline.baseline(repo.root, lock_it=True)
+
+
+def test_findings_are_frozen_per_rule_and_file_and_only_shrink(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    error = "src/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"
+    _node_folder(repo, monkeypatch, _ANY, error)
+    repo.commit()
+    assert (_step(repo, "lint"), _step(repo, "types")) == (1, 1)
+    assert _lock(repo) == 0
+    held = json.loads((repo.root / ".config/rule-floor.json").read_text())
+    assert held == {"biome:suspicious/noExplicitAny ui/src/a.ts": 1, "tsc:TS2322 ui/src/a.ts": 1}
+    assert (_step(repo, "lint"), _step(repo, "types")) == (0, 0)
+    (repo.root.parent / "found/biome").write_text(f"{_ANY},{_ANY}")
+    assert _step(repo, "lint") == 1
+    (repo.root.parent / "found/biome").write_text("")
+    assert _step(repo, "lint") == 1, "a fixed finding leaves the record stale until it is locked"
+
+
+def test_format_is_never_frozen(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_folder(repo, monkeypatch, _UNFORMATTED)
+    repo.commit()
+    _lock(repo)
+    assert _step(repo, "lint") == 1
+
+
+def test_the_node_lint_step_bans_comments_with_no_python_in_the_repo(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _node_folder(repo, monkeypatch, "")
+    repo.write("ui/src/a.ts", "// why\nexport const b = 1;\n")
+    assert _step(repo, "lint") == 1
+    assert "ui/src/a.ts:1" in capsys.readouterr().out
+
+
+def test_js_lint_runs_the_floor_over_loose_files_and_bans_comments(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.write("js/x.js", "// why\ndebugger;\n")
+    repo.commit()
+    repo.write_executable("../bin/biome", f'#!/bin/sh\nexec {_biome()} "$@"\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert gate_js.js_lint(repo.root, whole=True) == 1
+    said = capsys.readouterr().out
+    assert "noDebugger" in said
+    assert "js/x.js:1" in said
+
+
+@pytest.mark.parametrize("name", ["biome.base.json", "tsconfig.base.json"])
+def test_an_edited_javascript_base_fails_the_render_check(repo: Repo, name: str) -> None:
+    repo.write("js/x.js", "export {};\n")
+    repo.write("pyproject.toml", _PROJECT)
+    assert run_cli(["gate", "render", "--repo", str(repo.root)]).returncode == 0
+    base = repo.root / ".config/blueprint" / name
+    base.write_text(base.read_text().replace('"error"', '"off"').replace("true", "false"))
+    assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
+
+
+@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json", "biome.json"])
+def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    repo.write("js/x.js", "export {};\n")
+    repo.write(name, "{}\n" if name.endswith(".json") else "")
+    repo.commit()
+    repo.git("branch", "start")
+    repo.git("branch", "--set-upstream-to=start")
+    repo.write("README.md", "x\n")
+    repo.write_executable("../bin/biome", "#!/bin/sh\necho '{\"diagnostics\": []}'\n")
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    gate_js.js_lint(repo.root, whole=False)
+    assert "skipped" in capsys.readouterr().out, "an unrelated change starts nothing"
+    repo.write(name, "{ }\n" if name.endswith(".json") else "\n")
+    repo.write_executable("../bin/biome", "#!/bin/sh\necho '{\"diagnostics\": []}'\n")
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    gate_js.js_lint(repo.root, whole=False)
+    assert "skipped" not in capsys.readouterr().out

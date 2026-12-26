@@ -84,7 +84,7 @@ _SET_UP = {
         }
     ),
     "pnpm-lock.yaml": "lockfileVersion: 9\n",
-    "biome.json": '{"linter": {"enabled": true}}',
+    "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}',
     "knip.json": "{}",
     "typos.toml": "[default]\n",
     ".dependency-cruiser.cjs": "module.exports = { forbidden: [] }",
